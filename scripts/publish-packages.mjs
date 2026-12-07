@@ -110,7 +110,7 @@ async function main() {
       throw new Error(`Unexpected npm view failure for ${tag} (exit ${res.code}): ${res.stderr}`);
     }
 
-    if (isPublished) {
+    if (isPublished && !isDryRun) {
       console.log(`⏭️  [SKIP] ${tag} is already published on npm.`);
     } else {
       console.log(`🚀 [NEW RELEASE DETECTED] ${tag} is NOT yet published on npm.`);
@@ -140,7 +140,7 @@ async function main() {
       }
     }
 
-    if (isPublished) {
+    if (isPublished && !isDryRun) {
       let hasGhRelease = false;
       try {
         const ghCheck = await runCommand('gh', ['release', 'view', tag]);
@@ -160,7 +160,7 @@ async function main() {
           const tagListRes = await runCommand('git', [
             'tag',
             '-l',
-            `${pkgName}@*`,
+            `${name}@*`,
             '--sort=-v:refname',
           ]);
           if (tagListRes.code === 0) {
@@ -175,12 +175,12 @@ async function main() {
         }
 
         const releaseHeader = [
-          `## ${pkgName} \`${pkgVersion}\``,
+          `## ${name} \`${version}\``,
           '',
           '### Install',
           '',
           '```bash',
-          `pnpm add ${pkgName}@${pkgVersion}`,
+          `pnpm add ${name}@${version}`,
           '```',
           '',
           `- **Docs**: https://gaspar1992.github.io/angular-helpers/docs/${pkg}`,
