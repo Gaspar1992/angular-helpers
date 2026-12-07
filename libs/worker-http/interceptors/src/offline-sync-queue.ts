@@ -1,7 +1,10 @@
-/* oxlint-disable no-console */
-import type { SerializableRequest, WorkerInterceptorFn } from './worker-interceptor.types';
+import type { WorkerInterceptorFn } from './worker-interceptor.types';
+import { IndexedDBQueueStore } from './offline-queue-store';
 import { OFFLINE_SYNC_DEFAULTS } from './offline-sync-queue.constants';
-import type { OfflineSyncConfig, QueuedRequest } from './offline-sync-queue.types';
+import type { OfflineSyncConfig } from './offline-sync-queue.types';
+import { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
+
+type WorkerNextFn = Parameters<WorkerInterceptorFn>[1];
 
 /**
  * Creates an offline synchronization queue interceptor that persists mutating requests
@@ -14,90 +17,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
   const dbName = config?.dbName ?? OFFLINE_SYNC_DEFAULTS.DB_NAME;
   const bypassHeader = (config?.bypassHeader ?? OFFLINE_SYNC_DEFAULTS.BYPASS_HEADER).toLowerCase();
   const storeName = OFFLINE_SYNC_DEFAULTS.STORE_NAME;
-
-  let dbPromise: Promise<IDBDatabase> | null = null;
-
-  const getDB = (): Promise<IDBDatabase> => {
-    if (!dbPromise) {
-      const pending = new Promise<IDBDatabase>((resolve, reject) => {
-        if (typeof indexedDB === 'undefined') {
-          reject(new Error('IndexedDB is not supported in this environment'));
-          return;
-        }
-        const request = indexedDB.open(dbName, OFFLINE_SYNC_DEFAULTS.DB_VERSION);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName, { keyPath: 'id' });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => {
-          dbPromise = null;
-          reject(request.error);
-        };
-      }).catch((err) => {
-        dbPromise = null;
-        throw err;
-      });
-      dbPromise = pending;
-      return pending;
-    }
-    return dbPromise;
-  };
-
-  const enqueue = async (req: SerializableRequest): Promise<string> => {
-    const db = await getDB();
-    const id =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : Math.random().toString(36).substring(2) + Date.now().toString(36);
-
-    const queued: QueuedRequest = {
-      id,
-      timestamp: Date.now(),
-      request: req,
-    };
-
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, OFFLINE_SYNC_DEFAULTS.TX_READWRITE);
-      const store = transaction.objectStore(storeName);
-      const request = store.add(queued);
-      request.onsuccess = () => resolve(id);
-      request.onerror = () => reject(request.error);
-    });
-  };
-
-  const getQueuedRequests = async (): Promise<QueuedRequest[]> => {
-    try {
-      const db = await getDB();
-      return new Promise((resolve, reject) => {
-        const transaction = db.transaction(storeName, OFFLINE_SYNC_DEFAULTS.TX_READONLY);
-        const store = transaction.objectStore(storeName);
-        const request = store.getAll();
-        request.onsuccess = () => {
-          const results = request.result as QueuedRequest[];
-          // Sort chronologically
-          results.sort((a, b) => a.timestamp - b.timestamp);
-          resolve(results);
-        };
-        request.onerror = () => reject(request.error);
-      });
-    } catch {
-      return [];
-    }
-  };
-
-  const dequeue = async (id: string): Promise<void> => {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, OFFLINE_SYNC_DEFAULTS.TX_READWRITE);
-      const store = transaction.objectStore(storeName);
-      const request = store.delete(id);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
-  };
+  const store = config?.store ?? new IndexedDBQueueStore(dbName, storeName);
+  const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
 
   // Check if we are online. Web Workers support self.navigator.onLine
   const isOnline = (): boolean => {
@@ -109,11 +30,11 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
 
   let drainInFlight: Promise<void> | null = null;
 
-  const drainQueueInternal = async (next: any, throwOnError = false): Promise<void> => {
+  const drainQueueInternal = async (next: WorkerNextFn, throwOnError = false): Promise<void> => {
     try {
-      const pending = await getQueuedRequests();
+      const pending = await store.getAll();
       if (pending.length > 0) {
-        console.log(
+        logger.log?.(
           `[offlineSyncQueueInterceptor] Online. Draining ${pending.length} queued requests...`,
         );
         for (const queued of pending) {
@@ -127,9 +48,9 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
               },
             };
             await next(requestToRetry);
-            await dequeue(queued.id);
-          } catch (err) {
-            console.error(
+            await store.dequeue(queued.id);
+          } catch (err: unknown) {
+            logger.error?.(
               `[offlineSyncQueueInterceptor] Sync failed for queued request ${queued.id}:`,
               err,
             );
@@ -141,15 +62,15 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
           }
         }
       }
-    } catch (err) {
-      console.error('[offlineSyncQueueInterceptor] Error draining queue:', err);
+    } catch (err: unknown) {
+      logger.error?.('[offlineSyncQueueInterceptor] Error draining queue:', err);
       if (throwOnError) {
         throw err;
       }
     }
   };
 
-  const drainQueue = (next: any, throwOnError = false): Promise<void> => {
+  const drainQueue = (next: WorkerNextFn, throwOnError = false): Promise<void> => {
     if (drainInFlight) {
       return drainInFlight;
     }
@@ -169,7 +90,7 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
 
     // Handle the synthetic status request
     if (req.url === OFFLINE_SYNC_DEFAULTS.URL_STATUS) {
-      const remaining = await getQueuedRequests();
+      const remaining = await store.getAll();
       return {
         status: OFFLINE_SYNC_DEFAULTS.STATUS_OK,
         statusText: 'OK',
@@ -189,7 +110,7 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
       if (isOnline()) {
         try {
           await drainQueue(next, true);
-          const remaining = await getQueuedRequests();
+          const remaining = await store.getAll();
           return {
             status: OFFLINE_SYNC_DEFAULTS.STATUS_OK,
             statusText: 'OK',
@@ -205,8 +126,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
             },
             url: req.url,
           };
-        } catch (err: any) {
-          const remaining = await getQueuedRequests();
+        } catch (err: unknown) {
+          const remaining = await store.getAll();
           return {
             status: OFFLINE_SYNC_DEFAULTS.STATUS_ERROR,
             statusText: 'Sync Error',
@@ -217,14 +138,14 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
             },
             body: {
               success: false,
-              message: err?.message ?? String(err),
+              message: err instanceof Error ? err.message : String(err),
               pendingCount: remaining.length,
             },
             url: req.url,
           };
         }
       } else {
-        const remaining = await getQueuedRequests();
+        const remaining = await store.getAll();
         return {
           status: OFFLINE_SYNC_DEFAULTS.STATUS_UNAVAILABLE,
           statusText: 'Service Unavailable',
@@ -249,8 +170,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
     // 2. If we are offline and this is a mutation, enqueue it
     if (!isOnline() && isMutation) {
       try {
-        const queueId = await enqueue(req);
-        console.warn(`[offlineSyncQueueInterceptor] Offline. Mutation queued with ID: ${queueId}`);
+        const queueId = await store.enqueue(req);
+        logger.warn?.(`[offlineSyncQueueInterceptor] Offline. Mutation queued with ID: ${queueId}`);
 
         return {
           status: OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED,
@@ -267,8 +188,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
           },
           url: req.url,
         };
-      } catch (err) {
-        console.error('[offlineSyncQueueInterceptor] Failed to queue request:', err);
+      } catch (err: unknown) {
+        logger.error?.('[offlineSyncQueueInterceptor] Failed to queue request:', err);
         throw new Error('No hay conexión a internet y no se pudo encolar la solicitud.');
       }
     }

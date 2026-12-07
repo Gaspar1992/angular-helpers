@@ -1,3 +1,5 @@
+import type { OfflineQueueStore } from './offline-queue-store';
+import type { WorkerHttpLogger } from './worker-http-logger';
 import type { SerializableRequest } from './worker-interceptor.types';
 
 export interface OfflineSyncConfig {
@@ -5,6 +7,10 @@ export interface OfflineSyncConfig {
   dbName?: string;
   /** Custom header to completely bypass the offline sync queue */
   bypassHeader?: string;
+  /** Custom persistence store adapter (default: IndexedDBQueueStore) */
+  store?: OfflineQueueStore;
+  /** Optional logger for queue events and errors (default: silent no-op logger) */
+  logger?: WorkerHttpLogger;
 }
 
 export interface QueuedRequest {

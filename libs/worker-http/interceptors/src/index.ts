@@ -35,8 +35,12 @@ export type {
 } from './worker-interceptor.types';
 export { offlineCacheInterceptor } from './offline-cache-interceptor';
 export { offlineSyncQueueInterceptor } from './offline-sync-queue';
+export { IndexedDBQueueStore, InMemoryQueueStore } from './offline-queue-store';
+export type { OfflineQueueStore } from './offline-queue-store';
+export { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
+export type { WorkerHttpLogger } from './worker-http-logger';
 export type { OfflineCacheConfig } from './offline-cache.types';
-export type { OfflineSyncConfig } from './offline-sync-queue.types';
+export type { OfflineSyncConfig, QueuedRequest } from './offline-sync-queue.types';
 export type {
   WorkerInterceptorSpec,
   WorkerInterceptorInitMessage,

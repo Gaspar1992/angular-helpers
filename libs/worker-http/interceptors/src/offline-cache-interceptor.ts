@@ -1,7 +1,7 @@
-/* oxlint-disable no-console */
 import type { SerializableResponse, WorkerInterceptorFn } from './worker-interceptor.types';
 import { OFFLINE_CACHE_DEFAULTS } from './offline-cache.constants';
 import type { OfflineCacheConfig } from './offline-cache.types';
+import { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
 
 /**
  * Creates an offline cache interceptor that leverages native Cache API in the worker thread.
@@ -14,6 +14,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   const cacheName = config?.cacheName ?? OFFLINE_CACHE_DEFAULTS.CACHE_NAME;
   const ttl = config?.ttl ?? OFFLINE_CACHE_DEFAULTS.TTL;
   const bypassHeader = (config?.bypassHeader ?? OFFLINE_CACHE_DEFAULTS.BYPASS_HEADER).toLowerCase();
+  const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
 
   return async (req, next) => {
     // Only cache GET requests and only if bypass header is not present
@@ -87,8 +88,8 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           },
         });
         await cache.put(cacheKey, responseToCache);
-      } catch (err) {
-        console.error('[offlineCacheInterceptor] Error writing response to cache:', err);
+      } catch (err: unknown) {
+        logger.error?.('[offlineCacheInterceptor] Error writing response to cache:', err);
       }
     };
 

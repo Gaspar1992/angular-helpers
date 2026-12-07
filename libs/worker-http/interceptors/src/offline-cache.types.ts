@@ -1,3 +1,5 @@
+import type { WorkerHttpLogger } from './worker-http-logger';
+
 export interface OfflineCacheConfig {
   /** Cache strategy: 'network-first' (default) or 'cache-first' (stale-while-revalidate) */
   strategy?: 'network-first' | 'cache-first';
@@ -7,4 +9,6 @@ export interface OfflineCacheConfig {
   ttl?: number;
   /** Custom header to completely bypass this offline cache */
   bypassHeader?: string;
+  /** Optional logger for cache write errors (default: silent no-op logger) */
+  logger?: WorkerHttpLogger;
 }
