@@ -65,7 +65,20 @@
           "sourceMap": true
         },
         "gh-pages": {
-          "baseHref": "/angular-helpers/"
+          "baseHref": "/angular-helpers/",
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "700kB",
+              "maximumError": "1MB"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "8kB",
+              "maximumError": "16kB"
+            }
+          ],
+          "outputHashing": "all"
         }
       },
       "defaultConfiguration": "production"

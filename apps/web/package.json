@@ -6,5 +6,15 @@
   "scripts": {
     "build": "nx build web",
     "serve": "nx serve web"
+  },
+  "dependencies": {
+    "@angular-helpers/browser-web-apis": "workspace:*",
+    "@angular-helpers/core": "workspace:*",
+    "@angular-helpers/openlayers": "workspace:*",
+    "@angular-helpers/security": "workspace:*",
+    "@angular-helpers/storage": "workspace:*",
+    "@angular-helpers/testing": "workspace:*",
+    "@angular-helpers/worker-http": "workspace:*",
+    "@angular-helpers/yjs": "workspace:*"
   }
 }

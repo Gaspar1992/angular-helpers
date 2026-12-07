@@ -604,7 +604,32 @@ importers:
         specifier: 'catalog:'
         version: 3.1.0(yjs@13.6.32)
 
-  apps/web: {}
+  apps/web:
+    dependencies:
+      '@angular-helpers/browser-web-apis':
+        specifier: workspace:*
+        version: link:../../libs/browser-web-apis
+      '@angular-helpers/core':
+        specifier: workspace:*
+        version: link:../../libs/core
+      '@angular-helpers/openlayers':
+        specifier: workspace:*
+        version: link:../../libs/openlayers
+      '@angular-helpers/security':
+        specifier: workspace:*
+        version: link:../../libs/security
+      '@angular-helpers/storage':
+        specifier: workspace:*
+        version: link:../../libs/storage
+      '@angular-helpers/testing':
+        specifier: workspace:*
+        version: link:../../libs/testing
+      '@angular-helpers/worker-http':
+        specifier: workspace:*
+        version: link:../../libs/worker-http
+      '@angular-helpers/yjs':
+        specifier: workspace:*
+        version: link:../../libs/yjs
 
   libs/browser-web-apis:
     dependencies:
