@@ -1,7 +1,5 @@
 import angularEslint from '@angular-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
-import angularTemplateEslint from '@angular-eslint/eslint-plugin-template';
-import angularTemplateParser from '@angular-eslint/template-parser';
 import nxEslintPlugin from '@nx/eslint-plugin';
 import { configs, processInlineTemplates } from 'angular-eslint';
 
@@ -31,8 +29,48 @@ export default [
               onlyDependOnLibsWithTags: ['type:lib'],
             },
             {
+              sourceTag: 'type:e2e',
+              onlyDependOnLibsWithTags: ['type:lib'],
+            },
+            {
               sourceTag: 'type:lib',
               onlyDependOnLibsWithTags: ['type:lib'],
+            },
+            {
+              sourceTag: 'scope:core',
+              onlyDependOnLibsWithTags: ['scope:core'],
+            },
+            {
+              sourceTag: 'scope:testing',
+              onlyDependOnLibsWithTags: ['scope:testing'],
+            },
+            {
+              sourceTag: 'scope:schematics',
+              onlyDependOnLibsWithTags: ['scope:schematics'],
+            },
+            {
+              sourceTag: 'scope:yjs',
+              onlyDependOnLibsWithTags: ['scope:yjs'],
+            },
+            {
+              sourceTag: 'scope:openlayers',
+              onlyDependOnLibsWithTags: ['scope:openlayers', 'scope:testing'],
+            },
+            {
+              sourceTag: 'scope:browser-web-apis',
+              onlyDependOnLibsWithTags: ['scope:browser-web-apis', 'scope:core', 'scope:testing'],
+            },
+            {
+              sourceTag: 'scope:security',
+              onlyDependOnLibsWithTags: ['scope:security', 'scope:core'],
+            },
+            {
+              sourceTag: 'scope:storage',
+              onlyDependOnLibsWithTags: ['scope:storage', 'scope:core'],
+            },
+            {
+              sourceTag: 'scope:worker-http',
+              onlyDependOnLibsWithTags: ['scope:worker-http', 'scope:core'],
             },
           ],
         },
@@ -53,12 +91,6 @@ export default [
     },
     plugins: {
       '@angular-eslint': angularEslint,
-    },
-    rules: {
-      '@angular-eslint/directive-selector': [
-        'error',
-        { type: 'attribute', prefix: 'app', style: 'camelCase' },
-      ],
     },
   },
   {
@@ -93,18 +125,10 @@ export default [
         'error',
         { type: 'element', prefix: 'app', style: 'kebab-case' },
       ],
-    },
-  },
-  {
-    files: ['libs/browser-web-apis/**/*.ts'],
-    languageOptions: {
-      parser: tsparser,
-    },
-    plugins: {
-      '@angular-eslint': angularEslint,
-    },
-    rules: {
-      '@angular-eslint/directive-selector': 'off',
+      '@angular-eslint/directive-selector': [
+        'error',
+        { type: 'attribute', prefix: 'app', style: 'camelCase' },
+      ],
     },
   },
   {
