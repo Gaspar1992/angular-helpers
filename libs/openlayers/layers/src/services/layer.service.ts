@@ -4,35 +4,54 @@ import HeatmapLayer from 'ol/layer/Heatmap';
 import TileLayer from 'ol/layer/Tile';
 import ImageLayer from 'ol/layer/Image';
 import VectorSource from 'ol/source/Vector';
-import ClusterSource from 'ol/source/Cluster';
-import GeoJSON from 'ol/format/GeoJSON';
-import TopoJSON from 'ol/format/TopoJSON';
-import KML from 'ol/format/KML';
+import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
-import { getCenter } from 'ol/extent';
-import { Point } from 'ol/geom';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
 import { OlMapService, featureToOlFeature, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import type {
   VectorLayerConfig,
-  TileLayerConfig,
-  ImageLayerConfig,
   HeatmapLayerConfig,
   AnyLayerConfig,
   AutoFitOptions,
 } from '../models/layer.types';
-
-import { buildTileSource, buildImageSource } from '../utils/source-builders.util';
-import {
-  buildVectorLayer,
-  buildHeatmapLayer,
-  buildTileLayer,
-  buildImageLayer,
-} from '../utils/layer-builders.util';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
+import {
+  buildClusterSource,
+  DEFAULT_FORMAT_FACTORIES,
+  DEFAULT_LAYER_FACTORIES,
+  OL_FORMAT_FACTORIES,
+  OL_LAYER_FACTORIES,
+} from '../registries/layer-registry';
 
 const STYLE_PROP = '__angular_helpers_style__';
+
+interface SourceWrapper {
+  getSource?: () => unknown;
+  clear?: (fast?: boolean) => void;
+  dispose?: () => void;
+}
+
+function getLayerSource(layer: BaseLayer): SourceWrapper | null {
+  if ('getSource' in layer && typeof (layer as { getSource?: unknown }).getSource === 'function') {
+    return (layer as { getSource: () => SourceWrapper | null }).getSource();
+  }
+  return null;
+}
+
+function disposeSourceTree(source: SourceWrapper): void {
+  if (typeof source.getSource === 'function') {
+    const underlying = source.getSource() as SourceWrapper | null | undefined;
+    if (underlying && typeof underlying.dispose === 'function') {
+      underlying.clear?.(true);
+      underlying.dispose();
+    }
+  }
+  if (typeof source.dispose === 'function') {
+    source.clear?.(true);
+    source.dispose();
+  }
+}
 
 export interface LayerInfo {
   id: string;
@@ -46,6 +65,10 @@ export interface LayerInfo {
 export class OlLayerService {
   private mapService = inject(OlMapService);
   private zoneHelper = inject(OlZoneHelper);
+  private layerFactories =
+    inject(OL_LAYER_FACTORIES, { optional: true }) ?? DEFAULT_LAYER_FACTORIES;
+  private formatFactories =
+    inject(OL_FORMAT_FACTORIES, { optional: true }) ?? DEFAULT_FORMAT_FACTORIES;
   private layerCache = new Map<string, BaseLayer>();
   private pendingConfigs: AnyLayerConfig[] = [];
   private layerState = signal<LayerInfo[]>([]);
@@ -81,7 +104,7 @@ export class OlLayerService {
   }
 
   private createVectorSource(config: VectorLayerConfig, map: OLMap): VectorSource {
-    const sourceOptions: { url?: string; format?: any } = {};
+    const sourceOptions: { url?: string; format?: FeatureFormat } = {};
 
     if (config.url) {
       sourceOptions.url = config.url;
@@ -99,12 +122,11 @@ export class OlLayerService {
     if (fmt) {
       if (fmt instanceof FeatureFormat) {
         sourceOptions.format = fmt;
-      } else if (fmt === 'geojson') {
-        sourceOptions.format = new GeoJSON(formatOptions);
-      } else if (fmt === 'topojson') {
-        sourceOptions.format = new TopoJSON(formatOptions);
-      } else if (fmt === 'kml') {
-        sourceOptions.format = new KML();
+      } else {
+        const formatFactory = this.formatFactories[fmt];
+        if (formatFactory) {
+          sourceOptions.format = formatFactory(formatOptions);
+        }
       }
     }
 
@@ -112,71 +134,18 @@ export class OlLayerService {
   }
 
   private createLayer(config: AnyLayerConfig, map: OLMap): { id: string } {
-    let layer: BaseLayer;
+    const factory = this.layerFactories[config.type];
 
     this.zoneHelper.runOutsideAngular(() => {
-      switch (config.type) {
-        case 'vector': {
-          const vConfig = config as VectorLayerConfig;
-          const vectorSource = this.createVectorSource(vConfig, map);
-
-          const targetProj =
-            (typeof map.getView === 'function'
-              ? map.getView()?.getProjection()?.getCode()
-              : undefined) ?? 'EPSG:3857';
-          const sourceProj = vConfig.coordinateProjection ?? 'EPSG:4326';
-
-          if (vConfig.features && vConfig.features.length > 0) {
-            const olFeatures = vConfig.features.map((f) => {
-              const olf = featureToOlFeature(f, {
-                sourceProjection: sourceProj,
-                targetProjection: targetProj,
-              });
-              if (f.style) olf.set(STYLE_PROP, f.style);
-              return olf;
-            });
-            vectorSource.addFeatures(olFeatures);
-          }
-
-          const clusterCfg = vConfig.cluster;
-          const source = clusterCfg?.enabled
-            ? new ClusterSource({
-                source: vectorSource,
-                distance: clusterCfg.distance ?? 40,
-                minDistance: clusterCfg.minDistance ?? 20,
-                geometryFunction: (feature) => {
-                  const geometry = feature.getGeometry();
-                  if (!geometry) return null;
-                  if (geometry.getType() === 'Point') return geometry as Point;
-                  return new Point(getCenter(geometry.getExtent()));
-                },
-              })
-            : vectorSource;
-
-          layer = buildVectorLayer(vConfig, source);
-          if (clusterCfg?.spiderfyOnSelect) {
-            this.spiderManager.register(map);
-          }
-          break;
-        }
-        case 'heatmap':
-          layer = buildHeatmapLayer(config as HeatmapLayerConfig);
-          break;
-        case 'tile': {
-          const tConfig = config as TileLayerConfig;
-          const source = buildTileSource(tConfig.source);
-          layer = buildTileLayer(tConfig, source);
-          break;
-        }
-        case 'image': {
-          const iConfig = config as ImageLayerConfig;
-          const source = buildImageSource(iConfig.source);
-          layer = buildImageLayer(iConfig, source);
-          break;
-        }
-        default:
-          break;
+      if (!factory) {
+        return;
       }
+
+      const layer = factory(config, {
+        map,
+        createVectorSource: (vConfig, targetMap) => this.createVectorSource(vConfig, targetMap),
+        spiderManager: this.spiderManager,
+      });
 
       if (layer) {
         map.addLayer(layer);
@@ -214,26 +183,9 @@ export class OlLayerService {
         map.removeLayer(layer);
 
         // Explicitly dispose sources to prevent memory leaks
-        if ('getSource' in layer) {
-          const source = (layer as any).getSource();
-          if (source) {
-            // If it's a ClusterSource, dispose the underlying source first
-            if ('getSource' in source && typeof (source as any).getSource === 'function') {
-              const underlyingSource = (source as any).getSource();
-              if (underlyingSource && typeof underlyingSource.dispose === 'function') {
-                if (typeof underlyingSource.clear === 'function') {
-                  underlyingSource.clear(true);
-                }
-                underlyingSource.dispose();
-              }
-            }
-            if (typeof source.dispose === 'function') {
-              if (typeof source.clear === 'function') {
-                source.clear(true);
-              }
-              source.dispose();
-            }
-          }
+        const source = getLayerSource(layer);
+        if (source) {
+          disposeSourceTree(source);
         }
 
         layer.dispose();
@@ -262,17 +214,11 @@ export class OlLayerService {
       nextSource = this.createVectorSource(nextConfig, map ?? ({} as OLMap));
       const clusterCfg = nextConfig.cluster;
       if (clusterCfg?.enabled) {
-        clusterSource = new ClusterSource({
-          source: nextSource,
-          distance: clusterCfg.distance ?? 40,
-          minDistance: clusterCfg.minDistance ?? 20,
-          geometryFunction: (feature) => {
-            const geometry = feature.getGeometry();
-            if (!geometry) return null;
-            if (geometry.getType() === 'Point') return geometry as Point;
-            return new Point(getCenter(geometry.getExtent()));
-          },
-        });
+        clusterSource = buildClusterSource(
+          nextSource,
+          clusterCfg.distance ?? 40,
+          clusterCfg.minDistance ?? 20,
+        );
       }
     });
 
@@ -284,17 +230,7 @@ export class OlLayerService {
 
     if (oldSource) {
       this.zoneHelper.runOutsideAngular(() => {
-        if ('getSource' in oldSource && typeof (oldSource as any).getSource === 'function') {
-          const underlying = (oldSource as any).getSource();
-          if (underlying && typeof underlying.dispose === 'function') {
-            if (typeof underlying.clear === 'function') underlying.clear(true);
-            underlying.dispose();
-          }
-        }
-        if (typeof oldSource.dispose === 'function') {
-          if (typeof oldSource.clear === 'function') oldSource.clear(true);
-          oldSource.dispose();
-        }
+        disposeSourceTree(oldSource as unknown as SourceWrapper);
       });
     }
 
@@ -369,13 +305,15 @@ export class OlLayerService {
 
   setHeatmapProperties(
     id: string,
-    props: { blur?: number; radius?: number; weight?: string | ((feature: any) => number) },
+    props: { blur?: number; radius?: number; weight?: HeatmapLayerConfig['weight'] },
   ): void {
     const layer = this.layerCache.get(id);
     if (layer instanceof HeatmapLayer) {
       if (props.blur !== undefined) layer.setBlur(props.blur);
       if (props.radius !== undefined) layer.setRadius(props.radius);
-      if (props.weight !== undefined) layer.setWeight(props.weight);
+      if (props.weight !== undefined) {
+        layer.setWeight(props.weight as Parameters<HeatmapLayer['setWeight']>[0]);
+      }
     } else {
       const pending = this.pendingConfigs.find((c) => c.id === id);
       if (pending && pending.type === 'heatmap') {
@@ -475,7 +413,7 @@ export class OlLayerService {
     const layer = this.layerCache.get(id);
     if (!layer || !(layer instanceof VectorLayer || layer instanceof HeatmapLayer)) return;
 
-    const source = (layer as any).getSource();
+    const source = layer.getSource();
     if (!source) return;
 
     // Unwrap ClusterSource to the underlying VectorSource if necessary

@@ -1,0 +1,105 @@
+@keyframes subMenuEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-sub-menu {
+  animation: subMenuEnter 200ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.map-stage-container {
+  container: map-stage / inline-size;
+}
+
+.ol-demo-toolbar {
+  display: flex;
+  gap: var(--spacing-1-5);
+  padding: var(--spacing-2);
+  border-radius: var(--radius-2xl);
+  font-family: var(--font-sans);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+
+  background-color: color-mix(in oklch, var(--c-bg-surface), transparent 20%);
+  border: 1px solid var(--c-border);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  z-index: 50;
+
+  /* Adaptive UI via Container Queries */
+  @container map-stage (inline-size < 550px) {
+    gap: var(--spacing-1);
+    padding: var(--spacing-1-5);
+
+    .ol-demo-toolbar__btn {
+      padding-inline: var(--spacing-2);
+      span {
+        display: none;
+      }
+    }
+  }
+
+  .ol-demo-toolbar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    justify-content: center;
+    min-block-size: 40px;
+    padding-inline: var(--spacing-4);
+    background-color: transparent;
+    color: var(--c-text-secondary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-xl);
+    font-weight: 700;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    transition: all var(--t-fast);
+
+    &:hover {
+      background-color: var(--c-border-subtle);
+      color: white;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    &.ol-demo-toolbar__btn--active {
+      background-color: var(--c-primary);
+      color: white;
+      box-shadow: 0 4px 20px color-mix(in oklch, var(--c-primary), transparent 60%);
+
+      &:hover {
+        background-color: var(--c-primary-active);
+      }
+    }
+
+    &.ol-demo-toolbar__btn--active-secondary {
+      background-color: var(--c-primary-dim);
+      color: var(--c-primary);
+      border-color: color-mix(in oklch, var(--c-primary), transparent 70%);
+
+      &:hover {
+        background-color: color-mix(in oklch, var(--c-primary), transparent 75%);
+      }
+    }
+  }
+
+  .ol-demo-toolbar__divider {
+    inline-size: 1px;
+    margin-inline: var(--spacing-1);
+    margin-block: var(--spacing-2);
+    background-color: var(--c-border);
+  }
+}

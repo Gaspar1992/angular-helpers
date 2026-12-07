@@ -63,7 +63,7 @@ export class MapViewComponent {}
 | Entry Point                                | Description                                                                                                                |
 | :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
 | `@angular-helpers/openlayers/core`         | `provideOpenLayers`, `OlMapComponent`, `OlMapService`, `OlTimeService`, generic `Feature<P>`.                              |
-| `@angular-helpers/openlayers/layers`       | `withLayers`, `OlVectorLayerComponent`, `OlClusterComponent`, `OlHeatmapLayerComponent`, `OlWebGLVectorLayerComponent`.    |
+| `@angular-helpers/openlayers/layers`       | `withLayers`, `provideLayerFactories`, `provideFormatFactories`, vector, cluster, heatmap, and WebGL layer components.     |
 | `@angular-helpers/openlayers/controls`     | `withControls`, zoom, attribution, scale-line, fullscreen, rotate, basemap switcher, `<ol-timeline>`.                      |
 | `@angular-helpers/openlayers/interactions` | `withInteractions`, `withSelectInteraction`, `withDrawInteraction`, `withModifyInteraction`, `withMeasurementInteraction`. |
 | `@angular-helpers/openlayers/overlays`     | `withOverlays`, `OlPopupComponent`, `OlTooltipDirective`.                                                                  |

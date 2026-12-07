@@ -30,7 +30,7 @@ export class OlZoneHelper {
    * Whether the application is running in Zoneless mode (without active Zone.js or with NoopNgZone).
    */
   get isZoneless(): boolean {
-    return !this.ngZone || typeof (globalThis as any).Zone === 'undefined';
+    return !this.ngZone || typeof (globalThis as { Zone?: unknown }).Zone === 'undefined';
   }
 
   /**
