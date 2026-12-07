@@ -7,6 +7,7 @@ import { CodeWindowComponent } from '../shared/components/code-window/code-windo
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
+import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
 
 @Component({
   selector: 'app-home',
@@ -17,6 +18,7 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
     FeatureCardComponent,
     StatsBarComponent,
     SiteFooterComponent,
+    PackageIconComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
@@ -67,7 +69,7 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
                   [routerLink]="p.docsLink"
                   class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-base-200/70 border border-base-content/10 text-base-content/80 hover:border-primary/40 hover:text-primary transition-colors no-underline"
                 >
-                  <span aria-hidden="true">{{ p.icon }}</span>
+                  <app-package-icon [pkg]="p.name" [size]="15" />
                   <span>{{ p.title ?? p.name }}</span>
                 </a>
               }
@@ -209,10 +211,10 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
                     }
 
                     <div class="flex items-start gap-5 relative z-10">
-                      <div class="p-4 bg-base-100 rounded-2xl border border-base-300 shadow-sm">
-                        <span class="text-4xl leading-none shrink-0" aria-hidden="true">{{
-                          p.icon
-                        }}</span>
+                      <div
+                        class="p-3 bg-base-100/70 rounded-2xl border border-base-content/10 shadow-sm"
+                      >
+                        <app-package-icon [pkg]="p.name" [size]="36" />
                       </div>
                       <div>
                         <h3

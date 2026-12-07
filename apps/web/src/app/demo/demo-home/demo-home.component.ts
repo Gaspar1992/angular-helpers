@@ -2,10 +2,11 @@ import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 
 @Component({
   selector: 'app-demo-home',
-  imports: [RouterLink, DemoHeroComponent],
+  imports: [RouterLink, DemoHeroComponent, PackageIconComponent],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -27,9 +28,9 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
             class="demo-card demo-card-interactive flex flex-col gap-5 p-7 no-underline text-base-content focus-visible:outline-2 focus-visible:outline-primary group"
           >
             <div
-              class="p-4 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit group-hover:scale-110 transition-transform duration-300"
+              class="p-3.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit group-hover:scale-110 transition-transform duration-300"
             >
-              <span class="text-4xl leading-none shrink-0 drop-shadow-md">{{ section.icon }}</span>
+              <app-package-icon [pkg]="section.packageName" [size]="36" />
             </div>
 
             <div>

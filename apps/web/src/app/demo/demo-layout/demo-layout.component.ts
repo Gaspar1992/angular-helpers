@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 
 interface DemoSubItem {
   path: string;
@@ -46,7 +47,7 @@ const DEMO_GROUPS: DemoGroup[] = [
 
 @Component({
   selector: 'app-demo-layout',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, PackageIconComponent],
   template: `
     <div
       class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
@@ -86,7 +87,7 @@ const DEMO_GROUPS: DemoGroup[] = [
                     aria-haspopup="menu"
                     (click)="toggleGroup(group.label)"
                   >
-                    <span>{{ group.icon }}</span>
+                    <app-package-icon [pkg]="groupIconId(group)" [size]="16" />
                     <span>{{ group.label }}</span>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -136,7 +137,7 @@ const DEMO_GROUPS: DemoGroup[] = [
                   [routerLinkActiveOptions]="{ exact: group.path === '/demo' }"
                   class="demo-nav-item"
                 >
-                  <span>{{ group.icon }}</span>
+                  <app-package-icon [pkg]="groupIconId(group)" [size]="16" />
                   <span>{{ group.label }}</span>
                 </a>
               }
@@ -198,7 +199,7 @@ const DEMO_GROUPS: DemoGroup[] = [
                 [routerLinkActiveOptions]="{ exact: targetPath === '/demo' }"
                 class="flex flex-col items-center gap-1 px-4 py-2 text-[10px] font-black uppercase tracking-tighter text-base-content/55 hover:text-base-content no-underline whitespace-nowrap transition-all"
               >
-                <span class="text-xl">{{ group.icon }}</span>
+                <app-package-icon [pkg]="groupIconId(group)" [size]="20" />
                 <span>{{ group.label }}</span>
               </a>
             }
@@ -371,6 +372,12 @@ export class DemoLayoutComponent {
   protected readonly openGroup = this.dropdownOpen;
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
+
+  protected groupIconId(group: { path?: string; items?: readonly { path: string }[] }): string {
+    const raw = group.path ?? group.items?.[0]?.path ?? '/demo';
+    if (raw === '/demo') return 'home';
+    return raw.replace(/^\/demo\//, '');
+  }
 
   protected toggleGroup(label: string): void {
     this.cancelClose();

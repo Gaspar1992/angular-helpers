@@ -16,6 +16,7 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
 import { VersionDropdownComponent } from '../shared/version-dropdown.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { VitalsPanelComponent } from './vitals-panel.component';
+import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 
 @Component({
   selector: 'app-docs-layout',
@@ -25,6 +26,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
     RouterLinkActive,
     VersionDropdownComponent,
     VitalsPanelComponent,
+    PackageIconComponent,
   ],
   template: `
     <div
@@ -79,9 +81,11 @@ import { VitalsPanelComponent } from './vitals-panel.component';
               class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-base-content/50 hover:text-base-content hover:bg-base-content/5 transition-all duration-300 no-underline group"
               [title]="lib.label"
             >
-              <span class="text-lg opacity-70 group-hover:opacity-100 transition-opacity">{{
-                getLibraryIcon(lib.id)
-              }}</span>
+              <app-package-icon
+                [pkg]="lib.id"
+                [size]="18"
+                class="opacity-80 group-hover:opacity-100 transition-opacity"
+              />
               <span class="hidden lg:block truncate font-bold">{{ lib.label }}</span>
             </a>
           }
@@ -99,7 +103,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
           <div
             class="flex-none flex items-center gap-3 px-5 h-[57px] border-b border-border-subtle bg-base-200/80"
           >
-            <span class="text-xl drop-shadow-md">{{ getLibraryIcon(lib.id) }}</span>
+            <app-package-icon [pkg]="lib.id" [size]="22" class="drop-shadow-md" />
             <span class="font-black text-sm text-base-content tracking-tight">{{ lib.label }}</span>
           </div>
 

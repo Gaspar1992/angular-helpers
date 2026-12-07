@@ -2,10 +2,11 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { PACKAGES } from '../../../core/config/packages.data';
+import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink],
+  imports: [RouterLink, PackageIconComponent],
   template: `
     <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
@@ -36,9 +37,9 @@ import { PACKAGES } from '../../../core/config/packages.data';
           >
             <div class="flex flex-col gap-4 items-start">
               <div
-                class="p-4 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner group-hover:scale-110 transition-transform"
+                class="p-3.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner group-hover:scale-110 transition-transform"
               >
-                <span class="text-4xl">{{ pkg.icon }}</span>
+                <app-package-icon [pkg]="pkg.name" [size]="36" />
               </div>
               <div class="flex flex-wrap gap-2">
                 @if (pkg.badge) {
