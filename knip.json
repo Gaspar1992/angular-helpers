@@ -40,6 +40,8 @@
         "src/create-package/index.ts",
         "src/workers/*.ts",
         "src/**/*.spec.ts",
+        "src/**/*.bench.ts",
+        "**/src/**/*.bench.ts",
         "test/**/*.spec.ts"
       ],
       "project": ["src/**/*.ts", "**/src/**/*.ts", "test/**/*.ts"],
