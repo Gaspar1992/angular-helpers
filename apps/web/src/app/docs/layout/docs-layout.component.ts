@@ -235,7 +235,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
             <a
               routerLink="/docs"
               queryParamsHandling="merge"
-              class="text-base-content/40 hover:text-base-content transition-colors no-underline"
+              class="text-base-content/65 hover:text-base-content transition-colors no-underline"
               >docs</a
             >
             @if (activeLibrary(); as lib) {
