@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [22.7.0 / 22.10.0] - 2026-12-07
+
+### Features, Hardening & Architecture Patterns
+
+- **`@angular-helpers/storage@22.7.0`**:
+  - Added `createStorageWorkerHandler` and `attachStorageWorker` in `@angular-helpers/storage/worker` (with `BroadcastChannel` Null Object fallback and typed `unknown` error formatting).
+  - **Security fix**: Removed the hardcoded fallback encryption passphrase from `storage.worker.ts` — `encrypt: true` now requires an explicit `passphrase` via `provideStorage({ passphrase })`, `SECURE_STORAGE_PASSPHRASE`, or `options.passphrase`.
+  - Added `StorageLogger`, `NOOP_STORAGE_LOGGER`, `STORAGE_LOGGER`, and `provideStorage({ logger })`, replacing direct `console.*` calls across transports, signals, resources, `EntityStore`, and `OfflineSyncService`.
+- **`@angular-helpers/worker-http@22.7.0`**:
+  - Extracted `OfflineQueueStore` (`IndexedDBQueueStore`, `InMemoryQueueStore`) and `WorkerHttpLogger` / `NOOP_WORKER_HTTP_LOGGER` in `@angular-helpers/worker-http/interceptors`, decoupling IndexedDB persistence from queue orchestration and removing direct `console.*` calls.
+- **`@angular-helpers/openlayers@22.10.0`**:
+  - Added `OL_LAYER_FACTORIES`, `OL_FORMAT_FACTORIES`, `provideLayerFactories`, and `provideFormatFactories` in `@angular-helpers/openlayers/layers` for Open/Closed DI extensibility, and narrowed `any` types in `OlLayerService`, `OlZoneHelper`, and `OlVectorLayerComponent`.
+
 ## [22.3.0 – 22.11.0] - 2026-11-27
 
 ### Features & DX Modernization (`22.x` Series)
