@@ -13,6 +13,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@angular-helpers/security';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 interface LogEntry {
   id: number;
@@ -24,40 +25,28 @@ interface LogEntry {
 
 @Component({
   selector: 'app-security-demo',
-  imports: [DecimalPipe, FormsModule, SafeHtmlDirective],
+  imports: [DecimalPipe, FormsModule, SafeHtmlDirective, DemoHeroComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
-    <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
-      <!-- Header -->
-      <header class="mb-16 text-center sm:text-left">
-        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-5 mb-8">
-          <div
-            class="w-20 h-20 rounded-[2rem] bg-primary/10 flex items-center justify-center text-5xl shadow-2xl border border-primary/20 ring-1 ring-primary/10"
-          >
-            🛡️
-          </div>
-          <div>
-            <h1 class="text-3xl sm:text-5xl font-black text-base-content m-0 tracking-tighter">
-              Security Engine
-            </h1>
-            <p class="text-lg text-base-content/50 m-0 mt-2 font-medium leading-relaxed">
-              Reactive defense-in-depth utilities for modern Angular applications.
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2.5 justify-center sm:justify-start">
-          <span class="badge badge-primary font-black">Regex Security</span>
-          <span class="badge badge-secondary font-black">WebCrypto</span>
-          <span class="badge badge-accent font-black">Secure Storage</span>
-          <span class="badge badge-info font-black">Input Sanitizer</span>
-          <span class="badge badge-success font-black">Password Strength</span>
-          <span class="badge badge-warning font-black">Rate Limiter</span>
-          <span class="badge badge-success font-black">WebAuthn</span>
-        </div>
-      </header>
+    <div class="demo-page">
+      <app-demo-hero
+        icon="🛡️"
+        eyebrow="@angular-helpers/security"
+        title="Security Engine"
+        subtitle="Reactive defense-in-depth utilities for modern Angular applications."
+        [tags]="[
+          { label: 'Regex Security', tone: 'primary' },
+          { label: 'WebCrypto', tone: 'secondary' },
+          { label: 'Secure Storage', tone: 'accent' },
+          { label: 'Input Sanitizer', tone: 'info' },
+          { label: 'Password Strength', tone: 'success' },
+          { label: 'Rate Limiter', tone: 'info' },
+          { label: 'WebAuthn', tone: 'success' },
+        ]"
+      />
 
       <!-- Demo Cards Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-10">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Regex Security -->
         <section class="svc-card">
           <div class="svc-card-head">

@@ -10,6 +10,7 @@ import {
 } from './services/benchmark-runner.service';
 import type { BenchmarkRunResult } from './services/benchmark-runner.service';
 import type { RequestMetrics } from './services/metrics-collector';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 const MODES: readonly BenchmarkMode[] = ['main-thread', 'worker-pool-1', 'worker-pool-4'];
 
@@ -29,28 +30,21 @@ interface ScenarioState {
 
 @Component({
   selector: 'app-worker-http-benchmark',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, DemoHeroComponent],
   providers: [BenchmarkRunnerService],
   template: `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-      <header class="mb-8">
-        <div class="flex flex-wrap items-center gap-3 mb-3">
-          <span class="text-4xl">📊</span>
-          <div>
-            <h1 class="text-2xl sm:text-3xl font-bold text-base-content m-0">
-              Worker HTTP — Benchmark Suite
-            </h1>
-            <p class="text-sm sm:text-base text-base-content/80 m-0 mt-1">
-              Reproducible measurements: main thread vs worker transports
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <span class="badge badge-primary badge-md">Long Tasks</span>
-          <span class="badge badge-secondary badge-md">Dropped Frames</span>
-          <span class="badge badge-accent badge-md">Wall Clock</span>
-        </div>
-      </header>
+    <div class="demo-page">
+      <app-demo-hero
+        icon="📊"
+        eyebrow="@angular-helpers/worker-http"
+        title="Worker HTTP — Benchmark Suite"
+        subtitle="Reproducible measurements: main thread vs worker transports."
+        [tags]="[
+          { label: 'Long Tasks', tone: 'primary' },
+          { label: 'Dropped Frames', tone: 'secondary' },
+          { label: 'Wall Clock', tone: 'accent' },
+        ]"
+      />
 
       <div
         class="bg-base-200 border border-base-300 rounded-xl p-5 mb-6 text-sm text-base-content/80 leading-relaxed"

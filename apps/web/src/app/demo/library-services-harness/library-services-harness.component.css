@@ -64,8 +64,8 @@
 
 .harness-meta-value.success {
   color: #4ade80;
-  border-color: color-mix(in oklch, #22c55e, transparent 70%);
-  background-color: color-mix(in oklch, #22c55e, transparent 90%);
+  border-color: color-mix(in oklab, #22c55e, transparent 70%);
+  background-color: color-mix(in oklab, #22c55e, transparent 90%);
 }
 
 /* Section Container & Titles */
@@ -118,10 +118,10 @@
 }
 
 .harness-status-card:hover {
-  border-color: color-mix(in oklch, var(--c-primary), transparent 60%);
+  border-color: color-mix(in oklab, var(--c-primary), transparent 60%);
   transform: translateY(-4px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
-  background-color: color-mix(in oklch, var(--c-bg-surface), white 1%);
+  background-color: color-mix(in oklab, var(--c-bg-surface), white 1%);
 }
 
 .harness-status-icon {
@@ -172,7 +172,7 @@
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--c-text-muted);
-  background-color: color-mix(in oklch, var(--c-bg-surface), black 4%);
+  background-color: color-mix(in oklab, var(--c-bg-surface), black 4%);
   border-bottom: 2px solid var(--c-border);
   white-space: nowrap;
 }
@@ -189,7 +189,7 @@
   border-bottom: none;
 }
 .harness-table tr:hover td {
-  background-color: color-mix(in oklch, white, transparent 97%);
+  background-color: color-mix(in oklab, white, transparent 97%);
   color: white;
 }
 
@@ -227,7 +227,7 @@
 }
 
 .harness-card:hover {
-  border-color: color-mix(in oklch, var(--c-primary), transparent 50%);
+  border-color: color-mix(in oklab, var(--c-primary), transparent 50%);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   transform: translateY(-6px);
 }
@@ -253,7 +253,7 @@
   font-size: 0.75rem;
   font-weight: 800;
   color: white;
-  background-color: color-mix(in oklch, white, transparent 94%);
+  background-color: color-mix(in oklab, white, transparent 94%);
   border: 1px solid var(--c-border);
   border-radius: var(--r-lg);
   cursor: pointer;
@@ -266,7 +266,7 @@
   background-color: var(--c-primary);
   border-color: var(--c-primary);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px color-mix(in oklch, var(--c-primary), transparent 60%);
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--c-primary), transparent 60%);
 }
 
 .harness-card-actions button:active {
@@ -278,7 +278,7 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-6);
-  background-color: color-mix(in oklch, black, transparent 70%);
+  background-color: color-mix(in oklab, black, transparent 70%);
   border-radius: var(--r-2xl);
   border: 1px solid var(--c-border-subtle);
   box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.5);
@@ -346,7 +346,7 @@
   word-break: break-word;
   font-weight: 600;
   line-height: 1.5;
-  background: color-mix(in oklch, black, transparent 80%);
+  background: color-mix(in oklab, black, transparent 80%);
   padding: 0.5rem 1rem;
   border-radius: var(--r-lg);
   border: 1px solid var(--c-border-subtle);
@@ -355,6 +355,6 @@
 
 .harness-footer-item.has-error .harness-footer-value {
   color: #f87171;
-  background-color: color-mix(in oklch, #ef4444, transparent 90%);
-  border-color: color-mix(in oklch, #ef4444, transparent 70%);
+  background-color: color-mix(in oklab, #ef4444, transparent 90%);
+  border-color: color-mix(in oklab, #ef4444, transparent 70%);
 }

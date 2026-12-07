@@ -15,6 +15,7 @@ import {
   injectEntityStore,
   LocalStorageTransport,
 } from '@angular-helpers/storage';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 // Native factory to load our background app storage worker in Vite/Esbuild
 export function storageWorkerFactory(): Worker | undefined {
@@ -46,7 +47,7 @@ interface TaskEntity {
 
 @Component({
   selector: 'app-storage-demo',
-  imports: [FormField, FormRoot, JsonPipe],
+  imports: [FormField, FormRoot, JsonPipe, DemoHeroComponent],
   templateUrl: './storage-demo.component.html',
   providers: [
     { provide: STORAGE_WORKER_FACTORY, useValue: storageWorkerFactory },

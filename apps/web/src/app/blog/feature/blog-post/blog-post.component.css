@@ -37,7 +37,7 @@
       height: 1.8rem;
       background: linear-gradient(to bottom, var(--color-primary), var(--color-secondary));
       border-radius: 99px;
-      box-shadow: 0 0 15px color-mix(in oklch, var(--color-primary) 60%, transparent);
+      box-shadow: 0 0 15px color-mix(in oklab, var(--color-primary) 60%, transparent);
     }
   }
 
@@ -83,7 +83,7 @@
     background-color: var(--color-primary-dim);
     padding: 0.2em 0.55em;
     border-radius: var(--radius-md);
-    border: 1px solid color-mix(in oklch, var(--color-primary) 20%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-primary) 20%, transparent);
     vertical-align: middle;
   }
 
@@ -116,7 +116,7 @@
     background: var(--color-primary-dim);
     padding: 0.4rem 0.85rem;
     border-radius: var(--radius-full);
-    border: 1px solid color-mix(in oklch, var(--color-primary) 20%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-primary) 20%, transparent);
     line-height: 1;
   }
 
@@ -172,7 +172,7 @@
     font-weight: 900;
     background: linear-gradient(
       transparent 70%,
-      color-mix(in oklch, var(--color-primary) 12%, transparent) 70%
+      color-mix(in oklab, var(--color-primary) 12%, transparent) 70%
     );
   }
 
@@ -223,14 +223,14 @@
     font-weight: 500;
     background: linear-gradient(
       to right,
-      color-mix(in oklch, var(--color-primary) 6%, transparent),
+      color-mix(in oklab, var(--color-primary) 6%, transparent),
       transparent
     );
     padding-block: 2.5rem;
     border-radius: 0 var(--radius-2xl) var(--radius-2xl) 0;
     font-size: 1.25rem;
     position: relative;
-    box-shadow: -20px 0 40px -20px color-mix(in oklch, var(--color-primary) 15%, transparent);
+    box-shadow: -20px 0 40px -20px color-mix(in oklab, var(--color-primary) 15%, transparent);
 
     &::before {
       content: '"';
@@ -362,7 +362,7 @@
   }
 
   & tr:hover td {
-    background-color: color-mix(in oklch, var(--color-primary) 3%, transparent);
+    background-color: color-mix(in oklab, var(--color-primary) 3%, transparent);
     color: var(--color-text-main);
   }
 

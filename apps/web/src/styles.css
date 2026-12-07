@@ -1,8 +1,10 @@
 @import 'tailwindcss';
 
 @plugin "daisyui" {
-  themes: dark;
+  themes: angular-helpers --default;
 }
+
+@import './styles/theme.css';
 
 /* ─── TAILWIND v4 CONTENT SCANNING ───────────────────── */
 @source "../src/**/*.{html,ts}";
@@ -10,8 +12,8 @@
 /* ─── TAILWIND v4 THEME ───────────────────── */
 @theme {
   --color-primary: oklch(69% 0.18 254);
-  --color-primary-active: color-mix(in oklch, var(--color-primary) 90%, black);
-  --color-primary-dim: color-mix(in oklch, var(--color-primary) 10%, transparent);
+  --color-primary-active: color-mix(in oklab, var(--color-primary) 90%, black);
+  --color-primary-dim: color-mix(in oklab, var(--color-primary) 10%, transparent);
 
   --color-secondary: oklch(65% 0.2 285);
   --color-accent: oklch(75% 0.18 200);
@@ -30,8 +32,8 @@
   --color-text-secondary: rgba(255, 255, 255, 0.6);
   --color-text-muted: rgba(255, 255, 255, 0.55);
 
-  --color-border: color-mix(in oklch, white 15%, transparent);
-  --color-border-subtle: color-mix(in oklch, white 8%, transparent);
+  --color-border: color-mix(in oklab, white 15%, transparent);
+  --color-border-subtle: color-mix(in oklab, white 8%, transparent);
 
   /* Radius Scale */
   --radius-xs: 0.125rem;
@@ -81,56 +83,6 @@
   }
 }
 
-/* ─── GLOBAL CSS VARIABLES & DEFAULTS ───────────────────── */
-:root {
-  color-scheme: dark;
-
-  /* Semantic Variables for Component Styles */
-  --c-bg-main: var(--color-bg-main);
-  --c-bg-surface: var(--color-bg-surface);
-  --c-text-main: var(--color-text-main);
-  --c-text-secondary: var(--color-text-secondary);
-  --c-text-muted: var(--color-text-muted);
-  --c-border: var(--color-border);
-  --c-border-subtle: var(--color-border-subtle);
-  --c-primary: var(--color-primary);
-  --c-primary-dim: var(--color-primary-dim);
-  --c-secondary: var(--color-secondary);
-  --c-accent: var(--color-accent);
-
-  /* Spacing mapping */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-
-  --r-sm: 0.25rem;
-  --r-md: 0.375rem;
-  --r-lg: 0.5rem;
-  --r-xl: 0.75rem;
-  --r-2xl: 1rem;
-
-  --t-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-
-  /* DaisyUI Overrides */
-  --radius-selector: var(--r-md);
-  --radius-field: var(--r-sm);
-  --radius-box: var(--r-xl);
-  --rounded-btn: var(--r-md);
-  --rounded-box: var(--r-xl);
-  --rounded-badge: 9999px;
-  --tab-radius: var(--r-md);
-
-  /* Fluid Typography */
-  --fs-base: clamp(0.875rem, 0.15vw + 0.85rem, 1rem);
-  --fs-h1: clamp(2rem, 4vw + 1rem, 3.5rem);
-  --fs-sm: clamp(0.8rem, 0.1vw + 0.75rem, 0.875rem);
-  --fs-xs: clamp(0.7rem, 0.05vw + 0.7rem, 0.75rem);
-  --fs-lg: clamp(1rem, 0.3vw + 1rem, 1.25rem);
-}
-
 @layer base {
   *,
   *::before,
@@ -142,6 +94,11 @@
   /* Global override for bright DaisyUI borders to keep them premium and subtle */
   .border-base-300 {
     border-color: var(--c-border-subtle) !important;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
   }
 
   body {
@@ -161,6 +118,11 @@
     font-weight: 800;
     color: white;
     margin-block-end: 1rem;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   /* ─── GLOBAL FORM ELEMENTS ───────────────────── */
@@ -257,149 +219,59 @@
       }
     }
 
-    &.badge-primary {
-      --_badge-accent: var(--c-primary);
-      color: var(--c-primary);
+    &:is(
+      .badge-primary,
+      .badge-secondary,
+      .badge-accent,
+      .badge-info,
+      .badge-success,
+      .badge-warning,
+      .badge-error
+    ) {
+      color: var(--_badge-accent);
       background: linear-gradient(
         135deg,
-        color-mix(in oklch, var(--c-primary) 6%, transparent) 0%,
-        color-mix(in oklch, var(--c-primary) 1.5%, transparent) 100%
+        color-mix(in oklab, var(--_badge-accent) 8%, transparent) 0%,
+        color-mix(in oklab, var(--_badge-accent) 2%, transparent) 100%
       );
-      border-color: color-mix(in oklch, var(--c-primary) 12%, transparent);
+      border-color: color-mix(in oklab, var(--_badge-accent) 16%, transparent);
+
       &:hover {
         background: linear-gradient(
           135deg,
-          color-mix(in oklch, var(--c-primary) 12%, transparent) 0%,
-          color-mix(in oklch, var(--c-primary) 3%, transparent) 100%
+          color-mix(in oklab, var(--_badge-accent) 14%, transparent) 0%,
+          color-mix(in oklab, var(--_badge-accent) 4%, transparent) 100%
         );
-        border-color: color-mix(in oklch, var(--c-primary) 35%, transparent);
+        border-color: color-mix(in oklab, var(--_badge-accent) 38%, transparent);
         color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--c-primary) 22%, transparent);
+        box-shadow: 0 0 16px color-mix(in oklab, var(--_badge-accent) 22%, transparent);
       }
+    }
+
+    &.badge-primary {
+      --_badge-accent: var(--ah-primary);
     }
     &.badge-secondary {
-      --_badge-accent: var(--c-secondary);
-      color: var(--c-secondary);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--c-secondary) 6%, transparent) 0%,
-        color-mix(in oklch, var(--c-secondary) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--c-secondary) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--c-secondary) 12%, transparent) 0%,
-          color-mix(in oklch, var(--c-secondary) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--c-secondary) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--c-secondary) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-secondary);
     }
     &.badge-accent {
-      --_badge-accent: var(--c-accent);
-      color: var(--c-accent);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--c-accent) 6%, transparent) 0%,
-        color-mix(in oklch, var(--c-accent) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--c-accent) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--c-accent) 12%, transparent) 0%,
-          color-mix(in oklch, var(--c-accent) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--c-accent) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--c-accent) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-accent);
     }
     &.badge-info {
-      --_badge-accent: var(--color-info);
-      color: var(--color-info);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--color-info) 6%, transparent) 0%,
-        color-mix(in oklch, var(--color-info) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--color-info) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--color-info) 12%, transparent) 0%,
-          color-mix(in oklch, var(--color-info) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--color-info) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--color-info) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-info);
     }
     &.badge-success {
-      --_badge-accent: var(--color-success);
-      color: var(--color-success);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--color-success) 6%, transparent) 0%,
-        color-mix(in oklch, var(--color-success) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--color-success) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--color-success) 12%, transparent) 0%,
-          color-mix(in oklch, var(--color-success) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--color-success) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--color-success) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-success);
     }
     &.badge-warning {
-      --_badge-accent: var(--color-warning);
-      color: var(--color-warning);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--color-warning) 6%, transparent) 0%,
-        color-mix(in oklch, var(--color-warning) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--color-warning) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--color-warning) 12%, transparent) 0%,
-          color-mix(in oklch, var(--color-warning) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--color-warning) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--color-warning) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-warning);
     }
     &.badge-error {
-      --_badge-accent: var(--color-error);
-      color: var(--color-error);
-      background: linear-gradient(
-        135deg,
-        color-mix(in oklch, var(--color-error) 6%, transparent) 0%,
-        color-mix(in oklch, var(--color-error) 1.5%, transparent) 100%
-      );
-      border-color: color-mix(in oklch, var(--color-error) 12%, transparent);
-      &:hover {
-        background: linear-gradient(
-          135deg,
-          color-mix(in oklch, var(--color-error) 12%, transparent) 0%,
-          color-mix(in oklch, var(--color-error) 3%, transparent) 100%
-        );
-        border-color: color-mix(in oklch, var(--color-error) 35%, transparent);
-        color: white;
-        box-shadow: 0 0 16px color-mix(in oklch, var(--color-error) 22%, transparent);
-      }
+      --_badge-accent: var(--ah-error);
     }
     &.badge-outline {
       background: rgba(255, 255, 255, 0.02);
-      border: 1px solid color-mix(in oklch, var(--_badge-accent) 25%, transparent);
+      border: 1px solid color-mix(in oklab, var(--_badge-accent) 25%, transparent);
       color: var(--_badge-accent);
       backdrop-filter: blur(8px);
       &::before {
@@ -409,7 +281,7 @@
         background: rgba(255, 255, 255, 0.05);
         border-color: var(--_badge-accent);
         color: white;
-        box-shadow: 0 0 14px color-mix(in oklch, var(--_badge-accent) 20%, transparent);
+        box-shadow: 0 0 14px color-mix(in oklab, var(--_badge-accent) 20%, transparent);
       }
     }
     &.badge-ghost {
@@ -436,48 +308,157 @@
 
   /* ─── SYNTAX HIGHLIGHTING ───────────────────── */
   .c-kw,
-  .hljs-keyword {
-    color: oklch(75% 0.15 300);
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-deletion {
+    color: oklch(76% 0.16 300);
     font-weight: 600;
   }
   .c-fn,
   .hljs-function,
-  .hljs-title {
-    color: oklch(75% 0.15 230);
+  .hljs-title,
+  .hljs-title\.function_ {
+    color: oklch(76% 0.16 235);
+  }
+  .c-typ,
+  .hljs-type,
+  .hljs-built_in,
+  .hljs-title\.class_ {
+    color: oklch(82% 0.14 195);
   }
   .c-str,
-  .hljs-string {
-    color: oklch(80% 0.15 140);
+  .hljs-string,
+  .hljs-addition,
+  .hljs-regexp {
+    color: oklch(80% 0.15 150);
   }
   .c-num,
-  .hljs-number {
-    color: oklch(75% 0.2 40);
+  .hljs-number,
+  .hljs-literal,
+  .hljs-symbol {
+    color: oklch(78% 0.17 55);
+  }
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-property,
+  .hljs-variable,
+  .hljs-template-variable {
+    color: oklch(82% 0.1 250);
+  }
+  .hljs-params {
+    color: oklch(88% 0.04 80);
+  }
+  .hljs-meta,
+  .hljs-doctag {
+    color: oklch(74% 0.18 335);
   }
   .c-cmt,
   .hljs-comment {
-    color: oklch(60% 0.05 250);
+    color: oklch(62% 0.03 255);
     font-style: italic;
   }
-  .c-typ,
-  .hljs-type {
-    color: oklch(85% 0.15 200);
-  }
   .c-tag,
-  .hljs-tag {
-    color: oklch(70% 0.2 340);
+  .hljs-tag,
+  .hljs-name {
+    color: oklch(74% 0.18 20);
+  }
+  .hljs-punctuation,
+  .hljs-operator {
+    color: rgba(255, 255, 255, 0.75);
   }
 
   .hljs {
     display: block;
     overflow-x: auto;
-    padding: 1.5rem;
-    color: var(--c-text-main);
-    background: color-mix(in oklch, var(--c-bg-surface), black 2%);
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.9em;
+    padding: 1.25rem 1.5rem;
+    color: var(--ah-text-main);
+    background: var(--ah-surface-inset);
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.875rem;
     line-height: 1.7;
-    border-radius: var(--rounded-box);
-    border: 1px solid var(--c-border-subtle);
+    border-radius: var(--ah-radius-xl);
+    border: 1px solid var(--ah-border-subtle);
+  }
+
+  .docs-inline-code {
+    padding: 0.125rem 0.4rem;
+    border-radius: 0.375rem;
+    background: color-mix(in oklab, var(--ah-primary) 12%, transparent);
+    color: color-mix(in oklab, var(--ah-primary) 85%, white);
+    border: 1px solid color-mix(in oklab, var(--ah-primary) 22%, transparent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85em;
+    font-weight: 600;
+  }
+
+  /* ─── UNIFIED DEMO LAYOUT & SURFACES ───────────────────── */
+  .demo-page {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+    padding: 1.5rem 0.875rem 3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    animation: fade-in-up 350ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (min-width: 640px) {
+    .demo-page {
+      padding: 2.5rem 1.5rem 4rem;
+      gap: 2rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .demo-page {
+      animation: none;
+    }
+  }
+
+  .demo-card {
+    background: var(--ah-surface-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--ah-border-subtle);
+    border-radius: var(--ah-radius-3xl);
+    box-shadow: var(--ah-shadow-card);
+    position: relative;
+  }
+
+  .demo-card-interactive {
+    transition:
+      transform 250ms var(--ah-ease-default),
+      border-color 250ms ease,
+      box-shadow 250ms ease;
+
+    &:hover {
+      transform: translateY(-3px);
+      border-color: var(--ah-border-hover);
+      box-shadow: var(--ah-shadow-card-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .demo-card-interactive {
+      transition: none;
+
+      &:hover {
+        transform: none;
+      }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .demo-card {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+    }
+
+    .demo-card-interactive:hover {
+      border-color: Highlight;
+      box-shadow: none;
+    }
   }
 }
 

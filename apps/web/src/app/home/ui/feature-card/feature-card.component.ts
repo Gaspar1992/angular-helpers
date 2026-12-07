@@ -4,11 +4,9 @@ import type { Feature } from '../../models/feature.model';
 @Component({
   selector: 'app-feature-card',
   template: `
-    <div
-      class="flex flex-col gap-6 p-8 bg-base-200 border border-base-content/5 rounded-3xl h-full transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl group shadow-sm"
-    >
+    <div class="demo-card demo-card-interactive flex flex-col gap-5 p-7 h-full group">
       <div
-        class="w-14 h-14 flex items-center justify-center bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner group-hover:scale-110 transition-transform duration-300"
+        class="w-14 h-14 flex items-center justify-center bg-primary/10 rounded-2xl border border-primary/20 shadow-inner group-hover:scale-110 transition-transform duration-300"
       >
         <span class="text-3xl leading-none" aria-hidden="true">{{ feature().icon }}</span>
       </div>

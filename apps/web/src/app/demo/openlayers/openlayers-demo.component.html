@@ -1,33 +1,19 @@
-<div class="max-width-container py-10 min-h-screen">
-  <!-- Premium Header -->
-  <header
-    class="mb-10 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6"
-  >
-    <div class="flex items-center gap-4">
-      <div
-        class="p-4 bg-gradient-to-br from-primary/10 to-secondary/10 border border-base-content/5 rounded-2xl shadow-inner"
-      >
-        <span class="text-4xl sm:text-5xl drop-shadow-md">🗺️</span>
-      </div>
-      <div>
-        <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-base-content m-0">
-          OpenLayers <span class="text-base-content/40 font-medium">Demo</span>
-        </h1>
-        <p class="text-base sm:text-lg text-base-content/60 m-0 mt-2 font-medium">
-          High-performance interactive maps with Angular Signals
-        </p>
-      </div>
-    </div>
-    <div class="flex flex-wrap justify-center sm:justify-end gap-2 max-w-[300px]">
-      <span class="badge badge-primary font-black">Signals</span>
-      <span class="badge badge-secondary font-black">Standalone</span>
-      <span class="badge badge-accent font-black">WebGL</span>
-    </div>
-  </header>
+<div class="demo-page">
+  <app-demo-hero
+    icon="🗺️"
+    eyebrow="@angular-helpers/openlayers"
+    title="OpenLayers Interactive Maps"
+    subtitle="High-performance interactive maps with Angular Signals, cluster spiderfication, vector drawing, and WebGL rendering."
+    [tags]="[
+      { label: 'Signals', tone: 'primary' },
+      { label: 'Standalone', tone: 'secondary' },
+      { label: 'WebGL', tone: 'accent' },
+    ]"
+  />
 
   <!-- Main Map Stage -->
   <div
-    class="map-stage-container relative w-full h-[650px] rounded-3xl overflow-hidden shadow-2xl border border-base-content/5 mb-8 bg-base-200"
+    class="map-stage-container relative w-full h-[460px] sm:h-[560px] lg:h-[650px] rounded-3xl overflow-hidden shadow-2xl border border-base-content/5 bg-base-200"
   >
     <ol-map
       [center]="center()"
@@ -441,7 +427,7 @@
 
     <!-- Floating Status Badges -->
     @if (interactionService.selectionCount() > 0 || drawnCount() > 0) {
-      <div class="absolute top-4 left-4 z-[50] flex flex-col gap-2">
+      <div class="absolute top-4 left-14 z-[50] flex flex-col gap-2">
         @if (interactionService.selectionCount() > 0) {
           <div
             class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-base-content"
@@ -510,7 +496,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
     <!-- Interactive Layers Panel -->
     <div class="lg:col-span-2 flex flex-col gap-8">
-      <div class="bg-base-200 border border-base-content/5 rounded-3xl overflow-hidden shadow-2xl">
+      <div class="demo-card overflow-hidden">
         <div class="p-8">
           <h2 class="text-2xl font-black flex items-center gap-3 mb-8 text-base-content">
             <svg
@@ -768,10 +754,8 @@
   </div>
 
   <!-- WebGL Performance Demo -->
-  <div class="mt-16">
-    <div
-      class="bg-base-200 border border-base-content/5 rounded-[2.5rem] p-10 shadow-2xl relative overflow-hidden"
-    >
+  <div class="mt-8">
+    <div class="demo-card rounded-[2.5rem] p-10 relative overflow-hidden">
       <div class="absolute top-0 right-0 p-12 opacity-5 pointer-events-none">
         <svg
           xmlns="http://www.w3.org/2000/svg"

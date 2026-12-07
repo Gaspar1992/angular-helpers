@@ -8,6 +8,7 @@ import {
   safeUrl,
   strongPassword,
 } from '@angular-helpers/security/signal-forms';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 interface SignupModel {
   email: string;
@@ -18,38 +19,32 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [CommonModule, FormField],
+  imports: [CommonModule, FormField, DemoHeroComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
-    <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
-      <header class="mb-16 text-center sm:text-left">
-        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-5 mb-8">
-          <div
-            class="w-20 h-20 rounded-[2rem] bg-primary/10 flex items-center justify-center text-5xl shadow-2xl border border-primary/20 ring-1 ring-primary/10"
+    <div class="demo-page">
+      <app-demo-hero
+        icon="🧪"
+        eyebrow="@angular-helpers/security/signal-forms"
+        title="Signal Forms Validators"
+        [tags]="[
+          { label: 'strongPassword', tone: 'primary' },
+          { label: 'hibpPassword', tone: 'accent' },
+          { label: 'safeHtml', tone: 'info' },
+          { label: 'safeUrl', tone: 'info' },
+          { label: 'noScriptInjection', tone: 'secondary' },
+        ]"
+      >
+        <p
+          class="text-base sm:text-lg text-base-content/70 max-w-2xl mx-auto leading-relaxed font-medium m-0"
+        >
+          Angular Signal Forms bridge from
+          <code
+            class="bg-primary/10 px-2 py-0.5 rounded-lg text-primary font-bold border border-primary/20"
+            >&#64;angular-helpers/security/signal-forms</code
           >
-            🧪
-          </div>
-          <div>
-            <h1 class="text-3xl sm:text-5xl font-black text-base-content m-0 tracking-tighter">
-              Signal Forms Validators
-            </h1>
-            <p class="text-lg text-base-content/50 m-0 mt-2 font-medium leading-relaxed">
-              Angular Signal Forms bridge from
-              <code
-                class="bg-primary/10 px-2 py-0.5 rounded-lg text-primary font-bold border border-primary/10"
-                >@angular-helpers/security/signal-forms</code
-              >
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2.5 justify-center sm:justify-start">
-          <span class="badge badge-primary font-black">strongPassword</span>
-          <span class="badge badge-accent font-black">hibpPassword</span>
-          <span class="badge badge-info font-black">safeHtml</span>
-          <span class="badge badge-info font-black">safeUrl</span>
-          <span class="badge badge-warning font-black">noScriptInjection</span>
-        </div>
-      </header>
+        </p>
+      </app-demo-hero>
 
       <div class="svc-card max-w-3xl mx-auto" data-testid="sf-card">
         <h2 class="svc-card-title mb-10">

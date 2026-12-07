@@ -7,9 +7,16 @@ import {
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Awareness } from 'y-protocols/awareness';
+import * as Y from 'yjs';
+import {
+  applyAwarenessUpdate,
+  Awareness,
+  encodeAwarenessUpdate,
+  removeAwarenessStates,
+} from 'y-protocols/awareness';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 interface UserPresence {
   name: string;
@@ -19,38 +26,29 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [CommonModule, FormsModule, YjsTextDirective],
+  imports: [CommonModule, FormsModule, YjsTextDirective, DemoHeroComponent],
   template: `
-    <div class="max-w-6xl mx-auto px-4 py-8 space-y-8">
-      <!-- Header -->
-      <div class="text-center space-y-4">
-        <div
-          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-semibold border border-primary/20"
-        >
-          <span>🔄</span>
-          <span>@angular-helpers/yjs</span>
-          <span class="badge badge-sm badge-primary">v22.0.0</span>
-        </div>
-        <h1
-          class="text-4xl sm:text-5xl font-black tracking-tight bg-linear-to-r from-primary via-secondary to-accent bg-clip-text text-transparent"
-        >
-          Real-Time CRDT Collaboration & Signals
-        </h1>
-        <p class="text-lg text-base-content/70 max-w-2xl mx-auto">
-          Seamlessly synchronize Angular Signals with Yjs shared types, direct textarea directives
-          with cursor preservation, UndoManager stack, presence awareness, and offline IndexedDB
-          persistence with zero feedback loops.
-        </p>
-      </div>
+    <div class="demo-page">
+      <app-demo-hero
+        icon="🔄"
+        eyebrow="@angular-helpers/yjs"
+        badge="v22.0.0"
+        title="Real-Time CRDT Collaboration & Signals"
+        subtitle="Seamlessly synchronize Angular Signals with Yjs shared types, direct textarea directives with cursor preservation, UndoManager stack, presence awareness, and offline IndexedDB persistence."
+        [tags]="[
+          { label: 'Y.Doc & Signals', tone: 'primary' },
+          { label: 'UndoManager', tone: 'secondary' },
+          { label: 'Awareness', tone: 'accent' },
+          { label: 'IndexedDB', tone: 'info' },
+        ]"
+      />
 
       <!-- Main Interactive Panel Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Column 1 & 2: Collaborative Document & Signals -->
         <div class="lg:col-span-2 space-y-6">
           <!-- Collaborative Editor Card -->
-          <div
-            class="card bg-base-200/50 backdrop-blur-md border border-base-300 shadow-xl rounded-3xl p-6 space-y-6"
-          >
+          <div class="demo-card p-6 space-y-6">
             <div
               class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-base-300"
             >
@@ -148,9 +146,7 @@ interface UserPresence {
           <!-- Feature Cards Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Offline Persistence Card -->
-            <div
-              class="card bg-base-200/50 backdrop-blur-md border border-base-300 p-5 space-y-3 rounded-2xl"
-            >
+            <div class="demo-card p-5 space-y-3">
               <div class="flex items-center gap-3">
                 <span class="text-2xl">💾</span>
                 <div>
@@ -178,9 +174,7 @@ interface UserPresence {
             </div>
 
             <!-- CRDT Architecture Specs -->
-            <div
-              class="card bg-base-200/50 backdrop-blur-md border border-base-300 p-5 space-y-3 rounded-2xl"
-            >
+            <div class="demo-card p-5 space-y-3">
               <div class="flex items-center gap-3">
                 <span class="text-2xl">⚡</span>
                 <div>
@@ -208,9 +202,7 @@ interface UserPresence {
 
         <!-- Column 3: Presence & Active Collaborators -->
         <div class="space-y-6">
-          <div
-            class="card bg-base-200/50 backdrop-blur-md border border-base-300 shadow-xl rounded-3xl p-6 space-y-6"
-          >
+          <div class="demo-card p-6 space-y-6">
             <div class="flex items-center justify-between pb-4 border-b border-base-300">
               <div class="flex items-center gap-3">
                 <span class="text-3xl">👥</span>
@@ -266,7 +258,10 @@ interface UserPresence {
                   class="text-center py-8 px-4 bg-base-300/20 rounded-2xl border border-dashed border-base-300 text-base-content/50 text-xs space-y-1"
                 >
                   <p>No remote peers connected.</p>
-                  <p class="text-[11px]">Click "Simulate Join" to test live presence awareness.</p>
+                  <p class="text-[11px]">
+                    Open another tab in this browser for live BroadcastChannel sync, or click
+                    "Simulate Join".
+                  </p>
                 </div>
               }
 
@@ -313,21 +308,13 @@ export class YjsDemoComponent {
 
   // Root Yjs Document service
   protected readonly yjs = inject(YjsDocService);
+  private readonly destroyRef = inject(DestroyRef);
 
   // Yjs Shared Map for document properties
   private readonly yMap = this.yjs.doc.getMap<string>('doc_properties');
 
   // Yjs Shared Text for collaborative content
   protected readonly yText = this.yjs.doc.getText('doc_content');
-
-  constructor() {
-    if (this.yText.length === 0) {
-      this.yText.insert(
-        0,
-        'Architect reactive Angular applications with CRDT state management. Signals and directives automatically synchronize across users with zero feedback loops.',
-      );
-    }
-  }
 
   // WritableSignal bound to single 'title' key in Yjs Shared Map
   protected readonly title = yjsSignal<string>(this.yMap, {
@@ -338,13 +325,22 @@ export class YjsDemoComponent {
   // UndoManager tracking both map and collaborative text
   protected readonly undoRef = injectYjsUndoManager([this.yMap, this.yText]);
 
-  // Awareness binding with mock awareness instance
-  private readonly mockAwarenessDoc = new YjsDocService().doc;
-  private readonly awarenessInstance = new Awareness(this.mockAwarenessDoc);
+  // Awareness binding tied to the active Yjs document
+  private readonly awarenessInstance = new Awareness(this.yjs.doc);
+
+  private static readonly AVATAR_COLORS = [
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#ec4899',
+    '#8b5cf6',
+    '#06b6d4',
+  ];
 
   protected readonly presence = injectYjsAwareness<UserPresence>(this.awarenessInstance, {
-    name: 'Senior Architect',
-    color: '#3b82f6',
+    name: `Architect #${String(this.yjs.doc.clientID).slice(-4)}`,
+    color:
+      YjsDemoComponent.AVATAR_COLORS[this.yjs.doc.clientID % YjsDemoComponent.AVATAR_COLORS.length],
   });
 
   // IndexedDB persistence binding
@@ -352,11 +348,94 @@ export class YjsDemoComponent {
 
   private readonly simulatedCount = signal(1);
 
+  constructor() {
+    if (this.yText.length === 0) {
+      this.yText.insert(
+        0,
+        'Architect reactive Angular applications with CRDT state management. Signals and directives automatically synchronize across users with zero feedback loops.',
+      );
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel('angular_helpers_yjs_demo_sync');
+
+      const handleDocUpdate = (update: Uint8Array, origin: unknown) => {
+        if (origin !== 'broadcast') {
+          channel.postMessage({ type: 'doc-update', update: Array.from(update) });
+        }
+      };
+
+      const handleAwarenessUpdate = (
+        { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+        origin: unknown,
+      ) => {
+        if (origin !== 'broadcast') {
+          const changed = added.concat(updated, removed);
+          const encoded = encodeAwarenessUpdate(this.awarenessInstance, changed);
+          channel.postMessage({ type: 'awareness-update', update: Array.from(encoded) });
+        }
+      };
+
+      this.yjs.doc.on('update', handleDocUpdate);
+      this.awarenessInstance.on('update', handleAwarenessUpdate);
+
+      channel.onmessage = (event: MessageEvent) => {
+        const data = event.data as
+          | { type: 'doc-update' | 'awareness-update'; update: number[] }
+          | { type: 'sync-request' }
+          | undefined;
+        if (!data) return;
+
+        if (data.type === 'doc-update') {
+          Y.applyUpdate(this.yjs.doc, new Uint8Array(data.update), 'broadcast');
+        } else if (data.type === 'awareness-update') {
+          applyAwarenessUpdate(this.awarenessInstance, new Uint8Array(data.update), 'broadcast');
+        } else if (data.type === 'sync-request') {
+          channel.postMessage({
+            type: 'doc-update',
+            update: Array.from(Y.encodeStateAsUpdate(this.yjs.doc)),
+          });
+          channel.postMessage({
+            type: 'awareness-update',
+            update: Array.from(
+              encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID]),
+            ),
+          });
+        }
+      };
+
+      // Request current state from existing tabs and announce our own presence
+      channel.postMessage({ type: 'sync-request' });
+      channel.postMessage({
+        type: 'awareness-update',
+        update: Array.from(encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID])),
+      });
+
+      const handleUnload = () => {
+        removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
+      };
+
+      if (typeof window !== 'undefined') {
+        window.addEventListener('beforeunload', handleUnload);
+      }
+
+      this.destroyRef.onDestroy(() => {
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('beforeunload', handleUnload);
+        }
+        removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
+        this.yjs.doc.off('update', handleDocUpdate);
+        this.awarenessInstance.off('update', handleAwarenessUpdate);
+        channel.close();
+      });
+    }
+  }
+
   simulateRemoteUserJoin(): void {
     const id = this.simulatedCount();
     this.simulatedCount.update((c) => c + 1);
 
-    const simulatedDoc = new YjsDocService().doc;
+    const simulatedDoc = new Y.Doc();
     const remoteAwareness = new Awareness(simulatedDoc);
 
     const colors = ['#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
@@ -367,31 +446,11 @@ export class YjsDemoComponent {
       color: randomColor,
     });
 
-    const states = new Map(this.awarenessInstance.getStates());
-    const localState = remoteAwareness.getLocalState();
-    if (localState) {
-      states.set(remoteAwareness.clientID, localState);
-    }
-
-    // Broadcast change event
-    (this.awarenessInstance as any).emit('change', [
-      {
-        added: [remoteAwareness.clientID],
-        updated: [],
-        removed: [],
-      },
-    ]);
+    const update = encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]);
+    applyAwarenessUpdate(this.awarenessInstance, update, 'simulated');
   }
 
   removeSimulatedUser(clientID: number): void {
-    const states = this.awarenessInstance.getStates();
-    states.delete(clientID);
-    (this.awarenessInstance as any).emit('change', [
-      {
-        added: [],
-        updated: [],
-        removed: [clientID],
-      },
-    ]);
+    removeAwarenessStates(this.awarenessInstance, [clientID], 'simulated');
   }
 }

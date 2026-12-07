@@ -14,7 +14,7 @@ import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge
     >
       <a
         routerLink="/"
-        class="flex items-center gap-2 no-underline text-base-content transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary focus-visible:rounded-sm"
+        class="flex items-center gap-2 shrink-0 no-underline text-base-content transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary focus-visible:rounded-sm"
         aria-label="Angular Helpers home"
       >
         <img
@@ -26,11 +26,13 @@ import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge
           class="object-contain"
           aria-hidden="true"
         />
-        <span class="font-bold text-[0.9rem] sm:text-base tracking-[-0.02em]">Angular Helpers</span>
+        <span class="font-bold text-[0.9rem] sm:text-base tracking-[-0.02em] whitespace-nowrap"
+          >Angular Helpers</span
+        >
       </a>
 
       <!-- Actions & Nav -->
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-1.5 sm:gap-3">
         @defer (on idle) {
           <app-offline-badge />
         }
@@ -76,7 +78,7 @@ import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge
                   [routerLink]="item.path"
                   routerLinkActive="bg-primary/10 text-base-content"
                   [routerLinkActiveOptions]="{ exact: false }"
-                  class="inline-block px-3 py-1.5 text-sm font-medium text-base-content/60 no-underline rounded-md transition-colors hover:text-base-content hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+                  class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/60 no-underline rounded-md transition-colors hover:text-base-content hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {{ item.label }}
                 </a>

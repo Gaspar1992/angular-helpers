@@ -9,6 +9,7 @@ import {
   RateLimiterService,
   SensitiveClipboardService,
 } from '@angular-helpers/security';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 interface DemoLog {
   id: number;
@@ -20,37 +21,26 @@ interface DemoLog {
 
 @Component({
   selector: 'app-security-utilities-demo',
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DemoHeroComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
-    <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
-      <header class="mb-16 text-center sm:text-left">
-        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-5 mb-8">
-          <div
-            class="w-20 h-20 rounded-[2rem] bg-primary/10 flex items-center justify-center text-5xl shadow-2xl border border-primary/20 ring-1 ring-primary/10"
-          >
-            🧰
-          </div>
-          <div>
-            <h1 class="text-3xl sm:text-5xl font-black text-base-content m-0 tracking-tighter">
-              Security Utilities
-            </h1>
-            <p class="text-lg text-base-content/50 m-0 mt-2 font-medium leading-relaxed">
-              Reactive Forms validators, JWT, HIBP, CSRF, rate limiting, and more.
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2.5 justify-center sm:justify-start">
-          <span class="badge badge-primary font-black">Validators</span>
-          <span class="badge badge-secondary font-black">JWT</span>
-          <span class="badge badge-accent font-black">HIBP</span>
-          <span class="badge badge-info font-black">Rate Limiter</span>
-          <span class="badge badge-warning font-black">CSRF</span>
-          <span class="badge badge-success font-black">Clipboard</span>
-        </div>
-      </header>
+    <div class="demo-page">
+      <app-demo-hero
+        icon="🧰"
+        eyebrow="@angular-helpers/security/forms"
+        title="Security Utilities"
+        subtitle="Reactive Forms validators, JWT, HIBP, CSRF, rate limiting, and sensitive clipboard."
+        [tags]="[
+          { label: 'Validators', tone: 'primary' },
+          { label: 'JWT', tone: 'secondary' },
+          { label: 'HIBP', tone: 'accent' },
+          { label: 'Rate Limiter', tone: 'info' },
+          { label: 'CSRF', tone: 'primary' },
+          { label: 'Clipboard', tone: 'success' },
+        ]"
+      />
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-10">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Reactive Forms validators -->
         <section class="svc-card" data-testid="validators-card">
           <div class="svc-card-head">

@@ -5,33 +5,33 @@ import type { Stat } from '../models/stat.model';
 export const HOME_FEATURES: readonly Feature[] = [
   {
     icon: '⚡',
-    title: 'Signal-based',
-    desc: 'Reactive APIs built on Angular signals and OnPush. No zone.js, no surprises.',
+    title: 'Signal-first & Zoneless',
+    desc: 'Reactive APIs built on Angular signals and OnPush across every library. No zone.js, no surprises.',
   },
   {
     icon: '🎯',
     title: 'Strongly Typed',
-    desc: 'Strict TypeScript throughout. Every service, every callback, every return value.',
+    desc: 'Strict TypeScript throughout. Typed signals, schemas, workers, and test harnesses.',
   },
   {
     icon: '🛡️',
-    title: 'Off-main-thread',
-    desc: 'Regex and HTTP run in isolated Web Workers. ReDoS protection and non-blocking requests.',
+    title: 'Off-Main-Thread Workers',
+    desc: 'HTTP, ReDoS-safe regex, and AES-GCM storage run in isolated Web Workers without blocking the UI.',
   },
   {
     icon: '🌳',
-    title: 'Tree-shakable',
-    desc: 'Opt-in provider model. Include only what you use. Production bundles stay lean.',
+    title: 'Modular & Tree-Shakable',
+    desc: 'Granular secondary entry points across 9 packages. Include only what you use.',
   },
   {
-    icon: '🔒',
-    title: 'Permission-aware',
-    desc: 'Permission checks and secure-context validation built into every browser service.',
+    icon: '🗺️',
+    title: 'Maps & Real-Time CRDTs',
+    desc: 'Signal-driven OpenLayers maps, WebGL layers, and Yjs multi-user collaboration out of the box.',
   },
   {
     icon: '♻️',
-    title: 'Lifecycle-safe',
-    desc: 'DestroyRef on every service. Workers, streams, and timers always clean up.',
+    title: 'SSR & Lifecycle-Safe',
+    desc: 'Platform-safe guards and DestroyRef cleanup on every service, worker, stream, and subscription.',
   },
 ];
 
@@ -169,6 +169,76 @@ export class PrefsComponent {
       theme<span class="c-punc">:</span> state<span class="c-punc">.</span>theme <span class="c-punc">===</span> <span class="c-str">'light'</span> <span class="c-punc">?</span> <span class="c-str">'dark'</span> <span class="c-punc">:</span> <span class="c-str">'light'</span>
     <span class="c-punc">}));</span>
   <span class="c-punc">}</span>
+<span class="c-brace">}</span>`,
+  },
+  {
+    title: 'openlayers.ts',
+    raw: `import { Component, signal } from '@angular/core';
+import { OlMapComponent } from '@angular-helpers/openlayers/core';
+import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
+import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
+
+@Component({
+  imports: [OlMapComponent, OlVectorLayerComponent, OlZoomControlComponent],
+  template: \`
+    <ol-map [center]="center()" [zoom]="12">
+      <ol-zoom-control />
+      <ol-vector-layer id="cities" [features]="cities()" />
+    </ol-map>
+  \`,
+})
+export class MapDemoComponent {
+  readonly center = signal<[number, number]>([2.17, 41.38]);
+  readonly cities = signal([]);
+}`,
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component, signal <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> OlMapComponent <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/openlayers/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> OlVectorLayerComponent <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/openlayers/layers'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> OlZoomControlComponent <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/openlayers/controls'</span><span class="c-punc">;</span>
+
+<span class="c-kw">@Component</span><span class="c-punc">({</span>
+  imports<span class="c-punc">: [</span>OlMapComponent<span class="c-punc">,</span> OlVectorLayerComponent<span class="c-punc">,</span> OlZoomControlComponent<span class="c-punc">],</span>
+  template<span class="c-punc">:</span> <span class="c-str">\`
+    &lt;ol-map [center]="center()" [zoom]="12"&gt;
+      &lt;ol-zoom-control /&gt;
+      &lt;ol-vector-layer id="cities" [features]="cities()" /&gt;
+    &lt;/ol-map&gt;
+  \`</span><span class="c-punc">,</span>
+<span class="c-punc">})</span>
+<span class="c-kw">export class</span> <span class="c-type">MapDemoComponent</span> <span class="c-brace">{</span>
+  <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">readonly</span> center <span class="c-punc">=</span> signal<span class="c-punc">&lt;[</span>number<span class="c-punc">,</span> number<span class="c-punc">]&gt;([</span>2.17<span class="c-punc">,</span> 41.38<span class="c-punc">]);</span></span>
+  <span class="c-kw">readonly</span> cities <span class="c-punc">=</span> signal<span class="c-punc">([]);</span>
+<span class="c-brace">}</span>`,
+  },
+  {
+    title: 'yjs.ts',
+    raw: `import { Component, inject } from '@angular/core';
+import { YjsDocService, yjsSignal, YjsTextDirective } from '@angular-helpers/yjs';
+import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
+
+@Component({
+  imports: [YjsTextDirective],
+  template: \`<textarea [yjsText]="body"></textarea>\`,
+})
+export class CollabDocComponent {
+  private readonly yjs = inject(YjsDocService);
+  readonly title = yjsSignal(this.yjs.doc.getMap('meta'), { key: 'title', initialValue: 'Roadmap' });
+  readonly body = this.yjs.doc.getText('body');
+  readonly db = injectYjsIndexeddb('collab-doc', this.yjs.doc);
+}`,
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component, inject <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> YjsDocService, yjsSignal, YjsTextDirective <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/yjs'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> injectYjsIndexeddb <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/yjs/indexeddb'</span><span class="c-punc">;</span>
+
+<span class="c-kw">@Component</span><span class="c-punc">({</span>
+  imports<span class="c-punc">: [</span>YjsTextDirective<span class="c-punc">],</span>
+  template<span class="c-punc">:</span> <span class="c-str">\`&lt;textarea [yjsText]="body"&gt;&lt;/textarea&gt;\`</span><span class="c-punc">,</span>
+<span class="c-punc">})</span>
+<span class="c-kw">export class</span> <span class="c-type">CollabDocComponent</span> <span class="c-brace">{</span>
+  <span class="c-kw">private readonly</span> yjs <span class="c-punc">=</span> inject<span class="c-punc">(</span>YjsDocService<span class="c-punc">);</span>
+  <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">readonly</span> title <span class="c-punc">=</span> yjsSignal<span class="c-punc">(</span><span class="c-kw">this</span><span class="c-punc">.</span>yjs<span class="c-punc">.</span>doc<span class="c-punc">.</span>getMap<span class="c-punc">(</span><span class="c-str">'meta'</span><span class="c-punc">), {</span> key<span class="c-punc">:</span> <span class="c-str">'title'</span><span class="c-punc">,</span> initialValue<span class="c-punc">:</span> <span class="c-str">'Roadmap'</span> <span class="c-brace">}</span><span class="c-punc">);</span></span>
+  <span class="c-kw">readonly</span> body <span class="c-punc">=</span> <span class="c-kw">this</span><span class="c-punc">.</span>yjs<span class="c-punc">.</span>doc<span class="c-punc">.</span>getText<span class="c-punc">(</span><span class="c-str">'body'</span><span class="c-punc">);</span>
+  <span class="c-kw">readonly</span> db <span class="c-punc">=</span> injectYjsIndexeddb<span class="c-punc">(</span><span class="c-str">'collab-doc'</span><span class="c-punc">,</span> <span class="c-kw">this</span><span class="c-punc">.</span>yjs<span class="c-punc">.</span>doc<span class="c-punc">);</span>
 <span class="c-brace">}</span>`,
   },
 ];

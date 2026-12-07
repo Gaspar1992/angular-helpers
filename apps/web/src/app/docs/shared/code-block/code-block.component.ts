@@ -1,5 +1,5 @@
-import { Component, input, ElementRef, viewChild, effect, computed, signal } from '@angular/core';
-import { injectPlatform } from '@angular-helpers/core';
+import { Component, input, inject, computed, signal } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { injectClipboard } from '@angular-helpers/browser-web-apis';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -27,24 +27,31 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   template: `
     <div class="code-block-wrapper">
       <header class="code-header">
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="hidden sm:flex items-center gap-1.5" aria-hidden="true">
+            <span class="w-2.5 h-2.5 rounded-full bg-error/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-warning/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-success/70"></span>
+          </div>
           <span class="lang-badge">{{ displayLanguage() }}</span>
           @if (filename()) {
             <span
-              class="filename-badge text-[0.65rem] font-black text-base-content/40 font-mono tracking-wide bg-base-content/5 px-2 py-0.5 rounded border border-border-subtle"
+              class="filename-badge text-[0.7rem] font-semibold text-base-content/60 font-mono tracking-wide bg-base-content/5 px-2.5 py-0.5 rounded-md border border-border-subtle truncate"
               >{{ filename() }}</span
             >
           }
         </div>
         <button
+          type="button"
           class="copy-btn"
+          [class.copied]="copied()"
           (click)="copy()"
           [attr.aria-label]="'Copy ' + displayLanguage() + ' code'"
         >
           {{ copied() ? 'Copied!' : 'Copy' }}
         </button>
       </header>
-      <pre><code #codeEl class="language-{{ normalizedLanguage() }}" [textContent]="code()"></code></pre>
+      <pre><code class="hljs language-{{ normalizedLanguage() }}" [innerHTML]="highlightedCode()"></code></pre>
     </div>
   `,
   styles: [
@@ -52,26 +59,32 @@ const LANGUAGE_ALIASES: Record<string, string> = {
       @reference "../../../../styles.css";
 
       .code-block-wrapper {
-        background: var(--c-bg-surface);
-        border-radius: 12px;
+        background: var(--ah-surface-glass);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-radius: 1rem;
         overflow: hidden;
         margin-block: var(--space-4);
-        border: 1px solid var(--c-border);
-        box-shadow: 0 4px 20px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.3));
+        border: 1px solid var(--ah-border-subtle);
+        box-shadow: var(--ah-shadow-card);
 
-        /* Native Nesting */
         .code-header {
-          @apply flex justify-between items-center px-4 py-2 bg-base-200 border-b border-border-subtle;
+          @apply flex justify-between items-center gap-3 px-4 py-2.5 border-b border-border-subtle;
+          background: color-mix(in oklab, var(--ah-bg-main) 50%, transparent);
 
           .lang-badge {
-            @apply text-[0.6rem] font-black text-primary uppercase tracking-widest bg-primary/10 px-3 py-1 rounded-full border border-primary/25 font-mono;
+            @apply text-[0.65rem] font-bold text-primary uppercase tracking-wider bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/25 font-mono shrink-0;
           }
 
           .copy-btn {
-            @apply text-[0.65rem] font-black px-4 py-1.5 bg-base-content/5 border border-border-subtle rounded-full text-base-content/60 cursor-pointer uppercase tracking-wider transition-all duration-150;
+            @apply text-[0.7rem] font-bold px-3.5 py-1 bg-base-content/5 border border-border-subtle rounded-full text-base-content/70 cursor-pointer uppercase tracking-wider transition-all duration-150 shrink-0;
 
             &:hover {
-              @apply bg-base-content/10 text-base-content border-base-content/50;
+              @apply bg-base-content/10 text-base-content border-base-content/35;
+            }
+
+            &.copied {
+              @apply bg-success/15 text-success border-success/35;
             }
 
             &:focus-visible {
@@ -82,19 +95,22 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
         pre {
           margin: 0;
-          padding: var(--space-4) var(--space-6);
+          padding: 0;
           overflow-x: auto;
           background: transparent;
         }
 
-        code {
-          font-family: var(--font-mono);
+        code.hljs {
+          border: none;
+          border-radius: 0;
+          background: transparent;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: var(--fs-sm);
           line-height: 1.7;
+          padding: var(--space-4) var(--space-6);
           white-space: pre-wrap;
           word-break: break-word;
 
-          /* Fluid typography adaptation */
           @container (width > 600px) {
             font-size: var(--fs-base);
             white-space: pre;
@@ -122,22 +138,18 @@ export class CodeBlockComponent {
     return lang.charAt(0).toUpperCase() + lang.slice(1);
   });
 
-  protected codeEl = viewChild.required<ElementRef<HTMLElement>>('codeEl');
   protected copied = signal(false);
-  private readonly platform = injectPlatform();
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly clipboard = injectClipboard();
 
-  constructor() {
-    effect(() => {
-      const codeValue = this.code();
-      const el = this.codeEl();
-      if (el && this.platform.isBrowser) {
-        el.nativeElement.textContent = codeValue;
-        delete el.nativeElement.dataset['highlighted'];
-        hljs.highlightElement(el.nativeElement);
-      }
-    });
-  }
+  protected readonly highlightedCode = computed(() => {
+    const raw = this.code();
+    const lang = this.normalizedLanguage();
+    const html = hljs.getLanguage(lang)
+      ? hljs.highlight(raw, { language: lang, ignoreIllegals: true }).value
+      : hljs.highlightAuto(raw).value;
+    return this.sanitizer.bypassSecurityTrustHtml(html);
+  });
 
   protected async copy(): Promise<void> {
     const success = await this.clipboard.writeText(this.code());

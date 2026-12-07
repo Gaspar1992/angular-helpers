@@ -118,7 +118,7 @@ export interface CodeTab {
           background: linear-gradient(
             to right,
             transparent,
-            color-mix(in oklch, white, transparent 80%),
+            color-mix(in oklab, white, transparent 80%),
             transparent
           );
           z-index: 20;
@@ -129,7 +129,7 @@ export interface CodeTab {
           align-items: center;
           justify-content: space-between;
           padding-inline: var(--spacing-4);
-          background-color: color-mix(in oklch, var(--c-bg-surface), black 2%);
+          background-color: color-mix(in oklab, var(--c-bg-surface), black 2%);
           border-block-end: 1px solid var(--c-border-subtle);
           user-select: none;
           z-index: 10;

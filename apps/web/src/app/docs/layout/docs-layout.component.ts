@@ -28,7 +28,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
   ],
   template: `
     <div
-      class="flex h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="flex h-[calc(100dvh-52px)] sm:h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- First Sidebar - Libraries -->
       <aside
@@ -91,7 +91,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
       <!-- Second Sidebar - Library Sections -->
       @if (activeLibrary(); as lib) {
         <aside
-          class="fixed lg:sticky lg:top-0 h-full w-64 z-40 bg-base-200/50 backdrop-blur-md border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 shadow-xl lg:shadow-none"
+          class="fixed lg:sticky lg:top-0 h-full w-[min(16rem,calc(100vw-4rem))] lg:w-64 z-40 bg-base-200/50 backdrop-blur-md border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 shadow-xl lg:shadow-none"
           [class.-left-72]="!sidebarOpen()"
           [class.left-16]="sidebarOpen()"
         >
@@ -143,12 +143,16 @@ import { VitalsPanelComponent } from './vitals-panel.component';
                           >{{ item.label }}</span
                         >
                         @if (item.experimental) {
-                          <span class="badge badge-warning text-[9px] ml-auto select-none"
+                          <span
+                            class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 ml-auto select-none"
                             >EXP</span
                           >
                         }
                         @if (item.hasFn) {
-                          <span class="badge badge-info text-[9px] ml-auto select-none">FN</span>
+                          <span
+                            class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 ml-auto select-none"
+                            >FN</span
+                          >
                         }
                       </a>
                     </li>
@@ -284,7 +288,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
         <!-- Page Content -->
         <main
           id="main-content"
-          class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12"
+          class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24"
           tabindex="-1"
         >
           <div class="w-full">
@@ -314,7 +318,7 @@ import { VitalsPanelComponent } from './vitals-panel.component';
             }
             @if (activeLibrary(); as lib) {
               <footer
-                class="max-w-[900px] mx-auto mt-12 pt-8 border-t border-border-subtle flex flex-col gap-6"
+                class="max-w-[900px] mx-auto mt-12 pt-8 pb-20 border-t border-border-subtle flex flex-col gap-6"
               >
                 @if (prevNextItems(); as nav) {
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

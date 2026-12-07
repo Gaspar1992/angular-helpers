@@ -45,7 +45,7 @@ import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
           font-size: var(--fs-base);
 
           thead {
-            background-color: color-mix(in oklch, var(--c-bg-surface), white 3%);
+            background-color: color-mix(in oklab, var(--c-bg-surface), white 3%);
 
             th {
               padding-inline: var(--spacing-4);
@@ -89,7 +89,7 @@ import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
             border-block-end: none;
           }
           tr:hover td {
-            background-color: color-mix(in oklch, var(--c-text-main), transparent 97%);
+            background-color: color-mix(in oklab, var(--c-text-main), transparent 97%);
           }
         }
       }

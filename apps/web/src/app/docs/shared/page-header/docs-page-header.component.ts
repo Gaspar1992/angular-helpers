@@ -1,4 +1,4 @@
-import { Component, input, inject } from '@angular/core';
+import { Component, input, inject, computed } from '@angular/core';
 import { Router } from '@angular/router';
 import { DocsHistoryService } from '../../services/docs-history.service';
 
@@ -37,7 +37,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         </button>
       </div>
 
-      <p class="docs-page-lead" [innerHTML]="lead()"></p>
+      <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
 
       @if (scope() || requiresSecureContext()) {
         <div class="header-meta flex gap-3 mt-6">
@@ -56,7 +56,9 @@ import { DocsHistoryService } from '../../services/docs-history.service';
       @reference "../../../../styles.css";
 
       .docs-page-header {
-        margin-block-end: var(--spacing-10);
+        margin-block-end: var(--spacing-8);
+        padding-block-end: var(--spacing-6);
+        border-bottom: 1px solid var(--ah-border-subtle);
 
         .header-top {
           display: flex;
@@ -69,11 +71,21 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         .docs-page-title {
           margin-block-end: 0;
           font-size: var(--fs-h1);
-          @apply text-base-content;
+          background: linear-gradient(to right, #ffffff, var(--ah-primary), var(--ah-accent));
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          -webkit-text-fill-color: transparent;
+
+          @media (forced-colors: active) {
+            background: none;
+            color: CanvasText;
+            -webkit-text-fill-color: CanvasText;
+          }
 
           &.title-mono {
             font-family: var(--font-mono);
-            font-weight: 700;
+            font-weight: 800;
           }
         }
 
@@ -134,6 +146,10 @@ export class DocsPageHeaderComponent {
 
   private readonly router = inject(Router);
   private readonly historyService = inject(DocsHistoryService);
+
+  protected readonly formattedLead = computed(() =>
+    this.lead().replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>'),
+  );
 
   private getCleanPath(): string {
     return this.router.url.split(/[?#]/)[0];

@@ -1,38 +1,30 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 @Component({
   selector: 'app-demo-home',
-  imports: [RouterLink],
+  imports: [RouterLink, DemoHeroComponent],
   template: `
-    <div class="max-width-container py-12 sm:py-20">
-      <header class="text-center mb-16 px-4">
-        <p class="text-xs font-black uppercase tracking-[0.2em] text-primary m-0 mb-4">
-          Interactive Demos
-        </p>
-        <h1
-          class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 mb-6"
-        >
-          Explore Angular Helpers
-        </h1>
-        <p
-          class="text-lg text-base-content/50 leading-relaxed max-w-[520px] mx-auto m-0 mb-10 font-medium"
-        >
-          Live, interactive demonstrations built with signals, OnPush, and modern Angular patterns.
-        </p>
-        <div class="flex gap-3 justify-center flex-wrap">
-          <span class="badge badge-primary font-bold px-4">Angular 22+</span>
-          <span class="badge badge-secondary font-bold px-4">Signals</span>
-          <span class="badge badge-accent font-bold px-4">OnPush</span>
-        </div>
-      </header>
+    <div class="demo-page">
+      <app-demo-hero
+        icon="⚡"
+        eyebrow="Interactive Demos"
+        title="Explore Angular Helpers"
+        subtitle="Live, interactive demonstrations built with signals, OnPush, and modern Angular patterns."
+        [tags]="[
+          { label: 'Angular 22+', tone: 'primary' },
+          { label: 'Signals', tone: 'secondary' },
+          { label: 'OnPush', tone: 'accent' },
+        ]"
+      />
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 px-4 sm:px-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         @for (section of sections; track section.path) {
           <a
             [routerLink]="section.path"
-            class="flex flex-col gap-6 p-8 bg-base-200 border border-base-content/5 rounded-3xl no-underline text-base-content transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl focus-visible:outline-2 focus-visible:outline-primary relative overflow-hidden group shadow-sm"
+            class="demo-card demo-card-interactive flex flex-col gap-5 p-7 no-underline text-base-content focus-visible:outline-2 focus-visible:outline-primary group"
           >
             <div
               class="p-4 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit group-hover:scale-110 transition-transform duration-300"

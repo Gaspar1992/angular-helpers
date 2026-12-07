@@ -51,9 +51,7 @@ const INTERFACE_COLUMNS = [
         <app-docs-page-header [title]="s.name" [lead]="s.description" />
 
         @if (s.fnVersion && s.methods.length > 0) {
-          <div
-            class="flex items-center gap-4 p-5 mb-10 bg-base-200 border border-border-subtle rounded-3xl shadow-sm"
-          >
+          <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
             <span class="text-xs font-black uppercase tracking-widest text-base-content/70 ml-2"
               >API Variant</span
             >

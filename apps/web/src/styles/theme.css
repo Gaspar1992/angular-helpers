@@ -1,0 +1,164 @@
+/* ─── ANGULAR HELPERS DESIGN SYSTEM & THEME ───────────────────── */
+/* 3-Tier Token Architecture + DaisyUI v5 Custom Theme ("angular-helpers") */
+
+@plugin "daisyui/theme" {
+  name: 'angular-helpers';
+  default: true;
+  prefersdark: true;
+  color-scheme: 'dark';
+  --color-base-100: #09090b;
+  --color-base-200: #18181b;
+  --color-base-300: #27272a;
+  --color-base-content: oklch(93% 0.008 260);
+  --color-primary: oklch(69% 0.18 254);
+  --color-primary-content: #ffffff;
+  --color-secondary: oklch(65% 0.2 285);
+  --color-secondary-content: #ffffff;
+  --color-accent: oklch(75% 0.18 200);
+  --color-accent-content: #09090b;
+  --color-neutral: #1e1e2e;
+  --color-neutral-content: oklch(90% 0.01 260);
+  --color-info: oklch(70% 0.15 230);
+  --color-info-content: #09090b;
+  --color-success: oklch(72% 0.15 150);
+  --color-success-content: #09090b;
+  --color-warning: oklch(80% 0.15 85);
+  --color-warning-content: #09090b;
+  --color-error: oklch(65% 0.18 25);
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.5rem;
+}
+
+:root,
+[data-theme='angular-helpers'] {
+  /* Native Browser UI */
+  color-scheme: dark;
+
+  /* ── Tier 1: Core Palette, Fluid Typography, Radii & Motion ── */
+  --ah-bg-main: #09090b;
+  --ah-bg-surface: #18181b;
+  --ah-bg-elevated: #1e1e2e;
+
+  --ah-text-main: rgba(255, 255, 255, 0.92);
+  --ah-text-secondary: rgba(255, 255, 255, 0.65);
+  --ah-text-muted: rgba(255, 255, 255, 0.5);
+
+  --ah-primary: oklch(69% 0.18 254);
+  --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);
+  --ah-primary-dim: color-mix(in oklab, var(--ah-primary) 12%, transparent);
+  --ah-secondary: oklch(65% 0.2 285);
+  --ah-accent: oklch(75% 0.18 200);
+
+  --ah-info: oklch(70% 0.15 230);
+  --ah-success: oklch(72% 0.15 150);
+  --ah-warning: oklch(80% 0.15 85);
+  --ah-error: oklch(65% 0.18 25);
+
+  --ah-fs-xs: clamp(0.7rem, 0.05vw + 0.7rem, 0.75rem);
+  --ah-fs-sm: clamp(0.8rem, 0.1vw + 0.75rem, 0.875rem);
+  --ah-fs-base: clamp(0.875rem, 0.15vw + 0.85rem, 1rem);
+  --ah-fs-lg: clamp(1rem, 0.3vw + 1rem, 1.25rem);
+  --ah-fs-h1: clamp(2rem, 4vw + 1rem, 3.5rem);
+
+  --ah-radius-sm: 0.25rem;
+  --ah-radius-md: 0.375rem;
+  --ah-radius-lg: 0.5rem;
+  --ah-radius-xl: 0.75rem;
+  --ah-radius-2xl: 1rem;
+  --ah-radius-3xl: 1.5rem;
+  --ah-radius-full: 9999px;
+
+  --ah-ease-default: cubic-bezier(0.16, 1, 0.3, 1);
+  --ah-ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
+  --ah-t-fast: 150ms var(--ah-ease-snappy);
+
+  /* ── Tier 2: Semantic Surfaces, Borders & Depth (in oklab for neutral safety) ── */
+  --ah-surface-glass: color-mix(in oklab, var(--ah-bg-surface) 62%, transparent);
+  --ah-surface-inset: color-mix(in oklab, var(--ah-bg-main) 55%, transparent);
+  --ah-border: color-mix(in oklab, white 15%, transparent);
+  --ah-border-subtle: color-mix(in oklab, white 9%, transparent);
+  --ah-border-hover: color-mix(in oklab, var(--ah-primary) 42%, transparent);
+  --ah-highlight-top: color-mix(in oklab, white 7%, transparent);
+
+  --ah-shadow-card: 0 12px 36px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ah-highlight-top);
+  --ah-shadow-card-hover:
+    0 20px 44px -14px rgba(0, 0, 0, 0.55),
+    0 0 28px color-mix(in oklab, var(--ah-primary) 14%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 12%, transparent);
+
+  --ah-scrollbar-track: var(--ah-bg-main);
+  --ah-scrollbar-thumb: color-mix(in oklab, white 22%, transparent);
+
+  accent-color: var(--ah-primary);
+  scrollbar-color: var(--ah-scrollbar-thumb) var(--ah-scrollbar-track);
+  scrollbar-width: thin;
+
+  /* ── Backward-Compatible Aliases (--c-*, --space-*, --r-*, --fs-*) ── */
+  --c-bg-main: var(--ah-bg-main);
+  --c-bg-surface: var(--ah-bg-surface);
+  --c-text-main: var(--ah-text-main);
+  --c-text-secondary: var(--ah-text-secondary);
+  --c-text-muted: var(--ah-text-muted);
+  --c-border: var(--ah-border);
+  --c-border-subtle: var(--ah-border-subtle);
+  --c-primary: var(--ah-primary);
+  --c-primary-dim: var(--ah-primary-dim);
+  --c-secondary: var(--ah-secondary);
+  --c-accent: var(--ah-accent);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --r-sm: var(--ah-radius-sm);
+  --r-md: var(--ah-radius-md);
+  --r-lg: var(--ah-radius-lg);
+  --r-xl: var(--ah-radius-xl);
+  --r-2xl: var(--ah-radius-2xl);
+
+  --t-fast: var(--ah-t-fast);
+
+  --fs-xs: var(--ah-fs-xs);
+  --fs-sm: var(--ah-fs-sm);
+  --fs-base: var(--ah-fs-base);
+  --fs-lg: var(--ah-fs-lg);
+  --fs-h1: var(--ah-fs-h1);
+
+  --radius-selector: var(--ah-radius-lg);
+  --radius-field: var(--ah-radius-sm);
+  --radius-box: var(--ah-radius-xl);
+  --rounded-btn: var(--ah-radius-md);
+  --rounded-box: var(--ah-radius-xl);
+  --rounded-badge: var(--ah-radius-full);
+  --tab-radius: var(--ah-radius-md);
+}
+
+::selection {
+  background-color: color-mix(in oklab, var(--ah-primary) 32%, transparent);
+  color: #ffffff;
+}
+
+@supports not (scrollbar-color: auto) {
+  :root {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--ah-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--ah-scrollbar-thumb);
+    border-radius: var(--ah-radius-full);
+  }
+}

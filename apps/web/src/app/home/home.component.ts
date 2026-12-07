@@ -20,42 +20,61 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
   ],
   template: `
     <!-- MAIN WRAPPER -->
-    <main id="main-content" class="min-h-screen">
+    <main id="main-content" class="min-h-dvh overflow-x-clip">
       <!-- HERO SECTION -->
       <section class="hero-section @container">
-        <!-- Ambient Background -->
-        <div class="ambient-glow glow-primary"></div>
-        <div class="ambient-glow glow-secondary"></div>
+        <!-- Ambient Background & Dot Grid -->
+        <div class="hero-grid" aria-hidden="true"></div>
+        <div class="ambient-glow glow-primary" aria-hidden="true"></div>
+        <div class="ambient-glow glow-secondary" aria-hidden="true"></div>
 
-        <div class="max-width-container grid place-items-center gap-12 @3xl:gap-16">
-          <header class="text-center max-w-3xl flex flex-col items-center gap-6 z-10">
+        <div
+          class="max-width-container grid grid-cols-1 place-items-center gap-10 sm:gap-12 @3xl:gap-16 min-w-0 relative z-10"
+        >
+          <header
+            class="text-center w-full max-w-3xl min-w-0 flex flex-col items-center gap-6 z-10"
+          >
             <!-- Badge -->
-            <div class="badge badge-outline gap-2 p-4 rounded-full shadow-sm">
-              <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              <span class="text-[11px] font-black uppercase tracking-widest text-base-content/80"
-                >Angular v22 Ready</span
-              >
+            <div
+              class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
+            >
+              <span class="w-2 h-2 rounded-full bg-primary animate-pulse" aria-hidden="true"></span>
+              <span class="text-[11px] font-bold uppercase tracking-widest">Angular v22 Ready</span>
             </div>
 
             <!-- Hero Headline -->
             <h1
-              class="text-5xl @3xl:text-[5rem] font-black leading-[1.1] tracking-tight text-balance text-base-content m-0"
+              class="text-4xl sm:text-5xl @3xl:text-[5rem] font-black leading-[1.1] tracking-tight text-balance text-base-content m-0"
             >
-              Master Web APIs in <br />
-              <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-primary"
-                >Angular.</span
+              The Modular Toolkit for <br />
+              <span
+                class="hero-accent text-transparent bg-clip-text bg-gradient-to-r from-white via-primary to-accent"
+                >Modern Angular.</span
               >
             </h1>
 
             <p
-              class="text-lg @xl:text-xl text-base-content/80 font-medium text-balance max-w-2xl m-0"
+              class="text-base sm:text-lg @xl:text-xl text-base-content/75 font-medium text-balance max-w-2xl m-0"
             >
-              Signal-based utilities to seamlessly integrate Browser APIs, Security, Storage, and
-              Web Workers. Zero boilerplate.
+              Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage,
+              Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.
             </p>
 
+            <!-- Ecosystem Quick Links -->
+            <div class="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
+              @for (p of packages; track p.npmPackage) {
+                <a
+                  [routerLink]="p.docsLink"
+                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-base-200/70 border border-base-content/10 text-base-content/80 hover:border-primary/40 hover:text-primary transition-colors no-underline"
+                >
+                  <span aria-hidden="true">{{ p.icon }}</span>
+                  <span>{{ p.title ?? p.name }}</span>
+                </a>
+              }
+            </div>
+
             <!-- Actions -->
-            <div class="flex flex-wrap items-center justify-center gap-4 mt-4">
+            <div class="flex flex-wrap items-center justify-center gap-4 mt-2">
               <a
                 routerLink="/docs"
                 class="btn btn-primary btn-lg shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-8 border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -64,9 +83,10 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
               </a>
               <!-- Interactive install snippet -->
               <div
-                class="flex items-center gap-3 bg-base-200 border border-base-300 rounded-xl px-4 py-2 shadow-inner relative"
+                class="flex items-center gap-2 sm:gap-3 max-w-full min-w-0 bg-base-200/70 backdrop-blur-md border border-base-content/10 hover:border-primary/35 rounded-xl px-3 sm:px-4 py-2 shadow-inner transition-colors relative"
               >
-                <code class="font-mono text-sm text-base-content/90 font-semibold"
+                <code
+                  class="font-mono text-xs sm:text-sm text-base-content/90 font-semibold overflow-x-auto whitespace-nowrap no-scrollbar"
                   >pnpm add @angular-helpers/browser-web-apis</code
                 >
                 <button
@@ -110,9 +130,7 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
           </header>
 
           <!-- Code Window -->
-          <div
-            class="w-full max-w-4xl z-10 shadow-2xl rounded-box overflow-hidden border border-base-300"
-          >
+          <div class="demo-card w-full max-w-4xl min-w-0 z-10 overflow-hidden">
             <app-code-window [tabs]="codeTabs" />
           </div>
         </div>
@@ -145,24 +163,24 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
           aria-labelledby="packages-title"
           class="py-24 sm:py-32 px-6 border-b border-base-300 bg-base-100 @container"
         >
-          <div class="max-width-container">
-            <p
-              class="text-xs font-black uppercase tracking-[0.2em] text-primary m-0 mb-4 text-center"
+          <div class="max-width-container text-center">
+            <div
+              class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-bold uppercase tracking-widest mb-4"
             >
               Modular Architecture
-            </p>
+            </div>
             <h2
               id="packages-title"
-              class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 mb-16 text-center text-balance"
+              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-14 text-center text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1"
             >
               Nine packages. <br class="sm:hidden" />Zero bloat.
             </h2>
 
-            <div class="grid grid-cols-1 @4xl:grid-cols-2 gap-8">
+            <div class="grid grid-cols-1 @4xl:grid-cols-2 gap-6 text-left">
               @for (p of packages; track p.npmPackage; let i = $index) {
                 <div [class.@4xl:col-span-2]="i === 0" class="h-full">
                   <div
-                    class="flex flex-col gap-8 bg-base-200 border border-base-300 rounded-[2rem] p-6 sm:p-10 h-full transition-colors duration-300 hover:border-primary/50 group relative overflow-hidden shadow-xl"
+                    class="demo-card demo-card-interactive flex flex-col gap-6 p-6 sm:p-8 h-full group overflow-hidden"
                   >
                     @if (i === 0) {
                       <div
@@ -218,21 +236,23 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
                       [innerHTML]="p.description"
                     ></p>
 
-                    <div class="flex flex-wrap gap-2.5 mt-2 relative z-10">
+                    <div class="flex flex-wrap gap-2 mt-1 relative z-10">
                       @for (item of p.highlights; track item) {
                         <span
-                          class="badge badge-outline border-base-content/20 hover:border-base-content/40 text-base-content/80 h-auto py-1.5 whitespace-normal text-left"
+                          class="px-3 py-1 rounded-full text-xs font-semibold bg-base-content/5 border border-base-content/10 text-base-content/80"
                         >
                           {{ item }}
                         </span>
                       }
                     </div>
 
-                    <div class="mt-auto pt-8 flex items-center justify-between relative z-10">
+                    <div
+                      class="mt-auto pt-8 flex flex-wrap items-center justify-between gap-3 relative z-10"
+                    >
                       @if (p.docsLink) {
                         <a
                           [routerLink]="p.docsLink"
-                          class="btn btn-ghost btn-sm text-base-content/70 hover:text-base-content hover:bg-base-content/5 rounded-xl font-bold px-4 focus-visible:outline-2 focus-visible:outline-primary"
+                          class="btn btn-ghost btn-sm text-base-content/75 hover:text-base-content hover:bg-base-content/5 rounded-xl font-bold px-4 focus-visible:outline-2 focus-visible:outline-primary"
                         >
                           Explore documentation <span class="ml-1">→</span>
                         </a>
@@ -240,6 +260,15 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
                         <span class="text-sm text-base-content/50 italic font-medium ml-4"
                           >Documentation under construction</span
                         >
+                      }
+                      @if (p.demoLink) {
+                        <a
+                          [routerLink]="p.demoLink"
+                          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <span aria-hidden="true">▶</span>
+                          <span>Live Demo</span>
+                        </a>
                       }
                     </div>
                   </div>
@@ -254,10 +283,15 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
       @defer (hydrate on viewport) {
         <section
           aria-labelledby="cta-title"
-          class="py-24 sm:py-32 px-6 border-b border-base-300 bg-base-200"
+          class="py-20 sm:py-28 px-4 sm:px-6 border-b border-base-300 bg-base-100"
         >
-          <div class="max-w-[560px] mx-auto text-center flex flex-col items-center gap-6">
-            <div class="p-5 bg-base-100 rounded-[2rem] border border-base-300 shadow-inner mb-2">
+          <div
+            class="demo-card max-w-3xl mx-auto p-10 sm:p-14 text-center flex flex-col items-center gap-6 relative overflow-hidden"
+          >
+            <div class="cta-glow" aria-hidden="true"></div>
+            <div
+              class="p-4 bg-primary/10 rounded-3xl border border-primary/20 shadow-inner mb-1 relative z-10"
+            >
               <img
                 ngSrc="icon.webp"
                 alt=""
@@ -269,26 +303,34 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
             </div>
             <h2
               id="cta-title"
-              class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 text-balance"
+              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1 relative z-10"
             >
               Ready to scale?
             </h2>
-            <p class="text-lg text-base-content/70 leading-relaxed font-medium m-0 text-balance">
+            <p
+              class="text-base sm:text-lg text-base-content/70 leading-relaxed font-medium m-0 max-w-xl text-balance relative z-10"
+            >
               Join hundreds of developers building robust, high-performance Angular applications
               with our specialized helper suite.
             </p>
-            <div class="flex flex-wrap gap-4 justify-center mt-4">
+            <div class="flex flex-wrap gap-3 sm:gap-4 justify-center mt-2 relative z-10">
               <a
                 routerLink="/docs"
-                class="btn btn-primary btn-lg px-10 rounded-2xl font-black shadow-xl shadow-primary/20 border-none focus-visible:outline-2 focus-visible:outline-primary"
+                class="btn btn-primary btn-lg px-8 rounded-2xl font-bold shadow-xl shadow-primary/20 border-none focus-visible:outline-2 focus-visible:outline-primary"
               >
                 Start building
+              </a>
+              <a
+                routerLink="/demo"
+                class="btn btn-outline btn-lg border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-8 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                Explore Demos
               </a>
               <a
                 href="https://github.com/Gaspar1992/angular-helpers"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-outline btn-lg border-base-300 hover:border-base-content/30 hover:bg-base-content/5 text-base-content font-bold px-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
+                class="btn btn-ghost btn-lg text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-bold px-6 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
               >
                 GitHub
               </a>
@@ -303,7 +345,21 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
   styles: `
     @reference "../../styles.css";
     .hero-section {
-      @apply relative overflow-hidden pt-24 pb-32 border-b border-base-300 bg-base-100;
+      @apply relative overflow-hidden pt-20 sm:pt-24 pb-24 sm:pb-32 border-b border-base-300 bg-base-100;
+    }
+    .hero-grid {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(
+        circle,
+        color-mix(in oklab, white 18%, transparent) 1px,
+        transparent 1px
+      );
+      background-size: 24px 24px;
+      mask-image: radial-gradient(ellipse 75% 65% at 50% 30%, black 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 30%, black 35%, transparent 100%);
+      pointer-events: none;
+      opacity: 0.45;
     }
     .ambient-glow {
       @apply absolute rounded-full blur-[120px] pointer-events-none opacity-50;
@@ -314,6 +370,36 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
     .glow-secondary {
       @apply top-1/2 -right-20 w-80 h-80 bg-secondary/10;
     }
+    .cta-glow {
+      position: absolute;
+      top: -4rem;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(32rem, 90vw);
+      height: 12rem;
+      background: radial-gradient(
+        ellipse at center,
+        color-mix(in oklab, var(--ah-primary) 18%, transparent) 0%,
+        color-mix(in oklab, var(--ah-accent) 10%, transparent) 50%,
+        transparent 75%
+      );
+      filter: blur(36px);
+      pointer-events: none;
+    }
+    @media (forced-colors: active) {
+      .hero-grid,
+      .ambient-glow,
+      .cta-glow {
+        display: none;
+      }
+      .hero-accent,
+      .bento-title,
+      .cta-title {
+        background: none;
+        color: CanvasText;
+        -webkit-text-fill-color: CanvasText;
+      }
+    }
   `,
 })
 export class HomeComponent {
@@ -321,10 +407,11 @@ export class HomeComponent {
 
   constructor() {
     this.seo.updateMetadata({
-      title: 'Browser APIs, Security, Storage & Workers',
+      title: 'The Modular Toolkit for Modern Angular',
       description:
-        'Signal-based utilities to seamlessly integrate Browser APIs, Security, Storage, and Web Workers into Angular applications. Zero boilerplate, zero main-thread jank.',
-      keywords: 'Angular, Web Workers, Signals, WebCrypto, Geolocation, Security',
+        'Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.',
+      keywords:
+        'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
     });
   }
 

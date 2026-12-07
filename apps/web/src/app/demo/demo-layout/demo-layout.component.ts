@@ -42,7 +42,6 @@ const DEMO_GROUPS: DemoGroup[] = [
   { path: '/demo/openlayers', label: 'OpenLayers', icon: '🗺️' },
   { path: '/demo/storage', label: 'Storage', icon: '💾' },
   { path: '/demo/yjs', label: 'Yjs', icon: '🔄' },
-  { path: '/demo/router-resources', label: 'Router', icon: '🧭' },
 ];
 
 @Component({
@@ -50,25 +49,25 @@ const DEMO_GROUPS: DemoGroup[] = [
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   template: `
     <div
-      class="min-h-screen bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
+      class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
     >
       <!-- Header -->
-      <header class="demo-header sticky top-[56px] z-[90]">
-        <div class="max-width-container h-15 flex items-center justify-between gap-4">
+      <header class="demo-header sticky top-[52px] sm:top-[56px] z-[90]">
+        <div class="max-width-container h-15 flex items-center justify-between gap-3 xl:gap-4">
           <!-- Logo -->
-          <a routerLink="/" class="demo-logo-link group">
+          <a routerLink="/" class="demo-logo-link group shrink-0">
             <div class="demo-logo-icon">
               <span class="text-xl">⚡</span>
             </div>
             <span
-              class="font-black text-base tracking-tighter text-base-content group-hover:text-primary transition-colors"
+              class="hidden xl:inline font-black text-base tracking-tighter text-base-content group-hover:text-primary transition-colors whitespace-nowrap"
             >
               Angular Helpers
             </span>
           </a>
 
           <!-- Desktop Nav -->
-          <nav class="hidden md:flex gap-1 flex-1 justify-center" aria-label="Demo sections">
+          <nav class="hidden lg:flex gap-1 flex-1 justify-center" aria-label="Demo sections">
             @for (group of groups; track group.label) {
               @if (group.items) {
                 <!-- Dropdown Group -->
@@ -153,31 +152,10 @@ const DEMO_GROUPS: DemoGroup[] = [
             <span>→</span>
           </a>
         </div>
-
-        <!-- Mobile Bottom Nav -->
-        <nav
-          class="fixed bottom-0 left-0 right-0 bg-base-200/90 backdrop-blur-lg border-t border-base-content/10 md:hidden z-100 px-2 py-1 shadow-2xl"
-        >
-          <div class="flex justify-around py-1 overflow-x-auto no-scrollbar">
-            @for (group of groups; track group.label) {
-              @if (group.path || group.items?.[0]?.path; as targetPath) {
-                <a
-                  [routerLink]="targetPath"
-                  routerLinkActive="text-primary bg-primary/10 rounded-xl"
-                  [routerLinkActiveOptions]="{ exact: targetPath === '/demo' }"
-                  class="flex flex-col items-center gap-1 px-4 py-2 text-[10px] font-black uppercase tracking-tighter text-base-content/40 hover:text-base-content no-underline whitespace-nowrap transition-all"
-                >
-                  <span class="text-xl">{{ group.icon }}</span>
-                  <span>{{ group.label }}</span>
-                </a>
-              }
-            }
-          </div>
-        </nav>
       </header>
 
       <!-- Main Content with Error Boundary -->
-      <main class="flex-1 w-full pb-24 md:pb-12 overflow-x-hidden">
+      <main class="flex-1 w-full pb-24 lg:pb-12 overflow-x-clip">
         @boundary {
           <router-outlet />
         } @error (let err) {
@@ -203,16 +181,40 @@ const DEMO_GROUPS: DemoGroup[] = [
           </div>
         }
       </main>
+
+      <!-- Mobile Bottom Nav (outside demo-header so backdrop-filter does not trap position: fixed) -->
+      <nav
+        class="fixed bottom-0 left-0 right-0 bg-base-200/95 backdrop-blur-lg border-t border-base-content/10 lg:hidden z-100 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+        aria-label="Mobile demo navigation"
+      >
+        <div
+          class="flex justify-start sm:justify-around gap-1 px-1 py-1 overflow-x-auto no-scrollbar"
+        >
+          @for (group of groups; track group.label) {
+            @if (group.path || group.items?.[0]?.path; as targetPath) {
+              <a
+                [routerLink]="targetPath"
+                routerLinkActive="text-primary bg-primary/10 rounded-xl"
+                [routerLinkActiveOptions]="{ exact: targetPath === '/demo' }"
+                class="flex flex-col items-center gap-1 px-4 py-2 text-[10px] font-black uppercase tracking-tighter text-base-content/55 hover:text-base-content no-underline whitespace-nowrap transition-all"
+              >
+                <span class="text-xl">{{ group.icon }}</span>
+                <span>{{ group.label }}</span>
+              </a>
+            }
+          }
+        </div>
+      </nav>
     </div>
   `,
   styles: [
     `
       .demo-header {
-        background: color-mix(in oklch, var(--c-bg-main), transparent 15%);
+        background: color-mix(in oklab, var(--c-bg-main), transparent 15%);
         backdrop-filter: blur(20px) saturate(1.4);
         border-block-end: 1px solid var(--c-border-subtle);
         box-shadow:
-          0 1px 0 color-mix(in oklch, white, transparent 97%),
+          0 1px 0 color-mix(in oklab, white, transparent 97%),
           0 4px 20px rgba(0, 0, 0, 0.3);
       }
 
@@ -231,25 +233,25 @@ const DEMO_GROUPS: DemoGroup[] = [
         padding: 0.25rem;
         background: var(--c-primary-dim);
         border-radius: var(--r-lg);
-        border: 1px solid color-mix(in oklch, var(--c-primary), transparent 70%);
-        box-shadow: 0 0 12px color-mix(in oklch, var(--c-primary), transparent 80%);
+        border: 1px solid color-mix(in oklab, var(--c-primary), transparent 70%);
+        box-shadow: 0 0 12px color-mix(in oklab, var(--c-primary), transparent 80%);
         transition:
           border-color 150ms ease,
           box-shadow 150ms ease;
       }
       .demo-logo-link:hover .demo-logo-icon {
-        border-color: color-mix(in oklch, var(--c-primary), transparent 40%);
-        box-shadow: 0 0 20px color-mix(in oklch, var(--c-primary), transparent 60%);
+        border-color: color-mix(in oklab, var(--c-primary), transparent 40%);
+        box-shadow: 0 0 20px color-mix(in oklab, var(--c-primary), transparent 60%);
       }
 
       /* ─── Nav Items ───────────────────── */
       .demo-nav-item {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        padding: 0.4rem 1rem;
+        gap: 0.45rem;
+        padding: 0.4rem 0.65rem;
         border-radius: 99px;
-        font-size: 0.875rem;
+        font-size: 0.8125rem;
         font-weight: 700;
         color: var(--c-text-muted);
         text-decoration: none;
@@ -260,33 +262,41 @@ const DEMO_GROUPS: DemoGroup[] = [
         white-space: nowrap;
       }
 
+      @media (min-width: 1280px) {
+        .demo-nav-item {
+          gap: 0.5rem;
+          padding: 0.45rem 0.85rem;
+          font-size: 0.875rem;
+        }
+      }
+
       .demo-nav-item:hover {
         color: var(--c-text-main);
-        background: color-mix(in oklch, var(--c-text-main), transparent 94%);
+        background: color-mix(in oklab, var(--c-text-main), transparent 94%);
         border-color: var(--c-border-subtle);
       }
 
       .demo-nav-item--active {
         color: var(--c-primary) !important;
         background: var(--c-primary-dim) !important;
-        border-color: color-mix(in oklch, var(--c-primary), transparent 70%) !important;
+        border-color: color-mix(in oklab, var(--c-primary), transparent 70%) !important;
         box-shadow:
-          0 0 16px color-mix(in oklch, var(--c-primary), transparent 80%),
-          inset 0 1px 0 color-mix(in oklch, white, transparent 92%);
+          0 0 16px color-mix(in oklab, var(--c-primary), transparent 80%),
+          inset 0 1px 0 color-mix(in oklab, white, transparent 92%);
       }
 
       /* ─── Dropdown ───────────────────── */
       .demo-dropdown {
         min-width: 220px;
         padding: 0.5rem;
-        background: color-mix(in oklch, var(--c-bg-surface), black 3%);
+        background: color-mix(in oklab, var(--c-bg-surface), black 3%);
         backdrop-filter: blur(24px) saturate(1.5);
         border: 1px solid var(--c-border);
         border-radius: var(--r-2xl);
         box-shadow:
           0 24px 48px -12px rgba(0, 0, 0, 0.5),
-          0 0 0 1px color-mix(in oklch, white, transparent 96%),
-          0 0 40px color-mix(in oklch, var(--c-primary), transparent 92%);
+          0 0 0 1px color-mix(in oklab, white, transparent 96%),
+          0 0 40px color-mix(in oklab, var(--c-primary), transparent 92%);
         animation: dropdown-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
@@ -326,7 +336,7 @@ const DEMO_GROUPS: DemoGroup[] = [
 
       .demo-dropdown__item:hover {
         color: var(--c-text-main);
-        background: color-mix(in oklch, var(--c-text-main), transparent 93%);
+        background: color-mix(in oklab, var(--c-text-main), transparent 93%);
       }
 
       .demo-dropdown__dot {
@@ -340,7 +350,7 @@ const DEMO_GROUPS: DemoGroup[] = [
 
       .demo-dropdown__item:hover .demo-dropdown__dot {
         background: var(--c-primary);
-        box-shadow: 0 0 8px color-mix(in oklch, var(--c-primary), transparent 50%);
+        box-shadow: 0 0 8px color-mix(in oklab, var(--c-primary), transparent 50%);
       }
 
       .demo-dropdown__item--active {
@@ -350,7 +360,7 @@ const DEMO_GROUPS: DemoGroup[] = [
 
       .demo-dropdown__item--active .demo-dropdown__dot {
         background: var(--c-primary);
-        box-shadow: 0 0 8px color-mix(in oklch, var(--c-primary), transparent 50%);
+        box-shadow: 0 0 8px color-mix(in oklab, var(--c-primary), transparent 50%);
       }
     `,
   ],

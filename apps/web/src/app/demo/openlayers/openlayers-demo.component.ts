@@ -58,6 +58,7 @@ import { FeatureInspectorComponent } from './components/feature-inspector.compon
 import { MapTelemetryComponent } from './components/map-telemetry.component';
 
 import { OPENLAYERS_DEMO_BASEMAPS } from './openlayers-demo.constants';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 @Component({
   encapsulation: ViewEncapsulation.None,
@@ -81,6 +82,7 @@ import { OPENLAYERS_DEMO_BASEMAPS } from './openlayers-demo.constants';
     OlTooltipDirective,
     FeatureInspectorComponent,
     MapTelemetryComponent,
+    DemoHeroComponent,
   ],
   styleUrl: './openlayers-demo.component.css',
   providers: [

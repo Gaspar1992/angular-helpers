@@ -80,24 +80,24 @@ export interface OverviewConfig {
             </div>
             {{ group.label }}
           </h2>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             @for (service of group.items; track service.id) {
               <a
                 [routerLink]="[service.id]"
                 queryParamsHandling="merge"
-                class="flex flex-col p-8 bg-base-200 border border-base-content/5 rounded-[2rem] transition-all hover:border-primary/40 hover:shadow-2xl group no-underline shadow-sm"
+                class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
               >
                 <h3
-                  class="text-lg font-black text-base-content m-0 mb-3 tracking-tight group-hover:text-primary transition-colors"
+                  class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
                 >
                   {{ service.name }}
                 </h3>
                 <p
-                  class="text-sm text-base-content/50 leading-relaxed m-0 flex-1 font-medium"
-                  [innerHTML]="service.description"
+                  class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
+                  [innerHTML]="formatDescription(service.description)"
                 ></p>
                 <div
-                  class="flex items-center gap-1.5 text-primary text-sm font-bold mt-6 group-hover:translate-x-1 transition-transform"
+                  class="flex items-center gap-1.5 text-primary text-sm font-bold mt-5 group-hover:translate-x-1 transition-transform"
                 >
                   <span>Explore API</span>
                   <span>→</span>
@@ -127,5 +127,9 @@ export class UnifiedOverviewComponent {
 
   protected groupId(label: string): string {
     return label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  }
+
+  protected formatDescription(text: string): string {
+    return text.replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>');
   }
 }

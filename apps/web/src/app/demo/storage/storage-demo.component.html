@@ -1,25 +1,19 @@
-<div class="demo-wrapper max-width-container py-8 px-4">
-  <!-- Premium Hero Header -->
-  <header class="text-center mb-12">
-    <div
-      class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-black uppercase tracking-widest text-primary mb-3"
-    >
-      <span>Off-Main-Thread Persistence</span>
-    </div>
-    <h1
-      class="text-4xl md:text-5xl font-black tracking-tight bg-gradient-to-r from-base-content via-primary to-accent bg-clip-text text-transparent pb-2 mb-4"
-    >
-      Storage & Entity Dashboard
-    </h1>
-    <p class="text-base-content/60 max-w-2xl mx-auto text-sm leading-relaxed">
-      Interactive premium demo of reactive background persistence. Perform real-time AES-GCM
-      encryption, serialization size optimization, and L2 engine benchmarks on a background thread
-      at a smooth, constant 60 FPS.
-    </p>
-  </header>
+<div class="demo-page">
+  <app-demo-hero
+    icon="💾"
+    eyebrow="Off-Main-Thread Persistence"
+    title="Storage & Entity Dashboard"
+    subtitle="Interactive demo of reactive background persistence. Perform real-time AES-GCM encryption, serialization size optimization, and L2 engine benchmarks on a background thread at a smooth 60 FPS."
+    [tags]="[
+      { label: 'AES-GCM', tone: 'primary' },
+      { label: 'IndexedDB', tone: 'secondary' },
+      { label: 'Entity Store', tone: 'accent' },
+      { label: 'BroadcastChannel', tone: 'info' },
+    ]"
+  />
 
   <!-- Glass UI Metrics (Telemetry Bar) -->
-  <section class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-10">
+  <section class="grid grid-cols-1 sm:grid-cols-3 gap-6">
     <!-- Metric 1: FPS -->
     <div
       class="p-6 bg-slate-950/35 backdrop-blur-md backdrop-saturate-150 border border-white/5 rounded-[18px] shadow-[0_4px_30px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-200 hover:border-white/10 hover:shadow-[0_8px_32px_rgba(0,0,0,0.25)]"

@@ -15,6 +15,16 @@
 
 .map-stage-container {
   container: map-stage / inline-size;
+
+  .ol-scale-line {
+    bottom: 16px;
+    left: 16px;
+  }
+
+  .ol-attribution {
+    bottom: 16px;
+    right: 16px;
+  }
 }
 
 .ol-demo-toolbar {
@@ -26,7 +36,7 @@
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
 
-  background-color: color-mix(in oklch, var(--c-bg-surface), transparent 20%);
+  background-color: color-mix(in oklab, var(--c-bg-surface), transparent 20%);
   border: 1px solid var(--c-border);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
   z-index: 50;
@@ -78,7 +88,7 @@
     &.ol-demo-toolbar__btn--active {
       background-color: var(--c-primary);
       color: white;
-      box-shadow: 0 4px 20px color-mix(in oklch, var(--c-primary), transparent 60%);
+      box-shadow: 0 4px 20px color-mix(in oklab, var(--c-primary), transparent 60%);
 
       &:hover {
         background-color: var(--c-primary-active);
@@ -88,10 +98,10 @@
     &.ol-demo-toolbar__btn--active-secondary {
       background-color: var(--c-primary-dim);
       color: var(--c-primary);
-      border-color: color-mix(in oklch, var(--c-primary), transparent 70%);
+      border-color: color-mix(in oklab, var(--c-primary), transparent 70%);
 
       &:hover {
-        background-color: color-mix(in oklch, var(--c-primary), transparent 75%);
+        background-color: color-mix(in oklab, var(--c-primary), transparent 75%);
       }
     }
   }

@@ -21,6 +21,7 @@ import { GeolocationDemoComponent } from '../services/geolocation/geolocation-de
 import { NotificationDemoComponent } from '../services/notification/notification-demo.component';
 import { EyeDropperDemoComponent } from '../services/eye-dropper/eye-dropper-demo.component';
 import { IdleDetectorDemoComponent } from '../services/idle-detector/idle-detector-demo.component';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 
 export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' | 'location';
 
@@ -49,51 +50,39 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
     NotificationDemoComponent,
     EyeDropperDemoComponent,
     IdleDetectorDemoComponent,
+    DemoHeroComponent,
   ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
-    <div
-      class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700"
-      [class.demo-embedded]="embedded()"
-    >
+    <div [class.demo-page]="!embedded()" [class.demo-embedded]="embedded()">
       @if (!embedded()) {
-        <header class="mb-16 text-center sm:text-left">
-          <div class="flex flex-wrap items-center justify-center sm:justify-start gap-5 mb-8">
-            <div
-              class="w-20 h-20 rounded-[2rem] bg-secondary/10 flex items-center justify-center text-5xl shadow-2xl border border-secondary/20 ring-1 ring-secondary/10"
-            >
-              🌐
-            </div>
-            <div>
-              <h1 class="text-3xl sm:text-5xl font-black text-base-content m-0 tracking-tighter">
-                Browser Web APIs
-              </h1>
-              <p class="text-lg text-base-content/50 m-0 mt-2 font-medium leading-relaxed">
-                Interactive demonstrations of 18 native Web APIs powered by Angular signals.
-              </p>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2.5 justify-center sm:justify-start" aria-hidden="true">
-            <span class="badge badge-primary font-black">Angular 21+</span>
-            <span class="badge badge-secondary font-black">Signals</span>
-            <span class="badge badge-accent font-black">OnPush</span>
-          </div>
-        </header>
+        <app-demo-hero
+          icon="🌐"
+          eyebrow="@angular-helpers/browser-web-apis"
+          title="Browser Web APIs"
+          subtitle="Interactive demonstrations of 18 native Web APIs powered by Angular signals."
+          [tags]="[
+            { label: 'Angular 22+', tone: 'primary' },
+            { label: 'Signals', tone: 'secondary' },
+            { label: 'OnPush', tone: 'accent' },
+          ]"
+        />
 
         <nav
-          class="flex flex-wrap gap-2.5 mb-12 p-2 bg-base-200/50 rounded-3xl border border-base-content/5 shadow-inner"
+          class="flex items-center justify-start sm:justify-center gap-1.5 p-1.5 bg-base-200/60 backdrop-blur-md border border-base-content/10 rounded-2xl max-w-full w-fit mx-auto overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Demo sections"
         >
           @for (tab of tabs; track tab.id) {
             <button
-              class="flex-1 min-w-[140px] py-4 px-6 rounded-2xl transition-all duration-300 font-black flex flex-col items-center gap-2 group border border-transparent"
+              class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer border border-transparent"
               [class.bg-primary]="activeTab() === tab.id"
-              [class.text-base-content]="activeTab() === tab.id"
-              [class.shadow-2xl]="activeTab() === tab.id"
-              [class.border-primary/20]="activeTab() === tab.id"
-              [class.hover:bg-base-content/5]="activeTab() !== tab.id"
-              [class.text-base-content/30]="activeTab() !== tab.id"
+              [class.text-white]="activeTab() === tab.id"
+              [class.shadow-lg]="activeTab() === tab.id"
+              [class.shadow-primary/20]="activeTab() === tab.id"
+              [class.text-base-content/65]="activeTab() !== tab.id"
+              [class.hover:text-base-content]="activeTab() !== tab.id"
+              [class.hover:bg-white/5]="activeTab() !== tab.id"
               (click)="setTab(tab.id)"
               [attr.aria-selected]="activeTab() === tab.id"
               [attr.aria-controls]="'panel-' + tab.id"
@@ -101,15 +90,8 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
               role="tab"
               type="button"
             >
-              <span
-                class="text-3xl transition-transform group-hover:scale-125 duration-300"
-                aria-hidden="true"
-                >{{ tab.icon }}</span
-              >
-              <span
-                class="text-[10px] uppercase tracking-[0.2em] group-hover:text-base-content transition-colors"
-                >{{ tab.label }}</span
-              >
+              <span class="text-base leading-none" aria-hidden="true">{{ tab.icon }}</span>
+              <span>{{ tab.label }}</span>
             </button>
           }
         </nav>
@@ -119,7 +101,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'observers') {
           <div
             id="panel-observers"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-observers"
           >
@@ -132,7 +114,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'media') {
           <div
             id="panel-media"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-media"
           >
@@ -145,7 +127,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'system') {
           <div
             id="panel-system"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-system"
           >
@@ -160,7 +142,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'storage') {
           <div
             id="panel-storage"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-storage"
           >
@@ -171,7 +153,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'realtime') {
           <div
             id="panel-realtime"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-realtime"
           >
@@ -183,7 +165,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         @if (activeTab() === 'location') {
           <div
             id="panel-location"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-in fade-in slide-in-from-bottom-6 duration-500"
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-6 duration-500"
             role="tabpanel"
             aria-labelledby="tab-location"
           >
@@ -194,7 +176,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
       </div>
 
       @if (!embedded()) {
-        <footer class="mt-32 pt-12 border-t border-base-content/5 flex justify-center">
+        <footer class="mt-8 pt-6 border-t border-base-content/5 flex justify-center">
           <a
             routerLink="/demo/security"
             class="btn btn-ghost font-black text-primary flex items-center gap-3 group text-sm tracking-tighter"
