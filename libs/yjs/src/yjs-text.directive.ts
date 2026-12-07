@@ -1,4 +1,3 @@
-/* eslint-disable @angular-eslint/directive-selector */
 import { Directive, ElementRef, DestroyRef, inject, input, effect } from '@angular/core';
 import * as Y from 'yjs';
 

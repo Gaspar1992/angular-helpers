@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import {
   signal,
   computed,
@@ -7,6 +6,7 @@ import {
   assertInInjectionContext,
 } from '@angular/core';
 import { resolveStorageTransport } from '../utils/resolve-transport';
+import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { EntityStoreOptions, StorageSignalOptions } from '../interfaces/storage.types';
 
 export class EntityStore<Id, Entity> {
@@ -24,6 +24,7 @@ export class EntityStore<Id, Entity> {
   private _isRestoring = false;
   private _persistTimer: any = null;
   private readonly _transport = resolveStorageTransport({ allowOutsideInjectionContext: true });
+  private readonly _logger = resolveStorageLogger();
 
   constructor(private readonly options: EntityStoreOptions<Id, Entity>) {
     const idKey = options.idKey;
@@ -165,7 +166,7 @@ export class EntityStore<Id, Entity> {
             const validData = data.filter((item): item is Entity => {
               const isValid = storageOpts.validator!(item);
               if (!isValid) {
-                console.warn(
+                this._logger.warn(
                   `[EntityStore] Schema drift detected for item in store: ${key}. Filtering out.`,
                 );
               }
@@ -183,7 +184,7 @@ export class EntityStore<Id, Entity> {
           }
         }
       })
-      .catch((err) => console.error(`[EntityStore] Error loading persisted entities:`, err))
+      .catch((err) => this._logger.error(`[EntityStore] Error loading persisted entities:`, err))
       .finally(() => {
         this._isRestoring = false;
       });
@@ -203,7 +204,7 @@ export class EntityStore<Id, Entity> {
           this.list(),
           this.options.storageOptions as StorageSignalOptions,
         )
-        .catch((err) => console.error(`[EntityStore] Error saving persisted entities:`, err));
+        .catch((err) => this._logger.error(`[EntityStore] Error saving persisted entities:`, err));
     });
   }
 }

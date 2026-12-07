@@ -8,6 +8,19 @@ export { OlHeatmapLayerComponent } from './features/heatmap-layer.component';
 export { OlWebGLVectorLayerComponent } from './features/webgl-vector-layer.component';
 export { OlWebGLTileLayerComponent } from './features/webgl-tile-layer.component';
 export { OlLayerService, type LayerInfo } from './services/layer.service';
+export {
+  OL_LAYER_FACTORIES,
+  OL_FORMAT_FACTORIES,
+  DEFAULT_LAYER_FACTORIES,
+  DEFAULT_FORMAT_FACTORIES,
+  provideLayerFactories,
+  provideFormatFactories,
+  type LayerFactory,
+  type LayerFactoryContext,
+  type LayerFactoryRegistry,
+  type FeatureFormatFactory,
+  type FormatFactoryRegistry,
+} from './registries/layer-registry';
 export { withLayers, provideLayers } from './config/providers';
 export type {
   LayerConfig,

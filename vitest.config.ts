@@ -26,7 +26,7 @@ export default defineConfig({
     environment: 'jsdom',
     server: {
       deps: {
-        inline: ['magic-string', '@angular-devkit/schematics', '@angular-devkit/core'],
+        inline: ['magic-string', '@angular-devkit/schematics', '@angular-devkit/core', 'ora'],
       },
     },
     reporters: process.env.CI ? ['default', 'github-actions', 'junit'] : ['default'],
@@ -104,11 +104,6 @@ export default defineConfig({
       if (log.includes('Could not parse CSS stylesheet')) {
         return false;
       }
-    },
-    server: {
-      deps: {
-        inline: ['ora'],
-      },
     },
   },
   resolve: {

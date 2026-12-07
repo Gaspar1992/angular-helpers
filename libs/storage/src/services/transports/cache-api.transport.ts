@@ -1,6 +1,6 @@
-/* oxlint-disable no-console */
 import type { StorageTransport } from '../storage-transport';
 import type { StorageSignalOptions } from '../../interfaces/storage-options.types';
+import { NOOP_STORAGE_LOGGER, type StorageLogger } from '../../tokens/storage.tokens';
 import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 import { injectPlatform } from '@angular-helpers/core';
 
@@ -8,7 +8,10 @@ export class CacheApiTransport implements StorageTransport {
   private readonly platform = injectPlatform();
   private readonly VIRTUAL_BASE_URL = 'https://angular-helpers.local/storage-cache/';
 
-  constructor(private readonly secretPassphrase?: string) {}
+  constructor(
+    private readonly secretPassphrase?: string,
+    private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
+  ) {}
 
   private getCaches(): CacheStorage | null {
     if (typeof caches !== 'undefined') return caches;
@@ -42,7 +45,7 @@ export class CacheApiTransport implements StorageTransport {
 
       return await deserializeData<T>(plainText, useToon);
     } catch (err) {
-      console.error(`[CacheApiTransport] Error reading key:`, key, err);
+      this.logger.error(`[CacheApiTransport] Error reading key:`, key, err);
       return undefined;
     }
   }
@@ -72,7 +75,7 @@ export class CacheApiTransport implements StorageTransport {
       });
       await cache.put(url, response);
     } catch (err) {
-      console.error(`[CacheApiTransport] Error writing key:`, key, err);
+      this.logger.error(`[CacheApiTransport] Error writing key:`, key, err);
     }
   }
 
@@ -86,7 +89,7 @@ export class CacheApiTransport implements StorageTransport {
       const url = `${this.VIRTUAL_BASE_URL}${key}`;
       await cache.delete(url);
     } catch (err) {
-      console.error(`[CacheApiTransport] Error deleting key:`, key, err);
+      this.logger.error(`[CacheApiTransport] Error deleting key:`, key, err);
     }
   }
 }

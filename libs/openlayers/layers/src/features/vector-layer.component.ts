@@ -96,18 +96,20 @@ export class OlVectorLayerComponent {
 
         const setupFitListener = () => {
           const layer = this.layerService.getLayer(this.id());
-          if (layer && 'getSource' in layer) {
-            const source = (layer as any).getSource();
+          if (layer && 'getSource' in layer && typeof layer.getSource === 'function') {
+            type EventSourceLike = {
+              getSource?: () => EventSourceLike | null | undefined;
+              on?: (event: string, cb: () => void) => void;
+            };
+            const source = (layer as { getSource: () => EventSourceLike | null }).getSource();
             if (source) {
               const vectorSource =
-                'getSource' in source && typeof source.getSource === 'function'
-                  ? source.getSource()
-                  : source;
+                typeof source.getSource === 'function' ? source.getSource() : source;
 
               if (vectorSource) {
                 if (config.url) {
                   // Wait for features to load asynchronously
-                  vectorSource.on('featuresloadend', () => {
+                  vectorSource.on?.('featuresloadend', () => {
                     this.layerService.fitToLayer(this.id(), parsedOptions);
                   });
                 } else {

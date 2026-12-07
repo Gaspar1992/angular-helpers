@@ -870,6 +870,12 @@ export const WORKER_HTTP_INTERFACES = [
         description:
           'Custom header key to bypass the cache entirely (default: "X-Bypass-Offline-Cache").',
       },
+      {
+        name: 'logger?',
+        type: 'WorkerHttpLogger',
+        description:
+          'Optional logger for cache write errors (defaults to silent NOOP_WORKER_HTTP_LOGGER).',
+      },
     ],
   },
   {
@@ -887,6 +893,18 @@ export const WORKER_HTTP_INTERFACES = [
         type: 'string',
         description:
           'Custom header key to bypass mutation enqueuing (default: "X-Bypass-Offline-Sync").',
+      },
+      {
+        name: 'store?',
+        type: 'OfflineQueueStore',
+        description:
+          'Custom persistence store adapter (defaults to IndexedDBQueueStore; InMemoryQueueStore is available for SSR/tests).',
+      },
+      {
+        name: 'logger?',
+        type: 'WorkerHttpLogger',
+        description:
+          'Optional logger for queue events and errors (defaults to silent NOOP_WORKER_HTTP_LOGGER).',
       },
     ],
   },

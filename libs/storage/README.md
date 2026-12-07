@@ -21,7 +21,8 @@ import { provideStorage } from '@angular-helpers/storage';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideStorage({
-      passphrase: 'app-secret-passphrase',
+      passphrase: 'app-secret-passphrase', // Required when encrypt: true is used
+      logger: console, // Optional StorageLogger (silent no-op by default)
     }),
   ],
 };
@@ -71,13 +72,25 @@ const item = store.entitySignal('p1'); // O(1) Signal<Product | undefined>
 
 ## Core Primitives
 
-| Primitive                                         | Category         | Description                                                                             |
-| :------------------------------------------------ | :--------------- | :-------------------------------------------------------------------------------------- |
-| `provideStorage(config?)`                         | **DI Setup**     | Configures AES-GCM passphrase, worker factory, and custom `StorageTransport`.           |
-| `injectStorageSignal(key, defaultValue, opts?)`   | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys.              |
-| `injectStorageResource(key, defaultValue, opts?)` | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.           |
-| `injectEntityStore(options)`                      | **Entity State** | Freeze-on-write entity store with O(1) `entitySignal(id)` and microtask L2 persistence. |
-| `OfflineSyncService`                              | **Offline**      | Queues mutations offline and replays them when connectivity returns.                    |
+| Primitive                                                        | Category         | Description                                                                                    |
+| :--------------------------------------------------------------- | :--------------- | :--------------------------------------------------------------------------------------------- |
+| `provideStorage(config?)`                                        | **DI Setup**     | Configures AES-GCM passphrase, worker factory, `StorageLogger`, and custom `StorageTransport`. |
+| `injectStorageSignal(key, defaultValue, opts?)`                  | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys.                     |
+| `injectStorageResource(key, defaultValue, opts?)`                | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.                  |
+| `injectEntityStore(options)`                                     | **Entity State** | Freeze-on-write entity store with O(1) `entitySignal(id)` and microtask L2 persistence.        |
+| `OfflineSyncService`                                             | **Offline**      | Queues mutations offline and replays them when connectivity returns.                           |
+| `attachStorageWorker(opts?)` (`@angular-helpers/storage/worker`) | **Web Worker**   | Binds a hardened IndexedDB + BroadcastChannel RPC handler with no hardcoded passphrase.        |
+
+### 5. Web Worker Entry (`storage.worker.ts`)
+
+```typescript
+/// <reference lib="webworker" />
+import { attachStorageWorker } from '@angular-helpers/storage/worker';
+
+attachStorageWorker();
+```
+
+> When `encrypt: true` is enabled, provide an explicit `passphrase` via `provideStorage({ passphrase })` or `options.passphrase` — the worker never falls back to a hardcoded default key.
 
 ---
 

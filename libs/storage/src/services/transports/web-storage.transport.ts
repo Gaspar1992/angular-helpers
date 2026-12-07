@@ -1,13 +1,16 @@
-/* oxlint-disable no-console */
 import type { StorageTransport } from '../storage-transport';
 import type { StorageSignalOptions } from '../../interfaces/storage-options.types';
+import { NOOP_STORAGE_LOGGER, type StorageLogger } from '../../tokens/storage.tokens';
 import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 import { injectPlatform } from '@angular-helpers/core';
 
 export class WebStorageTransport implements StorageTransport {
   private readonly platform = injectPlatform();
 
-  constructor(private readonly secretPassphrase?: string) {}
+  constructor(
+    private readonly secretPassphrase?: string,
+    private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
+  ) {}
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     if (!this.platform.isBrowser || !this.platform.window) {
@@ -33,7 +36,7 @@ export class WebStorageTransport implements StorageTransport {
       }
       return await deserializeData<T>(raw, useToon);
     } catch (err) {
-      console.error(`[WebStorageTransport] Error reading key:`, key, err);
+      this.logger.error(`[WebStorageTransport] Error reading key:`, key, err);
       return undefined;
     }
   }

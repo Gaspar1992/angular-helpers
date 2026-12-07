@@ -1,4 +1,3 @@
-/* eslint-disable @angular-eslint/directive-selector */
 import { Directive, ElementRef, effect, inject, input } from '@angular/core';
 import { InputSanitizerService } from '../services/input-sanitizer.service';
 

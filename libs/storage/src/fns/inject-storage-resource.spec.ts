@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { DestroyRef } from '@angular/core';
 import { injectStorageResource } from './inject-storage-resource';
 import { StorageTransport } from '../services/storage-transport';
-import { STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { LocalStorageTransport } from '../services/local-transport';
 
 describe('injectStorageResource', () => {
@@ -77,7 +77,9 @@ describe('injectStorageResource', () => {
   it('should validate restored data and auto-repair schema drift when validator fails', async () => {
     const invalidData = { corrupted: true };
     mockTransport.read = vi.fn().mockResolvedValue(invalidData);
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const consoleWarnSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
+      .mockImplementation(() => {});
 
     const defaultVal = { valid: true, version: 2 };
     const validator = (data: any): data is typeof defaultVal =>
@@ -134,7 +136,9 @@ describe('injectStorageResource', () => {
   });
 
   it('should catch and log errors if transport.write fails', async () => {
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleErrorSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+      .mockImplementation(() => {});
     mockTransport.write = vi.fn().mockRejectedValue(new Error('Disk write failed'));
 
     await TestBed.runInInjectionContext(async () => {
