@@ -375,7 +375,8 @@ export class ProductListComponent {
     notes: [
       'Implements the StorageTransport interface using a Strategy router pattern.',
       'Automatically delegates to Web Workers if STORAGE_WORKER_FACTORY is provided.',
-      'Supports AES-GCM encryption and TOON serialization across all backends.',
+      'Supports AES-GCM encryption (requires explicit passphrase via SECURE_STORAGE_PASSPHRASE / provideStorage({ passphrase }) or options.passphrase) and TOON serialization.',
+      'Diagnostics route through STORAGE_LOGGER (configurable via provideStorage({ logger }), silent no-op by default).',
     ],
     methods: [
       {
@@ -391,15 +392,24 @@ export class ProductListComponent {
         returns: 'Promise<void>',
       },
     ],
-    example: `// Worker-aware transport setup
-import { LocalStorageTransport, STORAGE_WORKER_FACTORY, STORAGE_TRANSPORT } from '@angular-helpers/storage';
+    example: `// app.config.ts
+import { provideStorage } from '@angular-helpers/storage';
 
 export const appConfig = {
   providers: [
-    { provide: STORAGE_WORKER_FACTORY, useValue: () => new Worker(new URL('./storage.worker', import.meta.url)) },
-    { provide: STORAGE_TRANSPORT, useClass: LocalStorageTransport }
-  ]
-};`,
+    provideStorage({
+      passphrase: 'app-secret-passphrase',
+      workerFactory: () => new Worker(new URL('./storage.worker', import.meta.url), { type: 'module' }),
+      logger: console,
+    }),
+  ],
+};
+
+// storage.worker.ts
+/// <reference lib="webworker" />
+import { attachStorageWorker } from '@angular-helpers/storage/worker';
+
+attachStorageWorker();`,
   },
   {
     id: 'offline-sync',

@@ -89,8 +89,9 @@ describe('CacheApiTransport', () => {
 
   it('should handle error when encryption is requested but passphrase is missing', async () => {
     await TestBed.runInInjectionContext(async () => {
-      const transport = new CacheApiTransport(); // No passphrase
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new CacheApiTransport(undefined, logger); // No passphrase
+      const consoleSpy = logger.error;
 
       await transport.write('key-no-pass', { a: 1 }, { encrypt: true });
       expect(consoleSpy).toHaveBeenCalledWith(
@@ -111,8 +112,6 @@ describe('CacheApiTransport', () => {
         'read-no-pass',
         expect.any(Error),
       );
-
-      consoleSpy.mockRestore();
     });
   });
 
@@ -143,8 +142,9 @@ describe('CacheApiTransport', () => {
     vi.stubGlobal('caches', undefined);
 
     await TestBed.runInInjectionContext(async () => {
-      const transport = new CacheApiTransport();
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new CacheApiTransport(undefined, logger);
+      const consoleSpy = logger.error;
 
       const readRes = await transport.read('test');
       expect(readRes).toBeUndefined();
@@ -162,8 +162,9 @@ describe('CacheApiTransport', () => {
     mockCache.delete.mockRejectedValueOnce(new Error('Delete failed'));
 
     await TestBed.runInInjectionContext(async () => {
-      const transport = new CacheApiTransport();
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new CacheApiTransport(undefined, logger);
+      const consoleSpy = logger.error;
 
       const readRes = await transport.read('error-key');
       expect(readRes).toBeUndefined();
@@ -186,8 +187,6 @@ describe('CacheApiTransport', () => {
         'error-key',
         expect.any(Error),
       );
-
-      consoleSpy.mockRestore();
     });
   });
 });

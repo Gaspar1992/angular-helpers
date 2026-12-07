@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID, signal } from '@angular/core';
 import { storageResource, persistedResource } from './storage-resource';
 import type { StorageTransport } from '../services/storage-transport';
-import { STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 
 describe('storageResource', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -260,7 +260,7 @@ describe('storageResource', () => {
   });
 
   it('should handle stale-while-revalidate background error and cache-first with loader', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
     mockTransport.read = vi.fn().mockResolvedValue('cached-swr');
     const failingBgLoader = vi.fn().mockRejectedValue(new Error('BG fail'));
 

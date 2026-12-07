@@ -137,8 +137,9 @@ describe('WebStorageTransport', () => {
 
   it('should handle corrupted JSON data gracefully on read', async () => {
     await TestBed.runInInjectionContext(async () => {
-      const transport = new WebStorageTransport();
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new WebStorageTransport(undefined, logger);
+      const consoleSpy = logger.error;
 
       localStore['corrupt_json'] = 'invalid{json:data';
       const result = await transport.read('corrupt_json');
@@ -148,8 +149,6 @@ describe('WebStorageTransport', () => {
         'corrupt_json',
         expect.any(Error),
       );
-
-      consoleSpy.mockRestore();
     });
   });
 

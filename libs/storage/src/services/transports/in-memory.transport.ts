@@ -1,13 +1,16 @@
-/* oxlint-disable no-console */
 import type { StorageTransport } from '../storage-transport';
 import type { StorageSignalOptions } from '../../interfaces/storage-options.types';
+import { NOOP_STORAGE_LOGGER, type StorageLogger } from '../../tokens/storage.tokens';
 import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 
 export class InMemoryStorageTransport implements StorageTransport {
   private readonly store = new Map<string, string>();
   private readonly listeners = new Map<string, Set<(value: any) => void>>();
 
-  constructor(private readonly secretPassphrase?: string) {}
+  constructor(
+    private readonly secretPassphrase?: string,
+    private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
+  ) {}
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const encryptData = options?.encrypt ?? false;
@@ -31,7 +34,7 @@ export class InMemoryStorageTransport implements StorageTransport {
 
       return await deserializeData<T>(plainText, useToon);
     } catch (err) {
-      console.error(`[InMemoryStorageTransport] Error reading key:`, key, err);
+      this.logger.error(`[InMemoryStorageTransport] Error reading key:`, key, err);
       return undefined;
     }
   }
@@ -72,7 +75,7 @@ export class InMemoryStorageTransport implements StorageTransport {
         }
       }
     } catch (err) {
-      console.error(`[InMemoryStorageTransport] Error writing key:`, key, err);
+      this.logger.error(`[InMemoryStorageTransport] Error writing key:`, key, err);
     }
   }
 

@@ -4,7 +4,12 @@ import {
   type Provider,
   type Type,
 } from '@angular/core';
-import { SECURE_STORAGE_PASSPHRASE, STORAGE_TRANSPORT } from './tokens/storage.tokens';
+import {
+  SECURE_STORAGE_PASSPHRASE,
+  STORAGE_LOGGER,
+  STORAGE_TRANSPORT,
+  type StorageLogger,
+} from './tokens/storage.tokens';
 import { STORAGE_WORKER_FACTORY } from './tokens/worker.tokens';
 import type { StorageTransport } from './services/storage-transport';
 
@@ -23,6 +28,11 @@ export interface StorageConfig {
    * Optional custom `StorageTransport` instance or service class override.
    */
   transport?: StorageTransport | Type<StorageTransport>;
+
+  /**
+   * Optional logger for storage warnings and errors (defaults to a silent no-op logger).
+   */
+  logger?: StorageLogger;
 }
 
 /**
@@ -69,6 +79,13 @@ export function provideStorage(config: StorageConfig = {}): EnvironmentProviders
         useValue: config.transport,
       });
     }
+  }
+
+  if (config.logger !== undefined) {
+    providers.push({
+      provide: STORAGE_LOGGER,
+      useValue: config.logger,
+    });
   }
 
   return makeEnvironmentProviders(providers);

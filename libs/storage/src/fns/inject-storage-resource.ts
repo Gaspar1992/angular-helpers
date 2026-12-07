@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import {
   inject,
   effect,
@@ -9,6 +8,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { resolveStorageTransport } from '../utils/resolve-transport';
+import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { StorageSignalOptions, StorageResource } from '../interfaces/storage.types';
 
 /**
@@ -32,6 +32,7 @@ export function injectStorageResource<T>(
     ...options,
   };
   const transport = resolveStorageTransport();
+  const logger = resolveStorageLogger();
   const resolveKey = (): string => (typeof key === 'function' ? untracked(key) : key);
 
   const res = resource<T | undefined, string>({
@@ -40,7 +41,7 @@ export function injectStorageResource<T>(
       const value = await transport.read<T>(currentKey, resolvedOptions);
       if (value !== undefined) {
         if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
-          console.warn(
+          logger.warn(
             `[injectStorageResource] Schema drift detected for key: ${currentKey}. Data failed validation.`,
           );
           await transport.write(currentKey, defaultValue, resolvedOptions);
@@ -55,9 +56,7 @@ export function injectStorageResource<T>(
   const persist = (targetKey: string, newData: T | undefined) => {
     transport
       .write(targetKey, newData, resolvedOptions)
-      .catch((err) =>
-        console.error(`[injectStorageResource] Error writing key: ${targetKey}`, err),
-      );
+      .catch((err) => logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err));
   };
 
   const set = (newValue: T | undefined) => {

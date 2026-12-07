@@ -1,9 +1,9 @@
-/* oxlint-disable no-console */
 import { inject, Injectable, signal, DestroyRef } from '@angular/core';
 import { HttpBackend, HttpRequest } from '@angular/common/http';
 import { fromEvent } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectPlatform } from '@angular-helpers/core';
+import { resolveStorageLogger } from '../tokens/storage.tokens';
 import { OFFLINE_SYNC_SERVICE_DEFAULTS } from './offline-sync.constants';
 
 @Injectable({ providedIn: 'root' })
@@ -11,6 +11,7 @@ export class OfflineSyncService {
   private readonly platform = injectPlatform();
   private readonly destroyRef = inject(DestroyRef);
   private readonly httpBackend = inject(HttpBackend, { optional: true });
+  private readonly logger = resolveStorageLogger();
 
   readonly isOnline = signal<boolean>(
     this.platform.isBrowser && typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -43,7 +44,7 @@ export class OfflineSyncService {
    */
   triggerSync(): void {
     if (this.platform.isBrowser && typeof navigator !== 'undefined' && !navigator.onLine) {
-      console.warn('[OfflineSyncService] Cannot trigger sync while offline.');
+      this.logger.warn('[OfflineSyncService] Cannot trigger sync while offline.');
       return;
     }
 
@@ -68,12 +69,12 @@ export class OfflineSyncService {
             }
           },
           error: (err) => {
-            console.error('[OfflineSyncService] Error draining offline queue:', err);
+            this.logger.error('[OfflineSyncService] Error draining offline queue:', err);
             this.checkPendingCount();
           },
         });
     } else {
-      console.warn(
+      this.logger.warn(
         '[OfflineSyncService] HttpBackend not available. Unable to trigger sync automatically.',
       );
       this.checkPendingCount();
@@ -131,7 +132,7 @@ export class OfflineSyncService {
           resolve(0);
         };
       } catch (err) {
-        console.error('[OfflineSyncService] Error opening IndexedDB:', err);
+        this.logger.error('[OfflineSyncService] Error opening IndexedDB:', err);
         this.pendingSyncsCount.set(0);
         resolve(0);
       }

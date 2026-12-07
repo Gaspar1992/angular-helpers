@@ -12,6 +12,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { resolveStorageTransport } from '../utils/resolve-transport';
+import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { StorageTransport } from '../services/storage-transport';
 import type { StorageSignalOptions } from '../interfaces/storage.types';
 
@@ -123,6 +124,7 @@ export function storageResource<T, R = void>(
     transport: options.transport,
     ssrInMemory: true,
   });
+  const logger = resolveStorageLogger();
 
   const storageOpts: StorageSignalOptions<T> = {
     storageType: options.storageType ?? 'local',
@@ -173,8 +175,7 @@ export function storageResource<T, R = void>(
               revalidatedValue.set(fresh);
             })
             .catch((err) => {
-              // oxlint-disable-next-line no-console
-              console.warn(
+              logger.warn(
                 `[storageResource] Background revalidation failed for key: ${resolvedKey}`,
                 err,
               );

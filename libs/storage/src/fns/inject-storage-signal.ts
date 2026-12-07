@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import {
   inject,
   signal,
@@ -9,6 +8,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { resolveStorageTransport } from '../utils/resolve-transport';
+import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { StorageSignalOptions, StorageSignal } from '../interfaces/storage.types';
 
 function safeEqual<T>(a: T, b: T): boolean {
@@ -58,6 +58,7 @@ export function injectStorageSignal<T>(
   const originalUpdate = dataSignal.update.bind(dataSignal);
 
   const transport = resolveStorageTransport();
+  const logger = resolveStorageLogger();
   const resolveKey = (): string => (typeof key === 'function' ? untracked(key) : key);
 
   const loadKey = (currentKey: string): void => {
@@ -78,13 +79,13 @@ export function injectStorageSignal<T>(
             const driftError = new Error(
               `[injectStorageSignal] Schema drift detected for key: ${currentKey}. Data failed validation.`,
             );
-            console.warn(driftError.message);
+            logger.warn(driftError.message);
             errorSignal.set(driftError);
             originalSet(defaultValue);
             transport
               .write(currentKey, defaultValue, resolvedOptions)
               .catch((err) =>
-                console.error(
+                logger.error(
                   `[injectStorageSignal] Error repairing storage key: ${currentKey}`,
                   err,
                 ),
@@ -131,7 +132,7 @@ export function injectStorageSignal<T>(
   const persist = (targetKey: string, newData: T) => {
     transport
       .write(targetKey, newData, resolvedOptions)
-      .catch((err) => console.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err));
+      .catch((err) => logger.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err));
   };
 
   const customSignal = dataSignal as unknown as StorageSignal<T>;

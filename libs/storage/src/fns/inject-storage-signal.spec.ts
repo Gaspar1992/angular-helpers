@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { DestroyRef } from '@angular/core';
 import { injectStorageSignal } from './inject-storage-signal';
 import { StorageTransport } from '../services/storage-transport';
-import { STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { LocalStorageTransport } from '../services/local-transport';
 
 describe('injectStorageSignal', () => {
@@ -126,7 +126,9 @@ describe('injectStorageSignal', () => {
   });
 
   it('should handle transport write errors gracefully and log them', async () => {
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleErrorSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+      .mockImplementation(() => {});
     mockTransport.write = vi.fn().mockRejectedValue(new Error('Write failed'));
 
     await TestBed.runInInjectionContext(async () => {
@@ -180,8 +182,9 @@ describe('injectStorageSignal', () => {
   });
 
   it('should log error when auto-repair write fails on schema drift', async () => {
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logger = TestBed.inject(STORAGE_LOGGER);
+    const consoleErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const consoleWarnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
     mockTransport.read = vi.fn().mockResolvedValue({ corrupt: true });
     mockTransport.write = vi.fn().mockRejectedValue(new Error('Repair write failed'));

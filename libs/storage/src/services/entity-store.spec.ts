@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EntityStore, injectEntityStore } from './entity-store';
-import { STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { StorageTransport } from './storage-transport';
 
 interface User {
@@ -239,13 +239,15 @@ describe('EntityStore', () => {
         { id: '2', corrupted: true }, // Invalid
       ];
       mockTransport.read = vi.fn().mockResolvedValue(mixedData);
-      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await TestBed.runInInjectionContext(async () => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
           providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
         });
+        const consoleWarnSpy = vi
+          .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
+          .mockImplementation(() => {});
 
         const store = TestBed.runInInjectionContext(
           () =>
@@ -277,13 +279,11 @@ describe('EntityStore', () => {
           [{ id: '1', name: 'Valid User', age: 20 }],
           expect.any(Object),
         );
+        consoleWarnSpy.mockRestore();
       });
-
-      consoleWarnSpy.mockRestore();
     });
 
     it('should handle persistence read error gracefully', async () => {
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       mockTransport.read = vi.fn().mockRejectedValue(new Error('Storage disk unreadable'));
 
       await TestBed.runInInjectionContext(async () => {
@@ -291,6 +291,9 @@ describe('EntityStore', () => {
         TestBed.configureTestingModule({
           providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
         });
+        const consoleErrorSpy = vi
+          .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+          .mockImplementation(() => {});
 
         const store = TestBed.runInInjectionContext(
           () =>
@@ -306,13 +309,11 @@ describe('EntityStore', () => {
           expect.stringContaining('[EntityStore] Error loading persisted entities:'),
           expect.any(Error),
         );
+        consoleErrorSpy.mockRestore();
       });
-
-      consoleErrorSpy.mockRestore();
     });
 
     it('should handle persistence write error gracefully', async () => {
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       mockTransport.write = vi.fn().mockRejectedValue(new Error('Storage disk write failed'));
 
       await TestBed.runInInjectionContext(async () => {
@@ -320,6 +321,9 @@ describe('EntityStore', () => {
         TestBed.configureTestingModule({
           providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
         });
+        const consoleErrorSpy = vi
+          .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+          .mockImplementation(() => {});
 
         const store = TestBed.runInInjectionContext(
           () =>
@@ -339,9 +343,8 @@ describe('EntityStore', () => {
           expect.stringContaining('[EntityStore] Error saving persisted entities:'),
           expect.any(Error),
         );
+        consoleErrorSpy.mockRestore();
       });
-
-      consoleErrorSpy.mockRestore();
     });
   });
 });

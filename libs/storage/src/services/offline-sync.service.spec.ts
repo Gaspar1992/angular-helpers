@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpBackend, HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { OfflineSyncService } from './offline-sync.service';
+import { STORAGE_LOGGER } from '../tokens/storage.tokens';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 describe('OfflineSyncService', () => {
@@ -130,7 +131,9 @@ describe('OfflineSyncService', () => {
   });
 
   it('should not trigger sync when offline', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const consoleWarnSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
+      .mockImplementation(() => {});
     Object.defineProperty(globalThis, 'navigator', {
       value: { onLine: false },
       configurable: true,
@@ -177,7 +180,9 @@ describe('OfflineSyncService', () => {
   });
 
   it('should warn and check pending count when HttpBackend is not available', () => {
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const consoleWarnSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
+      .mockImplementation(() => {});
     const checkPendingSpy = vi.spyOn(service, 'checkPendingCount');
 
     // Simulate HttpBackend being absent
@@ -193,7 +198,9 @@ describe('OfflineSyncService', () => {
   });
 
   it('should handle sync errors gracefully and check pending count', async () => {
-    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleErrorSpy = vi
+      .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+      .mockImplementation(() => {});
     mockHttpBackend.handle.mockReturnValue(throwError(() => new Error('Sync failed')));
 
     dbStore.set('1', { id: '1' });
@@ -285,7 +292,9 @@ describe('OfflineSyncService', () => {
     });
 
     it('should resolve to 0 and catch when indexedDB.open throws synchronously', async () => {
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleErrorSpy = vi
+        .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+        .mockImplementation(() => {});
       (globalThis as any).indexedDB = {
         open: vi.fn().mockImplementation(() => {
           throw new Error('Database locked');

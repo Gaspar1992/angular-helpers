@@ -55,8 +55,9 @@ describe('InMemoryStorageTransport', () => {
   });
 
   it('should handle encryption error when passphrase is not provided', async () => {
-    const noPassTransport = new InMemoryStorageTransport(); // No passphrase
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const noPassTransport = new InMemoryStorageTransport(undefined, logger); // No passphrase
+    const consoleSpy = logger.error;
 
     await noPassTransport.write('encKey', { a: 1 }, { encrypt: true } as any);
     expect(consoleSpy).toHaveBeenCalledWith(
