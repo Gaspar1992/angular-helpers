@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import { render } from '@angular-helpers/testing';
 import { OlMapComponent, type MapClickEvent } from './map.component';
 import { OlMapService } from '../services/map.service';
@@ -143,5 +144,23 @@ describe('OlMapComponent', () => {
 
     fixture.destroy();
     expect(mapService.getMap()).toBeNull();
+  });
+
+  it('should share parent OlMapService instance and initialize without default controls', async () => {
+    const { fixture } = await render(OlMapComponent, {
+      providers: [OlMapService, OlZoneHelper],
+      inputs: {
+        center: [0, 0],
+        zoom: 2,
+      },
+    });
+
+    const parentMapService = TestBed.inject(OlMapService);
+    const componentMapService = fixture.debugElement.injector.get(OlMapService);
+
+    expect(componentMapService).toBe(parentMapService);
+    const map = parentMapService.getMap();
+    expect(map).toBeTruthy();
+    expect(map?.getControls().getLength()).toBe(0);
   });
 });

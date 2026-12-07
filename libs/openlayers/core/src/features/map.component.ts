@@ -31,7 +31,6 @@ export interface MapClickEvent {
 
 @Component({
   selector: 'ol-map',
-  providers: [OlMapService],
   template: `<div class="ol-map-container" #mapContainer></div>
     <ng-content />`,
   styles: [
@@ -119,7 +118,7 @@ export class OlMapComponent {
         rotation: this.rotation(),
         projection: this.projection(),
       });
-      this.map = new OLMap({ target: container, view, layers: [] });
+      this.map = new OLMap({ target: container, view, layers: [], controls: [] });
       this.mapService.setMap(this.map);
 
       // Add ResizeObserver to handle container size changes (e.g. sidebars, window resize)
