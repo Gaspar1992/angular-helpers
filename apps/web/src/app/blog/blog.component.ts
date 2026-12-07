@@ -74,7 +74,7 @@ import { BLOG_POSTS } from './config/posts.data';
                 >
                   <a
                     [routerLink]="['/blog', post.slug]"
-                    class="no-underline text-inherit before:absolute before:inset-0 relative"
+                    class="block no-underline text-inherit before:content-[''] before:absolute before:inset-0"
                   >
                     {{ post.title }}
                   </a>

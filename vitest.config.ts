@@ -36,6 +36,9 @@ export default defineConfig({
     setupFiles: [here('./apps/web/src/test-setup.ts')],
     include: ['libs/**/*.spec.ts', 'apps/web/src/**/*.spec.ts'],
     exclude: [...configDefaults.exclude, 'dist/**', 'libs/**/schematics/**/*.spec.ts'],
+    benchmark: {
+      include: ['libs/**/*.bench.ts'],
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'json-summary', 'lcov'],
