@@ -39,7 +39,19 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return next(req);
     }
 
-    const cacheKey = `${req.method.toUpperCase()}:${req.url}`;
+    let bodyKey = '';
+    if (req.body !== undefined && req.body !== null) {
+      if (typeof req.body === 'string') {
+        bodyKey = `:${req.body}`;
+      } else {
+        try {
+          bodyKey = `:${JSON.stringify(req.body)}`;
+        } catch {
+          bodyKey = `:${String(req.body)}`;
+        }
+      }
+    }
+    const cacheKey = `${req.method.toUpperCase()}:${req.url}${bodyKey}`;
     const now = Date.now();
 
     const cached = cache.get(cacheKey);

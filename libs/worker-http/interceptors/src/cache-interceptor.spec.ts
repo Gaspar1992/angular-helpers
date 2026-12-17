@@ -91,4 +91,23 @@ describe('cacheInterceptor', () => {
 
     expect(next).toHaveBeenCalledTimes(2);
   });
+
+  it('differentiates cached QUERY requests by request body', async () => {
+    const queryReqA: SerializableRequest = { ...req, method: 'QUERY', body: { q: 'angular' } };
+    const queryReqB: SerializableRequest = { ...req, method: 'QUERY', body: { q: 'signals' } };
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ hit: 'a' }))
+      .mockResolvedValueOnce(makeResponse({ hit: 'b' }));
+    const interceptor = cacheInterceptor({ ttl: 60000, methods: ['GET', 'QUERY'] });
+
+    const resA1 = await interceptor(queryReqA, next);
+    const resA2 = await interceptor(queryReqA, next);
+    const resB = await interceptor(queryReqB, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(resA1).toEqual({ ...makeResponse({ hit: 'a' }) });
+    expect(resA2).toEqual(resA1);
+    expect(resB).toEqual({ ...makeResponse({ hit: 'b' }) });
+  });
 });

@@ -10,30 +10,33 @@ engineStrict: true
 peerDependencyRules:
   allowedVersions:
     typescript: '*'
+    '@emnapi/core': '*'
+    '@emnapi/runtime': '*'
+    chokidar: '*'
 
 catalog:
   '@analogjs/vite-plugin-angular': ^2.9.4
   '@analogjs/vitest-angular': ^2.9.4
-  '@angular-devkit/build-angular': ^22.2.5
-  '@angular-devkit/core': ^22.2.5
-  '@angular-devkit/schematics': ^22.2.5
+  '@angular-devkit/build-angular': 22.3.1
+  '@angular-devkit/core': 22.3.1
+  '@angular-devkit/schematics': 22.3.1
   '@angular-eslint/builder': ^22.6.0
   '@angular-eslint/eslint-plugin': ^22.6.0
-  '@angular/cli': ^22.2.5
-  '@angular/common': 22.2.5
-  '@angular/compiler': 22.2.5
-  '@angular/compiler-cli': 22.2.5
-  '@angular/core': 22.2.5
-  '@angular/forms': 22.2.5
-  '@angular/platform-browser': 22.2.5
-  '@angular/platform-server': 22.2.5
-  '@angular/router': 22.2.5
-  '@angular/ssr': ^22.2.5
+  '@angular/cli': 22.3.1
+  '@angular/common': 22.3.3
+  '@angular/compiler': 22.3.3
+  '@angular/compiler-cli': 22.3.3
+  '@angular/core': 22.3.3
+  '@angular/forms': 22.3.3
+  '@angular/platform-browser': 22.3.3
+  '@angular/platform-server': 22.3.3
+  '@angular/router': 22.3.3
+  '@angular/ssr': 22.3.1
   '@arethetypeswrong/cli': ^0.18.5
   '@axe-core/playwright': ^4.14.0
   '@commitlint/cli': ^21.2.4
   '@commitlint/config-conventional': ^21.2.4
-  '@nx/eslint-plugin': 24.0.3
+  '@nx/eslint-plugin': 24.1.1
   '@oxc-project/runtime': ^0.156.0
   '@playwright/test': ^1.64.1
   '@tailwindcss/postcss': ^4.3.1
@@ -58,8 +61,8 @@ catalog:
   'knip': ^6.44.1
   'lint-staged': ^17.6.0
   'marked': ^18.1.2
-  'ng-packagr': ^22.2.5
-  'nx': 24.0.3
+  'ng-packagr': 22.3.0
+  'nx': 24.1.1
   'ol': ^10.11.0
   'oxfmt': ^0.75.0
   'oxlint': ^1.90.0
