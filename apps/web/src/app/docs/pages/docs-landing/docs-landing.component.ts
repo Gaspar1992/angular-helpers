@@ -16,7 +16,7 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
         >
           Documentation
         </h1>
-        <p class="text-lg sm:text-xl text-base-content/50 max-w-2xl font-medium leading-relaxed">
+        <p class="text-lg sm:text-xl text-base-content/70 max-w-2xl font-medium leading-relaxed">
           Explore the libraries, utilities, and architectural patterns that make Angular Helpers the
           premier choice for modern, high-performance web applications.
         </p>
@@ -58,7 +58,7 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
               >
                 {{ pkg.title ?? pkg.name }}
               </h3>
-              <p class="text-base text-base-content/50 leading-relaxed font-medium">
+              <p class="text-base text-base-content/70 leading-relaxed font-medium">
                 {{ pkg.description }}
               </p>
             </div>
@@ -82,7 +82,7 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
           >
             Modular by design.
           </h2>
-          <p class="text-lg text-base-content/50 max-w-2xl font-medium leading-relaxed">
+          <p class="text-lg text-base-content/70 max-w-2xl font-medium leading-relaxed">
             Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring
             your bundle stays small.
           </p>
@@ -99,7 +99,7 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
               <div class="w-3 h-3 rounded-full bg-yellow-500/20 border border-yellow-500/30"></div>
               <div class="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/30"></div>
             </div>
-            <span class="text-xs font-mono text-base-content/30 ml-6">app.config.ts</span>
+            <span class="text-xs font-mono text-base-content/70 ml-6">app.config.ts</span>
           </div>
           <pre
             class="m-0 p-10 overflow-x-auto"

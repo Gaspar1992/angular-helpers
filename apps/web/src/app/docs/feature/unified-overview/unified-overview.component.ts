@@ -130,6 +130,7 @@ export class UnifiedOverviewComponent {
   }
 
   protected formatDescription(text: string): string {
-    return text.replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>');
+    const withoutAnchors = text.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1');
+    return withoutAnchors.replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>');
   }
 }
