@@ -5,7 +5,7 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
     id: 'map',
     name: 'OlMapComponent',
     description:
-      'Root component for <a href="https://openlayers.org/" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">OpenLayers</a> maps. Manages the map instance, view state, and provides dependency injection context for all child components.',
+      'Root component for OpenLayers maps. Manages the map instance, view state, and provides dependency injection context for all child components.',
     scope: 'component',
     importPath: '@angular-helpers/openlayers',
     requiresSecureContext: false,
