@@ -11,6 +11,7 @@ describe('WorkerHttpClient', () => {
   let mockHttpClient: {
     get: ReturnType<typeof vi.fn>;
     post: ReturnType<typeof vi.fn>;
+    query: ReturnType<typeof vi.fn>;
     put: ReturnType<typeof vi.fn>;
     patch: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
@@ -21,6 +22,7 @@ describe('WorkerHttpClient', () => {
     mockHttpClient = {
       get: vi.fn().mockReturnValue(of({ data: 'ok' })),
       post: vi.fn().mockReturnValue(of({ data: 'created' })),
+      query: vi.fn().mockReturnValue(of({ data: 'queried' })),
       put: vi.fn().mockReturnValue(of({ data: 'updated' })),
       patch: vi.fn().mockReturnValue(of({ data: 'patched' })),
       delete: vi.fn().mockReturnValue(of({ data: 'deleted' })),
@@ -113,5 +115,15 @@ describe('WorkerHttpClient', () => {
         context: expect.any(HttpContext),
       }),
     );
+  });
+
+  it('delegates query with body and sets WORKER_TARGET context', () => {
+    client.query('/api/search', { q: 'angular' }, { worker: 'api' }).subscribe();
+
+    expect(mockHttpClient.query).toHaveBeenCalledTimes(1);
+    const [url, body, options] = mockHttpClient.query.mock.calls[0];
+    expect(url).toBe('/api/search');
+    expect(body).toEqual({ q: 'angular' });
+    expect(options.context.get(WORKER_TARGET)).toBe('api');
   });
 });

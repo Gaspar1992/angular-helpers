@@ -74,6 +74,10 @@ export class WorkerHttpClient {
     return this.http.post<T>(url, body, this.withWorker(options));
   }
 
+  query<T>(url: string, body: unknown, options?: WorkerRequestOptions): Observable<T> {
+    return this.http.query<T>(url, body, this.withWorker(options));
+  }
+
   put<T>(url: string, body: unknown, options?: WorkerRequestOptions): Observable<T> {
     return this.http.put<T>(url, body, this.withWorker(options));
   }
