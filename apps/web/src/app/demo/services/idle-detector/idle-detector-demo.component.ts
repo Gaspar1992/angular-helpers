@@ -45,7 +45,7 @@ import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
         <div class="svc-result flex flex-col items-center justify-center py-10">
-          <span class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-4"
+          <span class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-4"
             >User Status</span
           >
           <span
@@ -67,7 +67,7 @@ import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
         </div>
 
         <div class="svc-result flex flex-col items-center justify-center py-10">
-          <span class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-4"
+          <span class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-4"
             >Screen Status</span
           >
           <span

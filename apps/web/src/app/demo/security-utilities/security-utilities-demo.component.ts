@@ -124,7 +124,7 @@ interface DemoLog {
               class="mt-10 p-5 bg-base-content/5 rounded-[2rem] border border-base-content/5 shadow-inner flex items-center justify-between"
               data-testid="validators-status"
             >
-              <span class="text-[10px] font-black text-base-content/30 uppercase tracking-[0.2em]"
+              <span class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]"
                 >Form Status</span
               >
               <span
@@ -480,7 +480,7 @@ interface DemoLog {
           <div
             class="py-20 text-center bg-base-content/5 rounded-[2.5rem] border border-dashed border-base-content/10 shadow-inner"
           >
-            <p class="text-sm text-base-content/20 font-black uppercase tracking-[0.3em] italic">
+            <p class="text-sm text-text-muted font-black uppercase tracking-[0.3em] italic">
               Audit log empty
             </p>
           </div>

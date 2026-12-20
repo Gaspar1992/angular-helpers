@@ -45,7 +45,7 @@ import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
         >
         @if (messages().length === 0) {
           <div
-            class="py-12 text-center bg-base-content/5 rounded-2xl border border-dashed border-base-content/10 shadow-inner italic text-xs text-base-content/20"
+            class="py-12 text-center bg-base-content/5 rounded-2xl border border-dashed border-base-content/10 shadow-inner italic text-xs text-text-muted"
           >
             {{ connected() ? 'Waiting for events...' : 'No active stream' }}
           </div>

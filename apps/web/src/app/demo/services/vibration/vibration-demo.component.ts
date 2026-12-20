@@ -50,7 +50,7 @@ import { VibrationService } from '@angular-helpers/browser-web-apis';
         </button>
       </div>
       @if (!supported) {
-        <p class="text-xs text-base-content/30 italic mt-6 ml-2 font-medium">
+        <p class="text-xs text-text-muted italic mt-6 ml-2 font-medium">
           Vibration API is not available on this device/browser.
         </p>
       }

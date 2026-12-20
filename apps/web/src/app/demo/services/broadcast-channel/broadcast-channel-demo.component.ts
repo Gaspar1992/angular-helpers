@@ -65,9 +65,7 @@ import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
             <div
               class="py-12 text-center bg-base-content/5 rounded-2xl border border-dashed border-base-content/10 shadow-inner"
             >
-              <p
-                class="text-[10px] font-black uppercase tracking-widest text-base-content/20 italic"
-              >
+              <p class="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
                 No incoming data
               </p>
             </div>

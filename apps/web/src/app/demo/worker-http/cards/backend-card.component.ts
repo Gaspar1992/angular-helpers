@@ -85,7 +85,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
                 <span class="text-base-content/80 flex-1 truncate font-semibold">{{
                   entry.url
                 }}</span>
-                <span class="text-base-content/30">→</span>
+                <span class="text-text-muted">→</span>
                 @if (entry.worker) {
                   <span class="badge badge-primary badge-sm font-black">{{ entry.worker }}</span>
                 } @else {

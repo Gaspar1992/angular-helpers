@@ -29,7 +29,7 @@ import { CommonModule } from '@angular/common';
 
         <div class="flex flex-col gap-4 mb-8">
           <div class="bg-base-content/5 rounded-2xl p-5 shadow-inner border border-base-content/5">
-            <div class="text-[10px] font-black uppercase tracking-widest text-base-content/30 mb-1">
+            <div class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-1">
               Center Coordinates
             </div>
             <div class="text-xl font-mono tracking-tighter text-base-content font-black">
@@ -38,7 +38,7 @@ import { CommonModule } from '@angular/common';
             </div>
           </div>
           <div class="bg-base-content/5 rounded-2xl p-5 shadow-inner border border-base-content/5">
-            <div class="text-[10px] font-black uppercase tracking-widest text-base-content/30 mb-1">
+            <div class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-1">
               Zoom Level
             </div>
             <div class="text-2xl font-mono tracking-tighter text-info font-black">
@@ -47,7 +47,7 @@ import { CommonModule } from '@angular/common';
           </div>
         </div>
 
-        <h3 class="text-[10px] font-black uppercase tracking-widest text-base-content/30 mb-4 px-1">
+        <h3 class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 px-1">
           Pointer Inspection
         </h3>
         <div
@@ -56,14 +56,14 @@ import { CommonModule } from '@angular/common';
           @if (lastClick(); as click) {
             <div class="space-y-4 animate-in fade-in duration-300">
               <div class="flex justify-between items-center pb-4 border-b border-base-content/5">
-                <span class="text-[10px] font-bold uppercase text-base-content/30">Coord</span>
+                <span class="text-[10px] font-bold uppercase text-text-muted">Coord</span>
                 <span class="font-bold text-success"
                   >{{ click.coordinate?.[0]?.toFixed(4) }}<span class="mx-1 opacity-40">,</span
                   >{{ click.coordinate?.[1]?.toFixed(4) }}</span
                 >
               </div>
               <div class="flex justify-between items-center">
-                <span class="text-[10px] font-bold uppercase text-base-content/30">Viewport</span>
+                <span class="text-[10px] font-bold uppercase text-text-muted">Viewport</span>
                 <span class="font-bold text-base-content/80"
                   >{{ click.pixel?.[0] | number: '1.0-0' }}px<span class="mx-1 opacity-40">,</span
                   >{{ click.pixel?.[1] | number: '1.0-0' }}px</span
@@ -72,7 +72,7 @@ import { CommonModule } from '@angular/common';
             </div>
           } @else {
             <div
-              class="flex flex-col items-center justify-center h-full text-base-content/10 italic gap-4"
+              class="flex flex-col items-center justify-center h-full text-text-muted italic gap-4"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

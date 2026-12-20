@@ -82,7 +82,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
           <div
             class="py-12 text-center bg-base-content/5 rounded-2xl border border-dashed border-base-content/10"
           >
-            <p class="text-sm text-base-content/30 font-medium italic">
+            <p class="text-sm text-text-muted font-medium italic">
               No activity yet. Try the demos above!
             </p>
           </div>

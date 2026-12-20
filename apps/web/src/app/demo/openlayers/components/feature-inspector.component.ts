@@ -36,7 +36,7 @@ import { CommonModule } from '@angular/common';
               class="bg-base-content/5 rounded-2xl p-5 shadow-inner border border-base-content/5"
             >
               <span
-                class="text-[10px] font-black uppercase tracking-widest text-base-content/30 block mb-1"
+                class="text-[10px] font-black uppercase tracking-widest text-text-muted block mb-1"
                 >Feature ID</span
               >
               <div class="font-mono text-xs break-all text-base-content/80">
@@ -112,7 +112,7 @@ import { CommonModule } from '@angular/common';
 
                 <div>
                   <div
-                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-base-content/30 mb-2 px-1"
+                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted mb-2 px-1"
                   >
                     <span>Stroke Width</span>
                     <span class="font-bold text-base-content"
@@ -132,7 +132,7 @@ import { CommonModule } from '@angular/common';
 
                 <div>
                   <div
-                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-base-content/30 mb-2 px-1"
+                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted mb-2 px-1"
                   >
                     <span>Fill Transparency</span>
                     <span class="font-bold text-base-content"
@@ -158,7 +158,7 @@ import { CommonModule } from '@angular/common';
                   class="bg-base-content/5 rounded-2xl p-5 shadow-inner border border-base-content/5"
                 >
                   <span
-                    class="text-[10px] font-black uppercase tracking-widest text-base-content/30 block mb-1"
+                    class="text-[10px] font-black uppercase tracking-widest text-text-muted block mb-1"
                     >Name</span
                   >
                   <div class="text-lg font-black text-base-content tracking-tight">
@@ -169,7 +169,7 @@ import { CommonModule } from '@angular/common';
             }
 
             <button
-              class="btn btn-sm btn-ghost w-full font-bold text-base-content/40 hover:text-error hover:bg-error/10 rounded-xl transition-all"
+              class="btn btn-sm btn-ghost w-full font-bold text-text-muted hover:text-error hover:bg-error/10 rounded-xl transition-all"
               (click)="deselect.emit()"
             >
               Deselect Feature

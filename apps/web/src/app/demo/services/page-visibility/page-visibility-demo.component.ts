@@ -88,7 +88,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
       @if (apiMode() === 'Signal Fn') {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Reactive State Example
           </p>
           <app-code-block
@@ -100,14 +100,14 @@ readonly visibility = injectPageVisibility();
 // visibility.isVisible()
 // visibility.state() // 'visible' | 'hidden'"
           />
-          <p class="text-xs text-base-content/40 mt-4 font-medium leading-relaxed">
+          <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
             <strong class="text-base-content">Best for:</strong> UI states, pausing animations or
             auto-refresh loops when the user leaves the tab.
           </p>
         </div>
       } @else {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Service Implementation
           </p>
           <app-code-block
@@ -119,7 +119,7 @@ this.svc.watch().subscribe(state => {
   console.log('Visibility changed:', state);
 });"
           />
-          <p class="text-xs text-base-content/40 mt-4 font-medium leading-relaxed">
+          <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
             <strong class="text-base-content">Best for:</strong> Side effects that need to trigger
             outside of the template, global logging, or legacy RxJS architectures.
           </p>

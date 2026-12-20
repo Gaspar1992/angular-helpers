@@ -92,7 +92,7 @@
             <div class="font-black text-lg text-base-content mb-1">{{ info.name }}</div>
             <div class="divider my-2 opacity-10"></div>
             <div class="flex justify-between items-center text-sm">
-              <span class="text-base-content/40 font-bold uppercase text-[10px]">Population</span>
+              <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
               <span class="font-mono font-bold text-primary">{{
                 info.population.toLocaleString()
               }}</span>
@@ -563,9 +563,7 @@
                 </label>
               </div>
 
-              <p
-                class="text-sm text-base-content/50 m-0 mb-6 relative z-10 leading-relaxed font-medium"
-              >
+              <p class="text-sm text-text-muted m-0 mb-6 relative z-10 leading-relaxed font-medium">
                 Vector layer with hover tooltips and dynamic population weighting.
               </p>
 
@@ -618,7 +616,7 @@
                   </div>
                   <span class="font-bold text-xl text-base-content"
                     >Sketches
-                    <span class="text-xs ml-1 font-mono text-base-content/40 font-medium"
+                    <span class="text-xs ml-1 font-mono text-text-muted font-medium"
                       >({{ drawnCount() }})</span
                     >
                   </span>
@@ -634,9 +632,7 @@
                 </label>
               </div>
 
-              <p
-                class="text-sm text-base-content/50 m-0 mb-6 relative z-10 leading-relaxed font-medium"
-              >
+              <p class="text-sm text-text-muted m-0 mb-6 relative z-10 leading-relaxed font-medium">
                 Programmatic interactions for drawing and modifying geometries.
               </p>
 
@@ -661,7 +657,7 @@
             @if (layerId === 'cities') {
               <div>
                 <h3
-                  class="text-xs font-black uppercase tracking-widest text-base-content/30 mb-4 flex items-center gap-2 px-1"
+                  class="text-xs font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2 px-1"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -708,7 +704,7 @@
               </div>
             } @else if (layerId === 'drawn-features') {
               <div class="text-center">
-                <p class="text-base-content/40 flex items-center justify-center gap-3 font-medium">
+                <p class="text-text-muted flex items-center justify-center gap-3 font-medium">
                   <span
                     class="p-3 bg-secondary/10 rounded-2xl shadow-inner text-secondary border border-secondary/20"
                   >
@@ -792,7 +788,7 @@
             </div>
             Performance Benchmarking
           </h2>
-          <p class="text-base-content/50 leading-relaxed font-medium">
+          <p class="text-text-muted leading-relaxed font-medium">
             Stress-test the rendering engine by switching between
             <span class="text-base-content font-bold">Standard Canvas</span> and
             <span class="text-primary font-bold">WebGL GPU</span> acceleration. WebGL vertex shaders
@@ -805,7 +801,7 @@
         >
           <div class="space-y-4 min-w-[200px]">
             <div
-              class="flex justify-between text-[10px] font-black uppercase tracking-widest text-base-content/30"
+              class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted"
             >
               <span>Feature Density</span>
               <span class="text-base-content font-bold">{{ webglPointCount() | number }} pts</span>
@@ -855,7 +851,7 @@
               <span
                 class="text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
                 [class.text-primary]="webglActive()"
-                [class.text-base-content/50]="!webglActive()"
+                [class.text-text-muted]="!webglActive()"
               >
                 @if (webglActive()) {
                   <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
@@ -894,7 +890,7 @@
                 class="flex flex-col gap-2 w-full p-4 bg-base-content/5 border border-base-content/5 rounded-xl mt-2"
               >
                 <div
-                  class="flex justify-between text-[10px] font-black uppercase tracking-widest text-base-content/50"
+                  class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted"
                 >
                   <span>Shader Radius</span>
                   <span class="font-mono text-primary">{{ webglPointRadius() }}px</span>

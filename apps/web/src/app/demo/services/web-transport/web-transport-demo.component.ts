@@ -66,7 +66,7 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
         }
 
         <div class="p-4 rounded-2xl bg-base-content/5 border border-base-content/5">
-          <span class="text-xs font-bold text-base-content/50 uppercase tracking-wider block mb-1">
+          <span class="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
             Latest Inbound Datagram Payload
           </span>
           @if (wt.datagram()) {
@@ -74,7 +74,7 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
               {{ decodedDatagram() }}
             </code>
           } @else {
-            <span class="text-xs italic text-base-content/30">
+            <span class="text-xs italic text-text-muted">
               {{
                 wt.status() === 'connected'
                   ? 'Connected. Waiting for datagrams...'
@@ -84,7 +84,7 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
           }
         </div>
 
-        <p class="text-xs text-base-content/40 italic m-0">
+        <p class="text-xs text-text-muted italic m-0">
           * WebTransport requires an active HTTP/3 + QUIC server (e.g.
           <code class="font-mono">https://echo.webtransport.day</code>).
         </p>

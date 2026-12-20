@@ -14,7 +14,7 @@ import { Component, input, output } from '@angular/core';
       </div>
       <div class="space-y-3 mb-4">
         <div class="flex justify-between">
-          <span class="text-base-content/40 font-bold uppercase text-[10px]">Population</span>
+          <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
           <span class="text-base-content font-mono font-bold">{{
             population().toLocaleString()
           }}</span>
