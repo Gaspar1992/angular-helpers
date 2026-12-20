@@ -59,6 +59,7 @@ import { MapTelemetryComponent } from './components/map-telemetry.component';
 
 import { OPENLAYERS_DEMO_BASEMAPS } from './openlayers-demo.constants';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 
 @Component({
   encapsulation: ViewEncapsulation.None,
@@ -83,6 +84,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
     FeatureInspectorComponent,
     MapTelemetryComponent,
     DemoHeroComponent,
+    DemoFieldComponent,
   ],
   styleUrl: './openlayers-demo.component.css',
   providers: [

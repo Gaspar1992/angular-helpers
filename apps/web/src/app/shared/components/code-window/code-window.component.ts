@@ -41,13 +41,15 @@ export interface CodeTab {
 
         <!-- Copy Button -->
         <button
-          class="copy-btn"
+          type="button"
+          class="copy-btn a11y-target-min"
           (click)="copyCode()"
           [title]="copied() ? 'Copied!' : 'Copy to clipboard'"
           aria-label="Copy code"
         >
           @if (copied()) {
             <svg
+              aria-hidden="true"
               xmlns="http://www.w3.org/2000/svg"
               width="14"
               height="14"
@@ -62,6 +64,7 @@ export interface CodeTab {
             </svg>
           } @else {
             <svg
+              aria-hidden="true"
               xmlns="http://www.w3.org/2000/svg"
               width="14"
               height="14"
@@ -195,6 +198,8 @@ export interface CodeTab {
           .copy-btn {
             color: var(--c-text-muted);
             padding: var(--spacing-1-5);
+            min-inline-size: 24px;
+            min-block-size: 24px;
             border-radius: var(--radius-md);
             border: 1px solid transparent;
             background: transparent;

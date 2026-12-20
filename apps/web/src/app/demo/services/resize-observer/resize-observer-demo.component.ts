@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
-  imports: [CommonModule, CodeBlockComponent, FormsModule, DecimalPipe],
+  imports: [CommonModule, CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="resize-title">
@@ -72,20 +73,23 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             <span class="text-accent font-black text-xs uppercase tracking-widest">Target</span>
           </div>
 
-          <div class="absolute bottom-4 right-4 flex items-center gap-3">
-            <span class="text-[10px] font-black text-text-muted uppercase tracking-widest"
-              >Resize Demo</span
-            >
+          <app-demo-field
+            fieldId="resize-demo-width"
+            label="Resize Demo"
+            layout="inline"
+            labelClass="text-[10px] font-black text-text-muted uppercase tracking-widest"
+            class="absolute bottom-4 right-4"
+          >
             <input
+              id="resize-demo-width"
               type="range"
               min="30"
               max="100"
-              aria-label="Resize demo box width"
               [ngModel]="boxWidth()"
               (ngModelChange)="boxWidth.set($event)"
-              class="range range-accent range-xs w-32"
+              class="range range-accent range-xs a11y-target-min w-32"
             />
-          </div>
+          </app-demo-field>
         </div>
 
         <div class="svc-result">

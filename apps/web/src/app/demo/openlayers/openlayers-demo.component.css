@@ -25,6 +25,11 @@
     bottom: 16px;
     right: 16px;
   }
+
+  .ol-control button {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+  }
 }
 
 .ol-demo-toolbar {
