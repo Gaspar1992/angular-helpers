@@ -181,4 +181,147 @@ describe('DocsLayoutComponent', () => {
     cmp.window.document = undefined;
     expect(() => cmp.scrollToActiveItem()).not.toThrow();
   });
+
+  it('should track mobile viewport via matchMedia, mark closed drawers inert, and close drawer on desktop resize', () => {
+    let mediaChangeListener: ((event: MediaQueryListEvent) => void) | undefined;
+    const removeEventListenerSpy = vi.fn();
+    const mockMql = {
+      matches: false,
+      addEventListener: vi.fn((_event: string, listener: (e: MediaQueryListEvent) => void) => {
+        mediaChangeListener = listener;
+      }),
+      removeEventListener: removeEventListenerSpy,
+    };
+
+    const mobileWindow = {
+      document: {
+        querySelectorAll: vi.fn().mockReturnValue([]),
+      },
+      matchMedia: vi.fn().mockReturnValue(mockMql),
+      getComputedStyle: vi.fn().mockReturnValue({ display: 'block', visibility: 'visible' }),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: WINDOW, useValue: mobileWindow },
+      ],
+    }).overrideComponent(DocsLayoutComponent, {
+      remove: { imports: [VitalsPanelComponent] },
+      add: { imports: [VitalsPanelStubComponent] },
+    });
+
+    const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
+    mobileFixture.detectChanges();
+
+    const cmp = mobileFixture.componentInstance as any;
+    expect(cmp.isMobileViewport()).toBe(true);
+    expect(cmp.isDrawerInert()).toBe(true);
+
+    const asides = Array.from<HTMLElement>(mobileFixture.nativeElement.querySelectorAll('aside'));
+    expect(asides.length).toBeGreaterThanOrEqual(2);
+    expect(asides.every((el) => el.hasAttribute('inert'))).toBe(true);
+
+    // Open mobile drawer: inert attribute should be removed
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    expect(cmp.sidebarOpen()).toBe(true);
+    expect(cmp.isDrawerInert()).toBe(false);
+    expect(asides.every((el) => !el.hasAttribute('inert'))).toBe(true);
+
+    // Transition to desktop viewport while drawer is open: should close drawer and clear mobile flag
+    mediaChangeListener?.({ matches: true } as MediaQueryListEvent);
+    mobileFixture.detectChanges();
+    expect(cmp.isMobileViewport()).toBe(false);
+    expect(cmp.sidebarOpen()).toBe(false);
+    expect(cmp.isDrawerInert()).toBe(false);
+
+    // Transition back to mobile viewport while drawer is closed
+    mediaChangeListener?.({ matches: false } as MediaQueryListEvent);
+    mobileFixture.detectChanges();
+    expect(cmp.isMobileViewport()).toBe(true);
+    expect(cmp.isDrawerInert()).toBe(true);
+
+    mobileFixture.destroy();
+    expect(removeEventListenerSpy).toHaveBeenCalledWith('change', expect.any(Function));
+  });
+
+  it('should move focus into mobile drawer on open and restore focus on toggle close and Escape', () => {
+    const mockMql = {
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+
+    const mobileWindow = {
+      document: {
+        querySelectorAll: vi.fn().mockReturnValue([]),
+      },
+      matchMedia: vi.fn().mockReturnValue(mockMql),
+      getComputedStyle: vi.fn((el: HTMLElement) => ({
+        display: el.hasAttribute('data-hidden') ? 'none' : 'block',
+        visibility: 'visible',
+      })),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: WINDOW, useValue: mobileWindow },
+      ],
+    }).overrideComponent(DocsLayoutComponent, {
+      remove: { imports: [VitalsPanelComponent] },
+      add: { imports: [VitalsPanelStubComponent] },
+    });
+
+    const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
+    mobileFixture.detectChanges();
+
+    const cmp = mobileFixture.componentInstance as any;
+    const toggleBtn: HTMLButtonElement = cmp.sidebarToggleBtn().nativeElement;
+    const toggleFocusSpy = vi.spyOn(toggleBtn, 'focus');
+
+    const firstSidebar: HTMLElement = cmp.firstSidebar().nativeElement;
+    const firstFocusable = firstSidebar.querySelector<HTMLElement>(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    expect(firstFocusable).toBeTruthy();
+    const firstFocusableSpy = vi.spyOn(firstFocusable!, 'focus');
+
+    // Escape when closed should be a no-op
+    const closedEscape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    cmp.onEscapeKey(closedEscape);
+    expect(closedEscape.defaultPrevented).toBe(false);
+
+    // Open drawer -> focuses first visible focusable element after next render
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    expect(firstFocusableSpy).toHaveBeenCalledOnce();
+
+    // Press Escape while open -> prevents default, closes drawer, restores focus to toggle button
+    const openEscape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    cmp.onEscapeKey(openEscape);
+    mobileFixture.detectChanges();
+    expect(openEscape.defaultPrevented).toBe(true);
+    expect(cmp.sidebarOpen()).toBe(false);
+    expect(toggleFocusSpy).toHaveBeenCalledTimes(1);
+
+    // Re-open and close via toggleSidebar() -> also restores focus to toggle button
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    expect(cmp.sidebarOpen()).toBe(false);
+    expect(toggleFocusSpy).toHaveBeenCalledTimes(2);
+  });
 });
