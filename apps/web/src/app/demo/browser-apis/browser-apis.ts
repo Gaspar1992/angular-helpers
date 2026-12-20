@@ -77,7 +77,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             <button
               class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer border border-transparent"
               [class.bg-primary]="activeTab() === tab.id"
-              [class.text-white]="activeTab() === tab.id"
+              [class.text-primary-content]="activeTab() === tab.id"
               [class.shadow-lg]="activeTab() === tab.id"
               [class.shadow-primary/20]="activeTab() === tab.id"
               [class.text-base-content/65]="activeTab() !== tab.id"

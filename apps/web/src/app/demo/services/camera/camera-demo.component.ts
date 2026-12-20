@@ -84,7 +84,7 @@ import { FormsModule } from '@angular/forms';
               aria-label="Camera preview"
             ></video>
           } @else {
-            <div class="text-base-content/10 flex flex-col items-center gap-4">
+            <div class="text-text-muted flex flex-col items-center gap-4">
               <span class="text-6xl">📷</span>
               <span class="text-[10px] font-black uppercase tracking-[0.3em]">No Signal</span>
             </div>
@@ -109,7 +109,7 @@ import { FormsModule } from '@angular/forms';
               ✕
             </button>
           } @else {
-            <div class="text-base-content/10 flex flex-col items-center gap-4">
+            <div class="text-text-muted flex flex-col items-center gap-4">
               <span class="text-6xl">🖼️</span>
               <span class="text-[10px] font-black uppercase tracking-[0.3em]">Ready</span>
             </div>

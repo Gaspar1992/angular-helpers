@@ -160,7 +160,7 @@ interface SignupModel {
           >
             <div class="flex gap-6">
               <div class="flex flex-col">
-                <span class="text-[10px] text-base-content/30 uppercase font-black tracking-widest"
+                <span class="text-[10px] text-text-muted uppercase font-black tracking-widest"
                   >Valid</span
                 >
                 <span
@@ -171,7 +171,7 @@ interface SignupModel {
                 >
               </div>
               <div class="flex flex-col">
-                <span class="text-[10px] text-base-content/30 uppercase font-black tracking-widest"
+                <span class="text-[10px] text-text-muted uppercase font-black tracking-widest"
                   >Pending</span
                 >
                 <span class="font-black text-sm text-info">{{
@@ -189,7 +189,7 @@ interface SignupModel {
             class="mt-8 p-6 bg-base-content/5 rounded-2xl border border-base-content/5 shadow-inner"
           >
             <span
-              class="text-[10px] text-base-content/30 uppercase font-black block mb-4 tracking-widest"
+              class="text-[10px] text-text-muted uppercase font-black block mb-4 tracking-widest"
               >Real-time Model State</span
             >
             <pre
@@ -206,7 +206,7 @@ interface SignupModel {
         <h3 class="text-base-content font-black mb-4 flex items-center gap-3">
           <span class="text-2xl">ℹ️</span> Technical Implementation
         </h3>
-        <p class="text-sm text-base-content/50 leading-relaxed font-medium">
+        <p class="text-sm text-text-muted leading-relaxed font-medium">
           This demo utilizes the cutting-edge
           <strong class="text-base-content">Angular Signal Forms API</strong>. Password validation
           is performed via a composite strategy: synchronous entropy analysis (<code

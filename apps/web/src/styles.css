@@ -30,7 +30,7 @@
 
   --color-text-main: rgba(255, 255, 255, 0.9);
   --color-text-secondary: rgba(255, 255, 255, 0.6);
-  --color-text-muted: rgba(255, 255, 255, 0.55);
+  --color-text-muted: #a1a1aa;
 
   --color-border: color-mix(in oklab, white 15%, transparent);
   --color-border-subtle: color-mix(in oklab, white 8%, transparent);

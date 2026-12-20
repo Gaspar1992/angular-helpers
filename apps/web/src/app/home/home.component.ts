@@ -198,7 +198,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
                           <div
                             class="w-48 h-12 bg-base-100 rounded-xl border border-base-300 flex items-center px-4 shadow-sm"
                           >
-                            <span class="text-xs font-mono text-base-content/50">UI Thread</span>
+                            <span class="text-xs font-mono text-text-muted">UI Thread</span>
                           </div>
                           <div
                             class="w-48 h-16 bg-primary/10 rounded-xl border border-primary/30 shadow-[0_0_30px_rgba(59,130,246,0.2)] flex items-center px-4 relative"
@@ -259,7 +259,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
                           Explore documentation <span class="ml-1">→</span>
                         </a>
                       } @else {
-                        <span class="text-sm text-base-content/50 italic font-medium ml-4"
+                        <span class="text-sm text-text-muted italic font-medium ml-4"
                           >Documentation under construction</span
                         >
                       }

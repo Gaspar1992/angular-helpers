@@ -11,9 +11,9 @@
   --color-base-300: #27272a;
   --color-base-content: oklch(93% 0.008 260);
   --color-primary: oklch(69% 0.18 254);
-  --color-primary-content: #ffffff;
+  --color-primary-content: #09090b;
   --color-secondary: oklch(65% 0.2 285);
-  --color-secondary-content: #ffffff;
+  --color-secondary-content: #09090b;
   --color-accent: oklch(75% 0.18 200);
   --color-accent-content: #09090b;
   --color-neutral: #1e1e2e;
@@ -25,7 +25,7 @@
   --color-warning: oklch(80% 0.15 85);
   --color-warning-content: #09090b;
   --color-error: oklch(65% 0.18 25);
-  --color-error-content: #ffffff;
+  --color-error-content: #09090b;
   --radius-selector: 0.5rem;
   --radius-field: 0.75rem;
   --radius-box: 1.5rem;
@@ -43,7 +43,7 @@
 
   --ah-text-main: rgba(255, 255, 255, 0.92);
   --ah-text-secondary: rgba(255, 255, 255, 0.65);
-  --ah-text-muted: rgba(255, 255, 255, 0.5);
+  --ah-text-muted: #a1a1aa;
 
   --ah-primary: oklch(69% 0.18 254);
   --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);

@@ -73,13 +73,14 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           </div>
 
           <div class="absolute bottom-4 right-4 flex items-center gap-3">
-            <span class="text-[10px] font-black text-base-content/20 uppercase tracking-widest"
+            <span class="text-[10px] font-black text-text-muted uppercase tracking-widest"
               >Resize Demo</span
             >
             <input
               type="range"
               min="30"
               max="100"
+              aria-label="Resize demo box width"
               [ngModel]="boxWidth()"
               (ngModelChange)="boxWidth.set($event)"
               class="range range-accent range-xs w-32"
@@ -112,7 +113,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
       @if (apiMode() === 'Signal Fn') {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Signal-based Observation
           </p>
           <app-code-block
@@ -127,7 +128,7 @@ readonly size = injectResizeObserver(this.boxRef);
         </div>
       } @else {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Service implementation
           </p>
           <app-code-block

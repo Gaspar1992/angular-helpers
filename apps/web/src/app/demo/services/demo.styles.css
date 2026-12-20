@@ -182,7 +182,7 @@ label {
 
 .btn-primary {
   background-color: var(--svc-primary);
-  color: white;
+  color: var(--color-primary-content, #09090b);
   border-color: color-mix(in oklab, white 10%, transparent);
   box-shadow: 0 6px 16px -4px color-mix(in oklab, var(--svc-primary) 35%, transparent);
 }
@@ -348,7 +348,7 @@ label {
 
 .segmented .btn.active {
   background-color: var(--svc-primary);
-  color: white;
+  color: var(--color-primary-content, #09090b);
   box-shadow: 0 4px 12px color-mix(in oklab, var(--svc-primary) 30%, transparent);
 }
 

@@ -34,7 +34,7 @@ import { Component, signal } from '@angular/core';
           >
           @if (audioInputs().length === 0) {
             <div
-              class="p-5 bg-base-content/5 rounded-2xl border border-base-content/5 shadow-inner italic text-xs text-base-content/20"
+              class="p-5 bg-base-content/5 rounded-2xl border border-base-content/5 shadow-inner italic text-xs text-text-muted"
             >
               No scan results
             </div>
@@ -60,7 +60,7 @@ import { Component, signal } from '@angular/core';
           >
           @if (videoInputs().length === 0) {
             <div
-              class="p-5 bg-base-content/5 rounded-2xl border border-base-content/5 shadow-inner italic text-xs text-base-content/20"
+              class="p-5 bg-base-content/5 rounded-2xl border border-base-content/5 shadow-inner italic text-xs text-text-muted"
             >
               No scan results
             </div>

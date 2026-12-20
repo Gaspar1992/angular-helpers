@@ -64,7 +64,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             AH
           </a>
           <button
-            class="bg-transparent border-none text-base-content/40 cursor-pointer text-base p-1.5 rounded-md hover:text-base-content hover:bg-base-content/5 transition-all lg:hidden"
+            class="bg-transparent border-none text-text-muted cursor-pointer text-base p-1.5 rounded-md hover:text-base-content hover:bg-base-content/5 transition-all lg:hidden"
             (click)="closeSidebar()"
             aria-label="Close sidebar"
           >
@@ -80,7 +80,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               queryParamsHandling="merge"
               routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
               [routerLinkActiveOptions]="{ exact: false }"
-              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-base-content/50 hover:text-base-content hover:bg-base-content/5 transition-all duration-300 no-underline group"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 transition-all duration-300 no-underline group"
               [title]="lib.label"
             >
               <app-package-icon
@@ -117,7 +117,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               queryParamsHandling="merge"
               routerLinkActive="bg-primary/10 text-primary border-primary/20"
               [routerLinkActiveOptions]="{ exact: true }"
-              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-base-content/50 hover:text-base-content hover:bg-base-content/5 border border-transparent transition-all duration-200 no-underline mb-4 font-bold"
+              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 border border-transparent transition-all duration-200 no-underline mb-4 font-bold"
               (click)="closeSidebar()"
             >
               <span class="text-base opacity-70">📋</span>
@@ -245,7 +245,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               >docs</a
             >
             @if (activeLibrary(); as lib) {
-              <span class="text-base-content/20">/</span>
+              <span class="text-text-muted">/</span>
               <a
                 [routerLink]="lib.overviewRoute"
                 queryParamsHandling="merge"
@@ -253,7 +253,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                 >{{ lib.label }}</a
               >
               @if (activeItem(); as item) {
-                <span class="text-base-content/20">/</span>
+                <span class="text-text-muted">/</span>
                 <span class="text-base-content truncate max-w-[150px] drop-shadow-sm">{{
                   item.label
                 }}</span>
@@ -337,7 +337,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         class="flex flex-col gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors"
                       >
                         <span
-                          class="text-[10px] font-black uppercase tracking-widest text-base-content/50"
+                          class="text-[10px] font-black uppercase tracking-widest text-text-muted"
                         >
                           ← Previous
                         </span>
@@ -353,7 +353,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         class="flex flex-col items-end gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors text-right"
                       >
                         <span
-                          class="text-[10px] font-black uppercase tracking-widest text-base-content/50"
+                          class="text-[10px] font-black uppercase tracking-widest text-text-muted"
                         >
                           Next →
                         </span>

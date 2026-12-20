@@ -61,13 +61,13 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         <div
           class="flex items-center gap-2 px-4 py-2 rounded-xl bg-base-content/5 border border-base-content/5 shadow-inner"
         >
-          <span class="text-[10px] font-black uppercase tracking-widest text-base-content/30"
+          <span class="text-[10px] font-black uppercase tracking-widest text-text-muted"
             >Viewport</span
           >
           @if (apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()) {
             <span class="badge badge-success font-black">VISIBLE</span>
           } @else {
-            <span class="badge badge-ghost font-black opacity-30">HIDDEN</span>
+            <span class="badge badge-ghost font-black">HIDDEN</span>
           }
         </div>
       </div>
@@ -75,10 +75,11 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div
         class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 mb-8 shadow-inner no-scrollbar"
         #intersectScroll
+        tabindex="0"
         aria-label="Scrollable area"
       >
         <p
-          class="text-[10px] font-black uppercase tracking-widest text-base-content/20 mb-4 flex items-center gap-2"
+          class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
         >
           <span class="animate-bounce">↓</span> Scroll down inside this box
         </p>
@@ -98,7 +99,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
       <div class="svc-result">
         @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Composition Utility
           </p>
           <app-code-block
@@ -111,7 +112,7 @@ readonly inView = injectIntersectionObserver(this.targetRef);
 // inView.isIntersecting()"
           />
         } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Service Subscription
           </p>
           <app-code-block

@@ -93,7 +93,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
                   <td class="p-4 text-right font-mono text-xs text-accent">
                     {{ row.elapsedMs.toFixed(3) }}
                   </td>
-                  <td class="p-4 text-xs text-base-content/50 italic">{{ row.note ?? '' }}</td>
+                  <td class="p-4 text-xs text-text-muted italic">{{ row.note ?? '' }}</td>
                 </tr>
               }
             </tbody>

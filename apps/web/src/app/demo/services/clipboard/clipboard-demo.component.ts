@@ -34,7 +34,7 @@ import { Component, signal } from '@angular/core';
       @if (clipboardText()) {
         <div class="svc-result animate-in slide-in-from-bottom-2 duration-300">
           <span
-            class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3 block"
+            class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3 block"
           >
             Buffer Content
           </span>

@@ -197,7 +197,7 @@ const INTERFACE_COLUMNS = [
                         class="col-span-1 flex flex-col gap-2 bg-base-200/60 p-4 rounded-2xl border border-border-subtle h-fit"
                       >
                         <span
-                          class="text-[0.6rem] font-black uppercase tracking-widest text-base-content/40 mb-2 ml-1"
+                          class="text-[0.6rem] font-black uppercase tracking-widest text-text-muted mb-2 ml-1"
                           >📂 Explorer</span
                         >
                         <div class="flex flex-col gap-1">
@@ -238,7 +238,7 @@ const INTERFACE_COLUMNS = [
                                 >
                               } @else {
                                 <span
-                                  class="text-[0.55rem] bg-base-content/10 text-base-content/50 border border-border px-1 py-0.5 rounded font-black tracking-wide"
+                                  class="text-[0.55rem] bg-base-content/10 text-text-muted border border-border px-1 py-0.5 rounded font-black tracking-wide"
                                   >TXT</span
                                 >
                               }

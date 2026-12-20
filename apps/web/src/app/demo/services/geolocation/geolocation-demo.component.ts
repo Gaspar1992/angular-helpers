@@ -62,7 +62,7 @@ import { Component, type OnDestroy, signal } from '@angular/core';
           }
           <div class="kv-row">
             <span class="kv-key">Timestamp</span>
-            <span class="kv-val text-base-content/50">{{ formatDate(pos.timestamp) }}</span>
+            <span class="kv-val text-text-muted">{{ formatDate(pos.timestamp) }}</span>
           </div>
         </div>
       }

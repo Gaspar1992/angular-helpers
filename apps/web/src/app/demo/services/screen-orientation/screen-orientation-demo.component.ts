@@ -98,7 +98,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
       <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
         @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Composition API
           </p>
           <app-code-block
@@ -110,7 +110,7 @@ readonly orient = injectScreenOrientation();
 // orient.type(), orient.angle()"
           />
         } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Service Subscription
           </p>
           <app-code-block

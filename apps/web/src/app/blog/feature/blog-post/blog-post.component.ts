@@ -23,7 +23,7 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
           <nav class="mb-12" aria-label="Breadcrumb">
             <a
               routerLink="/blog"
-              class="inline-flex items-center gap-2 text-sm font-bold text-base-content/50 no-underline hover:text-primary transition-colors"
+              class="inline-flex items-center gap-2 text-sm font-bold text-text-muted no-underline hover:text-primary transition-colors"
             >
               <span>←</span> Back to Blog
             </a>
@@ -45,7 +45,7 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
             <div class="flex flex-wrap items-center gap-4">
               <time
                 [attr.datetime]="d.meta.publishedAt"
-                class="text-[10px] font-black text-base-content/50 uppercase tracking-[0.2em] flex items-center gap-3"
+                class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] flex items-center gap-3"
               >
                 <span
                   class="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)]"
@@ -53,9 +53,7 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
                 Published {{ d.meta.publishedAt }}
               </time>
               @if (d.readingTimeMinutes) {
-                <span
-                  class="text-[10px] font-black text-base-content/50 uppercase tracking-[0.2em]"
-                >
+                <span class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">
                   · {{ d.readingTimeMinutes }} min read
                 </span>
               }
@@ -97,7 +95,7 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
           <h1 class="text-3xl font-black text-base-content m-0 tracking-tight">
             Article not found
           </h1>
-          <p class="text-base-content/50 m-0 max-w-md font-medium">
+          <p class="text-text-muted m-0 max-w-md font-medium">
             The post you are looking for doesn't exist or has been moved.
           </p>
           <a routerLink="/blog" class="btn btn-primary font-bold px-8 rounded-xl">Back to Blog</a>

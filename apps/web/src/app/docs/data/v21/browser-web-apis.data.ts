@@ -338,7 +338,7 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     <video #videoEl autoplay playsinline class="w-full h-full object-cover" [class.hidden]="!stream()"></video>
     
     @if (!stream()) {
-      <div class="absolute inset-0 flex flex-col items-center justify-center text-base-content/40 gap-2">
+      <div class="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-2">
         <span class="text-3xl">📷</span>
         <p>Camera is currently off</p>
       </div>

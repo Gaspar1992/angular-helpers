@@ -52,7 +52,7 @@ export interface OverviewConfig {
           aria-label="On this page"
           class="flex flex-wrap items-center gap-2 mb-8 text-xs font-bold"
         >
-          <span class="uppercase tracking-widest text-base-content/50 mr-1">On this page:</span>
+          <span class="uppercase tracking-widest text-text-muted mr-1">On this page:</span>
           @for (group of config().serviceGroups; track group.label) {
             <a
               [href]="'#group-' + groupId(group.label)"

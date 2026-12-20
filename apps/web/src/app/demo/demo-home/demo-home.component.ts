@@ -46,7 +46,7 @@ import { PackageIconComponent } from '../../shared/components/package-icon/packa
               </code>
             </div>
 
-            <p class="text-sm text-base-content/50 leading-relaxed m-0 flex-1 font-medium">
+            <p class="text-sm text-text-muted leading-relaxed m-0 flex-1 font-medium">
               {{ section.description }}
             </p>
 

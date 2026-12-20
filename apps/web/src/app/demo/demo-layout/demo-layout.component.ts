@@ -206,7 +206,7 @@ const DEMO_GROUPS: DemoGroup[] = [
                 [routerLink]="targetPath"
                 routerLinkActive="text-primary bg-primary/10 rounded-xl"
                 [routerLinkActiveOptions]="{ exact: targetPath === '/demo' }"
-                class="flex flex-col items-center gap-1 px-4 py-2 text-[10px] font-black uppercase tracking-tighter text-base-content/55 hover:text-base-content no-underline whitespace-nowrap transition-all"
+                class="flex flex-col items-center gap-1 px-4 py-2 text-[10px] font-black uppercase tracking-tighter text-text-muted hover:text-base-content no-underline whitespace-nowrap transition-all"
               >
                 <app-package-icon [pkg]="groupIconId(group)" [size]="20" />
                 <span>{{ group.label }}</span>

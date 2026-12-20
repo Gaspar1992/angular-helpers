@@ -60,7 +60,7 @@ import { FileSystemAccessService, PermissionsService } from '@angular-helpers/br
           <div
             class="py-12 text-center bg-base-content/5 rounded-3xl border border-dashed border-base-content/10 shadow-inner"
           >
-            <p class="text-[10px] font-black uppercase tracking-widest text-base-content/20 italic">
+            <p class="text-[10px] font-black uppercase tracking-widest text-text-muted italic">
               Awaiting file input
             </p>
           </div>

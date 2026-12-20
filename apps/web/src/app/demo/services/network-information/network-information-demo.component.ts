@@ -53,7 +53,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         <div
           class="flex items-center gap-2 px-4 py-2 rounded-xl bg-base-content/5 border border-base-content/5 shadow-inner"
         >
-          <span class="text-[10px] font-black uppercase tracking-widest text-base-content/30"
+          <span class="text-[10px] font-black uppercase tracking-widest text-text-muted"
             >Status</span
           >
           @if (apiMode() === 'Service' ? networkInfo().online : fnRef.online()) {
@@ -108,7 +108,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
       @if (apiMode() === 'Signal Fn') {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Signal Composition Example
           </p>
           <app-code-block
@@ -122,7 +122,7 @@ readonly net = injectNetworkInformation();
         </div>
       } @else {
         <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/20 mb-3">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
             Manual RxJS Stream
           </p>
           <app-code-block

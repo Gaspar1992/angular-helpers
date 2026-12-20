@@ -108,7 +108,7 @@ interface LogEntry {
               >
                 <span class="tracking-tight">{{ regexResult() }}</span>
                 @if (regexTime()) {
-                  <span class="text-[10px] opacity-40 font-black uppercase tracking-[0.2em]"
+                  <span class="text-[10px] text-text-muted font-black uppercase tracking-[0.2em]"
                     >{{ regexTime() }}ms</span
                   >
                 }
@@ -355,7 +355,7 @@ interface LogEntry {
                         [class.text-error]="score <= 1"
                       >
                         {{ passwordLabel() }}
-                        <span class="opacity-30 text-lg">({{ score }}/4)</span>
+                        <span class="text-text-muted text-lg">({{ score }}/4)</span>
                       </span>
                     </div>
                     <div class="flex gap-3 h-5">
@@ -369,7 +369,7 @@ interface LogEntry {
                         ></div>
                       }
                     </div>
-                    <p class="text-base text-base-content/40 m-0 font-bold">
+                    <p class="text-base text-text-muted m-0 font-bold">
                       Estimated Entropy:
                       <span class="text-base-content tracking-tighter"
                         >{{ passwordEntropy() | number: '1.0-2' }} bits</span
@@ -422,7 +422,7 @@ interface LogEntry {
                   >Remaining Tokens</span
                 >
                 <span class="text-3xl font-black text-warning">{{ remainingTokens() }}</span>
-                <span class="text-sm opacity-40 font-medium"> / 10</span>
+                <span class="text-sm text-text-muted font-medium"> / 10</span>
               </div>
               <div class="text-right">
                 <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
@@ -434,7 +434,7 @@ interface LogEntry {
 
             <button (click)="consumeToken()" class="btn btn-primary w-full">Consume 1 Token</button>
 
-            <p class="text-xs text-base-content/40 text-center font-bold">
+            <p class="text-xs text-text-muted text-center font-bold">
               ℹ️ Try mashing the button, then refresh the page! The token count persists.
             </p>
           </div>
@@ -533,7 +533,7 @@ interface LogEntry {
           <div
             class="py-20 text-center bg-base-content/5 rounded-[2.5rem] border border-dashed border-base-content/10 shadow-inner"
           >
-            <p class="text-sm text-base-content/20 font-black uppercase tracking-[0.3em] italic">
+            <p class="text-sm text-text-muted font-black uppercase tracking-[0.3em] italic">
               No security events recorded
             </p>
           </div>
@@ -546,9 +546,10 @@ interface LogEntry {
                 [class.text-error]="log.type === 'error'"
                 [class.text-base-content/70]="log.type === 'info'"
               >
-                <span class="text-[10px] font-mono opacity-30 whitespace-nowrap tracking-tighter">{{
-                  log.time
-                }}</span>
+                <span
+                  class="text-[10px] font-mono text-text-muted whitespace-nowrap tracking-tighter"
+                  >{{ log.time }}</span
+                >
                 <span class="badge badge-primary font-black px-4 min-w-[100px]">{{
                   log.section
                 }}</span>

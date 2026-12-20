@@ -139,14 +139,14 @@ interface ScenarioState {
                           @if (result.metrics.longTaskSupported) {
                             {{ result.metrics.longTaskCount }}
                           } @else {
-                            <span class="text-base-content/40">n/a</span>
+                            <span class="text-text-muted">n/a</span>
                           }
                         </td>
                         <td class="text-right font-mono">
                           @if (result.metrics.longTaskSupported) {
                             {{ result.metrics.longTaskTotalMs | number: '1.0-0' }} ms
                           } @else {
-                            <span class="text-base-content/40">n/a</span>
+                            <span class="text-text-muted">n/a</span>
                           }
                         </td>
                         <td class="text-right font-mono">
@@ -158,9 +158,7 @@ interface ScenarioState {
                           <span class="text-error">{{ result.failureCount }}</span>
                         </td>
                       } @else {
-                        <td colspan="5" class="text-center text-base-content/40 italic">
-                          not run yet
-                        </td>
+                        <td colspan="5" class="text-center text-text-muted italic">not run yet</td>
                       }
                     </tr>
                   }

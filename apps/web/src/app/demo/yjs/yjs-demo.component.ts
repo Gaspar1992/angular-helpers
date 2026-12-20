@@ -255,7 +255,7 @@ interface UserPresence {
 
               @if (presence.remoteUsers().length === 0) {
                 <div
-                  class="text-center py-8 px-4 bg-base-300/20 rounded-2xl border border-dashed border-base-300 text-base-content/50 text-xs space-y-1"
+                  class="text-center py-8 px-4 bg-base-300/20 rounded-2xl border border-dashed border-base-300 text-text-muted text-xs space-y-1"
                 >
                   <p>No remote peers connected.</p>
                   <p class="text-[11px]">
@@ -279,7 +279,7 @@ interface UserPresence {
                       </div>
                       <div>
                         <div class="text-xs font-bold">{{ user.state.name }}</div>
-                        <div class="text-[10px] text-base-content/50 font-mono">
+                        <div class="text-[10px] text-text-muted font-mono">
                           ClientID: {{ user.clientID }}
                         </div>
                       </div>

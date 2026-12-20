@@ -348,7 +348,7 @@ export class ProductListComponent {
           </tr>
         } @empty {
           <tr>
-            <td colspan="4" class="text-center py-6 text-base-content/40">
+            <td colspan="4" class="text-center py-6 text-text-muted">
               No products available in IndexedDB catalog.
             </td>
           </tr>

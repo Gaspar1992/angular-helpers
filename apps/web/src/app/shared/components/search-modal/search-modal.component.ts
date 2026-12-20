@@ -68,7 +68,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
               role="combobox"
               [attr.aria-expanded]="results.length > 0 ? 'true' : 'false'"
               aria-autocomplete="list"
-              aria-controls="search-results-list"
+              [attr.aria-controls]="results.length > 0 ? 'search-results-list' : null"
               [attr.aria-activedescendant]="results.length > 0 ? 'result-' + activeIndex() : null"
             />
             <div
@@ -83,59 +83,57 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
           }
 
           <!-- Results List -->
-          <div
-            id="search-results-list"
-            role="listbox"
-            aria-label="Search results"
-            class="max-h-[450px] overflow-y-auto no-scrollbar py-2"
-          >
+          <div class="max-h-[450px] overflow-y-auto no-scrollbar py-2">
             @if (results.length > 0) {
               <div
+                aria-live="polite"
                 class="px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70"
               >
                 Found {{ results.length }} results
               </div>
-              @for (res of results; track res.url; let i = $index) {
-                <a
-                  [routerLink]="res.url"
-                  class="flex items-start gap-4 px-4 py-4 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20 focus:outline-none focus:bg-primary/10 focus:border-primary/20"
-                  (click)="close()"
-                  [class.bg-base-content/10]="i === activeIndex()"
-                  [class.border-base-content/10]="i === activeIndex()"
-                  role="option"
-                  [id]="'result-' + i"
-                  [attr.aria-selected]="i === activeIndex() ? 'true' : 'false'"
-                >
-                  <div
-                    class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 group-hover:border-primary/30 transition-colors shadow-inner shrink-0"
+              <div id="search-results-list" role="listbox" aria-label="Search results">
+                @for (res of results; track res.url; let i = $index) {
+                  <a
+                    [routerLink]="res.url"
+                    class="flex items-start gap-4 px-4 py-4 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20 focus:outline-none focus:bg-primary/10 focus:border-primary/20"
+                    (click)="close()"
+                    [class.bg-base-content/10]="i === activeIndex()"
+                    [class.border-base-content/10]="i === activeIndex()"
+                    role="option"
+                    [id]="'result-' + i"
+                    [attr.aria-selected]="i === activeIndex() ? 'true' : 'false'"
                   >
-                    <span class="text-2xl leading-none">{{ res.icon }}</span>
-                  </div>
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-3 mb-1">
-                      <span
-                        class="text-sm font-black text-base-content group-hover:text-primary transition-colors truncate"
-                        >{{ res.title }}</span
-                      >
-                      <span
-                        class="badge font-black opacity-60 group-hover:opacity-100 px-3 py-1 scale-90 origin-left"
-                        [class]="getTypeClass(res.type)"
-                      >
-                        {{ res.type }}
-                      </span>
-                    </div>
-                    <p
-                      class="text-xs text-base-content/40 font-medium m-0 leading-relaxed line-clamp-1 group-hover:text-base-content/60"
+                    <div
+                      class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 group-hover:border-primary/30 transition-colors shadow-inner shrink-0"
                     >
-                      {{ res.description }}
-                    </p>
-                  </div>
-                  <span
-                    class="text-base-content/10 group-hover:text-primary transition-colors text-xl font-bold"
-                    >→</span
-                  >
-                </a>
-              }
+                      <span class="text-2xl leading-none">{{ res.icon }}</span>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center gap-3 mb-1">
+                        <span
+                          class="text-sm font-black text-base-content group-hover:text-primary transition-colors truncate"
+                          >{{ res.title }}</span
+                        >
+                        <span
+                          class="badge font-black px-3 py-1 scale-90 origin-left"
+                          [class]="getTypeClass(res.type)"
+                        >
+                          {{ res.type }}
+                        </span>
+                      </div>
+                      <p
+                        class="text-xs text-text-muted font-medium m-0 leading-relaxed line-clamp-1 group-hover:text-base-content/60"
+                      >
+                        {{ res.description }}
+                      </p>
+                    </div>
+                    <span
+                      class="text-text-muted group-hover:text-primary transition-colors text-xl font-bold"
+                      >→</span
+                    >
+                  </a>
+                }
+              </div>
             } @else if (search.query()) {
               <div class="py-12 text-center flex flex-col items-center gap-4">
                 <div
@@ -143,7 +141,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                 >
                   🔍
                 </div>
-                <p class="text-sm text-base-content/30 font-black uppercase tracking-widest italic">
+                <p class="text-sm text-text-muted font-black uppercase tracking-widest italic">
                   No results for "{{ search.query() }}"
                 </p>
               </div>
@@ -153,13 +151,13 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                   class="px-5 py-2.5 flex items-center justify-between border-b border-base-content/10 bg-base-content/5"
                 >
                   <span
-                    class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/40 flex items-center gap-1.5"
+                    class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted flex items-center gap-1.5"
                   >
                     <span>🕒</span> Recent History
                   </span>
                   <button
                     type="button"
-                    class="text-[10px] font-bold text-base-content/40 hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
+                    class="text-[10px] font-bold text-text-muted hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
                     (click)="historyService.clearHistory()"
                   >
                     Clear history
@@ -173,7 +171,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                       (click)="close()"
                     >
                       <div
-                        class="p-2.5 bg-base-content/5 rounded-lg text-base-content/40 group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
+                        class="p-2.5 bg-base-content/5 rounded-lg text-text-muted group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
                       >
                         🕒
                       </div>
@@ -183,12 +181,12 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                         >
                           {{ item.label }}
                         </span>
-                        <span class="text-xs text-base-content/40 font-mono truncate block">
+                        <span class="text-xs text-text-muted font-mono truncate block">
                           {{ item.route }}
                         </span>
                       </div>
                       <span
-                        class="text-base-content/20 group-hover:text-primary transition-colors text-sm font-bold"
+                        class="text-text-muted group-hover:text-primary transition-colors text-sm font-bold"
                         >→</span
                       >
                     </a>
@@ -201,27 +199,25 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                   >
                     ⌨️
                   </div>
-                  <p class="text-sm text-base-content/30 font-black uppercase tracking-widest">
+                  <p class="text-sm text-text-muted font-black uppercase tracking-widest">
                     Type to search the ecosystem
                   </p>
                   <div class="flex gap-4 mt-2">
                     <div class="flex flex-col items-center gap-1">
-                      <span
-                        class="text-[9px] font-black text-base-content/20 uppercase tracking-widest"
+                      <span class="text-[9px] font-black text-text-muted uppercase tracking-widest"
                         >Select</span
                       >
                       <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-base-content/40"
+                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-text-muted"
                         >ENTER</kbd
                       >
                     </div>
                     <div class="flex flex-col items-center gap-1">
-                      <span
-                        class="text-[9px] font-black text-base-content/20 uppercase tracking-widest"
+                      <span class="text-[9px] font-black text-text-muted uppercase tracking-widest"
                         >Navigate</span
                       >
                       <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-base-content/40"
+                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-text-muted"
                         >↑↓</kbd
                       >
                     </div>
@@ -237,14 +233,14 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
           >
             <div class="flex items-center gap-2.5">
               <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-30" />
-              <span class="text-[10px] font-black text-base-content/20 uppercase tracking-widest"
+              <span class="text-[10px] font-black text-text-muted uppercase tracking-widest"
                 >Angular Helpers Search</span
               >
             </div>
             <div class="flex gap-4">
               <a
                 routerLink="/docs"
-                class="text-[10px] font-black text-primary/60 hover:text-primary no-underline uppercase tracking-widest"
+                class="text-[10px] font-black text-primary hover:underline no-underline uppercase tracking-widest"
                 (click)="close()"
                 >Full Documentation</a
               >
