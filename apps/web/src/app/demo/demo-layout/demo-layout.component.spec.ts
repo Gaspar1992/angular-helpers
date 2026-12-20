@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DemoLayoutComponent } from './demo-layout.component';
 
 describe('DemoLayoutComponent menu keyboard navigation', () => {
@@ -11,6 +11,10 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     });
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('opens menu on ArrowDown, navigates items with ArrowDown/ArrowUp/Home/End, and restores focus on Escape', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
@@ -19,6 +23,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       'button[aria-haspopup="menu"]',
     ) as HTMLButtonElement;
     expect(trigger).toBeTruthy();
+
+    // Pressing Escape while closed is a no-op
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
 
     trigger.focus();
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -48,5 +57,42 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
 
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('handles click toggle, mouseenter/mouseleave scheduled close, and cancelClose', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[aria-haspopup="menu"]',
+    ) as HTMLButtonElement;
+    const wrapper = trigger.parentElement as HTMLElement;
+
+    // Click toggles open then closed
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    // Mouseenter opens, mouseleave schedules close, re-enter cancels close
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    // Mouseleave without re-enter closes after timeout
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 });

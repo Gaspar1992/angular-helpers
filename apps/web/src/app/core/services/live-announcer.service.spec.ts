@@ -59,4 +59,25 @@ describe('LiveAnnouncerService', () => {
     expect(() => service.announce('Server message')).not.toThrow();
     expect(() => service.clear()).not.toThrow();
   });
+
+  it('reuses existing live container, cancels pending timers on rapid calls, and cleans up on destroy', () => {
+    const existing = document.createElement('div');
+    existing.setAttribute('data-live-announcer', '');
+    document.body.appendChild(existing);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+    const service = TestBed.inject(LiveAnnouncerService);
+
+    expect(document.querySelectorAll('[data-live-announcer]').length).toBe(1);
+
+    service.announce('First');
+    service.announce('Second');
+    vi.advanceTimersByTime(60);
+    expect(existing.textContent).toBe('Second');
+
+    service.ngOnDestroy();
+    expect(document.querySelector('[data-live-announcer]')).toBeNull();
+  });
 });

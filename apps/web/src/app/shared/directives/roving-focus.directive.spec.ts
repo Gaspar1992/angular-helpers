@@ -108,5 +108,50 @@ describe('RovingFocusDirective', () => {
 
     items[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     expect(document.activeElement).toBe(items[0]);
+
+    // Ignores unrelated keys
+    const enterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    items[0].dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(false);
+  });
+
+  it('handles empty containers and fallback index when no item is focused', () => {
+    @Component({
+      imports: [RovingFocusDirective],
+      template: `
+        <div role="tablist" appRovingFocus>
+          @if (showItems()) {
+            <button type="button" role="tab" tabindex="-1">A</button>
+            <button type="button" role="tab" disabled>Disabled</button>
+            <button type="button" role="tab" tabindex="-1">B</button>
+          }
+        </div>
+      `,
+    })
+    class EdgeCaseHostComponent {
+      readonly showItems = signal(false);
+      readonly roving = viewChild(RovingFocusDirective);
+    }
+
+    const fixture = TestBed.createComponent(EdgeCaseHostComponent);
+    fixture.detectChanges();
+
+    // Empty container is a safe no-op
+    fixture.componentInstance.roving()?.focusFirst();
+    const tablist = fixture.nativeElement.querySelector('[role="tablist"]') as HTMLElement;
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+
+    // When items exist without focus or tabindex="0", falls back to index 0 and skips disabled
+    fixture.componentInstance.showItems.set(true);
+    fixture.detectChanges();
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const enabledTabs = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]:not([disabled])'),
+    ) as HTMLButtonElement[];
+    expect(document.activeElement).toBe(enabledTabs[1]);
   });
 });
