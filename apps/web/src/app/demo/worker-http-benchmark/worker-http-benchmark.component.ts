@@ -11,6 +11,7 @@ import {
 import type { BenchmarkRunResult } from './services/benchmark-runner.service';
 import type { RequestMetrics } from './services/metrics-collector';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 const MODES: readonly BenchmarkMode[] = ['main-thread', 'worker-pool-1', 'worker-pool-4'];
 
@@ -30,7 +31,7 @@ interface ScenarioState {
 
 @Component({
   selector: 'app-worker-http-benchmark',
-  imports: [DecimalPipe, DemoHeroComponent],
+  imports: [DecimalPipe, DemoHeroComponent, ScrollableRegionDirective],
   providers: [BenchmarkRunnerService],
   template: `
     <div class="demo-page">
@@ -112,7 +113,10 @@ interface ScenarioState {
               </button>
             </header>
 
-            <div class="overflow-x-auto">
+            <div
+              class="overflow-x-auto"
+              [appScrollableRegion]="state.scenario.title + ' benchmark results table'"
+            >
               <table class="table table-sm w-full">
                 <thead>
                   <tr>

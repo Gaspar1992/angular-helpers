@@ -1,10 +1,16 @@
 import { Component, input } from '@angular/core';
 import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-docs-api-table',
+  imports: [ScrollableRegionDirective],
   template: `
-    <div class="api-table-container no-scrollbar" role="region" [attr.aria-label]="ariaLabel()">
+    <div
+      class="api-table-container no-scrollbar"
+      [appScrollableRegion]="ariaLabel()"
+      [alwaysRegion]="true"
+    >
       <table>
         <thead>
           <tr>

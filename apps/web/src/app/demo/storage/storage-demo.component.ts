@@ -16,6 +16,7 @@ import {
   LocalStorageTransport,
 } from '@angular-helpers/storage';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 // Native factory to load our background app storage worker in Vite/Esbuild
 export function storageWorkerFactory(): Worker | undefined {
@@ -47,7 +48,7 @@ interface TaskEntity {
 
 @Component({
   selector: 'app-storage-demo',
-  imports: [FormField, FormRoot, JsonPipe, DemoHeroComponent],
+  imports: [FormField, FormRoot, JsonPipe, DemoHeroComponent, ScrollableRegionDirective],
   templateUrl: './storage-demo.component.html',
   providers: [
     { provide: STORAGE_WORKER_FACTORY, useValue: storageWorkerFactory },

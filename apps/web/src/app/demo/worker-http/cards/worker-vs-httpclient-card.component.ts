@@ -8,9 +8,11 @@ import { CPU_BURN_DURATION_MS, FETCH_COMPARE_URL, HTTP_API_WORKER_URL } from '..
 import type { FetchTimingResult } from '../shared/models';
 import { startCpuBurn, startDroppedFrameMonitor } from '../shared/utils';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-worker-http-vs-httpclient-card',
+  imports: [ScrollableRegionDirective],
   template: `
     <div class="svc-card col-span-full animate-in fade-in duration-300">
       <div class="svc-card-head">
@@ -56,7 +58,10 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
       </div>
 
       @if (results().length > 0) {
-        <div class="overflow-x-auto bg-slate-950/35 rounded-2xl border border-white/5 shadow-inner">
+        <div
+          appScrollableRegion="Worker vs HttpClient timing results table"
+          class="overflow-x-auto bg-slate-950/35 rounded-2xl border border-white/5 shadow-inner"
+        >
           <table class="table w-full border-collapse text-left">
             <thead>
               <tr

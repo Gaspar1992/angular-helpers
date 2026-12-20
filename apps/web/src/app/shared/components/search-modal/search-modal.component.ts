@@ -95,7 +95,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                 @for (res of results; track res.url; let i = $index) {
                   <a
                     [routerLink]="res.url"
-                    class="flex items-start gap-4 px-4 py-4 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20 focus:outline-none focus:bg-primary/10 focus:border-primary/20"
+                    class="flex items-start gap-4 px-4 py-4 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20 focus:bg-primary/10 focus:border-primary/20"
                     (click)="close()"
                     [class.bg-base-content/10]="i === activeIndex()"
                     [class.border-base-content/10]="i === activeIndex()"

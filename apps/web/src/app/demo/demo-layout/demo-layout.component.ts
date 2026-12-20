@@ -163,7 +163,11 @@ const DEMO_GROUPS: DemoGroup[] = [
       </header>
 
       <!-- Main Content with Error Boundary -->
-      <main class="flex-1 w-full pb-24 lg:pb-12 overflow-x-clip">
+      <main
+        id="main-content"
+        tabindex="-1"
+        class="flex-1 w-full pb-24 lg:pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pb-[calc(var(--ah-demo-bottom-nav-height)+1rem)]"
+      >
         @boundary {
           <router-outlet />
         } @error (let err) {

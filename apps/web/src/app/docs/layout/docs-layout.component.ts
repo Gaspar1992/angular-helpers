@@ -1,4 +1,17 @@
-import { Component, signal, effect, inject, computed } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  PLATFORM_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   RouterLink,
   RouterLinkActive,
@@ -21,6 +34,9 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 
 @Component({
   selector: 'app-docs-layout',
+  host: {
+    '(document:keydown.escape)': 'onEscapeKey($event)',
+  },
   imports: [
     RouterOutlet,
     RouterLink,
@@ -36,9 +52,11 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     >
       <!-- First Sidebar - Libraries -->
       <aside
+        #firstSidebar
         class="fixed lg:sticky lg:top-0 h-full w-16 lg:w-56 z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
+        [attr.inert]="isDrawerInert() ? '' : null"
       >
         <!-- Header -->
         <div
@@ -64,8 +82,9 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             AH
           </a>
           <button
+            type="button"
             class="bg-transparent border-none text-text-muted cursor-pointer text-base p-1.5 rounded-md hover:text-base-content hover:bg-base-content/5 transition-all lg:hidden"
-            (click)="closeSidebar()"
+            (click)="closeSidebar(true)"
             aria-label="Close sidebar"
           >
             ✕
@@ -100,6 +119,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           class="fixed lg:sticky lg:top-0 h-full w-[min(16rem,calc(100vw-4rem))] lg:w-64 z-40 bg-base-200/50 backdrop-blur-md border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 shadow-xl lg:shadow-none"
           [class.-left-72]="!sidebarOpen()"
           [class.left-16]="sidebarOpen()"
+          [attr.inert]="isDrawerInert() ? '' : null"
         >
           <!-- Library Header -->
           <div
@@ -216,6 +236,8 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           class="flex-none flex items-center gap-3 px-5 h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle sticky top-0 z-20"
         >
           <button
+            #sidebarToggleBtn
+            type="button"
             class="p-1.5 rounded-md text-base-content/60 hover:text-base-content hover:bg-base-content/10 transition-colors lg:hidden"
             (click)="toggleSidebar()"
             aria-label="Toggle sidebar"
@@ -294,7 +316,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
         <!-- Page Content -->
         <main
           id="main-content"
-          class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24"
+          class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
         >
           <div class="w-full">
@@ -396,9 +418,15 @@ export class DocsLayoutComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly window = inject(WINDOW);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   private readonly versionService = inject(DocsVersionService);
   private readonly historyService = inject(DocsHistoryService);
+
+  private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
+  private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
@@ -431,6 +459,8 @@ export class DocsLayoutComponent {
   });
 
   protected sidebarOpen = signal(false);
+  protected isMobileViewport = signal(false);
+  protected readonly isDrawerInert = computed(() => this.isMobileViewport() && !this.sidebarOpen());
   protected copiedMd = signal(false);
 
   readonly activeDemoLink = computed(() => {
@@ -480,6 +510,19 @@ export class DocsLayoutComponent {
   }
 
   constructor() {
+    if (isPlatformBrowser(this.platformId) && typeof this.window?.matchMedia === 'function') {
+      const mql = this.window.matchMedia('(min-width: 1024px)');
+      this.isMobileViewport.set(!mql.matches);
+      const onMediaChange = (event: MediaQueryListEvent) => {
+        this.isMobileViewport.set(!event.matches);
+        if (event.matches && this.sidebarOpen()) {
+          this.sidebarOpen.set(false);
+        }
+      };
+      mql.addEventListener('change', onMediaChange);
+      this.destroyRef.onDestroy(() => mql.removeEventListener('change', onMediaChange));
+    }
+
     this.route.queryParams.pipe(takeUntilDestroyed()).subscribe((params) => {
       const v = params['v'];
       if (v === '21') {
@@ -536,11 +579,52 @@ export class DocsLayoutComponent {
     }
   }
 
-  protected toggleSidebar() {
-    this.sidebarOpen.update((v) => !v);
+  protected onEscapeKey(event: Event): void {
+    if (this.sidebarOpen() && this.isMobileViewport()) {
+      event.preventDefault();
+      this.closeSidebar(true);
+    }
   }
 
-  protected closeSidebar() {
+  protected toggleSidebar(): void {
+    const opening = !this.sidebarOpen();
+    this.sidebarOpen.set(opening);
+    if (opening && this.isMobileViewport()) {
+      afterNextRender(
+        () => {
+          const sidebar = this.firstSidebar()?.nativeElement;
+          if (!sidebar || !this.window?.getComputedStyle) return;
+          const focusables = sidebar.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          );
+          const firstVisible = Array.from(focusables).find((el) => {
+            const style = this.window.getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+          });
+          firstVisible?.focus();
+        },
+        { injector: this.injector },
+      );
+    } else if (!opening && this.isMobileViewport()) {
+      afterNextRender(
+        () => {
+          this.sidebarToggleBtn()?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
+  protected closeSidebar(restoreFocus = false): void {
+    const wasOpen = this.sidebarOpen();
     this.sidebarOpen.set(false);
+    if (restoreFocus && wasOpen && this.isMobileViewport()) {
+      afterNextRender(
+        () => {
+          this.sidebarToggleBtn()?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 }

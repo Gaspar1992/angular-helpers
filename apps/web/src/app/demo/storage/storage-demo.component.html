@@ -189,7 +189,7 @@
             >
             <textarea
               id="crypto-input"
-              class="textarea textarea-bordered h-28 font-sans text-sm focus:border-primary/50 focus:outline-none"
+              class="textarea textarea-bordered h-28 font-sans text-sm focus:border-primary/50"
               placeholder="Type anything to encrypt..."
               [formField]="cryptoForm"
             ></textarea>
@@ -262,6 +262,7 @@
                   <span class="opacity-50 text-[10px]">{{ log.timestamp }}</span>
                 </div>
                 <pre
+                  appScrollableRegion="RPC log payload"
                   class="overflow-x-auto select-all p-1.5 rounded bg-black/30 max-h-24 leading-snug no-scrollbar"
                   >{{ log.payload | json }}</pre>
               </div>
@@ -301,7 +302,7 @@
             <input
               id="profile-name"
               type="text"
-              class="input input-bordered focus:border-primary/50 focus:outline-none text-sm"
+              class="input input-bordered focus:border-primary/50 text-sm"
               [formField]="profileForm.name"
               placeholder="Enter a username"
             />
@@ -316,7 +317,7 @@
             <input
               id="profile-role"
               type="text"
-              class="input input-bordered focus:border-primary/50 focus:outline-none text-sm"
+              class="input input-bordered focus:border-primary/50 text-sm"
               [formField]="profileForm.role"
               placeholder="e.g., Senior Architect"
             />
@@ -332,7 +333,7 @@
               <input
                 id="profile-color"
                 type="text"
-                class="input input-bordered focus:border-primary/50 focus:outline-none text-sm flex-1 font-mono"
+                class="input input-bordered focus:border-primary/50 text-sm flex-1 font-mono"
                 [formField]="profileForm.avatarColor"
                 placeholder="#a855f7"
               />
@@ -414,7 +415,7 @@
           >
           <textarea
             id="toon-object"
-            class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-primary/50 focus:outline-none"
+            class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-primary/50"
             [formField]="toonForm"
           ></textarea>
         </div>
@@ -659,7 +660,7 @@
                 <input
                   id="task-id"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 focus:outline-none text-sm font-mono flex-1 bg-black/10"
+                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-black/10"
                   [formField]="taskForm.id"
                   placeholder="task_123"
                 />
@@ -682,7 +683,7 @@
               <input
                 id="task-title"
                 type="text"
-                class="input input-bordered focus:border-primary/50 focus:outline-none text-sm"
+                class="input input-bordered focus:border-primary/50 text-sm"
                 [formField]="taskForm.title"
                 placeholder="Finish coding Storage Package"
               />
@@ -698,7 +699,7 @@
                 <input
                   id="task-category"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 focus:outline-none text-sm"
+                  class="input input-bordered focus:border-primary/50 text-sm"
                   [formField]="taskForm.category"
                   placeholder="e.g. Work, Perf"
                 />
@@ -712,7 +713,7 @@
                 >
                 <select
                   id="task-priority"
-                  class="select select-bordered text-sm focus:border-primary/50 focus:outline-none"
+                  class="select select-bordered text-sm focus:border-primary/50"
                   [formField]="taskForm.priority"
                 >
                   <option value="low">Low</option>
@@ -864,6 +865,7 @@
               </span>
             </div>
             <pre
+              appScrollableRegion="Selected entity telemetry JSON"
               class="text-[11px] font-mono text-purple-200 bg-black/40 p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
               >{{ selectedTaskSignal() | json }}</pre>
             <p class="text-[10px] text-purple-300/60 mt-2 leading-tight">
@@ -920,6 +922,7 @@
                     <span class="opacity-50">IndexedDB</span>
                   </div>
                   <pre
+                    appScrollableRegion="IndexedDB entry value JSON"
                     class="overflow-x-auto p-2 rounded bg-black/40 text-[10px] leading-snug no-scrollbar select-all text-cyan-200"
                     >{{ entry.value | json }}</pre>
                 </div>
