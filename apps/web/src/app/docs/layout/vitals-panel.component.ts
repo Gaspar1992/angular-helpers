@@ -86,6 +86,7 @@ function computeInp(entries: PerformanceEntryList): number | null {
         <span class="vitals-value" [class]="lcpStatusClass()">
           @if (lcpMs() !== null) {
             {{ lcpFormatted() }}s
+            <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
           } @else {
             N/A
           }
@@ -96,6 +97,7 @@ function computeInp(entries: PerformanceEntryList): number | null {
         <span class="vitals-value" [class]="clsStatusClass()">
           @if (clsScore() !== null) {
             {{ clsFormatted() }}
+            <span class="vitals-rating">({{ clsRatingLabel() }})</span>
           } @else {
             N/A
           }
@@ -106,6 +108,7 @@ function computeInp(entries: PerformanceEntryList): number | null {
         <span class="vitals-value" [class]="inpStatusClass()">
           @if (inpMs() !== null) {
             {{ inpMs() }}ms
+            <span class="vitals-rating">({{ inpRatingLabel() }})</span>
           } @else {
             N/A
           }
@@ -192,9 +195,19 @@ function computeInp(entries: PerformanceEntryList): number | null {
     }
 
     .vitals-value {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .vitals-rating {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
     }
 
     .vitals-good {
@@ -290,6 +303,23 @@ export class VitalsPanelComponent {
     if (ms <= 500) return 'vitals-needs-improvement';
     return 'vitals-poor';
   });
+
+  readonly lcpRatingLabel = computed(() => this.statusClassToLabel(this.lcpStatusClass()));
+  readonly clsRatingLabel = computed(() => this.statusClassToLabel(this.clsStatusClass()));
+  readonly inpRatingLabel = computed(() => this.statusClassToLabel(this.inpStatusClass()));
+
+  private statusClassToLabel(statusClass: string): string {
+    switch (statusClass) {
+      case 'vitals-good':
+        return 'Good';
+      case 'vitals-needs-improvement':
+        return 'Needs improvement';
+      case 'vitals-poor':
+        return 'Poor';
+      default:
+        return '';
+    }
+  }
 
   protected toggle(): void {
     this.expanded.update((v) => !v);

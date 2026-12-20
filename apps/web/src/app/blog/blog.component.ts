@@ -97,16 +97,16 @@ import { BLOG_POSTS } from './config/posts.data';
                     ></span>
                     {{ post.publishedAt }}
                   </time>
-                  <a
-                    [routerLink]="['/blog', post.slug]"
-                    class="text-sm font-black text-primary hover:text-primary-active no-underline transition-all flex items-center gap-2 group-hover:gap-4.5"
+                  <span
+                    aria-hidden="true"
+                    class="text-sm font-black text-primary group-hover:text-primary-active transition-all flex items-center gap-2 group-hover:gap-4.5"
                   >
                     <span>Read article</span>
                     <span
                       class="text-xl transition-transform duration-300 group-hover:translate-x-1.5"
                       >→</span
                     >
-                  </a>
+                  </span>
                 </div>
               </article>
             </li>

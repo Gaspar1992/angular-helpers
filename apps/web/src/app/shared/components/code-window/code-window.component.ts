@@ -80,7 +80,7 @@ export interface CodeTab {
       </header>
 
       <!-- Content -->
-      <main class="code-content">
+      <div class="code-content">
         <div class="noise-overlay" aria-hidden="true"></div>
         <pre
           class="no-scrollbar"
@@ -88,7 +88,7 @@ export interface CodeTab {
           role="region"
           [attr.aria-label]="tabs()[activeTab()].title + ' code snippet'"
         ><code [innerHTML]="tabs()[activeTab()].html"></code></pre>
-      </main>
+      </div>
     </div>
   `,
   styles: [
