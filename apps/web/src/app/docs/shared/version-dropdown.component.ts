@@ -18,6 +18,9 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
           aria-haspopup="listbox"
           [attr.aria-expanded]="isOpen()"
           [attr.aria-controls]="isOpen() ? 'version-listbox' : null"
+          [attr.aria-activedescendant]="
+            isOpen() ? 'version-option-' + options[highlightedIndex()].value : null
+          "
           (click)="toggleDropdown()"
           (keydown)="onKeydown($event)"
           class="flex items-center justify-between gap-2 bg-base-200/50 backdrop-blur-md text-base-content text-xs font-bold py-1.5 px-3 rounded-lg border border-border-subtle hover:border-border transition-all duration-200 cursor-pointer shadow-sm select-none"
@@ -56,7 +59,7 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
               >
                 <span>{{ option.label }}</span>
                 @if (versionService.version() === option.value) {
-                  <span class="text-[10px]">✓</span>
+                  <span class="text-[10px]" aria-hidden="true">✓</span>
                 }
               </li>
             }
@@ -121,6 +124,14 @@ export class VersionDropdownComponent {
       case 'ArrowUp':
         event.preventDefault();
         this.highlightedIndex.update((i) => (i - 1 + this.options.length) % this.options.length);
+        break;
+      case 'Home':
+        event.preventDefault();
+        this.highlightedIndex.set(0);
+        break;
+      case 'End':
+        event.preventDefault();
+        this.highlightedIndex.set(this.options.length - 1);
         break;
       case 'Enter':
       case ' ':
