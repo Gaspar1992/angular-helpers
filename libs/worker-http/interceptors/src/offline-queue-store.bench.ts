@@ -39,6 +39,9 @@ const fiveStepPipeline = composeInterceptors(
   passThroughInterceptor,
 );
 
+const steadyStateStore = new InMemoryQueueStore();
+const steadyStateInterceptor = offlineSyncQueueInterceptor({ store: steadyStateStore });
+
 describe('worker-http interceptors & offline queue benchmarks', () => {
   bench('composeInterceptors: 1 interceptor pass-through', async () => {
     await singlePipeline(sampleRequest, passThroughNext);
@@ -60,6 +63,18 @@ describe('worker-http interceptors & offline queue benchmarks', () => {
     const interceptor = offlineSyncQueueInterceptor({ store });
     await interceptor(sampleRequest, passThroughNext);
   });
+
+  bench(
+    'offlineSyncQueueInterceptor: steady-state online pass-through (empty queue)',
+    async () => {
+      await steadyStateInterceptor(sampleRequest, passThroughNext);
+    },
+    {
+      async setup() {
+        await steadyStateInterceptor(sampleRequest, passThroughNext);
+      },
+    },
+  );
 
   bench(
     'offlineSyncQueueInterceptor: offline mutation enqueue',
