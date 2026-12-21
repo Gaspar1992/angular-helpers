@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-imports */
 import { DestroyRef, inject } from '@angular/core';
-import { detectTransferables } from '@angular-helpers/core/utils';
+import { detectTransferables, generateId } from '@angular-helpers/core/utils';
 import { injectPlatform } from '../utils/platform';
 
 export function injectWorkerPool(
@@ -257,11 +257,7 @@ export class WorkerPool {
     const explicitTransfer = options.transfer;
 
     return new Promise<T>((resolve, reject) => {
-      const randomPart =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : Math.random().toString(36).substring(2, 9);
-      const taskId = `${type}_${Date.now()}_${randomPart}`;
+      const taskId = `${type}_${Date.now()}_${generateId('task')}`;
       const activeTimeout = timeoutMs ?? this.options.defaultTimeout ?? 5000;
 
       const task: WorkerTaskConfig<unknown> = {
