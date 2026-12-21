@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   buildVectorLayer,
   buildHeatmapLayer,
@@ -106,5 +106,109 @@ describe('layer-builders.util', () => {
 
     expect(layer.get('id')).toBe('img-1');
     expect(layer.getZIndex()).toBe(3);
+  });
+
+  it('caches __angular_helpers_style__ conversions and invalidates when style changes', () => {
+    const source = new VectorSource();
+    const layer = buildVectorLayer({ id: 'v-cache-style', type: 'vector' }, source);
+    const styleFn = layer.get('style-fn');
+
+    const feat = new OLFeature(new Point([0, 0]));
+    feat.set('__angular_helpers_style__', {
+      icon: { src: 'https://example.com/marker.png', size: [24, 24], anchor: [0.5, 1] },
+      fill: { color: 'blue' },
+      stroke: { color: 'red', width: 2 },
+    });
+
+    const first = styleFn(feat, 1);
+    const second = styleFn(feat, 1);
+    expect(second).toBe(first);
+
+    // Updating __angular_helpers_style__ produces a fresh Style reflecting the change
+    feat.set('__angular_helpers_style__', {
+      fill: { color: 'green' },
+      stroke: { color: 'black', width: 4 },
+    });
+    const updated = styleFn(feat, 1);
+    expect(updated).not.toBe(first);
+    expect(updated.getFill()?.getColor()).toBe('green');
+    expect(updated.getStroke()?.getWidth()).toBe(4);
+
+    // Empty abstract style falls through to default style
+    feat.set('__angular_helpers_style__', {});
+    const fallback = styleFn(feat, 1);
+    expect(fallback).not.toBe(updated);
+    expect(fallback).toBeInstanceOf(Style);
+  });
+
+  it('bounds the __angular_helpers_style__ cache when distinct styles exceed capacity', () => {
+    const source = new VectorSource();
+    const layer = buildVectorLayer({ id: 'v-bounded-style', type: 'vector' }, source);
+    const styleFn = layer.get('style-fn');
+
+    const feat = new OLFeature(new Point([0, 0]));
+    feat.set('__angular_helpers_style__', { fill: { color: '#000000' } });
+    const initialStyle = styleFn(feat, 1);
+
+    for (let i = 1; i <= 260; i++) {
+      feat.set('__angular_helpers_style__', {
+        fill: { color: `#${i.toString(16).padStart(6, '0')}` },
+      });
+      styleFn(feat, 1);
+    }
+
+    feat.set('__angular_helpers_style__', { fill: { color: '#000000' } });
+    const recreatedStyle = styleFn(feat, 1);
+    expect(recreatedStyle).not.toBe(initialStyle);
+  });
+
+  it('caches the feature wrapper for function userStyle and refreshes only when revision changes', () => {
+    const source = new VectorSource();
+    const seenFeatures: any[] = [];
+    const returnedStyle = new Style({ fill: new Fill({ color: 'teal' }) });
+
+    const layer = buildVectorLayer(
+      {
+        id: 'v-fn-cache',
+        type: 'vector',
+        style: (feat) => {
+          seenFeatures.push(feat);
+          return returnedStyle as any;
+        },
+      },
+      source,
+    );
+    const styleFn = layer.get('style-fn');
+
+    const olFeature = new OLFeature(new Point([10, 20]));
+    olFeature.setId('feat-rev');
+    olFeature.set('label', 'initial');
+
+    const getPropsSpy = vi.spyOn(olFeature, 'getProperties');
+
+    styleFn(olFeature, 1);
+    styleFn(olFeature, 1);
+
+    expect(getPropsSpy).toHaveBeenCalledTimes(1);
+    expect(seenFeatures).toHaveLength(2);
+    expect(seenFeatures[1]).toBe(seenFeatures[0]);
+    expect(seenFeatures[0].properties.label).toBe('initial');
+
+    // Mutating properties and notifying OpenLayers (changed()) increments revision and refreshes the wrapper
+    olFeature.set('label', 'updated');
+    olFeature.changed();
+    styleFn(olFeature, 1);
+
+    expect(getPropsSpy).toHaveBeenCalledTimes(2);
+    expect(seenFeatures).toHaveLength(3);
+    expect(seenFeatures[2]).not.toBe(seenFeatures[0]);
+    expect(seenFeatures[2].properties.label).toBe('updated');
+
+    // Updating geometry also increments revision and refreshes the wrapper
+    olFeature.setGeometry(new Point([30, 40]));
+    styleFn(olFeature, 1);
+    expect(getPropsSpy).toHaveBeenCalledTimes(3);
+    expect(seenFeatures).toHaveLength(4);
+    expect(seenFeatures[3]).not.toBe(seenFeatures[2]);
   });
 });

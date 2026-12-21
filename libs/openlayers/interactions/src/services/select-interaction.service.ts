@@ -13,6 +13,55 @@ import type { ManagedInteraction } from './types';
 import { InteractionStateService } from './interaction-state.service';
 import { olFeatureToFeature } from '@angular-helpers/openlayers/core';
 
+const MAX_CUSTOM_STYLE_CACHE_SIZE = 256;
+
+const DEFAULT_SELECT_FEATURE_STYLE = new Style({
+  fill: new Fill({ color: 'rgba(25, 118, 210, 0.3)' }),
+  stroke: new Stroke({ color: '#1976d2', width: 2 }),
+  image: new CircleStyle({
+    radius: 8,
+    fill: new Fill({ color: '#1976d2' }),
+    stroke: new Stroke({ color: '#d32f2f', width: 2 }),
+  }),
+});
+
+const POINT_SELECT_HIGHLIGHT_STYLE = new Style({
+  image: new CircleStyle({
+    radius: 12,
+    stroke: new Stroke({
+      color: 'rgba(59, 130, 246, 0.8)',
+      width: 2,
+      lineDash: [4, 4],
+    }),
+  }),
+});
+
+const SHAPE_SELECT_HIGHLIGHT_STYLE = new Style({
+  stroke: new Stroke({
+    color: 'rgba(59, 130, 246, 0.9)',
+    width: 3,
+    lineDash: [6, 4],
+  }),
+  fill: new Fill({
+    color: 'rgba(59, 130, 246, 0.05)',
+  }),
+});
+
+function getAbstractStyleCacheKey(abstractStyle: AbstractStyle): string | null {
+  const { icon, fill, stroke } = abstractStyle;
+  const hasIcon = Boolean(icon?.src);
+  if (!hasIcon && !fill && !stroke) {
+    return null;
+  }
+
+  const iconKey = hasIcon
+    ? `1:${icon?.src}:${icon?.size ? `${icon.size[0]},${icon.size[1]}` : ''}:${icon?.anchor ? `${icon.anchor[0]},${icon.anchor[1]}` : ''}`
+    : '0';
+  const fillKey = fill ? `1:${fill.color ?? ''}` : '0';
+  const strokeKey = stroke ? `1:${stroke.color ?? ''}:${stroke.width ?? ''}` : '0';
+  return `${iconKey}\0${fillKey}\0${strokeKey}`;
+}
+
 /**
  * Service responsible for creating and managing Select interactions.
  */
@@ -30,6 +79,58 @@ export class SelectInteractionService {
    */
   createSelectInteraction(id: string, config: SelectConfig, map: OLMap): void {
     this.zoneHelper.runOutsideAngular(() => {
+      const customStyleRefCache = new WeakMap<AbstractStyle, Style>();
+      const customStyleCache = new Map<string, Style>();
+
+      const resolveFeatureStyle = (abstractStyle: AbstractStyle | undefined): Style => {
+        if (!abstractStyle) {
+          return DEFAULT_SELECT_FEATURE_STYLE;
+        }
+
+        const refCached = customStyleRefCache.get(abstractStyle);
+        if (refCached) {
+          return refCached;
+        }
+
+        const cacheKey = getAbstractStyleCacheKey(abstractStyle);
+        if (cacheKey === null) {
+          customStyleRefCache.set(abstractStyle, DEFAULT_SELECT_FEATURE_STYLE);
+          return DEFAULT_SELECT_FEATURE_STYLE;
+        }
+
+        let featureStyle = customStyleCache.get(cacheKey);
+        if (!featureStyle) {
+          featureStyle = new Style();
+          const { icon, fill, stroke } = abstractStyle;
+          if (icon?.src) {
+            featureStyle.setImage(
+              new Icon({
+                src: icon.src,
+                ...(icon.size ? { size: icon.size } : {}),
+                ...(icon.anchor ? { anchor: icon.anchor } : {}),
+              }),
+            );
+          }
+          if (fill) {
+            featureStyle.setFill(new Fill({ color: fill.color }));
+          }
+          if (stroke) {
+            featureStyle.setStroke(new Stroke({ color: stroke.color, width: stroke.width }));
+          }
+
+          if (customStyleCache.size >= MAX_CUSTOM_STYLE_CACHE_SIZE) {
+            const oldestKey = customStyleCache.keys().next().value;
+            if (oldestKey !== undefined) {
+              customStyleCache.delete(oldestKey);
+            }
+          }
+          customStyleCache.set(cacheKey, featureStyle);
+        }
+
+        customStyleRefCache.set(abstractStyle, featureStyle);
+        return featureStyle;
+      };
+
       const select = new Select({
         layers: config.layers
           ? (layer: BaseLayer) => {
@@ -41,88 +142,23 @@ export class SelectInteractionService {
         hitTolerance: config.hitTolerance ?? 0,
         condition: config.condition === 'pointerMove' ? pointerMove : click,
         style: (olFeature: any, _resolution: number) => {
-          const styles: any[] = [];
-
-          // 1. Resolve feature's own custom style (same as layer style Fn)
+          // 1. Resolve feature's own custom style (same as layer style Fn) or static fallback
           const abstractStyle = olFeature.get('__angular_helpers_style__') as
             | AbstractStyle
             | undefined;
-          const featureStyle = new Style();
-          let hasCustom = false;
-
-          if (abstractStyle) {
-            const { icon, fill, stroke } = abstractStyle;
-            if (icon?.src) {
-              featureStyle.setImage(
-                new Icon({
-                  src: icon.src,
-                  ...(icon.size ? { size: icon.size } : {}),
-                  ...(icon.anchor ? { anchor: icon.anchor } : {}),
-                }),
-              );
-              hasCustom = true;
-            }
-            if (fill) {
-              featureStyle.setFill(new Fill({ color: fill.color }));
-              hasCustom = true;
-            }
-            if (stroke) {
-              featureStyle.setStroke(new Stroke({ color: stroke.color, width: stroke.width }));
-              hasCustom = true;
-            }
-          }
-
-          if (!hasCustom) {
-            // Fallback to standard vector default style
-            featureStyle.setFill(new Fill({ color: 'rgba(25, 118, 210, 0.3)' }));
-            featureStyle.setStroke(new Stroke({ color: '#1976d2', width: 2 }));
-            featureStyle.setImage(
-              new CircleStyle({
-                radius: 8,
-                fill: new Fill({ color: '#1976d2' }),
-                stroke: new Stroke({ color: '#d32f2f', width: 2 }),
-              }),
-            );
-          }
-
-          styles.push(featureStyle);
+          const featureStyle = resolveFeatureStyle(abstractStyle);
 
           // 2. Add high-fidelity premium selection highlight overlay
           const geometry = olFeature.getGeometry();
           if (geometry) {
-            const geomType = geometry.getType();
-            if (geomType === 'Point') {
-              // Outer glowing selection ring for Points
-              styles.push(
-                new Style({
-                  image: new CircleStyle({
-                    radius: 12,
-                    stroke: new Stroke({
-                      color: 'rgba(59, 130, 246, 0.8)',
-                      width: 2,
-                      lineDash: [4, 4],
-                    }),
-                  }),
-                }),
-              );
-            } else {
-              // Outer thick dashed highlight for Polygons/LineStrings
-              styles.push(
-                new Style({
-                  stroke: new Stroke({
-                    color: 'rgba(59, 130, 246, 0.9)',
-                    width: 3,
-                    lineDash: [6, 4],
-                  }),
-                  fill: new Fill({
-                    color: 'rgba(59, 130, 246, 0.05)',
-                  }),
-                }),
-              );
-            }
+            const overlayStyle =
+              geometry.getType() === 'Point'
+                ? POINT_SELECT_HIGHLIGHT_STYLE
+                : SHAPE_SELECT_HIGHLIGHT_STYLE;
+            return [featureStyle, overlayStyle];
           }
 
-          return styles;
+          return [featureStyle];
         },
       });
 
