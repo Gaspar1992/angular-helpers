@@ -1,7 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
 import { firstValueFrom, take } from 'rxjs';
 import { WebAudioService } from './web-audio.service';
 import { BrowserCapabilityService } from './browser-capability.service';
@@ -41,10 +40,8 @@ describe('WebAudioService', () => {
       decodeAudioData: vi.fn().mockResolvedValue({ duration: 5, numberOfChannels: 2 }),
     };
 
-    const MockAudioContext = vi.fn(function (this: any) {
-      Object.assign(this, mockContextInstance);
-      mockContextInstance = this;
-      return this;
+    const MockAudioContext = vi.fn(function () {
+      return mockContextInstance;
     });
 
     vi.stubGlobal('AudioContext', MockAudioContext);

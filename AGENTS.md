@@ -83,6 +83,7 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm run test:ci`.
+- `pnpm run lint` enforces `oxlint --deny-warnings .` and `nx run-many -t lint`.
 - `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
 - `pnpm nx e2e web-e2e --configuration ci` requires a prior `pnpm nx build web --configuration production` build and installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
 - Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox webkit` followed by `pnpm nx e2e web-e2e --configuration cross` (after building `web` with `--configuration production`).

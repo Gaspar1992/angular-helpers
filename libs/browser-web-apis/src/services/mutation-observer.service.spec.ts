@@ -16,11 +16,9 @@ describe('MutationObserverService', () => {
       disconnect: vi.fn(),
     };
 
-    const MockMO = vi.fn(function (this: any, cb: any) {
+    const MockMO = vi.fn(function (cb: any) {
       moCallback = cb;
-      Object.assign(this, mockMOInstance);
-      mockMOInstance = this;
-      return this;
+      return mockMOInstance;
     });
 
     vi.stubGlobal('MutationObserver', MockMO);
