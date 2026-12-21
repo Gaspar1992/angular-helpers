@@ -1,5 +1,5 @@
 import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
-import { CommonModule, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
@@ -10,7 +10,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
-  imports: [CommonModule, DemoCardComponent, FormsModule, DecimalPipe, DemoFieldComponent],
+  imports: [DemoCardComponent, FormsModule, DecimalPipe, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <app-demo-card [demo]="demo">

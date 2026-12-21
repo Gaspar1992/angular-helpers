@@ -1,5 +1,5 @@
 import { Component, computed, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { JsonPipe } from '@angular/common';
 import { FormField, form, required } from '@angular/forms/signals';
 import {
   hibpPassword,
@@ -22,7 +22,7 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [CommonModule, FormField, DemoHeroComponent, DemoFieldComponent, DemoCardComponent],
+  imports: [JsonPipe, FormField, DemoHeroComponent, DemoFieldComponent, DemoCardComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">

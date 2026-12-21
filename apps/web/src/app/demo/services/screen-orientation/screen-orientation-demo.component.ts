@@ -132,8 +132,8 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
   async lock(mode: any): Promise<void> {
     try {
       await this.svc.lock(mode);
-    } catch (err) {
-      console.error('Lock failed:', err);
+    } catch {
+      // Orientation lock may fail when unsupported or not in fullscreen
     }
   }
 

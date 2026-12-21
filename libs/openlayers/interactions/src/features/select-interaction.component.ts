@@ -1,6 +1,6 @@
 import { Component, DestroyRef, effect, inject, input, output } from '@angular/core';
 import { outputFromObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter } from 'rxjs/operators';
+import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
 import type { SelectHoverEvent } from '../models/interaction.types';
 
