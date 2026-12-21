@@ -117,4 +117,56 @@ describe('RegexSecurityService', () => {
       expect(res.error).toBe('Unknown error');
     });
   });
+
+  describe('ReDoS fallback regression (real providers, no Web Worker)', () => {
+    let analyzer: RegexAnalyzerService;
+    let regexSecurity: RegexSecurityService;
+
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [RegexAnalyzerService, RegexWorkerPoolService, RegexSecurityService],
+      });
+      analyzer = TestBed.inject(RegexAnalyzerService);
+      regexSecurity = TestBed.inject(RegexSecurityService);
+    });
+
+    it('rejects catastrophic backtracking patterns in analyzer and fallback mode without blocking', async () => {
+      for (const pat of ['(a+)+$', '(a*)*$', '(a|aa)+$', '([a-z]+)+$']) {
+        const analysis = await analyzer.analyzePatternSecurity(pat);
+        expect(analysis.safe).toBe(false);
+      }
+
+      const start = performance.now();
+      const res = await regexSecurity.testRegex('(a+)+$', 'a'.repeat(22) + '!', {
+        timeout: 50,
+        safeMode: false,
+      });
+      const elapsed = performance.now() - start;
+
+      expect(res.match).toBe(false);
+      expect(res.error).toBeDefined();
+      expect(elapsed).toBeLessThan(100);
+    });
+
+    it('does not bypass fallback safety checks when safeMode is true without a Web Worker', async () => {
+      const start = performance.now();
+      const res = await regexSecurity.testRegex('(a+)+$', 'a'.repeat(22) + '!', {
+        timeout: 50,
+        safeMode: true,
+      });
+      const elapsed = performance.now() - start;
+
+      expect(res.match).toBe(false);
+      expect(res.error).toContain('Unsafe pattern blocked on main-thread fallback');
+      expect(elapsed).toBeLessThan(100);
+    });
+
+    it('executes safe linear-time patterns normally in fallback mode', async () => {
+      const res = await regexSecurity.testRegex('^[a-zA-Z0-9]+$', 'Hello123');
+      expect(res.match).toBe(true);
+      expect(res.error).toBeUndefined();
+      expect(res.timeout).toBe(false);
+    });
+  });
 });
