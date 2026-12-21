@@ -79,4 +79,23 @@ describe('serializeElementToMarkdown', () => {
     const md = serializeElementToMarkdown(root, { skipTitle: 'Different Title' });
     expect(md).toBe('# Overview');
   });
+
+  it('escapes backslashes before pipes in table cells to prevent breaking out of cells', () => {
+    const root = document.createElement('main');
+    root.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Pattern</th><th>Path</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>a\\|b</td><td>C:\\Users\\dev</td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const md = serializeElementToMarkdown(root);
+
+    expect(md).toContain('| Pattern | Path |');
+    expect(md).toContain('| a\\\\\\|b | C:\\\\Users\\\\dev |');
+  });
 });

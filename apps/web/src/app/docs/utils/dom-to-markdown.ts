@@ -36,7 +36,7 @@ function serializeInline(node: Node): string {
 function serializeTable(table: Element): string {
   const rows = Array.from(table.querySelectorAll('tr')).map((tr) =>
     Array.from(tr.querySelectorAll('th, td')).map((cell) =>
-      normalizeWhitespace(serializeInline(cell)).replace(/\|/g, '\\|'),
+      normalizeWhitespace(serializeInline(cell)).replace(/\\/g, '\\\\').replace(/\|/g, '\\|'),
     ),
   );
   const nonEmptyRows = rows.filter((row) => row.length > 0);
