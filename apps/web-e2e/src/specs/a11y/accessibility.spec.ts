@@ -610,7 +610,13 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await combobox.fill('storage');
     const firstOption = dialog.getByRole('option').first();
     await expect(firstOption).toBeVisible();
-    await page.keyboard.press('Tab');
+    // Tab past the Clear button, Close (ESC) button, and category filter chips to reach the first result option
+    for (let step = 0; step < 10; step++) {
+      await page.keyboard.press('Tab');
+      if (await firstOption.evaluate((el) => document.activeElement === el)) {
+        break;
+      }
+    }
     await expect(firstOption).toBeFocused();
     await expectVisibleFocusRing('search modal result option');
     await page.keyboard.press('Escape');

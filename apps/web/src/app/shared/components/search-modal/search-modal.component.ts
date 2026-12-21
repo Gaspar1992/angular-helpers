@@ -96,7 +96,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
               <input
                 #searchInput
                 type="text"
-                class="w-full bg-base-200/80 text-base-content text-[15px] font-semibold tracking-tight pl-3.5 pr-9 py-2 rounded-lg border border-primary/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 placeholder:text-base-content/50"
+                class="w-full bg-base-200/80 text-base-content text-[15px] font-semibold tracking-tight pl-3.5 pr-10 py-2 rounded-lg border border-primary/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 placeholder:text-base-content/50"
                 placeholder="Search documentation, blog, demos..."
                 [value]="search.query()"
                 (input)="onQueryInput($event)"
@@ -126,7 +126,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
               @if (search.query()) {
                 <button
                   type="button"
-                  class="absolute right-2.5 w-5 h-5 rounded-full bg-base-300 hover:bg-base-content/20 text-base-content/75 hover:text-base-content flex items-center justify-center transition-colors"
+                  class="absolute right-2 w-6 h-6 min-w-6 min-h-6 rounded-full bg-base-300 hover:bg-base-content/20 text-base-content/75 hover:text-base-content flex items-center justify-center transition-colors"
                   aria-label="Clear search query"
                   (click)="clearQuery()"
                 >
@@ -150,7 +150,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
             </div>
             <button
               type="button"
-              class="shrink-0 px-2.5 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-content/15 text-[10px] font-mono font-bold uppercase tracking-wider text-base-content/75 hover:text-base-content transition-colors"
+              class="shrink-0 min-h-6 min-w-6 px-2.5 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-content/15 text-[10px] font-mono font-bold uppercase tracking-wider text-base-content/75 hover:text-base-content transition-colors"
               (click)="close()"
             >
               <span class="sr-only">Close search modal </span>ESC
@@ -170,7 +170,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
               @for (chip of categoryChips(); track chip.id) {
                 <button
                   type="button"
-                  class="px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1.5 transition-colors shrink-0"
+                  class="min-h-6 px-2.5 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1.5 transition-colors shrink-0"
                   [class.bg-primary/15]="activeCategory() === chip.id"
                   [class.text-primary]="activeCategory() === chip.id"
                   [class.border-primary/40]="activeCategory() === chip.id"
@@ -321,7 +321,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
                     @for (pkg of popularPackages; track pkg.url) {
                       <a
                         [routerLink]="pkg.url"
-                        class="px-2.5 py-1 rounded-full bg-base-100 hover:bg-primary/15 border border-base-content/15 hover:border-primary/40 text-xs font-semibold text-base-content/85 hover:text-primary no-underline transition-colors"
+                        class="inline-flex items-center min-h-6 px-2.5 py-1 rounded-full bg-base-100 hover:bg-primary/15 border border-base-content/15 hover:border-primary/40 text-xs font-semibold text-base-content/85 hover:text-primary no-underline transition-colors"
                         (click)="close()"
                       >
                         {{ pkg.name }}
@@ -341,7 +341,7 @@ const POPULAR_PACKAGES: readonly QuickPackageLink[] = [
                 </span>
                 <button
                   type="button"
-                  class="text-[11px] font-semibold text-text-muted hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
+                  class="min-h-6 text-[11px] font-semibold text-text-muted hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
                   (click)="historyService.clearHistory()"
                 >
                   Clear history
