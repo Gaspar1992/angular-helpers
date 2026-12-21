@@ -1,11 +1,16 @@
 import { Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FileSystemAccessService, PermissionsService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-file-system-access-demo',
   providers: [PermissionsService, FileSystemAccessService],
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="fs-acc-title">
@@ -32,6 +37,8 @@ import { FileSystemAccessService, PermissionsService } from '@angular-helpers/br
           Select Local Files
         </button>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="space-y-6">
         @for (file of openedFiles(); track file.name) {
@@ -81,9 +88,11 @@ export class FileSystemAccessDemoComponent {
 
   readonly supported = this.svc.isSupported();
   readonly openedFiles = signal<Array<{ name: string; size: number; preview: string }>>([]);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   async openFiles(): Promise<void> {
     if (!this.supported) return;
+    this.feedback.set(null);
     try {
       const files = await this.svc.openFile({ multiple: true });
       const result = await Promise.all(
@@ -94,8 +103,8 @@ export class FileSystemAccessDemoComponent {
         })),
       );
       this.openedFiles.set(result);
-    } catch {
-      // user cancelled or unsupported
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'file picker' }));
     }
   }
 }

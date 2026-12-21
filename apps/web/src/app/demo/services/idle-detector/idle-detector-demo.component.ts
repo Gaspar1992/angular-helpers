@@ -2,11 +2,16 @@ import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { UpperCasePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-idle-detector-demo',
   providers: [IdleDetectorService],
-  imports: [UpperCasePipe],
+  imports: [UpperCasePipe, DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="idle-title">
@@ -42,6 +47,8 @@ import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
           Stop
         </button>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
         <div class="svc-result flex flex-col items-center justify-center py-10">
@@ -106,17 +113,27 @@ export class IdleDetectorDemoComponent implements OnDestroy {
   readonly watching = signal(false);
   readonly userState = signal<string | null>(null);
   readonly screenState = signal<string | null>(null);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   async start(): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     try {
       await this.svc.requestPermission();
-      this.sub = this.svc.watch({ threshold: 60000 }).subscribe((state) => {
-        this.userState.set(state.userState);
-        this.screenState.set(state.screenState);
+      this.sub = this.svc.watch({ threshold: 60000 }).subscribe({
+        next: (state) => {
+          this.userState.set(state.userState);
+          this.screenState.set(state.screenState);
+        },
+        error: (err) => {
+          this.stop();
+          this.feedback.set(formatBrowserApiError(err, { feature: 'idle detection' }));
+        },
       });
       this.watching.set(true);
-    } catch {
-      // failed or denied
+    } catch (err) {
+      this.watching.set(false);
+      this.feedback.set(formatBrowserApiError(err, { feature: 'idle detection' }));
     }
   }
 

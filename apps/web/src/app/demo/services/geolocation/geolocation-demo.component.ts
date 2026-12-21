@@ -1,7 +1,13 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-geolocation-demo',
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="geo-title">
@@ -21,13 +27,17 @@ import { Component, type OnDestroy, signal } from '@angular/core';
       <p class="svc-desc">Get the current location of the device with high precision.</p>
 
       <div class="svc-controls">
-        <button class="btn btn-primary font-black" (click)="getLocation()" [disabled]="loading()">
+        <button
+          class="btn btn-primary font-black"
+          (click)="getLocation()"
+          [disabled]="!supported || loading()"
+        >
           Get location
         </button>
         <button
           class="btn btn-secondary font-black"
           (click)="watchLocation()"
-          [disabled]="watchId() !== null"
+          [disabled]="!supported || watchId() !== null"
         >
           Watch
         </button>
@@ -39,6 +49,11 @@ import { Component, type OnDestroy, signal } from '@angular/core';
           Stop watch
         </button>
       </div>
+
+      @if (!supported) {
+        <app-demo-action-feedback [feedback]="unsupportedFeedback" [dismissible]="false" />
+      }
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       @if (position(); as pos) {
         <div class="svc-result animate-in fade-in slide-in-from-bottom-2 duration-500">
@@ -74,9 +89,16 @@ export class GeolocationDemoComponent implements OnDestroy {
   readonly loading = signal(false);
   readonly position = signal<GeolocationPosition | null>(null);
   readonly watchId = signal<number | null>(null);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
+  readonly unsupportedFeedback: DemoActionFeedback = {
+    kind: 'info',
+    message: 'Geolocation is not available in this browser or context.',
+    guidance: 'Open this page over HTTPS (or localhost) in a browser with Geolocation support.',
+  };
 
   async getLocation(): Promise<void> {
     if (!this.supported) return;
+    this.feedback.set(null);
     this.loading.set(true);
     try {
       const pos = await new Promise<GeolocationPosition>((res, rej) =>
@@ -86,6 +108,8 @@ export class GeolocationDemoComponent implements OnDestroy {
         }),
       );
       this.position.set(pos);
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'location' }));
     } finally {
       this.loading.set(false);
     }
@@ -93,11 +117,25 @@ export class GeolocationDemoComponent implements OnDestroy {
 
   watchLocation(): void {
     if (!this.supported) return;
+    this.feedback.set(null);
+    let watchFailed = false;
     const id = navigator.geolocation.watchPosition(
-      (pos) => this.position.set(pos),
-      () => undefined,
+      (pos) => {
+        this.feedback.set(null);
+        this.position.set(pos);
+      },
+      (err) => {
+        watchFailed = true;
+        this.stopWatch();
+        this.feedback.set(formatBrowserApiError(err, { feature: 'location' }));
+      },
     );
-    this.watchId.set(id);
+    if (watchFailed) {
+      navigator.geolocation.clearWatch(id);
+      this.watchId.set(null);
+    } else {
+      this.watchId.set(id);
+    }
   }
 
   stopWatch(): void {

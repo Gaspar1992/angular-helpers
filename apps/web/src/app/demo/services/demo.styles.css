@@ -375,7 +375,8 @@ label {
   .svc-result,
   .mono-block,
   .demo-output,
-  .segmented {
+  .segmented,
+  .feedback {
     border: 1px solid CanvasText;
     box-shadow: none;
   }

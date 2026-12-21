@@ -1,9 +1,14 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-camera-demo',
-  imports: [FormsModule],
+  imports: [FormsModule, DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="cam-title">
@@ -36,7 +41,7 @@ import { FormsModule } from '@angular/forms';
             [ngModel]="selectedCamera"
             (ngModelChange)="selectedCamera = $event"
             class="demo-select w-full"
-            [disabled]="loading() || !!videoStream()"
+            [disabled]="!supported || loading() || !!videoStream()"
             aria-label="Select camera"
           >
             @for (cam of availableCameras(); track cam.deviceId) {
@@ -52,7 +57,7 @@ import { FormsModule } from '@angular/forms';
           <button
             class="btn btn-primary font-black"
             (click)="start()"
-            [disabled]="loading() || !!videoStream()"
+            [disabled]="!supported || loading() || !!videoStream()"
           >
             Start Feed
           </button>
@@ -68,6 +73,11 @@ import { FormsModule } from '@angular/forms';
           </button>
         </div>
       </div>
+
+      @if (!supported) {
+        <app-demo-action-feedback [feedback]="unsupportedFeedback" [dismissible]="false" />
+      }
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mt-4">
         <!-- Live Feed -->
@@ -127,6 +137,12 @@ export class CameraDemoComponent implements OnDestroy {
   readonly videoStream = signal<MediaStream | null>(null);
   readonly availableCameras = signal<MediaDeviceInfo[]>([]);
   readonly photoUrl = signal('');
+  readonly feedback = signal<DemoActionFeedback | null>(null);
+  readonly unsupportedFeedback: DemoActionFeedback = {
+    kind: 'info',
+    message: 'Camera access is not available in this browser or context.',
+    guidance: 'Open this page over HTTPS (or localhost) in a browser with MediaDevices support.',
+  };
 
   constructor() {
     void this.loadDevices();
@@ -145,12 +161,16 @@ export class CameraDemoComponent implements OnDestroy {
   }
 
   async start(): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     this.loading.set(true);
     try {
       const constraints = this.selectedCamera
         ? { video: { deviceId: { exact: this.selectedCamera } } }
         : { video: true };
       this.videoStream.set(await navigator.mediaDevices.getUserMedia(constraints));
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'camera' }));
     } finally {
       this.loading.set(false);
     }

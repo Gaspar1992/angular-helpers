@@ -1,7 +1,13 @@
 import { Component, signal } from '@angular/core';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-media-devices-demo',
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="mdev-title">
@@ -26,6 +32,8 @@ import { Component, signal } from '@angular/core';
           Scan Devices
         </button>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-8 mt-4">
         <div class="space-y-4">
@@ -87,15 +95,17 @@ export class MediaDevicesDemoComponent {
   readonly supported = typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
   readonly audioInputs = signal<MediaDeviceInfo[]>([]);
   readonly videoInputs = signal<MediaDeviceInfo[]>([]);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   async enumerate(): Promise<void> {
     if (!this.supported) return;
+    this.feedback.set(null);
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       this.audioInputs.set(devices.filter((d) => d.kind === 'audioinput'));
       this.videoInputs.set(devices.filter((d) => d.kind === 'videoinput'));
-    } catch {
-      // denied
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'media devices' }));
     }
   }
 }

@@ -5,11 +5,16 @@ import {
   injectScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-screen-orientation-demo',
   providers: [ScreenOrientationService],
-  imports: [CodeBlockComponent],
+  imports: [CodeBlockComponent, DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="orient-title">
@@ -74,6 +79,8 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         </div>
       </div>
 
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
+
       <div class="svc-result">
         @if (apiMode() === 'Service') {
           <div class="kv-row">
@@ -136,6 +143,7 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
   readonly orientation = signal<string>('unknown');
   readonly angle = signal<number>(0);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   readonly fnRef = injectScreenOrientation();
 
@@ -157,15 +165,18 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
     this.apiMode.set(mode);
   }
 
-  async lock(mode: any): Promise<void> {
+  async lock(mode: Parameters<ScreenOrientationService['lock']>[0]): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     try {
       await this.svc.lock(mode);
     } catch (err) {
-      console.error('Lock failed:', err);
+      this.feedback.set(formatBrowserApiError(err, { feature: 'screen orientation lock' }));
     }
   }
 
   unlock(): void {
+    this.feedback.set(null);
     this.svc.unlock();
   }
 

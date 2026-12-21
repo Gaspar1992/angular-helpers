@@ -1,9 +1,14 @@
 import { Component, inject, signal } from '@angular/core';
 import { EyeDropperService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-eye-dropper-demo',
-  imports: [],
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="eye-title">
@@ -30,6 +35,8 @@ import { EyeDropperService } from '@angular-helpers/browser-web-apis';
         <div class="svc-controls mb-8">
           <button class="btn btn-primary font-black" (click)="pickColor()">Open EyeDropper</button>
         </div>
+
+        <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
         @if (selectedColor()) {
           <div class="svc-result animate-in zoom-in-95 duration-500 shadow-2xl">
@@ -65,13 +72,15 @@ import { EyeDropperService } from '@angular-helpers/browser-web-apis';
 export class EyeDropperDemoComponent {
   readonly eyeDropper = inject(EyeDropperService);
   readonly selectedColor = signal('');
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
-  async pickColor() {
+  async pickColor(): Promise<void> {
+    this.feedback.set(null);
     try {
       const result = await this.eyeDropper.open();
       this.selectedColor.set(result.sRGBHex);
-    } catch {
-      // ignore
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'color picker' }));
     }
   }
 }

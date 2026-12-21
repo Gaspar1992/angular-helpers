@@ -1,9 +1,15 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
 import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-media-recorder-demo',
   providers: [MediaRecorderService],
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="rec-title">
@@ -38,6 +44,8 @@ import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
           Stop & Save
         </button>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="space-y-6">
         @if (recording()) {
@@ -75,24 +83,34 @@ export class MediaRecorderDemoComponent implements OnDestroy {
   readonly supported = typeof navigator !== 'undefined' && 'MediaRecorder' in window;
   readonly recording = signal(false);
   readonly videoUrl = signal<string | null>(null);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
   private stream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
 
   async start(): Promise<void> {
     if (!this.supported) return;
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    this.recorder = new MediaRecorder(this.stream);
-    this.chunks = [];
+    this.feedback.set(null);
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      this.recorder = new MediaRecorder(this.stream);
+      this.chunks = [];
 
-    this.recorder.ondataavailable = (e) => this.chunks.push(e.data);
-    this.recorder.onstop = () => {
-      const blob = new Blob(this.chunks, { type: 'video/webm' });
-      this.videoUrl.set(URL.createObjectURL(blob));
-    };
+      this.recorder.ondataavailable = (e) => this.chunks.push(e.data);
+      this.recorder.onstop = () => {
+        const blob = new Blob(this.chunks, { type: 'video/webm' });
+        this.videoUrl.set(URL.createObjectURL(blob));
+      };
 
-    this.recorder.start();
-    this.recording.set(true);
+      this.recorder.start();
+      this.recording.set(true);
+    } catch (err) {
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+      this.recorder = null;
+      this.recording.set(false);
+      this.feedback.set(formatBrowserApiError(err, { feature: 'media recording' }));
+    }
   }
 
   stop(): void {

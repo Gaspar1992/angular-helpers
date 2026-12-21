@@ -1,11 +1,16 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-speech-synthesis-demo',
   providers: [SpeechSynthesisService],
-  imports: [FormsModule],
+  imports: [FormsModule, DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="speech-title">
@@ -66,6 +71,8 @@ import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
           </div>
         </div>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
     </section>
   `,
 })
@@ -76,6 +83,7 @@ export class SpeechSynthesisDemoComponent implements OnDestroy {
   readonly text = signal('Welcome to Angular Helpers. The ultimate technical toolkit.');
   readonly voices = signal<SpeechSynthesisVoice[]>([]);
   readonly speaking = signal(false);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
   selectedVoiceIndex = 0;
 
   constructor() {
@@ -90,11 +98,16 @@ export class SpeechSynthesisDemoComponent implements OnDestroy {
   }
 
   speak(): void {
+    if (!this.supported) return;
+    this.feedback.set(null);
     const voice = this.voices()[this.selectedVoiceIndex];
     this.speaking.set(true);
     this.svc.speak(this.text(), { voice }).subscribe({
       complete: () => this.speaking.set(false),
-      error: () => this.speaking.set(false),
+      error: (err) => {
+        this.speaking.set(false);
+        this.feedback.set(formatBrowserApiError(err, { feature: 'speech synthesis' }));
+      },
     });
   }
 

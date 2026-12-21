@@ -1,7 +1,13 @@
 import { Component, signal } from '@angular/core';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-clipboard-demo',
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="clip-title">
@@ -31,6 +37,8 @@ import { Component, signal } from '@angular/core';
         </button>
       </div>
 
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
+
       @if (clipboardText()) {
         <div class="svc-result animate-in slide-in-from-bottom-2 duration-300">
           <span
@@ -49,22 +57,27 @@ import { Component, signal } from '@angular/core';
 export class ClipboardDemoComponent {
   readonly supported = typeof navigator !== 'undefined' && 'clipboard' in navigator;
   readonly clipboardText = signal('');
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   async copy(): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     const text = `Angular Helpers — Copied at ${new Date().toLocaleTimeString()}`;
     try {
       await navigator.clipboard.writeText(text);
       this.clipboardText.set(text);
-    } catch {
-      // permission denied
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'clipboard write' }));
     }
   }
 
   async paste(): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     try {
       this.clipboardText.set(await navigator.clipboard.readText());
-    } catch {
-      // permission denied
+    } catch (err) {
+      this.feedback.set(formatBrowserApiError(err, { feature: 'clipboard read' }));
     }
   }
 }

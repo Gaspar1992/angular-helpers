@@ -1,9 +1,15 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-server-sent-events-demo',
   providers: [ServerSentEventsService],
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="sse-title">
@@ -38,6 +44,8 @@ import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
           Disconnect
         </button>
       </div>
+
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
 
       <div class="space-y-4">
         <span class="block text-xs font-bold uppercase tracking-wider text-base-content/70"
@@ -74,9 +82,11 @@ export class ServerSentEventsDemoComponent implements OnDestroy {
   readonly supported = typeof window !== 'undefined' && 'EventSource' in window;
   readonly connected = signal(false);
   readonly messages = signal<{ id: number; text: string; time: string }[]>([]);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   connect(): void {
     if (!this.supported) return;
+    this.feedback.set(null);
     this.connected.set(true);
     this.svc.connect(this.demoUrl).subscribe({
       next: (msg) => {
@@ -85,7 +95,16 @@ export class ServerSentEventsDemoComponent implements OnDestroy {
           ...prev.slice(0, 19),
         ]);
       },
-      error: () => this.connected.set(false),
+      error: (err) => {
+        this.connected.set(false);
+        this.feedback.set(
+          formatBrowserApiError(err, {
+            feature: 'Server-Sent Events stream',
+            recoveryHint:
+              'The demo stream endpoint could not be reached. Check your network connection and click Connect to Stream to retry.',
+          }),
+        );
+      },
     });
   }
 

@@ -1,9 +1,15 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
+import { DemoActionFeedbackComponent } from '../../shared/demo-action-feedback.component';
+import {
+  type DemoActionFeedback,
+  formatBrowserApiError,
+} from '../../shared/format-browser-api-error';
 
 @Component({
   selector: 'app-screen-wake-lock-demo',
   providers: [ScreenWakeLockService],
+  imports: [DemoActionFeedbackComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="wl-title">
@@ -39,6 +45,8 @@ import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
         </button>
       </div>
 
+      <app-demo-action-feedback [feedback]="feedback()" (dismissed)="feedback.set(null)" />
+
       <div class="mt-8">
         <div class="svc-result flex items-center justify-between">
           <span class="kv-key">Status</span>
@@ -55,13 +63,17 @@ export class ScreenWakeLockDemoComponent implements OnDestroy {
 
   readonly supported = this.svc.isSupported();
   readonly locked = signal(false);
+  readonly feedback = signal<DemoActionFeedback | null>(null);
 
   async request(): Promise<void> {
+    if (!this.supported) return;
+    this.feedback.set(null);
     try {
       await this.svc.request();
       this.locked.set(true);
-    } catch {
-      // denied
+    } catch (err) {
+      this.locked.set(false);
+      this.feedback.set(formatBrowserApiError(err, { feature: 'screen wake lock' }));
     }
   }
 
