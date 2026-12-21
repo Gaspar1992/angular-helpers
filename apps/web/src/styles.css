@@ -467,7 +467,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .demo-page {
+    .demo-page,
+    .animate-fade-in-up,
+    .animate-toast-enter {
       animation: none;
     }
   }

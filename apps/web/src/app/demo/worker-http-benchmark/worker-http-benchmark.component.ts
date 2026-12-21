@@ -11,6 +11,11 @@ import {
 import type { BenchmarkRunResult } from './services/benchmark-runner.service';
 import type { RequestMetrics } from './services/metrics-collector';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import {
+  DemoStatusBannerComponent,
+  type DemoBannerTone,
+} from '../shared/demo-status-banner.component';
+import { createAsyncAction, extractErrorMessage } from '../shared/demo-async-action';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 const MODES: readonly BenchmarkMode[] = ['main-thread', 'worker-pool-1', 'worker-pool-4'];
@@ -25,13 +30,23 @@ interface ScenarioState {
   scenario: BenchmarkScenario;
   runningMode: BenchmarkMode | null;
   results: Partial<Record<BenchmarkMode, BenchmarkRunResult>>;
+  errors: Partial<Record<BenchmarkMode, string>>;
   /** Granular request metrics for performance analysis */
   granularMetrics?: Partial<Record<BenchmarkMode, RequestMetrics[]>>;
 }
 
+interface BenchmarkBannerState {
+  tone: DemoBannerTone;
+  title: string;
+  message: string;
+  canRetry: boolean;
+}
+
+type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenario };
+
 @Component({
   selector: 'app-worker-http-benchmark',
-  imports: [DecimalPipe, DemoHeroComponent, ScrollableRegionDirective],
+  imports: [DecimalPipe, DemoHeroComponent, DemoStatusBannerComponent, ScrollableRegionDirective],
   providers: [BenchmarkRunnerService],
   template: `
     <div class="demo-page">
@@ -64,7 +79,7 @@ interface ScenarioState {
         </p>
       </div>
 
-      <div class="flex flex-wrap gap-2 mb-6">
+      <div class="flex flex-wrap items-center gap-2 mb-6">
         <button
           type="button"
           class="btn btn-primary btn-sm"
@@ -75,18 +90,62 @@ interface ScenarioState {
         </button>
         <button
           type="button"
+          class="btn btn-error btn-outline btn-sm"
+          data-testid="benchmark-cancel-btn"
+          [disabled]="!isAnyRunning()"
+          (click)="cancelRun()"
+        >
+          ⏹ Cancel
+        </button>
+        <button
+          type="button"
           class="btn btn-ghost btn-sm"
           [disabled]="isAnyRunning()"
           (click)="reset()"
         >
           Reset results
         </button>
+        @if (isAnyRunning() && totalRuns() > 0) {
+          <span
+            role="status"
+            aria-live="polite"
+            data-testid="benchmark-progress"
+            class="inline-flex items-center gap-2 text-xs font-mono text-base-content/80 bg-base-200 border border-base-300 rounded-lg px-3 py-1.5"
+          >
+            <span
+              class="loading loading-spinner loading-xs motion-reduce:animate-none"
+              aria-hidden="true"
+            ></span>
+            <span>{{ completedRuns() }} / {{ totalRuns() }}</span>
+            @if (activeScenarioTitle(); as activeTitle) {
+              <span class="text-base-content/70">· {{ activeTitle }}</span>
+            }
+            @if (activeMode(); as mode) {
+              <span class="text-primary">({{ modeLabel(mode) }})</span>
+            }
+          </span>
+        }
         @if (longTaskUnsupported()) {
           <span class="badge badge-warning badge-sm self-center">
             Long Task API unsupported in this browser — using dropped frames only
           </span>
         }
       </div>
+
+      @if (banner(); as statusBanner) {
+        <app-demo-status-banner
+          class="mb-6"
+          [tone]="statusBanner.tone"
+          [title]="statusBanner.title"
+          [message]="statusBanner.message"
+          [dismissible]="true"
+          [retryLabel]="statusBanner.canRetry ? 'Retry' : ''"
+          [retryDisabled]="isAnyRunning()"
+          testId="benchmark-status-banner"
+          (retry)="retryLastRun()"
+          (dismiss)="dismissBanner()"
+        />
+      }
 
       <div class="space-y-6">
         @for (state of states(); track state.scenario.id) {
@@ -105,7 +164,10 @@ interface ScenarioState {
                 (click)="runScenario(state.scenario)"
               >
                 @if (state.runningMode) {
-                  <span class="loading loading-spinner loading-xs"></span>
+                  <span
+                    class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                    aria-hidden="true"
+                  ></span>
                   Running ({{ modeLabel(state.runningMode) }})
                 } @else {
                   ▶ Run
@@ -131,6 +193,7 @@ interface ScenarioState {
                 <tbody>
                   @for (mode of modes; track mode) {
                     @let result = state.results[mode];
+                    @let modeError = state.errors[mode];
                     <tr>
                       <td class="font-semibold text-base-content">
                         {{ modeLabel(mode) }}
@@ -161,6 +224,10 @@ interface ScenarioState {
                           <span class="text-success">{{ result.successCount }}</span> /
                           <span class="text-error">{{ result.failureCount }}</span>
                         </td>
+                      } @else if (modeError) {
+                        <td colspan="5" class="text-center text-error text-xs font-medium">
+                          Failed: {{ modeError }}
+                        </td>
                       } @else {
                         <td colspan="5" class="text-center text-text-muted italic">not run yet</td>
                       }
@@ -185,11 +252,20 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
 
   protected readonly modes = MODES;
   protected readonly states = signal<ScenarioState[]>(
-    SCENARIOS.map((scenario) => ({ scenario, results: {}, runningMode: null })),
+    SCENARIOS.map((scenario) => ({ scenario, results: {}, errors: {}, runningMode: null })),
   );
 
-  protected readonly isAnyRunning = computed(() =>
-    this.states().some((s) => s.runningMode !== null),
+  protected readonly suiteAction = createAsyncAction<void>();
+  protected readonly completedRuns = signal(0);
+  protected readonly totalRuns = signal(0);
+  protected readonly failedRuns = signal(0);
+  protected readonly activeScenarioTitle = signal<string | null>(null);
+  protected readonly activeMode = signal<BenchmarkMode | null>(null);
+  protected readonly banner = signal<BenchmarkBannerState | null>(null);
+  private readonly lastRunTarget = signal<RunTarget | null>(null);
+
+  protected readonly isAnyRunning = computed(
+    () => this.suiteAction.isPending() || this.states().some((s) => s.runningMode !== null),
   );
 
   protected readonly longTaskUnsupported = computed(() => {
@@ -204,30 +280,55 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
   }
 
   protected async runScenario(scenario: BenchmarkScenario): Promise<void> {
-    for (const mode of MODES) {
-      this.updateState(scenario.id, (s) => ({ ...s, runningMode: mode }));
-      try {
-        const result = await this.runner.run(scenario, mode);
-        this.updateState(scenario.id, (s) => ({
-          ...s,
-          results: { ...s.results, [mode]: result },
-        }));
-      } finally {
-        this.updateState(scenario.id, (s) => ({ ...s, runningMode: null }));
-      }
-      // Brief idle gap between modes so the previous run's effects settle.
-      await wait(150);
-    }
+    await this.executeSuite([scenario], { type: 'scenario', scenario });
   }
 
   protected async runAll(): Promise<void> {
-    for (const state of this.states()) {
-      await this.runScenario(state.scenario);
+    const scenarios = this.states().map((s) => s.scenario);
+    await this.executeSuite(scenarios, { type: 'all' });
+  }
+
+  protected cancelRun(): void {
+    if (!this.isAnyRunning()) {
+      return;
+    }
+    this.suiteAction.cancel();
+    this.banner.set({
+      tone: 'warning',
+      title: 'Benchmark cancelled',
+      message: `Stopped after ${this.completedRuns()} / ${this.totalRuns()} runs.`,
+      canRetry: true,
+    });
+  }
+
+  protected async retryLastRun(): Promise<void> {
+    const target = this.lastRunTarget();
+    if (!target || this.isAnyRunning()) {
+      return;
+    }
+    if (target.type === 'all') {
+      await this.runAll();
+    } else {
+      await this.runScenario(target.scenario);
     }
   }
 
+  protected dismissBanner(): void {
+    this.banner.set(null);
+  }
+
   protected reset(): void {
-    this.states.set(SCENARIOS.map((scenario) => ({ scenario, results: {}, runningMode: null })));
+    this.suiteAction.reset();
+    this.completedRuns.set(0);
+    this.totalRuns.set(0);
+    this.failedRuns.set(0);
+    this.activeScenarioTitle.set(null);
+    this.activeMode.set(null);
+    this.banner.set(null);
+    this.lastRunTarget.set(null);
+    this.states.set(
+      SCENARIOS.map((scenario) => ({ scenario, results: {}, errors: {}, runningMode: null })),
+    );
   }
 
   ngOnInit(): void {
@@ -236,7 +337,112 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.suiteAction.cancel();
     this.runner.dispose();
+  }
+
+  private async executeSuite(
+    scenarios: readonly BenchmarkScenario[],
+    target: RunTarget,
+  ): Promise<void> {
+    const total = scenarios.length * MODES.length;
+    this.lastRunTarget.set(target);
+    this.completedRuns.set(0);
+    this.totalRuns.set(total);
+    this.failedRuns.set(0);
+    this.banner.set(null);
+
+    let lastErrorMessage = '';
+
+    await this.suiteAction.run(async (signal) => {
+      try {
+        for (const scenario of scenarios) {
+          if (signal.aborted) {
+            break;
+          }
+
+          for (const mode of MODES) {
+            if (signal.aborted) {
+              break;
+            }
+
+            this.activeScenarioTitle.set(scenario.title);
+            this.activeMode.set(mode);
+            this.updateState(scenario.id, (s) => {
+              const nextErrors = { ...s.errors };
+              delete nextErrors[mode];
+              return { ...s, runningMode: mode, errors: nextErrors };
+            });
+
+            try {
+              const result = await this.runner.run(scenario, mode);
+              this.updateState(scenario.id, (s) => ({
+                ...s,
+                results: { ...s.results, [mode]: result },
+              }));
+              this.completedRuns.update((count) => count + 1);
+            } catch (error: unknown) {
+              const message = extractErrorMessage(error, `Failed to run ${this.modeLabel(mode)}.`);
+              lastErrorMessage = `${scenario.title} (${this.modeLabel(mode)}): ${message}`;
+              this.failedRuns.update((count) => count + 1);
+              this.completedRuns.update((count) => count + 1);
+              this.updateState(scenario.id, (s) => ({
+                ...s,
+                errors: { ...s.errors, [mode]: message },
+              }));
+              this.banner.set({
+                tone: 'error',
+                title: 'Scenario execution error',
+                message: lastErrorMessage,
+                canRetry: true,
+              });
+            } finally {
+              this.updateState(scenario.id, (s) => ({ ...s, runningMode: null }));
+            }
+
+            if (signal.aborted) {
+              break;
+            }
+            // Brief idle gap between modes so the previous run's effects settle.
+            await wait(150, signal);
+          }
+        }
+      } finally {
+        this.activeScenarioTitle.set(null);
+        this.activeMode.set(null);
+      }
+
+      const completed = this.completedRuns();
+      const failed = this.failedRuns();
+
+      if (signal.aborted) {
+        this.banner.set({
+          tone: 'warning',
+          title: 'Benchmark cancelled',
+          message: `Stopped after ${completed} / ${total} runs.`,
+          canRetry: true,
+        });
+        return;
+      }
+
+      if (failed > 0) {
+        const succeeded = completed - failed;
+        this.banner.set({
+          tone: 'error',
+          title: 'Benchmark completed with errors',
+          message: `Completed ${succeeded} / ${total} runs (${failed} failed). ${lastErrorMessage}`,
+          canRetry: true,
+        });
+        return;
+      }
+
+      this.banner.set({
+        tone: 'success',
+        title: 'Benchmark complete',
+        message: `Completed ${completed} / ${total} runs successfully.`,
+        canRetry: false,
+      });
+    });
   }
 
   private updateState(scenarioId: string, mutator: (s: ScenarioState) => ScenarioState): void {
@@ -354,6 +560,19 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
   }
 }
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
