@@ -1,8 +1,21 @@
-import { Component, input, computed, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
+import {
+  DocsMarkdownService,
+  type ServiceDetailMarkdownData,
+} from '../../services/docs-markdown.service';
 import {
   type ServiceDoc,
   type ApiRow,
@@ -279,6 +292,29 @@ const INTERFACE_COLUMNS = [
 export class UnifiedServiceDetailComponent {
   /** Config provided by router resolver via withComponentInputBinding */
   readonly config = input<ServiceDetailConfig | undefined>(undefined);
+  private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly destroyRef = inject(DestroyRef);
+  private registeredPage?: ServiceDetailMarkdownData;
+
+  constructor() {
+    effect(() => {
+      const cfg = this.config();
+      if (cfg) {
+        const entry: ServiceDetailMarkdownData = { kind: 'service-detail', config: cfg };
+        this.registeredPage = entry;
+        this.docsMarkdown.register(entry);
+      } else if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+        this.registeredPage = undefined;
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+      }
+    });
+  }
 
   protected readonly contentTabs = computed<DocTab[]>(() => {
     const s = this.service();

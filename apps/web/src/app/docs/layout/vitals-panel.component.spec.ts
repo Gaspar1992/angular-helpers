@@ -224,7 +224,7 @@ describe('VitalsPanelComponent', () => {
   // ---------- Scenario 5: Toggle Accessibility ----------
 
   describe('Toggle Accessibility (Scenario 5)', () => {
-    it('should have aria-expanded false when collapsed', () => {
+    it('should have aria-expanded false and omit panel content from DOM when collapsed', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
@@ -233,9 +233,10 @@ describe('VitalsPanelComponent', () => {
       );
       expect(toggleBtn).toBeTruthy();
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
 
-    it('should flip aria-expanded to true when toggle button is clicked', () => {
+    it('should flip aria-expanded to true and render panel content when toggle button is clicked', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
@@ -246,9 +247,10 @@ describe('VitalsPanelComponent', () => {
       fixture.detectChanges();
 
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
     });
 
-    it('should flip aria-expanded back to false on a second click', () => {
+    it('should flip aria-expanded back to false and remove panel content on a second click', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
@@ -261,6 +263,7 @@ describe('VitalsPanelComponent', () => {
       fixture.detectChanges();
 
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
   });
 
