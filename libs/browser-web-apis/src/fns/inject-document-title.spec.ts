@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import {
+  DOCUMENT,
   PLATFORM_ID,
   EnvironmentInjector,
   createEnvironmentInjector,
   runInInjectionContext,
 } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
 import { injectDocumentTitle } from './inject-document-title';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 

@@ -1,5 +1,5 @@
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Directive, ElementRef, PLATFORM_ID, effect, inject, input } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, Directive, ElementRef, PLATFORM_ID, effect, inject, input } from '@angular/core';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',

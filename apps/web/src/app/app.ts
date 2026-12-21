@@ -1,5 +1,4 @@
-import { DOCUMENT } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';

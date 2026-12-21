@@ -1,4 +1,5 @@
 import {
+  DOCUMENT,
   Injectable,
   type Signal,
   signal,
@@ -10,7 +11,7 @@ import {
 } from '@angular/core';
 import { Observable, Subject, fromEvent, merge, Subscription } from 'rxjs';
 import { throttleTime } from 'rxjs/operators';
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
 import { SecureStorageService } from './secure-storage.service';
 import { SensitiveClipboardService } from './sensitive-clipboard.service';
 

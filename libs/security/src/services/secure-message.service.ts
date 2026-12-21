@@ -1,5 +1,13 @@
-import { DestroyRef, Injectable, type Signal, signal, inject, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser, DOCUMENT } from '@angular/common';
+import {
+  DestroyRef,
+  DOCUMENT,
+  Injectable,
+  type Signal,
+  signal,
+  inject,
+  PLATFORM_ID,
+} from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { Observable, Subject } from 'rxjs';
 import { WebCryptoService } from './web-crypto.service';
 

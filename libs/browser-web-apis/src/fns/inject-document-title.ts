@@ -1,13 +1,14 @@
 import {
   assertInInjectionContext,
   DestroyRef,
+  DOCUMENT,
   effect,
   inject,
   PLATFORM_ID,
   signal,
   type WritableSignal,
 } from '@angular/core';
-import { isPlatformBrowser, DOCUMENT } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
 
 export interface DocumentTitleOptions {
   restoreOnDestroy?: boolean;
