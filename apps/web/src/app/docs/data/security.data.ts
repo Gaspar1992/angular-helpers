@@ -780,7 +780,8 @@ export class RegistrationComponent {
     notes: [
       'Default header is X-CSRF-Token to avoid collisions with Angular HttpClientXsrfModule (X-XSRF-TOKEN).',
       'Token lifecycle (create, rotate, clear) is the application responsibility — typically issued by the backend at login.',
-      'withCsrfHeader() only injects the header on POST/PUT/PATCH/DELETE by default.',
+      'withCsrfHeader() only injects the header on same-origin POST/PUT/PATCH/DELETE requests by default to prevent leaking the token to third-party origins.',
+      'Pass allowedOrigins to withCsrfHeader({ allowedOrigins: ["https://api.example.com"] }) when calling a separate trusted cross-origin API.',
     ],
     methods: [
       {
@@ -821,14 +822,19 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 bootstrapApplication(App, {
   providers: [
     provideSecurity({ enableCsrf: true }),
-    provideHttpClient(withInterceptors([withCsrfHeader()])),
+    provideHttpClient(
+      withInterceptors([
+        // Same-origin by default; opt in to trusted cross-origin APIs via allowedOrigins:
+        withCsrfHeader({ allowedOrigins: ['https://api.example.com'] }),
+      ]),
+    ),
   ],
 });
 
 // After login
 const csrf = inject(CsrfService);
 csrf.storeToken(response.csrfToken);
-// Subsequent POST/PUT/PATCH/DELETE requests automatically carry X-CSRF-Token.`,
+// Subsequent same-origin (or allowlisted) POST/PUT/PATCH/DELETE requests carry X-CSRF-Token.`,
   },
   {
     id: 'rate-limiter',
