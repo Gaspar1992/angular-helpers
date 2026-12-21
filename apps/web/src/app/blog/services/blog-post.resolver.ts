@@ -1,8 +1,7 @@
 import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
-import { of, type Observable } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { catchError, map, of, type Observable } from 'rxjs';
 import { marked } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -181,6 +180,7 @@ const BLOCKED_CONTENT_TAGS = new Set([
 ]);
 
 function isSafeUrl(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex -- strip ASCII control characters to prevent obfuscated javascript: URLs
   const normalized = value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
   if (!normalized || normalized.startsWith('#') || normalized.startsWith('/')) {
     return true;

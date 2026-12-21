@@ -10,7 +10,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import {
   OlMapComponent,
   OlMapService,
@@ -65,7 +65,7 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
   encapsulation: ViewEncapsulation.None,
   selector: 'app-openlayers-demo',
   imports: [
-    CommonModule,
+    DecimalPipe,
     OlMapComponent,
     OlVectorLayerComponent,
     OlClusterComponent,
@@ -326,7 +326,7 @@ export class OpenLayersDemoComponent {
           hit = true;
           return true;
         });
-      } catch (error) {
+      } catch {
         // Suppress errors from layers with disabled hit detection (e.g., WebGL layers)
       }
       if (!hit) {
