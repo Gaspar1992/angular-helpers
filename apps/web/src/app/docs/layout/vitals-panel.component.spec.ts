@@ -1,8 +1,11 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { signal, WritableSignal } from '@angular/core';
+import { PLATFORM_ID, signal, WritableSignal } from '@angular/core';
 import { VitalsPanelComponent } from './vitals-panel.component';
 
-import type { PerformanceObserverRef } from '@angular-helpers/browser-web-apis';
+import type {
+  PerformanceObserverOptions,
+  PerformanceObserverRef,
+} from '@angular-helpers/browser-web-apis';
 
 vi.mock('@angular-helpers/browser-web-apis', () => ({
   injectPerformanceObserver: vi.fn(),
@@ -21,6 +24,15 @@ function createMockRef(
     entries: entriesSignal.asReadonly(),
     entryCount: signal(entries.length).asReadonly(),
     latestEntry: signal(entries[entries.length - 1] as PerformanceEntry | undefined).asReadonly(),
+  };
+}
+
+function mockObserverWithEntries(entries: PerformanceEntryList = []) {
+  return (config: PerformanceObserverOptions): PerformanceObserverRef => {
+    if (entries.length > 0) {
+      config.onEntries?.(entries);
+    }
+    return createMockRef(config.maxEntries === 0 ? [] : entries);
   };
 }
 
@@ -52,14 +64,10 @@ describe('VitalsPanelComponent', () => {
 
   describe('LCP (Scenario 1)', () => {
     it('should display LCP value when a largest-contentful-paint entry is observed with startTime 1200', () => {
-      const lcpRef = createMockRef([{ startTime: 1200 } as PerformanceEntry]);
-      const clsRef = createMockRef();
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 1200 } as PerformanceEntry]))
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -69,14 +77,10 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should display updated LCP when entry has startTime 2500', () => {
-      const lcpRef = createMockRef([{ startTime: 2500 } as PerformanceEntry]);
-      const clsRef = createMockRef();
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 2500 } as PerformanceEntry]))
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -90,18 +94,16 @@ describe('VitalsPanelComponent', () => {
 
   describe('CLS Session Window (Scenario 2)', () => {
     it('should compute CLS of 0.10 from two valid shifts excluding hadRecentInput entry', () => {
-      const lcpRef = createMockRef();
-      const clsRef = createMockRef([
-        { startTime: 1000, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
-        { startTime: 1500, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
-        { startTime: 3000, value: 0.1, hadRecentInput: true } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 1000, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
+            { startTime: 1500, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
+            { startTime: 3000, value: 0.1, hadRecentInput: true } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -111,16 +113,14 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should compute CLS of 0.00 when all shifts have hadRecentInput', () => {
-      const lcpRef = createMockRef();
-      const clsRef = createMockRef([
-        { startTime: 1000, value: 0.1, hadRecentInput: true } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 1000, value: 0.1, hadRecentInput: true } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -134,17 +134,15 @@ describe('VitalsPanelComponent', () => {
 
   describe('INP (Scenario 3)', () => {
     it('should display INP of 150ms from event entries with interactionId > 0', () => {
-      const lcpRef = createMockRef();
-      const clsRef = createMockRef();
-      const inpRef = createMockRef([
-        { duration: 80, interactionId: 100 } as unknown as PerformanceEntry,
-        { duration: 150, interactionId: 101 } as unknown as PerformanceEntry,
-      ]);
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { duration: 80, interactionId: 100 } as unknown as PerformanceEntry,
+            { duration: 150, interactionId: 101 } as unknown as PerformanceEntry,
+          ]),
+        );
 
       setup();
       expandPanel();
@@ -154,17 +152,15 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should not count entries with interactionId 0 for INP', () => {
-      const lcpRef = createMockRef();
-      const clsRef = createMockRef();
-      const inpRef = createMockRef([
-        { duration: 200, interactionId: 0 } as unknown as PerformanceEntry,
-        { duration: 50, interactionId: 42 } as unknown as PerformanceEntry,
-      ]);
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { duration: 200, interactionId: 0 } as unknown as PerformanceEntry,
+            { duration: 50, interactionId: 42 } as unknown as PerformanceEntry,
+          ]),
+        );
 
       setup();
       expandPanel();
@@ -179,14 +175,10 @@ describe('VitalsPanelComponent', () => {
 
   describe('N/A Fallback (Scenario 4)', () => {
     it('should display N/A for all metrics when observers return empty entries (unsupported)', () => {
-      const lcpRef = createMockRef();
-      const clsRef = createMockRef();
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries())
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -198,16 +190,14 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should display N/A only for INP when LCP and CLS have data but INP does not', () => {
-      const lcpRef = createMockRef([{ startTime: 800 } as PerformanceEntry]);
-      const clsRef = createMockRef([
-        { startTime: 100, value: 0.01, hadRecentInput: false } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef();
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 800 } as PerformanceEntry]))
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 100, value: 0.01, hadRecentInput: false } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(mockObserverWithEntries());
 
       setup();
       expandPanel();
@@ -268,18 +258,18 @@ describe('VitalsPanelComponent', () => {
 
   describe('Text Rating Labels (Scenario 6)', () => {
     it('should render Good rating labels for metrics within good thresholds', () => {
-      const lcpRef = createMockRef([{ startTime: 1800 } as PerformanceEntry]);
-      const clsRef = createMockRef([
-        { startTime: 100, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef([
-        { duration: 120, interactionId: 1 } as unknown as PerformanceEntry,
-      ]);
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 1800 } as PerformanceEntry]))
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 100, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { duration: 120, interactionId: 1 } as unknown as PerformanceEntry,
+          ]),
+        );
 
       setup();
       expandPanel();
@@ -291,18 +281,18 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should render Needs improvement rating labels for metrics in warning thresholds', () => {
-      const lcpRef = createMockRef([{ startTime: 3200 } as PerformanceEntry]);
-      const clsRef = createMockRef([
-        { startTime: 100, value: 0.18, hadRecentInput: false } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef([
-        { duration: 350, interactionId: 1 } as unknown as PerformanceEntry,
-      ]);
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 3200 } as PerformanceEntry]))
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 100, value: 0.18, hadRecentInput: false } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { duration: 350, interactionId: 1 } as unknown as PerformanceEntry,
+          ]),
+        );
 
       setup();
       expandPanel();
@@ -318,18 +308,18 @@ describe('VitalsPanelComponent', () => {
     });
 
     it('should render Poor rating labels for metrics exceeding poor thresholds', () => {
-      const lcpRef = createMockRef([{ startTime: 4800 } as PerformanceEntry]);
-      const clsRef = createMockRef([
-        { startTime: 100, value: 0.4, hadRecentInput: false } as unknown as PerformanceEntry,
-      ]);
-      const inpRef = createMockRef([
-        { duration: 650, interactionId: 1 } as unknown as PerformanceEntry,
-      ]);
-
       mockInject
-        .mockReturnValueOnce(lcpRef)
-        .mockReturnValueOnce(clsRef)
-        .mockReturnValueOnce(inpRef);
+        .mockImplementationOnce(mockObserverWithEntries([{ startTime: 4800 } as PerformanceEntry]))
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { startTime: 100, value: 0.4, hadRecentInput: false } as unknown as PerformanceEntry,
+          ]),
+        )
+        .mockImplementationOnce(
+          mockObserverWithEntries([
+            { duration: 650, interactionId: 1 } as unknown as PerformanceEntry,
+          ]),
+        );
 
       setup();
       expandPanel();
@@ -347,6 +337,147 @@ describe('VitalsPanelComponent', () => {
 
       const ratings = (fixture.nativeElement as HTMLElement).querySelectorAll('.vitals-rating');
       expect(ratings.length).toBe(0);
+    });
+  });
+
+  // ---------- Scenario 7: High-Volume Regression & Constant Memory ----------
+
+  describe('Incremental Accumulators & Constant-Memory Regression', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('should process 10,000+ event entries and multi-window layout shifts with constant memory and no RangeError', async () => {
+      const actual = await vi.importActual<typeof import('@angular-helpers/browser-web-apis')>(
+        '@angular-helpers/browser-web-apis',
+      );
+      const callbacks = new Map<
+        string,
+        (list: { getEntries: () => PerformanceEntryList }) => void
+      >();
+      const refs = new Map<string, PerformanceObserverRef>();
+
+      class MockPerformanceObserver {
+        private readonly cb: (list: { getEntries: () => PerformanceEntryList }) => void;
+
+        constructor(cb: (list: { getEntries: () => PerformanceEntryList }) => void) {
+          this.cb = cb;
+        }
+
+        observe(options: PerformanceObserverInit) {
+          if (options.type) {
+            callbacks.set(options.type, this.cb);
+          }
+        }
+
+        disconnect = vi.fn();
+      }
+
+      vi.stubGlobal('PerformanceObserver', MockPerformanceObserver);
+
+      mockInject.mockImplementation((config: PerformanceObserverOptions) => {
+        expect(config.maxEntries).toBe(0);
+        const ref = actual.injectPerformanceObserver(config);
+        if (config.type) {
+          refs.set(config.type, ref);
+        }
+        return ref;
+      });
+
+      TestBed.configureTestingModule({
+        imports: [VitalsPanelComponent],
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+      fixture = TestBed.createComponent(VitalsPanelComponent);
+      fixture.detectChanges();
+
+      const lcpCb = callbacks.get('largest-contentful-paint')!;
+      const clsCb = callbacks.get('layout-shift')!;
+      const inpCb = callbacks.get('event')!;
+
+      // Empty batches should keep metrics at N/A
+      lcpCb({ getEntries: () => [] });
+      clsCb({ getEntries: () => [] });
+      inpCb({ getEntries: () => [] });
+      expect(fixture.componentInstance.lcpMs()).toBeNull();
+      expect(fixture.componentInstance.clsScore()).toBeNull();
+      expect(fixture.componentInstance.inpMs()).toBeNull();
+
+      // Emit LCP updates
+      lcpCb({ getEntries: () => [{ startTime: 1100 } as PerformanceEntry] });
+      lcpCb({ getEntries: () => [{ startTime: 2200 } as PerformanceEntry] });
+
+      // Emit multi-window CLS shifts across separate batches:
+      // Window 1: 0.04 + 0.04 = 0.08
+      clsCb({
+        getEntries: () => [
+          { startTime: 0, value: 0.04, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 500, value: 0.04, hadRecentInput: false } as unknown as PerformanceEntry,
+        ],
+      });
+      // Gap >= 1000ms starts Window 2: 6 shifts * 0.06 = 0.36 (duration 4500ms <= 5000ms)
+      clsCb({
+        getEntries: () => [
+          { startTime: 1600, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 2500, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 3400, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+        ],
+      });
+      clsCb({
+        getEntries: () => [
+          { startTime: 4300, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 5200, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 6100, value: 0.06, hadRecentInput: false } as unknown as PerformanceEntry,
+        ],
+      });
+      // Duration > 5000ms (6700 - 1600 = 5100) starts Window 3 (0.05), plus ignored recent input
+      clsCb({
+        getEntries: () => [
+          { startTime: 6700, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
+          { startTime: 7000, value: 0.5, hadRecentInput: true } as unknown as PerformanceEntry,
+        ],
+      });
+      // Empty batch after entries preserves accumulated CLS score
+      clsCb({ getEntries: () => [] });
+
+      // Emit 10,500 synthetic event entries without throwing RangeError
+      const batchSize = 500;
+      const totalEntries = 10_500;
+      expect(() => {
+        for (let offset = 0; offset < totalEntries; offset += batchSize) {
+          const batch: PerformanceEntry[] = [];
+          for (let i = 0; i < batchSize; i++) {
+            const index = offset + i;
+            const isPeak = index === 8_765;
+            const isNonInteraction = index % 10 === 0;
+            batch.push({
+              duration: isPeak ? 240 : isNonInteraction ? 999 : (index % 120) + 16,
+              interactionId: isNonInteraction ? 0 : index + 1,
+            } as unknown as PerformanceEntry);
+          }
+          inpCb({ getEntries: () => batch });
+        }
+      }).not.toThrow();
+
+      fixture.detectChanges();
+      expandPanel();
+
+      expect(fixture.componentInstance.lcpMs()).toBe(2200);
+      expect(fixture.componentInstance.clsScore()).toBeCloseTo(0.36, 5);
+      expect(fixture.componentInstance.inpMs()).toBe(240);
+
+      // Verify constant-memory retention (entries signal stays empty for all observers)
+      expect(refs.get('largest-contentful-paint')?.entries()).toEqual([]);
+      expect(refs.get('largest-contentful-paint')?.entryCount()).toBe(0);
+      expect(refs.get('layout-shift')?.entries()).toEqual([]);
+      expect(refs.get('layout-shift')?.entryCount()).toBe(0);
+      expect(refs.get('event')?.entries()).toEqual([]);
+      expect(refs.get('event')?.entryCount()).toBe(0);
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.textContent).toContain('2.20');
+      expect(el.textContent).toContain('0.36');
+      expect(el.textContent).toContain('240ms');
     });
   });
 });
