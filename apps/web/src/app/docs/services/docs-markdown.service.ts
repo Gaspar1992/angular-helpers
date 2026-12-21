@@ -34,7 +34,11 @@ function stripHtmlAnchors(text: string): string {
 }
 
 function escapeTableCell(value: string): string {
-  return stripHtmlAnchors(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+  return stripHtmlAnchors(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, ' ')
+    .trim();
 }
 
 function extractNpmPackageName(importPath: string): string {

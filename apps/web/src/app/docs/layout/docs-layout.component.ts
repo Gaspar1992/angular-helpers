@@ -306,7 +306,6 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               [class.border-success/40]="copiedMd()"
               [class.bg-success/10]="copiedMd()"
               (click)="copyPageMarkdown()"
-              [attr.aria-label]="copiedMd() ? 'Copied page as Markdown' : 'Copy page as Markdown'"
               title="Copy page as Markdown"
             >
               <svg

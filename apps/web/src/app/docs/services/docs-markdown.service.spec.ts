@@ -222,4 +222,34 @@ describe('DocsMarkdownService', () => {
     service.clear(second);
     expect(service.currentPage()).toBeNull();
   });
+
+  it('escapes backslashes before pipes in Markdown table cells', () => {
+    const overview: OverviewMarkdownData = {
+      kind: 'overview',
+      config: {
+        packageName: 'test-pkg',
+        npmPackage: '@angular-helpers/test-pkg',
+        lead: 'Test package.',
+        providerExample: '',
+        serviceGroups: [
+          {
+            label: 'Utilities',
+            icon: '🔧',
+            items: [
+              {
+                id: 'escape-test',
+                name: 'EscapeService',
+                description: 'Handles C:\\path and foo\\|bar values.',
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    service.register(overview);
+    const md = service.toMarkdown();
+
+    expect(md).toContain('| `EscapeService` | Handles C:\\\\path and foo\\\\\\|bar values. |');
+  });
 });
