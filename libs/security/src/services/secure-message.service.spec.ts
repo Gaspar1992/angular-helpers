@@ -2,8 +2,7 @@ import '@angular/compiler';
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, PLATFORM_ID } from '@angular/core';
 import { SecureMessageService, SecureMessageConfig, SecureMessage } from './secure-message.service';
 import { WebCryptoService } from './web-crypto.service';
 

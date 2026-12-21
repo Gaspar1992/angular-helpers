@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { SessionIdleService } from './session-idle.service';
 import { SecureStorageService } from './secure-storage.service';
 import { SensitiveClipboardService } from './sensitive-clipboard.service';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT } from '@angular/core';
 
 describe('SessionIdleService', () => {
   let service: SessionIdleService;

@@ -1,6 +1,14 @@
-import { Component, inject, ElementRef, viewChild, effect, linkedSignal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  inject,
+  ElementRef,
+  viewChild,
+  effect,
+  linkedSignal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { DOCUMENT, NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage } from '@angular/common';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';

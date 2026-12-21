@@ -1,5 +1,5 @@
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Directive, ElementRef, PLATFORM_ID, inject, input, output } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, Directive, ElementRef, PLATFORM_ID, inject, input, output } from '@angular/core';
 
 export type RovingFocusOrientation = 'horizontal' | 'vertical';
 
