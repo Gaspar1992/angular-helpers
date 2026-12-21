@@ -30,9 +30,10 @@ describe('isTransferable', () => {
   });
 
   describe('plain objects, arrays, and standard built-ins', () => {
-    it('should return false for plain objects and arrays', () => {
+    it('should return false for plain objects, null-prototype objects, and arrays', () => {
       expect(isTransferable({})).toBe(false);
       expect(isTransferable({ foo: 'bar' })).toBe(false);
+      expect(isTransferable(Object.create(null))).toBe(false);
       expect(isTransferable([])).toBe(false);
       expect(isTransferable([1, 2, 3])).toBe(false);
       expect(isTransferable({ buffer: new ArrayBuffer(8) })).toBe(false);
@@ -228,5 +229,53 @@ describe('detectTransferables', () => {
     });
 
     expect(detectTransferables(circular)).toEqual([buf]);
+  });
+
+  it('handles plain POJOs, Object.create(null), deep circular graphs, throwing getters, and typed array views', () => {
+    // Plain nested POJO with no transferables
+    expect(
+      detectTransferables({
+        id: 'usr-1',
+        prefs: { theme: 'dark', tags: ['a', 'b', 'c'], nested: { count: 42 } },
+      }),
+    ).toEqual([]);
+
+    // Null-prototype object (both empty and containing a transferable + nested null-proto)
+    const emptyNullProto = Object.create(null) as Record<string, unknown>;
+    emptyNullProto['a'] = 1;
+    emptyNullProto['b'] = 'text';
+    expect(detectTransferables(emptyNullProto)).toEqual([]);
+
+    const buf1 = new ArrayBuffer(16);
+    const view1 = new Uint8Array(buf1, 0, 8);
+    const view2 = new Uint16Array(buf1, 8, 4); // shares buf1 -> should deduplicate
+    const buf2 = new ArrayBuffer(8);
+    const nullProtoWithTransferables = Object.create(null) as Record<string, unknown>;
+    nullProtoWithTransferables['v1'] = view1;
+    nullProtoWithTransferables['v2'] = view2;
+    const nestedNullProto = Object.create(null) as Record<string, unknown>;
+    nestedNullProto['buf'] = buf2;
+    nullProtoWithTransferables['nested'] = nestedNullProto;
+    expect(detectTransferables(nullProtoWithTransferables)).toEqual([buf1, buf2]);
+
+    // Top-level transferable and top-level typed array view (including maxDepth = 0)
+    expect(detectTransferables(buf1, 0)).toEqual([buf1]);
+    expect(detectTransferables(view1, 0)).toEqual([buf1]);
+
+    // Deep circular graph: root -> child -> root and child -> child, plus throwing getter
+    const deepBuf = new ArrayBuffer(4);
+    const root: Record<string, unknown> = {};
+    const child: Record<string, unknown> = { parent: root, buf: deepBuf };
+    child['self'] = child;
+    Object.defineProperty(child, 'boom', {
+      enumerable: true,
+      get() {
+        throw new Error('nested getter boom');
+      },
+    });
+    root['child'] = child;
+    root['dupChild'] = child;
+
+    expect(detectTransferables(root)).toEqual([deepBuf]);
   });
 });

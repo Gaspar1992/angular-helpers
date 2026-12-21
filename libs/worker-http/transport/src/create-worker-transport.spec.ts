@@ -771,6 +771,49 @@ describe('createWorkerTransport', () => {
       expect(req.transfer).not.toContain(batchMsg.payload.body);
     });
 
+    it('does not call TextEncoder.prototype.encode for strings with length <= 34133', () => {
+      const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+      try {
+        const transport = createWorkerTransport({ workerFactory: makeFactory() });
+
+        const boundaryString = 'a'.repeat(34133);
+        const sub = transport.execute({ body: boundaryString }).subscribe();
+        sub.unsubscribe();
+
+        expect(encodeSpy).not.toHaveBeenCalled();
+
+        const worker = FakeWorker.instances[0];
+        const req = worker.postedMessages.find(
+          (m) => (m.message as { type: string }).type === 'batch',
+        )!;
+        const batchMsg = (req.message as any).messages[0];
+        expect(batchMsg.payload.body).toBe(boundaryString);
+        expect(batchMsg.payload._bodyWasString).toBeUndefined();
+      } finally {
+        encodeSpy.mockRestore();
+      }
+    });
+
+    it('transfers multi-byte UTF-8 strings between 34134 and 102400 code units when encoded bytes exceed 102400', () => {
+      const transport = createWorkerTransport({ workerFactory: makeFactory() });
+
+      // '€' encodes to 3 UTF-8 bytes: 34134 * 3 = 102402 > 102400 bytes
+      const multiByteString = '€'.repeat(34134);
+      const sub = transport.execute({ body: multiByteString }).subscribe();
+      sub.unsubscribe();
+
+      const worker = FakeWorker.instances[0];
+      const req = worker.postedMessages.find(
+        (m) => (m.message as { type: string }).type === 'batch',
+      )!;
+      const batchMsg = (req.message as any).messages[0];
+
+      expect(batchMsg.payload.body).toBeInstanceOf(ArrayBuffer);
+      expect((batchMsg.payload.body as ArrayBuffer).byteLength).toBe(102402);
+      expect(batchMsg.payload._bodyWasString).toBe(true);
+      expect(req.transfer).toContain(batchMsg.payload.body);
+    });
+
     it('decodes large string response bodies from ArrayBuffer back to string', async () => {
       const transport = createWorkerTransport({ workerFactory: makeFactory() });
 
