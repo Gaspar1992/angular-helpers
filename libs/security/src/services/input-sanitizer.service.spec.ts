@@ -64,19 +64,138 @@ describe('InputSanitizerService', () => {
       );
     });
 
-    it('sanitizeHtml uses Element.prototype.setHTML when available', () => {
+    it('sanitizeHtml passes W3C SanitizerConfig to Element.prototype.setHTML and strips disallowed tags', () => {
       const originalSetHTML = (Element.prototype as any).setHTML;
+      const receivedConfigs: any[] = [];
+
       try {
         Object.defineProperty(Element.prototype, 'setHTML', {
-          value: function (this: HTMLElement) {
-            this.innerHTML = '<span>native setHTML sanitized</span>';
+          value: function (this: HTMLElement, input: string, options?: { sanitizer?: any }) {
+            const sanitizer = options?.sanitizer;
+            receivedConfigs.push(sanitizer);
+
+            // W3C-compliant mock: only recognizes `elements` and `attributes`
+            const elementMap = new Map<string, Set<string>>();
+            const globalAttrs = new Set<string>(
+              Array.isArray(sanitizer?.attributes) ? sanitizer.attributes : [],
+            );
+
+            if (Array.isArray(sanitizer?.elements)) {
+              for (const entry of sanitizer.elements) {
+                if (typeof entry === 'string') {
+                  elementMap.set(entry.toLowerCase(), new Set(globalAttrs));
+                } else if (entry && typeof entry.name === 'string') {
+                  const allowed = new Set<string>(globalAttrs);
+                  if (Array.isArray(entry.attributes)) {
+                    for (const attr of entry.attributes) {
+                      allowed.add(attr);
+                    }
+                  }
+                  elementMap.set(entry.name.toLowerCase(), allowed);
+                }
+              }
+            }
+
+            const doc = new DOMParser().parseFromString(input, 'text/html');
+            const filterNode = (parent: Element) => {
+              for (const child of Array.from(parent.childNodes)) {
+                if (child.nodeType !== Node.ELEMENT_NODE) continue;
+                const el = child as Element;
+                const tag = el.tagName.toLowerCase();
+                const allowedAttrs = elementMap.get(tag);
+                if (!allowedAttrs) {
+                  el.remove();
+                  continue;
+                }
+                for (const attr of Array.from(el.attributes)) {
+                  if (!allowedAttrs.has(attr.name)) {
+                    el.removeAttribute(attr.name);
+                  }
+                }
+                filterNode(el);
+              }
+            };
+
+            filterNode(doc.body);
+            this.innerHTML = doc.body.innerHTML;
           },
           configurable: true,
           writable: true,
         });
 
-        const result = service.sanitizeHtml('<p>test</p>');
-        expect(result).toBe('<span>native setHTML sanitized</span>');
+        const html = service.sanitizeHtml(
+          '<form action="https://example.invalid"><input name="marker"></form><b>ok</b><a href="https://example.com" onclick="alert(1)">link</a>',
+        );
+
+        expect(receivedConfigs).toHaveLength(1);
+        expect(receivedConfigs[0]).toEqual({
+          elements: expect.arrayContaining([
+            { name: 'b' },
+            { name: 'a', attributes: ['href'] },
+            { name: 'p' },
+          ]),
+          attributes: [],
+        });
+        expect(receivedConfigs[0]).not.toHaveProperty('allowElements');
+        expect(receivedConfigs[0]).not.toHaveProperty('allowAttributes');
+
+        expect(html).not.toContain('<form');
+        expect(html).not.toContain('<input');
+        expect(html).toContain('<b>ok</b>');
+        expect(html).toContain('<a href="https://example.com">link</a>');
+        expect(html).not.toContain('onclick');
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+      }
+    });
+
+    it('sanitizeHtml translates custom allowedTags and allowedAttributes for Element.prototype.setHTML', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      let capturedConfig: any;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          InputSanitizerService,
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          {
+            provide: SANITIZER_CONFIG,
+            useValue: {
+              allowedTags: ['span', 'a'],
+              allowedAttributes: { a: ['href', 'title'], span: ['class'] },
+            },
+          },
+        ],
+      });
+      const customService = TestBed.inject(InputSanitizerService);
+
+      try {
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: function (this: HTMLElement, _input: string, options?: { sanitizer?: any }) {
+            capturedConfig = options?.sanitizer;
+            this.innerHTML = '<span class="ok">hi</span>';
+          },
+          configurable: true,
+          writable: true,
+        });
+
+        const result = customService.sanitizeHtml('<span class="ok">hi</span>');
+        expect(result).toBe('<span class="ok">hi</span>');
+        expect(capturedConfig).toEqual({
+          elements: [
+            { name: 'span', attributes: ['class'] },
+            { name: 'a', attributes: ['href', 'title'] },
+          ],
+          attributes: [],
+        });
       } finally {
         if (originalSetHTML) {
           Object.defineProperty(Element.prototype, 'setHTML', {
@@ -118,15 +237,18 @@ describe('InputSanitizerService', () => {
       }
     });
 
-    it('sanitizeHtml uses window.Sanitizer when available and setHTML is unavailable', () => {
+    it('sanitizeHtml uses window.Sanitizer with inverted allowAttributes when setHTML is unavailable', () => {
       const originalSetHTML = (Element.prototype as any).setHTML;
       const originalSanitizer = (window as any).Sanitizer;
+      let capturedConfig: any;
 
       try {
         delete (Element.prototype as any).setHTML;
 
         class MockSanitizer {
-          constructor(public config: any) {}
+          constructor(public config: any) {
+            capturedConfig = config;
+          }
           sanitizeToString(_input: string) {
             return '<p>sanitized via Sanitizer API</p>';
           }
@@ -135,6 +257,8 @@ describe('InputSanitizerService', () => {
 
         const result = service.sanitizeHtml('<p>test</p>');
         expect(result).toBe('<p>sanitized via Sanitizer API</p>');
+        expect(capturedConfig.allowElements).toContain('a');
+        expect(capturedConfig.allowAttributes).toEqual({ href: ['a'] });
       } finally {
         if (originalSetHTML) {
           Object.defineProperty(Element.prototype, 'setHTML', {
@@ -188,24 +312,27 @@ describe('InputSanitizerService', () => {
           };
           if (rules.createHTML) {
             policy.createHTML = vi.fn().mockImplementation((input: string) => {
+              const sanitized = rules.createHTML(input);
               return {
-                toString: () => rules.createHTML(input),
+                toString: () => sanitized,
                 type: 'TrustedHTML',
               };
             });
           }
           if (rules.createScript) {
             policy.createScript = vi.fn().mockImplementation((input: string) => {
+              const sanitized = rules.createScript(input);
               return {
-                toString: () => rules.createScript(input),
+                toString: () => sanitized,
                 type: 'TrustedScript',
               };
             });
           }
           if (rules.createScriptURL) {
             policy.createScriptURL = vi.fn().mockImplementation((input: string) => {
+              const sanitized = rules.createScriptURL(input);
               return {
-                toString: () => rules.createScriptURL(input),
+                toString: () => sanitized,
                 type: 'TrustedScriptURL',
               };
             });
@@ -243,7 +370,7 @@ describe('InputSanitizerService', () => {
       expect(res.toString()).toBe('<span>test</span>');
     });
 
-    it('should create policy with name default when enableDefaultTrustedTypesPolicy is true', () => {
+    it('should create policy with name default and restrict createScriptURL to same-origin by default', () => {
       TestBed.configureTestingModule({
         providers: [
           InputSanitizerService,
@@ -258,11 +385,58 @@ describe('InputSanitizerService', () => {
       expect(mockTT.createPolicy).toHaveBeenCalledWith('default', expect.any(Object));
 
       const defaultPolicy = createdPolicies.get('default');
-      expect(() => defaultPolicy.createScript('alert(1)').toString()).toThrow(TypeError);
-      expect(defaultPolicy.createScriptURL('https://example.com/app.js').toString()).toBe(
-        'https://example.com/app.js',
+      const origin = window.location.origin;
+
+      expect(() => defaultPolicy.createScript('alert(1)')).toThrow(TypeError);
+      expect(defaultPolicy.createScriptURL(`${origin}/app.js`).toString()).toBe(`${origin}/app.js`);
+      expect(defaultPolicy.createScriptURL('/assets/chunk.js').toString()).toBe(
+        `${origin}/assets/chunk.js`,
       );
-      expect(() => defaultPolicy.createScriptURL('javascript:alert(1)').toString()).toThrow(
+      expect(defaultPolicy.createScriptURL('./worker.js').toString()).toBe(`${origin}/worker.js`);
+
+      expect(() => defaultPolicy.createScriptURL('https://untrusted.example/marker.js')).toThrow(
+        TypeError,
+      );
+      expect(() => defaultPolicy.createScriptURL('//untrusted.example/marker.js')).toThrow(
+        TypeError,
+      );
+      expect(() => defaultPolicy.createScriptURL('javascript:alert(1)')).toThrow(TypeError);
+      expect(() => defaultPolicy.createScriptURL('data:text/javascript,alert(1)')).toThrow(
+        TypeError,
+      );
+      expect(() => defaultPolicy.createScriptURL('')).toThrow(TypeError);
+    });
+
+    it('should allow explicitly allowlisted https script origins in default Trusted Types policy', () => {
+      TestBed.configureTestingModule({
+        providers: [
+          InputSanitizerService,
+          {
+            provide: SANITIZER_CONFIG,
+            useValue: {
+              enableDefaultTrustedTypesPolicy: true,
+              allowedScriptOrigins: [
+                'https://cdn.example.com/',
+                'http://insecure.example.com',
+                'not-a-valid-origin',
+              ],
+            },
+          },
+        ],
+      });
+      service = TestBed.inject(InputSanitizerService);
+
+      const defaultPolicy = createdPolicies.get('default');
+      expect(defaultPolicy.createScriptURL('https://cdn.example.com/lib.js').toString()).toBe(
+        'https://cdn.example.com/lib.js',
+      );
+      expect(() => defaultPolicy.createScriptURL('https://untrusted.example/marker.js')).toThrow(
+        TypeError,
+      );
+      expect(() => defaultPolicy.createScriptURL('http://cdn.example.com/lib.js')).toThrow(
+        TypeError,
+      );
+      expect(() => defaultPolicy.createScriptURL('http://insecure.example.com/lib.js')).toThrow(
         TypeError,
       );
     });
