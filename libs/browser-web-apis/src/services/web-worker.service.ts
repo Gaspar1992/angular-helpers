@@ -1,7 +1,6 @@
 import { inject, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subject } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { filter, Observable, Subject } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import { BROWSER_API_LOGGER } from '../tokens/logger.token';
 import type { BrowserCapabilityId } from './browser-capability.service';

@@ -1,7 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
 import { FileSystemAccessService } from './file-system-access.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 

@@ -9,8 +9,7 @@ import {
   type WebSocketState,
   type WebSocketStatusSnapshot,
 } from '@angular-helpers/core/utils';
-import { Observable, Subject } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { filter, Observable, Subject } from 'rxjs';
 
 export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
 

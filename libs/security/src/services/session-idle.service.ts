@@ -9,8 +9,7 @@ import {
   DestroyRef,
   PLATFORM_ID,
 } from '@angular/core';
-import { Observable, Subject, fromEvent, merge, Subscription } from 'rxjs';
-import { throttleTime } from 'rxjs/operators';
+import { fromEvent, merge, Observable, Subject, Subscription, throttleTime } from 'rxjs';
 import { isPlatformBrowser } from '@angular/common';
 import { SecureStorageService } from './secure-storage.service';
 import { SensitiveClipboardService } from './sensitive-clipboard.service';
