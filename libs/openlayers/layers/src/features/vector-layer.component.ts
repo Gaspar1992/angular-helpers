@@ -55,6 +55,23 @@ export class OlVectorLayerComponent {
     }),
   );
 
+  private readonly sourceConfigKey = computed(
+    () => {
+      const config = this.resolvedSourceConfig();
+      return {
+        url: config.url,
+        format: config.format,
+        coordinateProjection: config.coordinateProjection,
+      };
+    },
+    {
+      equal: (a, b) =>
+        a.url === b.url &&
+        a.format === b.format &&
+        a.coordinateProjection === b.coordinateProjection,
+    },
+  );
+
   constructor() {
     // Initialize layer after DOM is ready
     afterNextRender(() => {
@@ -153,22 +170,13 @@ export class OlVectorLayerComponent {
       }
     });
 
+    let isInitialConfigSync = true;
     effect(() => {
-      const src = this.source();
-      const url =
-        typeof src === 'string'
-          ? src
-          : src && !Array.isArray(src) && src.url
-            ? src.url
-            : this.url();
-      const format =
-        src && !Array.isArray(src) && typeof src === 'object' && src.format
-          ? src.format
-          : this.format();
-      const coordinateProjection =
-        src && !Array.isArray(src) && typeof src === 'object' && src.coordinateProjection
-          ? src.coordinateProjection
-          : this.coordinateProjection();
+      const { url, format, coordinateProjection } = this.sourceConfigKey();
+      if (isInitialConfigSync) {
+        isInitialConfigSync = false;
+        return;
+      }
 
       if (this.layerService.getLayer(this.id())) {
         this.layerService.updateVectorLayerConfig(this.id(), {
