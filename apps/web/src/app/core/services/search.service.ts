@@ -123,6 +123,7 @@ export class SearchService {
 
     return injectWorkerPool(workerUrl, {
       defaultTimeout: 5000,
+      lazy: true,
       fallbackExecutor: async (type, data) => {
         if (type !== 'search') {
           throw new Error(`Unknown task type: ${type}`);
@@ -131,7 +132,7 @@ export class SearchService {
         const query = (q || '').toLowerCase().trim();
         if (!query) return [];
 
-        void this.loadExtraIndex().catch(() => undefined);
+        await this.loadExtraIndex();
         return rankSearchResults(this.index, query, 10);
       },
     });
@@ -174,7 +175,7 @@ export class SearchService {
   );
 
   open(): void {
-    void this.loadExtraIndex().catch(() => undefined);
+    this.pool.warmUp();
     this.isOpen.set(true);
     this.query.set('');
     this.status.set('idle');
@@ -200,7 +201,6 @@ export class SearchService {
   }
 
   retry(): void {
-    void this.loadExtraIndex().catch(() => undefined);
     if (this.query().trim()) {
       this.retryTrigger$.next();
     }

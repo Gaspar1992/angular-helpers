@@ -12,6 +12,7 @@ vi.mock('@angular-helpers/core', async (importOriginal) => {
       return {
         execute: vi.fn(),
         terminate: vi.fn(),
+        warmUp: vi.fn(),
       };
     }),
   };
@@ -174,10 +175,12 @@ describe('SearchService', () => {
     service.query.set('security');
 
     TestBed.flushEffects();
-    // Wait for debounce + microtask queue to process
-    await new Promise((resolve) => setTimeout(resolve, 170));
+    // Wait for debounce and awaited fallback index loading to complete
+    await vi.waitFor(() => {
+      expect(service.results().length).toBeGreaterThan(0);
+    });
 
-    // Results should be populated synchronously using the fallbackExecutor
+    // Results should be populated using the fallbackExecutor
     const results = service.results();
     expect(results.length).toBeGreaterThan(0);
     expect(results[0].title.toLowerCase()).toContain('security');
@@ -208,11 +211,13 @@ describe('SearchService', () => {
 
   it('should manage modal state via open, close, and toggle and test fallbackExecutor branches', async () => {
     let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
+    const warmUpMock = vi.fn();
     vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
       capturedFallback = options?.fallbackExecutor;
       return {
         execute: vi.fn().mockResolvedValue([]),
         terminate: vi.fn(),
+        warmUp: warmUpMock,
       } as any;
     });
 
@@ -222,13 +227,13 @@ describe('SearchService', () => {
     service.toggle();
     expect(service.isOpen()).toBe(true);
     expect(service.query()).toBe('');
+    expect(warmUpMock).toHaveBeenCalledTimes(1);
 
     service.toggle();
     expect(service.isOpen()).toBe(false);
 
     service.open();
     expect(service.isOpen()).toBe(true);
-    // Calling open again when extra index is already loaded hits early return
     service.open();
     service.close();
     expect(service.isOpen()).toBe(false);
@@ -237,8 +242,6 @@ describe('SearchService', () => {
     await expect(capturedFallback!('invalid', {})).rejects.toThrow('Unknown task type: invalid');
     expect(await capturedFallback!('search', { q: '   ' })).toEqual([]);
 
-    // Wait for dynamic imports in loadExtraIndex to settle, then search by tag/description
-    await new Promise((resolve) => setTimeout(resolve, 20));
     const tagResults = await capturedFallback!('search', { q: 'worker' });
     expect(tagResults.length).toBeGreaterThan(0);
 
@@ -267,6 +270,7 @@ describe('SearchService', () => {
         ({
           execute: executeMock,
           terminate: vi.fn(),
+          warmUp: vi.fn(),
         }) as any,
     );
 
@@ -303,6 +307,7 @@ describe('SearchService', () => {
       return {
         execute: vi.fn().mockResolvedValue([]),
         terminate: vi.fn(),
+        warmUp: vi.fn(),
       } as any;
     });
 
@@ -326,5 +331,107 @@ describe('SearchService', () => {
     // Subsequent calls reuse the loaded index without re-importing
     await (service as any).loadExtraIndex();
     expect(importSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('should pass lazy: true to injectWorkerPool and not spawn a Web Worker during instantiation', async () => {
+    const realInjectWorkerPool = await vi
+      .importActual<typeof import('@angular-helpers/core')>('@angular-helpers/core')
+      .then((m) => m.injectWorkerPool);
+
+    const workerConstructorSpy = vi.fn();
+    const originalWorker = globalThis.Worker;
+    class SpyWorker {
+      terminate = vi.fn();
+      constructor(url: any, options: any) {
+        workerConstructorSpy(url, options);
+      }
+    }
+    globalThis.Worker = SpyWorker as any;
+
+    try {
+      vi.mocked(injectWorkerPool).mockImplementation((url, options) =>
+        realInjectWorkerPool(url, options),
+      );
+
+      TestBed.configureTestingModule({
+        providers: [SearchService, { provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const service = TestBed.inject(SearchService);
+
+      expect(injectWorkerPool).toHaveBeenCalledWith(
+        expect.any(URL),
+        expect.objectContaining({ lazy: true }),
+      );
+      expect(workerConstructorSpy).not.toHaveBeenCalled();
+
+      // Opening search warms up the worker exactly once
+      service.open();
+      expect(workerConstructorSpy).toHaveBeenCalledTimes(1);
+
+      service.open();
+      expect(workerConstructorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.Worker = originalWorker;
+    }
+  });
+
+  it('should call pool.warmUp() on open() without invoking loadExtraIndex()', () => {
+    const warmUpMock = vi.fn();
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: vi.fn().mockResolvedValue([]),
+          terminate: vi.fn(),
+          warmUp: warmUpMock,
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    const loadExtraSpy = vi.spyOn(service as any, 'loadExtraIndex');
+
+    service.open();
+
+    expect(warmUpMock).toHaveBeenCalledTimes(1);
+    expect(loadExtraSpy).not.toHaveBeenCalled();
+  });
+
+  it('should await loadExtraIndex() once in fallbackExecutor and return docs, blog, and demo items on the first query', async () => {
+    let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
+    vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
+      capturedFallback = options?.fallbackExecutor;
+      return {
+        execute: vi.fn().mockResolvedValue([]),
+        terminate: vi.fn(),
+        warmUp: vi.fn(),
+      } as any;
+    });
+
+    const service = TestBed.inject(SearchService);
+    expect(capturedFallback).toBeDefined();
+
+    // Run concurrent fallback queries before any extra index has been loaded
+    const [docsResults, blogResults, demoResults] = await Promise.all([
+      capturedFallback!('search', { q: 'injectPlatform' }),
+      capturedFallback!('search', { q: 'blog' }),
+      capturedFallback!('search', { q: 'camera' }),
+    ]);
+
+    expect(
+      docsResults.some(
+        (item: any) => item.type === 'docs' && item.url === '/docs/core/inject-platform',
+      ),
+    ).toBe(true);
+    expect(
+      blogResults.some((item: any) => item.type === 'blog') ||
+        (await capturedFallback!('search', { q: 'angular' })).some(
+          (item: any) => item.type === 'blog',
+        ),
+    ).toBe(true);
+    expect(demoResults.some((item: any) => item.type === 'demo')).toBe(true);
+
+    // Ensure extra index entries were pushed only once (no duplicate URLs)
+    const indexUrls = (service as any).index.map((item: any) => item.url);
+    expect(new Set(indexUrls).size).toBe(indexUrls.length);
   });
 });

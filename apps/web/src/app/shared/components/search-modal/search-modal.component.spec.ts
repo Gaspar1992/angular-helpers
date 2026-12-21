@@ -8,7 +8,7 @@ import {
   type SearchResult,
   type SearchStatus,
 } from '../../../core/services/search.service';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 
 describe('SearchModalComponent', () => {

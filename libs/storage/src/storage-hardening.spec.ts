@@ -68,6 +68,39 @@ describe('storage hardening regressions', () => {
     expect(sig()).toBe('newer-user-value');
   });
 
+  it('prevents slow initial async read from overwriting when set() is called with the default value', async () => {
+    let resolveRead!: (val: { theme: string }) => void;
+    const slowTransport: StorageTransport = {
+      read: vi.fn(
+        () =>
+          new Promise<{ theme: string }>((resolve) => {
+            resolveRead = resolve;
+          }),
+      ),
+      write: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: STORAGE_TRANSPORT, useValue: slowTransport }],
+    });
+
+    const sig = TestBed.runInInjectionContext(() =>
+      injectStorageSignal('race-default-key', { theme: 'light' }, { storageType: 'indexeddb' }),
+    );
+
+    // Explicit no-op set with a structurally equal default value
+    sig.set({ theme: 'light' });
+    expect(slowTransport.write).not.toHaveBeenCalled();
+
+    resolveRead({ theme: 'stale-dark' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sig()).toEqual({ theme: 'light' });
+    expect(sig.loading()).toBe(false);
+  });
+
   it('keeps EntityStore.entitySignal(id) reactive across deleteOne and re-add', () => {
     TestBed.configureTestingModule({});
     const store = TestBed.runInInjectionContext(

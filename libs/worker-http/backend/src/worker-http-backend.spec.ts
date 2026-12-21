@@ -297,5 +297,55 @@ describe('WorkerHttpBackend', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(workerSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('does not re-sort routes or recompile string patterns across multiple requests', async () => {
+      const configuredRoutes = [
+        { pattern: '/api/public/', worker: 'public', priority: 1 },
+        { pattern: '/api/secure/', worker: 'secure', priority: 10 },
+        { pattern: '/api/', worker: 'public' },
+      ];
+      const originalOrder = [...configuredRoutes];
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([
+              { id: 'public', workerUrl: WORKER_URL },
+              { id: 'secure', workerUrl: WORKER_URL },
+            ]),
+            withWorkerRoutes(configuredRoutes),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      // Backend has already been constructed and pre-compiled routes at this point.
+      const sortSpy = vi.spyOn(Array.prototype, 'sort');
+      const OriginalRegExp = globalThis.RegExp;
+      let regExpAllocations = 0;
+      const SpyRegExp = new Proxy(OriginalRegExp, {
+        construct(target, args, newTarget) {
+          regExpAllocations++;
+          return Reflect.construct(target, args, newTarget);
+        },
+      });
+      globalThis.RegExp = SpyRegExp;
+
+      try {
+        const res1 = await firstValueFrom(http.get<{ from: string }>('/api/secure/reports'));
+        const res2 = await firstValueFrom(http.get<{ from: string }>('/api/public/items'));
+        const res3 = await firstValueFrom(http.get<{ from: string }>('/api/fallback'));
+
+        expect(res1).toEqual({ from: 'worker', url: '/api/secure/reports' });
+        expect(res2).toEqual({ from: 'worker', url: '/api/public/items' });
+        expect(res3).toEqual({ from: 'worker', url: '/api/fallback' });
+        expect(sortSpy).not.toHaveBeenCalled();
+        expect(regExpAllocations).toBe(0);
+        expect(configuredRoutes).toEqual(originalOrder);
+      } finally {
+        globalThis.RegExp = OriginalRegExp;
+        sortSpy.mockRestore();
+      }
+    });
   });
 });
