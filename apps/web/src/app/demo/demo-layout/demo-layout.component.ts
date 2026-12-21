@@ -62,7 +62,11 @@ const DEMO_GROUPS: DemoGroup[] = [
       class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
     >
       <!-- Header -->
-      <header class="demo-header sticky top-[52px] sm:top-[56px] z-[90]">
+      <div
+        role="region"
+        aria-label="Demo controls"
+        class="demo-header sticky top-[52px] sm:top-[56px] z-[90]"
+      >
         <div class="max-width-container h-15 flex items-center justify-between gap-3 xl:gap-4">
           <!-- Logo -->
           <a routerLink="/" class="demo-logo-link group shrink-0">
@@ -176,10 +180,10 @@ const DEMO_GROUPS: DemoGroup[] = [
             <span>→</span>
           </a>
         </div>
-      </header>
+      </div>
 
       <!-- Main Content with Error Boundary -->
-      <main class="flex-1 w-full pb-24 lg:pb-12 overflow-x-clip">
+      <main id="main-content" tabindex="-1" class="flex-1 w-full pb-24 lg:pb-12 overflow-x-clip">
         @boundary {
           <router-outlet />
         } @error (let err) {
