@@ -17,6 +17,7 @@ export class WebShareService extends BrowserApiBaseService {
     return 'webShare';
   }
 
+  /** Invokes the native Web Share dialog with the provided ShareData and resolves with a ShareResult. */
   async share(data: ShareData): Promise<ShareResult> {
     this.ensureSupported();
 
@@ -31,10 +32,12 @@ export class WebShareService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns true when the browser supports the Web Share API (navigator.share). */
   canShare(): boolean {
     return 'share' in navigator;
   }
 
+  /** Returns true when the browser supports sharing files via navigator.canShare. */
   canShareFiles(): boolean {
     if (!('share' in navigator)) return false;
 
@@ -44,6 +47,7 @@ export class WebShareService extends BrowserApiBaseService {
   }
 
   // Direct access to native share API
+  /** Returns the underlying native navigator.share function. */
   getNativeShare(): typeof navigator.share {
     this.ensureSupported();
     return navigator.share;

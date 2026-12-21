@@ -151,6 +151,7 @@ export class WebBluetoothService extends BrowserApiBaseService {
     return 'webBluetooth';
   }
 
+  /** Returns true when the browser supports the Web Bluetooth API (navigator.bluetooth). */
   override isSupported(): boolean {
     return (
       super.isSupported() &&

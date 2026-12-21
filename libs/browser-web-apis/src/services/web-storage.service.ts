@@ -119,6 +119,7 @@ export class WebStorageService extends BrowserApiBaseService {
   // ---------- legacy API (deprecated) ----------
 
   /** @deprecated Use `storage.local.set(key, value, opts)`. Removed in v22. */
+  /** Serializes and stores a value in localStorage under the given key with optional prefix and TTL options. */
   setLocalStorage<T extends StorageValue>(
     key: string,
     value: T,
@@ -129,6 +130,7 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.local.get(key, defaultValue, opts)`. Removed in v22. */
+  /** Reads and deserializes a value from localStorage, returning defaultValue if absent or expired. */
   getLocalStorage<T extends StorageValue>(
     key: string,
     defaultValue: T | null = null,
@@ -139,18 +141,21 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.local.remove(key, opts)`. Removed in v22. */
+  /** Removes the specified key from localStorage. */
   removeLocalStorage(key: string, options: StorageOptions = {}): boolean {
     this.warnLegacyOnce();
     return this.local.remove(key, options);
   }
 
   /** @deprecated Use `storage.local.clear(opts)`. Removed in v22. */
+  /** Clears entries from localStorage (respecting any configured prefix option). */
   clearLocalStorage(options: StorageOptions = {}): boolean {
     this.warnLegacyOnce();
     return this.local.clear(options);
   }
 
   /** @deprecated Use `storage.session.set(key, value, opts)`. Removed in v22. */
+  /** Serializes and stores a value in sessionStorage under the given key with optional prefix and TTL options. */
   setSessionStorage<T extends StorageValue>(
     key: string,
     value: T,
@@ -161,6 +166,7 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.session.get(key, defaultValue, opts)`. Removed in v22. */
+  /** Reads and deserializes a value from sessionStorage, returning defaultValue if absent or expired. */
   getSessionStorage<T extends StorageValue>(
     key: string,
     defaultValue: T | null = null,
@@ -171,30 +177,35 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.session.remove(key, opts)`. Removed in v22. */
+  /** Removes the specified key from sessionStorage. */
   removeSessionStorage(key: string, options: StorageOptions = {}): boolean {
     this.warnLegacyOnce();
     return this.session.remove(key, options);
   }
 
   /** @deprecated Use `storage.session.clear(opts)`. Removed in v22. */
+  /** Clears entries from sessionStorage (respecting any configured prefix option). */
   clearSessionStorage(options: StorageOptions = {}): boolean {
     this.warnLegacyOnce();
     return this.session.clear(options);
   }
 
   /** @deprecated Use `storage.local.size(opts)`. Removed in v22. */
+  /** Returns the approximate byte size of entries stored in localStorage. */
   getLocalStorageSize(options: StorageOptions = {}): number {
     this.warnLegacyOnce();
     return this.local.size(options);
   }
 
   /** @deprecated Use `storage.session.size(opts)`. Removed in v22. */
+  /** Returns the approximate byte size of entries stored in sessionStorage. */
   getSessionStorageSize(options: StorageOptions = {}): number {
     this.warnLegacyOnce();
     return this.session.size(options);
   }
 
   /** @deprecated Use `storage.local.watch<T>(key, opts)`. Removed in v22. */
+  /** Returns an Observable that emits updates whenever the specified localStorage key changes. */
   watchLocalStorage<T extends StorageValue>(
     key: string,
     options: StorageOptions = {},
@@ -204,6 +215,7 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.session.watch<T>(key, opts)`. Removed in v22. */
+  /** Returns an Observable that emits updates whenever the specified sessionStorage key changes. */
   watchSessionStorage<T extends StorageValue>(
     key: string,
     options: StorageOptions = {},
@@ -213,12 +225,14 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `storage.local.native()`. Removed in v22. */
+  /** Returns the underlying native window.localStorage object. */
   getNativeLocalStorage(): Storage {
     this.warnLegacyOnce();
     return this.local.native();
   }
 
   /** @deprecated Use `storage.session.native()`. Removed in v22. */
+  /** Returns the underlying native window.sessionStorage object. */
   getNativeSessionStorage(): Storage {
     this.warnLegacyOnce();
     return this.session.native();

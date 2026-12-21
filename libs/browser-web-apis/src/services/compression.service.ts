@@ -31,6 +31,7 @@ export class CompressionService extends BrowserApiBaseService {
     return 'compression-streams';
   }
 
+  /** Returns true when CompressionStream and DecompressionStream are available in the browser. */
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
     const g = globalThis as unknown as GlobalWithCompression;

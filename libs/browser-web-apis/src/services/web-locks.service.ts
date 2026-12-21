@@ -50,6 +50,7 @@ export class WebLocksService extends BrowserApiBaseService {
     return 'web-locks';
   }
 
+  /** Returns true when the Web Locks API (navigator.locks) is available in the current environment. */
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
     return !!(navigator as unknown as NavigatorWithLocks).locks;

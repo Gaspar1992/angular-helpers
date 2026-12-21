@@ -101,14 +101,17 @@ const BROWSER_CAPABILITIES = [
 
 @Injectable({ providedIn: 'root' })
 export class BrowserCapabilityService {
+  /** Returns the full map of detected browser API capabilities for the current environment. */
   getCapabilities() {
     return BROWSER_CAPABILITIES;
   }
 
+  /** Returns true when the current execution context is a secure context (HTTPS or localhost). */
   isSecureContext(): boolean {
     return typeof window !== 'undefined' && window.isSecureContext;
   }
 
+  /** Checks whether a specific browser capability identifier is supported in the current environment. */
   isSupported(capability: BrowserCapabilityId): boolean {
     switch (capability) {
       case 'permissions':
@@ -219,6 +222,7 @@ export class BrowserCapabilityService {
     }
   }
 
+  /** Returns a summary status report for all tracked browser capabilities. */
   getAllStatuses() {
     const secureContext = this.isSecureContext();
 
@@ -231,6 +235,7 @@ export class BrowserCapabilityService {
     }));
   }
 
+  /** Queries the Permissions API for the current state of a permission, returning 'unknown' if unsupported. */
   async getPermissionState(permission: PermissionName): Promise<PermissionState | 'unknown'> {
     if (typeof navigator === 'undefined' || !('permissions' in navigator)) {
       return 'unknown';

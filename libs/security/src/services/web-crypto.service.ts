@@ -17,6 +17,7 @@ export interface AesEncryptResult {
 export class WebCryptoService {
   private readonly platformId = inject(PLATFORM_ID);
 
+  /** Returns true when the Web Crypto SubtleCrypto API is available in the current environment. */
   isSupported(): boolean {
     return isPlatformBrowser(this.platformId) && 'crypto' in window && 'subtle' in crypto;
   }
@@ -37,6 +38,7 @@ export class WebCryptoService {
     }
   }
 
+  /** Computes a hex-encoded cryptographic digest of a string or ArrayBuffer using the specified hash algorithm (default SHA-256). */
   async hash(data: string | ArrayBuffer, algorithm: HashAlgorithm = 'SHA-256'): Promise<string> {
     this.ensureSecureContext();
 
@@ -44,11 +46,13 @@ export class WebCryptoService {
     return bufferToHex(hashBuffer);
   }
 
+  /** Generates a new AES-GCM CryptoKey with the specified key length (default 256 bits). */
   async generateAesKey(length: AesKeyLength = 256): Promise<CryptoKey> {
     this.ensureSecureContext();
     return this.subtle.generateKey({ name: 'AES-GCM', length }, true, ['encrypt', 'decrypt']);
   }
 
+  /** Encrypts a string or ArrayBuffer using AES-GCM with a freshly generated random IV. */
   async encryptAes(key: CryptoKey, data: string | ArrayBuffer): Promise<AesEncryptResult> {
     this.ensureSecureContext();
 
@@ -58,6 +62,7 @@ export class WebCryptoService {
     return { ciphertext, iv };
   }
 
+  /** Decrypts an AES-GCM ciphertext ArrayBuffer with the given key and IV back to a UTF-8 string. */
   async decryptAes(
     key: CryptoKey,
     ciphertext: ArrayBuffer,
@@ -68,16 +73,19 @@ export class WebCryptoService {
     return new TextDecoder().decode(decrypted);
   }
 
+  /** Exports a CryptoKey in JSON Web Key (JWK) format. */
   async exportKey(key: CryptoKey): Promise<JsonWebKey> {
     this.ensureSecureContext();
     return this.subtle.exportKey('jwk', key);
   }
 
+  /** Imports a JSON Web Key (JWK) as an AES-GCM CryptoKey for encryption and decryption. */
   async importAesKey(jwk: JsonWebKey): Promise<CryptoKey> {
     this.ensureSecureContext();
     return this.subtle.importKey('jwk', jwk, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
   }
 
+  /** Fills and returns a cryptographically secure random Uint8Array of the requested byte length. */
   generateRandomBytes(length: number): Uint8Array {
     if (!this.isSupported()) {
       throw new Error('Web Crypto API not supported');
@@ -85,6 +93,7 @@ export class WebCryptoService {
     return crypto.getRandomValues(new Uint8Array(length));
   }
 
+  /** Generates a cryptographically strong RFC 4122 version 4 UUID string. */
   randomUUID(): string {
     if (!this.isSupported()) {
       throw new Error('Web Crypto API not supported');
@@ -92,6 +101,7 @@ export class WebCryptoService {
     return crypto.randomUUID();
   }
 
+  /** Generates an HMAC CryptoKey for signing and verifying messages with the specified hash algorithm. */
   async generateHmacKey(algorithm: HmacAlgorithm = 'HMAC-SHA-256'): Promise<CryptoKey> {
     this.ensureSecureContext();
     return this.subtle.generateKey(
@@ -130,6 +140,7 @@ export class WebCryptoService {
     }
   }
 
+  /** Imports a JSON Web Key (JWK) as an HMAC CryptoKey for signing and verifying messages. */
   async importHmacKey(
     jwk: JsonWebKey,
     algorithm: HmacAlgorithm = 'HMAC-SHA-256',

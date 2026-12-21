@@ -23,6 +23,7 @@ export class WebAudioService extends BrowserApiBaseService {
     return 'webAudio';
   }
 
+  /** Returns the lazily created singleton AudioContext instance. */
   getContext(): AudioContext {
     if (!this.isSupported()) {
       throw new Error('Web Audio API not supported');
@@ -37,6 +38,7 @@ export class WebAudioService extends BrowserApiBaseService {
     return this.context;
   }
 
+  /** Resumes a suspended AudioContext (typically called after a user gesture). */
   async resume(): Promise<void> {
     const ctx = this.getContext();
     if (ctx.state === 'suspended') {
@@ -44,6 +46,7 @@ export class WebAudioService extends BrowserApiBaseService {
     }
   }
 
+  /** Closes the active AudioContext and releases its audio hardware resources. */
   async close(): Promise<void> {
     if (this.context && this.context.state !== 'closed') {
       await this.context.close();
@@ -51,10 +54,12 @@ export class WebAudioService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns the current AudioContextState ('suspended', 'running', or 'closed'). */
   getState(): AudioContextState {
     return (this.context?.state ?? 'closed') as AudioContextState;
   }
 
+  /** Creates an OscillatorNode configured with the specified waveform type and frequency in Hz. */
   createOscillator(type: OscillatorType = 'sine', frequency = 440): OscillatorNode {
     const ctx = this.getContext();
     const oscillator = ctx.createOscillator();
@@ -63,6 +68,7 @@ export class WebAudioService extends BrowserApiBaseService {
     return oscillator;
   }
 
+  /** Creates a GainNode initialized with the specified gain level. */
   createGain(value = 1): GainNode {
     const ctx = this.getContext();
     const gain = ctx.createGain();
@@ -70,6 +76,7 @@ export class WebAudioService extends BrowserApiBaseService {
     return gain;
   }
 
+  /** Creates an AnalyserNode configured with the specified FFT size for frequency and time-domain analysis. */
   createAnalyser(fftSize = 2048): AnalyserNode {
     const ctx = this.getContext();
     const analyser = ctx.createAnalyser();
@@ -77,6 +84,7 @@ export class WebAudioService extends BrowserApiBaseService {
     return analyser;
   }
 
+  /** Polls an AnalyserNode at the given interval and emits real-time AudioAnalyserData snapshots. */
   watchAnalyser(analyser: AnalyserNode, intervalMs = 50): Observable<AudioAnalyserData> {
     return new Observable<AudioAnalyserData>((subscriber) => {
       const frequencyData = new Uint8Array(analyser.frequencyBinCount);
@@ -95,11 +103,13 @@ export class WebAudioService extends BrowserApiBaseService {
     });
   }
 
+  /** Decodes raw audio file bytes from an ArrayBuffer into a playable AudioBuffer. */
   async decodeAudioData(arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
     const ctx = this.getContext();
     return ctx.decodeAudioData(arrayBuffer);
   }
 
+  /** Creates and starts an AudioBufferSourceNode connected to the audio destination, optionally looping. */
   playBuffer(buffer: AudioBuffer, loop = false): AudioBufferSourceNode {
     const ctx = this.getContext();
     const source = ctx.createBufferSource();

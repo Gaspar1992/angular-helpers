@@ -21,6 +21,7 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Requests camera access via getUserMedia with the given constraints and starts the active video stream. */
   async startCamera(constraints?: MediaStreamConstraints): Promise<MediaStream> {
     this.ensureSupported();
 
@@ -69,6 +70,7 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Stops all tracks on the active camera MediaStream and releases the camera hardware. */
   stopCamera(): void {
     if (this.currentStream) {
       this.currentStream.getTracks().forEach((track: MediaStreamTrack) => {
@@ -78,6 +80,7 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Switches the active camera stream to the specified video input deviceId using the provided constraints. */
   async switchCamera(
     deviceId: string,
     constraints: MediaStreamConstraints = {
@@ -99,6 +102,7 @@ export class CameraService extends BrowserApiBaseService {
     return this.startCamera(finalConstraints);
   }
 
+  /** Returns the MediaTrackCapabilities for the given video device, or null if unavailable. */
   async getCameraCapabilities(deviceId: string): Promise<MediaTrackCapabilities | null> {
     this.ensureSupported();
 
@@ -126,14 +130,17 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns the currently active camera MediaStream, or null if no stream is running. */
   getCurrentStream(): MediaStream | null {
     return this.currentStream;
   }
 
+  /** Returns true when a camera MediaStream is currently active. */
   isStreaming(): boolean {
     return this.currentStream !== null;
   }
 
+  /** Lists all available video input (videoinput) media devices. */
   async getVideoInputDevices(): Promise<MediaDeviceInfo[]> {
     this.ensureSupported();
 
@@ -147,6 +154,7 @@ export class CameraService extends BrowserApiBaseService {
   }
 
   // Direct access to native camera API
+  /** Returns the underlying native navigator.mediaDevices object. */
   getNativeMediaDevices(): MediaDevices {
     this.ensureSupported();
     return navigator.mediaDevices;

@@ -55,10 +55,12 @@ export class WebTransportService {
     });
   }
 
+  /** Returns true when the browser supports the WebTransport API. */
   isSupported(): boolean {
     return this.isSupportedToken;
   }
 
+  /** Establishes a WebTransport session to the given URL and resolves once the connection is ready. */
   async connect(url: string | URL, options?: WebTransportOptions): Promise<void> {
     if (!this.isSupported()) {
       const err = new Error('WebTransport is not supported in this environment');
@@ -114,6 +116,7 @@ export class WebTransportService {
     }
   }
 
+  /** Sends an unreliable, low-latency datagram payload over the active WebTransport session. */
   async sendDatagram(data: Uint8Array | ArrayBuffer): Promise<void> {
     if (!this.transport || this.status() !== 'connected') {
       throw new Error('WebTransport is not connected');
@@ -128,6 +131,7 @@ export class WebTransportService {
     }
   }
 
+  /** Opens a new client-initiated unidirectional WritableStream<Uint8Array> on the active session. */
   async createUnidirectionalStream(): Promise<WritableStream<Uint8Array>> {
     if (!this.transport || this.status() !== 'connected') {
       throw new Error('WebTransport is not connected');
@@ -136,6 +140,7 @@ export class WebTransportService {
     return await this.transport.createUnidirectionalStream();
   }
 
+  /** Opens a new client-initiated WebTransportBidirectionalStream on the active session. */
   async createBidirectionalStream(): Promise<WebTransportBidirectionalStream> {
     if (!this.transport || this.status() !== 'connected') {
       throw new Error('WebTransport is not connected');
@@ -144,6 +149,7 @@ export class WebTransportService {
     return await this.transport.createBidirectionalStream();
   }
 
+  /** Closes the active WebTransport session with optional close code and reason metadata. */
   close(closeInfo?: WebTransportCloseInfo): void {
     if (this.transport) {
       const transportToClose = this.transport;

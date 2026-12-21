@@ -41,6 +41,7 @@ export class IdleDetectorService extends BrowserApiBaseService {
     return 'idleDetector';
   }
 
+  /** Returns true when the browser supports the Idle Detection API (IdleDetector). */
   override isSupported(): boolean {
     return (
       super.isSupported() &&
@@ -57,6 +58,7 @@ export class IdleDetectorService extends BrowserApiBaseService {
     }
   }
 
+  /** Requests user permission to detect user and screen idle states. */
   async requestPermission(): Promise<PermissionState> {
     this.ensureSupported();
     const IdleDetectorClass = (window as unknown as WindowWithIdleDetector).IdleDetector!;
