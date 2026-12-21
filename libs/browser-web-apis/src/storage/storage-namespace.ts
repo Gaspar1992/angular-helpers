@@ -1,5 +1,4 @@
-import { Observable } from 'rxjs';
-import { filter, map } from 'rxjs/operators';
+import { filter, map, Observable } from 'rxjs';
 import type { Signal } from '@angular/core';
 import type { BrowserApiLogger } from '../tokens/logger.token';
 import type { StorageValue } from '../interfaces/common.types';

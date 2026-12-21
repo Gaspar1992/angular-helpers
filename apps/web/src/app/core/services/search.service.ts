@@ -1,14 +1,15 @@
 import { Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, from } from 'rxjs';
 import {
-  switchMap,
   catchError,
-  tap,
-  finalize,
   debounceTime,
   distinctUntilChanged,
-} from 'rxjs/operators';
+  finalize,
+  from,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import { PACKAGES } from '../config/packages.data';
 

@@ -21,7 +21,7 @@ import {
   NavigationEnd,
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { map, filter } from 'rxjs/operators';
+import { filter, map } from 'rxjs';
 import { getNavLibrariesForVersion } from '../config/docs-nav.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { WINDOW } from '@angular-helpers/browser-web-apis';
