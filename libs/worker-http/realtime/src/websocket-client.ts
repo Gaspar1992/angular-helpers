@@ -1,49 +1,19 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
-import { generateId } from '@angular-helpers/core/utils';
+import {
+  WebSocketCorrelationManager,
+  generateId,
+  parseWebSocketMessage,
+  type WebSocketClientConfig,
+  type WebSocketMessage,
+  type WebSocketRequestOptions,
+  type WebSocketState,
+  type WebSocketStatusSnapshot,
+} from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
 
-export interface WebSocketClientConfig {
-  url: string;
-  protocols?: string | string[];
-  /** Initial reconnect delay in ms. Set to 0 or omit to disable automatic reconnection. */
-  reconnectInterval?: number;
-  /** Max number of reconnect attempts. Defaults to 0 (disabled). */
-  maxReconnectAttempts?: number;
-  /** Hard cap for reconnect delay in ms. Defaults to 30_000. */
-  maxReconnectDelay?: number;
-  /** Heartbeat interval in ms. */
-  heartbeatInterval?: number;
-  /** Payload sent on every heartbeat tick. */
-  heartbeatMessage?: unknown;
-}
+export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
 
-export interface WebSocketMessage<T = unknown> {
-  id?: string;
-  type: string;
-  data: T;
-  correlationId?: string;
-  timestamp?: number;
-}
-
-export type WebSocketState = 'idle' | 'connecting' | 'open' | 'closing' | 'closed' | 'reconnecting';
-
-export interface WebSocketStatus {
-  readonly state: WebSocketState;
-  readonly reconnectAttempts: number;
-  readonly error: string | null;
-}
-
-export interface WebSocketRequestOptions {
-  timeout?: number;
-}
-
-interface PendingRequest {
-  resolve: (value: unknown) => void;
-  reject: (reason: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-const DEFAULT_REQUEST_TIMEOUT = 30_000;
+export type WebSocketStatus = WebSocketStatusSnapshot;
 
 /**
  * Client for managing WebSocket connections off-main-thread running in a Web Worker.
@@ -52,7 +22,9 @@ export class WorkerWebSocketClient {
   private readonly connectionId: string;
   private readonly _status: WritableSignal<WebSocketStatus>;
   private readonly _messages$ = new Subject<WebSocketMessage>();
-  private readonly pendingRequests = new Map<string, PendingRequest>();
+  private readonly correlation = new WebSocketCorrelationManager({
+    generateId: () => this.generateId(),
+  });
   private readonly listener: (event: MessageEvent) => void;
   private disposed = false;
 
@@ -139,29 +111,7 @@ export class WorkerWebSocketClient {
     data: TReq,
     opts?: WebSocketRequestOptions,
   ): Promise<TRes> {
-    const id = generateId('ws');
-    const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
-
-    return new Promise<TRes>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingRequests.delete(id);
-        reject(new Error(`WebSocket request timeout after ${timeoutMs}ms`));
-      }, timeoutMs);
-
-      this.pendingRequests.set(id, {
-        resolve: resolve as (value: unknown) => void,
-        reject,
-        timer,
-      });
-
-      try {
-        this.send({ id, type, data, correlationId: id } as WebSocketMessage<TReq>);
-      } catch (error) {
-        clearTimeout(timer);
-        this.pendingRequests.delete(id);
-        reject(error instanceof Error ? error : new Error('WebSocket send failed'));
-      }
-    });
+    return this.correlation.request<TRes, TReq>(type, data, (message) => this.send(message), opts);
   }
 
   close(): void {
@@ -174,7 +124,7 @@ export class WorkerWebSocketClient {
     });
 
     this.worker.removeEventListener('message', this.listener as EventListener);
-    this.rejectAllPending(new Error('WebSocket closed'));
+    this.correlation.rejectAllPending(new Error('WebSocket closed'));
     this.updateStatus({ state: 'closed', error: null });
     this._messages$.complete();
   }
@@ -194,39 +144,24 @@ export class WorkerWebSocketClient {
   }
 
   private handleIncoming(raw: unknown): void {
-    let message: WebSocketMessage;
-    try {
-      const text = typeof raw === 'string' ? raw : String(raw);
-      message = JSON.parse(text) as WebSocketMessage;
-    } catch {
-      // If parsing fails, treat it as a raw message without correlation
-      message = {
+    const message = parseWebSocketMessage(raw, {
+      onParseError: (rawData) => ({
+        // If parsing fails, treat it as a raw message without correlation
         type: 'raw',
-        data: raw,
-      };
-    }
+        data: rawData,
+      }),
+    });
+    if (!message) return;
 
-    const correlationId = message.correlationId ?? message.id;
-    if (correlationId && this.pendingRequests.has(correlationId)) {
-      const pending = this.pendingRequests.get(correlationId)!;
-      clearTimeout(pending.timer);
-      this.pendingRequests.delete(correlationId);
-      pending.resolve(message.data);
-      return;
-    }
+    if (this.correlation.handleResponse(message)) return;
 
     this._messages$.next(message);
   }
 
-  private rejectAllPending(reason: Error): void {
-    this.pendingRequests.forEach((entry) => {
-      clearTimeout(entry.timer);
-      entry.reject(reason);
-    });
-    this.pendingRequests.clear();
-  }
-
   private updateStatus(partial: Partial<WebSocketStatus>): void {
     this._status.update((current) => ({ ...current, ...partial }));
+  }
+  private generateId(): string {
+    return generateId('ws');
   }
 }

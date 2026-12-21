@@ -1,60 +1,23 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
-import { generateId } from '@angular-helpers/core/utils';
+import {
+  WebSocketCorrelationManager,
+  WebSocketHeartbeatScheduler,
+  WebSocketReconnectController,
+  computeBackoffDelay,
+  generateId,
+  parseWebSocketMessage,
+  type WebSocketClientConfig,
+  type WebSocketMessage,
+  type WebSocketRequestOptions,
+  type WebSocketState,
+  type WebSocketStatusSnapshot,
+} from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
 import type { BrowserApiLogger } from '../tokens/logger.token';
 
-/**
- * Configuration for a single WebSocket connection.
- */
-export interface WebSocketClientConfig {
-  url: string;
-  protocols?: string | string[];
-  /**
-   * Initial reconnect delay in milliseconds. Used as the base for exponential backoff.
-   * Set to `0` or omit to disable automatic reconnection.
-   */
-  reconnectInterval?: number;
-  /** Maximum number of automatic reconnect attempts. Defaults to `0` (disabled). */
-  maxReconnectAttempts?: number;
-  /** Hard cap for reconnect delay in milliseconds. Defaults to `30_000`. */
-  maxReconnectDelay?: number;
-  /** Heartbeat interval in milliseconds. */
-  heartbeatInterval?: number;
-  /** Payload sent on every heartbeat tick when `heartbeatInterval` is set. */
-  heartbeatMessage?: unknown;
-}
+export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
 
-export interface WebSocketMessage<T = unknown> {
-  /** Message identifier. Auto-generated when omitted. */
-  id?: string;
-  type: string;
-  data: T;
-  /** Server-assigned correlation id (used by `request()` to match responses). */
-  correlationId?: string;
-  timestamp?: number;
-}
-
-export type WebSocketState = 'idle' | 'connecting' | 'open' | 'closing' | 'closed' | 'reconnecting';
-
-export interface WebSocketStatusV2 {
-  readonly state: WebSocketState;
-  readonly reconnectAttempts: number;
-  readonly error: string | null;
-}
-
-export interface WebSocketRequestOptions {
-  /** Timeout in milliseconds. Defaults to `30_000`. */
-  timeout?: number;
-}
-
-interface PendingRequest {
-  resolve: (value: unknown) => void;
-  reject: (reason: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-const DEFAULT_MAX_RECONNECT_DELAY = 30_000;
-const DEFAULT_REQUEST_TIMEOUT = 30_000;
+export type WebSocketStatusV2 = WebSocketStatusSnapshot;
 
 /**
  * Stateful WebSocket client wrapping a single connection. One instance per logical
@@ -71,13 +34,14 @@ const DEFAULT_REQUEST_TIMEOUT = 30_000;
  */
 export class WebSocketClient {
   private socket: WebSocket | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private readonly _status: WritableSignal<WebSocketStatusV2>;
   private readonly _messages$ = new Subject<WebSocketMessage>();
-  private readonly pendingRequests = new Map<string, PendingRequest>();
+  private readonly correlation = new WebSocketCorrelationManager({
+    generateId: () => this.generateId(),
+  });
+  private readonly reconnectController: WebSocketReconnectController;
+  private readonly heartbeat: WebSocketHeartbeatScheduler;
   private disposed = false;
-  private reconnectAttempts = 0;
 
   constructor(
     private readonly config: WebSocketClientConfig,
@@ -88,6 +52,37 @@ export class WebSocketClient {
       state: 'idle',
       reconnectAttempts: 0,
       error: null,
+    });
+    this.reconnectController = new WebSocketReconnectController({
+      reconnectInterval: this.config.reconnectInterval,
+      maxReconnectAttempts: this.config.maxReconnectAttempts,
+      maxReconnectDelay: this.config.maxReconnectDelay,
+      onAttempt: (reconnectAttempts) => {
+        this.updateStatus({
+          state: 'reconnecting',
+          reconnectAttempts,
+        });
+      },
+      onReconnect: () => this.openSocket(),
+      onMaxAttemptsReached: (error) => {
+        this.updateStatus({
+          state: 'closed',
+          error,
+        });
+      },
+    });
+    this.heartbeat = new WebSocketHeartbeatScheduler({
+      interval: this.config.heartbeatInterval,
+      message: this.config.heartbeatMessage,
+      onSend: (message) => {
+        if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+          this.send({ type: 'heartbeat', data: message });
+        }
+      },
+      onError: (error) => {
+        this.logger.warn('[websocket] heartbeat send failed');
+        this.logger.error('[websocket] heartbeat error', error);
+      },
     });
     if (destroyRef) {
       destroyRef.onDestroy(() => this.close());
@@ -137,35 +132,14 @@ export class WebSocketClient {
     data: TReq,
     opts?: WebSocketRequestOptions,
   ): Promise<TRes> {
-    const id = generateId('ws');
-    const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
-
-    return new Promise<TRes>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingRequests.delete(id);
-        reject(new Error(`WebSocket request timeout after ${timeoutMs}ms`));
-      }, timeoutMs);
-
-      this.pendingRequests.set(id, {
-        resolve: resolve as (value: unknown) => void,
-        reject,
-        timer,
-      });
-
-      try {
-        this.send({ id, type, data, correlationId: id } as WebSocketMessage<TReq>);
-      } catch (error) {
-        clearTimeout(timer);
-        this.pendingRequests.delete(id);
-        reject(error instanceof Error ? error : new Error('WebSocket send failed'));
-      }
-    });
+    return this.correlation.request<TRes, TReq>(type, data, (message) => this.send(message), opts);
   }
 
   close(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.clearTimers();
+    this.reconnectController.dispose();
+    this.heartbeat.dispose();
     if (this.socket) {
       try {
         this.socket.close();
@@ -174,7 +148,7 @@ export class WebSocketClient {
       }
       this.socket = null;
     }
-    this.rejectAllPending(new Error('WebSocket closed'));
+    this.correlation.rejectAllPending(new Error('WebSocket closed'));
     this.updateStatus({ state: 'closed', error: null });
     this._messages$.complete();
   }
@@ -196,7 +170,7 @@ export class WebSocketClient {
       const message = error instanceof Error ? error.message : 'WebSocket open failed';
       this.logger.error('[websocket] Failed to construct socket', error);
       this.updateStatus({ state: 'closed', error: message });
-      this.scheduleReconnect();
+      this.reconnectController.schedule();
     }
   }
 
@@ -204,20 +178,20 @@ export class WebSocketClient {
     if (!this.socket) return;
 
     this.socket.onopen = () => {
-      this.reconnectAttempts = 0;
+      this.reconnectController.reset();
       this.updateStatus({ state: 'open', error: null, reconnectAttempts: 0 });
-      this.startHeartbeat();
+      this.heartbeat.start();
     };
 
     this.socket.onclose = (event) => {
-      this.stopHeartbeat();
+      this.heartbeat.stop();
       if (this.disposed) return;
       this.updateStatus({
         state: 'closed',
         error: event.wasClean ? null : `closed: ${event.code} ${event.reason}`,
       });
       if (!event.wasClean) {
-        this.scheduleReconnect();
+        this.reconnectController.schedule();
       }
     };
 
@@ -231,57 +205,18 @@ export class WebSocketClient {
   }
 
   private handleIncoming(raw: unknown): void {
-    let message: WebSocketMessage;
-    try {
-      const text = typeof raw === 'string' ? raw : String(raw);
-      message = JSON.parse(text) as WebSocketMessage;
-    } catch (error) {
-      this.logger.warn('[websocket] Failed to parse incoming message');
-      this.logger.error('[websocket] parse error', error);
-      return;
-    }
+    const message = parseWebSocketMessage(raw, {
+      onParseError: (_raw, error) => {
+        this.logger.warn('[websocket] Failed to parse incoming message');
+        this.logger.error('[websocket] parse error', error);
+        return null;
+      },
+    });
+    if (!message) return;
 
-    const correlationId = message.correlationId ?? message.id;
-    if (correlationId && this.pendingRequests.has(correlationId)) {
-      const pending = this.pendingRequests.get(correlationId)!;
-      clearTimeout(pending.timer);
-      this.pendingRequests.delete(correlationId);
-      pending.resolve(message.data);
-      return;
-    }
+    if (this.correlation.handleResponse(message)) return;
 
     this._messages$.next(message);
-  }
-
-  private scheduleReconnect(): void {
-    if (this.disposed) return;
-    const interval = this.config.reconnectInterval ?? 0;
-    const maxAttempts = this.config.maxReconnectAttempts ?? 0;
-    if (interval <= 0 || maxAttempts <= 0) return;
-    if (this.reconnectAttempts >= maxAttempts) {
-      this.updateStatus({
-        state: 'closed',
-        error: `Max reconnect attempts (${maxAttempts}) reached`,
-      });
-      return;
-    }
-
-    this.reconnectAttempts += 1;
-    const delay = WebSocketClient.computeBackoffDelay(
-      this.reconnectAttempts,
-      interval,
-      this.config.maxReconnectDelay ?? DEFAULT_MAX_RECONNECT_DELAY,
-    );
-
-    this.updateStatus({
-      state: 'reconnecting',
-      reconnectAttempts: this.reconnectAttempts,
-    });
-
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      this.openSocket();
-    }, delay);
   }
 
   /**
@@ -290,50 +225,13 @@ export class WebSocketClient {
    *   delay     = random(0, baseDelay)
    */
   static computeBackoffDelay(attempt: number, interval: number, maxDelay: number): number {
-    const exp = Math.min(maxDelay, interval * Math.pow(2, attempt - 1));
-    return Math.floor(Math.random() * exp);
-  }
-
-  private startHeartbeat(): void {
-    const { heartbeatInterval, heartbeatMessage } = this.config;
-    if (!heartbeatInterval || heartbeatMessage === undefined) return;
-    this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
-      if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-        try {
-          this.send({ type: 'heartbeat', data: heartbeatMessage });
-        } catch (error) {
-          this.logger.warn('[websocket] heartbeat send failed');
-          this.logger.error('[websocket] heartbeat error', error);
-        }
-      }
-    }, heartbeatInterval);
-  }
-
-  private stopHeartbeat(): void {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-  }
-
-  private clearTimers(): void {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    this.stopHeartbeat();
-  }
-
-  private rejectAllPending(reason: Error): void {
-    this.pendingRequests.forEach((entry) => {
-      clearTimeout(entry.timer);
-      entry.reject(reason);
-    });
-    this.pendingRequests.clear();
+    return computeBackoffDelay(attempt, interval, maxDelay);
   }
 
   private updateStatus(partial: Partial<WebSocketStatusV2>): void {
     this._status.update((current) => ({ ...current, ...partial }));
+  }
+  private generateId(): string {
+    return generateId('ws');
   }
 }
