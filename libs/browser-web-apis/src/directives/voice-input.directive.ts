@@ -12,7 +12,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { NgControl } from '@angular/forms';
 import { injectSpeechRecognition } from '../fns/inject-speech-recognition';
-import { LiveAnnouncerService } from '../services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Directive({
   selector: '[voiceInput]',
