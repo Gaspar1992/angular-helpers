@@ -38,6 +38,7 @@ import {
   VibrationService,
   WebShareService,
   WebSocketService,
+  type WebSocketClient,
   WebStorageService,
   WebWorkerService,
   createBrowserSignal,
@@ -117,6 +118,7 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
   private readonly screenWakeLockService = inject(ScreenWakeLockService);
   private readonly offlineSyncService = inject(OfflineSyncService);
   private readonly harnessWorkerName = 'library-services-harness-worker';
+  private webSocketClient: WebSocketClient | null = null;
 
   // New composed resource demo
   readonly networkResource = injectNetworkInformationResource();
@@ -384,7 +386,8 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
     this.webSocketError.set('none');
     this.webSocketSendState.set('idle');
 
-    this.webSocketService.connect({ url: 'ws://127.0.0.1:1' });
+    this.webSocketClient?.close();
+    this.webSocketClient = this.webSocketService.createClient({ url: 'ws://127.0.0.1:1' });
   }
 
   sendWebSocketMessage(): void {
@@ -392,7 +395,10 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
     this.lastAction.set('send-web-socket-message');
 
     try {
-      this.webSocketService.send({ type: 'harness', data: { message: 'ping' } });
+      if (!this.webSocketClient) {
+        throw new Error('No active WebSocket client');
+      }
+      this.webSocketClient.send({ type: 'harness', data: { message: 'ping' } });
       this.webSocketSendState.set('sent');
     } catch {
       this.webSocketSendState.set('failed');
@@ -401,7 +407,8 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
 
   disconnectWebSocket(): void {
     this.lastAction.set('disconnect-web-socket');
-    this.webSocketService.disconnect();
+    this.webSocketClient?.close();
+    this.webSocketClient = null;
     this.webSocketState.set('disconnected');
   }
 
@@ -419,15 +426,15 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
     }
 
     try {
-      this.webStorageService.removeLocalStorage('local-value', { prefix: 'harness' });
-      this.webStorageService.removeSessionStorage('session-value', { prefix: 'harness' });
+      this.webStorageService.local.remove('local-value', { prefix: 'harness' });
+      this.webStorageService.session.remove('session-value', { prefix: 'harness' });
 
-      const localStored = this.webStorageService.setLocalStorage(
+      const localStored = this.webStorageService.local.set(
         'local-value',
         { value: 'storage-local-value' },
         { prefix: 'harness' },
       );
-      const sessionStored = this.webStorageService.setSessionStorage(
+      const sessionStored = this.webStorageService.session.set(
         'session-value',
         'storage-session-value',
         {
@@ -435,14 +442,10 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
         },
       );
 
-      const localValue = this.webStorageService.getLocalStorage<{ value: string }>(
-        'local-value',
-        null,
-        {
-          prefix: 'harness',
-        },
-      );
-      const sessionValue = this.webStorageService.getSessionStorage<string>('session-value', null, {
+      const localValue = this.webStorageService.local.get<{ value: string }>('local-value', null, {
+        prefix: 'harness',
+      });
+      const sessionValue = this.webStorageService.session.get<string>('session-value', null, {
         prefix: 'harness',
       });
 
@@ -452,8 +455,8 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
 
       this.storageLocalValue.set(localValue.value);
       this.storageSessionValue.set(sessionValue);
-      const localStorageNative = this.webStorageService.getNativeLocalStorage();
-      const sessionStorageNative = this.webStorageService.getNativeSessionStorage();
+      const localStorageNative = this.webStorageService.local.native();
+      const sessionStorageNative = this.webStorageService.session.native();
 
       let localCount = 0;
       for (let i = 0; i < localStorageNative.length; i++) {
@@ -1116,9 +1119,10 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.webWorkerService.terminateWorker(this.harnessWorkerName);
-    this.webSocketService.disconnect();
-    this.webStorageService.removeLocalStorage('local-value', { prefix: 'harness' });
-    this.webStorageService.removeSessionStorage('session-value', { prefix: 'harness' });
+    this.webSocketClient?.close();
+    this.webSocketClient = null;
+    this.webStorageService.local.remove('local-value', { prefix: 'harness' });
+    this.webStorageService.session.remove('session-value', { prefix: 'harness' });
     this.cameraService.stopCamera();
   }
 }

@@ -816,12 +816,12 @@ automatically — call  to save it.`,
         returns: 'void',
       },
     ],
-    example: `import { provideSecurity, CsrfService, withCsrfHeader } from '@angular-helpers/security';
+    example: `import { provideSecurity, withCsrf, CsrfService, withCsrfHeader } from '@angular-helpers/security';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 bootstrapApplication(App, {
   providers: [
-    provideSecurity({ enableCsrf: true }),
+    provideSecurity(withCsrf()),
     provideHttpClient(
       withInterceptors([
         // Same-origin by default; opt in to trusted cross-origin APIs via allowedOrigins:
