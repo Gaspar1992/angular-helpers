@@ -58,6 +58,36 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
 
+## Local CI Verification
+
+Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
+
+```bash
+# 1. Lint, format, unused code, unit tests, and package validation
+pnpm run format:check
+pnpm run lint
+pnpm exec knip
+pnpm nx build @angular-helpers/schematics
+pnpm run test:ci
+pnpm nx run-many -t build:prod
+pnpm run lint:packages
+
+# 2. Documentation consistency
+pnpm exec tsx scripts/verify-docs-consistency.ts
+
+# 3. Browser tests (Chromium)
+pnpm nx build web --configuration production
+pnpm nx e2e web-e2e --configuration ci
+```
+
+Prerequisites and notes:
+
+- `pnpm nx build @angular-helpers/schematics` must run before `pnpm run test:ci`.
+- `pnpm run lint` enforces `oxlint --deny-warnings .` and `nx run-many -t lint`.
+- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
+- `pnpm nx e2e web-e2e --configuration ci` requires a prior `pnpm nx build web --configuration production` build and installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
+- Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox webkit` followed by `pnpm nx e2e web-e2e --configuration cross` (after building `web` with `--configuration production`).
+
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->
 

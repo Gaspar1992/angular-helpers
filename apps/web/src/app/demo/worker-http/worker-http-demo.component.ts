@@ -1,5 +1,4 @@
 import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { TransportCardComponent } from './cards/transport-card.component';
 import { HmacCardComponent } from './cards/hmac-card.component';
 import { HashCardComponent } from './cards/hash-card.component';
@@ -17,7 +16,6 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
   selector: 'app-worker-http-demo',
   providers: [WorkerHttpDemoLogService],
   imports: [
-    CommonModule,
     TransportCardComponent,
     HmacCardComponent,
     HashCardComponent,
