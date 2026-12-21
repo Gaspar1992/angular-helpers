@@ -129,13 +129,31 @@ describe('RegexWorkerPoolService', () => {
     expect(invalidPattern.match).toBe(false);
     expect(invalidPattern.error).toBeDefined();
 
-    // Unsafe ReDoS pattern blocked on main thread
-    const unsafePattern = await capturedOptions.fallbackExecutor('regex-test', {
-      pattern: '(a**)+',
-      text: 'aaaaaaaaaaaaaaaa',
+    // Unsafe ReDoS patterns blocked on main thread
+    for (const pattern of ['(a**)+', '(a+)+$', '(a*)*$', '(a|aa)+$', '([a-z]+)+$']) {
+      const unsafePattern = await capturedOptions.fallbackExecutor('regex-test', {
+        pattern,
+        text: 'a'.repeat(22) + '!',
+      });
+      expect(unsafePattern.match, `expected "${pattern}" to be rejected`).toBe(false);
+      expect(unsafePattern.error).toContain('Unsafe pattern blocked on main-thread fallback');
+    }
+
+    // Pattern length cap enforced on main-thread fallback
+    const longPatternRes = await capturedOptions.fallbackExecutor('regex-test', {
+      pattern: 'a'.repeat(501),
+      text: 'a',
     });
-    expect(unsafePattern.match).toBe(false);
-    expect(unsafePattern.error).toContain('Unsafe pattern blocked on main-thread fallback');
+    expect(longPatternRes.match).toBe(false);
+    expect(longPatternRes.error).toContain('pattern length');
+
+    // Input length cap enforced on main-thread fallback
+    const longInputRes = await capturedOptions.fallbackExecutor('regex-test', {
+      pattern: '^a+$',
+      text: 'a'.repeat(10_001),
+    });
+    expect(longInputRes.match).toBe(false);
+    expect(longInputRes.error).toContain('input length');
 
     // Unknown type
     await expect(capturedOptions.fallbackExecutor('unknown-task', {})).rejects.toThrow(
