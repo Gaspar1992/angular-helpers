@@ -1,4 +1,5 @@
 import {
+  DOCUMENT,
   DestroyRef,
   PLATFORM_ID,
   assertInInjectionContext,
@@ -6,7 +7,7 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
 
 export interface FullscreenRef {
   readonly isFullscreen: Signal<boolean>;

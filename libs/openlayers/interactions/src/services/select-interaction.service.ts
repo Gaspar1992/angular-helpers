@@ -7,11 +7,7 @@ import { click, pointerMove } from 'ol/events/condition';
 import type BaseLayer from 'ol/layer/Base';
 import type { Feature as OLFeature } from 'ol';
 import { Style, Circle as CircleStyle, Fill, Icon, Stroke } from 'ol/style';
-import {
-  OlMapService,
-  OlZoneHelper,
-  type Style as AbstractStyle,
-} from '@angular-helpers/openlayers/core';
+import { OlZoneHelper, type Style as AbstractStyle } from '@angular-helpers/openlayers/core';
 import type { SelectConfig } from '../models/interaction.types';
 import type { ManagedInteraction } from './types';
 import { InteractionStateService } from './interaction-state.service';
@@ -22,7 +18,6 @@ import { olFeatureToFeature } from '@angular-helpers/openlayers/core';
  */
 @Injectable()
 export class SelectInteractionService {
-  private mapService = inject(OlMapService);
   private stateService = inject(InteractionStateService);
   private zoneHelper = inject(OlZoneHelper);
 

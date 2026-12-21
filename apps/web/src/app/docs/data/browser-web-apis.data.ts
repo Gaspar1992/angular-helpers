@@ -923,80 +923,77 @@ The returned client is automatically disposed when the host injector is destroye
         returns: 'void',
       },
       {
-        name: 'connect',
-        signature: 'connect(config: WebSocketConfig): Observable<WebSocketStatus>',
-        description: 'Public method connect.',
-        returns: 'Observable<WebSocketStatus>',
+        name: 'client.status',
+        signature: 'client.status: Signal<WebSocketStatusV2>',
+        description:
+          'Readonly signal exposing the current connection state, reconnect attempts, and last error.',
+        returns: 'Signal<WebSocketStatusV2>',
       },
       {
-        name: 'disconnect',
-        signature: 'disconnect(): void',
-        description: 'Public method disconnect.',
-        returns: 'void',
+        name: 'client.messages$',
+        signature: 'client.messages$: Observable<WebSocketMessage>',
+        description: 'Stream of every parsed incoming WebSocket message.',
+        returns: 'Observable<WebSocketMessage>',
       },
       {
-        name: 'send',
-        signature: 'send(message: WebSocketMessage<T>): void',
-        description: 'Public method send.',
-        returns: 'void',
-      },
-      {
-        name: 'sendRaw',
-        signature: 'sendRaw(data: string): void',
-        description: 'Public method sendRaw.',
-        returns: 'void',
-      },
-      {
-        name: 'getStatus',
-        signature: 'getStatus(): Observable<WebSocketStatus>',
-        description: 'Public method getStatus.',
-        returns: 'Observable<WebSocketStatus>',
-      },
-      {
-        name: 'getMessages',
-        signature: 'getMessages(): Observable<WebSocketMessage<T>>',
-        description: 'Public method getMessages.',
+        name: 'client.messagesByType',
+        signature: 'client.messagesByType<T>(type: string): Observable<WebSocketMessage<T>>',
+        description: 'Stream of incoming WebSocket messages filtered by message `type`.',
         returns: 'Observable<WebSocketMessage<T>>',
       },
       {
-        name: 'getMessagesByType',
-        signature: 'getMessagesByType(type: string): Observable<WebSocketMessage<T>>',
-        description: 'Public method getMessagesByType.',
-        returns: 'Observable<WebSocketMessage<T>>',
+        name: 'client.send',
+        signature: 'client.send<T>(message: WebSocketMessage<T>): void',
+        description: 'Sends a structured JSON message over the active connection.',
+        returns: 'void',
       },
       {
-        name: 'getNativeWebSocket',
-        signature: 'getNativeWebSocket(): WebSocket | null',
-        description: 'Public method getNativeWebSocket.',
+        name: 'client.sendRaw',
+        signature: 'client.sendRaw(data: string): void',
+        description: 'Sends a raw string payload over the active connection.',
+        returns: 'void',
+      },
+      {
+        name: 'client.request',
+        signature:
+          'client.request<TRes, TReq>(type: string, data: TReq, opts?: WebSocketRequestOptions): Promise<TRes>',
+        description:
+          'Sends a correlated request message and resolves with the matching response payload.',
+        returns: 'Promise<TRes>',
+      },
+      {
+        name: 'client.close',
+        signature: 'client.close(): void',
+        description:
+          'Idempotently closes the connection, clears timers, and completes message streams.',
+        returns: 'void',
+      },
+      {
+        name: 'client.getNativeSocket',
+        signature: 'client.getNativeSocket(): WebSocket | null',
+        description: 'Returns the underlying native `WebSocket` instance when open or connecting.',
         returns: 'WebSocket | null',
       },
-      {
-        name: 'isConnected',
-        signature: 'isConnected(): boolean',
-        description: 'Public method isConnected.',
-        returns: 'boolean',
-      },
-      {
-        name: 'getReadyState',
-        signature: 'getReadyState(): number',
-        description: 'Public method getReadyState.',
-        returns: 'number',
-      },
     ],
-    example: `import { WebSocketService, WebSocketConfig } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, effect, inject } from '@angular/core';
+import {
+  WebSocketService,
+  type WebSocketClientConfig,
+} from '@angular-helpers/browser-web-apis';
 
 @Component({ providers: [WebSocketService] })
 export class ChatComponent {
   private ws = inject(WebSocketService);
 
   connect() {
-    const config: WebSocketConfig = {
+    const config: WebSocketClientConfig = {
       url: 'wss://api.example.com/ws',
       reconnectInterval: 3000,
       maxReconnectAttempts: 5,
     };
-    this.ws.connect(config).subscribe(status => console.log(status));
-    this.ws.messages$<string>('chat').subscribe(msg => console.log(msg));
+    const client = this.ws.createClient(config);
+    effect(() => console.log(client.status()));
+    client.messagesByType<string>('chat').subscribe((msg) => console.log(msg));
   }
 }`,
   },
@@ -1004,13 +1001,14 @@ export class ChatComponent {
     id: 'web-storage',
     name: 'WebStorageService',
     description:
-      'Type-safe wrapper for localStorage and sessionStorage with JSON serialization, optional key prefixing, and reactive change detection via Observables.',
+      'Type-safe wrapper for localStorage and sessionStorage with unified `local` and `session` namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.',
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     notes: [
-      'Storage events only fire across tabs, not within the same tab.',
+      'Use `storage.local` and `storage.session` namespaces for all read, write, watch, and clear operations.',
+      'SecurityError-safe in Safari private mode and sandboxed iframes.',
       'Values are auto-serialized with JSON.stringify.',
     ],
     category: 'storage-io',
@@ -1028,90 +1026,59 @@ export class ChatComponent {
         returns: 'Observable<StorageEvent>',
       },
       {
-        name: 'setLocalStorage',
-        signature: 'setLocalStorage(key: string, value: T, options: StorageOptions): boolean',
-        description: 'Public method setLocalStorage.',
+        name: 'local',
+        signature: 'readonly local: StorageNamespace',
+        description:
+          'Local storage namespace exposing `set`, `get`, `remove`, `clear`, `size`, `watch`, `native`, and `isSupported`.',
+        returns: 'StorageNamespace',
+      },
+      {
+        name: 'session',
+        signature: 'readonly session: StorageNamespace',
+        description:
+          'Session storage namespace exposing `set`, `get`, `remove`, `clear`, `size`, `watch`, `native`, and `isSupported`.',
+        returns: 'StorageNamespace',
+      },
+      {
+        name: 'namespace.set',
+        signature: 'set<T>(key: string, value: T, opts?: StorageOptions): boolean',
+        description: 'Stores a JSON-serialized value in `storage.local` or `storage.session`.',
         returns: 'boolean',
       },
       {
-        name: 'getLocalStorage',
-        signature:
-          'getLocalStorage(key: string, defaultValue: T | null, options: StorageOptions): T | null',
-        description: 'Public method getLocalStorage.',
+        name: 'namespace.get',
+        signature: 'get<T>(key: string, defaultValue?: T | null, opts?: StorageOptions): T | null',
+        description: 'Reads and deserializes a value from `storage.local` or `storage.session`.',
         returns: 'T | null',
       },
       {
-        name: 'removeLocalStorage',
-        signature: 'removeLocalStorage(key: string, options: StorageOptions): boolean',
-        description: 'Public method removeLocalStorage.',
+        name: 'namespace.remove',
+        signature: 'remove(key: string, opts?: StorageOptions): boolean',
+        description: 'Removes a key from `storage.local` or `storage.session`.',
         returns: 'boolean',
       },
       {
-        name: 'clearLocalStorage',
-        signature: 'clearLocalStorage(options: StorageOptions): boolean',
-        description: 'Public method clearLocalStorage.',
+        name: 'namespace.clear',
+        signature: 'clear(opts?: StorageOptions): boolean',
+        description: 'Clears all keys (or keys matching `opts.prefix`) in the namespace.',
         returns: 'boolean',
       },
       {
-        name: 'setSessionStorage',
-        signature: 'setSessionStorage(key: string, value: T, options: StorageOptions): boolean',
-        description: 'Public method setSessionStorage.',
-        returns: 'boolean',
-      },
-      {
-        name: 'getSessionStorage',
-        signature:
-          'getSessionStorage(key: string, defaultValue: T | null, options: StorageOptions): T | null',
-        description: 'Public method getSessionStorage.',
-        returns: 'T | null',
-      },
-      {
-        name: 'removeSessionStorage',
-        signature: 'removeSessionStorage(key: string, options: StorageOptions): boolean',
-        description: 'Public method removeSessionStorage.',
-        returns: 'boolean',
-      },
-      {
-        name: 'clearSessionStorage',
-        signature: 'clearSessionStorage(options: StorageOptions): boolean',
-        description: 'Public method clearSessionStorage.',
-        returns: 'boolean',
-      },
-      {
-        name: 'getLocalStorageSize',
-        signature: 'getLocalStorageSize(options: StorageOptions): number',
-        description: 'Public method getLocalStorageSize.',
+        name: 'namespace.size',
+        signature: 'size(opts?: StorageOptions): number',
+        description: 'Returns the approximate character size of stored entries in the namespace.',
         returns: 'number',
       },
       {
-        name: 'getSessionStorageSize',
-        signature: 'getSessionStorageSize(options: StorageOptions): number',
-        description: 'Public method getSessionStorageSize.',
-        returns: 'number',
-      },
-      {
-        name: 'watchLocalStorage',
-        signature: 'watchLocalStorage(key: string, options: StorageOptions): Observable<T | null>',
-        description: 'Public method watchLocalStorage.',
+        name: 'namespace.watch',
+        signature: 'watch<T>(key: string, opts?: StorageOptions): Observable<T | null>',
+        description: 'Emits value changes for a key within `storage.local` or `storage.session`.',
         returns: 'Observable<T | null>',
       },
       {
-        name: 'watchSessionStorage',
-        signature:
-          'watchSessionStorage(key: string, options: StorageOptions): Observable<T | null>',
-        description: 'Public method watchSessionStorage.',
-        returns: 'Observable<T | null>',
-      },
-      {
-        name: 'getNativeLocalStorage',
-        signature: 'getNativeLocalStorage(): Storage',
-        description: 'Public method getNativeLocalStorage.',
-        returns: 'Storage',
-      },
-      {
-        name: 'getNativeSessionStorage',
-        signature: 'getNativeSessionStorage(): Storage',
-        description: 'Public method getNativeSessionStorage.',
+        name: 'namespace.native',
+        signature: 'native(): Storage',
+        description: 'Returns the underlying native `Storage` instance for the namespace.',
         returns: 'Storage',
       },
     ],
@@ -1122,11 +1089,15 @@ export class PreferencesComponent {
   private storage = inject(WebStorageService);
 
   saveTheme(theme: string) {
-    this.storage.setLocalStorage('theme', theme, { prefix: 'app' });
+    this.storage.local.set('theme', theme, { prefix: 'app' });
   }
 
   loadTheme(): string {
-    return this.storage.getLocalStorage<string>('theme', 'light', { prefix: 'app' }) ?? 'light';
+    return this.storage.local.get<string>('theme', 'light', { prefix: 'app' }) ?? 'light';
+  }
+
+  saveDraft(draft: string) {
+    this.storage.session.set('draft', draft, { prefix: 'app' });
   }
 }`,
   },

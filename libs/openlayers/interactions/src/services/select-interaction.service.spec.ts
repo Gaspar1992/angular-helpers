@@ -9,7 +9,7 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { SelectInteractionService } from './select-interaction.service';
 import { InteractionStateService } from './interaction-state.service';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlZoneHelper } from '@angular-helpers/openlayers/core';
 
 describe('SelectInteractionService', () => {
   let service: SelectInteractionService;
@@ -34,7 +34,6 @@ describe('SelectInteractionService', () => {
         SelectInteractionService,
         { provide: InteractionStateService, useValue: stateService },
         { provide: OlZoneHelper, useValue: zoneHelper },
-        { provide: OlMapService, useValue: {} },
       ],
     });
 

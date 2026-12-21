@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CodeWindowComponent, type CodeTab } from './code-window.component';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
-import * as browserWebApis from '@angular-helpers/browser-web-apis';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
@@ -25,7 +24,7 @@ describe('CodeWindowComponent', () => {
     vi.useFakeTimers();
     writeTextMock = vi.fn().mockResolvedValue(true);
     announceMock = vi.fn();
-    vi.mocked(browserWebApis.injectClipboard).mockReturnValue({
+    vi.mocked(injectClipboard).mockReturnValue({
       writeText: writeTextMock,
     } as any);
 

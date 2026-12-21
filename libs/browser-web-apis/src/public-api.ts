@@ -292,6 +292,10 @@ export * from './guards/permission.guard';
 
 // New High-Level Accessibility Directives and Helpers
 export {
+  LiveAnnouncerService,
+  type LiveAnnouncerPoliteness,
+} from './services/live-announcer.service';
+export {
   VibrateFeedbackDirective,
   type VibrateFeedbackType,
 } from './directives/vibrate-feedback.directive';

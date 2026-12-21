@@ -1,7 +1,6 @@
 import { inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
-import { type ResolveFn, ActivatedRouteSnapshot, type ResourceContext } from '@angular/router';
+import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { of, type Observable } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { marked } from 'marked';
@@ -415,14 +414,3 @@ export const blogPostResolver: ResolveFn<BlogPostData | null> = (route: Activate
   const seo = inject(SeoService);
   return fetchBlogPost(slug, http, sanitizer, seo);
 };
-
-export function blogPostResource(ctx: ResourceContext) {
-  const http = inject(HttpClient);
-  const sanitizer = inject(DomSanitizer);
-  const seo = inject(SeoService);
-
-  return rxResource({
-    params: () => (ctx.params()['slug'] as string | undefined) ?? '',
-    stream: ({ params: slug }) => fetchBlogPost(slug, http, sanitizer, seo),
-  });
-}

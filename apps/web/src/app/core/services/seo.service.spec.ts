@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SeoService } from './seo.service';

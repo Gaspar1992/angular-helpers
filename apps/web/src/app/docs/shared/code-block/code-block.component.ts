@@ -1,8 +1,7 @@
 import { Component, input, inject, computed, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { injectClipboard } from '@angular-helpers/browser-web-apis';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
 import javascript from 'highlight.js/lib/languages/javascript';
