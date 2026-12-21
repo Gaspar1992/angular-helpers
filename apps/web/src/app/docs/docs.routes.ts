@@ -1,14 +1,12 @@
 import type { Routes } from '@angular/router';
 import { serviceDetailResolver } from './services/service-detail.resolver';
 import { overviewResolver } from './services/overview.resolver';
-import { DOCS_NAV_LIBRARIES, DOCS_NAV_SECTIONS } from './config/docs-nav.data';
 
 export const DOCS_ROUTES: Routes = [
   {
     path: '',
     loadComponent: () =>
       import('./layout/docs-layout.component').then((m) => m.DocsLayoutComponent),
-    data: { navSections: DOCS_NAV_SECTIONS, navLibraries: DOCS_NAV_LIBRARIES },
     children: [
       {
         path: '',

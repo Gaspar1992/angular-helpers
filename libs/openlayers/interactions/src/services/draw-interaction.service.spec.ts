@@ -8,7 +8,7 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { DrawInteractionService } from './draw-interaction.service';
 import { InteractionStateService } from './interaction-state.service';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 
 describe('DrawInteractionService', () => {
@@ -39,7 +39,6 @@ describe('DrawInteractionService', () => {
         { provide: InteractionStateService, useValue: stateService },
         { provide: OlLayerService, useValue: layerServiceMock },
         { provide: OlZoneHelper, useValue: zoneHelper },
-        { provide: OlMapService, useValue: {} },
       ],
     });
 

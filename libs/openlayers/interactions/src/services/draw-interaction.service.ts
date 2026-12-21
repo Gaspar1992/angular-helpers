@@ -8,7 +8,7 @@ import VectorSource from 'ol/source/Vector';
 import type VectorLayer from 'ol/layer/Vector';
 import { Polygon } from 'ol/geom';
 import type { Feature as OLFeature } from 'ol';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { DrawConfig, DrawEndEvent } from '../models/interaction.types';
 import type { ManagedInteraction } from './types';
@@ -20,7 +20,6 @@ import { olFeatureToFeature } from '@angular-helpers/openlayers/core';
  */
 @Injectable()
 export class DrawInteractionService {
-  private mapService = inject(OlMapService);
   private layerService = inject(OlLayerService);
   private stateService = inject(InteractionStateService);
   private zoneHelper = inject(OlZoneHelper);

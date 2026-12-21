@@ -99,4 +99,3 @@ export const GENERATED_METADATA = {
 // Convenience exports
 export const SERVICE_COUNT = GENERATED_METADATA.browserWebApis.serviceCount;
 export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
-export const EXPERIMENTAL_COUNT = GENERATED_METADATA.browserWebApis.experimentalServiceCount;
