@@ -1,14 +1,15 @@
 import { Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, from } from 'rxjs';
 import {
-  switchMap,
   catchError,
-  tap,
-  finalize,
   debounceTime,
   distinctUntilChanged,
-} from 'rxjs/operators';
+  finalize,
+  from,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import { PACKAGES } from '../config/packages.data';
 
@@ -32,17 +33,15 @@ export class SearchService {
   readonly query = signal('');
   readonly searching = signal(false);
 
-  private readonly index: SearchResult[] = [
-    // Packages / Docs available synchronously
-    ...PACKAGES.map((p) => ({
-      type: 'docs' as const,
-      title: p.name,
-      description: p.tagline,
-      url: p.docsLink,
-      icon: p.icon,
-      tags: p.highlights,
-    })),
-  ];
+  // Packages / Docs available synchronously
+  private readonly index: SearchResult[] = PACKAGES.map((p) => ({
+    type: 'docs' as const,
+    title: p.name,
+    description: p.tagline,
+    url: p.docsLink,
+    icon: p.icon,
+    tags: p.highlights,
+  }));
 
   private loadedExtra = false;
 
@@ -156,6 +155,7 @@ export class SearchService {
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
           tap(() => this.searching.set(false)),
           catchError((error) => {
+            // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
             return of([]);
           }),

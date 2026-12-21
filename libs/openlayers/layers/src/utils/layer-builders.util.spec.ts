@@ -22,7 +22,7 @@ describe('layer-builders.util', () => {
         opacity: 0.8,
         zIndex: 5,
         coordinateProjection: 'EPSG:4326',
-        style: (feat) => new Style({ fill: new Fill({ color: 'green' }) }),
+        style: () => new Style({ fill: new Fill({ color: 'green' }) }),
       },
       source,
     );

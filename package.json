@@ -16,7 +16,7 @@
     "test:watch": "nx run web:test --watch",
     "e2e": "nx e2e web-e2e",
     "e2e:smoke": "nx e2e web-e2e -c smoke",
-    "lint": "oxlint . && nx run-many -t lint",
+    "lint": "oxlint --deny-warnings . && nx run-many -t lint",
     "lint:packages": "node scripts/lint-packages.mjs",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
@@ -30,7 +30,7 @@
   "private": true,
   "lint-staged": {
     "*.{ts,mts,js,mjs,json,css,html,md,yml,yaml}": "oxfmt",
-    "*.{ts,mts,js,mjs}": "oxlint",
+    "*.{ts,mts,js,mjs}": "oxlint --deny-warnings",
     "*.{ts,mts,html}": "eslint"
   },
   "packageManager": "pnpm@11.28.4",
