@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { SearchService } from './search.service';
+import { buildSearchIndex, searchIndex } from '../search/search-index';
 import { injectWorkerPool } from '@angular-helpers/core';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -244,5 +245,32 @@ describe('SearchService', () => {
 
     const apiDocResults = await capturedFallback!('search', { q: 'injectPlatform' });
     expect(apiDocResults.some((item: any) => item.url === '/docs/core/inject-platform')).toBe(true);
+  });
+
+  it('produces identical ranked results between fallbackExecutor and the worker search engine', async () => {
+    let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
+    vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
+      capturedFallback = options?.fallbackExecutor;
+      return {
+        execute: vi.fn().mockResolvedValue([]),
+        terminate: vi.fn(),
+      } as any;
+    });
+
+    TestBed.inject(SearchService);
+    expect(capturedFallback).toBeDefined();
+
+    const workerIndex = buildSearchIndex();
+    for (const q of [
+      'injectWorkerPool',
+      'injectBattery',
+      'watchBatteryInfo',
+      'battery',
+      'injectClipbord',
+    ]) {
+      const fallbackResults = await capturedFallback!('search', { q });
+      const workerResults = searchIndex(workerIndex, q);
+      expect(fallbackResults).toEqual(workerResults);
+    }
   });
 });
