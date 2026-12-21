@@ -1,29 +1,26 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-speech-synthesis-demo',
   providers: [SpeechSynthesisService],
-  imports: [FormsModule],
+  imports: [FormsModule, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="speech-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="speech-title">
-          <span class="text-primary text-2xl">🗣️</span> Speech Synthesis
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          @if (speaking()) {
-            <span class="badge badge-primary animate-pulse font-black">SPEAKING</span>
-          }
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        @if (speaking()) {
+          <span class="badge badge-primary animate-pulse font-black">SPEAKING</span>
+        }
+      </ng-container>
       <p class="svc-desc">
         Convert text into high-quality synthesized speech using the browser's native engine.
       </p>
@@ -54,22 +51,29 @@ import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
           </div>
           <div class="flex items-end gap-3">
             <button
+              type="button"
               class="btn btn-primary font-black flex-1"
               (click)="speak()"
               [disabled]="!text().trim() || !supported"
             >
               {{ speaking() ? 'Synthesizing…' : 'Speak Text' }}
             </button>
-            <button class="btn btn-danger font-black" (click)="stop()" [disabled]="!speaking()">
+            <button
+              type="button"
+              class="btn btn-danger font-black"
+              (click)="stop()"
+              [disabled]="!speaking()"
+            >
               Stop
             </button>
           </div>
         </div>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class SpeechSynthesisDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['speech-synthesis'];
   private readonly svc = inject(SpeechSynthesisService);
 
   readonly supported = this.svc.isSupported();

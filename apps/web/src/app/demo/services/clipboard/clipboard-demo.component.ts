@@ -1,32 +1,40 @@
 import { Component, signal } from '@angular/core';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-clipboard-demo',
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="clip-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="clip-title">
-          <span class="text-primary text-2xl">📋</span> Clipboard API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">secure context</span>
+      </ng-container>
       <p class="svc-desc">
         Securely interact with the system clipboard using asynchronous operations.
       </p>
 
       <div class="svc-controls">
-        <button class="btn btn-primary font-black" (click)="copy()" [disabled]="!supported">
+        <button
+          type="button"
+          class="btn btn-primary font-black"
+          (click)="copy()"
+          [disabled]="!supported"
+        >
           Copy Timestamp
         </button>
-        <button class="btn btn-secondary font-black" (click)="paste()" [disabled]="!supported">
+        <button
+          type="button"
+          class="btn btn-secondary font-black"
+          (click)="paste()"
+          [disabled]="!supported"
+        >
           Read Clipboard
         </button>
       </div>
@@ -43,10 +51,11 @@ import { Component, signal } from '@angular/core';
           </div>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class ClipboardDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['clipboard'];
   readonly supported = typeof navigator !== 'undefined' && 'clipboard' in navigator;
   readonly clipboardText = signal('');
 

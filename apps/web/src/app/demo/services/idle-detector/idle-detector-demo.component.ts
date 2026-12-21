@@ -2,29 +2,26 @@ import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { UpperCasePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-idle-detector-demo',
   providers: [IdleDetectorService],
-  imports: [UpperCasePipe],
+  imports: [UpperCasePipe, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="idle-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="idle-title">
-          <span class="text-primary text-2xl">💤</span> IdleDetector API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          @if (watching()) {
-            <span class="badge badge-primary animate-pulse font-black">WATCHING</span>
-          }
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        @if (watching()) {
+          <span class="badge badge-primary animate-pulse font-black">WATCHING</span>
+        }
+      </ng-container>
       <p class="svc-desc">
         Detect user inactivity or lock states. Only available in secure contexts and supported
         browsers.
@@ -32,13 +29,19 @@ import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
 
       <div class="svc-controls mb-8">
         <button
+          type="button"
           class="btn btn-primary font-black"
           (click)="start()"
           [disabled]="watching() || !supported"
         >
           Start Detection
         </button>
-        <button class="btn btn-danger font-black" (click)="stop()" [disabled]="!watching()">
+        <button
+          type="button"
+          class="btn btn-danger font-black"
+          (click)="stop()"
+          [disabled]="!watching()"
+        >
           Stop
         </button>
       </div>
@@ -95,10 +98,11 @@ import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
           <span>IdleDetector requires a secure context and Chromium 94+.</span>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class IdleDetectorDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['idle-detector'];
   private readonly svc = inject(IdleDetectorService);
   private sub: Subscription | null = null;
 

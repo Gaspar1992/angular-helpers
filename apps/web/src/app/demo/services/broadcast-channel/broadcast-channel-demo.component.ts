@@ -1,29 +1,23 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-broadcast-channel-demo',
   providers: [BroadcastChannelService],
-  imports: [FormsModule],
+  imports: [FormsModule, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="bc-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="bc-title">
-          <span class="text-primary text-2xl">📡</span> Broadcast Channel
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-        </div>
-      </div>
-      <p class="svc-desc">
-        Communicate between different tabs or windows of the same origin in real-time.
-      </p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+      </ng-container>
 
       <div class="space-y-6">
         <div class="space-y-2">
@@ -85,10 +79,11 @@ import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
           }
         </div>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class BroadcastChannelDemoComponent implements OnDestroy {
+  readonly demo = BROWSER_API_SNIPPETS['broadcast-channel'];
   private readonly svc = inject(BroadcastChannelService);
   private readonly channelName = 'demo-channel';
 

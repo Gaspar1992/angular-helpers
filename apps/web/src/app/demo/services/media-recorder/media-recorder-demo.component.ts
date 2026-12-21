@@ -1,40 +1,44 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
 import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-media-recorder-demo',
   providers: [MediaRecorderService],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="rec-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="rec-title">
-          <span class="text-primary text-2xl">⏺️</span> Media Recorder
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          @if (recording()) {
-            <span class="badge badge-primary animate-pulse font-black">REC</span>
-          }
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        @if (recording()) {
+          <span class="badge badge-primary animate-pulse font-black">REC</span>
+        }
+      </ng-container>
       <p class="svc-desc">
         Capture and record audio/video streams from the device or application elements.
       </p>
 
       <div class="svc-controls mb-8">
         <button
+          type="button"
           class="btn btn-primary font-black"
           (click)="start()"
           [disabled]="recording() || !supported"
         >
           Start Recording
         </button>
-        <button class="btn btn-danger font-black" (click)="stop()" [disabled]="!recording()">
+        <button
+          type="button"
+          class="btn btn-danger font-black"
+          (click)="stop()"
+          [disabled]="!recording()"
+        >
           Stop & Save
         </button>
       </div>
@@ -68,10 +72,11 @@ import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
           </div>
         }
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class MediaRecorderDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['media-recorder'];
   readonly supported = typeof navigator !== 'undefined' && 'MediaRecorder' in window;
   readonly recording = signal(false);
   readonly videoUrl = signal<string | null>(null);

@@ -1,28 +1,31 @@
 import { Component, signal } from '@angular/core';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-media-devices-demo',
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="mdev-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="mdev-title">
-          <span class="text-primary text-2xl">🎙️</span> Media Devices
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+      </ng-container>
       <p class="svc-desc">
         Enumerate and monitor all connected audio and video input/output devices.
       </p>
 
       <div class="svc-controls">
-        <button class="btn btn-primary font-black" (click)="enumerate()" [disabled]="!supported">
+        <button
+          type="button"
+          class="btn btn-primary font-black"
+          (click)="enumerate()"
+          [disabled]="!supported"
+        >
           Scan Devices
         </button>
       </div>
@@ -80,10 +83,11 @@ import { Component, signal } from '@angular/core';
           }
         </div>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class MediaDevicesDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['media-devices'];
   readonly supported = typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
   readonly audioInputs = signal<MediaDeviceInfo[]>([]);
   readonly videoInputs = signal<MediaDeviceInfo[]>([]);

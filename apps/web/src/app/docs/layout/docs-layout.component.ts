@@ -392,14 +392,43 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                 <div
                   class="flex flex-wrap items-center justify-between gap-4 text-xs text-base-content/60"
                 >
-                  <a
-                    [href]="editOnGithubUrl()"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="hover:text-primary no-underline font-medium transition-colors"
-                  >
-                    Edit this page on GitHub ↗
-                  </a>
+                  <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <a
+                      [href]="editOnGithubUrl()"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="hover:text-primary no-underline font-medium transition-colors"
+                    >
+                      Edit this page on GitHub ↗
+                    </a>
+                    @if (librarySourceUrl(); as sourceUrl) {
+                      <a
+                        [href]="sourceUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="hover:text-primary no-underline font-medium transition-colors"
+                      >
+                        Library Source ↗
+                      </a>
+                    }
+                    @if (activeDemoLink(); as demoLink) {
+                      <a
+                        [routerLink]="demoLink"
+                        [queryParams]="activeDemoQueryParams()"
+                        class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
+                      >
+                        Try Live Demo →
+                      </a>
+                    }
+                    <a
+                      [href]="reportIssueUrl()"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="hover:text-primary no-underline font-medium transition-colors"
+                    >
+                      Report Issue ↗
+                    </a>
+                  </div>
                   <a
                     href="llms.txt"
                     target="_blank"
@@ -472,6 +501,66 @@ export class DocsLayoutComponent {
     if (!lib) return null;
     const pkg = PACKAGES.find((p) => p.docsLink === lib.overviewRoute);
     return pkg?.demoLink ?? null;
+  });
+
+  readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
+    const lib = this.activeLibrary();
+    const item = this.activeItem();
+    if (!lib || lib.id !== 'browser-web-apis' || !item) return null;
+    const slug = item.route.split('/').pop() ?? '';
+    if (
+      [
+        'page-visibility',
+        'network-information',
+        'resize-observer',
+        'intersection-observer',
+      ].includes(slug)
+    ) {
+      return { tab: 'observers' };
+    }
+    if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
+      return { tab: 'media' };
+    }
+    if (
+      [
+        'screen-wake-lock',
+        'screen-orientation',
+        'fullscreen',
+        'vibration',
+        'eye-dropper',
+        'idle-detector',
+      ].includes(slug)
+    ) {
+      return { tab: 'system' };
+    }
+    if (['clipboard', 'file-system-access'].includes(slug)) {
+      return { tab: 'storage' };
+    }
+    if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
+      return { tab: 'realtime' };
+    }
+    if (['geolocation', 'notification'].includes(slug)) {
+      return { tab: 'location' };
+    }
+    return null;
+  });
+
+  readonly librarySourceUrl = computed(() => {
+    const lib = this.activeLibrary();
+    if (!lib) return null;
+    return `https://github.com/Gaspar1992/angular-helpers/tree/main/libs/${lib.id}`;
+  });
+
+  readonly reportIssueUrl = computed(() => {
+    const lib = this.activeLibrary();
+    const item = this.activeItem();
+    const subject = item
+      ? `${lib?.label ?? 'Docs'}: ${item.label}`
+      : (lib?.label ?? 'Documentation');
+    const params = new URLSearchParams({
+      title: `docs(${lib?.id ?? 'web'}): issue on ${subject}`,
+    });
+    return `https://github.com/Gaspar1992/angular-helpers/issues/new?${params.toString()}`;
   });
 
   readonly prevNextItems = computed(() => {

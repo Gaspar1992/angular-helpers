@@ -1,30 +1,25 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-server-sent-events-demo',
   providers: [ServerSentEventsService],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="sse-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="sse-title">
-          <span class="text-primary text-2xl">📡</span> Server-Sent Events
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          @if (connected()) {
-            <span class="badge badge-primary animate-pulse font-black">CONNECTED</span>
-          }
-        </div>
-      </div>
-      <p class="svc-desc">
-        Receive real-time push updates from the server over a single HTTP connection.
-      </p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        @if (connected()) {
+          <span class="badge badge-primary animate-pulse font-black">CONNECTED</span>
+        }
+      </ng-container>
 
       <div class="svc-controls mb-8">
         <button
@@ -64,10 +59,11 @@ import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
           </div>
         }
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class ServerSentEventsDemoComponent implements OnDestroy {
+  readonly demo = BROWSER_API_SNIPPETS['server-sent-events'];
   private readonly svc = inject(ServerSentEventsService);
   private readonly demoUrl = 'https://api.angular-helpers.dev/events';
 

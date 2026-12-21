@@ -1,31 +1,24 @@
 import { Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FileSystemAccessService, PermissionsService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-file-system-access-demo',
   providers: [PermissionsService, FileSystemAccessService],
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="fs-acc-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="fs-acc-title">
-          <span class="text-primary text-2xl">📁</span> File System Access
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-warning font-black">Chrome/Edge only</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-        </div>
-      </div>
-      <p class="svc-desc">
-        Interact with the local file system using native system dialogs for a high-performance,
-        OS-integrated experience.
-      </p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-warning font-black">Chrome/Edge only</span>
+        }
+        <span class="badge badge-info font-black">secure context</span>
+      </ng-container>
 
       <div class="svc-controls mb-8">
         <button class="btn btn-primary font-black" (click)="openFiles()" [disabled]="!supported">
@@ -73,10 +66,11 @@ import { FileSystemAccessService, PermissionsService } from '@angular-helpers/br
           <span>Available in Chromium-based browsers on desktop platforms.</span>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class FileSystemAccessDemoComponent {
+  readonly demo = BROWSER_API_SNIPPETS['file-system-access'];
   private readonly svc = inject(FileSystemAccessService);
 
   readonly supported = this.svc.isSupported();

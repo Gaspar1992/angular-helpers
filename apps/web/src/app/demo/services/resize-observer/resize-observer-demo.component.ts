@@ -3,29 +3,25 @@ import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
-  imports: [CommonModule, CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
+  imports: [CommonModule, DemoCardComponent, FormsModule, DecimalPipe, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="resize-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="resize-title">
-          <span class="text-accent text-2xl">📏</span> Resize Observer
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">{{ apiMode() }}</span>
+      </ng-container>
 
       <p class="svc-desc">
         Track dimensions of any element. Useful for dynamic layouts that don't depend on the window
@@ -35,6 +31,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
             (click)="setMode('Service')"
@@ -42,6 +39,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
@@ -51,6 +49,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
         </div>
         @if (apiMode() === 'Service') {
           <button
+            type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
             [disabled]="observing() || !supported"
@@ -114,43 +113,11 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
           }
         </div>
       </div>
-
-      @if (apiMode() === 'Signal Fn') {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Signal-based Observation
-          </p>
-          <app-code-block
-            code="import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
-
-readonly boxRef = viewChild&lt;ElementRef&gt;('box');
-readonly size = injectResizeObserver(this.boxRef);
-
-// Reactive width/height:
-// size.width(), size.height()"
-          />
-        </div>
-      } @else {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service implementation
-          </p>
-          <app-code-block
-            code="import { ResizeObserverService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(ResizeObserverService);
-
-this.svc.observe(element).subscribe(entry => {
-  const { width, height } = entry[0].contentRect;
-  // handle resize
-});"
-          />
-        </div>
-      }
-    </section>
+    </app-demo-card>
   `,
 })
 export class ResizeObserverDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['resize-observer'];
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 

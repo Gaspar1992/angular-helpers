@@ -1,6 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { needsPolyfill } from '@angular-helpers/worker-http/streams-polyfill';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 interface StreamCapability {
   readonly name: string;
@@ -10,15 +12,12 @@ interface StreamCapability {
 
 @Component({
   selector: 'app-worker-http-streams-polyfill-card',
+  imports: [DemoCardComponent],
   template: `
-    <div class="svc-card h-full flex flex-col">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title">🌊 Streams Polyfill</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card h-full">
+      <ng-container demo-badges>
         <span class="badge badge-info font-black">Safari Support</span>
-      </div>
-      <p class="svc-desc">
-        Detects Safari 16-17 transferable streams limitation and provides ponyfill when needed.
-      </p>
+      </ng-container>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button type="button" (click)="detectCapabilities()" class="btn btn-primary">
@@ -110,11 +109,12 @@ interface StreamCapability {
           }
         </div>
       }
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class StreamsPolyfillCardComponent {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.streamsPolyfill;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly detectionResult = signal<{

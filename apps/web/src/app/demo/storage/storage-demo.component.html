@@ -124,20 +124,11 @@
       class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up"
     >
       <!-- Action Panel -->
-      <div
-        class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
+      <app-demo-card
+        [demo]="snippets.crypto"
+        cardClass="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 justify-between"
       >
         <div>
-          <h2
-            class="text-lg font-black tracking-tight text-base-content mb-2 flex items-center gap-2"
-          >
-            <span>🛡️ Asynchronous AES-GCM Encryption</span>
-          </h2>
-          <p class="text-xs text-text-muted mb-6">
-            Enter a message. All symmetric encryption and decryption algorithms run in a Web Worker,
-            ensuring your main UI thread never drops a frame or experiences lag.
-          </p>
-
           <div class="form-control mb-4">
             <label
               class="label text-xs font-black uppercase text-text-muted mb-1"
@@ -187,7 +178,7 @@
             🔓 Decrypt Message
           </button>
         </div>
-      </div>
+      </app-demo-card>
 
       <!-- RPC Logs / Telemetry -->
       <div
@@ -243,17 +234,10 @@
       class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
     >
       <!-- Profile Card Controls -->
-      <div
-        class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
+      <app-demo-card
+        [demo]="snippets.sync"
+        cardClass="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
       >
-        <h2 class="text-lg font-black tracking-tight text-base-content mb-2">
-          👥 Multi-Tab User Profile Sync
-        </h2>
-        <p class="text-xs text-text-muted mb-6">
-          Open this demo tab in another browser window side-by-side. When you update the profile
-          fields and save, the other window syncs dynamically and instantly!
-        </p>
-
         <form [formRoot]="profileForm" (submit)="saveProfile()" class="flex flex-col gap-4">
           <div class="form-control">
             <label
@@ -310,7 +294,7 @@
             💾 Save in Worker
           </button>
         </form>
-      </div>
+      </app-demo-card>
 
       <!-- Live Preview Profile Glass Card -->
       <div
@@ -364,18 +348,10 @@
       class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
     >
       <!-- Text Input -->
-      <div
-        class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
+      <app-demo-card
+        [demo]="snippets.toon"
+        cardClass="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
       >
-        <h2 class="text-lg font-black tracking-tight text-base-content mb-2">
-          ⚡ Advanced Serialization & Compression
-        </h2>
-        <p class="text-xs text-text-muted mb-6">
-          The TOON notation format in '@angular-helpers/storage' serializes complex nested key-value
-          objects into highly-optimized character strings, maximizing LocalStorage/SessionStorage
-          quota utilization.
-        </p>
-
         <div class="form-control mb-6">
           <label class="label text-xs font-black uppercase text-text-muted mb-1" for="toon-object"
             >Test JSON Object</label
@@ -386,7 +362,7 @@
             [formField]="toonForm"
           ></textarea>
         </div>
-      </div>
+      </app-demo-card>
 
       <!-- Comparison Statistics -->
       <div
@@ -483,19 +459,11 @@
       class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
     >
       <!-- Description & Controls -->
-      <div
-        class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
+      <app-demo-card
+        [demo]="snippets.benchmark"
+        cardClass="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 justify-between"
       >
         <div>
-          <h2 class="text-lg font-black tracking-tight text-base-content mb-2">
-            📊 Native L2 Storage Engine Benchmark
-          </h2>
-          <p class="text-xs text-text-muted mb-6">
-            This test runs intense concurrent read and write operations on a background thread.
-            Compares raw performance for IndexedDB and Cache API against simulated synchronous
-            storage wrappers.
-          </p>
-
           <div
             class="flex items-center gap-4 p-4 rounded-xl bg-base-content/5 border border-base-content/5 mb-6"
           >
@@ -524,7 +492,7 @@
             <span>🚀 Run L2 Storage Benchmark</span>
           }
         </button>
-      </div>
+      </app-demo-card>
 
       <!-- Benchmark Visual Graph -->
       <div
@@ -614,20 +582,11 @@
       class="tab-content grid grid-cols-1 xl:grid-cols-3 gap-8 animate-fade-in-up"
     >
       <!-- COLUMN 1: Add Task Form & Controls -->
-      <div
-        class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
+      <app-demo-card
+        [demo]="snippets.entities"
+        cardClass="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 justify-between"
       >
         <div>
-          <h2
-            class="text-lg font-black tracking-tight text-base-content mb-2 flex items-center gap-2"
-          >
-            <span>📦 Entity Store Management</span>
-          </h2>
-          <p class="text-xs text-text-muted mb-6">
-            Add individual entities reactively. <code>EntityStore</code> encapsulates a Map signal,
-            freeze-on-write integrity, and handles auto-persistence to IndexedDB.
-          </p>
-
           <form [formRoot]="taskForm" (submit)="addTask()" class="flex flex-col gap-4">
             <div class="form-control">
               <label class="label text-xs font-black uppercase text-text-muted mb-1" for="task-id"
@@ -742,7 +701,7 @@
             </button>
           </div>
         </div>
-      </div>
+      </app-demo-card>
 
       <!-- COLUMN 2: Reactive List & Granular Telemetry -->
       <div

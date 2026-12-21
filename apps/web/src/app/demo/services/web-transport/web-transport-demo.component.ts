@@ -1,28 +1,22 @@
 import { Component, signal } from '@angular/core';
 import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-web-transport-demo',
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="wt-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="wt-title">
-          <span class="text-primary text-2xl">⚡</span> WebTransport Resource
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (wt.isSupported()) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-outline font-black uppercase">{{ wt.status() }}</span>
-        </div>
-      </div>
-      <p class="svc-desc">
-        Modern low-latency HTTP/3 & QUIC multiplexed streams and datagrams via Angular Signal
-        Resource (<code class="font-mono text-xs text-primary">rxResource</code>).
-      </p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (wt.isSupported()) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-outline font-black uppercase">{{ wt.status() }}</span>
+      </ng-container>
 
       <div class="svc-controls mb-6 flex flex-wrap gap-3">
         <input
@@ -89,10 +83,11 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
           <code class="font-mono">https://echo.webtransport.day</code>).
         </p>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class WebTransportDemoComponent {
+  readonly demo = BROWSER_API_SNIPPETS['web-transport'];
   readonly inputUrl = signal<string>('https://echo.webtransport.day');
   readonly activeUrl = signal<string>('');
 

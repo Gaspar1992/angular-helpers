@@ -10,28 +10,17 @@ import type { SerializerResult, SerializerSample } from '../shared/models';
 import { byteSize } from '../shared/utils';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-serializer-comparison-card',
-  imports: [ScrollableRegionDirective],
+  imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
-    <div class="svc-card col-span-full animate-in fade-in duration-300">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>🧬</span> Serializer Comparison</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">
+      <ng-container demo-badges>
         <span class="badge badge-warning font-black">v21.2.0</span>
-      </div>
-      <p class="svc-desc max-w-4xl">
-        Same payload, three serializers. The
-        <code class="font-mono text-xs text-warning px-2 py-0.5 bg-yellow-500/10 rounded-md"
-          >auto</code
-        >
-        row shows which strategy
-        <code class="font-mono text-xs text-warning px-2 py-0.5 bg-yellow-500/10 rounded-md"
-          >createAutoSerializer()</code
-        >
-        picked. TOON wins on uniform arrays of objects with primitive values; seroval handles
-        complex types; structured-clone is the zero-overhead default.
-      </p>
+      </ng-container>
 
       <div class="flex flex-wrap gap-3 mb-8">
         @for (sample of samples; track sample.id) {
@@ -105,11 +94,12 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
           </table>
         </div>
       }
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class SerializerComparisonCardComponent {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.serializerComparison;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly samples = SERIALIZER_SAMPLES;

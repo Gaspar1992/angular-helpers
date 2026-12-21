@@ -578,10 +578,15 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     // Keyboard-focus textarea on Crypto tab
     const cryptoInput = page.locator('#crypto-input');
     await expect(cryptoInput).toBeVisible();
-    // Tab until we reach #crypto-input
+    // Tab until we reach #crypto-input (passing through the demo card toolbar controls)
     const tabButton = page.getByRole('tab', { name: /Entity Store/i });
     await tabButton.focus();
-    await page.keyboard.press('Tab');
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      if (await cryptoInput.evaluate((el) => document.activeElement === el)) {
+        break;
+      }
+    }
     await expect(cryptoInput).toBeFocused();
     await expectVisibleFocusRing('storage crypto textarea');
 

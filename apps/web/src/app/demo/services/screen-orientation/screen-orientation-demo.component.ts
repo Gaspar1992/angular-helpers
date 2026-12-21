@@ -4,28 +4,24 @@ import {
   ScreenOrientationService,
   injectScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-screen-orientation-demo',
   providers: [ScreenOrientationService],
-  imports: [CodeBlockComponent],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="orient-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="orient-title">
-          <span class="text-primary text-2xl">📱</span> Screen Orientation
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">{{ apiMode() }}</span>
+      </ng-container>
 
       <p class="svc-desc">
         Track device orientation changes and programmatically lock the screen to specific modes.
@@ -34,6 +30,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
             (click)="setMode('Service')"
@@ -41,6 +38,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
@@ -51,6 +49,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 
         <div class="flex flex-wrap gap-2">
           <button
+            type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="lock('landscape')"
             [disabled]="!supported"
@@ -58,6 +57,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Lock Landscape
           </button>
           <button
+            type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="lock('portrait')"
             [disabled]="!supported"
@@ -65,6 +65,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Lock Portrait
           </button>
           <button
+            type="button"
             class="btn btn-secondary btn-sm font-black"
             (click)="unlock()"
             [disabled]="!supported"
@@ -95,40 +96,11 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           </div>
         }
       </div>
-
-      <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-        @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Composition API
-          </p>
-          <app-code-block
-            code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
-
-readonly orient = injectScreenOrientation();
-
-// Signals:
-// orient.type(), orient.angle()"
-          />
-        } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service Subscription
-          </p>
-          <app-code-block
-            code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(ScreenOrientationService);
-
-this.svc.watch().subscribe(info => {
-  const { type, angle } = info;
-  // handle change
-});"
-          />
-        }
-      </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class ScreenOrientationDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['screen-orientation'];
   private readonly svc = inject(ScreenOrientationService);
   private readonly subs: Subscription[] = [];
 

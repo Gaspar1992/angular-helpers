@@ -16,6 +16,8 @@ import {
   LocalStorageTransport,
 } from '@angular-helpers/storage';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
+import { STORAGE_SNIPPETS } from './storage.snippets';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -54,6 +56,7 @@ interface TaskEntity {
     FormRoot,
     JsonPipe,
     DemoHeroComponent,
+    DemoCardComponent,
     ScrollableRegionDirective,
     RovingFocusDirective,
   ],
@@ -67,6 +70,8 @@ interface TaskEntity {
   ],
 })
 export class StorageDemoComponent implements OnInit, OnDestroy {
+  protected readonly snippets = STORAGE_SNIPPETS;
+
   protected readonly tabs: ReadonlyArray<{
     id: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities';
     icon: string;

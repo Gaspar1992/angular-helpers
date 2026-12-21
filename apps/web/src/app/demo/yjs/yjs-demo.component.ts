@@ -17,6 +17,8 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
+import { YJS_SNIPPETS } from './yjs.snippets';
 
 interface UserPresence {
   name: string;
@@ -26,7 +28,7 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [CommonModule, FormsModule, YjsTextDirective, DemoHeroComponent],
+  imports: [CommonModule, FormsModule, YjsTextDirective, DemoHeroComponent, DemoCardComponent],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -48,21 +50,13 @@ interface UserPresence {
         <!-- Column 1 & 2: Collaborative Document & Signals -->
         <div class="lg:col-span-2 space-y-6">
           <!-- Collaborative Editor Card -->
-          <div class="demo-card p-6 space-y-6">
-            <div
-              class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-base-300"
-            >
-              <div class="flex items-center gap-3">
-                <span class="text-3xl">📝</span>
-                <div>
-                  <h2 class="text-xl font-bold">Collaborative Document</h2>
-                  <p class="text-xs text-base-content/60">
-                    Y.Map & Y.Text bound to WritableSignal and [yjsText]
-                  </p>
-                </div>
-              </div>
+          <app-demo-card [demo]="snippets.collaborativeDocument" cardClass="demo-card p-6">
+            <ng-container demo-badges>
+              <span class="badge badge-sm badge-accent font-mono">Y.Map &amp; Y.Text</span>
+            </ng-container>
 
-              <!-- Undo/Redo Toolbar -->
+            <!-- Undo/Redo Toolbar -->
+            <div class="flex justify-end mb-4">
               <div
                 class="flex items-center gap-2 bg-base-300/50 p-1.5 rounded-2xl border border-base-300"
               >
@@ -141,27 +135,25 @@ interface UserPresence {
                 >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
               </pre>
             </div>
-          </div>
+          </app-demo-card>
 
           <!-- Feature Cards Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Offline Persistence Card -->
-            <div class="demo-card p-5 space-y-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">💾</span>
-                <div>
-                  <h3 class="font-bold text-sm">IndexedDB Persistence</h3>
-                  <span class="text-xs text-base-content/60">injectYjsIndexeddb</span>
-                </div>
-              </div>
-              <div class="flex items-center justify-between text-xs pt-2">
-                <span class="text-base-content/70">Hydration Status:</span>
+            <app-demo-card [demo]="snippets.indexeddbPersistence" cardClass="demo-card p-5">
+              <ng-container demo-badges>
                 <span
                   class="badge badge-sm gap-1"
                   [class.badge-success]="dbRef.synced()"
                   [class.badge-warning]="!dbRef.synced()"
                 >
                   <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                  {{ dbRef.synced() ? 'Hydrated' : 'Hydrating...' }}
+                </span>
+              </ng-container>
+              <div class="flex items-center justify-between text-xs pt-2 mb-3">
+                <span class="text-base-content/70">Hydration Status:</span>
+                <span class="font-mono text-xs font-semibold">
                   {{ dbRef.synced() ? 'Hydrated from IDB' : 'Hydrating...' }}
                 </span>
               </div>
@@ -171,7 +163,7 @@ interface UserPresence {
               >
                 Clear IndexedDB Cache
               </button>
-            </div>
+            </app-demo-card>
 
             <!-- CRDT Architecture Specs -->
             <div class="demo-card p-5 space-y-3">
@@ -202,19 +194,12 @@ interface UserPresence {
 
         <!-- Column 3: Presence & Active Collaborators -->
         <div class="space-y-6">
-          <div class="demo-card p-6 space-y-6">
-            <div class="flex items-center justify-between pb-4 border-b border-base-300">
-              <div class="flex items-center gap-3">
-                <span class="text-3xl">👥</span>
-                <div>
-                  <h2 class="text-xl font-bold">Awareness & Presence</h2>
-                  <p class="text-xs text-base-content/60">injectYjsAwareness</p>
-                </div>
-              </div>
+          <app-demo-card [demo]="snippets.awarenessPresence" cardClass="demo-card p-6">
+            <ng-container demo-badges>
               <span class="badge badge-sm badge-primary font-mono font-bold">
                 {{ presence.users().length }} online
               </span>
-            </div>
+            </ng-container>
 
             <!-- Local User Info -->
             <div class="bg-base-300/40 p-4 rounded-2xl space-y-3 border border-base-300">
@@ -297,13 +282,14 @@ interface UserPresence {
                 }
               </div>
             </div>
-          </div>
+          </app-demo-card>
         </div>
       </div>
     </div>
   `,
 })
 export class YjsDemoComponent {
+  protected readonly snippets = YJS_SNIPPETS;
   protected readonly JSON = JSON;
 
   // Root Yjs Document service

@@ -1,24 +1,21 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-geolocation-demo',
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="geo-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="geo-title">
-          <span class="text-primary text-2xl">📍</span> Geolocation
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-        </div>
-      </div>
-      <p class="svc-desc">Get the current location of the device with high precision.</p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">secure context</span>
+      </ng-container>
 
       <div class="svc-controls">
         <button class="btn btn-primary font-black" (click)="getLocation()" [disabled]="loading()">
@@ -66,10 +63,11 @@ import { Component, type OnDestroy, signal } from '@angular/core';
           </div>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class GeolocationDemoComponent implements OnDestroy {
+  readonly demo = BROWSER_API_SNIPPETS['geolocation'];
   readonly supported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
   readonly loading = signal(false);
   readonly position = signal<GeolocationPosition | null>(null);

@@ -5,28 +5,24 @@ import {
   injectNetworkInformation,
   type NetworkInformation,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-network-information-demo',
   providers: [NetworkInformationService],
-  imports: [CodeBlockComponent],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="net-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="net-title">
-          <span class="text-secondary text-2xl">📶</span> Network Information
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-warning font-black">partial</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-warning font-black">partial</span>
+        }
+        <span class="badge badge-info font-black">{{ apiMode() }}</span>
+      </ng-container>
 
       <p class="svc-desc">
         Live connection quality tracking. Detect bandwidth changes, effective connection types, and
@@ -36,6 +32,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
             (click)="setMode('Service')"
@@ -43,6 +40,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
@@ -105,42 +103,11 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           </div>
         }
       </div>
-
-      @if (apiMode() === 'Signal Fn') {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Signal Composition Example
-          </p>
-          <app-code-block
-            code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
-
-readonly net = injectNetworkInformation();
-
-// Access signals directly:
-// net.online(), net.effectiveType(), net.downlink()"
-          />
-        </div>
-      } @else {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Manual RxJS Stream
-          </p>
-          <app-code-block
-            code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(NetworkInformationService);
-
-ngOnInit() {
-  const current = this.svc.getSnapshot();
-  this.svc.watch().subscribe(info => { ... });
-}"
-          />
-        </div>
-      }
-    </section>
+    </app-demo-card>
   `,
 })
 export class NetworkInformationDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['network-information'];
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 

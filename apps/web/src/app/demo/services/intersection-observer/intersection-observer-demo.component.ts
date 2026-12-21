@@ -4,28 +4,24 @@ import {
   IntersectionObserverService,
   injectIntersectionObserver,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-intersection-observer-demo',
   providers: [IntersectionObserverService],
-  imports: [CodeBlockComponent],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="inter-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="inter-title">
-          <span class="text-primary text-2xl">👁️‍🗨️</span> Intersection Observer
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">{{ apiMode() }}</span>
+      </ng-container>
 
       <p class="svc-desc">
         Detect when elements enter or leave the viewport. Essential for lazy loading and
@@ -35,6 +31,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
             (click)="setMode('Service')"
@@ -42,6 +39,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
@@ -51,6 +49,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         </div>
         @if (apiMode() === 'Service') {
           <button
+            type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
             [disabled]="observing() || !supported"
@@ -73,7 +72,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       </div>
 
       <div
-        class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 mb-8 shadow-inner no-scrollbar"
+        class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 shadow-inner no-scrollbar"
         #intersectScroll
         tabindex="0"
         aria-label="Scrollable area"
@@ -96,39 +95,11 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         </div>
         <div class="h-48"></div>
       </div>
-
-      <div class="svc-result">
-        @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Composition Utility
-          </p>
-          <app-code-block
-            code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
-
-readonly targetRef = viewChild&lt;ElementRef&gt;('target');
-readonly inView = injectIntersectionObserver(this.targetRef);
-
-// Simple signal boolean:
-// inView.isIntersecting()"
-          />
-        } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service Subscription
-          </p>
-          <app-code-block
-            code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(IntersectionObserverService);
-
-this.svc.observeVisibility(element, { threshold: 0.5 })
-  .subscribe(isVisible => { ... });"
-          />
-        }
-      </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class IntersectionObserverDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['intersection-observer'];
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 

@@ -1,13 +1,26 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DemoLayoutComponent } from './demo-layout.component';
+
+@Component({ template: '' })
+class DummyRouteComponent {}
 
 describe('DemoLayoutComponent menu keyboard navigation', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [DemoLayoutComponent],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([
+          { path: 'demo/browser-apis', component: DummyRouteComponent },
+          { path: 'demo/security', component: DummyRouteComponent },
+          { path: 'demo/worker-http', component: DummyRouteComponent },
+          { path: 'demo/openlayers', component: DummyRouteComponent },
+          { path: 'demo/storage', component: DummyRouteComponent },
+          { path: 'demo/yjs', component: DummyRouteComponent },
+        ]),
+      ],
     });
   });
 
@@ -94,5 +107,29 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     vi.advanceTimersByTime(200);
     fixture.detectChanges();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('renders a contextual docs link matching the active demo suite', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/demo/browser-apis');
+    fixture.detectChanges();
+
+    const docsLink = fixture.nativeElement.querySelector(
+      'a[href="/docs/browser-web-apis"]',
+    ) as HTMLAnchorElement | null;
+    expect(docsLink).toBeTruthy();
+    expect(docsLink?.textContent).toContain('Browser APIs Docs');
+
+    await router.navigateByUrl('/demo/security');
+    fixture.detectChanges();
+
+    const securityLink = fixture.nativeElement.querySelector(
+      'a[href="/docs/security"]',
+    ) as HTMLAnchorElement | null;
+    expect(securityLink).toBeTruthy();
+    expect(securityLink?.textContent).toContain('Security Docs');
   });
 });

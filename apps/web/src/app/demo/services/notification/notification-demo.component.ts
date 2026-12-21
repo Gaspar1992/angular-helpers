@@ -1,35 +1,30 @@
 import { Component, inject, signal } from '@angular/core';
 import { NotificationService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-notification-demo',
   providers: [NotificationService],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="notif-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="notif-title">
-          <span class="text-primary text-2xl">🔔</span> Notifications
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span
-            class="badge font-black uppercase tracking-widest text-[9px]"
-            [class.badge-success]="permission() === 'granted'"
-            [class.badge-warning]="permission() === 'default'"
-            [class.badge-error]="permission() === 'denied'"
-          >
-            {{ permission() }}
-          </span>
-        </div>
-      </div>
-      <p class="svc-desc">
-        Display system-level notifications to the user. Requires explicit permission.
-      </p>
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span
+          class="badge font-black uppercase tracking-widest text-[9px]"
+          [class.badge-success]="permission() === 'granted'"
+          [class.badge-warning]="permission() === 'default'"
+          [class.badge-error]="permission() === 'denied'"
+        >
+          {{ permission() }}
+        </span>
+      </ng-container>
 
       <div class="svc-controls">
         <button
@@ -54,10 +49,11 @@ import { NotificationService } from '@angular-helpers/browser-web-apis';
           <span>Please allow notifications in your browser to test this demo.</span>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class NotificationDemoComponent {
+  readonly demo = BROWSER_API_SNIPPETS['notification'];
   private readonly svc = inject(NotificationService);
 
   readonly supported = this.svc.isSupported();

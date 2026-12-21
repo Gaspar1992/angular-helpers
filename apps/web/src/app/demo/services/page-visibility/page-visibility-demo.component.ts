@@ -1,28 +1,24 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-page-visibility-demo',
   providers: [PageVisibilityService],
-  imports: [CodeBlockComponent],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="vis-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="vis-title">
-          <span class="text-primary text-2xl">👁️</span> Page Visibility
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">{{ apiMode() }}</span>
+      </ng-container>
 
       <p class="svc-desc">
         Tracks whether this tab is visible or hidden. Switch to another tab and watch the state
@@ -32,6 +28,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
             (click)="setMode('Service')"
@@ -39,6 +36,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
@@ -85,50 +83,11 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           </div>
         }
       </div>
-
-      @if (apiMode() === 'Signal Fn') {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Reactive State Example
-          </p>
-          <app-code-block
-            code="import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
-
-readonly visibility = injectPageVisibility();
-
-// Reactive signals:
-// visibility.isVisible()
-// visibility.state() // 'visible' | 'hidden'"
-          />
-          <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
-            <strong class="text-base-content">Best for:</strong> UI states, pausing animations or
-            auto-refresh loops when the user leaves the tab.
-          </p>
-        </div>
-      } @else {
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service Implementation
-          </p>
-          <app-code-block
-            code="import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(PageVisibilityService);
-
-this.svc.watch().subscribe(state => {
-  console.log('Visibility changed:', state);
-});"
-          />
-          <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
-            <strong class="text-base-content">Best for:</strong> Side effects that need to trigger
-            outside of the template, global logging, or legacy RxJS architectures.
-          </p>
-        </div>
-      }
-    </section>
+    </app-demo-card>
   `,
 })
 export class PageVisibilityDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['page-visibility'];
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 

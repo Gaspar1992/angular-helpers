@@ -1,25 +1,22 @@
 import { Component, inject, signal } from '@angular/core';
 import { EyeDropperService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-eye-dropper-demo',
-  imports: [],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="eye-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="eye-title">
-          <span class="text-primary text-2xl">🧪</span> EyeDropper API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (eyeDropper.isSupported()) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (eyeDropper.isSupported()) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">secure context</span>
+      </ng-container>
 
       <p class="svc-desc">
         Pick any color from your screen using the system color picker. Sample colors from the
@@ -28,7 +25,9 @@ import { EyeDropperService } from '@angular-helpers/browser-web-apis';
 
       @if (eyeDropper.isSupported()) {
         <div class="svc-controls mb-8">
-          <button class="btn btn-primary font-black" (click)="pickColor()">Open EyeDropper</button>
+          <button type="button" class="btn btn-primary font-black" (click)="pickColor()">
+            Open EyeDropper
+          </button>
         </div>
 
         @if (selectedColor()) {
@@ -59,10 +58,11 @@ import { EyeDropperService } from '@angular-helpers/browser-web-apis';
           <span>This browser does not support the EyeDropper API. Try Chrome or Edge.</span>
         </div>
       }
-    </section>
+    </app-demo-card>
   `,
 })
 export class EyeDropperDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['eye-dropper'];
   readonly eyeDropper = inject(EyeDropperService);
   readonly selectedColor = signal('');
 

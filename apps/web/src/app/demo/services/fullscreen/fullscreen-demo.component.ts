@@ -1,39 +1,43 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-fullscreen-demo',
   providers: [FullscreenService],
+  imports: [DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="fs-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="fs-title">
-          <span class="text-primary text-2xl">🖥️</span> Fullscreen API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge font-black" [class.badge-primary]="isFullscreen()">
-            {{ isFullscreen() ? 'FULLSCREEN' : 'WINDOWED' }}
-          </span>
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge font-black" [class.badge-primary]="isFullscreen()">
+          {{ isFullscreen() ? 'FULLSCREEN' : 'WINDOWED' }}
+        </span>
+      </ng-container>
       <p class="svc-desc">Request or exit immersive fullscreen mode for the entire application.</p>
 
       <div class="svc-controls">
-        <button class="btn btn-primary font-black" (click)="toggle()" [disabled]="!supported">
+        <button
+          type="button"
+          class="btn btn-primary font-black"
+          (click)="toggle()"
+          [disabled]="!supported"
+        >
           {{ isFullscreen() ? '↙ Exit Fullscreen' : '↗ Enter Fullscreen' }}
         </button>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class FullscreenDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['fullscreen'];
   private readonly svc = inject(FullscreenService);
   private readonly subs: Subscription[] = [];
 

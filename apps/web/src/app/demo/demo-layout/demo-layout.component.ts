@@ -1,5 +1,15 @@
-import { Component, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -171,13 +181,13 @@ const DEMO_GROUPS: DemoGroup[] = [
             }
           </nav>
 
-          <!-- Docs Link -->
+          <!-- Contextual Docs Link -->
           <a
-            routerLink="/docs"
-            class="hidden sm:flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-primary hover:text-primary-active no-underline transition-colors"
+            [routerLink]="contextualDocsLink().route"
+            class="hidden sm:flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-primary hover:text-primary-active no-underline transition-colors whitespace-nowrap"
           >
-            <span>Docs</span>
-            <span>→</span>
+            <span>{{ contextualDocsLink().label }}</span>
+            <span aria-hidden="true">→</span>
           </a>
         </div>
       </div>
@@ -407,6 +417,37 @@ export class DemoLayoutComponent {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly activeMenu = viewChild(RovingFocusDirective);
+
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected readonly contextualDocsLink = computed<{ route: string; label: string }>(() => {
+    const path = this.currentUrl().split(/[?#]/)[0];
+    if (path.startsWith('/demo/browser-apis')) {
+      return { route: '/docs/browser-web-apis', label: 'Browser APIs Docs' };
+    }
+    if (path.startsWith('/demo/security')) {
+      return { route: '/docs/security', label: 'Security Docs' };
+    }
+    if (path.startsWith('/demo/worker-http')) {
+      return { route: '/docs/worker-http', label: 'Worker HTTP Docs' };
+    }
+    if (path.startsWith('/demo/openlayers')) {
+      return { route: '/docs/openlayers', label: 'OpenLayers Docs' };
+    }
+    if (path.startsWith('/demo/storage')) {
+      return { route: '/docs/storage', label: 'Storage Docs' };
+    }
+    if (path.startsWith('/demo/yjs')) {
+      return { route: '/docs/yjs', label: 'Yjs Docs' };
+    }
+    return { route: '/docs', label: 'Docs' };
+  });
 
   protected groupIconId(group: { path?: string; items?: readonly { path: string }[] }): string {
     const raw = group.path ?? group.items?.[0]?.path ?? '/demo';

@@ -10,6 +10,8 @@ import {
 } from '@angular-helpers/security/signal-forms';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
+import { SECURITY_SNIPPETS } from '../security/security.snippets';
 
 interface SignupModel {
   email: string;
@@ -20,7 +22,7 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [CommonModule, FormField, DemoHeroComponent, DemoFieldComponent],
+  imports: [CommonModule, FormField, DemoHeroComponent, DemoFieldComponent, DemoCardComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -47,11 +49,17 @@ interface SignupModel {
         </p>
       </app-demo-hero>
 
-      <div class="svc-card max-w-3xl mx-auto" data-testid="sf-card">
-        <h2 class="svc-card-title mb-10">
-          <span class="w-2 h-8 bg-primary rounded-full"></span>
-          Secure Registration Form
-        </h2>
+      <app-demo-card
+        class="block max-w-3xl mx-auto"
+        [demo]="demo"
+        cardClass="svc-card"
+        data-testid="sf-card"
+      >
+        <ng-container demo-badges>
+          <span class="badge badge-outline border-primary/30 text-primary font-bold"
+            >Signal Forms</span
+          >
+        </ng-container>
 
         <form class="space-y-8">
           <app-demo-field
@@ -176,7 +184,7 @@ interface SignupModel {
               >{{ currentValue() | json }}</pre>
           </div>
         </form>
-      </div>
+      </app-demo-card>
 
       <div
         class="mt-16 p-8 bg-primary/5 rounded-[2.5rem] border border-primary/10 max-w-3xl mx-auto shadow-2xl"
@@ -199,6 +207,7 @@ interface SignupModel {
   `,
 })
 export class SecuritySignalFormsDemoComponent {
+  readonly demo = SECURITY_SNIPPETS.signalForms;
   readonly model = signal<SignupModel>({
     email: '',
     password: '',

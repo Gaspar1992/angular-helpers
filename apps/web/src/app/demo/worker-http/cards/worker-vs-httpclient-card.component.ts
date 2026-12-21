@@ -9,28 +9,17 @@ import type { FetchTimingResult } from '../shared/models';
 import { startCpuBurn, startDroppedFrameMonitor } from '../shared/utils';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-vs-httpclient-card',
-  imports: [ScrollableRegionDirective],
+  imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
-    <div class="svc-card col-span-full animate-in fade-in duration-300">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>🆚</span> Worker vs HttpClient</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">
+      <ng-container demo-badges>
         <span class="badge badge-warning font-black">v21.2.0</span>
-      </div>
-      <p class="svc-desc max-w-4xl">
-        Both buttons fetch
-        <code class="font-mono text-xs text-primary px-2 py-0.5 bg-primary/10 rounded-md">{{
-          url
-        }}</code>
-        while a CPU-burn loop runs on the main thread. The
-        <strong>dropped frames</strong> counter is a proxy for visible jank:
-        <code class="font-mono text-xs text-primary px-2 py-0.5 bg-primary/10 rounded-md"
-          >requestAnimationFrame</code
-        >
-        deltas above 25 ms.
-      </p>
+      </ng-container>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button
@@ -107,11 +96,12 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
           </table>
         </div>
       }
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class WorkerVsHttpClientCardComponent implements OnDestroy {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.workerVsHttpClient;
   private readonly http = inject(HttpClient);
   private readonly log = inject(WorkerHttpDemoLogService);
 

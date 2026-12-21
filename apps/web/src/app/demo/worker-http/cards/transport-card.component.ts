@@ -3,16 +3,17 @@ import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 import { ECHO_WORKER_URL } from '../shared/samples';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-transport-card',
+  imports: [DemoCardComponent],
   template: `
-    <div class="svc-card h-full flex flex-col">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>⚡</span> WorkerTransport</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card h-full">
+      <ng-container demo-badges>
         <span class="badge badge-primary font-black">Typed RPC</span>
-      </div>
-      <p class="svc-desc">Typed RPC bridge with request/response correlation and worker pool.</p>
+      </ng-container>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button
@@ -51,11 +52,12 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           </div>
         }
       </div>
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class TransportCardComponent implements OnDestroy {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.transport;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');

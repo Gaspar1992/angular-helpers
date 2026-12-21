@@ -1,28 +1,25 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-camera-demo',
-  imports: [FormsModule],
+  imports: [FormsModule, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="cam-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="cam-title">
-          <span class="text-primary text-2xl">📸</span> Camera
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-          @if (videoStream()) {
-            <span class="badge badge-primary animate-pulse font-black text-[9px]">LIVE</span>
-          }
-        </div>
-      </div>
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        @if (supported) {
+          <span class="badge badge-success font-black">supported</span>
+        } @else {
+          <span class="badge badge-error font-black">unsupported</span>
+        }
+        <span class="badge badge-info font-black">secure context</span>
+        @if (videoStream()) {
+          <span class="badge badge-primary animate-pulse font-black text-[9px]">LIVE</span>
+        }
+      </ng-container>
 
       <p class="svc-desc">
         High-performance media stream integration with device selection and instant snapshots.
@@ -116,10 +113,11 @@ import { FormsModule } from '@angular/forms';
           }
         </div>
       </div>
-    </section>
+    </app-demo-card>
   `,
 })
 export class CameraDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['camera'];
   readonly supported = typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
 
   selectedCamera = '';
