@@ -11,6 +11,7 @@ import { WorkerVsHttpClientCardComponent } from './cards/worker-vs-httpclient-ca
 import { StreamsPolyfillCardComponent } from './cards/streams-polyfill-card.component';
 import { WorkerHttpDemoLogService } from './shared/log.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 
 @Component({
   selector: 'app-worker-http-demo',
@@ -27,6 +28,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
     WorkerVsHttpClientCardComponent,
     StreamsPolyfillCardComponent,
     DemoHeroComponent,
+    WidgetErrorFallbackComponent,
   ],
   template: `
     <div class="demo-page">
@@ -48,21 +50,102 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
       />
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <app-worker-http-transport-card />
-        <app-worker-http-hmac-card />
-        <app-worker-http-hash-card />
-        <app-worker-http-aes-card />
+        @boundary {
+          <app-worker-http-transport-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Worker Transport"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-hmac-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="HMAC Signing"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-hash-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Content Hashing"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-aes-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="AES Encryption"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
       </div>
 
       <div class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <app-worker-http-streams-polyfill-card />
-        <app-worker-http-cancellation-card />
+        @boundary {
+          <app-worker-http-streams-polyfill-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Streams Polyfill"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-cancellation-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Request Cancellation"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
       </div>
 
       <div class="mt-8 grid grid-cols-1 gap-8">
-        <app-worker-http-backend-card />
-        <app-worker-http-serializer-comparison-card />
-        <app-worker-http-vs-httpclient-card />
+        @boundary {
+          <app-worker-http-backend-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Worker HttpBackend"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-serializer-comparison-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Serializer Comparison"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
+        @boundary {
+          <app-worker-http-vs-httpclient-card />
+        } @error (let err) {
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="Worker vs HttpClient"
+            [compact]="true"
+            (retry)="$reset()"
+          />
+        }
       </div>
 
       <section class="mt-16 svc-card bg-slate-950/35 backdrop-blur-md" aria-label="Activity log">

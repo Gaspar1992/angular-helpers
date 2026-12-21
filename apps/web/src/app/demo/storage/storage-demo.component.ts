@@ -16,6 +16,7 @@ import {
   LocalStorageTransport,
 } from '@angular-helpers/storage';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -54,6 +55,7 @@ interface TaskEntity {
     FormRoot,
     JsonPipe,
     DemoHeroComponent,
+    WidgetErrorFallbackComponent,
     ScrollableRegionDirective,
     RovingFocusDirective,
   ],

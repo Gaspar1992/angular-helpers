@@ -15,232 +15,136 @@
   <div
     class="map-stage-container relative w-full h-[460px] sm:h-[560px] lg:h-[650px] rounded-3xl overflow-hidden shadow-2xl border border-base-content/5 bg-base-200"
   >
-    <ol-map
-      [center]="center()"
-      [zoom]="zoom()"
-      (viewChange)="center.set($event.center); zoom.set($event.zoom)"
-      (mapClick)="onMapClick($event)"
-      class="w-full h-full"
-    >
-      <!-- Controls -->
-      <ol-zoom-control [delta]="1"></ol-zoom-control>
-      <ol-rotate-control [autoHide]="true"></ol-rotate-control>
-      <ol-attribution-control [collapsible]="true"></ol-attribution-control>
-      <ol-scale-line-control unit="metric"></ol-scale-line-control>
-      <ol-fullscreen-control></ol-fullscreen-control>
-      <ol-geolocation-control position="top-right"></ol-geolocation-control>
-
-      <!-- Layer Switcher -->
-      <ol-layer-switcher
-        position="top-right"
-        [layers]="layerSwitcherItems()"
-        [collapsible]="true"
-        [showOpacity]="true"
-        (visibilityChange)="onLayerVisibilityChange($event)"
-        (opacityChange)="onLayerOpacityChange($event)"
+    @boundary {
+      <ol-map
+        [center]="center()"
+        [zoom]="zoom()"
+        (viewChange)="center.set($event.center); zoom.set($event.zoom)"
+        (mapClick)="onMapClick($event)"
+        class="w-full h-full"
       >
-      </ol-layer-switcher>
+        <!-- Controls -->
+        <ol-zoom-control [delta]="1"></ol-zoom-control>
+        <ol-rotate-control [autoHide]="true"></ol-rotate-control>
+        <ol-attribution-control [collapsible]="true"></ol-attribution-control>
+        <ol-scale-line-control unit="metric"></ol-scale-line-control>
+        <ol-fullscreen-control></ol-fullscreen-control>
+        <ol-geolocation-control position="top-right"></ol-geolocation-control>
 
-      <!-- Basemap Switcher -->
-      <ol-basemap-switcher
-        position="top-center"
-        [basemaps]="basemaps"
-        [activeBasemap]="activeBasemap()"
-        (basemapChange)="onBasemapChange($event)"
-      >
-      </ol-basemap-switcher>
-
-      <!-- Vector Layer: City pins (with hover tooltip showing the name property) -->
-      <ol-vector-layer
-        id="cities"
-        [features]="cityFeatures()"
-        [zIndex]="10"
-        [visible]="layerVisibility()['cities']"
-        [olTooltip]="'name'"
-        [olTooltipLayer]="'cities'"
-      >
-        <ol-cluster
-          [distance]="40"
-          [spiderfyOnSelect]="true"
-          (spiderfyClick)="onSpiderfyClick($event)"
-        ></ol-cluster>
-      </ol-vector-layer>
-
-      <ol-heatmap-layer
-        id="heatmap"
-        [features]="cityFeatures()"
-        [zIndex]="9"
-        [visible]="layerVisibility()['heatmap']"
-        [blur]="40000"
-        [radius]="20000"
-        radiusUnit="meters"
-        weight="population"
-      >
-      </ol-heatmap-layer>
-
-      <!-- Declarative popup bound to the selected city -->
-      <ol-popup
-        [position]="selectedCityCoord()"
-        [closeButton]="true"
-        [autoPan]="true"
-        (closed)="clearSelection()"
-      >
-        @if (selectedCityInfo(); as info) {
-          <div
-            class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-xl p-5 min-w-[220px]"
-          >
-            <div class="font-black text-lg text-base-content mb-1">{{ info.name }}</div>
-            <div class="divider my-2 opacity-10"></div>
-            <div class="flex justify-between items-center text-sm">
-              <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
-              <span class="font-mono font-bold text-primary">{{
-                info.population.toLocaleString()
-              }}</span>
-            </div>
-          </div>
-        }
-      </ol-popup>
-
-      <!-- Vector Layer: Drawn features — OL Draw manages this source directly -->
-      <ol-vector-layer
-        id="drawn-features"
-        [zIndex]="11"
-        [visible]="layerVisibility()['drawn-features']"
-      >
-      </ol-vector-layer>
-
-      <!-- WebGL Performance Layer vs Standard Vector Layer -->
-      @if (webglActive()) {
-        <ol-webgl-vector-layer
-          #webglLayer
-          id="webgl-perf"
-          [features]="webglFeatures()"
-          [zIndex]="15"
-          [flatStyle]="{
-            'circle-radius': [
-              '+',
-              ['var', 'baseRadius'],
-              ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
-            ],
-            'circle-fill-color': ['case', ['==', ['get', 'type'], 'alert'], '#ff5252', '#3b82f6'],
-            'circle-stroke-color': '#ffffff',
-            'circle-stroke-width': 1,
-          }"
-          [variables]="{ time: timeSvc.currentTime(), baseRadius: webglPointRadius() }"
+        <!-- Layer Switcher -->
+        <ol-layer-switcher
+          position="top-right"
+          [layers]="layerSwitcherItems()"
+          [collapsible]="true"
+          [showOpacity]="true"
+          (visibilityChange)="onLayerVisibilityChange($event)"
+          (opacityChange)="onLayerOpacityChange($event)"
         >
-        </ol-webgl-vector-layer>
-      } @else {
-        <ol-vector-layer id="webgl-perf-canvas" [features]="webglFeatures()" [zIndex]="15">
+        </ol-layer-switcher>
+
+        <!-- Basemap Switcher -->
+        <ol-basemap-switcher
+          position="top-center"
+          [basemaps]="basemaps"
+          [activeBasemap]="activeBasemap()"
+          (basemapChange)="onBasemapChange($event)"
+        >
+        </ol-basemap-switcher>
+
+        <!-- Vector Layer: City pins (with hover tooltip showing the name property) -->
+        <ol-vector-layer
+          id="cities"
+          [features]="cityFeatures()"
+          [zIndex]="10"
+          [visible]="layerVisibility()['cities']"
+          [olTooltip]="'name'"
+          [olTooltipLayer]="'cities'"
+        >
+          <ol-cluster
+            [distance]="40"
+            [spiderfyOnSelect]="true"
+            (spiderfyClick)="onSpiderfyClick($event)"
+          ></ol-cluster>
         </ol-vector-layer>
-      }
-    </ol-map>
 
-    <!-- Premium Glassmorphic Toolbar (floating over map) -->
-    <div class="ol-demo-toolbar absolute bottom-6 left-1/2 -translate-x-1/2">
-      <!-- Select Toggle -->
-      <button
-        class="ol-demo-toolbar__btn"
-        [class.ol-demo-toolbar__btn--active]="selectActive()"
-        (click)="toggleSelect()"
-        title="Select Features"
-        aria-label="Select tool"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+        <ol-heatmap-layer
+          id="heatmap"
+          [features]="cityFeatures()"
+          [zIndex]="9"
+          [visible]="layerVisibility()['heatmap']"
+          [blur]="40000"
+          [radius]="20000"
+          radiusUnit="meters"
+          weight="population"
         >
-          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-        </svg>
-        <span>Select</span>
-      </button>
+        </ol-heatmap-layer>
 
-      <!-- Draw Toggle -->
-      <button
-        class="ol-demo-toolbar__btn"
-        [class.ol-demo-toolbar__btn--active]="drawActive()"
-        (click)="toggleDraw()"
-        title="Draw {{ drawType() }}"
-        aria-label="Draw tool"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+        <!-- Declarative popup bound to the selected city -->
+        <ol-popup
+          [position]="selectedCityCoord()"
+          [closeButton]="true"
+          [autoPan]="true"
+          (closed)="clearSelection()"
         >
-          <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-        </svg>
-        <span>Draw</span>
-      </button>
+          @if (selectedCityInfo(); as info) {
+            <div
+              class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-xl p-5 min-w-[220px]"
+            >
+              <div class="font-black text-lg text-base-content mb-1">{{ info.name }}</div>
+              <div class="divider my-2 opacity-10"></div>
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
+                <span class="font-mono font-bold text-primary">{{
+                  info.population.toLocaleString()
+                }}</span>
+              </div>
+            </div>
+          }
+        </ol-popup>
 
-      <!-- Modify Toggle -->
-      <button
-        class="ol-demo-toolbar__btn"
-        [class.ol-demo-toolbar__btn--active]="modifyActive()"
-        (click)="toggleModify()"
-        title="Modify Features"
-        aria-label="Modify tool"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+        <!-- Vector Layer: Drawn features — OL Draw manages this source directly -->
+        <ol-vector-layer
+          id="drawn-features"
+          [zIndex]="11"
+          [visible]="layerVisibility()['drawn-features']"
         >
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
-        <span>Modify</span>
-      </button>
+        </ol-vector-layer>
 
-      <button
-        class="ol-demo-toolbar__btn"
-        [class.ol-demo-toolbar__btn--active]="measureActive()"
-        (click)="toggleMeasure()"
-        title="Measure Distance/Area"
-        aria-label="Measure tool"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M3 3v18h18" />
-          <path d="M18 17V9" />
-          <path d="M13 17V5" />
-          <path d="M8 17v-3" />
-        </svg>
-        <span>Measure</span>
-      </button>
+        <!-- WebGL Performance Layer vs Standard Vector Layer -->
+        @if (webglActive()) {
+          <ol-webgl-vector-layer
+            #webglLayer
+            id="webgl-perf"
+            [features]="webglFeatures()"
+            [zIndex]="15"
+            [flatStyle]="{
+              'circle-radius': [
+                '+',
+                ['var', 'baseRadius'],
+                ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
+              ],
+              'circle-fill-color': ['case', ['==', ['get', 'type'], 'alert'], '#ff5252', '#3b82f6'],
+              'circle-stroke-color': '#ffffff',
+              'circle-stroke-width': 1,
+            }"
+            [variables]="{ time: timeSvc.currentTime(), baseRadius: webglPointRadius() }"
+          >
+          </ol-webgl-vector-layer>
+        } @else {
+          <ol-vector-layer id="webgl-perf-canvas" [features]="webglFeatures()" [zIndex]="15">
+          </ol-vector-layer>
+        }
+      </ol-map>
 
-      @if (selectActive() && interactionService.hasSelection()) {
+      <!-- Premium Glassmorphic Toolbar (floating over map) -->
+      <div class="ol-demo-toolbar absolute bottom-6 left-1/2 -translate-x-1/2">
+        <!-- Select Toggle -->
         <button
-          class="ol-demo-toolbar__btn text-error hover:bg-error/10"
-          (click)="clearSelection()"
-          aria-label="Clear selection"
+          class="ol-demo-toolbar__btn"
+          [class.ol-demo-toolbar__btn--active]="selectActive()"
+          (click)="toggleSelect()"
+          title="Select Features"
+          aria-label="Select tool"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -249,232 +153,289 @@
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="3"
+            stroke-width="2.5"
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path d="M18 6L6 18M6 6l12 12" />
+            <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
           </svg>
-          <span>Clear</span>
+          <span>Select</span>
         </button>
-      }
 
-      <!-- Draw Type Selector -->
-      @if (drawActive()) {
-        <div class="flex items-center animate-sub-menu">
-          <div class="ol-demo-toolbar__divider"></div>
-          <div class="flex flex-row gap-1 items-center px-1">
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Polygon'"
-              (click)="onDrawTypeClick('Polygon')"
-              title="Polygon"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <path d="M12 2l10 6v10l-10 6-10-6V8z" />
-              </svg>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'LineString'"
-              (click)="onDrawTypeClick('LineString')"
-              title="Line"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <path d="M5 19L19 5" />
-              </svg>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Point'"
-              (click)="onDrawTypeClick('Point')"
-              title="Point"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-              >
-                <circle cx="12" cy="12" r="4" />
-              </svg>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Circle'"
-              (click)="onDrawTypeClick('Circle')"
-              title="Circle"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <circle cx="12" cy="12" r="10" />
-              </svg>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Ellipse'"
-              (click)="onDrawTypeClick('Ellipse')"
-              title="Ellipse"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <ellipse cx="12" cy="12" rx="9" ry="5" />
-              </svg>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn"
-              [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Donut'"
-              (click)="onDrawTypeClick('Donut')"
-              title="Donut"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="12" r="4" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      }
+        <!-- Draw Toggle -->
+        <button
+          class="ol-demo-toolbar__btn"
+          [class.ol-demo-toolbar__btn--active]="drawActive()"
+          (click)="toggleDraw()"
+          title="Draw {{ drawType() }}"
+          aria-label="Draw tool"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+          </svg>
+          <span>Draw</span>
+        </button>
 
-      <!-- Measure Type Selector -->
-      @if (measureActive()) {
-        <div class="flex items-center animate-sub-menu">
-          <div class="ol-demo-toolbar__divider"></div>
-          <div class="flex flex-row gap-1 items-center px-1">
-            <button
-              class="ol-demo-toolbar__btn font-bold px-4"
-              [class.ol-demo-toolbar__btn--active-secondary]="measureType() === 'Polygon'"
-              (click)="onMeasureTypeClick('Polygon')"
-              title="Area"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <path d="M12 2l10 6v10l-10 6-10-6V8z" />
-              </svg>
-              <span class="ml-1 text-[10px] uppercase">Area</span>
-            </button>
-            <button
-              class="ol-demo-toolbar__btn font-bold px-4"
-              [class.ol-demo-toolbar__btn--active-secondary]="measureType() === 'LineString'"
-              (click)="onMeasureTypeClick('LineString')"
-              title="Distance"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-              >
-                <path d="M5 19L19 5" />
-              </svg>
-              <span class="ml-1 text-[10px] uppercase">Dist</span>
-            </button>
-          </div>
-        </div>
-      }
-    </div>
+        <!-- Modify Toggle -->
+        <button
+          class="ol-demo-toolbar__btn"
+          [class.ol-demo-toolbar__btn--active]="modifyActive()"
+          (click)="toggleModify()"
+          title="Modify Features"
+          aria-label="Modify tool"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+          </svg>
+          <span>Modify</span>
+        </button>
 
-    <!-- Floating Status Badges -->
-    @if (interactionService.selectionCount() > 0 || drawnCount() > 0) {
-      <div class="absolute top-4 left-14 z-[50] flex flex-col gap-2">
-        @if (interactionService.selectionCount() > 0) {
-          <div
-            class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-base-content"
+        <button
+          class="ol-demo-toolbar__btn"
+          [class.ol-demo-toolbar__btn--active]="measureActive()"
+          (click)="toggleMeasure()"
+          title="Measure Distance/Area"
+          aria-label="Measure tool"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 3v18h18" />
+            <path d="M18 17V9" />
+            <path d="M13 17V5" />
+            <path d="M8 17v-3" />
+          </svg>
+          <span>Measure</span>
+        </button>
+
+        @if (selectActive() && interactionService.hasSelection()) {
+          <button
+            class="ol-demo-toolbar__btn text-error hover:bg-error/10"
+            (click)="clearSelection()"
+            aria-label="Clear selection"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              class="w-4 h-4 mr-2"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2.5"
+              stroke-width="3"
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <polyline points="9 11 12 14 22 4"></polyline>
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              <path d="M18 6L6 18M6 6l12 12" />
             </svg>
-            {{ interactionService.selectionCount() }} selected
+            <span>Clear</span>
+          </button>
+        }
+
+        <!-- Draw Type Selector -->
+        @if (drawActive()) {
+          <div class="flex items-center animate-sub-menu">
+            <div class="ol-demo-toolbar__divider"></div>
+            <div class="flex flex-row gap-1 items-center px-1">
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Polygon'"
+                (click)="onDrawTypeClick('Polygon')"
+                title="Polygon"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path d="M12 2l10 6v10l-10 6-10-6V8z" />
+                </svg>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'LineString'"
+                (click)="onDrawTypeClick('LineString')"
+                title="Line"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path d="M5 19L19 5" />
+                </svg>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Point'"
+                (click)="onDrawTypeClick('Point')"
+                title="Point"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                </svg>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Circle'"
+                (click)="onDrawTypeClick('Circle')"
+                title="Circle"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                </svg>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Ellipse'"
+                (click)="onDrawTypeClick('Ellipse')"
+                title="Ellipse"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <ellipse cx="12" cy="12" rx="9" ry="5" />
+                </svg>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn"
+                [class.ol-demo-toolbar__btn--active-secondary]="drawType() === 'Donut'"
+                (click)="onDrawTypeClick('Donut')"
+                title="Donut"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="4" />
+                </svg>
+              </button>
+            </div>
           </div>
         }
-        @if (drawnCount() > 0) {
-          <div
-            class="flex items-center gap-1 badge badge-secondary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-secondary/90 text-base-content"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              class="w-4 h-4 mr-2"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M12 20h9"></path>
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-            </svg>
-            {{ drawnCount() }} drawn
-            <button
-              class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-base-content/5 hover:bg-base-content/5 border-none text-base-content transition-all flex items-center justify-center p-0"
-              (click)="clearDrawnFeatures()"
-              title="Clear drawings"
+
+        <!-- Measure Type Selector -->
+        @if (measureActive()) {
+          <div class="flex items-center animate-sub-menu">
+            <div class="ol-demo-toolbar__divider"></div>
+            <div class="flex flex-row gap-1 items-center px-1">
+              <button
+                class="ol-demo-toolbar__btn font-bold px-4"
+                [class.ol-demo-toolbar__btn--active-secondary]="measureType() === 'Polygon'"
+                (click)="onMeasureTypeClick('Polygon')"
+                title="Area"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path d="M12 2l10 6v10l-10 6-10-6V8z" />
+                </svg>
+                <span class="ml-1 text-[10px] uppercase">Area</span>
+              </button>
+              <button
+                class="ol-demo-toolbar__btn font-bold px-4"
+                [class.ol-demo-toolbar__btn--active-secondary]="measureType() === 'LineString'"
+                (click)="onMeasureTypeClick('LineString')"
+                title="Distance"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path d="M5 19L19 5" />
+                </svg>
+                <span class="ml-1 text-[10px] uppercase">Dist</span>
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Floating Status Badges -->
+      @if (interactionService.selectionCount() > 0 || drawnCount() > 0) {
+        <div class="absolute top-4 left-14 z-[50] flex flex-col gap-2">
+          @if (interactionService.selectionCount() > 0) {
+            <div
+              class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-base-content"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                width="12"
-                height="12"
+                class="w-4 h-4 mr-2"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -482,12 +443,64 @@
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
               </svg>
-            </button>
-          </div>
-        }
+              {{ interactionService.selectionCount() }} selected
+            </div>
+          }
+          @if (drawnCount() > 0) {
+            <div
+              class="flex items-center gap-1 badge badge-secondary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-secondary/90 text-base-content"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="w-4 h-4 mr-2"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+              {{ drawnCount() }} drawn
+              <button
+                class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-base-content/5 hover:bg-base-content/5 border-none text-base-content transition-all flex items-center justify-center p-0"
+                (click)="clearDrawnFeatures()"
+                title="Clear drawings"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          }
+        </div>
+      }
+    } @error (let err) {
+      <div class="w-full h-full flex items-center justify-center p-6">
+        <div class="w-full max-w-lg">
+          <app-widget-error-fallback
+            [error]="err"
+            widgetName="OpenLayers Map"
+            fallbackTitle="Interactive map unavailable"
+            (retry)="$reset()"
+          />
+        </div>
       </div>
     }
   </div>
