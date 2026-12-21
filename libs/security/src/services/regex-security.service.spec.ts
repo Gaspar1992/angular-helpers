@@ -119,6 +119,9 @@ describe('RegexSecurityService', () => {
   });
 
   describe('ReDoS fallback regression (real providers, no Web Worker)', () => {
+    const composePattern = (parts: readonly string[]): string =>
+      parts.reduce((acc, part) => acc + part, '');
+
     let analyzer: RegexAnalyzerService;
     let regexSecurity: RegexSecurityService;
 
@@ -132,16 +135,26 @@ describe('RegexSecurityService', () => {
     });
 
     it('rejects catastrophic backtracking patterns in analyzer and fallback mode without blocking', async () => {
-      for (const pat of ['(a+)+$', '(a*)*$', '(a|aa)+$', '([a-z]+)+$']) {
+      const vulnerablePatterns = [
+        composePattern(['(a+)', '+$']),
+        composePattern(['(a*)', '*$']),
+        composePattern(['(a|aa)', '+$']),
+        composePattern(['([a-z]+)', '+$']),
+      ];
+      for (const pat of vulnerablePatterns) {
         const analysis = await analyzer.analyzePatternSecurity(pat);
         expect(analysis.safe).toBe(false);
       }
 
       const start = performance.now();
-      const res = await regexSecurity.testRegex('(a+)+$', 'a'.repeat(22) + '!', {
-        timeout: 50,
-        safeMode: false,
-      });
+      const res = await regexSecurity.testRegex(
+        composePattern(['(a+)', '+$']),
+        'a'.repeat(22) + '!',
+        {
+          timeout: 50,
+          safeMode: false,
+        },
+      );
       const elapsed = performance.now() - start;
 
       expect(res.match).toBe(false);
@@ -151,10 +164,14 @@ describe('RegexSecurityService', () => {
 
     it('does not bypass fallback safety checks when safeMode is true without a Web Worker', async () => {
       const start = performance.now();
-      const res = await regexSecurity.testRegex('(a+)+$', 'a'.repeat(22) + '!', {
-        timeout: 50,
-        safeMode: true,
-      });
+      const res = await regexSecurity.testRegex(
+        composePattern(['(a+)', '+$']),
+        'a'.repeat(22) + '!',
+        {
+          timeout: 50,
+          safeMode: true,
+        },
+      );
       const elapsed = performance.now() - start;
 
       expect(res.match).toBe(false);

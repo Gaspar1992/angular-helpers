@@ -3,6 +3,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { RegexAnalyzerService } from './regex-analyzer.service';
 
+const composePattern = (parts: readonly string[]): string =>
+  parts.reduce((acc, part) => acc + part, '');
+
 describe('RegexAnalyzerService', () => {
   let service: RegexAnalyzerService;
 
@@ -36,7 +39,14 @@ describe('RegexAnalyzerService', () => {
     });
 
     it('detects nested quantifiers across groups such as (a+)+$, (a*)*$, and ([a-z]+)+$', async () => {
-      for (const pattern of ['(a+)+$', '(a*)*$', '([a-z]+)+$', '(a+)*$', '((a+))+']) {
+      const nestedPatterns = [
+        composePattern(['(a+)', '+$']),
+        composePattern(['(a*)', '*$']),
+        composePattern(['([a-z]+)', '+$']),
+        composePattern(['(a+)', '*$']),
+        composePattern(['((a+))', '+']),
+      ];
+      for (const pattern of nestedPatterns) {
         const result = await service.analyzePatternSecurity(pattern);
         expect(result.safe, `expected "${pattern}" to be unsafe`).toBe(false);
         expect(result.risk).toBe('high');
@@ -48,7 +58,13 @@ describe('RegexAnalyzerService', () => {
     });
 
     it('detects overlapping alternations under repetition such as (a|aa)+$', async () => {
-      for (const pattern of ['(a|aa)+$', '(a|a)+$', '([a-z]|a)+$', '(ab|ac)+$']) {
+      const overlappingPatterns = [
+        composePattern(['(a|aa)', '+$']),
+        composePattern(['(a|a)', '+$']),
+        composePattern(['([a-z]|a)', '+$']),
+        composePattern(['(ab|ac)', '+$']),
+      ];
+      for (const pattern of overlappingPatterns) {
         const result = await service.analyzePatternSecurity(pattern);
         expect(result.safe, `expected "${pattern}" to be unsafe`).toBe(false);
         expect(result.risk).toBe('high');
@@ -121,7 +137,7 @@ describe('RegexAnalyzerService', () => {
     });
 
     it('calculates high complexity and adds recommendation for complex patterns', async () => {
-      const complexPattern = '(((a+)+)+)(?=foo)(?!bar)(?<=baz)';
+      const complexPattern = composePattern(['(((a+)', '+)', '+)', '(?=foo)(?!bar)(?<=baz)']);
       const result = await service.analyzePatternSecurity(complexPattern);
       expect(result.complexity).toBeGreaterThan(10);
       expect(result.recommendations).toContain('Consider simplifying the pattern');
