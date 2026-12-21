@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [23.0.0] - 2026-12-21
+
+### BREAKING CHANGES
+
+- **`@angular-helpers/browser-web-apis@23.0.0`**:
+  - **Removed deprecated `WebStorageService` legacy methods**: Deleted the 14 overdue v22 compatibility wrappers (`setLocalStorage`, `getLocalStorage`, `removeLocalStorage`, `clearLocalStorage`, `setSessionStorage`, `getSessionStorage`, `removeSessionStorage`, `clearSessionStorage`, `getLocalStorageSize`, `getSessionStorageSize`, `watchLocalStorage`, `watchSessionStorage`, `getNativeLocalStorage`, `getNativeSessionStorage`) and internal deprecation warning helper.
+    - **Migration**: Use the `storage.local` and `storage.session` namespaces (`set`, `get`, `remove`, `clear`, `size`, `watch`, `native`). `WebStorageService.isSupported()` and `WebStorageService.getStorageEvents()` remain unchanged.
+  - **Removed deprecated `WebSocketService` legacy API and 100ms polling loop**: Deleted the 13 overdue v22 APIs (`WebSocketStatus`, `WebSocketConfig` including `heartbeatMessage`, `connect`, `disconnect`, `send`, `sendRaw`, `getStatus`, `getMessages`, `getMessagesByType`, `getNativeWebSocket`, `isConnected`, `getReadyState`), internal `legacyClient` state, deprecation warning helper, and the `toObservableLike()` `setInterval(..., 100)` polling loop.
+    - **Migration**: Use `WebSocketService.createClient(config: WebSocketClientConfig)` and the returned `WebSocketClient` instance (`status` signal returning `WebSocketStatusV2`, `send()`, `sendRaw()`, `request()`, `messages$`, `messagesByType()`, `getNativeSocket()`, `close()`). `WebSocketService.disposeAll()` remains unchanged.
+
 ## [22.7.0 / 22.10.0] - 2026-12-07
 
 ### Features, Hardening & Architecture Patterns

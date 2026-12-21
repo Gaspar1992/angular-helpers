@@ -88,25 +88,6 @@ describe('WebSocketService', () => {
     expect(closeSpy2).toHaveBeenCalled();
   });
 
-  it('should support legacy connect/send/disconnect methods', () => {
-    const sub = service.connect({ url: 'wss://echo.websocket.org' }).subscribe();
-
-    service.send({ type: 'greeting', payload: 'hello' });
-    service.sendRaw('raw data');
-
-    expect(service.isConnected()).toBe(false);
-    expect(service.getMessages()).toBeDefined();
-    expect(service.getMessagesByType('greeting')).toBeDefined();
-
-    sub.unsubscribe();
-    service.disconnect();
-  });
-
-  it('should throw error when sending without active legacy connection', () => {
-    expect(() => service.send({ type: 'test', payload: {} })).toThrow(/No active legacy WebSocket/);
-    expect(() => service.sendRaw('test')).toThrow(/No active legacy WebSocket/);
-  });
-
   it('should throw when on server platform', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({

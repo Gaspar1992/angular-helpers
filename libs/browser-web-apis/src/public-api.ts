@@ -19,9 +19,7 @@ export {
 } from './services/web-storage.service';
 export {
   WebSocketService,
-  type WebSocketConfig,
   type WebSocketMessage,
-  type WebSocketStatus,
   type WebSocketStatusV2,
   type WebSocketClientConfig,
   WebSocketClient,
@@ -326,4 +324,4 @@ export { injectWebShare, type WebShareRef, type WebShareResult } from './fns/inj
 export * from './providers';
 
 // Version
-export const version = '22.10.0';
+export const version = '23.0.0';

@@ -103,33 +103,4 @@ describe('WebStorageService', () => {
     expect(event.newValue).toBe('blue');
     expect(event.storageArea).toBe('localStorage');
   });
-
-  it('should support legacy deprecated methods', () => {
-    expect(service.setLocalStorage('legKey', 'val')).toBe(true);
-    expect(service.getLocalStorage('legKey')).toBe('val');
-    expect(service.getLocalStorageSize()).toBeGreaterThan(0);
-    expect(service.removeLocalStorage('legKey')).toBe(true);
-    expect(service.clearLocalStorage()).toBe(true);
-
-    expect(service.setSessionStorage('legSess', 'val2')).toBe(true);
-    expect(service.getSessionStorage('legSess')).toBe('val2');
-    expect(service.getSessionStorageSize()).toBeGreaterThan(0);
-    expect(service.removeSessionStorage('legSess')).toBe(true);
-    expect(service.clearSessionStorage()).toBe(true);
-
-    expect(service.getNativeLocalStorage()).toBe(window.localStorage);
-    expect(service.getNativeSessionStorage()).toBe(window.sessionStorage);
-  });
-
-  it('should watch legacy methods', async () => {
-    const watchLocal$ = service.watchLocalStorage('testWatch');
-    const promise = firstValueFrom(watchLocal$.pipe(take(1)));
-    service.setLocalStorage('testWatch', 'hello');
-    expect(await promise).toBe('hello');
-
-    const watchSess$ = service.watchSessionStorage('testWatchSess');
-    const sessPromise = firstValueFrom(watchSess$.pipe(take(1)));
-    service.setSessionStorage('testWatchSess', 'world');
-    expect(await sessPromise).toBe('world');
-  });
 });
