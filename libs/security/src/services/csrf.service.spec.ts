@@ -15,6 +15,7 @@ import { of } from 'rxjs';
 import { CsrfService, CSRF_CONFIG, withCsrfHeader } from './csrf.service';
 import { WebCryptoService } from './web-crypto.service';
 import { provideSecurity } from '../providers';
+import { withCsrf } from '../features';
 
 describe('CsrfService & withCsrfHeader', () => {
   let service: CsrfService;
@@ -372,7 +373,7 @@ describe('CsrfService & withCsrfHeader', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
-          provideSecurity({ enableCsrf: true }),
+          provideSecurity(withCsrf()),
           provideHttpClient(withInterceptors([withCsrfHeader()])),
           provideHttpClientTesting(),
         ],

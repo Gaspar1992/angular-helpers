@@ -1,4 +1,17 @@
-import { provideRegexSecurity, provideSecurity } from '@angular-helpers/security';
+import {
+  provideRegexSecurity,
+  provideSecurity,
+  withCsrf,
+  withHibp,
+  withInputSanitizer,
+  withJwt,
+  withPasswordStrength,
+  withRateLimiter,
+  withRegexSecurity,
+  withSecureStorage,
+  withSensitiveClipboard,
+  withWebCrypto,
+} from '@angular-helpers/security';
 import type { Routes } from '@angular/router';
 
 export const SECURITY_DEMO_ROUTES: Routes = [
@@ -6,14 +19,14 @@ export const SECURITY_DEMO_ROUTES: Routes = [
     path: '',
     loadComponent: () => import('./security-demo.component').then((m) => m.SecurityDemoComponent),
     providers: [
-      provideSecurity({
-        enableRegexSecurity: true,
-        enableWebCrypto: true,
-        enableSecureStorage: true,
-        enableInputSanitizer: true,
-        enablePasswordStrength: true,
-        enableRateLimiter: true,
-      }),
+      provideSecurity(
+        withRegexSecurity(),
+        withWebCrypto(),
+        withSecureStorage(),
+        withInputSanitizer(),
+        withPasswordStrength(),
+        withRateLimiter(),
+      ),
     ],
   },
 ];
@@ -26,13 +39,13 @@ export const SECURITY_UTILITIES_ROUTES: Routes = [
         (m) => m.SecurityUtilitiesDemoComponent,
       ),
     providers: [
-      provideSecurity({
-        enableJwt: true,
-        enableHibp: true,
-        enableRateLimiter: true,
-        enableCsrf: true,
-        enableSensitiveClipboard: true,
-      }),
+      provideSecurity(
+        withJwt(),
+        withHibp(),
+        withRateLimiter(),
+        withCsrf(),
+        withSensitiveClipboard(),
+      ),
     ],
   },
 ];
@@ -44,11 +57,7 @@ export const SECURITY_SIGNAL_FORMS_ROUTES: Routes = [
       import('../security-signal-forms/security-signal-forms-demo.component').then(
         (m) => m.SecuritySignalFormsDemoComponent,
       ),
-    providers: [
-      provideSecurity({
-        enableHibp: true,
-      }),
-    ],
+    providers: [provideSecurity(withHibp())],
   },
 ];
 

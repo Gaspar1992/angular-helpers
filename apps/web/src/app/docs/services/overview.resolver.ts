@@ -65,14 +65,11 @@ export async function getOverviewConfig(
         packageName: 'security',
         npmPackage: '@angular-helpers/security',
         lead: 'Security-focused Angular services for validation, crypto, and safe storage.',
-        providerExample: `import { provideSecurity } from '@angular-helpers/security';
+        providerExample: `import { provideSecurity, withRegexSecurity, withWebCrypto } from '@angular-helpers/security';
   
   bootstrapApplication(AppComponent, {
     providers: [
-      provideSecurity({
-        enableRegexSecurity: true,
-        enableWebCrypto: true,
-      }),
+      provideSecurity(withRegexSecurity(), withWebCrypto()),
     ],
   });`,
         serviceGroups: [

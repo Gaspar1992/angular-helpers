@@ -177,7 +177,7 @@ function isOriginAllowed(
  * @example
  * bootstrapApplication(App, {
  *   providers: [
- *     provideSecurity({ enableCsrf: true }),
+ *     provideSecurity(withCsrf()),
  *     provideHttpClient(
  *       withInterceptors([withCsrfHeader({ allowedOrigins: ['https://api.example.com'] })]),
  *     ),
