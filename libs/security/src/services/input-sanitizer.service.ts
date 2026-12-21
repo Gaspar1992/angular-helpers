@@ -11,6 +11,7 @@ export interface SanitizerConfig {
   allowedTags?: string[];
   allowedAttributes?: Record<string, string[]>;
   enableDefaultTrustedTypesPolicy?: boolean;
+  allowedScriptOrigins?: string[];
 }
 
 export interface TrustedHTML {
@@ -42,23 +43,33 @@ interface TrustedTypePolicyFactory {
   createPolicy(policyName: string, policyOptions?: TrustedTypePolicyOptions): TrustedTypePolicy;
 }
 
-interface SanitizerElementConfig {
+interface W3CSanitizerElement {
+  name: string;
+  attributes?: string[];
+}
+
+interface W3CSanitizerConfig {
+  elements: W3CSanitizerElement[];
+  attributes: string[];
+}
+
+interface LegacySanitizerConfig {
   allowElements: string[];
   allowAttributes: Record<string, string[]>;
 }
 
 interface LegacySanitizer {
-  sanitizeToString(input: string): string;
+  sanitizeToString?(input: string): string;
 }
 
 interface ElementWithSetHTML extends Omit<HTMLElement, 'setHTML'> {
-  setHTML(input: string, options?: { sanitizer?: SanitizerElementConfig }): void;
+  setHTML(input: string, options?: { sanitizer?: W3CSanitizerConfig }): void;
 }
 
 interface WindowWithSanitizerApis extends Omit<Window, 'trustedTypes' | 'Sanitizer'> {
   trustedTypes?: TrustedTypePolicyFactory;
   __ttPolicies?: Map<string, TrustedTypePolicy>;
-  Sanitizer?: new (config: SanitizerElementConfig) => LegacySanitizer;
+  Sanitizer?: new (config: LegacySanitizerConfig) => LegacySanitizer;
 }
 
 export const SANITIZER_CONFIG = new InjectionToken<SanitizerConfig>('SANITIZER_CONFIG');
@@ -86,12 +97,14 @@ export class InputSanitizerService {
 
   private readonly allowedTags: readonly string[];
   private readonly allowedAttributes: Readonly<Record<string, readonly string[]>>;
+  private readonly allowedScriptOrigins: ReadonlySet<string>;
   private readonly trustedTypesPolicy?: TrustedTypePolicy;
 
   constructor() {
     const config = inject(SANITIZER_CONFIG, { optional: true }) ?? {};
     this.allowedTags = config.allowedTags ?? DEFAULT_ALLOWED_TAGS;
     this.allowedAttributes = config.allowedAttributes ?? DEFAULT_ALLOWED_ATTRIBUTES;
+    this.allowedScriptOrigins = this.normalizeAllowedScriptOrigins(config.allowedScriptOrigins);
 
     const win =
       typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
@@ -124,13 +137,7 @@ export class InputSanitizerService {
               );
             };
             policyOptions.createScriptURL = (input: string) => {
-              const sanitized = sanitizeUrlString(input);
-              if (sanitized === null) {
-                throw new TypeError(
-                  'TrustedTypes default policy: unsafe script URL blocked by @angular-helpers/security',
-                );
-              }
-              return sanitized;
+              return this.validateScriptUrl(input);
             };
           }
 
@@ -160,14 +167,11 @@ export class InputSanitizerService {
       throw new Error('sanitizeHtml requires a browser environment (DOMParser unavailable)');
     }
 
-    // 1. Try native Element.prototype.setHTML (modern standard in Firefox 148+, etc.)
+    // 1. Try native Element.prototype.setHTML (modern W3C Sanitizer API)
     if (typeof Element !== 'undefined' && 'setHTML' in Element.prototype) {
       try {
         const tempDiv = document.createElement('div') as unknown as ElementWithSetHTML;
-        const config: SanitizerElementConfig = {
-          allowElements: this.allowedTags as string[],
-          allowAttributes: this.allowedAttributes as Record<string, string[]>,
-        };
+        const config = this.buildNativeSanitizerConfig();
         tempDiv.setHTML(input, { sanitizer: config });
         return tempDiv.innerHTML;
       } catch {
@@ -175,19 +179,18 @@ export class InputSanitizerService {
       }
     }
 
-    // 2. Try older Sanitizer API spec draft (implemented in some Chrome versions)
+    // 2. Try older Sanitizer API spec draft (implemented in some legacy Chrome versions)
     const win =
       typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
     if (win?.Sanitizer !== undefined) {
       try {
-        const tempDiv = document.createElement('div');
-        const config: SanitizerElementConfig = {
-          allowElements: this.allowedTags as string[],
-          allowAttributes: this.allowedAttributes as Record<string, string[]>,
-        };
+        const config = this.buildLegacySanitizerConfig();
         const sanitizer = new win.Sanitizer(config);
-        tempDiv.innerHTML = sanitizer.sanitizeToString(input);
-        return tempDiv.innerHTML;
+        if (typeof sanitizer.sanitizeToString === 'function') {
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = sanitizer.sanitizeToString(input);
+          return tempDiv.innerHTML;
+        }
       } catch {
         // Fallback on error
       }
@@ -198,6 +201,111 @@ export class InputSanitizerService {
       allowedTags: this.allowedTags,
       allowedAttributes: this.allowedAttributes,
     });
+  }
+
+  private buildNativeSanitizerConfig(): W3CSanitizerConfig {
+    const seen = new Set<string>();
+    const elements: W3CSanitizerElement[] = [];
+
+    for (const tag of this.allowedTags) {
+      const name = tag.toLowerCase();
+      if (seen.has(name)) continue;
+      seen.add(name);
+
+      const attrs = this.allowedAttributes[tag] ?? this.allowedAttributes[name];
+      if (attrs && attrs.length > 0) {
+        elements.push({ name, attributes: Array.from(new Set(attrs)) });
+      } else {
+        elements.push({ name });
+      }
+    }
+
+    return {
+      elements,
+      attributes: [],
+    };
+  }
+
+  private buildLegacySanitizerConfig(): LegacySanitizerConfig {
+    const allowElements = Array.from(new Set(this.allowedTags.map((tag) => tag.toLowerCase())));
+    const allowedTagSet = new Set(allowElements);
+    const allowAttributes: Record<string, string[]> = {};
+
+    for (const [tag, attrs] of Object.entries(this.allowedAttributes)) {
+      const tagName = tag.toLowerCase();
+      if (!allowedTagSet.has(tagName)) continue;
+
+      for (const attr of attrs) {
+        if (!allowAttributes[attr]) {
+          allowAttributes[attr] = [];
+        }
+        if (!allowAttributes[attr].includes(tagName)) {
+          allowAttributes[attr].push(tagName);
+        }
+      }
+    }
+
+    return {
+      allowElements,
+      allowAttributes,
+    };
+  }
+
+  private normalizeAllowedScriptOrigins(origins?: readonly string[]): Set<string> {
+    const normalized = new Set<string>();
+    if (!origins) return normalized;
+
+    for (const origin of origins) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol === 'https:' && parsed.origin !== 'null') {
+          normalized.add(parsed.origin);
+        }
+      } catch {
+        // Ignore malformed origin entries
+      }
+    }
+
+    return normalized;
+  }
+
+  private validateScriptUrl(input: string): string {
+    if (!input || !input.trim()) {
+      throw new TypeError(
+        'TrustedTypes default policy: unsafe script URL blocked by @angular-helpers/security',
+      );
+    }
+
+    const rawOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+    const currentOrigin = rawOrigin && rawOrigin !== 'null' ? rawOrigin : undefined;
+
+    let parsed: URL;
+    try {
+      parsed = currentOrigin ? new URL(input, currentOrigin) : new URL(input);
+    } catch {
+      throw new TypeError(
+        'TrustedTypes default policy: unsafe script URL blocked by @angular-helpers/security',
+      );
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new TypeError(
+        'TrustedTypes default policy: unsafe script URL blocked by @angular-helpers/security',
+      );
+    }
+
+    const isSameOrigin = currentOrigin !== undefined && parsed.origin === currentOrigin;
+    if (isSameOrigin) {
+      return parsed.toString();
+    }
+
+    if (parsed.protocol === 'https:' && this.allowedScriptOrigins.has(parsed.origin)) {
+      return parsed.toString();
+    }
+
+    throw new TypeError(
+      'TrustedTypes default policy: untrusted script URL origin blocked by @angular-helpers/security',
+    );
   }
 
   /**
