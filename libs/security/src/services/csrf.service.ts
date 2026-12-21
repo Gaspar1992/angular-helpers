@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, PLATFORM_ID, inject } from '@angular/core';
+import { DOCUMENT, Injectable, InjectionToken, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
   type HttpHandlerFn,
@@ -97,14 +97,80 @@ export interface CsrfHeaderOptions {
   headerName?: string;
   /** HTTP methods on which the header is injected. Default: `['POST','PUT','PATCH','DELETE']`. */
   methods?: readonly HttpMethod[];
+  /**
+   * Additional cross-origin API origins permitted to receive the CSRF header.
+   * By default, the header is only attached to same-origin HTTP(S) requests.
+   * Entries are normalized via `new URL(entry).origin`; invalid or non-HTTP(S) entries are ignored.
+   */
+  allowedOrigins?: readonly string[];
 }
 
 const DEFAULT_HEADER_NAME = 'X-CSRF-Token';
 const DEFAULT_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
+function isHttpProtocol(protocol: string): boolean {
+  return protocol === 'http:' || protocol === 'https:';
+}
+
+function normalizeAllowedOrigins(origins?: readonly string[]): ReadonlySet<string> {
+  const normalized = new Set<string>();
+  if (!origins) return normalized;
+
+  for (const entry of origins) {
+    try {
+      const parsed = new URL(entry);
+      if (isHttpProtocol(parsed.protocol)) {
+        normalized.add(parsed.origin);
+      }
+    } catch {
+      // Ignore invalid origin entries.
+    }
+  }
+
+  return normalized;
+}
+
+function resolveCurrentOrigin(): string | null {
+  const platformId = inject(PLATFORM_ID);
+  if (!isPlatformBrowser(platformId) || typeof window === 'undefined') {
+    return null;
+  }
+
+  const doc = inject(DOCUMENT, { optional: true });
+  const rawOrigin = doc ? doc.location?.origin : window.location?.origin;
+  if (!rawOrigin || rawOrigin === 'null') {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(rawOrigin);
+    return isHttpProtocol(parsed.protocol) ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function isOriginAllowed(
+  requestUrl: string,
+  currentOrigin: string,
+  allowedOrigins: ReadonlySet<string>,
+): boolean {
+  try {
+    const resolved = new URL(requestUrl, currentOrigin);
+    if (!isHttpProtocol(resolved.protocol)) {
+      return false;
+    }
+    return resolved.origin === currentOrigin || allowedOrigins.has(resolved.origin);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Functional HTTP interceptor that injects the current CSRF token as a request header on
- * state-changing methods. When the token is absent, the header is omitted silently.
+ * state-changing methods targeting the same origin (or explicitly allowlisted origins via
+ * {@link CsrfHeaderOptions.allowedOrigins}). When the token is absent or the request target
+ * is disallowed, the header is omitted silently.
  *
  * Register via `provideHttpClient(withInterceptors([withCsrfHeader()]))`.
  *
@@ -112,16 +178,24 @@ const DEFAULT_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE'
  * bootstrapApplication(App, {
  *   providers: [
  *     provideSecurity({ enableCsrf: true }),
- *     provideHttpClient(withInterceptors([withCsrfHeader()])),
+ *     provideHttpClient(
+ *       withInterceptors([withCsrfHeader({ allowedOrigins: ['https://api.example.com'] })]),
+ *     ),
  *   ],
  * });
  */
 export function withCsrfHeader(options: CsrfHeaderOptions = {}): HttpInterceptorFn {
   const headerName = options.headerName ?? DEFAULT_HEADER_NAME;
   const methods = new Set(options.methods ?? DEFAULT_METHODS);
+  const allowedOrigins = normalizeAllowedOrigins(options.allowedOrigins);
 
   return (request: HttpRequest<unknown>, next: HttpHandlerFn): Observable<HttpEvent<unknown>> => {
     if (!methods.has(request.method.toUpperCase() as HttpMethod)) {
+      return next(request);
+    }
+
+    const currentOrigin = resolveCurrentOrigin();
+    if (!currentOrigin || !isOriginAllowed(request.url, currentOrigin, allowedOrigins)) {
       return next(request);
     }
 
