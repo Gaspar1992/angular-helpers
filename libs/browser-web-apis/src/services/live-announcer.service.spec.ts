@@ -10,23 +10,31 @@ describe('LiveAnnouncerService', () => {
   });
 
   afterEach(() => {
+    TestBed.resetTestingModule();
     vi.useRealTimers();
     document.querySelectorAll('[data-live-announcer]').forEach((el) => el.remove());
   });
 
-  it('creates a persistent sr-only role="status" container and announces messages', () => {
+  it('lazily creates a visually-hidden role="status" container and announces polite and assertive messages', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
     });
     const service = TestBed.inject(LiveAnnouncerService);
+
+    // Lazy creation: no element until first announce()
+    expect(document.querySelector('[data-live-announcer]')).toBeNull();
+
+    service.announce('TypeScript code copied to clipboard');
 
     const liveEl = document.querySelector('[data-live-announcer]') as HTMLElement | null;
     expect(liveEl).not.toBeNull();
     expect(liveEl?.getAttribute('role')).toBe('status');
     expect(liveEl?.getAttribute('aria-live')).toBe('polite');
     expect(liveEl?.getAttribute('aria-atomic')).toBe('true');
-
-    service.announce('TypeScript code copied to clipboard');
+    expect(liveEl?.style.position).toBe('absolute');
+    expect(liveEl?.style.width).toBe('1px');
+    expect(liveEl?.style.height).toBe('1px');
+    expect(liveEl?.style.overflow).toBe('hidden');
     expect(liveEl?.textContent).toBe('');
 
     vi.advanceTimersByTime(60);
@@ -38,14 +46,35 @@ describe('LiveAnnouncerService', () => {
     vi.advanceTimersByTime(60);
     expect(liveEl?.textContent).toBe('TypeScript code copied to clipboard');
 
-    // Assertive announcement switches politeness
+    // Assertive announcement switches politeness and role
     service.announce('Critical error', 'assertive');
     vi.advanceTimersByTime(60);
     expect(liveEl?.getAttribute('aria-live')).toBe('assertive');
     expect(liveEl?.getAttribute('role')).toBe('alert');
     expect(liveEl?.textContent).toBe('Critical error');
 
+    // Switching back to polite restores status role
+    service.announce('Back to normal', 'polite');
+    vi.advanceTimersByTime(60);
+    expect(liveEl?.getAttribute('aria-live')).toBe('polite');
+    expect(liveEl?.getAttribute('role')).toBe('status');
+    expect(liveEl?.textContent).toBe('Back to normal');
+
     service.clear();
+    expect(liveEl?.textContent).toBe('');
+  });
+
+  it('cancels pending timers when clear() is called', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+    const service = TestBed.inject(LiveAnnouncerService);
+
+    service.announce('Pending message');
+    service.clear();
+    vi.advanceTimersByTime(60);
+
+    const liveEl = document.querySelector('[data-live-announcer]') as HTMLElement | null;
     expect(liveEl?.textContent).toBe('');
   });
 
@@ -58,9 +87,11 @@ describe('LiveAnnouncerService', () => {
     expect(document.querySelector('[data-live-announcer]')).toBeNull();
     expect(() => service.announce('Server message')).not.toThrow();
     expect(() => service.clear()).not.toThrow();
+    vi.advanceTimersByTime(60);
+    expect(document.querySelector('[data-live-announcer]')).toBeNull();
   });
 
-  it('reuses existing live container, cancels pending timers on rapid calls, and cleans up on destroy', () => {
+  it('reuses existing live container, cancels pending timers on rapid calls, and cleans up via DestroyRef', () => {
     const existing = document.createElement('div');
     existing.setAttribute('data-live-announcer', '');
     document.body.appendChild(existing);
@@ -70,14 +101,21 @@ describe('LiveAnnouncerService', () => {
     });
     const service = TestBed.inject(LiveAnnouncerService);
 
-    expect(document.querySelectorAll('[data-live-announcer]').length).toBe(1);
-
     service.announce('First');
     service.announce('Second');
+
+    expect(document.querySelectorAll('[data-live-announcer]').length).toBe(1);
+    expect(existing.getAttribute('aria-live')).toBe('polite');
+    expect(existing.getAttribute('role')).toBe('status');
+    expect(existing.getAttribute('aria-atomic')).toBe('true');
+
     vi.advanceTimersByTime(60);
     expect(existing.textContent).toBe('Second');
 
-    service.ngOnDestroy();
+    // DestroyRef cleanup removes the live region and cancels pending timers
+    service.announce('After destroy');
+    TestBed.resetTestingModule();
+    vi.advanceTimersByTime(60);
     expect(document.querySelector('[data-live-announcer]')).toBeNull();
   });
 });

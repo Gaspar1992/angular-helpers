@@ -4,7 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SearchModalComponent } from './search-modal.component';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 
 describe('SearchModalComponent', () => {

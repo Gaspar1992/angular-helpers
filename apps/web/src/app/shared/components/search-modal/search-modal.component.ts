@@ -2,7 +2,7 @@ import { Component, inject, ElementRef, viewChild, effect, linkedSignal } from '
 import { Router, RouterLink } from '@angular/router';
 import { DOCUMENT, NgOptimizedImage } from '@angular/common';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
 
