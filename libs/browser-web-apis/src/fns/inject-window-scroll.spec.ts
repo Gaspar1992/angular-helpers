@@ -17,7 +17,7 @@ describe('injectWindowScroll', () => {
     eventListeners = {};
     addEventListenerSpy = vi
       .spyOn(window, 'addEventListener')
-      .mockImplementation((event, listener, options) => {
+      .mockImplementation((event, listener) => {
         if (!eventListeners[event]) {
           eventListeners[event] = [];
         }
@@ -26,7 +26,7 @@ describe('injectWindowScroll', () => {
 
     removeEventListenerSpy = vi
       .spyOn(window, 'removeEventListener')
-      .mockImplementation((event, listener, options) => {
+      .mockImplementation((event, listener) => {
         if (eventListeners[event]) {
           eventListeners[event] = eventListeners[event].filter((l) => l !== listener);
         }

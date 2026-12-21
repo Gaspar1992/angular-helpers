@@ -1,6 +1,6 @@
 import { Component, DestroyRef, effect, inject, input } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
-import { filter } from 'rxjs/operators';
+import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
 
 /**

@@ -1,14 +1,15 @@
 import { Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, from } from 'rxjs';
 import {
-  switchMap,
   catchError,
-  tap,
-  finalize,
   debounceTime,
   distinctUntilChanged,
-} from 'rxjs/operators';
+  finalize,
+  from,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import type {
   SearchFilterCategory,
@@ -87,6 +88,7 @@ export class SearchService {
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
           tap(() => this.searching.set(false)),
           catchError((error) => {
+            // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
             return of([]);
           }),
