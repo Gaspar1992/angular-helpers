@@ -383,7 +383,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const cryptoInput = page.locator('#crypto-input');
     await expect(cryptoInput).toBeVisible();
     // Tab until we reach #crypto-input
-    const tabButton = page.getByRole('button', { name: /Entity Store/i });
+    const tabButton = page.getByRole('tab', { name: /Entity Store/i });
     await tabButton.focus();
     await page.keyboard.press('Tab');
     await expect(cryptoInput).toBeFocused();
