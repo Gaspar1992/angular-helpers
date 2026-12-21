@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, model, signal } from '@angular/core';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
@@ -6,13 +6,16 @@ export interface CodeTab {
   title: string;
   html: string;
   raw?: string;
+  npmPackage?: string;
+  docsLink?: string;
+  demoLink?: string;
 }
 
 @Component({
   selector: 'app-code-window',
   imports: [RovingFocusDirective],
   template: `
-    <div class="code-window-container group">
+    <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
       <!-- Glossy Top Highlight -->
       <div class="glossy-highlight" aria-hidden="true"></div>
 
@@ -130,6 +133,33 @@ export interface CodeTab {
           box-shadow: 0 30px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6));
         }
 
+        &.attached-footer {
+          border: none;
+          border-radius: 0;
+          box-shadow: none;
+
+          &:hover {
+            box-shadow: none;
+          }
+
+          header {
+            min-block-size: 2.5rem;
+          }
+
+          .code-content {
+            pre {
+              padding: 1rem 1.25rem;
+              max-block-size: 18rem;
+              overflow: auto;
+            }
+
+            code {
+              font-size: 0.78125rem;
+              line-height: 1.5;
+            }
+          }
+        }
+
         .glossy-highlight {
           position: absolute;
           inset-block-start: 0;
@@ -159,10 +189,13 @@ export interface CodeTab {
             display: flex;
             align-items: center;
             gap: var(--spacing-4);
+            min-inline-size: 0;
+            flex: 1;
 
             .mac-buttons {
               display: flex;
               gap: var(--spacing-1-5);
+              flex-shrink: 0;
 
               .dot {
                 inline-size: 10px;
@@ -186,6 +219,13 @@ export interface CodeTab {
             .tabs {
               display: flex;
               gap: var(--spacing-1);
+              overflow-x: auto;
+              scrollbar-width: none;
+              min-inline-size: 0;
+
+              &::-webkit-scrollbar {
+                display: none;
+              }
 
               .tab-btn {
                 padding-inline: var(--spacing-3);
@@ -198,6 +238,8 @@ export interface CodeTab {
                 border-block-end: 2px solid transparent;
                 cursor: pointer;
                 transition: all var(--t-fast);
+                white-space: nowrap;
+                flex-shrink: 0;
 
                 &:hover {
                   color: var(--c-text-main);
@@ -284,9 +326,10 @@ export class CodeWindowComponent {
   private static nextId = 0;
   protected readonly uid = `code-window-${++CodeWindowComponent.nextId}`;
 
-  readonly tabs = input.required<CodeTab[]>();
+  readonly tabs = input.required<readonly CodeTab[]>();
+  readonly attachedFooter = input(false);
 
-  activeTab = signal(0);
+  readonly activeTab = model(0);
   copied = signal(false);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
