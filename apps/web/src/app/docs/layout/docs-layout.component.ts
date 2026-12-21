@@ -562,21 +562,6 @@ export class DocsLayoutComponent {
     }
   }
 
-  protected getLibraryIcon(id: string): string {
-    const icons: Record<string, string> = {
-      core: '⚡',
-      'browser-web-apis': '🌐',
-      security: '🛡️',
-      'worker-http': '🚀',
-      openlayers: '🗺️',
-      storage: '💾',
-      yjs: '🤝',
-      testing: '🧪',
-      schematics: '🛠️',
-    };
-    return icons[id] ?? '📦';
-  }
-
   protected reload(): void {
     if (this.window?.location) {
       this.window.location.reload();
