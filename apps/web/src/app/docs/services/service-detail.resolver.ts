@@ -1,5 +1,5 @@
-import { type ResolveFn, Router, type ResourceContext } from '@angular/router';
-import { inject, resource } from '@angular/core';
+import { type ResolveFn, Router } from '@angular/router';
+import { inject } from '@angular/core';
 import { DocsVersionService } from '../services/docs-version.service';
 import {
   type ServiceDetailConfig,
@@ -179,35 +179,3 @@ export const serviceDetailResolver: ResolveFn<ServiceDetailConfig> = async (rout
   );
   return result as ServiceDetailConfig;
 };
-
-export function serviceDetailResource(ctx: ResourceContext, section: string) {
-  const router = inject(Router);
-  const seo = inject(SeoService);
-  const versionService = inject(DocsVersionService);
-
-  const paramName =
-    section === 'worker-http' || section === 'core' || section === 'schematics'
-      ? 'entry'
-      : section === 'openlayers'
-        ? 'component'
-        : 'service';
-
-  return resource({
-    params: () => {
-      const p = ctx.params();
-      const itemId = (p[paramName] as string | undefined) ?? '';
-      const version = versionService.version();
-      return { section, itemId, version };
-    },
-    loader: async ({ params }) => {
-      const result = await resolveServiceDetailData(
-        params.section,
-        params.itemId,
-        params.version,
-        router,
-        seo,
-      );
-      return result as ServiceDetailConfig;
-    },
-  });
-}

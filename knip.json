@@ -48,13 +48,7 @@
       "ignoreDependencies": ["@angular-helpers/testing"]
     },
     "apps/web": {
-      "entry": [
-        "src/main.ts",
-        "src/main.server.ts",
-        "src/server.ts",
-        "src/workers/*.ts",
-        "src/**/*.spec.ts"
-      ],
+      "entry": ["src/main.ts", "src/main.server.ts", "src/server.ts", "src/workers/*.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/web-e2e": {
