@@ -59,7 +59,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
 
   async detect(source: ImageBitmapSource, formats?: BarcodeFormat[]): Promise<DetectedBarcode[]> {
     if (!this.isSupported()) {
-      throw new Error('BarcodeDetector API not supported');
+      throw this.createError('BarcodeDetector API not supported', undefined, 'NOT_SUPPORTED');
     }
 
     const detector = new (getBarcodeDetectorClass()!)(formats ? { formats } : undefined);

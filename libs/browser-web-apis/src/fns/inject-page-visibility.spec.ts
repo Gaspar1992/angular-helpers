@@ -25,6 +25,25 @@ describe('injectPageVisibility', () => {
     expect(() => injectPageVisibility()).toThrow(/injectPageVisibility/);
   });
 
+  it('should initialize visibility state synchronously from document.visibilityState', () => {
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'hidden',
+      writable: true,
+      configurable: true,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectPageVisibility();
+      expect(ref.state()).toBe('hidden');
+      expect(ref.isVisible()).toBe(false);
+      expect(ref.isHidden()).toBe(true);
+    });
+  });
+
   it('should expose visibility signals in browser', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],

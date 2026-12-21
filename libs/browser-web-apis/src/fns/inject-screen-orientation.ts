@@ -37,23 +37,15 @@ export function injectScreenOrientation(): ScreenOrientationRef {
   const platformId = inject(PLATFORM_ID);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const orientation = signal<OrientationInfo>({ type: 'portrait-primary', angle: 0 });
+  const orientation = signal<OrientationInfo>(
+    isBrowser ? getOrientationSnapshot() : { type: 'portrait-primary', angle: 0 },
+  );
 
   if (isBrowser) {
-    let sub: Subscription | null = null;
-    let destroyed = false;
-
-    queueMicrotask(() => {
-      if (destroyed) return;
-      orientation.set(getOrientationSnapshot());
-      sub = screenOrientationStream().subscribe((o) => orientation.set(o));
-    });
+    const sub: Subscription = screenOrientationStream().subscribe((o) => orientation.set(o));
 
     destroyRef.onDestroy(() => {
-      destroyed = true;
-      if (sub) {
-        sub.unsubscribe();
-      }
+      sub.unsubscribe();
     });
   }
 

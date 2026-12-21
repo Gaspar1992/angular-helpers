@@ -76,7 +76,11 @@ export class CompressionService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.isSupported()) {
-      throw new Error('Compression Streams API not supported in this browser');
+      throw this.createError(
+        'Compression Streams API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
   }
 

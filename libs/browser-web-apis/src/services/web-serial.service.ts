@@ -96,7 +96,11 @@ export class WebSerialService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (typeof window !== 'undefined' && !window.isSecureContext) {
-      throw new Error('Web Serial API requires a secure context (HTTPS)');
+      throw this.createError(
+        'Web Serial API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
   }
 

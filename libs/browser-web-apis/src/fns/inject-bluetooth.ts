@@ -41,7 +41,7 @@ export function injectBluetooth(): BluetoothRef {
   const service = inject(WebBluetoothService);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const supported = signal<boolean>(false);
+  const supported = signal<boolean>(isBrowser && service.isSupported());
   const currentDevice = signal<BluetoothDevice | null>(null);
   const isConnected = signal<boolean>(false);
   const errorSignal = signal<Error | null>(null);
@@ -70,14 +70,7 @@ export function injectBluetooth(): BluetoothRef {
   };
 
   if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(service.isSupported());
-    });
-
     destroyRef.onDestroy(() => {
-      destroyed = true;
       disposed = true;
       activeSubscriptions.forEach((sub) => sub.unsubscribe());
       activeSubscriptions.length = 0;

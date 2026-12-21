@@ -15,7 +15,13 @@ export class ClipboardService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!navigator.clipboard) {
-      throw new Error('Clipboard API not supported \u2014 a secure context (HTTPS) is required');
+      throw this.createError(
+        'Clipboard API not supported \u2014 a secure context (HTTPS) is required',
+        undefined,
+        typeof window !== 'undefined' && !window.isSecureContext
+          ? 'INSECURE_CONTEXT'
+          : 'NOT_SUPPORTED',
+      );
     }
   }
 

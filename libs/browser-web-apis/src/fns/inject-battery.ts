@@ -40,7 +40,9 @@ export function injectBattery(): BatteryRef {
   const platformId = inject(PLATFORM_ID);
 
   const isBrowser = isPlatformBrowser(platformId);
-  const supported = signal<boolean>(false);
+  const supported = signal<boolean>(
+    isBrowser && typeof navigator !== 'undefined' && 'getBattery' in navigator,
+  );
   const info = signal<BatteryInfo | null>(null);
   const error = signal<string | null>(null);
   let manager: BatteryManagerLike | null = null;
@@ -84,17 +86,11 @@ export function injectBattery(): BatteryRef {
   };
 
   if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'getBattery' in navigator);
-      if (supported()) {
-        void refresh();
-      }
-    });
+    if (supported()) {
+      void refresh();
+    }
 
     destroyRef.onDestroy(() => {
-      destroyed = true;
       disposed = true;
       if (manager) {
         for (const ev of events) {

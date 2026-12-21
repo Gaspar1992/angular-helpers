@@ -41,7 +41,11 @@ export class EyeDropperService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!window.isSecureContext) {
-      throw new Error('EyeDropper API requires a secure context (HTTPS)');
+      throw this.createError(
+        'EyeDropper API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
   }
 
@@ -57,7 +61,11 @@ export class EyeDropperService extends BrowserApiBaseService {
 
     const EyeDropperClass = (window as unknown as WindowWithEyeDropper).EyeDropper;
     if (!EyeDropperClass) {
-      throw new Error('EyeDropper is not supported in this browser.');
+      throw this.createError(
+        'EyeDropper is not supported in this browser.',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     const eyeDropper = new EyeDropperClass();

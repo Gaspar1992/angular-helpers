@@ -33,23 +33,13 @@ export function injectNetworkInformation(): NetworkInformationRef {
   const platformId = inject(PLATFORM_ID);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const snapshot = signal<NetworkInformation>({ online: true });
+  const snapshot = signal<NetworkInformation>(isBrowser ? getNetworkSnapshot() : { online: true });
 
   if (isBrowser) {
-    let sub: Subscription | null = null;
-    let destroyed = false;
-
-    queueMicrotask(() => {
-      if (destroyed) return;
-      snapshot.set(getNetworkSnapshot());
-      sub = networkInformationStream().subscribe((n) => snapshot.set(n));
-    });
+    const sub: Subscription = networkInformationStream().subscribe((n) => snapshot.set(n));
 
     destroyRef.onDestroy(() => {
-      destroyed = true;
-      if (sub) {
-        sub.unsubscribe();
-      }
+      sub.unsubscribe();
     });
   }
 

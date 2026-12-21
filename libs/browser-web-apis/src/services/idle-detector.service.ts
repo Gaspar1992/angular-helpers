@@ -53,7 +53,11 @@ export class IdleDetectorService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!window.isSecureContext) {
-      throw new Error('IdleDetector API requires a secure context (HTTPS)');
+      throw this.createError(
+        'IdleDetector API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
   }
 

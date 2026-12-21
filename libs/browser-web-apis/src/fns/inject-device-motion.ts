@@ -28,7 +28,7 @@ export function injectDeviceMotion(): DeviceMotionRef {
   const isBrowser = isPlatformBrowser(platformId);
   const service = inject(DeviceMotionService);
 
-  const isSupported = signal<boolean>(false);
+  const isSupported = signal<boolean>(isBrowser && service.isSupported());
   const data = signal<DeviceMotionData | null>(null);
   const error = signal<Error | null>(null);
 
@@ -36,14 +36,7 @@ export function injectDeviceMotion(): DeviceMotionRef {
   let disposed = false;
 
   if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      isSupported.set(service.isSupported());
-    });
-
     destroyRef.onDestroy(() => {
-      destroyed = true;
       disposed = true;
       if (sub) {
         sub.unsubscribe();

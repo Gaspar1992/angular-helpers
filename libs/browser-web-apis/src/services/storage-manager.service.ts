@@ -67,7 +67,11 @@ export class StorageManagerService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.isSupported()) {
-      throw new Error('StorageManager API not supported in this browser');
+      throw this.createError(
+        'StorageManager API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
   }
 }

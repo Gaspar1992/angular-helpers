@@ -31,11 +31,19 @@ export class ScreenWakeLockService extends BrowserApiBaseService {
 
   async request(type: WakeLockType = 'screen'): Promise<WakeLockStatus> {
     if (!this.isSupported()) {
-      throw new Error('Screen Wake Lock API not supported in this browser');
+      throw this.createError(
+        'Screen Wake Lock API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     if (!window.isSecureContext) {
-      throw new Error('Screen Wake Lock API requires a secure context (HTTPS)');
+      throw this.createError(
+        'Screen Wake Lock API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
 
     try {

@@ -129,30 +129,33 @@ export function injectStorageSignal<T>(
     }
   }
 
-  const persist = (targetKey: string, newData: T) => {
-    transport
-      .write(targetKey, newData, resolvedOptions)
-      .catch((err) => logger.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err));
+  const persist = (targetKey: string, newData: T, generation: number) => {
+    transport.write(targetKey, newData, resolvedOptions).catch((err) => {
+      logger.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err);
+      if (writeGeneration === generation) {
+        errorSignal.set(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
   };
 
   const customSignal = dataSignal as unknown as StorageSignal<T>;
 
   customSignal.set = (newValue: T) => {
-    writeGeneration++;
-    persist(resolveKey(), newValue);
-    originalSet(newValue);
+    const generation = ++writeGeneration;
     errorSignal.set(null);
+    originalSet(newValue);
+    persist(resolveKey(), newValue, generation);
   };
 
   customSignal.update = (updater: (value: T) => T) => {
-    writeGeneration++;
+    const generation = ++writeGeneration;
     const targetKey = resolveKey();
+    errorSignal.set(null);
     originalUpdate((current) => {
       const next = updater(current);
-      persist(targetKey, next);
+      persist(targetKey, next, generation);
       return next;
     });
-    errorSignal.set(null);
   };
 
   // Expose metadata as read-only Signals

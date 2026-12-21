@@ -25,25 +25,17 @@ export function injectPageVisibility(): PageVisibilityRef {
   const platformId = inject(PLATFORM_ID);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const state = signal<VisibilityState>('visible');
+  const state = signal<VisibilityState>(
+    isBrowser && typeof document !== 'undefined'
+      ? (document.visibilityState as VisibilityState)
+      : 'visible',
+  );
 
   if (isBrowser) {
-    let sub: Subscription | null = null;
-    let destroyed = false;
-
-    queueMicrotask(() => {
-      if (destroyed) return;
-      state.set(
-        typeof document !== 'undefined' ? (document.visibilityState as VisibilityState) : 'visible',
-      );
-      sub = pageVisibilityStream().subscribe((s) => state.set(s));
-    });
+    const sub: Subscription = pageVisibilityStream().subscribe((s) => state.set(s));
 
     destroyRef.onDestroy(() => {
-      destroyed = true;
-      if (sub) {
-        sub.unsubscribe();
-      }
+      sub.unsubscribe();
     });
   }
 

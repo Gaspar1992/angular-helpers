@@ -32,7 +32,9 @@ export function injectWakeLock(): WakeLockRef {
   const platformId = inject(PLATFORM_ID);
 
   const isBrowser = isPlatformBrowser(platformId);
-  const supported = signal<boolean>(false);
+  const supported = signal<boolean>(
+    isBrowser && typeof navigator !== 'undefined' && 'wakeLock' in navigator,
+  );
   const active = signal<boolean>(false);
   const error = signal<string | null>(null);
   let sentinel: WakeLockSentinelLike | null = null;
@@ -47,14 +49,7 @@ export function injectWakeLock(): WakeLockRef {
   };
 
   if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'wakeLock' in navigator);
-    });
-
     destroyRef.onDestroy(() => {
-      destroyed = true;
       disposed = true;
       if (sentinel) {
         sentinel.removeEventListener('release', onRelease);

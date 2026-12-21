@@ -1,11 +1,4 @@
-import {
-  assertInInjectionContext,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { assertInInjectionContext, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { EyeDropperResult } from '../services/eye-dropper.service';
 
@@ -24,26 +17,14 @@ interface WindowWithEyeDropper extends Window {
 export function injectEyeDropper(): EyeDropperRef {
   assertInInjectionContext(injectEyeDropper);
   const platformId = inject(PLATFORM_ID);
-  const destroyRef = inject(DestroyRef);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const supported = signal<boolean>(false);
+  const supported = signal<boolean>(
+    isBrowser && typeof window !== 'undefined' && 'EyeDropper' in window && window.isSecureContext,
+  );
   const color = signal<string | null>(null);
   const error = signal<Error | null>(null);
   const isOpening = signal<boolean>(false);
-
-  if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      const hasDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
-      supported.set(hasDropper && window.isSecureContext);
-    });
-
-    destroyRef.onDestroy(() => {
-      destroyed = true;
-    });
-  }
 
   const open = async (options?: { signal?: AbortSignal }): Promise<EyeDropperResult | null> => {
     if (!supported()) {

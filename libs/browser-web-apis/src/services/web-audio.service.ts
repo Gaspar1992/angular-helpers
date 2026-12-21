@@ -25,7 +25,7 @@ export class WebAudioService extends BrowserApiBaseService {
 
   getContext(): AudioContext {
     if (!this.isSupported()) {
-      throw new Error('Web Audio API not supported');
+      throw this.createError('Web Audio API not supported', undefined, 'NOT_SUPPORTED');
     }
     if (!this.context || this.context.state === 'closed') {
       this.context = new AudioContext();

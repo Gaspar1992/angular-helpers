@@ -52,7 +52,11 @@ export class FileSystemAccessService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!window.isSecureContext) {
-      throw new Error('File System Access API requires a secure context (HTTPS)');
+      throw this.createError(
+        'File System Access API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
   }
 
@@ -73,7 +77,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
   async saveFile(content: string | Blob, options: FileSaveOptions = {}): Promise<void> {
     this.ensureSupported();
     if (!this.win.showSaveFilePicker) {
-      throw new Error('showSaveFilePicker not supported');
+      throw this.createError('showSaveFilePicker not supported', undefined, 'NOT_SUPPORTED');
     }
     try {
       const handle = await this.win.showSaveFilePicker(options);
@@ -98,7 +102,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
   ): Promise<FileSystemDirectoryHandle | null> {
     this.ensureSupported();
     if (!this.win.showDirectoryPicker) {
-      throw new Error('showDirectoryPicker not supported');
+      throw this.createError('showDirectoryPicker not supported', undefined, 'NOT_SUPPORTED');
     }
     try {
       return await this.win.showDirectoryPicker(options);

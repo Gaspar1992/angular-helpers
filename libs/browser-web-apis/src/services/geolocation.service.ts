@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
+import { BrowserApiError } from '../interfaces/common.types';
 
 @Injectable()
 export class GeolocationService extends BrowserApiBaseService {
@@ -29,9 +30,29 @@ export class GeolocationService extends BrowserApiBaseService {
   }
 
   watchPosition(options?: PositionOptions): Observable<GeolocationPosition> {
-    this.ensureSupported();
-
     return new Observable<GeolocationPosition>((observer) => {
+      if (!this.isBrowserEnvironment()) {
+        observer.error(
+          new BrowserApiError(
+            'SSR_UNAVAILABLE',
+            this.getApiName(),
+            `${this.getApiName()} API not available in server environment`,
+          ),
+        );
+        return;
+      }
+
+      if (!this.isSupported()) {
+        observer.error(
+          new BrowserApiError(
+            'NOT_SUPPORTED',
+            this.getApiName(),
+            `${this.getApiName()} API not supported in this browser`,
+          ),
+        );
+        return;
+      }
+
       const watchId = navigator.geolocation.watchPosition(
         (position) => observer.next(position),
         (error) => {

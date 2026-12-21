@@ -135,7 +135,11 @@ export class WebSocketService extends BrowserApiBaseService {
   /** @deprecated Use the client returned by {@link createClient}. */
   send<T>(message: WebSocketMessage<T>): void {
     if (!this.legacyClient) {
-      throw new Error('No active legacy WebSocket. Call connect() first or use createClient().');
+      throw this.createError(
+        'No active legacy WebSocket. Call connect() first or use createClient().',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     this.legacyClient.send(message);
   }
@@ -143,7 +147,11 @@ export class WebSocketService extends BrowserApiBaseService {
   /** @deprecated Use the client returned by {@link createClient}. */
   sendRaw(data: string): void {
     if (!this.legacyClient) {
-      throw new Error('No active legacy WebSocket. Call connect() first or use createClient().');
+      throw this.createError(
+        'No active legacy WebSocket. Call connect() first or use createClient().',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     this.legacyClient.sendRaw(data);
   }

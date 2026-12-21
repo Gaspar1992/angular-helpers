@@ -2,6 +2,7 @@ import { Injectable, inject, DestroyRef, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser, isPlatformServer } from '@angular/common';
 import { BROWSER_API_LOGGER } from '../../tokens/logger.token';
 import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-capability.service';
+import { BrowserApiError, type BrowserApiErrorCode } from '../../interfaces/common.types';
 
 /**
  * Base class for all Browser Web API services.
@@ -70,20 +71,28 @@ export abstract class BrowserApiBaseService {
    */
   protected ensureSupported(): void {
     if (!this.isBrowserEnvironment()) {
-      throw new Error(`${this.getApiName()} API not available in server environment`);
+      throw new BrowserApiError(
+        'SSR_UNAVAILABLE',
+        this.getApiName(),
+        `${this.getApiName()} API not available in server environment`,
+      );
     }
     const capabilityId = this.getCapabilityId();
     if (capabilityId !== null && !this.capabilities.isSupported(capabilityId)) {
-      throw new Error(`${this.getApiName()} API not supported in this browser`);
+      throw new BrowserApiError(
+        'NOT_SUPPORTED',
+        this.getApiName(),
+        `${this.getApiName()} API not supported in this browser`,
+      );
     }
   }
 
-  protected createError(message: string, cause?: unknown): Error {
-    const error = new Error(message);
-    if (cause !== undefined) {
-      (error as Error & { cause: unknown }).cause = cause;
-    }
-    return error;
+  protected createError(
+    message: string,
+    cause?: unknown,
+    code: BrowserApiErrorCode = 'OPERATION_FAILED',
+  ): BrowserApiError {
+    return new BrowserApiError(code, this.getApiName(), message, cause);
   }
 
   protected logError(message: string, error?: unknown): void {

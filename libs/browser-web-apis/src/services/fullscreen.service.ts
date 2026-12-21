@@ -41,7 +41,11 @@ export class FullscreenService extends BrowserApiBaseService {
 
   async request(element?: Element): Promise<void> {
     if (!this.isSupported()) {
-      throw new Error('Fullscreen API not supported in this browser');
+      throw this.createError(
+        'Fullscreen API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     const target = element ?? document.documentElement;

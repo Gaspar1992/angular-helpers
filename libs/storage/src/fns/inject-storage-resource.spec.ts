@@ -135,26 +135,59 @@ describe('injectStorageResource', () => {
     });
   });
 
-  it('should catch and log errors if transport.write fails', async () => {
+  it('should catch, log, and expose writeError if transport.write fails', async () => {
     const consoleErrorSpy = vi
       .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
       .mockImplementation(() => {});
-    mockTransport.write = vi.fn().mockRejectedValue(new Error('Disk write failed'));
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+    mockTransport.write = vi.fn().mockRejectedValue(quotaError);
 
     await TestBed.runInInjectionContext(async () => {
       const opts = { storageType: 'local', serializer: 'json' } as const;
-      const { set } = injectStorageResource('write-err', 'val', opts);
+      const { set, writeError } = injectStorageResource('write-err', 'val', opts);
 
+      expect(writeError()).toBeNull();
       set('new-val');
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('[injectStorageResource] Error writing key: write-err'),
-        expect.any(Error),
+        quotaError,
       );
+      expect(writeError()).toBe(quotaError);
     });
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it('should wrap non-Error write rejections, clear on next write, and ignore stale write failures', async () => {
+    let rejectFirstWrite!: (err: unknown) => void;
+    mockTransport.write = vi
+      .fn()
+      .mockRejectedValueOnce('raw resource write error')
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectFirstWrite = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    await TestBed.runInInjectionContext(async () => {
+      const { set, update, writeError } = injectStorageResource('write-err-race', 'v0');
+
+      update(() => 'v1');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(writeError()).toBeInstanceOf(Error);
+      expect(writeError()?.message).toBe('raw resource write error');
+
+      set('v2');
+      expect(writeError()).toBeNull();
+      set('v3');
+      rejectFirstWrite(new Error('Stale failure'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(writeError()).toBeNull();
+    });
   });
 
   it('should handle transport read failures gracefully', async () => {

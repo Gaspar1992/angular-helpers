@@ -29,22 +29,19 @@ export function injectSpeechRecognition(): SpeechRecognitionRef {
   const destroyRef = inject(DestroyRef);
   const isBrowser = isPlatformBrowser(platformId);
 
-  const supported = signal<boolean>(false);
+  const service = inject(SpeechRecognitionService);
+
+  const supported = signal<boolean>(
+    isBrowser && typeof service?.isSupported === 'function' ? service.isSupported() : false,
+  );
   const transcript = signal<string>('');
   const interimTranscript = signal<string>('');
   const isListening = signal<boolean>(false);
   const error = signal<Error | null>(null);
 
   let subscription: any = null;
-  const service = inject(SpeechRecognitionService);
 
   if (isBrowser) {
-    queueMicrotask(() => {
-      if (typeof service?.isSupported === 'function') {
-        supported.set(service.isSupported());
-      }
-    });
-
     destroyRef.onDestroy(() => {
       cleanup();
     });

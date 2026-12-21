@@ -35,7 +35,7 @@ export function injectBarcodeDetector(): BarcodeDetectorRef {
   const isBrowser = isPlatformBrowser(platformId);
   const detectorService = inject(BarcodeDetectorService);
 
-  const supported = signal<boolean>(false);
+  const supported = signal<boolean>(isBrowser && detectorService.isSupported());
   const barcodes = signal<DetectedBarcode[]>([]);
   const error = signal<Error | null>(null);
   const scanning = signal<boolean>(false);
@@ -44,14 +44,7 @@ export function injectBarcodeDetector(): BarcodeDetectorRef {
   let disposed = false;
 
   if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(detectorService.isSupported());
-    });
-
     destroyRef.onDestroy(() => {
-      destroyed = true;
       disposed = true;
       if (sub) {
         sub.unsubscribe();

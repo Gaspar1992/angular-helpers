@@ -125,11 +125,12 @@ describe('injectStorageSignal', () => {
     });
   });
 
-  it('should handle transport write errors gracefully and log them', async () => {
+  it('should handle transport write errors gracefully, log them, and set error signal', async () => {
     const consoleErrorSpy = vi
       .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
       .mockImplementation(() => {});
-    mockTransport.write = vi.fn().mockRejectedValue(new Error('Write failed'));
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+    mockTransport.write = vi.fn().mockRejectedValue(quotaError);
 
     await TestBed.runInInjectionContext(async () => {
       const opts = { storageType: 'local', serializer: 'json' } as const;
@@ -140,11 +141,57 @@ describe('injectStorageSignal', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('[injectStorageSignal] Error writing key: err-key'),
-        expect.any(Error),
+        quotaError,
       );
+      expect(sig.error()).toBe(quotaError);
     });
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it('should propagate write errors from update() and clear them on subsequent write', async () => {
+    mockTransport.write = vi.fn().mockRejectedValueOnce('raw write error').mockResolvedValueOnce();
+
+    await TestBed.runInInjectionContext(async () => {
+      const sig = injectStorageSignal('counter-err', 1);
+
+      sig.update((n) => n + 1);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(sig.error()).toBeInstanceOf(Error);
+      expect(sig.error()?.message).toBe('raw write error');
+
+      sig.set(3);
+      expect(sig.error()).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(sig.error()).toBeNull();
+    });
+  });
+
+  it('should ignore stale write rejections when a newer write has started', async () => {
+    let rejectFirstWrite!: (err: Error) => void;
+    mockTransport.write = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectFirstWrite = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    await TestBed.runInInjectionContext(async () => {
+      const sig = injectStorageSignal('race-key', 'v0');
+
+      sig.set('v1');
+      sig.set('v2');
+
+      rejectFirstWrite(new Error('Stale write failure'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(sig()).toBe('v2');
+      expect(sig.error()).toBeNull();
+    });
   });
 
   it('should handle transport failures gracefully and maintain fallback', async () => {

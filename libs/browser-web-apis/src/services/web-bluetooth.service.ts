@@ -163,7 +163,11 @@ export class WebBluetoothService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (typeof window !== 'undefined' && !window.isSecureContext) {
-      throw new Error('Web Bluetooth API requires a secure context (HTTPS)');
+      throw this.createError(
+        'Web Bluetooth API requires a secure context (HTTPS)',
+        undefined,
+        'INSECURE_CONTEXT',
+      );
     }
   }
 

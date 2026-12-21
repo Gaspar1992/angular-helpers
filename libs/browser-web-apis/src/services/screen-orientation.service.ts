@@ -60,7 +60,7 @@ export class ScreenOrientationService extends BrowserApiBaseService {
 
   async lock(orientation: OrientationLockType): Promise<void> {
     if (!this.isSupported()) {
-      throw new Error('Screen Orientation API not supported');
+      throw this.createError('Screen Orientation API not supported', undefined, 'NOT_SUPPORTED');
     }
     try {
       await (screen.orientation as ScreenOrientationWithLock).lock(orientation);

@@ -84,7 +84,11 @@ export class WebLocksService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.isSupported()) {
-      throw new Error('Web Locks API not supported in this browser');
+      throw this.createError(
+        'Web Locks API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
   }
 }

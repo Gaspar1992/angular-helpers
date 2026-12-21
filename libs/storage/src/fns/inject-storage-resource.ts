@@ -1,5 +1,6 @@
 import {
   inject,
+  signal,
   effect,
   untracked,
   DestroyRef,
@@ -53,22 +54,32 @@ export function injectStorageResource<T>(
     },
   });
 
-  const persist = (targetKey: string, newData: T | undefined) => {
-    transport
-      .write(targetKey, newData, resolvedOptions)
-      .catch((err) => logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err));
+  const writeErrorSignal = signal<Error | null>(null);
+  let writeGeneration = 0;
+
+  const persist = (targetKey: string, newData: T | undefined, generation: number) => {
+    transport.write(targetKey, newData, resolvedOptions).catch((err) => {
+      logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err);
+      if (writeGeneration === generation) {
+        writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
   };
 
   const set = (newValue: T | undefined) => {
-    persist(resolveKey(), newValue);
+    const generation = ++writeGeneration;
+    writeErrorSignal.set(null);
+    persist(resolveKey(), newValue, generation);
     res.update(() => newValue);
   };
 
   const update = (updater: (current: T | undefined) => T | undefined) => {
+    const generation = ++writeGeneration;
     const targetKey = resolveKey();
+    writeErrorSignal.set(null);
     res.update((current) => {
       const next = updater(current);
-      persist(targetKey, next);
+      persist(targetKey, next, generation);
       return next;
     });
   };
@@ -90,5 +101,5 @@ export function injectStorageResource<T>(
     }
   }
 
-  return { resource: res, set, update };
+  return { resource: res, set, update, writeError: writeErrorSignal.asReadonly() };
 }
