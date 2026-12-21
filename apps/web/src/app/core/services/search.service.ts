@@ -1,25 +1,20 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, from } from 'rxjs';
+import { Subject, from, merge, of } from 'rxjs';
 import {
   switchMap,
   catchError,
   tap,
-  finalize,
   debounceTime,
   distinctUntilChanged,
+  map,
 } from 'rxjs/operators';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import { PACKAGES } from '../config/packages.data';
+import { rankSearchResults, type SearchResult } from './search-ranking';
 
-export interface SearchResult {
-  type: 'docs' | 'blog' | 'demo';
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  tags?: string[];
-}
+export type { SearchResult };
+export type SearchStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
 const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
@@ -30,7 +25,11 @@ const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
 export class SearchService {
   readonly isOpen = signal(false);
   readonly query = signal('');
-  readonly searching = signal(false);
+  readonly status = signal<SearchStatus>('idle');
+  readonly errorMessage = signal<string | null>(null);
+  readonly searching = computed(() => this.status() === 'loading');
+
+  private readonly retryTrigger$ = new Subject<void>();
 
   private readonly index: SearchResult[] = [
     // Packages / Docs available synchronously
@@ -45,57 +44,74 @@ export class SearchService {
   ];
 
   private loadedExtra = false;
+  private extraIndexPromise: Promise<void> | null = null;
 
-  private async loadExtraIndex(): Promise<void> {
-    if (this.loadedExtra) return;
-    this.loadedExtra = true;
-    try {
-      const [{ DOCS_NAV_LIBRARIES }, { BLOG_POSTS }, { PUBLIC_DEMO_SECTIONS }] = await Promise.all([
-        import('../../docs/config/docs-nav.data'),
-        import('../../blog/config/posts.data'),
-        import('../../demo/config/demo.config'),
-      ]);
-      this.index.push(
-        ...DOCS_NAV_LIBRARIES.flatMap((lib) =>
-          lib.sections.flatMap((section) =>
-            section.items
-              .filter((item) => !packageUrls.has(item.route))
-              .map((item) => ({
-                type: 'docs' as const,
-                title: item.label,
-                description: `${lib.label} — ${section.title}`,
-                url: item.route,
-                icon: packageIcons.get(lib.id) ?? '📘',
-                tags: [
-                  lib.id,
-                  lib.label,
-                  section.title,
-                  ...(item.hasFn ? ['inject', 'function'] : []),
-                  ...(item.experimental ? ['experimental'] : []),
-                ],
-              })),
-          ),
-        ),
-        ...BLOG_POSTS.map((post) => ({
-          type: 'blog' as const,
-          title: post.title,
-          description: post.excerpt,
-          url: `/blog/${post.slug}`,
-          icon: '📄',
-          tags: post.tags,
-        })),
-        ...PUBLIC_DEMO_SECTIONS.map((demo) => ({
-          type: 'demo' as const,
-          title: demo.title,
-          description: demo.description,
-          url: demo.path,
-          icon: demo.icon,
-          tags: [demo.packageName],
-        })),
-      );
-    } catch {
-      // Ignore background load error
+  protected importExtraIndexData() {
+    return Promise.all([
+      import('../../docs/config/docs-nav.data'),
+      import('../../blog/config/posts.data'),
+      import('../../demo/config/demo.config'),
+    ]);
+  }
+
+  protected loadExtraIndex(): Promise<void> {
+    if (this.loadedExtra) {
+      return Promise.resolve();
     }
+    if (this.extraIndexPromise) {
+      return this.extraIndexPromise;
+    }
+
+    this.extraIndexPromise = (async () => {
+      try {
+        const [{ DOCS_NAV_LIBRARIES }, { BLOG_POSTS }, { PUBLIC_DEMO_SECTIONS }] =
+          await this.importExtraIndexData();
+
+        this.index.push(
+          ...DOCS_NAV_LIBRARIES.flatMap((lib) =>
+            lib.sections.flatMap((section) =>
+              section.items
+                .filter((item) => !packageUrls.has(item.route))
+                .map((item) => ({
+                  type: 'docs' as const,
+                  title: item.label,
+                  description: `${lib.label} — ${section.title}`,
+                  url: item.route,
+                  icon: packageIcons.get(lib.id) ?? '📘',
+                  tags: [
+                    lib.id,
+                    lib.label,
+                    section.title,
+                    ...(item.hasFn ? ['inject', 'function'] : []),
+                    ...(item.experimental ? ['experimental'] : []),
+                  ],
+                })),
+            ),
+          ),
+          ...BLOG_POSTS.map((post) => ({
+            type: 'blog' as const,
+            title: post.title,
+            description: post.excerpt,
+            url: `/blog/${post.slug}`,
+            icon: '📄',
+            tags: post.tags,
+          })),
+          ...PUBLIC_DEMO_SECTIONS.map((demo) => ({
+            type: 'demo' as const,
+            title: demo.title,
+            description: demo.description,
+            url: demo.path,
+            icon: demo.icon,
+            tags: [demo.packageName],
+          })),
+        );
+        this.loadedExtra = true;
+      } finally {
+        this.extraIndexPromise = null;
+      }
+    })();
+
+    return this.extraIndexPromise;
   }
 
   private readonly pool = (() => {
@@ -114,52 +130,41 @@ export class SearchService {
         const query = (q || '').toLowerCase().trim();
         if (!query) return [];
 
-        void this.loadExtraIndex();
-        return this.index
-          .map((item) => {
-            const title = item.title.toLowerCase();
-            const desc = item.description.toLowerCase();
-            const tags = (item.tags ?? []).map((t) => t.toLowerCase());
-            let score = 0;
-
-            if (title === query) score += 100;
-            else if (title.startsWith(query)) score += 60;
-            else if (title.includes(query)) score += 40;
-
-            if (tags.some((t) => t === query)) score += 30;
-            else if (tags.some((t) => t.includes(query))) score += 20;
-
-            if (desc.includes(query)) score += 10;
-
-            if (score > 0 && item.type === 'docs') score += 5;
-
-            return { item, score };
-          })
-          .filter((entry) => entry.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .map((entry) => entry.item)
-          .slice(0, 10);
+        void this.loadExtraIndex().catch(() => undefined);
+        return rankSearchResults(this.index, query, 10);
       },
     });
   })();
 
   readonly results = toSignal(
-    toObservable(this.query).pipe(
-      debounceTime(150),
-      distinctUntilChanged(),
+    merge(
+      toObservable(this.query).pipe(debounceTime(150), distinctUntilChanged()),
+      this.retryTrigger$.pipe(map(() => this.query())),
+    ).pipe(
       switchMap((q) => {
         const query = q.toLowerCase().trim();
         if (!query) {
+          this.status.set('idle');
+          this.errorMessage.set(null);
           return of([]);
         }
-        this.searching.set(true);
+        this.status.set('loading');
+        this.errorMessage.set(null);
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
-          tap(() => this.searching.set(false)),
-          catchError((error) => {
+          tap(() => {
+            this.status.set('ready');
+            this.errorMessage.set(null);
+          }),
+          catchError((error: unknown) => {
             console.error('Search worker error:', error);
+            this.status.set('error');
+            this.errorMessage.set(
+              error instanceof Error && error.message
+                ? error.message
+                : 'Search failed. Please try again.',
+            );
             return of([]);
           }),
-          finalize(() => this.searching.set(false)),
         );
       }),
     ),
@@ -167,9 +172,11 @@ export class SearchService {
   );
 
   open(): void {
-    void this.loadExtraIndex();
+    void this.loadExtraIndex().catch(() => undefined);
     this.isOpen.set(true);
     this.query.set('');
+    this.status.set('idle');
+    this.errorMessage.set(null);
   }
 
   close(): void {
@@ -181,6 +188,19 @@ export class SearchService {
       this.close();
     } else {
       this.open();
+    }
+  }
+
+  clearQuery(): void {
+    this.query.set('');
+    this.status.set('idle');
+    this.errorMessage.set(null);
+  }
+
+  retry(): void {
+    void this.loadExtraIndex().catch(() => undefined);
+    if (this.query().trim()) {
+      this.retryTrigger$.next();
     }
   }
 }

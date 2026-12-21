@@ -1,4 +1,5 @@
-import { Component, DOCUMENT, inject } from '@angular/core';
+import { Component, DOCUMENT, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
@@ -7,7 +8,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, AppNavComponent, SearchModalComponent],
+  imports: [RouterOutlet, NgTemplateOutlet, AppNavComponent, SearchModalComponent],
   host: {
     '(window:keydown)': 'onWindowKeydown($event)',
   },
@@ -15,6 +16,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 })
 export class App {
   protected readonly search = inject(SearchService);
+  protected readonly searchModalAttempt = signal(0);
   private readonly document = inject(DOCUMENT);
 
   protected skipToMain(event: Event): void {
@@ -26,6 +28,21 @@ export class App {
     }
     main.scrollIntoView({ block: 'start' });
     main.focus({ preventScroll: true });
+  }
+
+  protected retrySearchModal(): void {
+    this.searchModalAttempt.update((attempt) => attempt + 1);
+  }
+
+  protected closeSearchModal(): void {
+    this.search.close();
+    this.searchModalAttempt.update((attempt) => attempt + 1);
+  }
+
+  protected onDeferBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.closeSearchModal();
+    }
   }
 
   constructor() {

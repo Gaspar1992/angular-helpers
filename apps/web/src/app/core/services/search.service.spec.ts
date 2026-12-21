@@ -245,4 +245,86 @@ describe('SearchService', () => {
     const apiDocResults = await capturedFallback!('search', { q: 'injectPlatform' });
     expect(apiDocResults.some((item: any) => item.url === '/docs/core/inject-platform')).toBe(true);
   });
+
+  it('sets status to error on worker failure and recovers when retry() is called', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const recoveredResults = [
+      {
+        type: 'docs' as const,
+        title: 'storage',
+        description: 'Storage primitives',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+    ];
+    const executeMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Worker timeout'))
+      .mockResolvedValueOnce(recoveredResults);
+
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    expect(service.status()).toBe('idle');
+
+    service.query.set('storage');
+    TestBed.flushEffects();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    expect(service.status()).toBe('error');
+    expect(service.errorMessage()).toBe('Worker timeout');
+    expect(service.results()).toEqual([]);
+
+    service.retry();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(executeMock).toHaveBeenCalledTimes(2);
+    expect(service.status()).toBe('ready');
+    expect(service.errorMessage()).toBeNull();
+    expect(service.results()).toEqual(recoveredResults);
+
+    service.clearQuery();
+    expect(service.query()).toBe('');
+    expect(service.status()).toBe('idle');
+    expect(service.errorMessage()).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
+  it('allows loadExtraIndex to retry after a failed dynamic import and succeeds once recovered', async () => {
+    let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
+    vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
+      capturedFallback = options?.fallbackExecutor;
+      return {
+        execute: vi.fn().mockResolvedValue([]),
+        terminate: vi.fn(),
+      } as any;
+    });
+
+    const service = TestBed.inject(SearchService);
+    const originalImport = (service as any).importExtraIndexData.bind(service);
+    const importSpy = vi
+      .spyOn(service as any, 'importExtraIndexData')
+      .mockRejectedValueOnce(new Error('Chunk load failed'))
+      .mockImplementationOnce(() => originalImport());
+
+    await expect((service as any).loadExtraIndex()).rejects.toThrow('Chunk load failed');
+    expect(importSpy).toHaveBeenCalledTimes(1);
+
+    // Next attempt succeeds once network recovers
+    await expect((service as any).loadExtraIndex()).resolves.toBeUndefined();
+    expect(importSpy).toHaveBeenCalledTimes(2);
+
+    const results = await capturedFallback!('search', { q: 'injectPlatform' });
+    expect(results.some((item: any) => item.url === '/docs/core/inject-platform')).toBe(true);
+
+    // Subsequent calls reuse the loaded index without re-importing
+    await (service as any).loadExtraIndex();
+    expect(importSpy).toHaveBeenCalledTimes(2);
+  });
 });

@@ -3,7 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SearchModalComponent } from './search-modal.component';
-import { SearchService, type SearchResult } from '../../../core/services/search.service';
+import {
+  SearchService,
+  type SearchResult,
+  type SearchStatus,
+} from '../../../core/services/search.service';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 
@@ -11,6 +15,8 @@ describe('SearchModalComponent', () => {
   const isOpen = signal(true);
   const query = signal('storage');
   const searching = signal(false);
+  const status = signal<SearchStatus>('ready');
+  const errorMessage = signal<string | null>(null);
   const results = signal<SearchResult[]>([
     {
       type: 'docs',
@@ -30,11 +36,15 @@ describe('SearchModalComponent', () => {
 
   let announceSpy: ReturnType<typeof vi.fn>;
   let closeSpy: ReturnType<typeof vi.fn>;
+  let retrySpy: ReturnType<typeof vi.fn>;
+  let clearQuerySpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     isOpen.set(true);
     query.set('storage');
     searching.set(false);
+    status.set('ready');
+    errorMessage.set(null);
     results.set([
       {
         type: 'docs',
@@ -53,6 +63,12 @@ describe('SearchModalComponent', () => {
     ]);
     announceSpy = vi.fn();
     closeSpy = vi.fn(() => isOpen.set(false));
+    retrySpy = vi.fn();
+    clearQuerySpy = vi.fn(() => {
+      query.set('');
+      status.set('idle');
+      errorMessage.set(null);
+    });
 
     TestBed.configureTestingModule({
       imports: [SearchModalComponent],
@@ -64,8 +80,12 @@ describe('SearchModalComponent', () => {
             isOpen,
             query,
             searching,
+            status,
+            errorMessage,
             results,
             close: closeSpy,
+            retry: retrySpy,
+            clearQuery: clearQuerySpy,
           },
         },
         {
@@ -216,7 +236,7 @@ describe('SearchModalComponent', () => {
     expect(comp.getTypeClass('unknown' as SearchResult['type'])).toBe('');
   });
 
-  it('renders recent history when query is empty and history items exist', () => {
+  it('renders recent history when query is empty and supports keyboard navigation and clear history', () => {
     const clearHistory = vi.fn();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -229,8 +249,12 @@ describe('SearchModalComponent', () => {
             isOpen: signal(true),
             query: signal(''),
             searching: signal(false),
+            status: signal<SearchStatus>('idle'),
+            errorMessage: signal<string | null>(null),
             results: signal([]),
             close: closeSpy,
+            retry: retrySpy,
+            clearQuery: clearQuerySpy,
           },
         },
         {
@@ -243,7 +267,10 @@ describe('SearchModalComponent', () => {
         {
           provide: DocsHistoryService,
           useValue: {
-            historyItems: signal([{ label: 'Storage', route: '/docs/storage' }]),
+            historyItems: signal([
+              { label: 'Storage', route: '/docs/storage' },
+              { label: 'Security', route: '/docs/security' },
+            ]),
             clearHistory,
           },
         },
@@ -252,10 +279,137 @@ describe('SearchModalComponent', () => {
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
+    const comp = fixture.componentInstance;
 
-    const clearBtn = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
-    expect(clearBtn.textContent?.trim()).toBe('Clear history');
-    clearBtn.click();
+    const historyOption1 = fixture.nativeElement.querySelector('#history-1') as HTMLElement;
+    const scrollIntoViewSpy = vi.fn();
+    historyOption1.scrollIntoView = scrollIntoViewSpy;
+
+    comp.navigateResults(1);
+    expect(comp.activeIndex()).toBe(1);
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest' });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    comp.selectActiveResult();
+    expect(navigateSpy).toHaveBeenCalledWith('/docs/security');
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const clearBtn = buttons.find((btn) => btn.textContent?.trim() === 'Clear history');
+    expect(clearBtn).toBeTruthy();
+    clearBtn!.click();
     expect(clearHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears query while retaining input focus and closes modal via clickable ESC button', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector('input[role="combobox"]') as HTMLInputElement;
+    const focusSpy = vi.spyOn(input, 'focus');
+
+    const clearQueryBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Clear search query"]',
+    ) as HTMLButtonElement;
+    expect(clearQueryBtn).toBeTruthy();
+    clearQueryBtn.click();
+
+    expect(clearQuerySpy).toHaveBeenCalledTimes(1);
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    const escBtn = Array.from(fixture.nativeElement.querySelectorAll('button')).find((b: any) =>
+      b.textContent?.includes('Close search modal'),
+    ) as HTMLButtonElement;
+    expect(escBtn).toBeTruthy();
+    escBtn.click();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters results via category chips and scrolls active search result into view', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    const filterButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('nav[aria-label="Search result filters"] button'),
+    ) as HTMLButtonElement[];
+    expect(filterButtons.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'All 2',
+      'Docs 1',
+      'Blog 0',
+      'Demos 1',
+    ]);
+
+    const result1 = fixture.nativeElement.querySelector('#result-1') as HTMLElement;
+    const scrollSpy = vi.fn();
+    result1.scrollIntoView = scrollSpy;
+    comp.navigateResults(1);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+
+    // Click Docs chip
+    filterButtons[1].click();
+    fixture.detectChanges();
+    expect(comp.filteredResults()).toHaveLength(1);
+    expect(comp.filteredResults()[0].type).toBe('docs');
+
+    // Click Blog chip (0 matches) and click Show all results
+    filterButtons[2].click();
+    fixture.detectChanges();
+    expect(comp.filteredResults()).toHaveLength(0);
+    const showAllBtn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (b: any) => b.textContent?.trim() === 'Show all results',
+    ) as HTMLButtonElement;
+    expect(showAllBtn).toBeTruthy();
+    showAllBtn.click();
+    fixture.detectChanges();
+    expect(comp.filteredResults()).toHaveLength(2);
+  });
+
+  it('displays error panel with Retry button instead of zero-results when status is error', () => {
+    results.set([]);
+    status.set('error');
+    errorMessage.set('Worker timed out');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert).toBeTruthy();
+    expect(alert.textContent).toContain('Unable to complete search');
+    expect(alert.textContent).toContain('Worker timed out');
+    expect(announceSpy).toHaveBeenCalledWith('Search failed. Please try again.');
+
+    const retryBtn = Array.from(alert.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    expect(retrySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Clear query button and popular package links in zero-results state', () => {
+    results.set([]);
+    status.set('ready');
+    query.set('no-such-api');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const links = Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[];
+    const linkTexts = links.map((a) => a.textContent?.trim());
+    expect(linkTexts).toContain('browser-web-apis');
+    expect(linkTexts).toContain('storage');
+    expect(linkTexts).toContain('worker-http');
+    expect(linkTexts).toContain('security');
+
+    const clearBtn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (btn: any) => btn.textContent?.trim() === 'Clear query',
+    ) as HTMLButtonElement;
+    expect(clearBtn).toBeTruthy();
+    clearBtn.click();
+    expect(clearQuerySpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,15 +3,9 @@ import { PACKAGES } from '../app/core/config/packages.data';
 import { DOCS_NAV_LIBRARIES } from '../app/docs/config/docs-nav.data';
 import { BLOG_POSTS } from '../app/blog/config/posts.data';
 import { PUBLIC_DEMO_SECTIONS } from '../app/demo/config/demo.config';
+import { rankSearchResults, type SearchResult } from '../app/core/services/search-ranking';
 
-export interface SearchResult {
-  type: 'docs' | 'blog' | 'demo';
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  tags?: string[];
-}
+export type { SearchResult };
 
 const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
 const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
@@ -83,20 +77,12 @@ self.addEventListener('message', (event: MessageEvent) => {
       return;
     }
 
-    const filtered = index
-      .filter((item) => {
-        return (
-          item.title.toLowerCase().includes(query) ||
-          item.description.toLowerCase().includes(query) ||
-          item.tags?.some((tag) => tag.toLowerCase().includes(query))
-        );
-      })
-      .slice(0, 8);
+    const ranked = rankSearchResults(index, query, 10);
 
     self.postMessage({
       id: task.id,
       type: 'search-result',
-      data: filtered,
+      data: ranked,
     });
   }
 });
