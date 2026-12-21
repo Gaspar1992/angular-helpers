@@ -1,5 +1,4 @@
 import {
-  assertInInjectionContext,
   computed,
   DestroyRef,
   effect,
@@ -11,6 +10,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { debounceTime, throttleTime, type Subscription } from 'rxjs';
 
 import { type MutationObserverOptions } from '../services/mutation-observer.service';
@@ -27,61 +27,66 @@ export interface MutationRef {
 
 export function injectMutationObserver(
   elementOrRef: ElementInput,
-  options?: MutationObserverOptions,
+  options?: MutationObserverOptions & InjectorOptions,
 ): MutationRef {
-  assertInInjectionContext(injectMutationObserver);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+  const { injector, ...observerOptions } = options ?? {};
 
-  const mutations = signal<MutationRecord[]>([]);
+  return assertInjector(injectMutationObserver, injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
 
-  if (isPlatformBrowser(platformId) && isMutationObserverSupported()) {
-    const applyTiming = (source$: ReturnType<typeof mutationObserverStream>) => {
-      if (options?.debounceMs && options.debounceMs > 0) {
-        return source$.pipe(debounceTime(options.debounceMs));
-      }
-      if (options?.throttleMs && options.throttleMs > 0) {
-        return source$.pipe(
-          throttleTime(options.throttleMs, undefined, { leading: true, trailing: true }),
-        );
-      }
-      return source$;
-    };
+    const mutations = signal<MutationRecord[]>([]);
 
-    if (isSignal(elementOrRef)) {
-      let sub: Subscription | undefined;
-      effect((onCleanup) => {
-        sub?.unsubscribe();
-        sub = undefined;
-        const raw = elementOrRef();
-        if (raw) {
-          const el = raw instanceof ElementRef ? raw.nativeElement : raw;
-          if (el) {
-            sub = applyTiming(mutationObserverStream(el, options)).subscribe((m) =>
-              mutations.set(m),
-            );
-          }
-        } else {
-          mutations.set([]);
+    if (isPlatformBrowser(platformId) && isMutationObserverSupported()) {
+      const applyTiming = (source$: ReturnType<typeof mutationObserverStream>) => {
+        if (observerOptions.debounceMs && observerOptions.debounceMs > 0) {
+          return source$.pipe(debounceTime(observerOptions.debounceMs));
         }
-        onCleanup(() => {
+        if (observerOptions.throttleMs && observerOptions.throttleMs > 0) {
+          return source$.pipe(
+            throttleTime(observerOptions.throttleMs, undefined, { leading: true, trailing: true }),
+          );
+        }
+        return source$;
+      };
+
+      const streamOpts = options ? observerOptions : undefined;
+
+      if (isSignal(elementOrRef)) {
+        let sub: Subscription | undefined;
+        effect((onCleanup) => {
           sub?.unsubscribe();
           sub = undefined;
+          const raw = elementOrRef();
+          if (raw) {
+            const el = raw instanceof ElementRef ? raw.nativeElement : raw;
+            if (el) {
+              sub = applyTiming(mutationObserverStream(el, streamOpts)).subscribe((m) =>
+                mutations.set(m),
+              );
+            }
+          } else {
+            mutations.set([]);
+          }
+          onCleanup(() => {
+            sub?.unsubscribe();
+            sub = undefined;
+          });
         });
-      });
-    } else {
-      const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
-      if (el) {
-        const sub = applyTiming(mutationObserverStream(el, options)).subscribe((m) =>
-          mutations.set(m),
-        );
-        destroyRef.onDestroy(() => sub.unsubscribe());
+      } else {
+        const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
+        if (el) {
+          const sub = applyTiming(mutationObserverStream(el, streamOpts)).subscribe((m) =>
+            mutations.set(m),
+          );
+          destroyRef.onDestroy(() => sub.unsubscribe());
+        }
       }
     }
-  }
 
-  return {
-    mutations: mutations.asReadonly(),
-    mutationCount: computed(() => mutations().length),
-  };
+    return {
+      mutations: mutations.asReadonly(),
+      mutationCount: computed(() => mutations().length),
+    };
+  });
 }

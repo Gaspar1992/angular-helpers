@@ -1,13 +1,6 @@
-import {
-  assertInInjectionContext,
-  computed,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
 import { type PerformanceObserverConfig } from '../services/performance-observer.service';
 import {
@@ -23,26 +16,28 @@ export interface PerformanceObserverRef {
 
 export function injectPerformanceObserver(
   config: PerformanceObserverConfig,
+  options?: InjectorOptions,
 ): PerformanceObserverRef {
-  assertInInjectionContext(injectPerformanceObserver);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+  return assertInjector(injectPerformanceObserver, options?.injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
 
-  const entries = signal<PerformanceEntryList>([]);
+    const entries = signal<PerformanceEntryList>([]);
 
-  if (isPlatformBrowser(platformId) && isPerformanceObserverSupported()) {
-    const sub = performanceObserverStream(config).subscribe((e) =>
-      entries.update((prev) => [...prev, ...e]),
-    );
-    destroyRef.onDestroy(() => sub.unsubscribe());
-  }
+    if (isPlatformBrowser(platformId) && isPerformanceObserverSupported()) {
+      const sub = performanceObserverStream(config).subscribe((e) =>
+        entries.update((prev) => [...prev, ...e]),
+      );
+      destroyRef.onDestroy(() => sub.unsubscribe());
+    }
 
-  return {
-    entries: entries.asReadonly(),
-    entryCount: computed(() => entries().length),
-    latestEntry: computed(() => {
-      const list = entries();
-      return list.length > 0 ? list[list.length - 1] : undefined;
-    }),
-  };
+    return {
+      entries: entries.asReadonly(),
+      entryCount: computed(() => entries().length),
+      latestEntry: computed(() => {
+        const list = entries();
+        return list.length > 0 ? list[list.length - 1] : undefined;
+      }),
+    };
+  });
 }

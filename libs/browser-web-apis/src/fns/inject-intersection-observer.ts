@@ -1,5 +1,4 @@
 import {
-  assertInInjectionContext,
   computed,
   DestroyRef,
   effect,
@@ -11,6 +10,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { debounceTime, throttleTime, type Subscription } from 'rxjs';
 
 import { type IntersectionObserverOptions } from '../services/intersection-observer.service';
@@ -27,61 +27,66 @@ export interface IntersectionRef {
 
 export function injectIntersectionObserver(
   elementOrRef: ElementInput,
-  options?: IntersectionObserverOptions,
+  options?: IntersectionObserverOptions & InjectorOptions,
 ): IntersectionRef {
-  assertInInjectionContext(injectIntersectionObserver);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+  const { injector, ...observerOptions } = options ?? {};
 
-  const isIntersecting = signal<boolean>(false);
+  return assertInjector(injectIntersectionObserver, injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
 
-  if (isPlatformBrowser(platformId) && isIntersectionObserverSupported()) {
-    const applyTiming = (source$: ReturnType<typeof intersectionObserverStream>) => {
-      if (options?.debounceMs && options.debounceMs > 0) {
-        return source$.pipe(debounceTime(options.debounceMs));
-      }
-      if (options?.throttleMs && options.throttleMs > 0) {
-        return source$.pipe(
-          throttleTime(options.throttleMs, undefined, { leading: true, trailing: true }),
-        );
-      }
-      return source$;
-    };
+    const isIntersecting = signal<boolean>(false);
 
-    if (isSignal(elementOrRef)) {
-      let sub: Subscription | undefined;
-      effect((onCleanup) => {
-        sub?.unsubscribe();
-        sub = undefined;
-        const raw = elementOrRef();
-        if (raw) {
-          const el = raw instanceof ElementRef ? raw.nativeElement : raw;
-          if (el) {
-            sub = applyTiming(intersectionObserverStream(el, options)).subscribe((v) =>
-              isIntersecting.set(v),
-            );
-          }
-        } else {
-          isIntersecting.set(false);
+    if (isPlatformBrowser(platformId) && isIntersectionObserverSupported()) {
+      const applyTiming = (source$: ReturnType<typeof intersectionObserverStream>) => {
+        if (observerOptions.debounceMs && observerOptions.debounceMs > 0) {
+          return source$.pipe(debounceTime(observerOptions.debounceMs));
         }
-        onCleanup(() => {
+        if (observerOptions.throttleMs && observerOptions.throttleMs > 0) {
+          return source$.pipe(
+            throttleTime(observerOptions.throttleMs, undefined, { leading: true, trailing: true }),
+          );
+        }
+        return source$;
+      };
+
+      const streamOpts = options ? observerOptions : undefined;
+
+      if (isSignal(elementOrRef)) {
+        let sub: Subscription | undefined;
+        effect((onCleanup) => {
           sub?.unsubscribe();
           sub = undefined;
+          const raw = elementOrRef();
+          if (raw) {
+            const el = raw instanceof ElementRef ? raw.nativeElement : raw;
+            if (el) {
+              sub = applyTiming(intersectionObserverStream(el, streamOpts)).subscribe((v) =>
+                isIntersecting.set(v),
+              );
+            }
+          } else {
+            isIntersecting.set(false);
+          }
+          onCleanup(() => {
+            sub?.unsubscribe();
+            sub = undefined;
+          });
         });
-      });
-    } else {
-      const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
-      if (el) {
-        const sub = applyTiming(intersectionObserverStream(el, options)).subscribe((v) =>
-          isIntersecting.set(v),
-        );
-        destroyRef.onDestroy(() => sub.unsubscribe());
+      } else {
+        const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
+        if (el) {
+          const sub = applyTiming(intersectionObserverStream(el, streamOpts)).subscribe((v) =>
+            isIntersecting.set(v),
+          );
+          destroyRef.onDestroy(() => sub.unsubscribe());
+        }
       }
     }
-  }
 
-  return {
-    isIntersecting: isIntersecting.asReadonly(),
-    isVisible: computed(() => isIntersecting()),
-  };
+    return {
+      isIntersecting: isIntersecting.asReadonly(),
+      isVisible: computed(() => isIntersecting()),
+    };
+  });
 }

@@ -1,79 +1,55 @@
-import {
-  assertInInjectionContext,
-  computed,
-  DestroyRef,
-  effect,
-  inject,
-  Injector,
-  runInInjectionContext,
-  type Signal,
-  signal,
-} from '@angular/core';
+import { computed, DestroyRef, effect, inject, type Signal, signal } from '@angular/core';
 import { injectPlatform } from '../utils/platform';
+import { assertInjector, type InjectorOptions } from './assert-injector';
 
 export function debouncedSignal<T>(
   source: Signal<T>,
   timeMs: number,
-  options?: { injector?: Injector },
+  options?: InjectorOptions,
 ): Signal<T> {
-  const injector = options?.injector;
-  if (!injector) {
-    assertInInjectionContext(debouncedSignal);
-  }
+  return assertInjector(debouncedSignal, options?.injector, () => {
+    const platform = injectPlatform();
 
-  const executeInContext = <R>(fn: () => R): R => {
-    if (injector) {
-      return runInInjectionContext(injector, fn);
+    if (!platform.isBrowser) {
+      // SSR context: reflect latest source value without scheduling timers
+      return computed(() => source());
     }
-    return fn();
-  };
 
-  const platform = executeInContext(() => injectPlatform());
+    const destroyRef = inject(DestroyRef);
+    const debounced = signal<T>(source());
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-  if (!platform.isBrowser) {
-    // SSR context: reflect latest source value without scheduling timers
-    return computed(() => source());
-  }
+    const cleanup = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
 
-  const destroyRef = executeInContext(() => inject(DestroyRef));
-  const debounced = signal<T>(source());
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    destroyRef.onDestroy(() => {
+      cleanup();
+    });
 
-  const cleanup = () => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-      timeoutId = null;
-    }
-  };
+    let lastValue = source();
 
-  destroyRef.onDestroy(() => {
-    cleanup();
-  });
+    effect((onCleanup) => {
+      const val = source();
+      if (Object.is(val, lastValue)) {
+        return;
+      }
+      lastValue = val;
 
-  let lastValue = source();
+      cleanup();
 
-  executeInContext(() => {
-    effect(
-      (onCleanup) => {
-        const val = source();
-        if (Object.is(val, lastValue)) {
-          return;
-        }
-        lastValue = val;
+      timeoutId = setTimeout(() => {
+        debounced.set(val);
+      }, timeMs);
 
+      onCleanup(() => {
         cleanup();
+      });
+    });
 
-        timeoutId = setTimeout(() => {
-          debounced.set(val);
-        }, timeMs);
-
-        onCleanup(() => {
-          cleanup();
-        });
-      },
-      { injector },
-    );
+    return debounced.asReadonly();
   });
-
-  return debounced.asReadonly();
 }

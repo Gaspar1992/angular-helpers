@@ -1,5 +1,4 @@
 import {
-  assertInInjectionContext,
   computed,
   DestroyRef,
   effect,
@@ -11,6 +10,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { debounceTime, throttleTime, type Subscription } from 'rxjs';
 
 import { type ElementSize, type ResizeObserverOptions } from '../services/resize-observer.service';
@@ -27,60 +27,67 @@ export interface ResizeRef {
 
 export function injectResizeObserver(
   elementOrRef: ElementInput,
-  options?: ResizeObserverOptions,
+  options?: ResizeObserverOptions & InjectorOptions,
 ): ResizeRef {
-  assertInInjectionContext(injectResizeObserver);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+  const { injector, ...observerOptions } = options ?? {};
 
-  const size = signal<ElementSize | null>(null);
+  return assertInjector(injectResizeObserver, injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
 
-  if (isPlatformBrowser(platformId) && isResizeObserverSupported()) {
-    const applyTiming = (source$: ReturnType<typeof resizeObserverStream>) => {
-      if (options?.debounceMs && options.debounceMs > 0) {
-        return source$.pipe(debounceTime(options.debounceMs));
-      }
-      if (options?.throttleMs && options.throttleMs > 0) {
-        return source$.pipe(
-          throttleTime(options.throttleMs, undefined, { leading: true, trailing: true }),
-        );
-      }
-      return source$;
-    };
+    const size = signal<ElementSize | null>(null);
 
-    if (isSignal(elementOrRef)) {
-      let sub: Subscription | undefined;
-      effect((onCleanup) => {
-        sub?.unsubscribe();
-        sub = undefined;
-        const raw = elementOrRef();
-        if (raw) {
-          const el = raw instanceof ElementRef ? raw.nativeElement : raw;
-          if (el) {
-            sub = applyTiming(resizeObserverStream(el, options)).subscribe((s) => size.set(s));
-          }
-        } else {
-          size.set(null);
+    if (isPlatformBrowser(platformId) && isResizeObserverSupported()) {
+      const applyTiming = (source$: ReturnType<typeof resizeObserverStream>) => {
+        if (observerOptions.debounceMs && observerOptions.debounceMs > 0) {
+          return source$.pipe(debounceTime(observerOptions.debounceMs));
         }
-        onCleanup(() => {
+        if (observerOptions.throttleMs && observerOptions.throttleMs > 0) {
+          return source$.pipe(
+            throttleTime(observerOptions.throttleMs, undefined, { leading: true, trailing: true }),
+          );
+        }
+        return source$;
+      };
+
+      const streamOpts = options ? observerOptions : undefined;
+
+      if (isSignal(elementOrRef)) {
+        let sub: Subscription | undefined;
+        effect((onCleanup) => {
           sub?.unsubscribe();
           sub = undefined;
+          const raw = elementOrRef();
+          if (raw) {
+            const el = raw instanceof ElementRef ? raw.nativeElement : raw;
+            if (el) {
+              sub = applyTiming(resizeObserverStream(el, streamOpts)).subscribe((s) => size.set(s));
+            }
+          } else {
+            size.set(null);
+          }
+          onCleanup(() => {
+            sub?.unsubscribe();
+            sub = undefined;
+          });
         });
-      });
-    } else {
-      const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
-      if (el) {
-        const sub = applyTiming(resizeObserverStream(el, options)).subscribe((s) => size.set(s));
-        destroyRef.onDestroy(() => sub.unsubscribe());
+      } else {
+        const el = elementOrRef instanceof ElementRef ? elementOrRef.nativeElement : elementOrRef;
+        if (el) {
+          const sub = applyTiming(resizeObserverStream(el, streamOpts)).subscribe((s) =>
+            size.set(s),
+          );
+          destroyRef.onDestroy(() => sub.unsubscribe());
+        }
       }
     }
-  }
 
-  return {
-    size: size.asReadonly(),
-    width: computed(() => size()?.width ?? 0),
-    height: computed(() => size()?.height ?? 0),
-    inlineSize: computed(() => size()?.inlineSize ?? 0),
-    blockSize: computed(() => size()?.blockSize ?? 0),
-  };
+    return {
+      size: size.asReadonly(),
+      width: computed(() => size()?.width ?? 0),
+      height: computed(() => size()?.height ?? 0),
+      inlineSize: computed(() => size()?.inlineSize ?? 0),
+      blockSize: computed(() => size()?.blockSize ?? 0),
+    };
+  });
 }

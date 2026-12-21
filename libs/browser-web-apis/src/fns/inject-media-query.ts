@@ -1,14 +1,8 @@
-import {
-  assertInInjectionContext,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-export interface MediaQueryOptions {
+export interface MediaQueryOptions extends InjectorOptions {
   defaultValue?: boolean;
 }
 
@@ -17,29 +11,30 @@ export interface MediaQueryOptions {
  * SSR-safe: returns options.defaultValue (or false) on the server.
  */
 export function injectMediaQuery(query: string, options?: MediaQueryOptions): Signal<boolean> {
-  assertInInjectionContext(injectMediaQuery);
-  const platformId = inject(PLATFORM_ID);
-  const isBrowser = isPlatformBrowser(platformId);
+  return assertInjector(injectMediaQuery, options?.injector, () => {
+    const platformId = inject(PLATFORM_ID);
+    const isBrowser = isPlatformBrowser(platformId);
 
-  const defaultValue = options?.defaultValue ?? false;
-  const matches = signal<boolean>(defaultValue);
+    const defaultValue = options?.defaultValue ?? false;
+    const matches = signal<boolean>(defaultValue);
 
-  if (isBrowser && typeof window !== 'undefined' && 'matchMedia' in window) {
-    const mediaQueryList = window.matchMedia(query);
-    matches.set(mediaQueryList.matches);
+    if (isBrowser && typeof window !== 'undefined' && 'matchMedia' in window) {
+      const mediaQueryList = window.matchMedia(query);
+      matches.set(mediaQueryList.matches);
 
-    const listener = (event: MediaQueryListEvent | MediaQueryList) => {
-      matches.set(event.matches);
-    };
+      const listener = (event: MediaQueryListEvent | MediaQueryList) => {
+        matches.set(event.matches);
+      };
 
-    // Modern browsers support addEventListener on MediaQueryList
-    mediaQueryList.addEventListener('change', listener);
+      // Modern browsers support addEventListener on MediaQueryList
+      mediaQueryList.addEventListener('change', listener);
 
-    const destroyRef = inject(DestroyRef);
-    destroyRef.onDestroy(() => {
-      mediaQueryList.removeEventListener('change', listener);
-    });
-  }
+      const destroyRef = inject(DestroyRef);
+      destroyRef.onDestroy(() => {
+        mediaQueryList.removeEventListener('change', listener);
+      });
+    }
 
-  return matches.asReadonly();
+    return matches.asReadonly();
+  });
 }
