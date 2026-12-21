@@ -240,6 +240,7 @@ export {
 export { injectMutationObserver, type MutationRef } from './fns/inject-mutation-observer';
 export {
   injectPerformanceObserver,
+  type PerformanceObserverOptions,
   type PerformanceObserverRef,
 } from './fns/inject-performance-observer';
 export { injectGamepad, type GamepadRef } from './fns/inject-gamepad';
