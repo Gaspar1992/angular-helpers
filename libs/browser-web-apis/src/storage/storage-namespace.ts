@@ -55,16 +55,21 @@ export class StorageNamespaceImpl implements StorageNamespace {
       events$: Observable<StorageEvent>;
     },
     private readonly logger: BrowserApiLogger,
+    private readonly resolveStorage?: () => Storage | null | undefined,
   ) {}
 
   isSupported(): boolean {
     if (this.supportedCache !== null) return this.supportedCache;
-    if (typeof window === 'undefined' || typeof Storage === 'undefined') {
+    if (!this.resolveStorage && (typeof window === 'undefined' || typeof Storage === 'undefined')) {
       this.supportedCache = false;
       return false;
     }
     try {
       const store = this.getStore();
+      if (!store || typeof store.setItem !== 'function' || typeof store.removeItem !== 'function') {
+        this.supportedCache = false;
+        return false;
+      }
       const probe = `__bwa_probe_${Date.now()}__`;
       store.setItem(probe, '1');
       store.removeItem(probe);
@@ -192,6 +197,9 @@ export class StorageNamespaceImpl implements StorageNamespace {
   }
 
   private getStore(): Storage {
+    if (this.resolveStorage) {
+      return this.resolveStorage() as Storage;
+    }
     return this.area === 'localStorage' ? window.localStorage : window.sessionStorage;
   }
 

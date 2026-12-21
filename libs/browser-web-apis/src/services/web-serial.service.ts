@@ -87,21 +87,20 @@ export class WebSerialService extends BrowserApiBaseService {
   override isSupported(): boolean {
     return (
       super.isSupported() &&
-      typeof navigator !== 'undefined' &&
-      'serial' in navigator &&
-      (typeof window === 'undefined' || window.isSecureContext)
+      Boolean(this.navigator && 'serial' in this.navigator) &&
+      (!this.window || this.window.isSecureContext)
     );
   }
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
+    if (this.window && !this.window.isSecureContext) {
       throw new Error('Web Serial API requires a secure context (HTTPS)');
     }
   }
 
   private get serialApi(): SerialNavigator['serial'] | undefined {
-    return typeof navigator !== 'undefined' ? (navigator as SerialNavigator).serial : undefined;
+    return this.navigator ? (this.navigator as SerialNavigator).serial : undefined;
   }
 
   /**

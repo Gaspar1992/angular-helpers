@@ -127,21 +127,20 @@ export class WebHidService extends BrowserApiBaseService {
   override isSupported(): boolean {
     return (
       super.isSupported() &&
-      typeof navigator !== 'undefined' &&
-      'hid' in navigator &&
-      (typeof window === 'undefined' || window.isSecureContext)
+      Boolean(this.navigator && 'hid' in this.navigator) &&
+      (!this.window || this.window.isSecureContext)
     );
   }
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
+    if (this.window && !this.window.isSecureContext) {
       throw new Error('WebHID API requires a secure context (HTTPS)');
     }
   }
 
   private get hidApi(): HIDNavigator['hid'] | undefined {
-    return typeof navigator !== 'undefined' ? (navigator as HIDNavigator).hid : undefined;
+    return this.navigator ? (this.navigator as HIDNavigator).hid : undefined;
   }
 
   /**

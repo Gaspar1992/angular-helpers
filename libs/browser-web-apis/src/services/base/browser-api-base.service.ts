@@ -1,5 +1,6 @@
 import { Injectable, inject, DestroyRef, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser, isPlatformServer } from '@angular/common';
+import { LOCAL_STORAGE, NAVIGATOR, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import { BROWSER_API_LOGGER } from '../../tokens/logger.token';
 import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-capability.service';
 
@@ -29,8 +30,20 @@ import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-c
 export abstract class BrowserApiBaseService {
   protected destroyRef = inject(DestroyRef);
   protected platformId = inject(PLATFORM_ID);
+  protected readonly window = inject(WINDOW);
+  private readonly injectedNavigator = inject(NAVIGATOR);
+  private readonly initialWindowNavigator = this.window?.navigator;
+  protected readonly localStorage = inject(LOCAL_STORAGE);
+  protected readonly sessionStorage = inject(SESSION_STORAGE);
   private readonly logger = inject(BROWSER_API_LOGGER);
   private readonly capabilities = inject(BrowserCapabilityService);
+
+  protected get navigator(): Navigator {
+    if (this.injectedNavigator !== this.initialWindowNavigator) {
+      return this.injectedNavigator;
+    }
+    return this.window?.navigator ?? this.injectedNavigator;
+  }
 
   /** API name used in log messages and error strings. */
   protected abstract getApiName(): string;

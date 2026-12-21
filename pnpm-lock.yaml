@@ -735,6 +735,9 @@ importers:
 
   libs/testing:
     dependencies:
+      '@angular-helpers/core':
+        specifier: workspace:*
+        version: link:../core
       '@angular/common':
         specifier: 22.3.3
         version: 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)

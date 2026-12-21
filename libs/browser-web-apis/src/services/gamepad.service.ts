@@ -29,7 +29,7 @@ export class GamepadService extends BrowserApiBaseService {
 
   getConnectedGamepads(): GamepadState[] {
     if (!this.isSupported()) return [];
-    return navigator
+    return this.navigator
       .getGamepads()
       .filter((gp): gp is Gamepad => gp !== null)
       .map((gp) => ({

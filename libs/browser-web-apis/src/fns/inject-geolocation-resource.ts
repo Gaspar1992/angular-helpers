@@ -1,13 +1,14 @@
 import {
   assertInInjectionContext,
   computed,
+  inject,
   signal,
   type Signal,
   type ResourceRef,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
-import { injectErrorBoundaryReporter } from '@angular-helpers/core';
+import { injectErrorBoundaryReporter, NAVIGATOR } from '@angular-helpers/core';
 import { createBrowserSignal, injectIsBrowser } from '../tokens/ssr.token';
 
 export interface GeolocationResourceOptions extends PositionOptions {
@@ -36,11 +37,9 @@ export function injectGeolocationResource(
 ): GeolocationResourceRef {
   assertInInjectionContext(injectGeolocationResource);
   const isBrowser = injectIsBrowser();
+  const nav = inject(NAVIGATOR);
   const reporter = opts.reportToBoundary ? injectErrorBoundaryReporter() : null;
-  const supported = createBrowserSignal(
-    () => typeof navigator !== 'undefined' && 'geolocation' in navigator,
-    false,
-  );
+  const supported = createBrowserSignal(() => Boolean(nav && 'geolocation' in nav), false);
 
   const requestState = signal<GeolocationResourceOptions & { trigger?: number }>({
     watch: opts.watch ?? false,
@@ -64,7 +63,7 @@ export function injectGeolocationResource(
 
       return new Observable<GeolocationPosition | null>((subscriber) => {
         if (request.watch) {
-          const watchId = navigator.geolocation.watchPosition(
+          const watchId = nav.geolocation.watchPosition(
             (pos) => {
               subscriber.next(pos);
             },
@@ -76,17 +75,17 @@ export function injectGeolocationResource(
           );
 
           const abortHandler = () => {
-            navigator.geolocation.clearWatch(watchId);
+            nav.geolocation.clearWatch(watchId);
             subscriber.complete();
           };
           abortSignal.addEventListener('abort', abortHandler);
 
           return () => {
-            navigator.geolocation.clearWatch(watchId);
+            nav.geolocation.clearWatch(watchId);
             abortSignal.removeEventListener('abort', abortHandler);
           };
         } else {
-          navigator.geolocation.getCurrentPosition(
+          nav.geolocation.getCurrentPosition(
             (pos) => {
               subscriber.next(pos);
               subscriber.complete();
@@ -140,7 +139,7 @@ export function injectGeolocationResource(
         trigger: (prev.trigger ?? 0) + 1,
       }));
 
-      navigator.geolocation.getCurrentPosition(
+      nav.geolocation.getCurrentPosition(
         (pos) => {
           resolve(pos);
         },

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { ClipboardService } from './clipboard.service';
 import { BrowserCapabilityService } from './browser-capability.service';
+import { NAVIGATOR, provideUniversalBrowserMocks } from '@angular-helpers/core';
 
 describe('ClipboardService', () => {
   let service: ClipboardService;
@@ -74,5 +75,41 @@ describe('ClipboardService', () => {
     const serverService = TestBed.inject(ClipboardService);
     expect(serverService.isSupported()).toBe(false);
     await expect(serverService.writeText('test')).rejects.toThrow(/server environment/);
+  });
+
+  it('should handle SSR safely under server platform with provideUniversalBrowserMocks() without uncaught TypeError', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ClipboardService,
+        BrowserCapabilityService,
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideUniversalBrowserMocks(),
+      ],
+    });
+    const serverService = TestBed.inject(ClipboardService);
+    expect(serverService.isSupported()).toBe(false);
+    await expect(serverService.writeText('test')).rejects.toThrow(/server environment/);
+    await expect(serverService.readText()).rejects.toThrow(/server environment/);
+  });
+
+  it('should respect DI-overridden NAVIGATOR token without touching globalThis', async () => {
+    const diClipboard = {
+      writeText: vi.fn().mockResolvedValue(undefined),
+      readText: vi.fn().mockResolvedValue('from DI'),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ClipboardService,
+        BrowserCapabilityService,
+        { provide: NAVIGATOR, useValue: { clipboard: diClipboard } },
+      ],
+    });
+    const diService = TestBed.inject(ClipboardService);
+    expect(diService.isSupported()).toBe(true);
+    await diService.writeText('hello');
+    expect(diClipboard.writeText).toHaveBeenCalledWith('hello');
+    await expect(diService.readText()).resolves.toBe('from DI');
   });
 });

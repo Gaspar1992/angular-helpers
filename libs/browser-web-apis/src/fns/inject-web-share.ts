@@ -1,5 +1,6 @@
 import { PLATFORM_ID, assertInInjectionContext, inject, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { NAVIGATOR } from '@angular-helpers/core';
 
 export interface WebShareResult {
   shared: boolean;
@@ -21,13 +22,14 @@ export interface WebShareRef {
 export function injectWebShare(): WebShareRef {
   assertInInjectionContext(injectWebShare);
   const platformId = inject(PLATFORM_ID);
+  const nav = inject(NAVIGATOR);
   const isBrowser = isPlatformBrowser(platformId);
-  const supported = isBrowser && typeof navigator !== 'undefined' && 'share' in navigator;
+  const supported = isBrowser && Boolean(nav && 'share' in nav);
 
   let filesSupported = false;
-  if (supported && typeof navigator.canShare === 'function' && typeof File !== 'undefined') {
+  if (supported && typeof nav.canShare === 'function' && typeof File !== 'undefined') {
     try {
-      filesSupported = navigator.canShare({
+      filesSupported = nav.canShare({
         files: [new File([''], 'test.txt', { type: 'text/plain' })],
       });
     } catch {
@@ -49,7 +51,7 @@ export function injectWebShare(): WebShareRef {
     isSharing.set(true);
     lastError.set(null);
     try {
-      await navigator.share(data);
+      await nav.share(data);
       return { shared: true };
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Share failed';
