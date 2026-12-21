@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 import {
@@ -21,7 +21,7 @@ interface DemoLog {
 
 @Component({
   selector: 'app-security-utilities-demo',
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DemoHeroComponent],
+  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
