@@ -115,10 +115,9 @@ describe('injectPermissionState', () => {
 
     const parentInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], parentInjector);
-    let ref: any;
 
     runInInjectionContext(childInjector, () => {
-      ref = injectPermissionState('camera' as PermissionName);
+      injectPermissionState('camera' as PermissionName);
     });
 
     await new Promise((resolve) => queueMicrotask(resolve));

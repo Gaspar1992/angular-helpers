@@ -1,10 +1,9 @@
 import { Component, input, output } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-feature-inspector',
-  imports: [CommonModule, DemoFieldComponent],
+  imports: [DemoFieldComponent],
   template: `
     @if (selectedFeatures().length > 0) {
       <div

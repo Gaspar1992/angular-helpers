@@ -658,8 +658,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
 
       this.triggerToast('Successfully wrote 5 individual entries directly to IndexedDB!');
       await this.readDirectEntries();
-    } catch (e) {
-      console.error(e);
+    } catch {
       this.triggerToast('Error writing directly to IndexedDB.');
     } finally {
       this.isGeneratingDirect.set(false);
@@ -680,8 +679,8 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
         if (val) {
           list.push({ key, value: val });
         }
-      } catch (e) {
-        console.error(e);
+      } catch {
+        // Ignore individual IndexedDB read errors in demo
       }
     }
     this.directEntries.set(list);

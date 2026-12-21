@@ -23,7 +23,7 @@ describe('OlClusterComponent', () => {
 
   it('allows custom inputs and spiderfyClick output binding', async () => {
     let clickedFeature: Feature | null = null;
-    const { component, fixture } = await render(OlClusterComponent, {
+    const { component } = await render(OlClusterComponent, {
       inputs: {
         distance: 60,
         minDistance: 30,

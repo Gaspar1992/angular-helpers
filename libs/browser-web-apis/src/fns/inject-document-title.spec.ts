@@ -7,7 +7,7 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { injectDocumentTitle } from './inject-document-title';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 describe('injectDocumentTitle', () => {
   let mockDocument: any;
@@ -71,10 +71,9 @@ describe('injectDocumentTitle', () => {
 
     const parentInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], parentInjector);
-    let ref: any;
 
     runInInjectionContext(childInjector, () => {
-      ref = injectDocumentTitle('Temporary Title', { restoreOnDestroy: true });
+      injectDocumentTitle('Temporary Title', { restoreOnDestroy: true });
     });
 
     TestBed.flushEffects();
@@ -94,10 +93,9 @@ describe('injectDocumentTitle', () => {
 
     const parentInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], parentInjector);
-    let ref: any;
 
     runInInjectionContext(childInjector, () => {
-      ref = injectDocumentTitle('Temporary Title');
+      injectDocumentTitle('Temporary Title');
     });
 
     TestBed.flushEffects();

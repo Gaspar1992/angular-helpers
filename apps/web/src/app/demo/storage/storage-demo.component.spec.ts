@@ -213,6 +213,7 @@ describe('StorageDemoComponent', () => {
         completed: boolean;
       }): void;
       deleteTask(id: string): void;
+      toasterAlert(): { show: boolean; message: string } | null;
     };
 
     component.setTab('entities');
@@ -239,10 +240,12 @@ describe('StorageDemoComponent', () => {
     await component.generateDirectEntries();
     expect(localTransport.write).toHaveBeenCalledTimes(5);
 
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     localTransport.write.mockRejectedValueOnce(new Error('Write failed'));
     await component.generateDirectEntries();
-    expect(errSpy).toHaveBeenCalled();
+    expect(component.toasterAlert()).toEqual({
+      show: true,
+      message: 'Error writing directly to IndexedDB.',
+    });
 
     // Entity store operations
     component.addSampleTasks();
