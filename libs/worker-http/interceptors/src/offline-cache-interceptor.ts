@@ -16,6 +16,22 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   const bypassHeader = (config?.bypassHeader ?? OFFLINE_CACHE_DEFAULTS.BYPASS_HEADER).toLowerCase();
   const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
 
+  let cachePromise: Promise<Cache> | null = null;
+  const pendingWrites = new Map<string, Promise<void>>();
+
+  const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
+    if (!cachePromise) {
+      const pending = cacheContext.open(cacheName).catch((err: unknown) => {
+        if (cachePromise === pending) {
+          cachePromise = null;
+        }
+        throw err;
+      });
+      cachePromise = pending;
+    }
+    return cachePromise;
+  };
+
   return async (req, next) => {
     // Only cache GET requests and only if bypass header is not present
     const bypass = Object.keys(req.headers).some((h) => h.toLowerCase() === bypassHeader);
@@ -24,7 +40,6 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       return next(req);
     }
 
-    const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(req.url)}`;
     const cacheContext = typeof caches !== 'undefined' ? caches : null;
 
     if (!cacheContext) {
@@ -32,16 +47,16 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       return next(req);
     }
 
-    let cache: Cache;
-    try {
-      cache = await cacheContext.open(cacheName);
-    } catch {
-      // Fallback in case of opening cache failure (e.g. security constraints)
-      return next(req);
-    }
+    const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(req.url)}`;
 
     const getCachedResponse = async (): Promise<SerializableResponse | null> => {
       try {
+        const pendingWrite = pendingWrites.get(cacheKey);
+        if (pendingWrite) {
+          await pendingWrite;
+        }
+
+        const cache = await getCache(cacheContext);
         const matched = await cache.match(cacheKey);
         if (!matched) return null;
 
@@ -77,20 +92,40 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       }
     };
 
-    const cacheResponse = async (res: SerializableResponse) => {
-      try {
-        const responseToCache = new Response(JSON.stringify(res.body), {
-          status: res.status,
-          statusText: res.statusText,
-          headers: {
-            [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]: OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
-            [OFFLINE_CACHE_DEFAULTS.HEADER_STORAGE_DATE]: new Date().toISOString(),
-          },
-        });
-        await cache.put(cacheKey, responseToCache);
-      } catch (err: unknown) {
-        logger.error?.('[offlineCacheInterceptor] Error writing response to cache:', err);
-      }
+    const cacheResponse = (res: SerializableResponse): Promise<void> => {
+      const storageDate = new Date().toISOString();
+      const previousWrite = pendingWrites.get(cacheKey);
+
+      const writePromise: Promise<void> = (async () => {
+        try {
+          if (previousWrite) {
+            await previousWrite;
+          }
+          // Yield a microtask so callers awaiting the interceptor response resume before
+          // serialization and Cache API I/O run in the background.
+          await Promise.resolve();
+          const cache = await getCache(cacheContext);
+          const responseToCache = new Response(JSON.stringify(res.body), {
+            status: res.status,
+            statusText: res.statusText,
+            headers: {
+              [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]:
+                OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
+              [OFFLINE_CACHE_DEFAULTS.HEADER_STORAGE_DATE]: storageDate,
+            },
+          });
+          await cache.put(cacheKey, responseToCache);
+        } catch (err: unknown) {
+          logger.error?.('[offlineCacheInterceptor] Error writing response to cache:', err);
+        }
+      })().finally(() => {
+        if (pendingWrites.get(cacheKey) === writePromise) {
+          pendingWrites.delete(cacheKey);
+        }
+      });
+
+      pendingWrites.set(cacheKey, writePromise);
+      return writePromise;
     };
 
     if (strategy === OFFLINE_CACHE_DEFAULTS.STRATEGY_CACHE_FIRST) {
@@ -102,7 +137,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           promise
             .then((fresh) => {
               if (fresh && fresh.status >= 200 && fresh.status < 300) {
-                cacheResponse(fresh);
+                void cacheResponse(fresh);
               }
             })
             .catch(() => {});
@@ -114,7 +149,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
     try {
       const response = await next(req);
       if (response.status >= 200 && response.status < 300) {
-        await cacheResponse(response);
+        void cacheResponse(response);
       }
       return response;
     } catch (networkError) {
