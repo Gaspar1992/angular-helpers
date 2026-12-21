@@ -730,10 +730,12 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await expect(codeBlockRegion).toHaveAttribute('aria-label', /.+/);
 
     await codeBlockRegion.focus();
+    await expect(codeBlockRegion).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
-    const codeScrollAfterRight = await codeBlockRegion.evaluate((el) => el.scrollLeft);
-    expect(codeScrollAfterRight).toBeGreaterThan(0);
+    await expect
+      .poll(async () => codeBlockRegion.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
 
     // 2. Demo benchmark table: overflowing on mobile (375px), non-overflowing on wide desktop (1440px)
     await page.goto('/demo/worker-http-benchmark');
@@ -745,10 +747,12 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await expect(demoTableContainer).toHaveAttribute('role', 'region');
 
     await demoTableContainer.focus();
+    await expect(demoTableContainer).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
-    const demoScrollAfterRight = await demoTableContainer.evaluate((el) => el.scrollLeft);
-    expect(demoScrollAfterRight).toBeGreaterThan(0);
+    await expect
+      .poll(async () => demoTableContainer.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
 
     // Resize to wide viewport where the benchmark table no longer overflows horizontally
     await page.setViewportSize({ width: 1440, height: 900 });
