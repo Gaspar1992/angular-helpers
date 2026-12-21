@@ -3,7 +3,7 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../../core/services/package-manager.service';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { RovingFocusDirective } from '../../../shared/directives/roving-focus.directive';
 
 @Component({

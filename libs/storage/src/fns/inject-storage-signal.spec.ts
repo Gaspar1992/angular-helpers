@@ -293,4 +293,157 @@ describe('injectStorageSignal', () => {
       expect(unsubSpy).toHaveBeenCalled();
     });
   });
+
+  it('should skip transport.write on no-op set and update while still clearing error state', async () => {
+    mockTransport.read = vi.fn().mockRejectedValue(new Error('Initial read failed'));
+
+    await TestBed.runInInjectionContext(async () => {
+      const opts = { storageType: 'local', serializer: 'json' } as const;
+      const sig = injectStorageSignal('noop-key', { items: [1, 2], meta: { active: true } }, opts);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(sig.error()).toBeInstanceOf(Error);
+
+      // Structurally equal object via set() should not write, but should clear error
+      sig.set({ items: [1, 2], meta: { active: true } });
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      expect(sig.error()).toBeNull();
+
+      // Structurally equal object via update() should not write
+      sig.update((curr) => ({ items: [...curr.items], meta: { ...curr.meta } }));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      // Structurally different object should write once
+      sig.set({ items: [1, 2, 3], meta: { active: true } });
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+
+      // Structurally different object via update() should write once more
+      sig.update((curr) => ({ ...curr, meta: { active: false } }));
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should not call JSON.stringify inside safeEqual and run only one JSON.stringify on changed transport writes', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [LocalStorageTransport],
+    });
+
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+
+    await TestBed.runInInjectionContext(async () => {
+      const sig = injectStorageSignal(
+        'stringify-count-key',
+        { count: 1, tags: ['a', 'b'] },
+        { storageType: 'memory', serializer: 'json' },
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      stringifySpy.mockClear();
+
+      // No-op write should trigger 0 JSON.stringify calls
+      sig.set({ count: 1, tags: ['a', 'b'] });
+      expect(stringifySpy).toHaveBeenCalledTimes(0);
+
+      // Changed write should trigger exactly 1 JSON.stringify call (inside serializeData)
+      sig.set({ count: 2, tags: ['a', 'b'] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(stringifySpy).toHaveBeenCalledTimes(1);
+    });
+
+    stringifySpy.mockRestore();
+  });
+
+  it('should structurally compare Date, NaN, signed zero, BigInt, arrays, objects, and circular references without throwing', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      // NaN & signed zero
+      const numSig = injectStorageSignal<number>('num-key', Number.NaN);
+      numSig.set(Number.NaN);
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      numSig.set(+0);
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      numSig.set(-0);
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+
+      // Date equality (same timestamp, different timestamp, invalid date, non-Date)
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      const dateSig = injectStorageSignal<unknown>('date-key', new Date(1_700_000_000_000));
+      dateSig.set(new Date(1_700_000_000_000));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      dateSig.set(new Date(1_700_000_000_001));
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+
+      dateSig.set(new Date(Number.NaN));
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+      dateSig.set(new Date(Number.NaN));
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+
+      dateSig.set({});
+      expect(mockTransport.write).toHaveBeenCalledTimes(3);
+
+      // BigInt equality
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      const bigSig = injectStorageSignal<unknown>('big-key', { n: 42n });
+      bigSig.set({ n: 42n });
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      bigSig.set({ n: 43n });
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+
+      // Array vs object, array length, key mismatch, prototype mismatch
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      const shapeSig = injectStorageSignal<unknown>('shape-key', [1, 2]);
+      shapeSig.set([1, 2]);
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      shapeSig.set([1, 2, 3]);
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      shapeSig.set({ 0: 1, 1: 2, 2: 3 });
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+      shapeSig.set({ a: undefined });
+      expect(mockTransport.write).toHaveBeenCalledTimes(3);
+      shapeSig.set({ b: undefined });
+      expect(mockTransport.write).toHaveBeenCalledTimes(4);
+      const nullProto = Object.assign(Object.create(null), { b: undefined });
+      shapeSig.set(nullProto);
+      expect(mockTransport.write).toHaveBeenCalledTimes(5);
+
+      // Circular references (equal and unequal)
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      const cycleA: Record<string, unknown> = { name: 'node' };
+      cycleA['self'] = cycleA;
+      const cycleB: Record<string, unknown> = { name: 'node' };
+      cycleB['self'] = cycleB;
+      const cycleC: Record<string, unknown> = { name: 'other' };
+      cycleC['self'] = cycleC;
+
+      const cycleSig = injectStorageSignal<unknown>('cycle-key', cycleA);
+      expect(() => cycleSig.set(cycleB)).not.toThrow();
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      expect(() => cycleSig.set(cycleC)).not.toThrow();
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+
+      // Shared reference compared against multiple distinct equal objects (DAG / alternating cycle)
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      const sharedNode: Record<string, unknown> = { v: 1 };
+      sharedNode['next'] = sharedNode;
+      const alt1: Record<string, unknown> = { v: 1 };
+      const alt2: Record<string, unknown> = { v: 1, next: alt1 };
+      alt1['next'] = alt2;
+      const dagSig = injectStorageSignal<unknown>('dag-key', {
+        a: sharedNode,
+        b: sharedNode,
+        c: sharedNode,
+      });
+      expect(() =>
+        dagSig.set({
+          a: alt1,
+          b: alt2,
+          c: { v: 1, next: alt1 },
+        }),
+      ).not.toThrow();
+      expect(mockTransport.write).not.toHaveBeenCalled();
+    });
+  });
 });

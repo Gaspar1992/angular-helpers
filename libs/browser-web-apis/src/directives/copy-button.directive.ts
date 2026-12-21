@@ -1,7 +1,7 @@
 import { Directive, input, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ClipboardService } from '../services/clipboard.service';
-import { LiveAnnouncerService } from '../services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Directive({
   selector: '[copyButton]',

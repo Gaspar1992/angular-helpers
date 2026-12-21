@@ -1,7 +1,7 @@
 import { Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs/operators';
+import { map } from 'rxjs';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 

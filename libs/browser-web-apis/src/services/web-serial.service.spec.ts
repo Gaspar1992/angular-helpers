@@ -158,11 +158,9 @@ describe('WebSerialService', () => {
   describe('watchPorts', () => {
     it('should emit connect and disconnect events', async () => {
       let connectListener: any;
-      let disconnectListener: any;
 
       mockSerialApi.addEventListener.mockImplementation((type: string, listener: any) => {
         if (type === 'connect') connectListener = listener;
-        if (type === 'disconnect') disconnectListener = listener;
       });
 
       const events$ = service.watchPorts();

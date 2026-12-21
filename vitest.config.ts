@@ -116,6 +116,7 @@ export default defineConfig({
       '@angular-helpers/testing': here('./libs/testing/src/public-api.ts'),
       '@angular-helpers/storage/worker': here('./libs/storage/worker/src/index.ts'),
       '@angular-helpers/storage': here('./libs/storage/src/index.ts'),
+      '@angular-helpers/browser-web-apis/a11y': here('./libs/browser-web-apis/a11y/src/index.ts'),
       '@angular-helpers/browser-web-apis/experimental': here(
         './libs/browser-web-apis/experimental/src/index.ts',
       ),
