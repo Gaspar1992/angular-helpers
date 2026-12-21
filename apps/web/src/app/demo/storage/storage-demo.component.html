@@ -85,87 +85,44 @@
   <!-- Glass Tab Selectors -->
   <nav
     class="tabs-container flex flex-wrap gap-2 p-1.5 rounded-2xl bg-base-200/50 backdrop-blur border border-base-content/5 mb-8"
+    role="tablist"
+    aria-label="Storage demo sections"
+    appRovingFocus="horizontal"
+    (activeIndexChange)="setTab(tabs[$event].id)"
   >
-    <button
-      type="button"
-      class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
-      [class.text-primary-content]="activeTab() === 'crypto'"
-      [class.bg-primary]="activeTab() === 'crypto'"
-      [class.border-white\/10]="activeTab() === 'crypto'"
-      [class.shadow-lg]="activeTab() === 'crypto'"
-      [class.shadow-primary\/20]="activeTab() === 'crypto'"
-      [class.text-base-content\/60]="activeTab() !== 'crypto'"
-      [class.hover:text-base-content]="activeTab() !== 'crypto'"
-      [class.hover:bg-white\/5]="activeTab() !== 'crypto'"
-      (click)="activeTab.set('crypto')"
-    >
-      🛡️ Crypto in Worker
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
-      [class.text-primary-content]="activeTab() === 'sync'"
-      [class.bg-primary]="activeTab() === 'sync'"
-      [class.border-white\/10]="activeTab() === 'sync'"
-      [class.shadow-lg]="activeTab() === 'sync'"
-      [class.shadow-primary\/20]="activeTab() === 'sync'"
-      [class.text-base-content\/60]="activeTab() !== 'sync'"
-      [class.hover:text-base-content]="activeTab() !== 'sync'"
-      [class.hover:bg-white\/5]="activeTab() !== 'sync'"
-      (click)="activeTab.set('sync')"
-    >
-      👥 Multi-Tab Sync
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
-      [class.text-primary-content]="activeTab() === 'toon'"
-      [class.bg-primary]="activeTab() === 'toon'"
-      [class.border-white\/10]="activeTab() === 'toon'"
-      [class.shadow-lg]="activeTab() === 'toon'"
-      [class.shadow-primary\/20]="activeTab() === 'toon'"
-      [class.text-base-content\/60]="activeTab() !== 'toon'"
-      [class.hover:text-base-content]="activeTab() !== 'toon'"
-      [class.hover:bg-white\/5]="activeTab() !== 'toon'"
-      (click)="activeTab.set('toon')"
-    >
-      ⚡ TOON vs JSON
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
-      [class.text-primary-content]="activeTab() === 'benchmark'"
-      [class.bg-primary]="activeTab() === 'benchmark'"
-      [class.border-white\/10]="activeTab() === 'benchmark'"
-      [class.shadow-lg]="activeTab() === 'benchmark'"
-      [class.shadow-primary\/20]="activeTab() === 'benchmark'"
-      [class.text-base-content\/60]="activeTab() !== 'benchmark'"
-      [class.hover:text-base-content]="activeTab() !== 'benchmark'"
-      [class.hover:bg-white\/5]="activeTab() !== 'benchmark'"
-      (click)="activeTab.set('benchmark')"
-    >
-      📊 Engine Benchmark
-    </button>
-    <button
-      type="button"
-      class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
-      [class.text-primary-content]="activeTab() === 'entities'"
-      [class.bg-primary]="activeTab() === 'entities'"
-      [class.border-white\/10]="activeTab() === 'entities'"
-      [class.shadow-lg]="activeTab() === 'entities'"
-      [class.shadow-primary\/20]="activeTab() === 'entities'"
-      [class.text-base-content\/60]="activeTab() !== 'entities'"
-      [class.hover:text-base-content]="activeTab() !== 'entities'"
-      [class.hover:bg-white\/5]="activeTab() !== 'entities'"
-      (click)="activeTab.set('entities')"
-    >
-      📦 Entity Store (IndexedDB)
-    </button>
+    @for (tab of tabs; track tab.id) {
+      <button
+        type="button"
+        role="tab"
+        [id]="'storage-tab-' + tab.id"
+        [attr.aria-selected]="activeTab() === tab.id"
+        [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
+        [attr.aria-controls]="'storage-panel-' + tab.id"
+        class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
+        [class.text-primary-content]="activeTab() === tab.id"
+        [class.bg-primary]="activeTab() === tab.id"
+        [class.border-white\/10]="activeTab() === tab.id"
+        [class.shadow-lg]="activeTab() === tab.id"
+        [class.shadow-primary\/20]="activeTab() === tab.id"
+        [class.text-base-content\/60]="activeTab() !== tab.id"
+        [class.hover:text-base-content]="activeTab() !== tab.id"
+        [class.hover:bg-white\/5]="activeTab() !== tab.id"
+        (click)="setTab(tab.id)"
+      >
+        <span aria-hidden="true">{{ tab.icon }}</span>
+        <span>{{ tab.label }}</span>
+      </button>
+    }
   </nav>
 
   <!-- TAB 1: Crypto off-thread -->
   @if (activeTab() === 'crypto') {
-    <section class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up">
+    <section
+      id="storage-panel-crypto"
+      role="tabpanel"
+      aria-labelledby="storage-tab-crypto"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up"
+    >
       <!-- Action Panel -->
       <div
         class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
@@ -278,7 +235,12 @@
 
   <!-- TAB 2: Multi-tab Profile Sync -->
   @if (activeTab() === 'sync') {
-    <section class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up">
+    <section
+      id="storage-panel-sync"
+      role="tabpanel"
+      aria-labelledby="storage-tab-sync"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+    >
       <!-- Profile Card Controls -->
       <div
         class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
@@ -394,7 +356,12 @@
 
   <!-- TAB 3: TOON vs JSON Comparator -->
   @if (activeTab() === 'toon') {
-    <section class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up">
+    <section
+      id="storage-panel-toon"
+      role="tabpanel"
+      aria-labelledby="storage-tab-toon"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+    >
       <!-- Text Input -->
       <div
         class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6"
@@ -508,7 +475,12 @@
 
   <!-- TAB 4: Storage Engine Benchmark -->
   @if (activeTab() === 'benchmark') {
-    <section class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up">
+    <section
+      id="storage-panel-benchmark"
+      role="tabpanel"
+      aria-labelledby="storage-tab-benchmark"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+    >
       <!-- Description & Controls -->
       <div
         class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
@@ -634,7 +606,12 @@
 
   <!-- TAB 5: Entity Store & IndexedDB -->
   @if (activeTab() === 'entities') {
-    <section class="tab-content grid grid-cols-1 xl:grid-cols-3 gap-8 animate-fade-in-up">
+    <section
+      id="storage-panel-entities"
+      role="tabpanel"
+      aria-labelledby="storage-tab-entities"
+      class="tab-content grid grid-cols-1 xl:grid-cols-3 gap-8 animate-fade-in-up"
+    >
       <!-- COLUMN 1: Add Task Form & Controls -->
       <div
         class="bg-slate-950/35 backdrop-blur-xl backdrop-saturate-150 border border-white/5 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-300 hover:border-white/10 p-6 flex flex-col justify-between"
@@ -911,7 +888,12 @@
               >IndexedDB Live Entries</span
             >
 
-            <div class="max-h-[220px] overflow-y-auto pr-1 flex flex-col gap-2 no-scrollbar">
+            <div
+              class="max-h-[220px] overflow-y-auto pr-1 flex flex-col gap-2 no-scrollbar"
+              tabindex="0"
+              role="region"
+              aria-label="IndexedDB live entries"
+            >
               @for (entry of directEntries(); track entry.key) {
                 <div
                   class="p-3 rounded-xl bg-cyan-500/5 border border-cyan-500/25 flex flex-col gap-1.5 animate-fade-in"
@@ -920,7 +902,7 @@
                     class="flex items-center justify-between font-black text-cyan-300 text-[10px]"
                   >
                     <span class="uppercase">KEY: {{ entry.key }}</span>
-                    <span class="opacity-50">IndexedDB</span>
+                    <span class="opacity-80">IndexedDB</span>
                   </div>
                   <pre
                     class="overflow-x-auto p-2 rounded bg-black/40 text-[10px] leading-snug no-scrollbar select-all text-cyan-200"
@@ -963,9 +945,12 @@
   @if (toasterAlert(); as toast) {
     @if (toast.show) {
       <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
         class="fixed bottom-6 right-6 flex items-center gap-3.5 p-[1.1rem_1.5rem] rounded-2xl bg-slate-950/70 backdrop-blur-xl backdrop-saturate-150 border border-purple-500/35 shadow-[0_12px_48px_rgba(168,85,247,0.25),0_0_0_1px_rgba(255,255,255,0.02)] z-[1000] animate-toast-enter"
       >
-        <span class="text-xl">🔔</span>
+        <span class="text-xl" aria-hidden="true">🔔</span>
         <div class="flex flex-col gap-0.5">
           <span class="text-xs font-black uppercase tracking-wider text-white"
             >Background Synchronization</span

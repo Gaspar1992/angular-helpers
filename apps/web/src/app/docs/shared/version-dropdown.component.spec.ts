@@ -41,16 +41,31 @@ describe('VersionDropdownComponent', () => {
     expect(queryAll('[role="option"]').length).toBe(2);
   });
 
-  it('should navigate options on keydown and select on Enter', async () => {
+  it('should navigate options on keydown, update aria-activedescendant, support Home/End, and select on Enter', async () => {
     const { query, fixture } = await setup();
     const triggerBtn = query('[role="combobox"]') as HTMLElement;
+
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBeNull();
 
     triggerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     fixture.detectChanges();
     expect(triggerBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBe('version-option-v21');
+
+    const checkmark = fixture.nativeElement.querySelector('[role="option"] [aria-hidden="true"]');
+    expect(checkmark?.textContent?.trim()).toBe('✓');
+
+    triggerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    fixture.detectChanges();
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBe('version-option-v22');
+
+    triggerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
+    fixture.detectChanges();
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBe('version-option-v21');
 
     triggerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     fixture.detectChanges();
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBe('version-option-v22');
 
     const versionService = fixture.debugElement.injector.get(DocsVersionService);
     triggerBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -58,6 +73,7 @@ describe('VersionDropdownComponent', () => {
 
     expect(versionService.setVersion).toHaveBeenCalledWith('v22');
     expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBeNull();
   });
 
   it('should close dropdown on Escape', async () => {

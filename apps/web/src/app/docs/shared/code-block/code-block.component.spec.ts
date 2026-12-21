@@ -60,19 +60,31 @@ describe('CodeBlockComponent', () => {
     expect(cmp.displayLanguage()).toBe('Bash');
   });
 
-  it('should copy code to clipboard and reset copied state after timeout', async () => {
+  it('should copy code to clipboard, update aria-label with Copied!, announce via LiveAnnouncerService, and reset copied state after timeout', async () => {
     const fixture = createFixture('browser');
+    fixture.componentRef.setInput('language', 'ts');
     fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy TypeScript code');
 
     const cmp = fixture.componentInstance as any;
     expect(cmp.copied()).toBe(false);
 
     await cmp.copy();
+    fixture.detectChanges();
     expect(writeTextMock).toHaveBeenCalledWith('const x: number = 42;');
     expect(cmp.copied()).toBe(true);
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copied! TypeScript code');
+
+    vi.advanceTimersByTime(60);
+    const liveEl = document.querySelector('[data-live-announcer]');
+    expect(liveEl?.textContent).toBe('TypeScript code copied to clipboard');
 
     vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
     expect(cmp.copied()).toBe(false);
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy TypeScript code');
   });
 
   it('should not set copied to true when clipboard write fails', async () => {
