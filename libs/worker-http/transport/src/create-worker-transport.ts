@@ -16,6 +16,20 @@ import type {
 } from './worker-transport.types';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const STRING_TRANSFER_THRESHOLD_BYTES = 102_400;
+
+let sharedTextEncoder: TextEncoder | undefined;
+let sharedTextDecoder: TextDecoder | undefined;
+
+function getTextEncoder(): TextEncoder | undefined {
+  if (typeof TextEncoder === 'undefined') return undefined;
+  return (sharedTextEncoder ??= new TextEncoder());
+}
+
+function getTextDecoder(): TextDecoder | undefined {
+  if (typeof TextDecoder === 'undefined') return undefined;
+  return (sharedTextDecoder ??= new TextDecoder());
+}
 
 function generateRequestId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -338,8 +352,9 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
           const result = data.result as any;
           if (result && typeof result === 'object') {
             if (result._bodyWasString && result.body instanceof ArrayBuffer) {
-              if (typeof TextDecoder !== 'undefined') {
-                result.body = new TextDecoder().decode(result.body);
+              const decoder = getTextDecoder();
+              if (decoder) {
+                result.body = decoder.decode(result.body);
               }
               delete result._bodyWasString;
             }
@@ -390,7 +405,7 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
       });
 
       let finalRequest = request as any;
-      const requestTransferables: Transferable[] = [];
+      let encodedBodyBuffer: ArrayBuffer | null = null;
 
       if (
         finalRequest &&
@@ -398,26 +413,41 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
         typeof finalRequest.body === 'string'
       ) {
         const bodyStr = finalRequest.body;
-        if (typeof TextEncoder !== 'undefined') {
-          const encoded = new TextEncoder().encode(bodyStr);
-          if (encoded.byteLength > 102400) {
-            finalRequest = {
-              ...finalRequest,
-              body: encoded.buffer,
-              _bodyWasString: true,
-            };
-            requestTransferables.push(encoded.buffer);
+        if (bodyStr.length * 3 > STRING_TRANSFER_THRESHOLD_BYTES) {
+          const encoder = getTextEncoder();
+          if (encoder) {
+            const encoded = encoder.encode(bodyStr);
+            if (encoded.byteLength > STRING_TRANSFER_THRESHOLD_BYTES) {
+              finalRequest = {
+                ...finalRequest,
+                body: encoded.buffer,
+                _bodyWasString: true,
+              };
+              encodedBodyBuffer = encoded.buffer;
+            }
           }
         }
       }
 
-      let extraTransferables: Transferable[] = [];
+      let allTransferables: Transferable[] | undefined;
       if (transferDetection === 'auto') {
-        extraTransferables = detectTransferables(finalRequest);
+        const detected = detectTransferables(finalRequest);
+        if (encodedBodyBuffer !== null) {
+          if (detected.length === 0) {
+            allTransferables = [encodedBodyBuffer];
+          } else if (detected.includes(encodedBodyBuffer)) {
+            allTransferables = detected;
+          } else {
+            allTransferables = [encodedBodyBuffer, ...detected];
+          }
+        } else if (detected.length > 0) {
+          allTransferables = detected;
+        }
+      } else if (encodedBodyBuffer !== null) {
+        allTransferables = [encodedBodyBuffer];
       }
-      const allTransferables = [...new Set([...requestTransferables, ...extraTransferables])];
 
-      if (allTransferables.length > 0) {
+      if (allTransferables) {
         dispatchToWorker(
           instance,
           { type: 'request', requestId, payload: finalRequest },
