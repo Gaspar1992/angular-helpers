@@ -9,6 +9,7 @@ import {
   strongPassword,
 } from '@angular-helpers/security/signal-forms';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 
 interface SignupModel {
   email: string;
@@ -19,7 +20,7 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [CommonModule, FormField, DemoHeroComponent],
+  imports: [CommonModule, FormField, DemoHeroComponent, DemoFieldComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -53,106 +54,83 @@ interface SignupModel {
         </h2>
 
         <form class="space-y-8">
-          <div class="space-y-2">
-            <label for="sf-email">Email Address</label>
+          <app-demo-field
+            #emailField
+            fieldId="sf-email"
+            label="Email Address"
+            [errors]="emailErrors()"
+            errorTestId="sf-email-error"
+          >
             <input
               id="sf-email"
               type="email"
               [formField]="f.email"
+              [attr.aria-invalid]="emailField.hasError() ? 'true' : null"
+              [attr.aria-describedby]="emailField.describedBy()"
               placeholder="user@example.com"
               class="demo-input w-full"
               data-testid="sf-email"
             />
-            @if (f.email().touched() && f.email().invalid()) {
-              @for (err of f.email().errors(); track err) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="sf-email-error"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
-                  {{ err.message ?? err.kind }}
-                </p>
-              }
-            }
-          </div>
+          </app-demo-field>
 
-          <div class="space-y-2">
-            <label for="sf-password">Secure Password</label>
+          <app-demo-field
+            #passwordField
+            fieldId="sf-password"
+            label="Secure Password"
+            [status]="f.password().pending() ? 'Checking breach corpus…' : ''"
+            statusTestId="sf-password-pending"
+            [errors]="passwordErrors()"
+            errorTestId="sf-password-error"
+          >
             <input
               id="sf-password"
               type="password"
               [formField]="f.password"
+              [attr.aria-invalid]="passwordField.hasError() ? 'true' : null"
+              [attr.aria-describedby]="passwordField.describedBy()"
               placeholder="••••••••"
               class="demo-input w-full font-mono"
               data-testid="sf-password"
             />
-            @if (f.password().pending()) {
-              <p
-                class="text-[11px] text-info font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                data-testid="sf-password-pending"
-              >
-                <span class="spinner w-3 h-3"></span>
-                Checking breach corpus…
-              </p>
-            }
-            @if (f.password().touched() && f.password().invalid()) {
-              @for (err of f.password().errors(); track err) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="sf-password-error"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
-                  {{ err.message ?? err.kind }}
-                </p>
-              }
-            }
-          </div>
+          </app-demo-field>
 
-          <div class="space-y-2">
-            <label for="sf-bio">Bio (Safe HTML Allowed)</label>
+          <app-demo-field
+            #bioField
+            fieldId="sf-bio"
+            label="Bio (Safe HTML Allowed)"
+            [errors]="bioErrors()"
+            errorTestId="sf-bio-error"
+          >
             <input
               id="sf-bio"
               type="text"
               [formField]="f.bio"
+              [attr.aria-invalid]="bioField.hasError() ? 'true' : null"
+              [attr.aria-describedby]="bioField.describedBy()"
               placeholder="Tell us about yourself..."
               class="demo-input w-full"
               data-testid="sf-bio"
             />
-            @if (f.bio().touched() && f.bio().invalid()) {
-              @for (err of f.bio().errors(); track err) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="sf-bio-error"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
-                  {{ err.message ?? err.kind }}
-                </p>
-              }
-            }
-          </div>
+          </app-demo-field>
 
-          <div class="space-y-2">
-            <label for="sf-homepage">Homepage URL</label>
+          <app-demo-field
+            #homepageField
+            fieldId="sf-homepage"
+            label="Homepage URL"
+            [errors]="homepageErrors()"
+            errorTestId="sf-homepage-error"
+          >
             <input
               id="sf-homepage"
               type="url"
               [formField]="f.homepage"
+              [attr.aria-invalid]="homepageField.hasError() ? 'true' : null"
+              [attr.aria-describedby]="homepageField.describedBy()"
               placeholder="https://..."
               class="demo-input w-full font-mono"
               data-testid="sf-homepage"
             />
-            @if (f.homepage().touched() && f.homepage().invalid()) {
-              @for (err of f.homepage().errors(); track err) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="sf-homepage-error"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
-                  {{ err.message ?? err.kind }}
-                </p>
-              }
-            }
-          </div>
+          </app-demo-field>
 
           <div
             class="mt-12 pt-8 border-t border-base-content/5 flex items-center justify-between"
@@ -243,4 +221,40 @@ export class SecuritySignalFormsDemoComponent {
   });
 
   readonly currentValue = computed(() => this.model());
+
+  readonly emailErrors = computed(() =>
+    this.f.email().touched() && this.f.email().invalid()
+      ? this.f
+          .email()
+          .errors()
+          .map((err) => err.message ?? err.kind)
+      : [],
+  );
+
+  readonly passwordErrors = computed(() =>
+    this.f.password().touched() && this.f.password().invalid()
+      ? this.f
+          .password()
+          .errors()
+          .map((err) => err.message ?? err.kind)
+      : [],
+  );
+
+  readonly bioErrors = computed(() =>
+    this.f.bio().touched() && this.f.bio().invalid()
+      ? this.f
+          .bio()
+          .errors()
+          .map((err) => err.message ?? err.kind)
+      : [],
+  );
+
+  readonly homepageErrors = computed(() =>
+    this.f.homepage().touched() && this.f.homepage().invalid()
+      ? this.f
+          .homepage()
+          .errors()
+          .map((err) => err.message ?? err.kind)
+      : [],
+  );
 }

@@ -764,60 +764,63 @@
         >
           @for (task of taskStore.list(); track task.id) {
             <div
-              role="button"
-              tabindex="0"
-              class="p-4 rounded-2xl border transition-all duration-300 cursor-pointer relative overflow-hidden flex items-center justify-between"
+              class="p-4 rounded-2xl border transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-3"
               [class.bg-purple-500\/5]="selectedTaskId() === task.id"
               [class.border-purple-500\/40]="selectedTaskId() === task.id"
               [class.bg-white\/2]="selectedTaskId() !== task.id"
               [class.border-white\/5]="selectedTaskId() !== task.id"
-              (click)="selectTaskForTelemetry(task.id)"
-              (keydown.enter)="selectTaskForTelemetry(task.id)"
-              (keydown.space)="$event.preventDefault(); selectTaskForTelemetry(task.id)"
             >
-              <div class="flex items-center gap-3.5">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-sm checkbox-primary"
-                  [checked]="task.completed"
-                  (click)="$event.stopPropagation(); toggleTaskCompletion(task)"
-                />
-                <div>
-                  <span
-                    class="text-xs font-bold block"
-                    [class.line-through]="task.completed"
-                    [class.text-text-muted]="task.completed"
-                    [class.text-white]="!task.completed"
-                  >
-                    {{ task.title }}
-                  </span>
-                  <div class="flex items-center gap-2 mt-1">
-                    <span
-                      class="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-base-content/60 font-mono"
-                    >
-                      {{ task.category }}
-                    </span>
-                    <span
-                      class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded"
-                      [class.bg-red-500\/10]="task.priority === 'high'"
-                      [class.text-red-400]="task.priority === 'high'"
-                      [class.bg-amber-500\/10]="task.priority === 'medium'"
-                      [class.text-amber-400]="task.priority === 'medium'"
-                      [class.bg-blue-500\/10]="task.priority === 'low'"
-                      [class.text-blue-400]="task.priority === 'low'"
-                    >
-                      {{ task.priority }}
-                    </span>
-                  </div>
-                </div>
-              </div>
+              <input
+                type="checkbox"
+                class="checkbox checkbox-primary a11y-target-min shrink-0 cursor-pointer"
+                [checked]="task.completed"
+                [attr.aria-label]="
+                  'Mark ' + task.title + ' as ' + (task.completed ? 'incomplete' : 'completed')
+                "
+                (change)="toggleTaskCompletion(task)"
+              />
 
               <button
                 type="button"
-                class="btn btn-ghost btn-xs btn-circle text-text-muted hover:text-red-400"
-                (click)="$event.stopPropagation(); deleteTask(task.id)"
+                class="flex-1 min-w-0 !flex !flex-col !items-start !justify-start text-left bg-transparent border-0 p-1 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                [attr.aria-pressed]="selectedTaskId() === task.id"
+                (click)="selectTaskForTelemetry(task.id)"
               >
-                ✕
+                <span
+                  class="text-xs font-bold block"
+                  [class.line-through]="task.completed"
+                  [class.text-text-muted]="task.completed"
+                  [class.text-white]="!task.completed"
+                >
+                  {{ task.title }}
+                </span>
+                <div class="flex items-center gap-2 mt-1">
+                  <span
+                    class="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-base-content/60 font-mono"
+                  >
+                    {{ task.category }}
+                  </span>
+                  <span
+                    class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded"
+                    [class.bg-red-500\/10]="task.priority === 'high'"
+                    [class.text-red-400]="task.priority === 'high'"
+                    [class.bg-amber-500\/10]="task.priority === 'medium'"
+                    [class.text-amber-400]="task.priority === 'medium'"
+                    [class.bg-blue-500\/10]="task.priority === 'low'"
+                    [class.text-blue-400]="task.priority === 'low'"
+                  >
+                    {{ task.priority }}
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs btn-circle a11y-target-min text-text-muted hover:text-red-400 shrink-0"
+                [attr.aria-label]="'Delete task ' + task.title"
+                (click)="deleteTask(task.id)"
+              >
+                <span aria-hidden="true">✕</span>
               </button>
             </div>
           } @empty {
