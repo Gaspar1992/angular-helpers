@@ -10,7 +10,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import {
   OlMapComponent,
   OlMapService,
@@ -65,7 +65,7 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
   encapsulation: ViewEncapsulation.None,
   selector: 'app-openlayers-demo',
   imports: [
-    CommonModule,
+    DecimalPipe,
     OlMapComponent,
     OlVectorLayerComponent,
     OlClusterComponent,
