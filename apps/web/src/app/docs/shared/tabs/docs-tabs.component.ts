@@ -1,4 +1,5 @@
-import { Component, ElementRef, input, output, viewChildren } from '@angular/core';
+import { Component, input, output } from '@angular/core';
+import { RovingFocusDirective } from '../../../shared/directives/roving-focus.directive';
 
 export interface DocTab {
   id: string;
@@ -7,11 +8,17 @@ export interface DocTab {
 
 @Component({
   selector: 'app-docs-tabs',
+  imports: [RovingFocusDirective],
   template: `
-    <div class="tabs-container" role="tablist" [attr.aria-label]="ariaLabel()">
-      @for (tab of tabs(); track tab.id; let i = $index) {
+    <div
+      class="tabs-container"
+      role="tablist"
+      [attr.aria-label]="ariaLabel()"
+      appRovingFocus="horizontal"
+      (activeIndexChange)="onIndexChange($event)"
+    >
+      @for (tab of tabs(); track tab.id) {
         <button
-          #tabBtn
           role="tab"
           type="button"
           class="tab-btn"
@@ -21,7 +28,6 @@ export interface DocTab {
           [id]="'tab-' + tab.id"
           [attr.aria-controls]="'panel-' + tab.id"
           (click)="tabChange.emit(tab.id)"
-          (keydown)="onKeydown($event, i)"
         >
           {{ tab.label }}
         </button>
@@ -76,28 +82,10 @@ export class DocsTabsComponent {
   readonly ariaLabel = input('Content tabs');
   readonly tabChange = output<string>();
 
-  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
-
-  protected onKeydown(event: KeyboardEvent, index: number): void {
-    const list = this.tabs();
-    if (!list.length) return;
-
-    let nextIndex = -1;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % list.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + list.length) % list.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = list.length - 1;
-    } else {
-      return;
+  protected onIndexChange(index: number): void {
+    const targetTab = this.tabs()[index];
+    if (targetTab) {
+      this.tabChange.emit(targetTab.id);
     }
-
-    event.preventDefault();
-    const targetTab = list[nextIndex];
-    this.tabChange.emit(targetTab.id);
-    this.tabButtons()[nextIndex]?.nativeElement.focus();
   }
 }
