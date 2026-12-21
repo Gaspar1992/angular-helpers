@@ -1,12 +1,9 @@
+import { bufferToHex } from '@angular-helpers/core/utils';
 import type {
   ContentIntegrityConfig,
   SerializableResponse,
   WorkerInterceptorFn,
 } from './worker-interceptor.types';
-
-function arrayBufferToHex(buffer: ArrayBuffer): string {
-  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 async function hashBody(body: unknown, algorithm: string): Promise<string> {
   let data: ArrayBuffer;
@@ -21,7 +18,7 @@ async function hashBody(body: unknown, algorithm: string): Promise<string> {
   }
 
   const hash = await crypto.subtle.digest(algorithm, data);
-  return arrayBufferToHex(hash);
+  return bufferToHex(hash);
 }
 
 function getHeaderValue(response: SerializableResponse, headerName: string): string | undefined {

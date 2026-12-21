@@ -1,4 +1,5 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
+import { generateId } from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
 
 export interface WebSocketClientConfig {
@@ -60,7 +61,7 @@ export class WorkerWebSocketClient {
     private readonly config: WebSocketClientConfig,
     destroyRef?: DestroyRef,
   ) {
-    this.connectionId = `ws-${this.generateId()}`;
+    this.connectionId = `ws-${generateId('ws')}`;
 
     this._status = signal<WebSocketStatus>({
       state: 'idle',
@@ -112,7 +113,7 @@ export class WorkerWebSocketClient {
     }
     const enriched = {
       ...message,
-      id: message.id ?? this.generateId(),
+      id: message.id ?? generateId('ws'),
       timestamp: message.timestamp ?? Date.now(),
     };
     this.worker.postMessage({
@@ -138,7 +139,7 @@ export class WorkerWebSocketClient {
     data: TReq,
     opts?: WebSocketRequestOptions,
   ): Promise<TRes> {
-    const id = this.generateId();
+    const id = generateId('ws');
     const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
 
     return new Promise<TRes>((resolve, reject) => {
@@ -227,13 +228,5 @@ export class WorkerWebSocketClient {
 
   private updateStatus(partial: Partial<WebSocketStatus>): void {
     this._status.update((current) => ({ ...current, ...partial }));
-  }
-
-  private generateId(): string {
-    if (typeof globalThis.crypto?.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 }

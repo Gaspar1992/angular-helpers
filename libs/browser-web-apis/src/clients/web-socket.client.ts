@@ -1,4 +1,5 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
+import { generateId } from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
 import type { BrowserApiLogger } from '../tokens/logger.token';
 
@@ -114,7 +115,7 @@ export class WebSocketClient {
     }
     const enriched: WebSocketMessage<T> = {
       ...message,
-      id: message.id ?? this.generateId(),
+      id: message.id ?? generateId('ws'),
       timestamp: message.timestamp ?? Date.now(),
     };
     this.socket.send(JSON.stringify(enriched));
@@ -136,7 +137,7 @@ export class WebSocketClient {
     data: TReq,
     opts?: WebSocketRequestOptions,
   ): Promise<TRes> {
-    const id = this.generateId();
+    const id = generateId('ws');
     const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
 
     return new Promise<TRes>((resolve, reject) => {
@@ -334,12 +335,5 @@ export class WebSocketClient {
 
   private updateStatus(partial: Partial<WebSocketStatusV2>): void {
     this._status.update((current) => ({ ...current, ...partial }));
-  }
-
-  private generateId(): string {
-    if (typeof globalThis.crypto?.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    return `ws-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   }
 }
