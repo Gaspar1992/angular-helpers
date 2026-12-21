@@ -134,7 +134,6 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
     required(p);
   });
   protected readonly isEncrypted = signal<boolean>(false);
-  private encryptedPayload: string | null = null;
 
   // Multi-Tab Sync Tab
   protected readonly profileModel = signal({

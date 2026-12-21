@@ -141,17 +141,6 @@ export class BenchmarkRunnerService implements OnDestroy {
     this.dispose();
   }
 
-  private getDispatcher(
-    mode: BenchmarkMode,
-  ): (req: ScenarioRequestSpec) => Promise<BenchmarkResponse> {
-    if (mode === 'main-thread') {
-      return (req) => simulateMainThreadResponse(req);
-    }
-
-    const transport = mode === 'worker-pool-4' ? this.getOrCreatePool(4) : this.getOrCreatePool(1);
-    return (req) => firstValueFrom(transport.execute(req));
-  }
-
   /**
    * Returns an instrumented dispatcher for main-thread mode that captures
    * granular pipeline stage metrics.
@@ -437,6 +426,7 @@ function burnCpu(ms: number): void {
 }
 
 let spinSink = 0;
+/** @public Kept exported to defeat dead-code elimination of spinSink. */
 export function __getSpinSink(): number {
   return spinSink;
 }

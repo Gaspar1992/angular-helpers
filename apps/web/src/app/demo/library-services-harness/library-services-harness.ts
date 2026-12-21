@@ -13,25 +13,18 @@ import {
   OfflineSyncService,
 } from '@angular-helpers/storage';
 import {
-  BroadcastChannelService,
   BrowserCapabilityService,
   BatteryService,
   CameraService,
   ClipboardService,
   FullscreenService,
   GeolocationService,
-  IntersectionObserverService,
   MediaDevicesService,
-  MediaRecorderService,
   MutationObserverService,
-  NetworkInformationService,
   injectNetworkInformationResource,
   NotificationService,
-  PageVisibilityService,
   PerformanceObserverService,
   PermissionsService,
-  ResizeObserverService,
-  ScreenOrientationService,
   ScreenWakeLockService,
   ServerSentEventsService,
   SpeechSynthesisService,
@@ -45,7 +38,6 @@ import {
   type WorkerMessage,
   type WorkerTask,
 } from '@angular-helpers/browser-web-apis';
-import { IdleDetectorService } from '@angular-helpers/browser-web-apis/experimental';
 import { RegexSecurityService, type RegexTestResult } from '@angular-helpers/security';
 
 type HarnessPermissionState = PermissionStatus['state'] | 'unknown';
@@ -69,22 +61,13 @@ type HarnessCapabilityOverview = ReturnType<BrowserCapabilityService['getAllStat
     WebWorkerService,
     WebStorageService,
     WebShareService,
-    IntersectionObserverService,
-    ResizeObserverService,
-    PageVisibilityService,
-    BroadcastChannelService,
-    NetworkInformationService,
-
     ScreenWakeLockService,
-    ScreenOrientationService,
     FullscreenService,
-    MediaRecorderService,
     ServerSentEventsService,
     VibrationService,
     SpeechSynthesisService,
     MutationObserverService,
     PerformanceObserverService,
-    IdleDetectorService,
     OfflineSyncService,
   ],
 })
@@ -101,20 +84,12 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
   private readonly regexSecurityService = inject(RegexSecurityService);
   private readonly webStorageService = inject(WebStorageService);
   private readonly webShareService = inject(WebShareService);
-  private readonly intersectionObserverService = inject(IntersectionObserverService);
-  private readonly resizeObserverService = inject(ResizeObserverService);
-  private readonly pageVisibilityService = inject(PageVisibilityService);
-  private readonly broadcastChannelService = inject(BroadcastChannelService);
-  private readonly networkInformationService = inject(NetworkInformationService);
-  private readonly screenOrientationService = inject(ScreenOrientationService);
   private readonly fullscreenService = inject(FullscreenService);
-  private readonly mediaRecorderService = inject(MediaRecorderService);
   private readonly serverSentEventsService = inject(ServerSentEventsService);
   private readonly vibrationService = inject(VibrationService);
   private readonly speechSynthesisService = inject(SpeechSynthesisService);
   private readonly mutationObserverService = inject(MutationObserverService);
   private readonly performanceObserverService = inject(PerformanceObserverService);
-  private readonly idleDetectorService = inject(IdleDetectorService);
   private readonly screenWakeLockService = inject(ScreenWakeLockService);
   private readonly offlineSyncService = inject(OfflineSyncService);
   private readonly harnessWorkerName = 'library-services-harness-worker';
