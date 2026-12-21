@@ -149,22 +149,35 @@ export function storageResource<T, R = void>(
 
       const resolvedKey = typeof options.key === 'function' ? options.key(currentReq) : options.key;
 
+      if (options.loader && strategy === 'network-first') {
+        try {
+          const remote = await options.loader({ request: currentReq, abortSignal });
+          if (!abortSignal?.aborted) {
+            void activeTransport.write(resolvedKey, remote, storageOpts).catch((err) => {
+              logger.warn(
+                `[storageResource] Background persistence failed for key: ${resolvedKey}`,
+                err,
+              );
+            });
+          }
+          return remote;
+        } catch (netErr) {
+          let cached: T | undefined;
+          try {
+            cached = await activeTransport.read<T>(resolvedKey, storageOpts);
+          } catch {
+            throw netErr;
+          }
+          if (cached !== undefined) {
+            return cached;
+          }
+          throw netErr;
+        }
+      }
+
       const cached = await activeTransport.read<T>(resolvedKey, storageOpts);
 
       if (options.loader) {
-        if (strategy === 'network-first') {
-          try {
-            const remote = await options.loader({ request: currentReq, abortSignal });
-            await activeTransport.write(resolvedKey, remote, storageOpts);
-            return remote;
-          } catch (netErr) {
-            if (cached !== undefined) {
-              return cached;
-            }
-            throw netErr;
-          }
-        }
-
         if (strategy === 'stale-while-revalidate' && cached !== undefined) {
           // Instant hydration from cache; revalidate in background
           options
