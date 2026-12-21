@@ -1,9 +1,10 @@
 import { Component, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-feature-inspector',
-  imports: [CommonModule],
+  imports: [CommonModule, DemoFieldComponent],
   template: `
     @if (selectedFeatures().length > 0) {
       <div
@@ -110,47 +111,45 @@ import { CommonModule } from '@angular/common';
                   </div>
                 </div>
 
-                <div>
-                  <div
-                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted mb-2 px-1"
-                  >
-                    <span>Stroke Width</span>
-                    <span class="font-bold text-base-content"
-                      >{{ feature.properties?.['strokeWidth'] || 2 }}px</span
-                    >
-                  </div>
+                <app-demo-field
+                  fieldId="fi-stroke-width"
+                  label="Stroke Width"
+                  [valueText]="(feature.properties?.['strokeWidth'] || 2) + 'px'"
+                  labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted px-1"
+                  valueClass="text-[10px] font-bold text-base-content px-1"
+                >
                   <input
+                    id="fi-stroke-width"
                     type="range"
                     min="1"
                     max="10"
                     step="1"
                     [value]="feature.properties?.['strokeWidth'] || 2"
                     (input)="onUpdate(feature.id, { strokeWidth: +$any($event.target).value })"
-                    class="range range-primary range-xs"
+                    class="range range-primary range-xs a11y-target-min"
                   />
-                </div>
+                </app-demo-field>
 
-                <div>
-                  <div
-                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted mb-2 px-1"
-                  >
-                    <span>Fill Transparency</span>
-                    <span class="font-bold text-base-content"
-                      >{{
-                        (+$any(feature.properties?.['fillOpacity'] ?? 0.2) * 100).toFixed(0)
-                      }}%</span
-                    >
-                  </div>
+                <app-demo-field
+                  fieldId="fi-fill-transparency"
+                  label="Fill Transparency"
+                  [valueText]="
+                    (+$any(feature.properties?.['fillOpacity'] ?? 0.2) * 100).toFixed(0) + '%'
+                  "
+                  labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted px-1"
+                  valueClass="text-[10px] font-bold text-base-content px-1"
+                >
                   <input
+                    id="fi-fill-transparency"
                     type="range"
                     min="0"
                     max="1"
                     step="0.05"
                     [value]="feature.properties?.['fillOpacity'] ?? 0.2"
                     (input)="onUpdate(feature.id, { fillOpacity: +$any($event.target).value })"
-                    class="range range-primary range-xs"
+                    class="range range-primary range-xs a11y-target-min"
                   />
-                </div>
+                </app-demo-field>
               </div>
             } @else {
               @if (feature.properties?.['name']) {

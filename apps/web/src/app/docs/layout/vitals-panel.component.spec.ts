@@ -263,4 +263,90 @@ describe('VitalsPanelComponent', () => {
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
     });
   });
+
+  // ---------- Scenario 6: Text Rating Labels (WCAG 1.4.1 Use of Color) ----------
+
+  describe('Text Rating Labels (Scenario 6)', () => {
+    it('should render Good rating labels for metrics within good thresholds', () => {
+      const lcpRef = createMockRef([{ startTime: 1800 } as PerformanceEntry]);
+      const clsRef = createMockRef([
+        { startTime: 100, value: 0.05, hadRecentInput: false } as unknown as PerformanceEntry,
+      ]);
+      const inpRef = createMockRef([
+        { duration: 120, interactionId: 1 } as unknown as PerformanceEntry,
+      ]);
+
+      mockInject
+        .mockReturnValueOnce(lcpRef)
+        .mockReturnValueOnce(clsRef)
+        .mockReturnValueOnce(inpRef);
+
+      setup();
+      expandPanel();
+
+      const ratings = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.vitals-rating'),
+      ).map((node) => node.textContent?.trim());
+      expect(ratings).toEqual(['(Good)', '(Good)', '(Good)']);
+    });
+
+    it('should render Needs improvement rating labels for metrics in warning thresholds', () => {
+      const lcpRef = createMockRef([{ startTime: 3200 } as PerformanceEntry]);
+      const clsRef = createMockRef([
+        { startTime: 100, value: 0.18, hadRecentInput: false } as unknown as PerformanceEntry,
+      ]);
+      const inpRef = createMockRef([
+        { duration: 350, interactionId: 1 } as unknown as PerformanceEntry,
+      ]);
+
+      mockInject
+        .mockReturnValueOnce(lcpRef)
+        .mockReturnValueOnce(clsRef)
+        .mockReturnValueOnce(inpRef);
+
+      setup();
+      expandPanel();
+
+      const ratings = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.vitals-rating'),
+      ).map((node) => node.textContent?.trim());
+      expect(ratings).toEqual([
+        '(Needs improvement)',
+        '(Needs improvement)',
+        '(Needs improvement)',
+      ]);
+    });
+
+    it('should render Poor rating labels for metrics exceeding poor thresholds', () => {
+      const lcpRef = createMockRef([{ startTime: 4800 } as PerformanceEntry]);
+      const clsRef = createMockRef([
+        { startTime: 100, value: 0.4, hadRecentInput: false } as unknown as PerformanceEntry,
+      ]);
+      const inpRef = createMockRef([
+        { duration: 650, interactionId: 1 } as unknown as PerformanceEntry,
+      ]);
+
+      mockInject
+        .mockReturnValueOnce(lcpRef)
+        .mockReturnValueOnce(clsRef)
+        .mockReturnValueOnce(inpRef);
+
+      setup();
+      expandPanel();
+
+      const ratings = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.vitals-rating'),
+      ).map((node) => node.textContent?.trim());
+      expect(ratings).toEqual(['(Poor)', '(Poor)', '(Poor)']);
+    });
+
+    it('should not render rating labels when metrics are N/A', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+      expandPanel();
+
+      const ratings = (fixture.nativeElement as HTMLElement).querySelectorAll('.vitals-rating');
+      expect(ratings.length).toBe(0);
+    });
+  });
 });

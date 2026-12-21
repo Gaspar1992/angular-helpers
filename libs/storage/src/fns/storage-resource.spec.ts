@@ -340,4 +340,173 @@ describe('storageResource', () => {
       expect(res.value()).toBe('synced-from-other-tab');
     });
   });
+
+  it('should execute zero transport.read calls on successful network-first load', async () => {
+    const loaderFn = vi.fn().mockResolvedValue('remote-data');
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'net-first-no-read',
+        strategy: 'network-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('remote-data');
+      expect(loaderFn).toHaveBeenCalledTimes(1);
+      expect(mockTransport.read).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should resolve network-first value before delayed transport.write finishes', async () => {
+    let resolveWrite!: () => void;
+    mockTransport.write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    const loaderFn = vi.fn().mockResolvedValue('fast-remote');
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'net-first-non-blocking-write',
+        strategy: 'network-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      // Resource must already be resolved while write promise is still pending
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('fast-remote');
+      expect(mockTransport.read).not.toHaveBeenCalled();
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'net-first-non-blocking-write',
+        'fast-remote',
+        {
+          serializer: 'json',
+          storageType: 'local',
+        },
+      );
+
+      resolveWrite();
+      await Promise.resolve();
+    });
+  });
+
+  it('should skip background write when network-first request is aborted before loader resolves', async () => {
+    const requestId = signal(1);
+    let resolveFirst!: (val: string) => void;
+    let firstAbortSignal: AbortSignal | undefined;
+
+    const loaderFn = vi.fn(
+      ({ request, abortSignal }: { request: number; abortSignal: AbortSignal }) => {
+        if (request === 1) {
+          firstAbortSignal = abortSignal;
+          return new Promise<string>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(`fresh-${request}`);
+      },
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource<string, number>({
+        params: () => requestId(),
+        key: (id) => `net-first-abort-${id}`,
+        strategy: 'network-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(firstAbortSignal).toBeDefined();
+
+      // Supersede first request before it resolves
+      requestId.set(2);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(firstAbortSignal?.aborted).toBe(true);
+
+      // Resolve stale request after abort
+      resolveFirst('stale-1');
+      await new Promise((r) => setTimeout(r, 15));
+
+      expect(res.value()).toBe('fresh-2');
+      expect(mockTransport.write).toHaveBeenCalledWith('net-first-abort-2', 'fresh-2', {
+        serializer: 'json',
+        storageType: 'local',
+      });
+      expect(mockTransport.write).not.toHaveBeenCalledWith(
+        'net-first-abort-1',
+        'stale-1',
+        expect.anything(),
+      );
+    });
+  });
+
+  it('should log background write rejections via logger.warn without rejecting the resource', async () => {
+    const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+    const writeErr = new Error('IndexedDB write failed');
+    mockTransport.write = vi.fn().mockRejectedValue(writeErr);
+    const loaderFn = vi.fn().mockResolvedValue('remote-value');
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'net-first-write-err',
+        strategy: 'network-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('remote-value');
+      expect(res.error()).toBeNull();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('net-first-write-err'),
+        writeErr,
+      );
+    });
+    warnSpy.mockRestore();
+  });
+
+  it('should defer transport.read until loader rejects and rethrow original error if fallback read throws', async () => {
+    const callOrder: string[] = [];
+    mockTransport.read = vi.fn().mockImplementation(async () => {
+      callOrder.push('read');
+      return 'cached-fallback';
+    });
+    const failingLoader = vi.fn().mockImplementation(async () => {
+      callOrder.push('loader');
+      throw new Error('Network Down');
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'net-first-deferred-fallback',
+        strategy: 'network-first',
+        loader: failingLoader,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(callOrder).toEqual(['loader', 'read']);
+      expect(res.value()).toBe('cached-fallback');
+    });
+
+    // When both loader and fallback read reject, original network error must be surfaced
+    mockTransport.read = vi.fn().mockRejectedValue(new Error('Storage Read Failed'));
+    const netFailLoader = vi.fn().mockRejectedValue(new Error('Original Network Error'));
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'net-first-double-fail',
+        strategy: 'network-first',
+        loader: netFailLoader,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.status()).toBe('error');
+      expect(res.error()?.message).toBe('Original Network Error');
+    });
+  });
 });

@@ -55,7 +55,7 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
         class="ol-basemap-switcher__toggle"
         (click)="toggleExpanded()"
         [attr.aria-expanded]="isExpanded()"
-        aria-label="Toggle basemap switcher"
+        [attr.aria-label]="getActiveBasemapName() + ' — Toggle basemap switcher'"
       >
         <span class="ol-basemap-switcher__toggle-icon"
           ><svg

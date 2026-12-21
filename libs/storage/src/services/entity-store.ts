@@ -11,15 +11,36 @@ import type { EntityStoreOptions, StorageSignalOptions } from '../interfaces/sto
 
 export class EntityStore<Id, Entity> {
   private readonly _rawMap = new Map<Id, Entity>();
-  private readonly _entities = signal<ReadonlyMap<Id, Entity>>(new Map(this._rawMap));
+  private readonly _version = signal(0);
 
   // Public Reactive APIs
-  readonly entities = this._entities.asReadonly();
-  readonly list = computed(() => Array.from(this.entities().values()));
-  readonly ids = computed(() => Array.from(this.entities().keys()));
-  readonly size = computed(() => this.entities().size);
+  readonly entities: Signal<ReadonlyMap<Id, Entity>> = computed(() => {
+    this._version();
+    return new Map(this._rawMap);
+  });
+  readonly list: Signal<Entity[]> = computed(() => {
+    this._version();
+    return Array.from(this._rawMap.values());
+  });
+  readonly ids: Signal<Id[]> = computed(() => {
+    this._version();
+    return Array.from(this._rawMap.keys());
+  });
+  readonly size: Signal<number> = computed(() => {
+    this._version();
+    return this._rawMap.size;
+  });
 
   private readonly _entitySignals = new Map<Id, WritableSignal<Entity | undefined>>();
+  private readonly _detachedSignals = new Map<Id, WeakRef<WritableSignal<Entity | undefined>>>();
+  private readonly _detachedSignalCleanup = new FinalizationRegistry<{
+    id: Id;
+    ref: WeakRef<WritableSignal<Entity | undefined>>;
+  }>(({ id, ref }) => {
+    if (this._detachedSignals.get(id) === ref) {
+      this._detachedSignals.delete(id);
+    }
+  });
   private readonly _idResolver: (entity: Entity) => Id;
   private _isRestoring = false;
   private _persistTimer: any = null;
@@ -40,24 +61,13 @@ export class EntityStore<Id, Entity> {
    * Returns a granular Signal that ONLY triggers if the entity with this ID changes
    */
   entitySignal(id: Id): Signal<Entity | undefined> {
-    let sig = this._entitySignals.get(id);
+    let sig = this.getOrPromoteSignal(id);
     if (!sig) {
       sig = signal(this._rawMap.get(id));
       this._entitySignals.set(id, sig);
     }
-    return computed(() => {
-      let currentSig = this._entitySignals.get(id);
-      if (currentSig) {
-        return currentSig();
-      }
-      const value = this.entities().get(id);
-      if (value !== undefined) {
-        currentSig = signal(value);
-        this._entitySignals.set(id, currentSig);
-        return currentSig();
-      }
-      return undefined;
-    });
+    const targetSig = sig;
+    return computed(() => targetSig());
   }
 
   /**
@@ -68,9 +78,9 @@ export class EntityStore<Id, Entity> {
     const secureEntity = Object.freeze({ ...entity });
 
     this._rawMap.set(id, secureEntity);
-    this._entities.set(new Map(this._rawMap));
+    this._version.update((v) => v + 1);
 
-    const sig = this._entitySignals.get(id);
+    const sig = this.getOrPromoteSignal(id);
     if (sig) {
       sig.set(secureEntity);
     }
@@ -88,13 +98,13 @@ export class EntityStore<Id, Entity> {
 
       this._rawMap.set(id, secureEntity);
 
-      const sig = this._entitySignals.get(id);
+      const sig = this.getOrPromoteSignal(id);
       if (sig) {
         sig.set(secureEntity);
       }
     }
 
-    this._entities.set(new Map(this._rawMap));
+    this._version.update((v) => v + 1);
     this.triggerPersist();
   }
 
@@ -126,12 +136,13 @@ export class EntityStore<Id, Entity> {
     if (!this._rawMap.has(id)) return;
 
     this._rawMap.delete(id);
-    this._entities.set(new Map(this._rawMap));
+    this._version.update((v) => v + 1);
 
     const sig = this._entitySignals.get(id);
     if (sig) {
       sig.set(undefined);
       this._entitySignals.delete(id);
+      this.detachSignal(id, sig);
     }
 
     this.triggerPersist();
@@ -142,14 +153,48 @@ export class EntityStore<Id, Entity> {
    */
   clear(): void {
     this._rawMap.clear();
-    this._entities.set(new Map(this._rawMap));
+    this._version.update((v) => v + 1);
 
-    for (const sig of this._entitySignals.values()) {
+    for (const [id, sig] of this._entitySignals.entries()) {
       sig.set(undefined);
+      this.detachSignal(id, sig);
     }
     this._entitySignals.clear();
 
     this.triggerPersist();
+  }
+
+  private getOrPromoteSignal(id: Id): WritableSignal<Entity | undefined> | undefined {
+    const active = this._entitySignals.get(id);
+    if (active) {
+      return active;
+    }
+
+    const ref = this._detachedSignals.get(id);
+    if (!ref) {
+      return undefined;
+    }
+
+    this._detachedSignals.delete(id);
+    this._detachedSignalCleanup.unregister(ref);
+
+    const detached = ref.deref();
+    if (!detached) {
+      return undefined;
+    }
+
+    this._entitySignals.set(id, detached);
+    return detached;
+  }
+
+  private detachSignal(id: Id, sig: WritableSignal<Entity | undefined>): void {
+    const existingRef = this._detachedSignals.get(id);
+    if (existingRef) {
+      this._detachedSignalCleanup.unregister(existingRef);
+    }
+    const ref = new WeakRef(sig);
+    this._detachedSignals.set(id, ref);
+    this._detachedSignalCleanup.register(sig, { id, ref }, ref);
   }
 
   // --- L2 Persistence Auxiliaries ---

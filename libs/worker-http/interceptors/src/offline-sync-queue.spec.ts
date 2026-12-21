@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { InMemoryQueueStore, type OfflineQueueStore } from './offline-queue-store';
 import { offlineSyncQueueInterceptor } from './offline-sync-queue';
+import { OFFLINE_SYNC_DEFAULTS } from './offline-sync-queue.constants';
 import type { SerializableRequest, SerializableResponse } from './worker-interceptor.types';
 
 const req: SerializableRequest = {
@@ -369,5 +371,269 @@ describe('offlineSyncQueueInterceptor', () => {
     expect(normalGetRes.status).toBe(201);
 
     errorSpy.mockRestore();
+  });
+
+  it('invokes store.getAll() only once across 10 consecutive online requests on an empty store', async () => {
+    const store = new InMemoryQueueStore();
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    for (let i = 0; i < 10; i++) {
+      const res = await interceptor(
+        { ...req, method: 'GET', url: `https://api.example.com/${i}` },
+        next,
+      );
+      expect(res.status).toBe(201);
+    }
+
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(10);
+  });
+
+  it('performs zero IndexedDB transactions on steady-state online requests after an empty cold-start drain', async () => {
+    const openSpy = (globalThis as any).indexedDB.open as ReturnType<typeof vi.fn>;
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = offlineSyncQueueInterceptor();
+
+    // Cold-start online request checks IndexedDB once
+    await interceptor({ ...req, method: 'GET' }, next);
+    const mockDb = openSpy.mock.results[0].value.result;
+    expect(mockDb.transaction).toHaveBeenCalledTimes(1);
+
+    mockDb.transaction.mockClear();
+
+    // Steady-state online requests 2..10 perform zero IndexedDB transactions
+    for (let i = 0; i < 9; i++) {
+      const res = await interceptor(
+        { ...req, method: 'GET', url: `https://api.example.com/item/${i}` },
+        next,
+      );
+      expect(res.status).toBe(201);
+    }
+
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(10);
+  });
+
+  it('resets state to dirty after an offline enqueue and drains in FIFO order on next online request', async () => {
+    const store = new InMemoryQueueStore();
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    // 1. Reach empty state while online
+    await interceptor({ ...req, method: 'GET' }, next);
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Go offline and enqueue two mutations
+    (globalThis as any).navigator.onLine = false;
+    const res1 = await interceptor({ ...req, body: { order: 1 } }, next);
+    vi.advanceTimersByTime(10);
+    const res2 = await interceptor({ ...req, body: { order: 2 } }, next);
+    expect(res1.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED);
+    expect(res2.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED);
+
+    // 3. Come back online and send a GET request -> drains both in FIFO order before GET
+    (globalThis as any).navigator.onLine = true;
+    next.mockClear();
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/after' }, next);
+
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(next.mock.calls[0][0].body).toEqual({ order: 1 });
+    expect(next.mock.calls[1][0].body).toEqual({ order: 2 });
+    expect(next.mock.calls[2][0].url).toBe('https://api.example.com/after');
+
+    // 4. Subsequent online requests skip getAll again
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/steady' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps state dirty when replay fails so the next online request retries the queued mutation', async () => {
+    const store = new InMemoryQueueStore();
+    await store.enqueue({ ...req, body: { retryMe: true } });
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    // First online request: replay fails, normal request still runs
+    const nextFail = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Temporary network error'))
+      .mockResolvedValueOnce(makeResponse());
+    const firstRes = await interceptor({ ...req, method: 'GET' }, nextFail);
+    expect(firstRes.status).toBe(201);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+    expect((await store.getAll()).length).toBe(1);
+    getAllSpy.mockClear();
+
+    // Second online request: retries replay and succeeds
+    const nextSuccess = vi.fn().mockResolvedValue(makeResponse());
+    await interceptor(
+      { ...req, method: 'GET', url: 'https://api.example.com/second' },
+      nextSuccess,
+    );
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+    expect(nextSuccess).toHaveBeenCalledTimes(2);
+    expect(nextSuccess.mock.calls[0][0].body).toEqual({ retryMe: true });
+    expect(nextSuccess.mock.calls[1][0].url).toBe('https://api.example.com/second');
+
+    // Third online request: queue is now confirmed empty, skips getAll
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/third' }, nextSuccess);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mark queue empty if an enqueue succeeds concurrently during an active drain', async () => {
+    const store = new InMemoryQueueStore();
+    await store.enqueue({ ...req, body: { order: 1 } });
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    let resolveFirstReplay!: (value: SerializableResponse) => void;
+    const firstReplayGate = new Promise<SerializableResponse>((resolve) => {
+      resolveFirstReplay = resolve;
+    });
+
+    const next = vi
+      .fn()
+      .mockImplementationOnce(() => firstReplayGate)
+      .mockResolvedValue(makeResponse());
+
+    // Start online request -> begins draining item 1
+    const firstOnlinePromise = interceptor(
+      { ...req, method: 'GET', url: 'https://api.example.com/first' },
+      next,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // While drain is in flight, go offline briefly and enqueue item 2
+    (globalThis as any).navigator.onLine = false;
+    const queuedRes = await interceptor({ ...req, body: { order: 2 } }, next);
+    expect(queuedRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED);
+
+    // Finish draining item 1 while back online
+    (globalThis as any).navigator.onLine = true;
+    resolveFirstReplay(makeResponse());
+    await firstOnlinePromise;
+
+    // Next online request must still drain item 2 (not skipped as empty)
+    next.mockClear();
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/second' }, next);
+
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(next.mock.calls[0][0].body).toEqual({ order: 2 });
+    expect(next.mock.calls[1][0].url).toBe('https://api.example.com/second');
+  });
+
+  it('keeps state dirty when store.getAll() throws during drain so subsequent requests retry', async () => {
+    let failRead = true;
+    const customStore: OfflineQueueStore = {
+      enqueue: vi.fn().mockResolvedValue('id-1'),
+      dequeue: vi.fn().mockResolvedValue(undefined),
+      getAll: vi.fn(async () => {
+        if (failRead) {
+          failRead = false;
+          throw new Error('Transient read error');
+        }
+        return [];
+      }),
+    };
+
+    const interceptor = offlineSyncQueueInterceptor({ store: customStore });
+    const next = vi.fn().mockResolvedValue(makeResponse());
+
+    // First online request hits getAll error -> state stays dirty
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(customStore.getAll).toHaveBeenCalledTimes(1);
+
+    // Second online request retries getAll -> succeeds with empty queue -> state becomes empty
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(customStore.getAll).toHaveBeenCalledTimes(2);
+
+    // Third online request skips getAll
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(customStore.getAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles cached queueState via synthetic URL_STATUS and URL_DRAIN endpoints', async () => {
+    const store = new InMemoryQueueStore();
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    // Reach empty state
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate external tab writing directly to the backing store
+    await store.enqueue({ ...req, body: { external: true } });
+
+    // URL_STATUS reads store directly and reconciles queueState to dirty
+    const statusRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_STATUS },
+      next,
+    );
+    expect(statusRes.body).toEqual({ online: true, pendingCount: 1 });
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+
+    // Next normal online request drains the externally added item
+    next.mockClear();
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/check' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(3);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(next.mock.calls[0][0].body).toEqual({ external: true });
+
+    // Another external write reconciled via URL_DRAIN
+    await store.enqueue({ ...req, body: { external2: true } });
+    next.mockClear();
+    const drainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      next,
+    );
+    expect(drainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
+    expect((drainRes.body as any).pendingCount).toBe(0);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].body).toEqual({ external2: true });
+
+    // After URL_DRAIN confirms 0 remaining, steady-state requests skip getAll
+    const callsAfterDrain = getAllSpy.mock.calls.length;
+    await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/after-drain' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(callsAfterDrain);
+  });
+
+  it('invalidates empty state on reconnection via online event or navigator.onLine transition', async () => {
+    const store = new InMemoryQueueStore();
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    // Reach empty state
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+
+    // 1. Reconnection via self 'online' event checks the store once
+    self.dispatchEvent(new Event('online'));
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+
+    // Steady-state again
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+
+    // 2. Reconnection via navigator.onLine false -> true transition (with non-mutating GET offline)
+    (globalThis as any).navigator.onLine = false;
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+
+    (globalThis as any).navigator.onLine = true;
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(3);
+
+    // Steady-state again
+    await interceptor({ ...req, method: 'GET' }, next);
+    expect(getAllSpy).toHaveBeenCalledTimes(3);
   });
 });

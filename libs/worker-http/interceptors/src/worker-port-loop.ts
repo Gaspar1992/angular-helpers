@@ -6,6 +6,21 @@ import {
 
 import type { RequestHandler } from './worker-fetch-executor';
 
+const STRING_TRANSFER_THRESHOLD_BYTES = 102_400;
+
+let sharedTextEncoder: TextEncoder | undefined;
+let sharedTextDecoder: TextDecoder | undefined;
+
+function getTextEncoder(): TextEncoder | undefined {
+  if (typeof TextEncoder === 'undefined') return undefined;
+  return (sharedTextEncoder ??= new TextEncoder());
+}
+
+function getTextDecoder(): TextDecoder | undefined {
+  if (typeof TextDecoder === 'undefined') return undefined;
+  return (sharedTextDecoder ??= new TextDecoder());
+}
+
 /**
  * Common loop logic for handling requests/cancellation on a port.
  */
@@ -26,51 +41,70 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
 
       const activePolyfill = needsPolyfill();
 
-      const responseTransferables: Transferable[] = [];
+      let transferables: Transferable[] | null = null;
+      let seenTransferables: Set<Transferable> | null = null;
+
+      const addTransferable = (item: Transferable) => {
+        if (transferables === null) {
+          transferables = [item];
+          return;
+        }
+        if (seenTransferables === null) {
+          if (transferables[0] === item) return;
+          seenTransferables = new Set<Transferable>(transferables);
+        }
+        if (!seenTransferables.has(item)) {
+          seenTransferables.add(item);
+          transferables.push(item);
+        }
+      };
 
       for (const res of responses) {
-        if (res.type === 'response' && res.result) {
-          if (typeof res.result.body === 'string') {
-            const bodyStr = res.result.body;
-            if (typeof TextEncoder !== 'undefined') {
-              const encoded = new TextEncoder().encode(bodyStr);
-              if (encoded.byteLength > 102400) {
+        if (res.type !== 'response' || !res.result) {
+          continue;
+        }
+
+        const body = res.result.body;
+        if (typeof body === 'string') {
+          if (body.length * 3 > STRING_TRANSFER_THRESHOLD_BYTES) {
+            const encoder = getTextEncoder();
+            if (encoder) {
+              const encoded = encoder.encode(body);
+              if (encoded.byteLength > STRING_TRANSFER_THRESHOLD_BYTES) {
                 res.result.body = encoded.buffer;
                 res.result._bodyWasString = true;
-                responseTransferables.push(encoded.buffer);
+                addTransferable(encoded.buffer);
               }
             }
           }
+          continue;
+        }
 
-          if (
-            activePolyfill &&
-            res.result.body &&
-            typeof ReadableStream !== 'undefined' &&
-            res.result.body instanceof ReadableStream
-          ) {
-            const streamPort = serializeStreamToPort(res.result.body);
-            res.result.body = { __isStreamPolyfillPort: true, port: streamPort };
+        if (
+          activePolyfill &&
+          body &&
+          typeof ReadableStream !== 'undefined' &&
+          body instanceof ReadableStream
+        ) {
+          const streamPort = serializeStreamToPort(body);
+          res.result.body = { __isStreamPolyfillPort: true, port: streamPort };
+          addTransferable(streamPort);
+          continue;
+        }
+
+        if (body && typeof body === 'object') {
+          if ('__isStreamPolyfillPort' in body) {
+            addTransferable(body.port);
+          } else {
+            const detected = detectTransferables(body);
+            for (let i = 0; i < detected.length; i++) {
+              addTransferable(detected[i]);
+            }
           }
         }
       }
 
-      const transferables = [
-        ...new Set([
-          ...responseTransferables,
-          ...responses.flatMap((res) => {
-            if (res.type === 'response' && res.result) {
-              const body = res.result.body;
-              if (body && typeof body === 'object' && '__isStreamPolyfillPort' in body) {
-                return [body.port];
-              }
-              return detectTransferables(body);
-            }
-            return [];
-          }),
-        ]),
-      ];
-
-      port.postMessage({ type: 'batch-response', responses }, transferables);
+      port.postMessage({ type: 'batch-response', responses }, transferables ?? []);
     });
   }
 
@@ -95,8 +129,9 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
     const finalPayload = payload;
     if (finalPayload && typeof finalPayload === 'object') {
       if (finalPayload._bodyWasString && finalPayload.body instanceof ArrayBuffer) {
-        if (typeof TextDecoder !== 'undefined') {
-          finalPayload.body = new TextDecoder().decode(finalPayload.body);
+        const decoder = getTextDecoder();
+        if (decoder) {
+          finalPayload.body = decoder.decode(finalPayload.body);
         }
         delete finalPayload._bodyWasString;
       }

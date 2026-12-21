@@ -521,18 +521,21 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <!-- Cities Layer Card -->
             <div
-              role="button"
-              tabindex="0"
-              class="rounded-2xl p-6 cursor-pointer transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-primary/40 hover:bg-white/[0.08]"
+              class="rounded-2xl p-6 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-primary/40 hover:bg-white/[0.08]"
               [class.ring-2]="activeLayerId() === 'cities'"
               [class.ring-primary]="activeLayerId() === 'cities'"
-              (click)="setActiveLayer('cities')"
-              (keydown.enter)="setActiveLayer('cities')"
-              (keydown.space)="$event.preventDefault(); setActiveLayer('cities')"
             >
-              <div class="flex justify-between items-start mb-2 relative z-10">
-                <div class="flex items-center gap-3">
-                  <div class="p-3 rounded-xl bg-primary/10 text-primary shadow-inner">
+              <div class="flex justify-between items-start gap-3 mb-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-3 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:content-[''] after:absolute after:inset-0 after:z-10"
+                  [attr.aria-pressed]="activeLayerId() === 'cities'"
+                  (click)="setActiveLayer('cities')"
+                >
+                  <div
+                    class="p-3 rounded-xl bg-primary/10 text-primary shadow-inner"
+                    aria-hidden="true"
+                  >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="22"
@@ -551,34 +554,36 @@
                     </svg>
                   </div>
                   <span class="font-bold text-xl text-base-content">Cities</span>
-                </div>
-                <label class="cursor-pointer">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-primary border-base-content/20"
-                    [checked]="layerVisibility()['cities']"
-                    (change)="toggleLayerVisibility('cities')"
-                    (click)="$event.stopPropagation()"
-                  />
-                </label>
+                </button>
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-primary border-base-content/20 a11y-target-min relative z-20 cursor-pointer shrink-0"
+                  aria-label="Toggle Cities layer visibility"
+                  [checked]="layerVisibility()['cities']"
+                  (change)="toggleLayerVisibility('cities')"
+                />
               </div>
 
-              <p class="text-sm text-text-muted m-0 mb-6 relative z-10 leading-relaxed font-medium">
+              <p
+                class="text-sm text-text-muted m-0 mb-6 relative z-10 pointer-events-none leading-relaxed font-medium"
+              >
                 Vector layer with hover tooltips and dynamic population weighting.
               </p>
 
-              <div class="flex gap-3 relative z-10">
+              <div class="flex gap-3 relative z-20">
                 <button
+                  type="button"
                   class="btn btn-sm btn-outline border-base-content/10 hover:bg-base-content/5 hover:border-base-content/20 text-base-content/70 font-bold px-4 rounded-xl transition-all"
-                  (click)="fitToCities(); $event.stopPropagation()"
+                  (click)="fitToCities()"
                 >
                   Fit View
                 </button>
                 <button
+                  type="button"
                   class="btn btn-sm transition-all font-bold px-4 rounded-xl shadow-lg"
                   [class.btn-primary]="layerVisibility()['heatmap']"
                   [class.btn-outline]="!layerVisibility()['heatmap']"
-                  (click)="toggleLayerVisibility('heatmap'); $event.stopPropagation()"
+                  (click)="toggleLayerVisibility('heatmap')"
                 >
                   Heatmap
                 </button>
@@ -587,18 +592,21 @@
 
             <!-- Drawn Layer Card -->
             <div
-              role="button"
-              tabindex="0"
-              class="rounded-2xl p-6 cursor-pointer transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-secondary/40 hover:bg-white/[0.08]"
+              class="rounded-2xl p-6 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-secondary/40 hover:bg-white/[0.08]"
               [class.ring-2]="activeLayerId() === 'drawn-features'"
               [class.ring-secondary]="activeLayerId() === 'drawn-features'"
-              (click)="setActiveLayer('drawn-features')"
-              (keydown.enter)="setActiveLayer('drawn-features')"
-              (keydown.space)="$event.preventDefault(); setActiveLayer('drawn-features')"
             >
-              <div class="flex justify-between items-start mb-2 relative z-10">
-                <div class="flex items-center gap-3">
-                  <div class="p-3 rounded-xl bg-secondary/10 text-secondary shadow-inner">
+              <div class="flex justify-between items-start gap-3 mb-2">
+                <button
+                  type="button"
+                  class="flex items-center gap-3 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary after:content-[''] after:absolute after:inset-0 after:z-10"
+                  [attr.aria-pressed]="activeLayerId() === 'drawn-features'"
+                  (click)="setActiveLayer('drawn-features')"
+                >
+                  <div
+                    class="p-3 rounded-xl bg-secondary/10 text-secondary shadow-inner"
+                    aria-hidden="true"
+                  >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="22"
@@ -620,27 +628,28 @@
                       >({{ drawnCount() }})</span
                     >
                   </span>
-                </div>
-                <label class="cursor-pointer">
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-secondary border-base-content/20"
-                    [checked]="layerVisibility()['drawn-features']"
-                    (change)="toggleLayerVisibility('drawn-features')"
-                    (click)="$event.stopPropagation()"
-                  />
-                </label>
+                </button>
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-secondary border-base-content/20 a11y-target-min relative z-20 cursor-pointer shrink-0"
+                  aria-label="Toggle Sketches layer visibility"
+                  [checked]="layerVisibility()['drawn-features']"
+                  (change)="toggleLayerVisibility('drawn-features')"
+                />
               </div>
 
-              <p class="text-sm text-text-muted m-0 mb-6 relative z-10 leading-relaxed font-medium">
+              <p
+                class="text-sm text-text-muted m-0 mb-6 relative z-10 pointer-events-none leading-relaxed font-medium"
+              >
                 Programmatic interactions for drawing and modifying geometries.
               </p>
 
-              <div class="flex gap-3 relative z-10">
+              <div class="flex gap-3 relative z-20">
                 <button
+                  type="button"
                   class="btn btn-sm btn-ghost text-error/70 hover:text-error hover:bg-error/10 font-bold px-4 rounded-xl transition-all"
                   [disabled]="drawnCount() === 0"
-                  (click)="clearDrawnFeatures(); $event.stopPropagation()"
+                  (click)="clearDrawnFeatures()"
                 >
                   Clear all
                 </button>
@@ -799,23 +808,25 @@
         <div
           class="bg-base-content/5 p-8 rounded-[2rem] border border-base-content/5 shadow-inner flex flex-col sm:flex-row items-center gap-8"
         >
-          <div class="space-y-4 min-w-[200px]">
-            <div
-              class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted"
-            >
-              <span>Feature Density</span>
-              <span class="text-base-content font-bold">{{ webglPointCount() | number }} pts</span>
-            </div>
+          <app-demo-field
+            fieldId="ol-feature-density"
+            label="Feature Density"
+            [valueText]="(webglPointCount() | number) + ' pts'"
+            labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted"
+            valueClass="text-[10px] text-base-content font-bold"
+            class="min-w-[200px]"
+          >
             <input
+              id="ol-feature-density"
               type="range"
               min="500"
               max="50000"
               step="500"
               [value]="webglPointCount()"
               (input)="webglPointCount.set(+$any($event.target).value)"
-              class="range range-primary range-xs"
+              class="range range-primary range-xs a11y-target-min"
             />
-          </div>
+          </app-demo-field>
 
           <div class="divider divider-horizontal opacity-5 hidden sm:flex"></div>
 
@@ -889,20 +900,23 @@
               <div
                 class="flex flex-col gap-2 w-full p-4 bg-base-content/5 border border-base-content/5 rounded-xl mt-2"
               >
-                <div
-                  class="flex justify-between text-[10px] font-black uppercase tracking-widest text-text-muted"
+                <app-demo-field
+                  fieldId="ol-shader-radius"
+                  label="Shader Radius"
+                  [valueText]="webglPointRadius() + 'px'"
+                  labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted"
+                  valueClass="text-[10px] font-mono text-primary"
                 >
-                  <span>Shader Radius</span>
-                  <span class="font-mono text-primary">{{ webglPointRadius() }}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="20"
-                  [value]="webglPointRadius()"
-                  (input)="onPointRadiusChange($event)"
-                  class="range range-xs range-primary"
-                />
+                  <input
+                    id="ol-shader-radius"
+                    type="range"
+                    min="2"
+                    max="20"
+                    [value]="webglPointRadius()"
+                    (input)="onPointRadiusChange($event)"
+                    class="range range-xs range-primary a11y-target-min"
+                  />
+                </app-demo-field>
               </div>
             }
           </div>

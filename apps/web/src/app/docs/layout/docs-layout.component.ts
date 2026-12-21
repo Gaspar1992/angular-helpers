@@ -53,6 +53,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       <!-- First Sidebar - Libraries -->
       <aside
         #firstSidebar
+        aria-label="Libraries"
         class="fixed lg:sticky lg:top-0 h-full w-16 lg:w-56 z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
@@ -116,6 +117,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       <!-- Second Sidebar - Library Sections -->
       @if (activeLibrary(); as lib) {
         <aside
+          [attr.aria-label]="lib.label + ' sections'"
           class="fixed lg:sticky lg:top-0 h-full w-[min(16rem,calc(100vw-4rem))] lg:w-64 z-40 bg-base-200/50 backdrop-blur-md border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 shadow-xl lg:shadow-none"
           [class.-left-72]="!sidebarOpen()"
           [class.left-16]="sidebarOpen()"
@@ -232,7 +234,9 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       <!-- Main Content -->
       <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-base-100">
         <!-- Topbar -->
-        <header
+        <div
+          role="region"
+          aria-label="Documentation controls"
           class="flex-none flex items-center gap-3 px-5 h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle sticky top-0 z-20"
         >
           <button
@@ -311,7 +315,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             </a>
             <app-version-dropdown />
           </div>
-        </header>
+        </div>
 
         <!-- Page Content -->
         <main

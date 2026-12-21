@@ -175,6 +175,93 @@ describe('EntityStore', () => {
     expect(evaluations).toBe(2); // Updated!
   });
 
+  it('should trigger zero recomputations on unrelated writes after deleteOne and clear', () => {
+    const store = new EntityStore<string, User>({ idKey: 'id' });
+    store.setMany([
+      { id: 'u1', name: 'Alice', age: 25 },
+      { id: 'u2', name: 'Bob', age: 30 },
+    ]);
+
+    const sigU1 = store.entitySignal('u1');
+    let evaluations = 0;
+    const derivedU1 = computed(() => {
+      evaluations++;
+      return sigU1();
+    });
+
+    expect(derivedU1()).toEqual({ id: 'u1', name: 'Alice', age: 25 });
+    expect(evaluations).toBe(1);
+
+    // Delete u1 -> transitions to undefined
+    store.deleteOne('u1');
+    expect(derivedU1()).toBeUndefined();
+    expect(evaluations).toBe(2);
+
+    // Unrelated writes after deleteOne must NOT trigger recomputation
+    store.setOne({ id: 'u3', name: 'Charlie', age: 35 });
+    store.patch('u2', { age: 31 });
+    expect(derivedU1()).toBeUndefined();
+    expect(evaluations).toBe(2);
+
+    // Re-adding u1 promotes detached WeakRef signal and updates reactively
+    store.setOne({ id: 'u1', name: 'Alice Returns', age: 26 });
+    expect(derivedU1()).toEqual({ id: 'u1', name: 'Alice Returns', age: 26 });
+    expect(Object.isFrozen(derivedU1())).toBe(true);
+    expect(evaluations).toBe(3);
+
+    // Clear store -> transitions to undefined
+    store.clear();
+    expect(derivedU1()).toBeUndefined();
+    expect(evaluations).toBe(4);
+
+    // Unrelated writes after clear must NOT trigger recomputation
+    store.setOne({ id: 'u4', name: 'Dana', age: 40 });
+    store.patch('u4', { age: 41 });
+    expect(derivedU1()).toBeUndefined();
+    expect(evaluations).toBe(4);
+
+    // Re-adding u1 via setMany after clear updates reactively
+    store.setMany([{ id: 'u1', name: 'Alice Again', age: 27 }]);
+    expect(derivedU1()).toEqual({ id: 'u1', name: 'Alice Again', age: 27 });
+    expect(evaluations).toBe(5);
+  });
+
+  it('should preserve point-in-time snapshot immutability for retained entities() references', () => {
+    const store = new EntityStore<string, User>({ idKey: 'id' });
+    store.setMany([
+      { id: '1', name: 'Alice', age: 25 },
+      { id: '2', name: 'Bob', age: 30 },
+    ]);
+
+    const snapshot = store.entities();
+    expect(snapshot.size).toBe(2);
+    expect(snapshot.get('1')).toEqual({ id: '1', name: 'Alice', age: 25 });
+    expect(snapshot.get('2')).toEqual({ id: '2', name: 'Bob', age: 30 });
+
+    // Mutate store via setOne, patch, and deleteOne
+    store.setOne({ id: '3', name: 'Charlie', age: 35 });
+    store.patch('1', { age: 99 });
+    store.deleteOne('2');
+
+    // Previously retained snapshot must remain completely unchanged
+    expect(snapshot.size).toBe(2);
+    expect(snapshot.get('1')).toEqual({ id: '1', name: 'Alice', age: 25 });
+    expect(snapshot.get('2')).toEqual({ id: '2', name: 'Bob', age: 30 });
+    expect(snapshot.has('3')).toBe(false);
+
+    // Current entities() reflects the latest state and preserves insertion order
+    const latest = store.entities();
+    expect(latest.size).toBe(2);
+    expect(latest.get('1')).toEqual({ id: '1', name: 'Alice', age: 99 });
+    expect(latest.has('2')).toBe(false);
+    expect(latest.get('3')).toEqual({ id: '3', name: 'Charlie', age: 35 });
+    expect(store.ids()).toEqual(['1', '3']);
+    expect(store.list()).toEqual([
+      { id: '1', name: 'Alice', age: 99 },
+      { id: '3', name: 'Charlie', age: 35 },
+    ]);
+  });
+
   describe('Persistence & Schema Drift', () => {
     let mockTransport: StorageTransport;
 

@@ -57,6 +57,15 @@ function now(): number {
     : Date.now();
 }
 
+let sharedTextEncoder: TextEncoder | undefined;
+
+function utf8ByteLength(value: string): number {
+  if (typeof TextEncoder === 'undefined') {
+    return value.length;
+  }
+  return (sharedTextEncoder ??= new TextEncoder()).encode(value).byteLength;
+}
+
 // Helper to estimate body size in bytes
 export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer | null): number {
   if (body === null || body === undefined) {
@@ -65,9 +74,7 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
 
   try {
     if (typeof body === 'string') {
-      return typeof TextEncoder !== 'undefined'
-        ? new TextEncoder().encode(body).byteLength
-        : body.length; // fallback
+      return utf8ByteLength(body);
     }
     if (body instanceof Blob) {
       return body.size;
@@ -79,25 +86,16 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
       return body.byteLength;
     }
     if (body instanceof URLSearchParams) {
-      const str = body.toString();
-      return typeof TextEncoder !== 'undefined'
-        ? new TextEncoder().encode(str).byteLength
-        : str.length;
+      return utf8ByteLength(body.toString());
     }
     if (body instanceof FormData) {
       let total = 0;
       body.forEach((value, key) => {
-        total +=
-          typeof TextEncoder !== 'undefined'
-            ? new TextEncoder().encode(key).byteLength
-            : key.length;
+        total += utf8ByteLength(key);
         if (value instanceof Blob) {
           total += value.size;
         } else if (typeof value === 'string') {
-          total +=
-            typeof TextEncoder !== 'undefined'
-              ? new TextEncoder().encode(value).byteLength
-              : value.length;
+          total += utf8ByteLength(value);
         }
       });
       return total;
@@ -106,16 +104,12 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
       if (serializer) {
         const serialized = serializer.serialize(body).data;
         if (typeof serialized === 'string') {
-          return typeof TextEncoder !== 'undefined'
-            ? new TextEncoder().encode(serialized).byteLength
-            : serialized.length;
+          return utf8ByteLength(serialized);
         }
         return getRequestBodySize(serialized, null);
       }
       const json = JSON.stringify(body);
-      return typeof TextEncoder !== 'undefined'
-        ? new TextEncoder().encode(json).byteLength
-        : json.length;
+      return utf8ByteLength(json);
     }
   } catch {
     // If anything fails (e.g., circular references in JSON.stringify),

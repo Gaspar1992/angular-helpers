@@ -48,6 +48,7 @@
 
   /* Spacing Scale */
   --spacing-1: 0.25rem;
+  --spacing-1-5: 0.375rem;
   --spacing-2: 0.5rem;
   --spacing-3: 0.75rem;
   --spacing-4: 1rem;
@@ -536,6 +537,11 @@
 }
 
 @layer utilities {
+  .a11y-target-min {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+  }
+
   .max-width-container {
     width: 100%;
     max-width: 80rem;

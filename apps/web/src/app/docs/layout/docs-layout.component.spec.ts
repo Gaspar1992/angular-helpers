@@ -324,4 +324,17 @@ describe('DocsLayoutComponent', () => {
     expect(cmp.sidebarOpen()).toBe(false);
     expect(toggleFocusSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('should expose uniquely labeled aside landmarks and no duplicate header landmark', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const asides = Array.from(el.querySelectorAll('aside'));
+    expect(asides.length).toBe(2);
+    expect(asides[0].getAttribute('aria-label')).toBe('Libraries');
+    expect(asides[1].getAttribute('aria-label')).toBe('Core sections');
+
+    expect(el.querySelectorAll('header').length).toBe(0);
+    expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
+  });
 });
