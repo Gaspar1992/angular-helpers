@@ -1,5 +1,7 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { injectClipboard } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 export interface CodeTab {
   title: string;
@@ -9,6 +11,7 @@ export interface CodeTab {
 
 @Component({
   selector: 'app-code-window',
+  imports: [RovingFocusDirective],
   template: `
     <div class="code-window-container group">
       <!-- Glossy Top Highlight -->
@@ -24,27 +27,38 @@ export interface CodeTab {
             <span class="dot maximize"></span>
           </div>
 
-          <nav class="tabs" role="tablist">
+          <div
+            class="tabs"
+            role="tablist"
+            aria-label="Code examples"
+            appRovingFocus="horizontal"
+            (activeIndexChange)="activeTab.set($event)"
+          >
             @for (tab of tabs(); track tab.title; let i = $index) {
               <button
+                type="button"
                 role="tab"
                 class="tab-btn"
+                [id]="uid + '-tab-' + i"
                 [class.active]="activeTab() === i"
                 [attr.aria-selected]="activeTab() === i"
+                [attr.tabindex]="activeTab() === i ? 0 : -1"
+                [attr.aria-controls]="uid + '-panel'"
                 (click)="activeTab.set(i)"
               >
                 {{ tab.title }}
               </button>
             }
-          </nav>
+          </div>
         </div>
 
         <!-- Copy Button -->
         <button
+          type="button"
           class="copy-btn"
           (click)="copyCode()"
           [title]="copied() ? 'Copied!' : 'Copy to clipboard'"
-          aria-label="Copy code"
+          [attr.aria-label]="copied() ? 'Copied! Code copied to clipboard' : 'Copy code'"
         >
           @if (copied()) {
             <svg
@@ -80,7 +94,12 @@ export interface CodeTab {
       </header>
 
       <!-- Content -->
-      <div class="code-content">
+      <div
+        class="code-content"
+        role="tabpanel"
+        [id]="uid + '-panel'"
+        [attr.aria-labelledby]="uid + '-tab-' + activeTab()"
+      >
         <div class="noise-overlay" aria-hidden="true"></div>
         <pre
           class="no-scrollbar"
@@ -259,19 +278,25 @@ export interface CodeTab {
   ],
 })
 export class CodeWindowComponent {
+  private static nextId = 0;
+  protected readonly uid = `code-window-${++CodeWindowComponent.nextId}`;
+
   readonly tabs = input.required<CodeTab[]>();
 
   activeTab = signal(0);
   copied = signal(false);
   private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
   async copyCode(): Promise<void> {
-    const rawCode = this.tabs()[this.activeTab()].raw;
+    const active = this.tabs()[this.activeTab()];
+    const rawCode = active?.raw;
     if (!rawCode) return;
 
     const ok = await this.clipboard.writeText(rawCode);
     if (ok) {
       this.copied.set(true);
+      this.liveAnnouncer.announce(`${active.title} code copied to clipboard`);
       setTimeout(() => this.copied.set(false), 2000);
     }
   }
