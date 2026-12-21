@@ -41,7 +41,7 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
         <div
           #modalContainer
           [appDialogFocusTrap]="search.isOpen()"
-          class="relative w-full max-w-[650px] bg-base-200 border border-base-content/10 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+          class="surface-elevated relative w-full max-w-[650px] rounded-2xl overflow-hidden animate-in zoom-in-95 duration-200"
         >
           <h2 id="search-modal-title" class="sr-only">Search Ecosystem</h2>
 

@@ -92,8 +92,8 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
         height: 14rem;
         background: radial-gradient(
           ellipse at center,
-          color-mix(in oklab, var(--c-primary) 16%, transparent) 0%,
-          color-mix(in oklab, var(--c-accent) 10%, transparent) 45%,
+          color-mix(in oklab, var(--ah-primary) 16%, transparent) 0%,
+          color-mix(in oklab, var(--ah-accent) 10%, transparent) 45%,
           transparent 75%
         );
         filter: blur(36px);

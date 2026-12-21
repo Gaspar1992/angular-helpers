@@ -10,7 +10,7 @@ import { BLOG_POSTS } from './config/posts.data';
   template: `
     <main
       id="main-content"
-      class="min-h-screen bg-black text-base-content font-sans selection:bg-primary/30 relative overflow-hidden"
+      class="min-h-screen bg-base-100 text-base-content font-sans selection:bg-primary/30 relative overflow-hidden"
     >
       <!-- Decorative Background Glows -->
       <div
@@ -28,7 +28,7 @@ import { BLOG_POSTS } from './config/posts.data';
             class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 shadow-lg shadow-primary/5 mb-8"
           >
             <span
-              class="flex h-2 w-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]"
+              class="flex h-2 w-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_color-mix(in_oklab,var(--ah-primary)_80%,transparent)]"
             ></span>
             <span class="text-[11px] font-black uppercase tracking-widest text-primary"
               >Technical Engineering</span
@@ -53,7 +53,7 @@ import { BLOG_POSTS } from './config/posts.data';
           @for (post of posts; track post.slug) {
             <li class="animate-in fade-in slide-in-from-bottom-8 duration-500 fill-mode-both">
               <article
-                class="p-8 sm:p-12 bg-slate-950/40 backdrop-blur-xl border border-white/5 rounded-[2.5rem] transition-all duration-500 hover:border-primary/30 hover:bg-slate-950/65 hover:shadow-[0_30px_70px_-15px_rgba(59,130,246,0.12)] group flex flex-col items-start relative shadow-sm overflow-hidden"
+                class="demo-card demo-card-interactive p-8 sm:p-12 group flex flex-col items-start overflow-hidden"
               >
                 <!-- Decorative Cyber Glow Accent Line -->
                 <div
@@ -63,7 +63,7 @@ import { BLOG_POSTS } from './config/posts.data';
                 <div class="flex flex-wrap gap-2.5 mb-8">
                   @for (tag of post.tags; track tag) {
                     <span
-                      class="px-3.5 py-1 text-[9px] font-black uppercase tracking-widest border rounded-full transition-all duration-300 bg-primary/10 border-primary/20 text-primary group-hover:border-primary/45 group-hover:shadow-[0_0_10px_rgba(59,130,246,0.25)]"
+                      class="px-3.5 py-1 text-[9px] font-black uppercase tracking-widest border rounded-full transition-all duration-300 bg-primary/10 border-primary/20 text-primary group-hover:border-primary/45 group-hover:shadow-[0_0_10px_color-mix(in_oklab,var(--ah-primary)_25%,transparent)]"
                       >{{ tag }}</span
                     >
                   }
@@ -93,7 +93,7 @@ import { BLOG_POSTS } from './config/posts.data';
                     class="text-[10px] font-black text-white/50 uppercase tracking-[0.2em] flex items-center gap-3"
                   >
                     <span
-                      class="w-1.5 h-1.5 rounded-full bg-primary/50 group-hover:bg-primary group-hover:shadow-[0_0_8px_rgba(59,130,246,0.8)] transition-all duration-300"
+                      class="w-1.5 h-1.5 rounded-full bg-primary/50 group-hover:bg-primary group-hover:shadow-[0_0_8px_color-mix(in_oklab,var(--ah-primary)_80%,transparent)] transition-all duration-300"
                     ></span>
                     {{ post.publishedAt }}
                   </time>

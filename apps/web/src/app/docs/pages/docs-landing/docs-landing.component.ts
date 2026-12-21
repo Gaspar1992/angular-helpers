@@ -94,10 +94,10 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
           <div
             class="flex items-center px-6 py-4 border-b border-base-content/10 bg-base-content/5"
           >
-            <div class="flex gap-2">
-              <div class="w-3 h-3 rounded-full bg-red-500/20 border border-red-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-yellow-500/20 border border-yellow-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/30"></div>
+            <div class="flex gap-2" aria-hidden="true">
+              <div class="w-3 h-3 rounded-full bg-error/20 border border-error/30"></div>
+              <div class="w-3 h-3 rounded-full bg-warning/20 border border-warning/30"></div>
+              <div class="w-3 h-3 rounded-full bg-success/20 border border-success/30"></div>
             </div>
             <span class="text-xs font-mono text-base-content/70 ml-6">app.config.ts</span>
           </div>

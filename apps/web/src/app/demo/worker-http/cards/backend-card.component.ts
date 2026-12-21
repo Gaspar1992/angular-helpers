@@ -80,7 +80,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           <div class="space-y-2">
             @for (entry of routingResults; track entry.url) {
               <div
-                class="flex items-center gap-3 text-xs font-mono p-3 bg-slate-950/35 border border-white/5 rounded-xl hover:bg-white/5 transition-colors"
+                class="flex items-center gap-3 text-xs font-mono p-3 bg-base-100/55 border border-border-subtle rounded-xl hover:bg-white/5 transition-colors"
               >
                 <span class="text-base-content/80 flex-1 truncate font-semibold">{{
                   entry.url

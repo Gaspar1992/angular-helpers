@@ -50,7 +50,7 @@
 .svc-card-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
   margin: 0;
   letter-spacing: -0.015em;
   display: flex;
@@ -60,7 +60,7 @@
 
 .svc-desc {
   font-size: 0.875rem;
-  color: var(--c-text-secondary);
+  color: var(--ah-text-secondary);
   line-height: 1.6;
   font-weight: 400;
   margin-bottom: 1.25rem;
@@ -78,7 +78,7 @@
 
 .control-group {
   display: inline-flex;
-  background-color: color-mix(in oklab, var(--c-bg-main) 50%, transparent);
+  background-color: color-mix(in oklab, var(--ah-bg-main) 50%, transparent);
   border: 1px solid color-mix(in oklab, white 8%, transparent);
   border-radius: 0.875rem;
   padding: 0.25rem;
@@ -93,11 +93,11 @@ input[type='text'],
 input[type='number'],
 select,
 textarea {
-  background-color: color-mix(in oklab, var(--c-bg-main) 55%, transparent);
+  background-color: color-mix(in oklab, var(--ah-bg-main) 55%, transparent);
   border: 1px solid color-mix(in oklab, white 12%, transparent);
   border-radius: 0.75rem;
   padding: 0.5rem 0.875rem;
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
   font-weight: 500;
   font-size: 0.875rem;
   min-height: 2.5rem;
@@ -116,7 +116,7 @@ input[type='text']:focus,
 input[type='number']:focus,
 select:focus,
 textarea:focus {
-  background-color: color-mix(in oklab, var(--c-bg-main) 75%, transparent);
+  background-color: color-mix(in oklab, var(--ah-bg-main) 75%, transparent);
   border-color: color-mix(in oklab, var(--svc-primary) 65%, transparent);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--svc-primary) 16%, transparent);
 }
@@ -137,7 +137,7 @@ label {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--c-text-secondary);
+  color: var(--ah-text-secondary);
   margin-bottom: 0.375rem;
   padding-left: 0;
   transition: color 200ms ease;
@@ -182,19 +182,19 @@ label {
 
 .btn-primary {
   background-color: var(--svc-primary);
-  color: var(--color-primary-content, #09090b);
+  color: var(--color-primary-content, var(--ah-bg-main));
   border-color: color-mix(in oklab, white 10%, transparent);
   box-shadow: 0 6px 16px -4px color-mix(in oklab, var(--svc-primary) 35%, transparent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--color-primary-active);
+  background-color: var(--ah-primary-active);
   box-shadow: 0 10px 24px -6px color-mix(in oklab, var(--svc-primary) 45%, transparent);
 }
 
 .btn-secondary {
   background-color: color-mix(in oklab, white 5%, transparent);
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
   border: 1px solid color-mix(in oklab, white 12%, transparent);
 }
 
@@ -205,15 +205,15 @@ label {
 
 .btn-danger,
 .btn-error {
-  background-color: color-mix(in oklab, var(--color-error) 12%, transparent);
-  color: #fca5a5;
-  border: 1px solid color-mix(in oklab, var(--color-error) 25%, transparent);
+  background-color: color-mix(in oklab, var(--ah-error) 12%, transparent);
+  color: color-mix(in oklab, var(--ah-error) 75%, white);
+  border: 1px solid color-mix(in oklab, var(--ah-error) 25%, transparent);
 }
 
 .btn-danger:hover:not(:disabled),
 .btn-error:hover:not(:disabled) {
-  background-color: color-mix(in oklab, var(--color-error) 22%, transparent);
-  border-color: var(--color-error);
+  background-color: color-mix(in oklab, var(--ah-error) 22%, transparent);
+  border-color: var(--ah-error);
   color: white;
 }
 
@@ -243,7 +243,7 @@ label {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.8125rem;
   line-height: 1.6;
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
   overflow-x: auto;
 }
 
@@ -263,7 +263,7 @@ label {
 .kv-key {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--c-text-secondary);
+  color: var(--ah-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -271,7 +271,7 @@ label {
 .kv-val {
   font-size: 0.875rem;
   font-weight: 700;
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
 }
 
 /* ─── FEEDBACK & STATUS ───────────────────── */
@@ -288,21 +288,21 @@ label {
 }
 
 .feedback-success {
-  background-color: color-mix(in oklab, var(--color-success) 10%, transparent);
-  color: #4ade80;
-  border-color: color-mix(in oklab, var(--color-success) 25%, transparent);
+  background-color: color-mix(in oklab, var(--ah-success) 10%, transparent);
+  color: var(--ah-success);
+  border-color: color-mix(in oklab, var(--ah-success) 25%, transparent);
 }
 
 .feedback-error {
-  background-color: color-mix(in oklab, var(--color-error) 10%, transparent);
-  color: #fca5a5;
-  border-color: color-mix(in oklab, var(--color-error) 25%, transparent);
+  background-color: color-mix(in oklab, var(--ah-error) 10%, transparent);
+  color: color-mix(in oklab, var(--ah-error) 75%, white);
+  border-color: color-mix(in oklab, var(--ah-error) 25%, transparent);
 }
 
 .feedback-info {
-  background-color: color-mix(in oklab, var(--color-info) 10%, transparent);
-  color: var(--color-info);
-  border-color: color-mix(in oklab, var(--color-info) 25%, transparent);
+  background-color: color-mix(in oklab, var(--ah-info) 10%, transparent);
+  color: var(--ah-info);
+  border-color: color-mix(in oklab, var(--ah-info) 25%, transparent);
 }
 
 .spinner {
@@ -323,7 +323,7 @@ label {
 /* Segmented Control */
 .segmented {
   display: inline-flex;
-  background-color: color-mix(in oklab, var(--c-bg-main) 55%, transparent);
+  background-color: color-mix(in oklab, var(--ah-bg-main) 55%, transparent);
   border: 1px solid color-mix(in oklab, white 10%, transparent);
   border-radius: 0.875rem;
   padding: 0.25rem;
@@ -333,7 +333,7 @@ label {
 .segmented .btn {
   background: transparent;
   border: none;
-  color: var(--c-text-secondary);
+  color: var(--ah-text-secondary);
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.375rem 0.875rem;
@@ -342,13 +342,13 @@ label {
 }
 
 .segmented .btn:hover {
-  color: var(--c-text-main);
+  color: var(--ah-text-main);
   background-color: color-mix(in oklab, white 5%, transparent);
 }
 
 .segmented .btn.active {
   background-color: var(--svc-primary);
-  color: var(--color-primary-content, #09090b);
+  color: var(--color-primary-content, var(--ah-bg-main));
   box-shadow: 0 4px 12px color-mix(in oklab, var(--svc-primary) 30%, transparent);
 }
 

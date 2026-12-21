@@ -67,7 +67,7 @@ import { Component, computed, input } from '@angular/core';
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: var(--c-text-secondary);
+        color: var(--ah-text-secondary);
         margin: 0;
         transition: color 200ms ease;
       }

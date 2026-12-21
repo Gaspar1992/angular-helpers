@@ -244,9 +244,9 @@ const DEMO_GROUPS: DemoGroup[] = [
   styles: [
     `
       .demo-header {
-        background: color-mix(in oklab, var(--c-bg-main), transparent 15%);
+        background: color-mix(in oklch, var(--ah-bg-main), transparent 15%);
         backdrop-filter: blur(20px) saturate(1.4);
-        border-block-end: 1px solid var(--c-border-subtle);
+        border-block-end: 1px solid var(--ah-border-subtle);
         box-shadow:
           0 1px 0 color-mix(in oklab, white, transparent 97%),
           0 4px 20px rgba(0, 0, 0, 0.3);
@@ -265,17 +265,17 @@ const DEMO_GROUPS: DemoGroup[] = [
 
       .demo-logo-icon {
         padding: 0.25rem;
-        background: var(--c-primary-dim);
-        border-radius: var(--r-lg);
-        border: 1px solid color-mix(in oklab, var(--c-primary), transparent 70%);
-        box-shadow: 0 0 12px color-mix(in oklab, var(--c-primary), transparent 80%);
+        background: var(--ah-primary-dim);
+        border-radius: var(--ah-radius-lg);
+        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 70%);
+        box-shadow: 0 0 12px color-mix(in oklab, var(--ah-primary), transparent 80%);
         transition:
           border-color 150ms ease,
           box-shadow 150ms ease;
       }
       .demo-logo-link:hover .demo-logo-icon {
-        border-color: color-mix(in oklab, var(--c-primary), transparent 40%);
-        box-shadow: 0 0 20px color-mix(in oklab, var(--c-primary), transparent 60%);
+        border-color: color-mix(in oklab, var(--ah-primary), transparent 40%);
+        box-shadow: 0 0 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
       }
 
       /* ─── Nav Items ───────────────────── */
@@ -287,7 +287,7 @@ const DEMO_GROUPS: DemoGroup[] = [
         border-radius: 99px;
         font-size: 0.8125rem;
         font-weight: 700;
-        color: var(--c-text-muted);
+        color: var(--ah-text-muted);
         text-decoration: none;
         border: 1px solid transparent;
         background: transparent;
@@ -305,17 +305,17 @@ const DEMO_GROUPS: DemoGroup[] = [
       }
 
       .demo-nav-item:hover {
-        color: var(--c-text-main);
-        background: color-mix(in oklab, var(--c-text-main), transparent 94%);
-        border-color: var(--c-border-subtle);
+        color: var(--ah-text-main);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 94%);
+        border-color: var(--ah-border-subtle);
       }
 
       .demo-nav-item--active {
-        color: var(--c-primary) !important;
-        background: var(--c-primary-dim) !important;
-        border-color: color-mix(in oklab, var(--c-primary), transparent 70%) !important;
+        color: var(--ah-primary) !important;
+        background: var(--ah-primary-dim) !important;
+        border-color: color-mix(in oklab, var(--ah-primary), transparent 70%) !important;
         box-shadow:
-          0 0 16px color-mix(in oklab, var(--c-primary), transparent 80%),
+          0 0 16px color-mix(in oklab, var(--ah-primary), transparent 80%),
           inset 0 1px 0 color-mix(in oklab, white, transparent 92%);
       }
 
@@ -323,14 +323,13 @@ const DEMO_GROUPS: DemoGroup[] = [
       .demo-dropdown {
         min-width: 220px;
         padding: 0.5rem;
-        background: color-mix(in oklab, var(--c-bg-surface), black 3%);
-        backdrop-filter: blur(24px) saturate(1.5);
-        border: 1px solid var(--c-border);
-        border-radius: var(--r-2xl);
+        background: var(--ah-bg-elevated);
+        border: 1px solid var(--ah-border);
+        border-radius: var(--ah-radius-2xl);
         box-shadow:
           0 24px 48px -12px rgba(0, 0, 0, 0.5),
           0 0 0 1px color-mix(in oklab, white, transparent 96%),
-          0 0 40px color-mix(in oklab, var(--c-primary), transparent 92%);
+          0 0 40px color-mix(in oklab, var(--ah-primary), transparent 92%);
         animation: dropdown-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
@@ -351,7 +350,7 @@ const DEMO_GROUPS: DemoGroup[] = [
         font-weight: 900;
         text-transform: uppercase;
         letter-spacing: 0.15em;
-        color: var(--c-text-muted);
+        color: var(--ah-text-muted);
         pointer-events: none;
       }
 
@@ -362,39 +361,39 @@ const DEMO_GROUPS: DemoGroup[] = [
         padding: 0.65rem 1rem;
         font-size: 0.875rem;
         font-weight: 600;
-        color: var(--c-text-secondary);
+        color: var(--ah-text-secondary);
         text-decoration: none;
-        border-radius: var(--r-xl);
+        border-radius: var(--ah-radius-xl);
         transition: all 150ms ease;
       }
 
       .demo-dropdown__item:hover {
-        color: var(--c-text-main);
-        background: color-mix(in oklab, var(--c-text-main), transparent 93%);
+        color: var(--ah-text-main);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 93%);
       }
 
       .demo-dropdown__dot {
         width: 5px;
         height: 5px;
         border-radius: 99px;
-        background: var(--c-border);
+        background: var(--ah-border);
         transition: all 150ms ease;
         flex-shrink: 0;
       }
 
       .demo-dropdown__item:hover .demo-dropdown__dot {
-        background: var(--c-primary);
-        box-shadow: 0 0 8px color-mix(in oklab, var(--c-primary), transparent 50%);
+        background: var(--ah-primary);
+        box-shadow: 0 0 8px color-mix(in oklab, var(--ah-primary), transparent 50%);
       }
 
       .demo-dropdown__item--active {
-        color: var(--c-primary) !important;
-        background: var(--c-primary-dim) !important;
+        color: var(--ah-primary) !important;
+        background: var(--ah-primary-dim) !important;
       }
 
       .demo-dropdown__item--active .demo-dropdown__dot {
-        background: var(--c-primary);
-        box-shadow: 0 0 8px color-mix(in oklab, var(--c-primary), transparent 50%);
+        background: var(--ah-primary);
+        box-shadow: 0 0 8px color-mix(in oklab, var(--ah-primary), transparent 50%);
       }
     `,
   ],

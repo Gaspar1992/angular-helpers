@@ -72,7 +72,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
         -webkit-backdrop-filter: blur(16px);
         border-radius: 1rem;
         overflow: hidden;
-        margin-block: var(--space-4);
+        margin-block: var(--spacing-4);
         border: 1px solid var(--ah-border-subtle);
         box-shadow: var(--ah-shadow-card);
 
@@ -115,14 +115,14 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           min-width: max-content;
           background: transparent;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: var(--fs-sm);
+          font-size: var(--ah-fs-sm);
           line-height: 1.7;
-          padding: var(--space-4) var(--space-6);
+          padding: var(--spacing-4) var(--spacing-6);
           white-space: pre-wrap;
           word-break: break-word;
 
           @container (width > 600px) {
-            font-size: var(--fs-base);
+            font-size: var(--ah-fs-base);
             white-space: pre;
             word-break: normal;
           }
