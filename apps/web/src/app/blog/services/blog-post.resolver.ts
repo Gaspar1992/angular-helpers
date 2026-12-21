@@ -1,8 +1,7 @@
 import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
-import { of, type Observable } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { catchError, map, of, type Observable } from 'rxjs';
 import { marked } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';

@@ -3,6 +3,11 @@ import tsparser from '@typescript-eslint/parser';
 import nxEslintPlugin from '@nx/eslint-plugin';
 import { configs, processInlineTemplates } from 'angular-eslint';
 
+const RESTRICTED_RXJS_OPERATORS_IMPORT = {
+  name: 'rxjs/operators',
+  message: "Import pipeable operators directly from 'rxjs' instead of 'rxjs/operators'.",
+};
+
 export default [
   {
     ignores: ['**/coverage/**', '**/dist/**', '**/node_modules/**'],
@@ -73,6 +78,12 @@ export default [
               onlyDependOnLibsWithTags: ['scope:worker-http', 'scope:core'],
             },
           ],
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [RESTRICTED_RXJS_OPERATORS_IMPORT],
         },
       ],
     },
@@ -169,6 +180,7 @@ export default [
               name: '@angular/ssr',
               message: 'Web Workers must not import @angular/ssr.',
             },
+            RESTRICTED_RXJS_OPERATORS_IMPORT,
           ],
           patterns: [
             {
