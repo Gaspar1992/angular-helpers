@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
@@ -15,6 +16,18 @@ import { LiveAnnouncerService } from './core/services/live-announcer.service';
 })
 export class App {
   protected readonly search = inject(SearchService);
+  private readonly document = inject(DOCUMENT);
+
+  protected skipToMain(event: Event): void {
+    const main = this.document.getElementById('main-content');
+    if (!main) return;
+    event.preventDefault();
+    if (!main.hasAttribute('tabindex')) {
+      main.setAttribute('tabindex', '-1');
+    }
+    main.scrollIntoView({ block: 'start' });
+    main.focus({ preventScroll: true });
+  }
 
   constructor() {
     inject(LiveAnnouncerService);

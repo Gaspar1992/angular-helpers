@@ -91,6 +91,10 @@
   --ah-scrollbar-track: var(--ah-bg-main);
   --ah-scrollbar-thumb: color-mix(in oklab, white 22%, transparent);
 
+  --ah-focus-ring-color: var(--ah-primary);
+  --ah-focus-ring-width: 2px;
+  --ah-focus-ring-offset: 2px;
+
   accent-color: var(--ah-primary);
   scrollbar-color: var(--ah-scrollbar-thumb) var(--ah-scrollbar-track);
   scrollbar-width: thin;

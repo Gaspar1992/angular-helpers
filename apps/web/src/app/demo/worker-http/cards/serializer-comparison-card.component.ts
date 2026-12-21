@@ -9,9 +9,11 @@ import { SERIALIZER_SAMPLES } from '../shared/samples';
 import type { SerializerResult, SerializerSample } from '../shared/models';
 import { byteSize } from '../shared/utils';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-worker-http-serializer-comparison-card',
+  imports: [ScrollableRegionDirective],
   template: `
     <div class="svc-card col-span-full animate-in fade-in duration-300">
       <div class="svc-card-head">
@@ -55,7 +57,10 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
       }
 
       @if (results().length > 0) {
-        <div class="overflow-x-auto bg-slate-950/35 rounded-2xl border border-white/5 shadow-inner">
+        <div
+          appScrollableRegion="Serializer comparison results table"
+          class="overflow-x-auto bg-slate-950/35 rounded-2xl border border-white/5 shadow-inner"
+        >
           <table class="table w-full border-collapse text-left">
             <thead>
               <tr

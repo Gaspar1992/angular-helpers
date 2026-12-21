@@ -84,6 +84,27 @@
   }
 }
 
+:root {
+  --ah-nav-height: 52px;
+  --ah-demo-header-height: 61px;
+  --ah-demo-bottom-nav-height: 72px;
+  --ah-docs-topbar-height: 57px;
+  --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
+  --ah-scroll-padding-bottom: 1rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --ah-nav-height: 56px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --ah-demo-bottom-nav-height: 0px;
+  }
+}
+
 @layer base {
   *,
   *::before,
@@ -95,6 +116,16 @@
   /* Global override for bright DaisyUI borders to keep them premium and subtle */
   .border-base-300 {
     border-color: var(--c-border-subtle) !important;
+  }
+
+  html {
+    scroll-padding-top: var(--ah-scroll-padding-top);
+    scroll-padding-bottom: var(--ah-scroll-padding-bottom);
+  }
+
+  html:has(app-demo-layout) {
+    scroll-padding-top: calc(var(--ah-nav-height) + var(--ah-demo-header-height) + 1rem);
+    scroll-padding-bottom: calc(var(--ah-demo-bottom-nav-height) + 1rem);
   }
 
   html,
@@ -135,17 +166,41 @@
     font-size: inherit;
   }
 
+  /* Global Keyboard Focus Indicator (WCAG 2.2 SC 2.4.7 & SC 1.4.11) */
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]:not([tabindex='-1']),
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='option'],
+    [role='combobox']
+  ):focus-visible {
+    outline: var(--ah-focus-ring-width, 2px) solid var(--ah-focus-ring-color, var(--ah-primary));
+    outline-offset: var(--ah-focus-ring-offset, 2px);
+  }
+
   /* Base Input & Select */
   input[type='text'],
   input[type='password'],
   input[type='email'],
   select,
   textarea {
-    @apply bg-black/20 border border-white/10 rounded-xl px-4 py-2 transition-all duration-200 outline-none;
+    @apply bg-black/20 border border-white/10 rounded-xl px-4 py-2 transition-all duration-200;
     color: white;
 
     &:focus {
       @apply border-primary/50 ring-4 ring-primary/10;
+    }
+
+    &:focus-visible {
+      outline: var(--ah-focus-ring-width, 2px) solid var(--ah-focus-ring-color, var(--ah-primary));
+      outline-offset: var(--ah-focus-ring-offset, 2px);
     }
 
     &:disabled {
@@ -451,6 +506,24 @@
   }
 
   @media (forced-colors: active) {
+    :where(
+      a,
+      button,
+      input,
+      select,
+      textarea,
+      summary,
+      [tabindex]:not([tabindex='-1']),
+      [role='button'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='option'],
+      [role='combobox']
+    ):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
     .demo-card {
       border: 1px solid CanvasText;
       box-shadow: none;

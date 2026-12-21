@@ -64,7 +64,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
                     type="text"
                     [value]="feature.properties?.['name'] || ''"
                     (input)="onUpdate(feature.id, { name: $any($event.target).value })"
-                    class="input input-sm input-bordered w-full rounded-xl bg-base-content/5 border-base-content/10 font-bold focus:outline-none focus:border-primary/40 text-base-content"
+                    class="input input-sm input-bordered w-full rounded-xl bg-base-content/5 border-base-content/10 font-bold focus:border-primary/40 text-base-content"
                     placeholder="e.g. Area A"
                   />
                 </div>

@@ -1,6 +1,7 @@
 import { Component, input, inject, computed, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { injectClipboard } from '@angular-helpers/browser-web-apis';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -25,6 +26,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
 @Component({
   selector: 'app-code-block',
+  imports: [ScrollableRegionDirective],
   template: `
     <div class="code-block-wrapper">
       <header class="code-header">
@@ -56,7 +58,9 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           {{ copied() ? 'Copied!' : 'Copy' }}
         </button>
       </header>
-      <pre><code class="hljs language-{{ normalizedLanguage() }}" [innerHTML]="highlightedCode()"></code></pre>
+      <pre
+        [appScrollableRegion]="(filename() || displayLanguage()) + ' code example'"
+      ><code class="hljs language-{{ normalizedLanguage() }}" [innerHTML]="highlightedCode()"></code></pre>
     </div>
   `,
   styles: [
@@ -108,6 +112,8 @@ const LANGUAGE_ALIASES: Record<string, string> = {
         code.hljs {
           border: none;
           border-radius: 0;
+          overflow-x: visible;
+          min-width: max-content;
           background: transparent;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: var(--fs-sm);
