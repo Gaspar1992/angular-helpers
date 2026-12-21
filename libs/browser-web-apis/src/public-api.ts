@@ -294,7 +294,7 @@ export * from './guards/permission.guard';
 export {
   LiveAnnouncerService,
   type LiveAnnouncerPoliteness,
-} from './services/live-announcer.service';
+} from '@angular-helpers/browser-web-apis/a11y';
 export {
   VibrateFeedbackDirective,
   type VibrateFeedbackType,
