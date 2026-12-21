@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "SecurityNgAddSchema",
+  "title": "security ng-add options",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "features": {
+      "type": "array",
+      "description": "Tree-shakable security feature functions to register with provideSecurity().",
+      "default": ["web-crypto", "rate-limiter"],
+      "items": {
+        "type": "string",
+        "enum": [
+          "web-crypto",
+          "rate-limiter",
+          "regex-security",
+          "secure-storage",
+          "input-sanitizer",
+          "password-strength",
+          "jwt",
+          "csrf",
+          "session-idle",
+          "csp",
+          "web-authn",
+          "hibp",
+          "sensitive-clipboard",
+          "secure-message"
+        ]
+      },
+      "x-prompt": {
+        "message": "Which tree-shakable security features would you like to enable?",
+        "type": "list",
+        "multiselect": true,
+        "items": [
+          { "value": "web-crypto", "label": "withWebCrypto() — AES-GCM, HMAC & hashing" },
+          { "value": "rate-limiter", "label": "withRateLimiter() — Client-side rate limiting" },
+          {
+            "value": "regex-security",
+            "label": "withRegexSecurity() — Worker-isolated ReDoS protection"
+          },
+          { "value": "secure-storage", "label": "withSecureStorage() — Encrypted Web Storage" },
+          { "value": "input-sanitizer", "label": "withInputSanitizer() — XSS & URL sanitization" },
+          {
+            "value": "password-strength",
+            "label": "withPasswordStrength() — Entropy-based scoring"
+          },
+          { "value": "jwt", "label": "withJwt() — JWT decoding & expiry helpers" },
+          { "value": "csrf", "label": "withCsrf() — CSRF token helpers" },
+          { "value": "session-idle", "label": "withSessionIdle() — Inactivity timeout detection" },
+          { "value": "csp", "label": "withCsp() — Content Security Policy helpers" },
+          { "value": "web-authn", "label": "withWebAuthn() — Passkeys & WebAuthn helpers" },
+          { "value": "hibp", "label": "withHibp() — Have I Been Pwned k-anonymity check" },
+          {
+            "value": "sensitive-clipboard",
+            "label": "withSensitiveClipboard() — Auto-clearing clipboard"
+          },
+          {
+            "value": "secure-message",
+            "label": "withSecureMessage() — Signed postMessage channels"
+          }
+        ]
+      }
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip scheduling package installation.",
+      "default": false
+    }
+  },
+  "required": []
+}
