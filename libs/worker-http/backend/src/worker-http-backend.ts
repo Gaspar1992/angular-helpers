@@ -43,7 +43,12 @@ import type {
   WorkerHttpTelemetryEventBase,
   WorkerHttpTransportKind,
 } from './worker-http-telemetry';
-import { matchWorkerRoute, toHttpResponse, toSerializableRequest } from './worker-request-adapter';
+import {
+  compileWorkerRoutes,
+  matchCompiledWorkerRoute,
+  toHttpResponse,
+  toSerializableRequest,
+} from './worker-request-adapter';
 
 let telemetryRequestCounter = 0;
 function nextTelemetryRequestId(): string {
@@ -136,6 +141,7 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
 export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
   private readonly configs = inject(WORKER_HTTP_CONFIGS_TOKEN);
   private readonly routes = inject(WORKER_HTTP_ROUTES_TOKEN);
+  private readonly compiledRoutes = compileWorkerRoutes(this.routes);
   private readonly fallback = inject(WORKER_HTTP_FALLBACK_TOKEN);
   private readonly serializer = inject(WORKER_HTTP_SERIALIZER_TOKEN);
   private readonly interceptorSpecs = inject(WORKER_HTTP_INTERCEPTORS_TOKEN);
@@ -167,7 +173,8 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       );
     }
 
-    const workerId = req.context.get(WORKER_TARGET) ?? matchWorkerRoute(req.url, this.routes);
+    const workerId =
+      req.context.get(WORKER_TARGET) ?? matchCompiledWorkerRoute(req.url, this.compiledRoutes);
 
     if (!workerId) {
       return this.handleFallback(req, null, `No worker route matched for URL: ${req.url}`);
