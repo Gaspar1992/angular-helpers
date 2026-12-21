@@ -58,6 +58,10 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
 
+## Verification
+
+- Run `pnpm run format:check` and `pnpm run lint` locally before pushing to match CI (`oxlint --deny-warnings .` and `nx run-many -t lint`).
+
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->
 

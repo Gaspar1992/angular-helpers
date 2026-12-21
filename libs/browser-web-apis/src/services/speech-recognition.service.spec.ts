@@ -28,12 +28,10 @@ describe('SpeechRecognitionService', () => {
     mockInstance = null;
     vi.stubGlobal(
       'SpeechRecognition',
-      class extends MockSpeechRecognition {
-        constructor() {
-          super();
-          mockInstance = this;
-        }
-      },
+      vi.fn(function () {
+        mockInstance = new MockSpeechRecognition();
+        return mockInstance;
+      }),
     );
 
     TestBed.configureTestingModule({

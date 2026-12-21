@@ -1,12 +1,7 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import {
-  PLATFORM_ID,
-  DestroyRef,
-  EnvironmentInjector,
-  createEnvironmentInjector,
-} from '@angular/core';
+import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { ScreenWakeLockService } from './screen-wake-lock.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 

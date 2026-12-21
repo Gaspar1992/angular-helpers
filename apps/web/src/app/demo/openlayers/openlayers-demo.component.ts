@@ -326,7 +326,7 @@ export class OpenLayersDemoComponent {
           hit = true;
           return true;
         });
-      } catch (error) {
+      } catch {
         // Suppress errors from layers with disabled hit detection (e.g., WebGL layers)
       }
       if (!hit) {

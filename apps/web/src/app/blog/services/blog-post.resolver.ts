@@ -181,6 +181,7 @@ const BLOCKED_CONTENT_TAGS = new Set([
 ]);
 
 function isSafeUrl(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex -- strip ASCII control characters to prevent obfuscated javascript: URLs
   const normalized = value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
   if (!normalized || normalized.startsWith('#') || normalized.startsWith('/')) {
     return true;
