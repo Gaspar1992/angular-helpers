@@ -50,7 +50,16 @@ export abstract class BrowserApiBaseService {
     if (!this.isBrowserEnvironment()) return false;
     const capabilityId = this.getCapabilityId();
     if (capabilityId !== null) {
-      return this.capabilities.isSupported(capabilityId);
+      if (!this.capabilities.isSupported(capabilityId)) {
+        return false;
+      }
+      if (
+        this.capabilities.requiresSecureContext(capabilityId) &&
+        !this.capabilities.isSecureContext()
+      ) {
+        return false;
+      }
+      return true;
     }
     return true;
   }
@@ -73,8 +82,16 @@ export abstract class BrowserApiBaseService {
       throw new Error(`${this.getApiName()} API not available in server environment`);
     }
     const capabilityId = this.getCapabilityId();
-    if (capabilityId !== null && !this.capabilities.isSupported(capabilityId)) {
-      throw new Error(`${this.getApiName()} API not supported in this browser`);
+    if (capabilityId !== null) {
+      if (!this.capabilities.isSupported(capabilityId)) {
+        throw new Error(`${this.getApiName()} API not supported in this browser`);
+      }
+      if (
+        this.capabilities.requiresSecureContext(capabilityId) &&
+        !this.capabilities.isSecureContext()
+      ) {
+        throw new Error(`${this.getApiName()} API requires a secure context (HTTPS)`);
+      }
     }
   }
 

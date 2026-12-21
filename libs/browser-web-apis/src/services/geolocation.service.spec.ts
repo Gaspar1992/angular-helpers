@@ -37,6 +37,7 @@ describe('GeolocationService', () => {
     vi.stubGlobal('navigator', {
       geolocation: mockGeolocation,
     });
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [GeolocationService, BrowserCapabilityService],

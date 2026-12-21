@@ -26,6 +26,7 @@ describe('GamepadService', () => {
     vi.stubGlobal('navigator', {
       getGamepads: vi.fn().mockReturnValue([mockGamepad, null]),
     });
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [GamepadService, BrowserCapabilityService],
