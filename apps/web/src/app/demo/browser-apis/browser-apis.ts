@@ -22,6 +22,7 @@ import { NotificationDemoComponent } from '../services/notification/notification
 import { EyeDropperDemoComponent } from '../services/eye-dropper/eye-dropper-demo.component';
 import { IdleDetectorDemoComponent } from '../services/idle-detector/idle-detector-demo.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' | 'location';
 
@@ -51,6 +52,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
     EyeDropperDemoComponent,
     IdleDetectorDemoComponent,
     DemoHeroComponent,
+    RovingFocusDirective,
   ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
@@ -72,6 +74,8 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
           class="flex items-center justify-start sm:justify-center gap-1.5 p-1.5 bg-base-200/60 backdrop-blur-md border border-base-content/10 rounded-2xl max-w-full w-fit mx-auto overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Demo sections"
+          appRovingFocus="horizontal"
+          (activeIndexChange)="setTab(tabs[$event].id)"
         >
           @for (tab of tabs; track tab.id) {
             <button
@@ -85,6 +89,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
               [class.hover:bg-white/5]="activeTab() !== tab.id"
               (click)="setTab(tab.id)"
               [attr.aria-selected]="activeTab() === tab.id"
+              [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
               [attr.aria-controls]="'panel-' + tab.id"
               [id]="'tab-' + tab.id"
               role="tab"

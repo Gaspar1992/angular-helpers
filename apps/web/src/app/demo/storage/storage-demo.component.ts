@@ -17,6 +17,7 @@ import {
 } from '@angular-helpers/storage';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 // Native factory to load our background app storage worker in Vite/Esbuild
 export function storageWorkerFactory(): Worker | undefined {
@@ -48,7 +49,14 @@ interface TaskEntity {
 
 @Component({
   selector: 'app-storage-demo',
-  imports: [FormField, FormRoot, JsonPipe, DemoHeroComponent, ScrollableRegionDirective],
+  imports: [
+    FormField,
+    FormRoot,
+    JsonPipe,
+    DemoHeroComponent,
+    ScrollableRegionDirective,
+    RovingFocusDirective,
+  ],
   templateUrl: './storage-demo.component.html',
   providers: [
     { provide: STORAGE_WORKER_FACTORY, useValue: storageWorkerFactory },
@@ -59,9 +67,25 @@ interface TaskEntity {
   ],
 })
 export class StorageDemoComponent implements OnInit, OnDestroy {
+  protected readonly tabs: ReadonlyArray<{
+    id: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities';
+    icon: string;
+    label: string;
+  }> = [
+    { id: 'crypto', icon: '🛡️', label: 'Crypto in Worker' },
+    { id: 'sync', icon: '👥', label: 'Multi-Tab Sync' },
+    { id: 'toon', icon: '⚡', label: 'TOON vs JSON' },
+    { id: 'benchmark', icon: '📊', label: 'Engine Benchmark' },
+    { id: 'entities', icon: '📦', label: 'Entity Store (IndexedDB)' },
+  ];
+
   protected readonly activeTab = signal<'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'>(
     'crypto',
   );
+
+  protected setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void {
+    this.activeTab.set(tab);
+  }
 
   // Entity Store Tab
   protected readonly taskStore = injectEntityStore<string, TaskEntity>({

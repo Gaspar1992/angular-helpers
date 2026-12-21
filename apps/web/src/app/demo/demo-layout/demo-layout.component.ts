@@ -1,7 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
+import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 interface DemoSubItem {
   path: string;
@@ -54,6 +55,7 @@ const DEMO_GROUPS: DemoGroup[] = [
     RouterOutlet,
     PackageIconComponent,
     ResetBoundaryOnNavDirective,
+    RovingFocusDirective,
   ],
   template: `
     <div
@@ -84,15 +86,19 @@ const DEMO_GROUPS: DemoGroup[] = [
                   tabindex="-1"
                   (mouseenter)="openDropdown(group.label)"
                   (mouseleave)="scheduleClose(group.label)"
-                  (keydown.escape)="dropdownOpen.set(null)"
+                  (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
                 >
                   <button
+                    #menuTrigger
                     type="button"
                     class="demo-nav-item"
                     [class.demo-nav-item--active]="isActiveGroup(group)"
                     [attr.aria-expanded]="openGroup() === group.label"
                     aria-haspopup="menu"
                     (click)="toggleGroup(group.label)"
+                    (keydown.arrowDown)="
+                      $event.preventDefault(); openMenuAndFocusFirst(group.label)
+                    "
                   >
                     <app-package-icon [pkg]="groupIconId(group)" [size]="16" />
                     <span>{{ group.label }}</span>
@@ -108,6 +114,7 @@ const DEMO_GROUPS: DemoGroup[] = [
                       stroke-linejoin="round"
                       class="ml-0.5 opacity-30 transition-transform"
                       [class.rotate-180]="dropdownOpen() === group.label"
+                      aria-hidden="true"
                     >
                       <path d="m6 9 6 6 6-6" />
                     </svg>
@@ -118,17 +125,26 @@ const DEMO_GROUPS: DemoGroup[] = [
                       (mouseenter)="cancelClose()"
                       (mouseleave)="scheduleClose(group.label)"
                     >
-                      <div class="demo-dropdown" role="menu">
-                        <div class="demo-dropdown__label">{{ group.label }}</div>
-                        @for (item of group.items; track item.path) {
+                      <div
+                        class="demo-dropdown"
+                        role="menu"
+                        [attr.aria-label]="group.label"
+                        appRovingFocus="vertical"
+                        [manageTabindex]="true"
+                      >
+                        <div class="demo-dropdown__label" role="presentation" aria-hidden="true">
+                          {{ group.label }}
+                        </div>
+                        @for (item of group.items; track item.path; let i = $index) {
                           <a
                             [routerLink]="item.path"
                             routerLinkActive="demo-dropdown__item--active"
                             class="demo-dropdown__item"
                             role="menuitem"
+                            [attr.tabindex]="i === 0 ? 0 : -1"
                             (click)="dropdownOpen.set(null)"
                           >
-                            <span class="demo-dropdown__dot"></span>
+                            <span class="demo-dropdown__dot" aria-hidden="true"></span>
                             {{ item.label }}
                           </a>
                         }
@@ -385,6 +401,8 @@ export class DemoLayoutComponent {
   protected readonly openGroup = this.dropdownOpen;
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly activeMenu = viewChild(RovingFocusDirective);
 
   protected groupIconId(group: { path?: string; items?: readonly { path: string }[] }): string {
     const raw = group.path ?? group.items?.[0]?.path ?? '/demo';
@@ -400,6 +418,25 @@ export class DemoLayoutComponent {
   protected openDropdown(label: string): void {
     this.cancelClose();
     this.dropdownOpen.set(label);
+  }
+
+  protected openMenuAndFocusFirst(label: string): void {
+    this.cancelClose();
+    this.dropdownOpen.set(label);
+    afterNextRender(
+      () => {
+        this.activeMenu()?.focusFirst();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected closeMenuAndRestoreFocus(trigger: HTMLButtonElement): void {
+    if (this.dropdownOpen() !== null) {
+      this.cancelClose();
+      this.dropdownOpen.set(null);
+      trigger.focus();
+    }
   }
 
   protected scheduleClose(_label: string): void {

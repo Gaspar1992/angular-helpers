@@ -4,6 +4,7 @@ import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { SearchService } from './core/services/search.service';
+import { LiveAnnouncerService } from './core/services/live-announcer.service';
 
 @Component({
   selector: 'app-root',
@@ -26,6 +27,10 @@ export class App {
     }
     main.scrollIntoView({ block: 'start' });
     main.focus({ preventScroll: true });
+  }
+
+  constructor() {
+    inject(LiveAnnouncerService);
   }
 
   onWindowKeydown(event: KeyboardEvent): void {

@@ -2,11 +2,13 @@ import { Component, inject, ElementRef, viewChild, effect, linkedSignal } from '
 import { Router, RouterLink } from '@angular/router';
 import { DOCUMENT, NgOptimizedImage } from '@angular/common';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
+import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
+import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
 
 @Component({
   selector: 'app-search-modal',
-  imports: [RouterLink, NgOptimizedImage],
+  imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
   host: {
     '(window:keydown)': 'onWindowKeydown($event)',
   },
@@ -30,6 +32,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
         <!-- Modal Container -->
         <div
           #modalContainer
+          [appDialogFocusTrap]="search.isOpen()"
           class="relative w-full max-w-[650px] bg-base-200 border border-base-content/10 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
         >
           <h2 id="search-modal-title" class="sr-only">Search Ecosystem</h2>
@@ -49,6 +52,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
               stroke-linecap="round"
               stroke-linejoin="round"
               class="text-primary"
+              aria-hidden="true"
             >
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
@@ -86,10 +90,9 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
           <div class="max-h-[450px] overflow-y-auto no-scrollbar py-2">
             @if (results.length > 0) {
               <div
-                aria-live="polite"
                 class="px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70"
               >
-                Found {{ results.length }} results
+                Found {{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}
               </div>
               <div id="search-results-list" role="listbox" aria-label="Search results">
                 @for (res of results; track res.url; let i = $index) {
@@ -105,6 +108,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                   >
                     <div
                       class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 group-hover:border-primary/30 transition-colors shadow-inner shrink-0"
+                      aria-hidden="true"
                     >
                       <span class="text-2xl leading-none">{{ res.icon }}</span>
                     </div>
@@ -129,6 +133,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
                     </div>
                     <span
                       class="text-text-muted group-hover:text-primary transition-colors text-xl font-bold"
+                      aria-hidden="true"
                       >→</span
                     >
                   </a>
@@ -138,6 +143,7 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
               <div class="py-12 text-center flex flex-col items-center gap-4">
                 <div
                   class="w-16 h-16 rounded-full bg-base-content/5 flex items-center justify-center text-2xl opacity-20 border border-base-content/10"
+                  aria-hidden="true"
                 >
                   🔍
                 </div>
@@ -276,12 +282,12 @@ import { DocsHistoryService } from '../../../docs/services/docs-history.service'
 export class SearchModalComponent {
   protected readonly search = inject(SearchService);
   protected readonly historyService = inject(DocsHistoryService);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private previousFocus: HTMLElement | null = null;
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-  private modalContainer = viewChild<ElementRef<HTMLDivElement>>('modalContainer');
   activeIndex = linkedSignal({
     source: () => [this.search.query(), this.search.isOpen()] as const,
     computation: () => 0,
@@ -294,6 +300,24 @@ export class SearchModalComponent {
         this.previousFocus = this.document.activeElement as HTMLElement | null;
         const timer = setTimeout(() => this.inputEl()?.nativeElement.focus(), 50);
         onCleanup(() => clearTimeout(timer));
+      }
+    });
+
+    // Announce search result counts and empty states via role="status"
+    effect(() => {
+      if (!this.search.isOpen() || this.search.searching()) {
+        return;
+      }
+      const query = this.search.query().trim();
+      if (!query) {
+        return;
+      }
+      const results = this.search.results();
+      if (results.length > 0) {
+        const noun = results.length === 1 ? 'result' : 'results';
+        this.liveAnnouncer.announce(`Found ${results.length} ${noun} for ${query}`);
+      } else {
+        this.liveAnnouncer.announce(`No results for "${query}"`);
       }
     });
   }
@@ -314,27 +338,6 @@ export class SearchModalComponent {
     if (e.key === 'Escape') {
       e.preventDefault();
       this.close();
-    }
-    if (e.key === 'Tab') {
-      const container = this.modalContainer()?.nativeElement;
-      if (container) {
-        const focusable = container.querySelectorAll('input, a, button');
-        if (focusable.length > 0) {
-          const first = focusable[0] as HTMLElement;
-          const last = focusable[focusable.length - 1] as HTMLElement;
-          if (e.shiftKey) {
-            if (document.activeElement === first) {
-              last.focus();
-              e.preventDefault();
-            }
-          } else {
-            if (document.activeElement === last) {
-              first.focus();
-              e.preventDefault();
-            }
-          }
-        }
-      }
     }
   }
 

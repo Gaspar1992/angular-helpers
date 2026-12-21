@@ -2,6 +2,7 @@ import { Component, input, inject, computed, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { injectClipboard } from '@angular-helpers/browser-web-apis';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
+import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -48,7 +49,11 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           class="copy-btn"
           [class.copied]="copied()"
           (click)="copy()"
-          [attr.aria-label]="'Copy ' + displayLanguage() + ' code'"
+          [attr.aria-label]="
+            copied()
+              ? 'Copied! ' + displayLanguage() + ' code'
+              : 'Copy ' + displayLanguage() + ' code'
+          "
         >
           {{ copied() ? 'Copied!' : 'Copy' }}
         </button>
@@ -147,6 +152,7 @@ export class CodeBlockComponent {
   protected copied = signal(false);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
   protected readonly highlightedCode = computed(() => {
     const raw = this.code();
@@ -161,6 +167,7 @@ export class CodeBlockComponent {
     const success = await this.clipboard.writeText(this.code());
     if (success) {
       this.copied.set(true);
+      this.liveAnnouncer.announce(`${this.displayLanguage()} code copied to clipboard`);
       setTimeout(() => this.copied.set(false), 2000);
     }
   }
