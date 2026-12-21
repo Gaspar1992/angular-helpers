@@ -288,6 +288,156 @@ describe('SecureMessageService', () => {
     expect(service.lastMessage()()?.data).toEqual({ seq: 1 });
   });
 
+  // ─── 4.8c future-skewed envelope replay & expiry boundary pruning ─────────
+  it('should reject replay of a future-skewed signed envelope after receipt + 30s while within timestamp + 30s', async () => {
+    TestBed.resetTestingModule();
+    const realDoc = makeMockDocument();
+
+    TestBed.configureTestingModule({
+      providers: [
+        SecureMessageService,
+        WebCryptoService,
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: DOCUMENT, useValue: realDoc },
+      ],
+    });
+
+    const originalSecureContext = Object.getOwnPropertyDescriptor(window, 'isSecureContext');
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+
+    const realCrypto = TestBed.inject(WebCryptoService);
+    const verifySpy = vi.spyOn(realCrypto, 'verify');
+    const realService = TestBed.inject(SecureMessageService);
+    const allowedOrigin = 'https://trusted.com';
+
+    const received: SecureMessage[] = [];
+    realService.messages$().subscribe((m) => received.push(m));
+
+    let capturedEnvelope: unknown;
+    const targetWindow = {
+      postMessage: vi.fn((envelope: unknown) => {
+        capturedEnvelope = envelope;
+      }),
+    } as unknown as Window;
+
+    const baseTime = 1_700_000_000_000;
+    let currentTime = baseTime + 4_500;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      const channelKey = await realService.generateChannelKey();
+      realService.configure({ allowedOrigins: [allowedOrigin], signingKey: channelKey });
+
+      const registeredHandler = (
+        realDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+          | [string, (event: MessageEvent) => void]
+          | undefined
+      )?.[1];
+      expect(registeredHandler).toBeTruthy();
+
+      await realService.send(targetWindow, { marker: 'replay-check-1' }, allowedOrigin);
+      expect(capturedEnvelope).toBeDefined();
+
+      // Initial delivery at t = baseTime (envelope timestamp is +4,500 ms ahead, within MAX_FUTURE_SKEW_MS)
+      currentTime = baseTime;
+      registeredHandler!({ origin: allowedOrigin, data: capturedEnvelope } as MessageEvent);
+      await vi.waitFor(() => {
+        expect(received).toHaveLength(1);
+      });
+
+      // Replay at t = baseTime + 31,000 ms (past receipt + 30s, still within envelope.timestamp + 30s)
+      currentTime = baseTime + 31_000;
+      registeredHandler!({ origin: allowedOrigin, data: capturedEnvelope } as MessageEvent);
+      await Promise.all(verifySpy.mock.results.map((r) => r.value));
+      await Promise.resolve();
+      expect(received).toHaveLength(1);
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+
+      // Replay at exact expiry boundary t = baseTime + 34,500 ms (timestamp + REPLAY_WINDOW_MS)
+      currentTime = baseTime + 34_500;
+      registeredHandler!({ origin: allowedOrigin, data: capturedEnvelope } as MessageEvent);
+      await Promise.all(verifySpy.mock.results.map((r) => r.value));
+      await Promise.resolve();
+      expect(received).toHaveLength(1);
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      dateNowSpy.mockRestore();
+      verifySpy.mockRestore();
+      if (originalSecureContext) {
+        Object.defineProperty(window, 'isSecureContext', originalSecureContext);
+      } else {
+        delete (window as Partial<Window>).isSecureContext;
+      }
+    }
+  });
+
+  it('should prune future-skewed nonces once now exceeds timestamp + REPLAY_WINDOW_MS', async () => {
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    const baseTime = 1_700_000_000_000;
+    let currentTime = baseTime;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      // Deliver message with timestamp = baseTime + 4,500 at t = baseTime
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 1 },
+          timestamp: baseTime + 4_500,
+          nonce: 'future-skewed-nonce',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+
+      const seenNonces = (service as unknown as { seenNonces: Map<string, number> }).seenNonces;
+      expect(seenNonces.has('future-skewed-nonce')).toBe(true);
+
+      // At exact boundary t = baseTime + 34,500 (now === timestamp + REPLAY_WINDOW_MS), nonce must still be retained
+      currentTime = baseTime + 34_500;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 2 },
+          timestamp: currentTime,
+          nonce: 'trigger-at-boundary',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+      expect(seenNonces.has('future-skewed-nonce')).toBe(true);
+
+      // At t = baseTime + 34,501 (now > timestamp + REPLAY_WINDOW_MS), nonce must be pruned
+      currentTime = baseTime + 34_501;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 3 },
+          timestamp: currentTime,
+          nonce: 'trigger-after-expiry',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+      expect(seenNonces.has('future-skewed-nonce')).toBe(false);
+      expect(seenNonces.has('trigger-after-expiry')).toBe(true);
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
   // ─── 4.9 SSR safety ───────────────────────────────────────────────────────
   it('should not register any listener when running in SSR (server platform)', () => {
     TestBed.resetTestingModule();
