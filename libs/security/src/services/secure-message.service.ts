@@ -113,8 +113,8 @@ export class SecureMessageService {
   }
 
   private pruneExpiredNonces(now: number): void {
-    for (const [nonce, ts] of this.seenNonces.entries()) {
-      if (now - ts > REPLAY_WINDOW_MS) {
+    for (const [nonce, expiresAt] of this.seenNonces.entries()) {
+      if (now > expiresAt) {
         this.seenNonces.delete(nonce);
       }
     }
@@ -147,7 +147,7 @@ export class SecureMessageService {
     if (!valid) return;
 
     if (this.seenNonces.has(nonce)) return;
-    this.seenNonces.set(nonce, now);
+    this.seenNonces.set(nonce, timestamp + REPLAY_WINDOW_MS);
 
     // 5. Emit verified message
     const message: SecureMessage = { data: payload, origin: event.origin, timestamp };
