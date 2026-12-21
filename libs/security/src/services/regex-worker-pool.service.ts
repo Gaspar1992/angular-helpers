@@ -14,6 +14,12 @@ export interface RegexWorkerConfig {
 
 export const REGEX_WORKER_CONFIG = new InjectionToken<RegexWorkerConfig>('REGEX_WORKER_CONFIG');
 
+/** Maximum pattern length permitted during synchronous main-thread fallback execution. */
+const MAX_FALLBACK_PATTERN_LENGTH = 500;
+
+/** Maximum input text length permitted during synchronous main-thread fallback execution. */
+const MAX_FALLBACK_INPUT_LENGTH = 10_000;
+
 /**
  * Service responsible for managing Web Workers for safe regex execution.
  * Avoids creating a new worker for every single execution.
@@ -46,12 +52,29 @@ export class RegexWorkerPoolService implements OnDestroy {
         if (type !== 'regex-test') throw new Error(`Unknown task type: ${type}`);
         const { pattern, text } = data as { pattern: string; text: string };
         try {
-          const analysis = await this.analyzer.analyzePatternSecurity(pattern);
-          if (!analysis.safe) {
+          if (typeof pattern !== 'string' || typeof text !== 'string') {
+            throw new Error('Unsafe pattern blocked on main-thread fallback: invalid input types');
+          }
+          if (pattern.length > MAX_FALLBACK_PATTERN_LENGTH) {
             throw new Error(
-              `Unsafe pattern blocked on main-thread fallback: ${analysis.warnings.join(', ')}`,
+              `Unsafe pattern blocked on main-thread fallback: pattern length (${pattern.length}) exceeds limit (${MAX_FALLBACK_PATTERN_LENGTH})`,
             );
           }
+          if (text.length > MAX_FALLBACK_INPUT_LENGTH) {
+            throw new Error(
+              `Unsafe pattern blocked on main-thread fallback: input length (${text.length}) exceeds limit (${MAX_FALLBACK_INPUT_LENGTH})`,
+            );
+          }
+
+          const analysis = await this.analyzer.analyzePatternSecurity(pattern);
+          if (!analysis.safe || analysis.risk !== 'low') {
+            const reason =
+              analysis.warnings.length > 0
+                ? analysis.warnings.join(', ')
+                : `risk level '${analysis.risk}'`;
+            throw new Error(`Unsafe pattern blocked on main-thread fallback: ${reason}`);
+          }
+
           const start = Date.now();
           const regex = new RegExp(pattern);
           const match = regex.test(text);

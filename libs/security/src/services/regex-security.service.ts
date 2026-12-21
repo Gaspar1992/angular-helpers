@@ -37,8 +37,12 @@ export class RegexSecurityService {
       // First, analyze pattern security
       const securityCheck = await this.analyzePatternSecurity(pattern);
 
-      if (!securityCheck.safe && !finalConfig.safeMode) {
-        const errorMsg = `Pattern rejected: ${securityCheck.warnings.join(', ')}`;
+      if ((!securityCheck.safe || securityCheck.risk !== 'low') && !finalConfig.safeMode) {
+        const reason =
+          securityCheck.warnings.length > 0
+            ? securityCheck.warnings.join(', ')
+            : `risk level '${securityCheck.risk}'`;
+        const errorMsg = `Pattern rejected: ${reason}`;
         if (finalConfig.reportToBoundary) {
           this.errorReporter(new Error(`[RegexSecurity] ${errorMsg}`));
         }
