@@ -147,4 +147,78 @@ describe('browser-web-apis hardening regressions', () => {
     expect(writeText).toHaveBeenCalledWith('hello');
     expect(announceSpy).toHaveBeenCalledWith('Copied to clipboard');
   });
+
+  it('reuses an existing [data-live-announcer] element and does not remove it on destroy', () => {
+    vi.useFakeTimers();
+    const existing = document.createElement('div');
+    existing.setAttribute('data-live-announcer', '');
+    existing.setAttribute('role', 'status');
+    existing.setAttribute('aria-live', 'polite');
+    document.body.appendChild(existing);
+
+    try {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const announcer = TestBed.inject(LiveAnnouncerService);
+      announcer.announce('Copied to clipboard');
+      vi.advanceTimersByTime(60);
+
+      expect(document.querySelectorAll('[data-live-announcer]').length).toBe(1);
+      expect(existing.textContent).toBe('Copied to clipboard');
+      expect(existing.getAttribute('aria-live')).toBe('polite');
+      expect(existing.getAttribute('role')).toBe('status');
+
+      announcer.announce('Copy failed', 'assertive');
+      vi.advanceTimersByTime(60);
+
+      expect(document.querySelectorAll('[data-live-announcer]').length).toBe(1);
+      expect(existing.textContent).toBe('Copy failed');
+      expect(existing.getAttribute('aria-live')).toBe('assertive');
+      expect(existing.getAttribute('role')).toBe('alert');
+
+      TestBed.resetTestingModule();
+      expect(document.body.contains(existing)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      existing.remove();
+    }
+  });
+
+  it('creates a [data-live-announcer] element with role and removes it on destroy when owned', () => {
+    vi.useFakeTimers();
+    document.querySelectorAll('[data-live-announcer]').forEach((el) => el.remove());
+
+    try {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const announcer = TestBed.inject(LiveAnnouncerService);
+      announcer.announce('Voice input started');
+      vi.advanceTimersByTime(60);
+
+      const regions = document.querySelectorAll('[data-live-announcer]');
+      expect(regions.length).toBe(1);
+      const region = regions[0] as HTMLElement;
+      expect(region.getAttribute('aria-live')).toBe('polite');
+      expect(region.getAttribute('aria-atomic')).toBe('true');
+      expect(region.getAttribute('role')).toBe('status');
+      expect(region.style.position).toBe('absolute');
+      expect(region.textContent).toBe('Voice input started');
+
+      announcer.announce('Voice input error', 'assertive');
+      vi.advanceTimersByTime(60);
+      expect(region.getAttribute('aria-live')).toBe('assertive');
+      expect(region.getAttribute('role')).toBe('alert');
+      expect(region.textContent).toBe('Voice input error');
+
+      TestBed.resetTestingModule();
+      expect(document.querySelector('[data-live-announcer]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      document.querySelectorAll('[data-live-announcer]').forEach((el) => el.remove());
+    }
+  });
 });

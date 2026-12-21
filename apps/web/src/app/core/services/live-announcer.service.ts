@@ -1,5 +1,5 @@
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Injectable, type OnDestroy, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, Injectable, type OnDestroy, PLATFORM_ID, inject } from '@angular/core';
 
 export type LiveAnnouncerPoliteness = 'polite' | 'assertive';
 
