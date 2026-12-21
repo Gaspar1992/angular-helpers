@@ -6,6 +6,10 @@ inputs:
     description: When "true", restore/save Playwright browser cache keyed on pnpm-lock.yaml.
     required: false
     default: 'false'
+  playwright-cache-key:
+    description: Browser set scope for the Playwright cache key (e.g. chromium, firefox-webkit).
+    required: false
+    default: 'default'
   registry-url:
     description: Optional npm registry URL for setup-node (e.g. https://registry.npmjs.org).
     required: false
@@ -39,6 +43,6 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: playwright-${{ runner.os }}-${{ inputs.playwright-cache-key }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: |
-          playwright-${{ runner.os }}-
+          playwright-${{ runner.os }}-${{ inputs.playwright-cache-key }}-
