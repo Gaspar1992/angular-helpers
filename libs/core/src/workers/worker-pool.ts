@@ -100,6 +100,8 @@ export interface WorkerPoolOptions {
   onCrash?: (error: unknown) => void;
   /** Callback for a fallback execution if worker is not available (e.g. SSR) */
   fallbackExecutor?: (type: string, data: unknown) => Promise<unknown>;
+  /** Defer worker creation until warmUp() or the first execute() call. Default: false */
+  lazy?: boolean;
 }
 
 /**
@@ -115,7 +117,20 @@ export class WorkerPool {
   private consecutiveCrashes = 0;
 
   constructor(private options: WorkerPoolOptions) {
-    this.initWorker();
+    if (!options.lazy) {
+      this.initWorker();
+    }
+  }
+
+  /**
+   * Initializes the worker once if it has not been initialized yet.
+   * Safe to call multiple times — subsequent calls are no-ops once initialization
+   * has started, succeeded, or failed.
+   */
+  warmUp(): void {
+    if (!this.worker && !this.workerPromise && !this.initError && this.consecutiveCrashes < 3) {
+      this.initWorker();
+    }
   }
 
   private initWorker(): void {
@@ -232,6 +247,10 @@ export class WorkerPool {
     data: unknown,
     timeoutMsOrOptions?: number | { timeoutMs?: number; transfer?: Transferable[] },
   ): Promise<T> {
+    if (this.options.lazy) {
+      this.warmUp();
+    }
+
     if (this.workerPromise) {
       await this.workerPromise;
     }
