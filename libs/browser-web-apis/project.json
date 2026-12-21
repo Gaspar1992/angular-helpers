@@ -17,7 +17,7 @@
       "dependsOn": ["sync-versions", "^build"],
       "outputs": ["{workspaceRoot}/dist/browser-web-apis"],
       "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis",
+        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
         "cwd": "libs/browser-web-apis"
       }
     },
@@ -26,7 +26,7 @@
       "dependsOn": ["sync-versions", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/browser-web-apis"],
       "options": {
-        "command": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis",
+        "command": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
         "cwd": "libs/browser-web-apis"
       }
     }
