@@ -5,6 +5,7 @@ import { Component, signal } from '@angular/core';
 import { DocsLayoutComponent } from './docs-layout.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsVersionService } from '../services/docs-version.service';
+import { PackageManagerService } from '../../core/services/package-manager.service';
 import { WINDOW } from '@angular-helpers/browser-web-apis';
 import { VitalsPanelComponent } from './vitals-panel.component';
 
@@ -336,5 +337,110 @@ describe('DocsLayoutComponent', () => {
 
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
+  });
+
+  it('should copy active page markdown using selected package manager and exclude footer/button chrome', async () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      const pmService = TestBed.inject(PackageManagerService);
+      pmService.setPackageManager('npm');
+      fixture.detectChanges();
+
+      const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+      const contentWrapper = document.createElement('section');
+      contentWrapper.innerHTML = `
+        <h1>Core</h1>
+        <p>Provides <code>injectWorkerPool()</code> for Angular.</p>
+        <h2>Usage</h2>
+        <div class="code-block-wrapper">
+          <header class="code-header"><button type="button">Copy</button></header>
+          <pre><code class="language-typescript">const pool = injectWorkerPool();</code></pre>
+        </div>
+      `;
+      mainEl.prepend(contentWrapper);
+
+      const cmp = fixture.componentInstance as any;
+      cmp.copyPageMarkdown();
+      await Promise.resolve();
+
+      expect(writeText).toHaveBeenCalledOnce();
+      const copied = writeText.mock.calls[0][0] as string;
+      expect(copied).toContain('# Core');
+      expect(copied).toContain('- Package: `@angular-helpers/core`');
+      expect(copied).toContain('```bash\nnpm install @angular-helpers/core\n```');
+      expect(copied).toContain('Provides `injectWorkerPool()` for Angular.');
+      expect(copied).toContain('## Usage');
+      expect(copied).toContain('```typescript\nconst pool = injectWorkerPool();\n```');
+      expect(copied).not.toContain('Edit this page on GitHub');
+      expect(copied).not.toContain('\nCopy\n');
+      expect(cmp.copiedMd()).toBe(true);
+
+      vi.advanceTimersByTime(1800);
+      expect(cmp.copiedMd()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
+  });
+
+  it('should serialize /docs landing content without a broken package stub when activeLibrary is null', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      fixture.detectChanges();
+      routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+      fixture.detectChanges();
+
+      const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+      const landing = document.createElement('div');
+      landing.innerHTML = `
+        <h1>Documentation</h1>
+        <p>Explore the libraries.</p>
+        <h2>Compatibility</h2>
+        <table>
+          <thead><tr><th>Angular</th><th>Node.js</th></tr></thead>
+          <tbody><tr><td>v22 (Current)</td><td>&gt;=24.15.0</td></tr></tbody>
+        </table>
+      `;
+      mainEl.prepend(landing);
+
+      const cmp = fixture.componentInstance as any;
+      expect(cmp.activeLibrary()).toBeNull();
+      cmp.copyPageMarkdown();
+      await Promise.resolve();
+
+      expect(writeText).toHaveBeenCalledOnce();
+      const copied = writeText.mock.calls[0][0] as string;
+      expect(copied).toContain('# Documentation');
+      expect(copied).not.toContain('- Package: `@angular-helpers/core`');
+      expect(copied).not.toContain('pnpm add @angular-helpers/core');
+      expect(copied).toContain('Explore the libraries.');
+      expect(copied).toContain('## Compatibility');
+      expect(copied).toContain('| v22 (Current) | >=24.15.0 |');
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
   });
 });

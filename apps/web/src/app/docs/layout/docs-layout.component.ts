@@ -31,6 +31,8 @@ import { DocsHistoryService } from '../services/docs-history.service';
 import { VitalsPanelComponent } from './vitals-panel.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
+import { PackageManagerService } from '../../core/services/package-manager.service';
+import { serializeElementToMarkdown } from '../utils/dom-to-markdown';
 
 @Component({
   selector: 'app-docs-layout',
@@ -319,6 +321,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 
         <!-- Page Content -->
         <main
+          #mainContent
           id="main-content"
           class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
@@ -428,9 +431,11 @@ export class DocsLayoutComponent {
 
   private readonly versionService = inject(DocsVersionService);
   private readonly historyService = inject(DocsHistoryService);
+  private readonly pmService = inject(PackageManagerService);
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
+  private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
@@ -502,8 +507,26 @@ export class DocsLayoutComponent {
     const item = this.activeItem();
     const title = item ? `${lib?.label ?? ''} — ${item.label}` : (lib?.label ?? 'Documentation');
     const url = this.window?.location?.href ?? this.currentUrl();
-    const pkgName = lib ? `@angular-helpers/${lib.id}` : '@angular-helpers/core';
-    const md = `# ${title}\n\n- Package: \`${pkgName}\`\n- URL: ${url}\n\n\`\`\`bash\npnpm add ${pkgName}\n\`\`\`\n`;
+
+    const sections: string[] = [`# ${title}`];
+    if (lib) {
+      const pkgName = `@angular-helpers/${lib.id}`;
+      const installCmd = this.pmService.getInstallCommand(pkgName);
+      sections.push(`- Package: \`${pkgName}\`\n- URL: ${url}`);
+      sections.push(`\`\`\`bash\n${installCmd}\n\`\`\``);
+    } else {
+      sections.push(`- URL: ${url}`);
+    }
+
+    const mainEl = this.mainContent()?.nativeElement;
+    if (mainEl) {
+      const bodyMd = serializeElementToMarkdown(mainEl, { skipTitle: title });
+      if (bodyMd) {
+        sections.push(bodyMd);
+      }
+    }
+
+    const md = `${sections.join('\n\n')}\n`;
 
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(md).then(() => {

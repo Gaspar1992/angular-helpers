@@ -1,13 +1,18 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SeoService } from '../core/services/seo.service';
+import {
+  PackageManagerService,
+  type PackageManager,
+} from '../core/services/package-manager.service';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
+import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
 
 @Component({
   selector: 'app-home',
@@ -19,6 +24,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
     StatsBarComponent,
     SiteFooterComponent,
     PackageIconComponent,
+    RovingFocusDirective,
   ],
   template: `
     <!-- MAIN WRAPPER -->
@@ -85,45 +91,78 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
               </a>
               <!-- Interactive install snippet -->
               <div
-                class="flex items-center gap-2 sm:gap-3 max-w-full min-w-0 bg-base-200/70 backdrop-blur-md border border-base-content/10 hover:border-primary/35 rounded-xl px-3 sm:px-4 py-2 shadow-inner transition-colors relative"
+                class="flex flex-wrap sm:flex-nowrap items-center justify-center gap-2 sm:gap-2.5 max-w-full min-w-0 bg-base-200/70 backdrop-blur-md border border-base-content/10 hover:border-primary/35 rounded-xl p-2 shadow-inner transition-colors relative"
               >
-                <code
-                  class="font-mono text-xs sm:text-sm text-base-content/90 font-semibold overflow-x-auto whitespace-nowrap no-scrollbar"
-                  >pnpm add @angular-helpers/browser-web-apis</code
+                <div
+                  class="inline-flex items-center gap-0.5 bg-base-100/80 border border-base-content/10 rounded-lg p-0.5 shrink-0"
+                  role="tablist"
+                  aria-label="Package manager"
+                  appRovingFocus="horizontal"
+                  (activeIndexChange)="pmService.setPackageManager(managers[$event])"
                 >
-                <button
-                  type="button"
-                  class="btn btn-square btn-sm btn-ghost text-base-content/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors"
-                  [class.text-success]="copied()"
-                  [attr.aria-label]="copied() ? 'Command copied to clipboard' : 'Copy command'"
-                  (click)="copyInstallCommand()"
-                >
-                  @if (copied()) {
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      class="text-success animate-in fade-in zoom-in duration-200"
+                  @for (pm of managers; track pm) {
+                    <button
+                      type="button"
+                      role="tab"
+                      [id]="'hero-pm-tab-' + pm"
+                      [attr.aria-selected]="pmService.current() === pm"
+                      [attr.tabindex]="pmService.current() === pm ? 0 : -1"
+                      aria-controls="hero-pm-panel"
+                      class="px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer"
+                      [class.bg-primary]="pmService.current() === pm"
+                      [class.text-primary-content]="pmService.current() === pm"
+                      [class.text-base-content/65]="pmService.current() !== pm"
+                      [class.hover:text-base-content]="pmService.current() !== pm"
+                      (click)="pmService.setPackageManager(pm)"
                     >
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  } @else {
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    >
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
+                      {{ pm }}
+                    </button>
                   }
-                </button>
+                </div>
+                <div
+                  role="tabpanel"
+                  id="hero-pm-panel"
+                  [attr.aria-labelledby]="'hero-pm-tab-' + pmService.current()"
+                  class="flex items-center gap-2 min-w-0 pl-1"
+                >
+                  <code
+                    class="font-mono text-xs sm:text-sm text-base-content/90 font-semibold overflow-x-auto whitespace-nowrap no-scrollbar"
+                    >{{ heroInstallCommand() }}</code
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-square btn-sm btn-ghost text-base-content/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
+                    [class.text-success]="copied()"
+                    [attr.aria-label]="copied() ? 'Command copied to clipboard' : 'Copy command'"
+                    (click)="copyInstallCommand()"
+                  >
+                    @if (copied()) {
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        class="text-success animate-in fade-in zoom-in duration-200"
+                      >
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                      </svg>
+                    } @else {
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                    }
+                  </button>
+                </div>
                 <span class="sr-only" role="status" aria-live="polite">
                   {{ copied() ? 'Command copied to clipboard' : '' }}
                 </span>
@@ -406,6 +445,11 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
+  protected readonly pmService = inject(PackageManagerService);
+  protected readonly managers: readonly PackageManager[] = ['npm', 'pnpm', 'yarn', 'bun'];
+  protected readonly heroInstallCommand = computed(() =>
+    this.pmService.getInstallCommand('@angular-helpers/browser-web-apis'),
+  );
 
   constructor() {
     this.seo.updateMetadata({
@@ -424,9 +468,12 @@ export class HomeComponent {
 
   protected readonly copied = signal(false);
 
-  copyInstallCommand() {
-    navigator.clipboard.writeText('pnpm add @angular-helpers/browser-web-apis');
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+  copyInstallCommand(): void {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(this.heroInstallCommand()).then(() => {
+        this.copied.set(true);
+        setTimeout(() => this.copied.set(false), 2000);
+      });
+    }
   }
 }

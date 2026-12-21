@@ -1,18 +1,28 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
+import { PackageManagerService } from '../../../core/services/package-manager.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
+import { PackageManagerSwitcherComponent } from '../../shared/package-manager-switcher/package-manager-switcher.component';
+import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
+
+interface CompatibilityRow {
+  angular: string;
+  current?: boolean;
+  node: string;
+  rxjs: string;
+}
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink, PackageIconComponent],
+  imports: [RouterLink, PackageIconComponent, PackageManagerSwitcherComponent, CodeBlockComponent],
   template: `
-    <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
+    <div class="max-width-container py-10 sm:py-16 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
-      <div class="mb-16">
+      <div class="mb-8">
         <h1
-          class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 mb-6"
+          class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 mb-4"
         >
           Documentation
         </h1>
@@ -22,9 +32,53 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
         </p>
       </div>
 
+      <!-- Onboarding Strip: Synced Package Manager Switcher + Compatibility Matrix -->
+      <section
+        class="mb-10 flex flex-col lg:flex-row items-stretch gap-4"
+        aria-label="Quick install and compatibility"
+      >
+        <div class="flex-1 min-w-0 flex flex-col justify-center">
+          <app-package-manager-switcher pkg="@angular-helpers/browser-web-apis" />
+        </div>
+
+        <div
+          class="bg-base-200 border border-border-subtle rounded-2xl px-4 py-3 shrink-0 flex flex-col justify-center overflow-x-auto"
+        >
+          <h2
+            class="text-[11px] font-bold uppercase tracking-wider text-base-content/60 m-0 mb-1.5"
+          >
+            Compatibility
+          </h2>
+          <table class="text-left border-collapse text-xs w-full">
+            <thead>
+              <tr class="text-base-content/60 border-b border-border-subtle">
+                <th scope="col" class="font-semibold pr-4 pb-1">Angular</th>
+                <th scope="col" class="font-semibold pr-4 pb-1">Node.js</th>
+                <th scope="col" class="font-semibold pb-1">RxJS</th>
+              </tr>
+            </thead>
+            <tbody class="font-mono text-base-content/85 divide-y divide-base-content/5">
+              @for (row of compatibilityRows; track row.angular) {
+                <tr>
+                  <td
+                    class="pr-4 py-1 font-sans whitespace-nowrap"
+                    [class.text-primary]="row.current"
+                    [class.font-semibold]="row.current"
+                  >
+                    {{ row.angular }}
+                  </td>
+                  <td class="pr-4 py-1 whitespace-nowrap">{{ row.node }}</td>
+                  <td class="py-1 whitespace-nowrap">{{ row.rxjs }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Grid of Packages -->
       <section
-        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10 mt-16"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8"
         aria-labelledby="packages-title"
       >
         <h2 id="packages-title" class="sr-only">Available Packages</h2>
@@ -33,7 +87,7 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
           <a
             [routerLink]="pkg.docsLink"
             queryParamsHandling="merge"
-            class="bg-base-200 border border-base-content/5 rounded-3xl p-6 sm:p-10 flex flex-col gap-6 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group no-underline"
+            class="bg-base-200 border border-base-content/5 rounded-3xl p-6 sm:p-8 flex flex-col gap-5 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group no-underline min-w-0"
           >
             <div class="flex flex-col gap-4 items-start">
               <div
@@ -63,10 +117,10 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
               </p>
             </div>
             <div
-              class="bg-base-content/5 border border-base-content/5 rounded-xl px-4 py-3 mt-auto"
+              class="bg-base-100/80 border border-base-content/10 rounded-xl px-3.5 py-2.5 mt-auto min-w-0"
             >
-              <code class="text-xs text-base-content/80 font-mono">
-                {{ pkg.installCmd }}
+              <code class="text-xs text-base-content/85 font-mono block truncate">
+                {{ pmService.getInstallCommand(pkg.npmPackage) }}
               </code>
             </div>
           </a>
@@ -74,8 +128,8 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
       </section>
 
       <!-- Advanced Integration Sample -->
-      <section class="mt-32" aria-labelledby="integration-title">
-        <div class="flex flex-col items-center text-center gap-6 mb-16">
+      <section class="mt-24 sm:mt-32" aria-labelledby="integration-title">
+        <div class="flex flex-col items-center text-center gap-6 mb-12">
           <h2
             id="integration-title"
             class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-tight m-0"
@@ -88,37 +142,29 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
           </p>
         </div>
 
-        <div
-          class="bg-base-200 border border-base-content/5 rounded-[2rem] overflow-hidden shadow-2xl relative"
-        >
-          <div
-            class="flex items-center px-6 py-4 border-b border-base-content/10 bg-base-content/5"
-          >
-            <div class="flex gap-2">
-              <div class="w-3 h-3 rounded-full bg-red-500/20 border border-red-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-yellow-500/20 border border-yellow-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/30"></div>
-            </div>
-            <span class="text-xs font-mono text-base-content/70 ml-6">app.config.ts</span>
-          </div>
-          <pre
-            class="m-0 p-10 overflow-x-auto"
-          ><code class="font-mono text-sm leading-relaxed text-base-content/90">bootstrapApplication(AppComponent, &#123;
-  providers: [
-    provideBrowserWebApis(),
-    provideWorkerHttpClient(&#123;
-      workerUrl: <span class="text-green-400">'/assets/workers/http-api.worker.js'</span>,
-    &#125;),
-  ],
-&#125;);</code></pre>
-        </div>
+        <app-code-block [code]="appConfigSnippet" language="ts" filename="app.config.ts" />
       </section>
     </div>
   `,
 })
 export class DocsLandingComponent {
   private readonly seo = inject(SeoService);
+  protected readonly pmService = inject(PackageManagerService);
   protected readonly packages = PACKAGES;
+
+  protected readonly compatibilityRows: readonly CompatibilityRow[] = [
+    { angular: 'v22 (Current)', current: true, node: '>=24.15.0', rxjs: '^7.0.0 || ^8.0.0' },
+    { angular: 'v21', node: '>=24.15.0', rxjs: '^7.0.0 || ^8.0.0' },
+  ];
+
+  protected readonly appConfigSnippet = `bootstrapApplication(AppComponent, {
+  providers: [
+    provideBrowserWebApis(),
+    provideWorkerHttpClient({
+      workerUrl: '/assets/workers/http-api.worker.js',
+    }),
+  ],
+});`;
 
   constructor() {
     this.seo.updateMetadata({
