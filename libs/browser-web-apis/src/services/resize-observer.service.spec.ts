@@ -17,11 +17,9 @@ describe('ResizeObserverService', () => {
       disconnect: vi.fn(),
     };
 
-    const MockRO = vi.fn(function (this: any, cb: any) {
+    const MockRO = vi.fn(function (cb: any) {
       roCallback = cb;
-      Object.assign(this, mockROInstance);
-      mockROInstance = this;
-      return this;
+      return mockROInstance;
     });
 
     vi.stubGlobal('ResizeObserver', MockRO);

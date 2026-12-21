@@ -1,4 +1,12 @@
-import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  inject,
+  NgZone,
+  PLATFORM_ID,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
@@ -19,11 +27,18 @@ export function injectGamepad(
   return assertInjector(injectGamepad, options?.injector, () => {
     const destroyRef = inject(DestroyRef);
     const platformId = inject(PLATFORM_ID);
+    const ngZone = inject(NgZone, { optional: true });
 
     const state = signal<GamepadState | null>(null);
 
     if (isPlatformBrowser(platformId) && isGamepadSupported()) {
-      const sub = gamepadPollStream(index, intervalMs).subscribe((s) => state.set(s));
+      const sub = gamepadPollStream(index, intervalMs, ngZone).subscribe((s) => {
+        if (ngZone) {
+          ngZone.run(() => state.set(s));
+        } else {
+          state.set(s);
+        }
+      });
       destroyRef.onDestroy(() => sub.unsubscribe());
     }
 

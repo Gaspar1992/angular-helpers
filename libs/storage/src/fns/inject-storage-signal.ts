@@ -5,16 +5,74 @@ import { resolveStorageTransport } from '../utils/resolve-transport';
 import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { StorageSignalOptions, StorageSignal } from '../interfaces/storage.types';
 
-function safeEqual<T>(a: T, b: T): boolean {
+function deepEqual(
+  a: unknown,
+  b: unknown,
+  seen?: WeakMap<object, object | WeakSet<object>>,
+): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
     return false;
   }
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch {
+
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime());
+  }
+
+  const aIsArray = Array.isArray(a);
+  if (aIsArray !== Array.isArray(b)) {
     return false;
   }
+
+  if (!aIsArray && Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) {
+    return false;
+  }
+
+  const visited = seen ?? new WeakMap<object, object | WeakSet<object>>();
+  const tracked = visited.get(a);
+  if (tracked !== undefined) {
+    if (tracked === b) {
+      return true;
+    }
+    if (tracked instanceof WeakSet) {
+      if (tracked.has(b)) {
+        return true;
+      }
+      tracked.add(b);
+    } else {
+      visited.set(a, new WeakSet([tracked, b]));
+    }
+  } else {
+    visited.set(a, b);
+  }
+
+  if (aIsArray) {
+    const arrA = a as unknown[];
+    const arrB = b as unknown[];
+    if (arrA.length !== arrB.length) return false;
+    for (let i = 0; i < arrA.length; i++) {
+      if (!deepEqual(arrA[i], arrB[i], visited)) return false;
+    }
+    return true;
+  }
+
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA);
+  const keysB = Object.keys(objB);
+  if (keysA.length !== keysB.length) return false;
+
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(objB, key)) return false;
+    if (!deepEqual(objA[key], objB[key], visited)) return false;
+  }
+
+  return true;
+}
+
+function safeEqual<T>(a: T, b: T): boolean {
+  return deepEqual(a, b);
 }
 
 /**
@@ -49,9 +107,8 @@ export function injectStorageSignal<T>(
     const errorSignal = signal<Error | null>(null);
     let writeGeneration = 0;
 
-    // Extract original signal methods immediately to prevent TDZ and duplicate writes on initial load
+    // Extract original signal method immediately to prevent TDZ and duplicate writes on initial load
     const originalSet = dataSignal.set.bind(dataSignal);
-    const originalUpdate = dataSignal.update.bind(dataSignal);
 
     const transport = resolveStorageTransport();
     const logger = resolveStorageLogger();
@@ -134,21 +191,26 @@ export function injectStorageSignal<T>(
     const customSignal = dataSignal as unknown as StorageSignal<T>;
 
     customSignal.set = (newValue: T) => {
+      const current = untracked(dataSignal);
       writeGeneration++;
+      errorSignal.set(null);
+      if (safeEqual(current, newValue)) {
+        return;
+      }
       persist(resolveKey(), newValue);
       originalSet(newValue);
-      errorSignal.set(null);
     };
 
     customSignal.update = (updater: (value: T) => T) => {
+      const current = untracked(dataSignal);
+      const next = updater(current);
       writeGeneration++;
-      const targetKey = resolveKey();
-      originalUpdate((current) => {
-        const next = updater(current);
-        persist(targetKey, next);
-        return next;
-      });
       errorSignal.set(null);
+      if (safeEqual(current, next)) {
+        return;
+      }
+      persist(resolveKey(), next);
+      originalSet(next);
     };
 
     // Expose metadata as read-only Signals
