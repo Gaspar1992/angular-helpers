@@ -1,14 +1,17 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Subject, from, merge, of } from 'rxjs';
 import {
-  switchMap,
+  Subject,
   catchError,
-  tap,
   debounceTime,
   distinctUntilChanged,
+  from,
   map,
-} from 'rxjs/operators';
+  merge,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import { PACKAGES } from '../config/packages.data';
 import { rankSearchResults, type SearchResult } from './search-ranking';
@@ -31,17 +34,15 @@ export class SearchService {
 
   private readonly retryTrigger$ = new Subject<void>();
 
-  private readonly index: SearchResult[] = [
-    // Packages / Docs available synchronously
-    ...PACKAGES.map((p) => ({
-      type: 'docs' as const,
-      title: p.name,
-      description: p.tagline,
-      url: p.docsLink,
-      icon: p.icon,
-      tags: p.highlights,
-    })),
-  ];
+  // Packages / Docs available synchronously
+  private readonly index: SearchResult[] = PACKAGES.map((p) => ({
+    type: 'docs' as const,
+    title: p.name,
+    description: p.tagline,
+    url: p.docsLink,
+    icon: p.icon,
+    tags: p.highlights,
+  }));
 
   private loadedExtra = false;
   private extraIndexPromise: Promise<void> | null = null;
@@ -156,6 +157,7 @@ export class SearchService {
             this.errorMessage.set(null);
           }),
           catchError((error: unknown) => {
+            // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
             this.status.set('error');
             this.errorMessage.set(

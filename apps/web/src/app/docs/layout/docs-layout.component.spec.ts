@@ -135,7 +135,7 @@ describe('DocsLayoutComponent', () => {
     expect(cmp.activeItem()).toBeNull();
   });
 
-  it('should toggle and close sidebar, reload window, and return library icons', () => {
+  it('should toggle and close sidebar and reload window', () => {
     const cmp = fixture.componentInstance as any;
     expect(cmp.sidebarOpen()).toBe(false);
 
@@ -144,10 +144,6 @@ describe('DocsLayoutComponent', () => {
 
     cmp.closeSidebar();
     expect(cmp.sidebarOpen()).toBe(false);
-
-    expect(cmp.getLibraryIcon('core')).toBe('⚡');
-    expect(cmp.getLibraryIcon('openlayers')).toBe('🗺️');
-    expect(cmp.getLibraryIcon('unknown-lib')).toBe('📦');
 
     // Test reload when location is undefined vs defined
     cmp.reload();

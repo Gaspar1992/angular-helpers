@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
-import { firstValueFrom, take } from 'rxjs';
 import { ServerSentEventsService } from './server-sent-events.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 
