@@ -1,52 +1,59 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-screen-wake-lock-demo',
   providers: [ScreenWakeLockService],
+  imports: [ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="wl-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="wl-title">
-          <span class="text-primary text-2xl">🕯️</span> Screen Wake Lock
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          @if (locked()) {
-            <span class="badge badge-primary animate-pulse font-black">ACTIVE</span>
-          }
-        </div>
-      </div>
-      <p class="svc-desc">
-        Prevent the screen from dimming or locking during important application tasks.
-      </p>
+      <app-api-support-banner
+        apiName="Screen Wake Lock"
+        icon="🕯️"
+        titleId="wl-title"
+        description="Prevent the screen from dimming or locking during important application tasks."
+        [supported]="supported"
+        permissionName="screen-wake-lock"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API"
+        [error]="error()"
+        (retry)="request()"
+        (resetError)="resetError()"
+      >
+        @if (locked()) {
+          <span apiHeaderBadges class="badge badge-primary animate-pulse font-black">ACTIVE</span>
+        }
 
-      <div class="svc-controls">
-        <button
-          class="btn btn-primary font-black"
-          (click)="request()"
-          [disabled]="locked() || !supported"
-        >
-          Request Lock
-        </button>
-        <button class="btn btn-secondary font-black" (click)="release()" [disabled]="!locked()">
-          Release Lock
-        </button>
-      </div>
-
-      <div class="mt-8">
-        <div class="svc-result flex items-center justify-between">
-          <span class="kv-key">Status</span>
-          <span class="font-black text-sm" [class.text-primary]="locked()">
-            {{ locked() ? 'WAKE LOCK ACTIVE' : 'INACTIVE' }}
-          </span>
+        <div apiControls class="svc-controls">
+          <button
+            type="button"
+            class="btn btn-primary font-black"
+            (click)="request()"
+            [disabled]="locked() || !supported"
+          >
+            Request Lock
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="release()"
+            [disabled]="!locked()"
+          >
+            Release Lock
+          </button>
         </div>
-      </div>
+
+        <div class="mt-8">
+          <div class="svc-result flex items-center justify-between">
+            <span class="kv-key">Status</span>
+            <span class="font-black text-sm" [class.text-primary]="locked()">
+              {{ locked() ? 'WAKE LOCK ACTIVE' : 'INACTIVE' }}
+            </span>
+          </div>
+        </div>
+      </app-api-support-banner>
     </section>
   `,
 })
@@ -55,19 +62,31 @@ export class ScreenWakeLockDemoComponent implements OnDestroy {
 
   readonly supported = this.svc.isSupported();
   readonly locked = signal(false);
+  readonly error = signal<NormalizedApiError | null>(null);
 
   async request(): Promise<void> {
+    if (!this.supported) return;
+    this.error.set(null);
     try {
       await this.svc.request();
       this.locked.set(true);
-    } catch {
-      // denied
+    } catch (err) {
+      this.locked.set(false);
+      this.error.set(normalizeApiError(err, 'Screen Wake Lock'));
     }
   }
 
   async release(): Promise<void> {
-    await this.svc.release();
-    this.locked.set(false);
+    try {
+      await this.svc.release();
+      this.locked.set(false);
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Screen Wake Lock'));
+    }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 
   ngOnDestroy(): void {

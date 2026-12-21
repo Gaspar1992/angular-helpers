@@ -5,116 +5,120 @@ import {
   injectScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+
+type LockMode = Parameters<ScreenOrientationService['lock']>[0];
 
 @Component({
   selector: 'app-screen-orientation-demo',
   providers: [ScreenOrientationService],
-  imports: [CodeBlockComponent],
+  imports: [CodeBlockComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="orient-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="orient-title">
-          <span class="text-primary text-2xl">📱</span> Screen Orientation
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
+      <app-api-support-banner
+        apiName="Screen Orientation"
+        icon="📱"
+        titleId="orient-title"
+        description="Track device orientation changes and programmatically lock the screen to specific modes."
+        [supported]="supported"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Screen_Orientation_API"
+        [error]="error()"
+        (retry)="retry()"
+        (resetError)="resetError()"
+      >
+        <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
+
+        <div apiControls class="svc-controls mb-8">
+          <div class="segmented" role="group" aria-label="API mode">
+            <button
+              type="button"
+              class="btn btn-sm font-black"
+              [class.active]="apiMode() === 'Service'"
+              (click)="setMode('Service')"
+            >
+              Service
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm font-black"
+              [class.active]="apiMode() === 'Signal Fn'"
+              (click)="setMode('Signal Fn')"
+            >
+              Signal Fn
+            </button>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm font-black"
+              (click)="lock('landscape')"
+              [disabled]="!supported"
+            >
+              Lock Landscape
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm font-black"
+              (click)="lock('portrait')"
+              [disabled]="!supported"
+            >
+              Lock Portrait
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm font-black"
+              (click)="unlock()"
+              [disabled]="!supported"
+            >
+              Unlock
+            </button>
+          </div>
+        </div>
+
+        <div class="svc-result">
+          @if (apiMode() === 'Service') {
+            <div class="kv-row">
+              <span class="kv-key">Orientation Type</span>
+              <span class="kv-val text-primary uppercase">{{ orientation() }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">Angle</span>
+              <span class="kv-val text-secondary">{{ angle() }}°</span>
+            </div>
           } @else {
-            <span class="badge badge-error font-black">unsupported</span>
+            <div class="kv-row">
+              <span class="kv-key">type() signal</span>
+              <span class="kv-val text-primary uppercase">{{ fnRef.type() }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">angle() signal</span>
+              <span class="kv-val text-secondary">{{ fnRef.angle() }}°</span>
+            </div>
           }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
-
-      <p class="svc-desc">
-        Track device orientation changes and programmatically lock the screen to specific modes.
-      </p>
-
-      <div class="svc-controls mb-8">
-        <div class="segmented" role="group" aria-label="API mode">
-          <button
-            class="btn btn-sm font-black"
-            [class.active]="apiMode() === 'Service'"
-            (click)="setMode('Service')"
-          >
-            Service
-          </button>
-          <button
-            class="btn btn-sm font-black"
-            [class.active]="apiMode() === 'Signal Fn'"
-            (click)="setMode('Signal Fn')"
-          >
-            Signal Fn
-          </button>
         </div>
 
-        <div class="flex flex-wrap gap-2">
-          <button
-            class="btn btn-primary btn-sm font-black"
-            (click)="lock('landscape')"
-            [disabled]="!supported"
-          >
-            Lock Landscape
-          </button>
-          <button
-            class="btn btn-primary btn-sm font-black"
-            (click)="lock('portrait')"
-            [disabled]="!supported"
-          >
-            Lock Portrait
-          </button>
-          <button
-            class="btn btn-secondary btn-sm font-black"
-            (click)="unlock()"
-            [disabled]="!supported"
-          >
-            Unlock
-          </button>
-        </div>
-      </div>
-
-      <div class="svc-result">
-        @if (apiMode() === 'Service') {
-          <div class="kv-row">
-            <span class="kv-key">Orientation Type</span>
-            <span class="kv-val text-primary uppercase">{{ orientation() }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">Angle</span>
-            <span class="kv-val text-secondary">{{ angle() }}°</span>
-          </div>
-        } @else {
-          <div class="kv-row">
-            <span class="kv-key">type() signal</span>
-            <span class="kv-val text-primary uppercase">{{ fnRef.type() }}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">angle() signal</span>
-            <span class="kv-val text-secondary">{{ fnRef.angle() }}°</span>
-          </div>
-        }
-      </div>
-
-      <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-        @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Composition API
-          </p>
-          <app-code-block
-            code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
+          @if (apiMode() === 'Signal Fn') {
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
+              Composition API
+            </p>
+            <app-code-block
+              code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
 
 readonly orient = injectScreenOrientation();
 
 // Signals:
 // orient.type(), orient.angle()"
-          />
-        } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service Subscription
-          </p>
-          <app-code-block
-            code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+            />
+          } @else {
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
+              Service Subscription
+            </p>
+            <app-code-block
+              code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(ScreenOrientationService);
 
@@ -122,9 +126,10 @@ this.svc.watch().subscribe(info => {
   const { type, angle } = info;
   // handle change
 });"
-          />
-        }
-      </div>
+            />
+          }
+        </div>
+      </app-api-support-banner>
     </section>
   `,
 })
@@ -136,6 +141,8 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
   readonly orientation = signal<string>('unknown');
   readonly angle = signal<number>(0);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly error = signal<NormalizedApiError | null>(null);
+  private lastAction: (() => void | Promise<void>) | null = null;
 
   readonly fnRef = injectScreenOrientation();
 
@@ -145,9 +152,12 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
       this.orientation.set(snapshot.type);
       this.angle.set(snapshot.angle);
       this.subs.push(
-        this.svc.watch().subscribe((info) => {
-          this.orientation.set(info.type);
-          this.angle.set(info.angle);
+        this.svc.watch().subscribe({
+          next: (info) => {
+            this.orientation.set(info.type);
+            this.angle.set(info.angle);
+          },
+          error: (err: unknown) => this.error.set(normalizeApiError(err, 'Screen Orientation')),
         }),
       );
     }
@@ -157,16 +167,36 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
     this.apiMode.set(mode);
   }
 
-  async lock(mode: any): Promise<void> {
+  async lock(mode: LockMode): Promise<void> {
+    if (!this.supported) return;
+    this.lastAction = () => this.lock(mode);
+    this.error.set(null);
     try {
       await this.svc.lock(mode);
     } catch (err) {
-      console.error('Lock failed:', err);
+      this.error.set(normalizeApiError(err, 'Screen Orientation'));
     }
   }
 
   unlock(): void {
-    this.svc.unlock();
+    if (!this.supported) return;
+    this.lastAction = () => this.unlock();
+    this.error.set(null);
+    try {
+      this.svc.unlock();
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Screen Orientation'));
+    }
+  }
+
+  retry(): void {
+    if (this.lastAction) {
+      void this.lastAction();
+    }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 
   ngOnDestroy(): void {

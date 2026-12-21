@@ -1,34 +1,35 @@
 import { Component, inject, signal } from '@angular/core';
 import { EyeDropperService } from '@angular-helpers/browser-web-apis';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-eye-dropper-demo',
-  imports: [],
+  imports: [ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="eye-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="eye-title">
-          <span class="text-primary text-2xl">🧪</span> EyeDropper API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (eyeDropper.isSupported()) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">secure context</span>
-        </div>
-      </div>
-
-      <p class="svc-desc">
-        Pick any color from your screen using the system color picker. Sample colors from the
-        browser window or even outside of it.
-      </p>
-
-      @if (eyeDropper.isSupported()) {
-        <div class="svc-controls mb-8">
-          <button class="btn btn-primary font-black" (click)="pickColor()">Open EyeDropper</button>
+      <app-api-support-banner
+        apiName="EyeDropper API"
+        icon="🧪"
+        titleId="eye-title"
+        description="Pick any color from your screen using the system color picker. Sample colors from the browser window or even outside of it."
+        [supported]="supported"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/EyeDropper_API"
+        unsupportedMessage="This browser does not support the EyeDropper API. Try Chrome or Edge on desktop."
+        [error]="error()"
+        (retry)="pickColor()"
+        (resetError)="resetError()"
+      >
+        <div apiControls class="svc-controls mb-8">
+          <button
+            type="button"
+            class="btn btn-primary font-black"
+            (click)="pickColor()"
+            [disabled]="!supported"
+          >
+            Open EyeDropper
+          </button>
         </div>
 
         @if (selectedColor()) {
@@ -53,25 +54,28 @@ import { EyeDropperService } from '@angular-helpers/browser-web-apis';
             </div>
           </div>
         }
-      } @else {
-        <div class="feedback feedback-error mt-6">
-          <span class="text-2xl">⚠️</span>
-          <span>This browser does not support the EyeDropper API. Try Chrome or Edge.</span>
-        </div>
-      }
+      </app-api-support-banner>
     </section>
   `,
 })
 export class EyeDropperDemoComponent {
   readonly eyeDropper = inject(EyeDropperService);
+  readonly supported = this.eyeDropper.isSupported();
   readonly selectedColor = signal('');
+  readonly error = signal<NormalizedApiError | null>(null);
 
-  async pickColor() {
+  async pickColor(): Promise<void> {
+    if (!this.supported) return;
+    this.error.set(null);
     try {
       const result = await this.eyeDropper.open();
       this.selectedColor.set(result.sRGBHex);
-    } catch {
-      // ignore
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'EyeDropper'));
     }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 }
