@@ -22,7 +22,7 @@ import {
   type HighlightSegment,
 } from '../../../core/search/search-utils';
 import { PACKAGES } from '../../../core/config/packages.data';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
 

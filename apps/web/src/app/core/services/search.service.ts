@@ -57,6 +57,7 @@ export class SearchService {
 
     return injectWorkerPool(workerUrl, {
       defaultTimeout: 5000,
+      lazy: true,
       fallbackExecutor: async (type, data) => {
         if (type !== 'search') {
           throw new Error(`Unknown task type: ${type}`);
@@ -100,6 +101,7 @@ export class SearchService {
   );
 
   open(): void {
+    this.pool.warmUp();
     this.isOpen.set(true);
     this.query.set('');
   }
