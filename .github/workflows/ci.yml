@@ -107,6 +107,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           playwright-cache: 'true'
+          playwright-cache-key: 'chromium'
 
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
@@ -147,6 +148,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           playwright-cache: 'true'
+          playwright-cache-key: 'firefox-webkit'
 
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
