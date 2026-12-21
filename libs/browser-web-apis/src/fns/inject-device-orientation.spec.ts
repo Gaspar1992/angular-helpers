@@ -1,10 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  PLATFORM_ID,
-  EnvironmentInjector,
-  createEnvironmentInjector,
-  runInInjectionContext,
-} from '@angular/core';
+import { PLATFORM_ID } from '@angular/core';
 import { injectDeviceOrientation } from './inject-device-orientation';
 import { DeviceOrientationService } from '../services/device-orientation.service';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
