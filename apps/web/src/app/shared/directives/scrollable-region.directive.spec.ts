@@ -94,4 +94,33 @@ describe('ScrollableRegionDirective', () => {
     fixture.destroy();
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('disambiguates aria-label when multiple active regions share the same base label', async () => {
+    @Component({
+      imports: [ScrollableRegionDirective],
+      template: `
+        <div class="region-a" [appScrollableRegion]="'Typescript code example'">A</div>
+        <div class="region-b" [appScrollableRegion]="'Typescript code example'">B</div>
+      `,
+    })
+    class MultiHostComponent {}
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [MultiHostComponent],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(MultiHostComponent);
+    const regionA: HTMLElement = fixture.nativeElement.querySelector('.region-a');
+    const regionB: HTMLElement = fixture.nativeElement.querySelector('.region-b');
+    for (const el of [regionA, regionB]) {
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: 300 });
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 600 });
+    }
+
+    fixture.detectChanges();
+
+    expect(regionA.getAttribute('aria-label')).toBe('Typescript code example 1');
+    expect(regionB.getAttribute('aria-label')).toBe('Typescript code example 2');
+  });
 });

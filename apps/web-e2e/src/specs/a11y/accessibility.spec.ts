@@ -631,7 +631,9 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
         }
         const navHeader = document.querySelector<HTMLElement>('app-nav header');
         const demoHeader = document.querySelector<HTMLElement>('.demo-header');
-        const docsHeader = document.querySelector<HTMLElement>('app-docs-layout header');
+        const docsHeader = document.querySelector<HTMLElement>(
+          'app-docs-layout [aria-label="Documentation controls"]',
+        );
         const mobileBottomNav = document.querySelector<HTMLElement>(
           'nav[aria-label="Mobile demo navigation"]',
         );
