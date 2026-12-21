@@ -12,13 +12,14 @@ import {
   input,
 } from '@angular/core';
 import type { Feature } from '@angular-helpers/openlayers/core';
-import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import VectorSource from 'ol/source/Vector';
 import WebGLVectorLayer from 'ol/layer/WebGLVector';
 import type { FlatStyleLike } from 'ol/style/flat';
 import FeatureFormat from 'ol/format/Feature';
 import type { AutoFitOptions, VectorSourceConfig } from '../models/layer.types';
 import { resolveVectorSourceConfig } from '../utils/source-builders.util';
+import { clearFeatureSyncCache, syncVectorSourceFeatures } from '../utils/feature-sync.util';
 
 export const DEFAULT_WEBGL_FLAT_STYLE: FlatStyleLike = {
   'circle-radius': 5,
@@ -161,6 +162,7 @@ export class OlWebGLVectorLayerComponent {
           map.removeLayer(this.layer);
         }
         if (this.vectorSource) {
+          clearFeatureSyncCache(this.vectorSource);
           this.vectorSource.clear(true);
           this.vectorSource.dispose();
         }
@@ -187,17 +189,12 @@ export class OlWebGLVectorLayerComponent {
   }
 
   private syncFeatures(features: Feature[]): void {
-    this.vectorSource.clear();
-    if (!features?.length) return;
-
     const sourceProjection = this.coordinateProjection();
-    const olFeatures = features.map((feature) =>
-      featureToOlFeature(feature, {
+    this.zoneHelper.runOutsideAngular(() => {
+      syncVectorSourceFeatures(this.vectorSource, features ?? [], {
         sourceProjection,
         targetProjection: 'EPSG:3857',
-      }),
-    );
-
-    this.vectorSource.addFeatures(olFeatures);
+      });
+    });
   }
 }

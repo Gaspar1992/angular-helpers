@@ -3,6 +3,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  NgZone,
   PLATFORM_ID,
   signal,
   type Signal,
@@ -22,11 +23,18 @@ export function injectGamepad(index: number, intervalMs = 16): GamepadRef {
   assertInInjectionContext(injectGamepad);
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID);
+  const ngZone = inject(NgZone, { optional: true });
 
   const state = signal<GamepadState | null>(null);
 
   if (isPlatformBrowser(platformId) && isGamepadSupported()) {
-    const sub = gamepadPollStream(index, intervalMs).subscribe((s) => state.set(s));
+    const sub = gamepadPollStream(index, intervalMs, ngZone).subscribe((s) => {
+      if (ngZone) {
+        ngZone.run(() => state.set(s));
+      } else {
+        state.set(s);
+      }
+    });
     destroyRef.onDestroy(() => sub.unsubscribe());
   }
 

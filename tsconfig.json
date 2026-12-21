@@ -23,6 +23,7 @@
       "@angular-helpers/storage/worker": ["./libs/storage/worker/src/index.ts"],
       "@angular-helpers/testing": ["./libs/testing/src/public-api.ts"],
       "@angular-helpers/browser-web-apis": ["./libs/browser-web-apis/src/index.ts"],
+      "@angular-helpers/browser-web-apis/a11y": ["./libs/browser-web-apis/a11y/src/index.ts"],
       "@angular-helpers/browser-web-apis/experimental": [
         "./libs/browser-web-apis/experimental/src/index.ts"
       ],
