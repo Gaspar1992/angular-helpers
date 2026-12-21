@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PackageManagerSwitcherComponent } from './package-manager-switcher.component';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 
 describe('PackageManagerSwitcherComponent', () => {

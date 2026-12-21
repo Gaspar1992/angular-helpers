@@ -1,6 +1,5 @@
 import { Component, inject, input, signal } from '@angular/core';
-import { injectClipboard } from '@angular-helpers/browser-web-apis';
-import { LiveAnnouncerService } from '../../../core/services/live-announcer.service';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 export interface CodeTab {
