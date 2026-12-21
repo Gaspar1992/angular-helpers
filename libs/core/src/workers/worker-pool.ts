@@ -181,6 +181,7 @@ export class WorkerPool {
   private restartWorker(): void {
     this.terminate();
     if (this.consecutiveCrashes >= 3) {
+      // oxlint-disable-next-line no-console
       console.error(
         'WorkerPool: Web Worker crashed repeatedly. Halting restarts to prevent infinite loops.',
       );

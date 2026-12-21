@@ -1,7 +1,6 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
 import { generateId } from '@angular-helpers/core/utils';
-import { Observable, Subject } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { filter, Observable, Subject } from 'rxjs';
 import type { BrowserApiLogger } from '../tokens/logger.token';
 
 /**

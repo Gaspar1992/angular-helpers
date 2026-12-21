@@ -264,8 +264,9 @@ describe('Headless Environment Mocks', () => {
 
       const req = globalThis.indexedDB.open('test-db');
       expect(req).toBeDefined();
-      req.addEventListener('success', () => {});
-      req.removeEventListener('success', () => {});
+      const listener = () => {};
+      req.addEventListener('success', listener);
+      req.removeEventListener('success', listener);
       expect(req.dispatchEvent(new Event('success'))).toBe(true);
 
       const delReq = globalThis.indexedDB.deleteDatabase('test-db');

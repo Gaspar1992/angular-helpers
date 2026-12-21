@@ -16,11 +16,9 @@ describe('PerformanceObserverService', () => {
       disconnect: vi.fn(),
     };
 
-    const MockPO = vi.fn(function (this: any, cb: any) {
+    const MockPO = vi.fn(function (cb: any) {
       poCallback = cb;
-      Object.assign(this, mockPOInstance);
-      mockPOInstance = this;
-      return this;
+      return mockPOInstance;
     }) as any;
     MockPO.supportedEntryTypes = ['resource', 'mark', 'measure', 'paint'];
 
