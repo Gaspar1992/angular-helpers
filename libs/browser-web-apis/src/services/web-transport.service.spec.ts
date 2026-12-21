@@ -79,12 +79,10 @@ describe('WebTransportService', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'WebTransport',
-      class extends MockWebTransport {
-        constructor(url: string, options?: any) {
-          super(url, options);
-          mockTransport = this;
-        }
-      },
+      vi.fn(function (url: string, options?: any) {
+        mockTransport = new MockWebTransport(url, options);
+        return mockTransport;
+      }),
     );
 
     TestBed.configureTestingModule({
@@ -157,21 +155,19 @@ describe('WebTransportService', () => {
 
     vi.stubGlobal(
       'WebTransport',
-      class extends MockWebTransport {
-        constructor(url: string, options?: any) {
-          super(url, options);
-          this.datagrams.readable.getReader = () => ({
-            read: () => {
-              if (!readCalled) {
-                readCalled = true;
-                return Promise.resolve({ done: false, value: testData });
-              }
-              return Promise.resolve({ done: true, value: undefined });
-            },
-          });
-          mockTransport = this;
-        }
-      },
+      vi.fn(function (url: string, options?: any) {
+        mockTransport = new MockWebTransport(url, options);
+        mockTransport.datagrams.readable.getReader = () => ({
+          read: () => {
+            if (!readCalled) {
+              readCalled = true;
+              return Promise.resolve({ done: false, value: testData });
+            }
+            return Promise.resolve({ done: true, value: undefined });
+          },
+        });
+        return mockTransport;
+      }),
     );
 
     TestBed.resetTestingModule();
