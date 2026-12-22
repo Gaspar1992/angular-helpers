@@ -47,8 +47,8 @@ export class SpeechRecognitionService extends BrowserApiBaseService {
       this.ensureSupported();
 
       const SpeechRecognitionClass =
-        (window as unknown as WindowWithSpeechRecognition).SpeechRecognition ||
-        (window as unknown as WindowWithSpeechRecognition).webkitSpeechRecognition;
+        (this.window as unknown as WindowWithSpeechRecognition).SpeechRecognition ||
+        (this.window as unknown as WindowWithSpeechRecognition).webkitSpeechRecognition;
 
       const recognition = new SpeechRecognitionClass();
       this.recognition = recognition;

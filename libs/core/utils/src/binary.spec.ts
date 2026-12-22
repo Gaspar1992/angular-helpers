@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { base64ToBytes, bufferToHex, bytesToBase64, hexToBytes, toArrayBuffer } from './binary';
+import {
+  base64ToBytes,
+  base64UrlToBytes,
+  bufferToHex,
+  bytesToBase64,
+  bytesToBase64Url,
+  hexToBytes,
+  toArrayBuffer,
+} from './binary';
 
 describe('binary utils', () => {
   describe('toArrayBuffer', () => {
@@ -68,6 +76,54 @@ describe('binary utils', () => {
       expect(decoded[0]).toBe(0);
       expect(decoded[255]).toBe(255);
       expect(decoded[119_999]).toBe(119_999 & 0xff);
+    });
+  });
+
+  describe('bytesToBase64Url & base64UrlToBytes', () => {
+    it('round-trips ArrayBuffer and Uint8Array through Base64URL without padding', () => {
+      const original = new Uint8Array([0, 1, 2, 3, 4, 255]);
+      const encodedFromView = bytesToBase64Url(original);
+      const encodedFromBuf = bytesToBase64Url(original.buffer);
+      expect(encodedFromView).toBe('AAECAwT_');
+      expect(encodedFromBuf).toBe('AAECAwT_');
+      expect(encodedFromView).not.toMatch(/[+/=]/);
+
+      const decoded = base64UrlToBytes(encodedFromView);
+      expect(Array.from(decoded)).toEqual(Array.from(original));
+    });
+
+    it('replaces + and / with - and _ and decodes unpadded inputs of all mod-4 lengths', () => {
+      const samples = [
+        new Uint8Array([251, 255, 254]), // mod 3 === 0 -> "-__-"
+        new Uint8Array([251]), // mod 3 === 1 -> "-w" (2 pad chars stripped)
+        new Uint8Array([251, 255]), // mod 3 === 2 -> "-_8" (1 pad char stripped)
+        new Uint8Array([]),
+      ];
+
+      for (const sample of samples) {
+        const encoded = bytesToBase64Url(sample);
+        expect(encoded).not.toMatch(/[+/=]/);
+        expect(Array.from(base64UrlToBytes(encoded))).toEqual(Array.from(sample));
+      }
+    });
+
+    it('handles payloads larger than 64 KB without call stack overflow', () => {
+      const large = new Uint8Array(120_000);
+      for (let i = 0; i < large.length; i++) {
+        large[i] = i & 0xff;
+      }
+
+      const encoded = bytesToBase64Url(large);
+      expect(encoded).not.toMatch(/[+/=]/);
+      const decoded = base64UrlToBytes(encoded);
+      expect(decoded.byteLength).toBe(large.byteLength);
+      expect(decoded[0]).toBe(0);
+      expect(decoded[255]).toBe(255);
+      expect(decoded[119_999]).toBe(119_999 & 0xff);
+    });
+
+    it('throws on invalid base64url strings', () => {
+      expect(() => base64UrlToBytes('!!!invalid-base64!!!')).toThrow();
     });
   });
 });

@@ -2,6 +2,7 @@
   "name": "@angular-helpers/yjs",
   "version": "22.3.0",
   "description": "Reactive Angular Signal adapters and helpers for Yjs CRDT real-time collaboration",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "typescript",
@@ -27,8 +28,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs yjs",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/yjs",
     "lint": "eslint ."
@@ -37,13 +39,17 @@
     "tslib": "catalog:"
   },
   "peerDependencies": {
-    "@angular/core": "^22.0.0",
+    "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "y-indexeddb": "^9.0.0",
     "y-protocols": "^1.0.5",
     "y-websocket": "^2.0.0 || ^3.0.0",
     "yjs": "^13.6.0"
   },
   "peerDependenciesMeta": {
+    "@angular/common": {
+      "optional": true
+    },
     "y-indexeddb": {
       "optional": true
     },

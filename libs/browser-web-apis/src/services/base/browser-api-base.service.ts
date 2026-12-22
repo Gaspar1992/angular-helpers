@@ -1,7 +1,9 @@
 import { Injectable, inject, DestroyRef, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser, isPlatformServer } from '@angular/common';
+import { LOCAL_STORAGE, NAVIGATOR, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import { BROWSER_API_LOGGER } from '../../tokens/logger.token';
 import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-capability.service';
+import { BrowserApiError, type BrowserApiErrorCode } from '../../interfaces/common.types';
 
 /**
  * Base class for all Browser Web API services.
@@ -29,8 +31,20 @@ import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-c
 export abstract class BrowserApiBaseService {
   protected destroyRef = inject(DestroyRef);
   protected platformId = inject(PLATFORM_ID);
+  protected readonly window = inject(WINDOW);
+  private readonly injectedNavigator = inject(NAVIGATOR);
+  private readonly initialWindowNavigator = this.window?.navigator;
+  protected readonly localStorage = inject(LOCAL_STORAGE);
+  protected readonly sessionStorage = inject(SESSION_STORAGE);
   private readonly logger = inject(BROWSER_API_LOGGER);
   private readonly capabilities = inject(BrowserCapabilityService);
+
+  protected get navigator(): Navigator {
+    if (this.injectedNavigator !== this.initialWindowNavigator) {
+      return this.injectedNavigator;
+    }
+    return this.window?.navigator ?? this.injectedNavigator;
+  }
 
   /** API name used in log messages and error strings. */
   protected abstract getApiName(): string;
@@ -50,7 +64,16 @@ export abstract class BrowserApiBaseService {
     if (!this.isBrowserEnvironment()) return false;
     const capabilityId = this.getCapabilityId();
     if (capabilityId !== null) {
-      return this.capabilities.isSupported(capabilityId);
+      if (!this.capabilities.isSupported(capabilityId)) {
+        return false;
+      }
+      if (
+        this.capabilities.requiresSecureContext(capabilityId) &&
+        !this.capabilities.isSecureContext()
+      ) {
+        return false;
+      }
+      return true;
     }
     return true;
   }
@@ -70,20 +93,40 @@ export abstract class BrowserApiBaseService {
    */
   protected ensureSupported(): void {
     if (!this.isBrowserEnvironment()) {
-      throw new Error(`${this.getApiName()} API not available in server environment`);
+      throw new BrowserApiError(
+        'SSR_UNAVAILABLE',
+        this.getApiName(),
+        `${this.getApiName()} API not available in server environment`,
+      );
     }
     const capabilityId = this.getCapabilityId();
-    if (capabilityId !== null && !this.capabilities.isSupported(capabilityId)) {
-      throw new Error(`${this.getApiName()} API not supported in this browser`);
+    if (capabilityId !== null) {
+      if (!this.capabilities.isSupported(capabilityId)) {
+        throw new BrowserApiError(
+          'NOT_SUPPORTED',
+          this.getApiName(),
+          `${this.getApiName()} API not supported in this browser`,
+        );
+      }
+      if (
+        this.capabilities.requiresSecureContext(capabilityId) &&
+        !this.capabilities.isSecureContext()
+      ) {
+        throw new BrowserApiError(
+          'INSECURE_CONTEXT',
+          this.getApiName(),
+          `${this.getApiName()} API requires a secure context (HTTPS)`,
+        );
+      }
     }
   }
 
-  protected createError(message: string, cause?: unknown): Error {
-    const error = new Error(message);
-    if (cause !== undefined) {
-      (error as Error & { cause: unknown }).cause = cause;
-    }
-    return error;
+  protected createError(
+    message: string,
+    cause?: unknown,
+    code: BrowserApiErrorCode = 'OPERATION_FAILED',
+  ): BrowserApiError {
+    return new BrowserApiError(code, this.getApiName(), message, cause);
   }
 
   protected logError(message: string, error?: unknown): void {

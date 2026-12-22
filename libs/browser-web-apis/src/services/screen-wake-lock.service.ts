@@ -29,18 +29,13 @@ export class ScreenWakeLockService extends BrowserApiBaseService {
     return this.sentinel !== null && !this.sentinel.released;
   }
 
+  /** Requests a screen wake lock of the specified type (default 'screen') and resolves with its WakeLockStatus. */
   async request(type: WakeLockType = 'screen'): Promise<WakeLockStatus> {
-    if (!this.isSupported()) {
-      throw new Error('Screen Wake Lock API not supported in this browser');
-    }
-
-    if (!window.isSecureContext) {
-      throw new Error('Screen Wake Lock API requires a secure context (HTTPS)');
-    }
+    this.ensureSupported();
 
     try {
       this.explicitlyReleased = false;
-      this.sentinel = await navigator.wakeLock.request(type);
+      this.sentinel = await this.navigator.wakeLock.request(type);
 
       this.sentinel.addEventListener('release', () => {
         this.sentinel = null;
@@ -59,6 +54,7 @@ export class ScreenWakeLockService extends BrowserApiBaseService {
     }
   }
 
+  /** Releases the currently held screen wake lock if active. */
   async release(): Promise<void> {
     this.explicitlyReleased = true;
     if (this.sentinel && !this.sentinel.released) {
@@ -72,6 +68,7 @@ export class ScreenWakeLockService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns an Observable emitting WakeLockStatus updates as the wake lock is acquired or released. */
   watchStatus(): Observable<WakeLockStatus> {
     return new Observable<WakeLockStatus>((observer) => {
       if (!this.isBrowserEnvironment()) {

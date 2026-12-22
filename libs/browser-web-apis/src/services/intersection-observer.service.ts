@@ -26,6 +26,7 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     return 'intersectionObserver';
   }
 
+  /** Observes an element with IntersectionObserver and emits IntersectionObserverEntry[] on intersection changes. */
   observe(
     element: Element,
     options: IntersectionObserverOptions = {},
@@ -36,6 +37,7 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     return intersectionObserverEntriesStream(element, options);
   }
 
+  /** Observes an element and emits a boolean indicating whether it is currently intersecting the viewport. */
   observeVisibility(
     element: Element,
     options: IntersectionObserverOptions = {},

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DestroyRef } from '@angular/core';
+import { DestroyRef, Injector, signal } from '@angular/core';
 import { injectStorageSignal } from './inject-storage-signal';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { LocalStorageTransport } from '../services/local-transport';
+import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
 
 describe('injectStorageSignal', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -29,10 +29,10 @@ describe('injectStorageSignal', () => {
     );
   });
 
-  it('should fallback to LocalStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
+  it('should fallback to DefaultStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [LocalStorageTransport],
+      providers: [DefaultStorageTransport],
     });
 
     await TestBed.runInInjectionContext(async () => {
@@ -125,11 +125,12 @@ describe('injectStorageSignal', () => {
     });
   });
 
-  it('should handle transport write errors gracefully and log them', async () => {
+  it('should handle transport write errors gracefully, log them, and set error signal', async () => {
     const consoleErrorSpy = vi
       .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
       .mockImplementation(() => {});
-    mockTransport.write = vi.fn().mockRejectedValue(new Error('Write failed'));
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+    mockTransport.write = vi.fn().mockRejectedValue(quotaError);
 
     await TestBed.runInInjectionContext(async () => {
       const opts = { storageType: 'local', serializer: 'json' } as const;
@@ -140,11 +141,57 @@ describe('injectStorageSignal', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('[injectStorageSignal] Error writing key: err-key'),
-        expect.any(Error),
+        quotaError,
       );
+      expect(sig.error()).toBe(quotaError);
     });
 
     consoleErrorSpy.mockRestore();
+  });
+
+  it('should propagate write errors from update() and clear them on subsequent write', async () => {
+    mockTransport.write = vi.fn().mockRejectedValueOnce('raw write error').mockResolvedValueOnce();
+
+    await TestBed.runInInjectionContext(async () => {
+      const sig = injectStorageSignal('counter-err', 1);
+
+      sig.update((n) => n + 1);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(sig.error()).toBeInstanceOf(Error);
+      expect(sig.error()?.message).toBe('raw write error');
+
+      sig.set(3);
+      expect(sig.error()).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(sig.error()).toBeNull();
+    });
+  });
+
+  it('should ignore stale write rejections when a newer write has started', async () => {
+    let rejectFirstWrite!: (err: Error) => void;
+    mockTransport.write = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectFirstWrite = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    await TestBed.runInInjectionContext(async () => {
+      const sig = injectStorageSignal('race-key', 'v0');
+
+      sig.set('v1');
+      sig.set('v2');
+
+      rejectFirstWrite(new Error('Stale write failure'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(sig()).toBe('v2');
+      expect(sig.error()).toBeNull();
+    });
   });
 
   it('should handle transport failures gracefully and maintain fallback', async () => {
@@ -247,6 +294,51 @@ describe('injectStorageSignal', () => {
     });
   });
 
+  it('should work outside an injection context with an explicit injector for a static key and strip injector from transport options', async () => {
+    const injector = TestBed.inject(Injector);
+    const sig = injectStorageSignal('explicit-key', 'init', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('init');
+
+    const readOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(readOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in readOpts).toBe(false);
+
+    sig.set('updated');
+    const writeOpts = (mockTransport.write as ReturnType<typeof vi.fn>).mock.calls[0][2];
+    expect(writeOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in writeOpts).toBe(false);
+  });
+
+  it('should work outside an injection context with an explicit injector for a reactive Signal<string> key', async () => {
+    const injector = TestBed.inject(Injector);
+    const keySig = signal('key-a');
+    mockTransport.read = vi.fn().mockImplementation(async (k: string) => `val-${k}`);
+
+    const sig = injectStorageSignal(keySig, 'default', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('val-key-a');
+
+    keySig.set('key-b');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('val-key-b');
+
+    const lastReadOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+    expect('injector' in lastReadOpts).toBe(false);
+  });
+
   it('should skip transport.write on no-op set and update while still clearing error state', async () => {
     mockTransport.read = vi.fn().mockRejectedValue(new Error('Initial read failed'));
 
@@ -279,7 +371,7 @@ describe('injectStorageSignal', () => {
   it('should not call JSON.stringify inside safeEqual and run only one JSON.stringify on changed transport writes', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [LocalStorageTransport],
+      providers: [DefaultStorageTransport],
     });
 
     const stringifySpy = vi.spyOn(JSON, 'stringify');

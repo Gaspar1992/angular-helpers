@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { NAVIGATOR, WINDOW } from '@angular-helpers/core';
 
 export type BrowserCapabilityId =
   | 'permissions'
@@ -99,38 +100,66 @@ const BROWSER_CAPABILITIES = [
   requiresSecureContext: boolean;
 }>;
 
+const SECURE_CONTEXT_REQUIREMENTS: ReadonlyMap<BrowserCapabilityId, boolean> = new Map(
+  BROWSER_CAPABILITIES.map((capability) => [capability.id, capability.requiresSecureContext]),
+);
+
 @Injectable({ providedIn: 'root' })
 export class BrowserCapabilityService {
+  private readonly window = inject(WINDOW);
+  private readonly injectedNavigator = inject(NAVIGATOR);
+  private readonly initialWindowNavigator = this.window?.navigator;
+  private readonly document = inject(DOCUMENT);
+
+  private get navigator(): Navigator {
+    if (this.injectedNavigator !== this.initialWindowNavigator) {
+      return this.injectedNavigator;
+    }
+    return this.window?.navigator ?? this.injectedNavigator;
+  }
+
+  /** Returns the full map of detected browser API capabilities for the current environment. */
   getCapabilities() {
     return BROWSER_CAPABILITIES;
   }
 
-  isSecureContext(): boolean {
-    return typeof window !== 'undefined' && window.isSecureContext;
+  /** Returns true when the specified browser capability requires a secure context (HTTPS). */
+  requiresSecureContext(capability: BrowserCapabilityId): boolean {
+    return SECURE_CONTEXT_REQUIREMENTS.get(capability) ?? false;
   }
 
+  /** Returns true when the current execution context is a secure context (HTTPS or localhost). */
+  isSecureContext(): boolean {
+    return Boolean(this.window && this.window.isSecureContext);
+  }
+
+  /** Checks whether a specific browser capability identifier is supported in the current environment. */
   isSupported(capability: BrowserCapabilityId): boolean {
+    const win = this.window;
+    const nav = this.navigator;
+    const doc = this.document;
+
     switch (capability) {
       case 'permissions':
-        return typeof navigator !== 'undefined' && 'permissions' in navigator;
+        return Boolean(nav && 'permissions' in nav);
       case 'geolocation':
-        return typeof navigator !== 'undefined' && 'geolocation' in navigator;
+        return Boolean(nav && 'geolocation' in nav);
       case 'clipboard':
-        return typeof navigator !== 'undefined' && 'clipboard' in navigator;
+        return Boolean(nav && 'clipboard' in nav);
       case 'notification':
-        return typeof window !== 'undefined' && 'Notification' in window;
+        return Boolean(win && 'Notification' in win);
       case 'mediaDevices':
       case 'camera':
-        return typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
+        return Boolean(nav && 'mediaDevices' in nav);
       case 'webWorker':
       case 'regexSecurity':
         return typeof Worker !== 'undefined';
       case 'webStorage':
         return typeof Storage !== 'undefined';
       case 'webShare':
-        return typeof navigator !== 'undefined' && 'share' in navigator;
+        return Boolean(nav && 'share' in nav);
       case 'battery':
-        return typeof navigator !== 'undefined' && 'getBattery' in navigator;
+        return Boolean(nav && 'getBattery' in nav);
       case 'webSocket':
         return typeof WebSocket !== 'undefined';
       case 'intersectionObserver':
@@ -138,87 +167,79 @@ export class BrowserCapabilityService {
       case 'resizeObserver':
         return typeof ResizeObserver !== 'undefined';
       case 'pageVisibility':
-        return typeof document !== 'undefined' && 'hidden' in document;
+        return Boolean(doc && 'hidden' in doc);
       case 'broadcastChannel':
         return typeof BroadcastChannel !== 'undefined';
       case 'networkInformation':
-        return (
-          typeof navigator !== 'undefined' &&
-          ('connection' in navigator || 'mozConnection' in navigator)
-        );
+        return Boolean(nav && ('connection' in nav || 'mozConnection' in nav));
       case 'screenWakeLock':
-        return typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+        return Boolean(nav && 'wakeLock' in nav);
       case 'screenOrientation':
         return typeof screen !== 'undefined' && 'orientation' in screen;
       case 'fullscreen':
-        return (
-          typeof document !== 'undefined' &&
-          ('fullscreenEnabled' in document || 'webkitFullscreenEnabled' in document)
-        );
+        return Boolean(doc && ('fullscreenEnabled' in doc || 'webkitFullscreenEnabled' in doc));
       case 'fileSystemAccess':
-        return typeof window !== 'undefined' && 'showOpenFilePicker' in window;
+        return Boolean(win && 'showOpenFilePicker' in win);
       case 'mediaRecorder':
         return typeof MediaRecorder !== 'undefined';
       case 'serverSentEvents':
         return typeof EventSource !== 'undefined';
       case 'vibration':
-        return typeof navigator !== 'undefined' && 'vibrate' in navigator;
+        return Boolean(nav && 'vibrate' in nav);
       case 'speechSynthesis':
-        return typeof window !== 'undefined' && 'speechSynthesis' in window;
+        return Boolean(win && 'speechSynthesis' in win);
       case 'mutationObserver':
         return typeof MutationObserver !== 'undefined';
       case 'performanceObserver':
         return typeof PerformanceObserver !== 'undefined';
       case 'idleDetector':
-        return typeof window !== 'undefined' && 'IdleDetector' in window;
+        return Boolean(win && 'IdleDetector' in win);
       case 'eyeDropper':
-        return typeof window !== 'undefined' && 'EyeDropper' in window;
+        return Boolean(win && 'EyeDropper' in win);
       case 'barcodeDetector':
-        return typeof window !== 'undefined' && 'BarcodeDetector' in window;
+        return Boolean(win && 'BarcodeDetector' in win);
       case 'webAudio':
-        return typeof window !== 'undefined' && 'AudioContext' in window;
+        return Boolean(win && 'AudioContext' in win);
       case 'gamepad':
-        return typeof navigator !== 'undefined' && 'getGamepads' in navigator;
+        return Boolean(nav && 'getGamepads' in nav);
       case 'webBluetooth':
-        return typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+        return Boolean(nav && 'bluetooth' in nav);
       case 'webSerial':
-        return typeof navigator !== 'undefined' && 'serial' in navigator;
+        return Boolean(nav && 'serial' in nav);
       case 'webHid':
-        return typeof navigator !== 'undefined' && 'hid' in navigator;
+        return Boolean(nav && 'hid' in nav);
       case 'webUsb':
-        return typeof navigator !== 'undefined' && 'usb' in navigator;
+        return Boolean(nav && 'usb' in nav);
       case 'webNfc':
-        return typeof window !== 'undefined' && 'NDEFReader' in window;
+        return Boolean(win && 'NDEFReader' in win);
       case 'paymentRequest':
-        return typeof window !== 'undefined' && 'PaymentRequest' in window;
+        return Boolean(win && 'PaymentRequest' in win);
       case 'credentialManagement':
-        return typeof navigator !== 'undefined' && 'credentials' in navigator;
+        return Boolean(nav && 'credentials' in nav);
       case 'webLocks':
-        return typeof navigator !== 'undefined' && 'locks' in navigator;
+        return Boolean(nav && 'locks' in nav);
       case 'storageManager':
-        return (
-          typeof navigator !== 'undefined' &&
-          'storage' in navigator &&
-          typeof (navigator.storage as { estimate?: unknown }).estimate === 'function'
+        return Boolean(
+          nav &&
+          'storage' in nav &&
+          typeof (nav.storage as { estimate?: unknown })?.estimate === 'function',
         );
       case 'compressionStreams':
         return (
           typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined'
         );
       case 'speechRecognition':
-        return (
-          typeof window !== 'undefined' &&
-          ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
-        );
+        return Boolean(win && ('SpeechRecognition' in win || 'webkitSpeechRecognition' in win));
       case 'deviceOrientation':
-        return typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
+        return Boolean(win && 'DeviceOrientationEvent' in win);
       case 'deviceMotion':
-        return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+        return Boolean(win && 'DeviceMotionEvent' in win);
       default:
         return false;
     }
   }
 
+  /** Returns a summary status report for all tracked browser capabilities. */
   getAllStatuses() {
     const secureContext = this.isSecureContext();
 
@@ -231,13 +252,16 @@ export class BrowserCapabilityService {
     }));
   }
 
+  /** Queries the Permissions API for the current state of a permission, returning 'unknown' if unsupported. */
   async getPermissionState(permission: PermissionName): Promise<PermissionState | 'unknown'> {
-    if (typeof navigator === 'undefined' || !('permissions' in navigator)) {
+    if (!this.navigator || !('permissions' in this.navigator)) {
       return 'unknown';
     }
 
     try {
-      const status = await navigator.permissions.query({ name: permission as PermissionName });
+      const status = await this.navigator.permissions.query({
+        name: permission as PermissionName,
+      });
       return status.state;
     } catch {
       return 'unknown';

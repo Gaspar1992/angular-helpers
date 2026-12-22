@@ -24,14 +24,16 @@ export class GamepadService extends BrowserApiBaseService {
     return 'gamepad';
   }
 
+  /** Returns the current GamepadState for the gamepad at the given index, or null if not connected. */
   getSnapshot(index: number): GamepadState | null {
     if (!this.isSupported()) return null;
     return gamepadSnapshot(index);
   }
 
+  /** Returns an array of GamepadState objects for all currently connected gamepads. */
   getConnectedGamepads(): GamepadState[] {
     if (!this.isSupported()) return [];
-    return navigator
+    return this.navigator
       .getGamepads()
       .filter((gp): gp is Gamepad => gp !== null)
       .map((gp) => ({
@@ -44,6 +46,7 @@ export class GamepadService extends BrowserApiBaseService {
       }));
   }
 
+  /** Emits an event whenever a gamepad is connected or disconnected. */
   watchConnections(): Observable<{ gamepad: GamepadState; type: 'connected' | 'disconnected' }> {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('Gamepad API not supported')));
@@ -51,6 +54,7 @@ export class GamepadService extends BrowserApiBaseService {
     return gamepadConnectionStream();
   }
 
+  /** Polls the gamepad at the given index at the specified interval and emits GamepadState updates. */
   poll(index: number, intervalMs = 16): Observable<GamepadState> {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('Gamepad API not supported')));

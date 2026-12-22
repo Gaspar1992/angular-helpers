@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
   provideSecurity,
+  provideSecurityConfig,
   provideRegexSecurity,
   provideWebCrypto,
   provideSecureStorage,
@@ -17,6 +18,7 @@ import {
   provideSecureMessage,
   provideWebAuthn,
 } from './providers';
+import { withWebCrypto, withRegexSecurity, withRateLimiter } from './features';
 import { RegexSecurityService, REGEX_SECURITY_DEFAULTS } from './services/regex-security.service';
 import { RegexAnalyzerService } from './services/regex-analyzer.service';
 import { RegexWorkerPoolService } from './services/regex-worker-pool.service';
@@ -35,9 +37,47 @@ import { WebAuthnService } from './services/web-authn.service';
 
 describe('Security Providers', () => {
   describe('provideSecurity', () => {
-    it('provides default security services (RegexSecurity and WebCrypto)', () => {
+    it('registers zero services when called with no features', () => {
       TestBed.configureTestingModule({
         providers: [provideSecurity()],
+      });
+
+      expect(TestBed.inject(RegexSecurityService, null)).toBeNull();
+      expect(TestBed.inject(WebCryptoService, null)).toBeNull();
+      expect(TestBed.inject(RateLimiterService, null)).toBeNull();
+    });
+
+    it('registers only the selected with*() features', () => {
+      TestBed.configureTestingModule({
+        providers: [provideSecurity(withWebCrypto(), withRateLimiter({ maxRequests: 5 }))],
+      });
+
+      expect(TestBed.inject(WebCryptoService)).toBeTruthy();
+      expect(TestBed.inject(RateLimiterService)).toBeTruthy();
+      expect(TestBed.inject(RATE_LIMITER_CONFIG)).toEqual({ maxRequests: 5 });
+      expect(TestBed.inject(RegexSecurityService, null)).toBeNull();
+      expect(TestBed.inject(RegexWorkerPoolService, null)).toBeNull();
+    });
+
+    it('supports withRegexSecurity config', () => {
+      TestBed.configureTestingModule({
+        providers: [provideSecurity(withRegexSecurity({ defaultTimeout: 1200, safeMode: true }))],
+      });
+
+      expect(TestBed.inject(RegexAnalyzerService)).toBeTruthy();
+      expect(TestBed.inject(RegexWorkerPoolService)).toBeTruthy();
+      expect(TestBed.inject(RegexSecurityService)).toBeTruthy();
+      expect(TestBed.inject(REGEX_SECURITY_DEFAULTS)).toEqual({
+        defaultTimeout: 1200,
+        safeMode: true,
+      });
+    });
+  });
+
+  describe('provideSecurityConfig (legacy)', () => {
+    it('provides default security services (RegexSecurity and WebCrypto)', () => {
+      TestBed.configureTestingModule({
+        providers: [provideSecurityConfig()],
       });
 
       expect(TestBed.inject(RegexAnalyzerService)).toBeTruthy();
@@ -53,7 +93,7 @@ describe('Security Providers', () => {
     it('propagates custom defaultTimeout and safeMode to REGEX_SECURITY_DEFAULTS', () => {
       TestBed.configureTestingModule({
         providers: [
-          provideSecurity({
+          provideSecurityConfig({
             defaultTimeout: 1500,
             safeMode: true,
           }),
@@ -69,7 +109,7 @@ describe('Security Providers', () => {
     it('provides WebCryptoService automatically when enableSecureMessage is true even if enableWebCrypto is false', () => {
       TestBed.configureTestingModule({
         providers: [
-          provideSecurity({
+          provideSecurityConfig({
             enableWebCrypto: false,
             enableSecureMessage: true,
           }),
@@ -83,7 +123,7 @@ describe('Security Providers', () => {
     it('can disable default services via config', () => {
       TestBed.configureTestingModule({
         providers: [
-          provideSecurity({
+          provideSecurityConfig({
             enableRegexSecurity: false,
             enableWebCrypto: false,
           }),
@@ -98,7 +138,7 @@ describe('Security Providers', () => {
     it('provides all optional services when enabled via config', () => {
       TestBed.configureTestingModule({
         providers: [
-          provideSecurity({
+          provideSecurityConfig({
             enableSecureStorage: true,
             enableInputSanitizer: true,
             enablePasswordStrength: true,

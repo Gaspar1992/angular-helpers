@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "OpenLayersNgAddSchema",
+  "title": "openlayers ng-add options",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "addStyles": {
+      "type": "boolean",
+      "description": "Register OpenLayers stylesheet (node_modules/ol/ol.css) in angular.json.",
+      "default": true,
+      "x-prompt": "Register OpenLayers stylesheet (node_modules/ol/ol.css) in angular.json?"
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip scheduling package installation.",
+      "default": false
+    }
+  },
+  "required": []
+}

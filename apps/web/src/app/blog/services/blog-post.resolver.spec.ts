@@ -117,7 +117,81 @@ tags:
     const htmlStr = String(post?.html ?? '');
     expect(htmlStr).not.toContain('<h1');
     expect(htmlStr).toContain('markdown-callout callout-note');
-    expect(htmlStr).toContain('table-scroll-wrapper');
+    expect(htmlStr).toContain(
+      '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 1">',
+    );
     expect(htmlStr).toContain('heading-anchor');
+  });
+
+  it('preserves tabindex="0", role="region", and aria-label on pre and div while stripping invalid tabindex values', () => {
+    const html = [
+      '<pre tabindex="0" role="region" aria-label="TypeScript code example 1"><code>const a = 1;</code></pre>',
+      '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 1"><table></table></div>',
+      '<pre tabindex="2" data-evil="1"><code>pos</code></pre>',
+      '<div tabindex="-1">neg</div>',
+      '<div tabindex="abc">bad</div>',
+      '<div tabindex>empty</div>',
+      '<p tabindex="0">paragraph</p>',
+      '<a href="https://angular.dev" tabindex="0">link</a>',
+    ].join('');
+
+    const clean = sanitizeBlogHtml(html);
+
+    expect(clean).toContain(
+      '<pre tabindex="0" role="region" aria-label="TypeScript code example 1"><code>const a = 1;</code></pre>',
+    );
+    expect(clean).toContain(
+      '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 1"><table></table></div>',
+    );
+    expect(clean).toContain('<pre><code>pos</code></pre>');
+    expect(clean).toContain('<div>neg</div>');
+    expect(clean).toContain('<div>bad</div>');
+    expect(clean).toContain('<div>empty</div>');
+    expect(clean).toContain('<p>paragraph</p>');
+    expect(clean).toContain('<a href="https://angular.dev">link</a>');
+    expect(clean).not.toContain('data-evil');
+  });
+
+  it('emits unique aria-label values for multiple code blocks and tables per article', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const md = `---
+title: Multi Regions
+---
+
+\`\`\`ts
+const a = 1;
+\`\`\`
+
+\`\`\`rust
+fn main() {}
+\`\`\`
+
+| A | B |
+| --- | --- |
+| 1 | 2 |
+
+| C | D |
+| --- | --- |
+| 3 | 4 |
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const post = await firstValueFrom(fetchBlogPost('multi-regions', http, sanitizer, seo));
+    const htmlStr = String(post?.html ?? '');
+
+    expect(htmlStr).toContain(
+      '<pre tabindex="0" role="region" aria-label="TypeScript code example 1">',
+    );
+    expect(htmlStr).toContain('<pre tabindex="0" role="region" aria-label="rust code example 2">');
+    expect(htmlStr).toContain(
+      '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 1">',
+    );
+    expect(htmlStr).toContain(
+      '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 2">',
+    );
   });
 });

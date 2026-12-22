@@ -1,6 +1,5 @@
 import {
   Component,
-  DOCUMENT,
   inject,
   ElementRef,
   viewChild,
@@ -489,8 +488,6 @@ export class SearchModalComponent {
 
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
-  private readonly document = inject(DOCUMENT);
-  private previousFocus: HTMLElement | null = null;
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
@@ -514,10 +511,9 @@ export class SearchModalComponent {
   });
 
   constructor() {
-    // Auto-focus input when modal opens and restore focus on close
+    // Auto-focus input when modal opens; DialogFocusTrapDirective restores focus on close
     effect((onCleanup) => {
       if (this.search.isOpen()) {
-        this.previousFocus = this.document.activeElement as HTMLElement | null;
         const timer = setTimeout(() => this.inputEl()?.nativeElement.focus(), 50);
         onCleanup(() => clearTimeout(timer));
       }
@@ -579,8 +575,6 @@ export class SearchModalComponent {
 
   close() {
     this.search.close();
-    this.previousFocus?.focus();
-    this.previousFocus = null;
   }
 
   navigateResults(delta: number) {

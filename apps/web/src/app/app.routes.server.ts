@@ -1,5 +1,6 @@
 import { RenderMode, type ServerRoute } from '@angular/ssr';
 import { BLOG_POSTS } from './blog/config/posts.data';
+import { PUBLIC_DEMO_SECTIONS } from './demo/config/demo.config';
 import { DOCS_NAV_LIBRARIES } from './docs/config/docs-nav.data';
 
 function getDocSlugs(libId: string): string[] {
@@ -78,9 +79,17 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
-    path: 'demo/**',
+    path: 'demo/library-services',
     renderMode: RenderMode.Client,
   },
+  {
+    path: 'demo',
+    renderMode: RenderMode.Prerender,
+  },
+  ...PUBLIC_DEMO_SECTIONS.map((section) => ({
+    path: section.path.replace(/^\//, ''),
+    renderMode: RenderMode.Prerender as const,
+  })),
   {
     path: 'blog/:slug',
     renderMode: RenderMode.Prerender,

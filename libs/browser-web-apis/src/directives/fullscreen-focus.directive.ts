@@ -25,6 +25,7 @@ export class FullscreenFocusDirective implements OnInit, OnDestroy {
   private isBrowser = false;
   private watchSub: Subscription | null = null;
   private isFullscreenActive = false;
+  private previousActiveElement: HTMLElement | null = null;
 
   constructor() {
     this.isBrowser = isPlatformBrowser(this.platformId);
@@ -33,9 +34,24 @@ export class FullscreenFocusDirective implements OnInit, OnDestroy {
   ngOnInit(): void {
     if (this.isBrowser) {
       this.watchSub = this.fullscreenService.watch().subscribe((isFullscreen) => {
-        this.isFullscreenActive =
+        const wasFullscreenActive = this.isFullscreenActive;
+        const nextFullscreenActive =
           isFullscreen &&
           this.fullscreenService.fullscreenElement === this.elementRef.nativeElement;
+
+        if (!wasFullscreenActive && nextFullscreenActive) {
+          if (!this.previousActiveElement && document.activeElement instanceof HTMLElement) {
+            this.previousActiveElement = document.activeElement;
+          }
+        } else if (wasFullscreenActive && !nextFullscreenActive) {
+          const elementToRestore = this.previousActiveElement;
+          this.previousActiveElement = null;
+          if (elementToRestore?.isConnected) {
+            elementToRestore.focus();
+          }
+        }
+
+        this.isFullscreenActive = nextFullscreenActive;
       });
     }
   }
@@ -44,13 +60,23 @@ export class FullscreenFocusDirective implements OnInit, OnDestroy {
     if (this.watchSub) {
       this.watchSub.unsubscribe();
     }
+    this.previousActiveElement = null;
   }
 
   async onClick(): Promise<void> {
     if (this.isBrowser) {
+      const wasFullscreenActive = this.isFullscreenActive;
+      if (!wasFullscreenActive) {
+        this.previousActiveElement =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+
       try {
         await this.fullscreenService.toggle(this.elementRef.nativeElement);
       } catch {
+        if (!wasFullscreenActive && !this.isFullscreenActive) {
+          this.previousActiveElement = null;
+        }
         // Fullscreen could be blocked or rejected by the browser
       }
     }
@@ -62,7 +88,6 @@ export class FullscreenFocusDirective implements OnInit, OnDestroy {
     if (event.key === 'Tab') {
       const focusables = this.getFocusableElements();
       if (focusables.length === 0) {
-        event.preventDefault();
         return;
       }
 

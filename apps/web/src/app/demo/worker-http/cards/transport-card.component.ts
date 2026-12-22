@@ -43,7 +43,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
               <span class="text-primary font-black uppercase tracking-widest text-[9px] opacity-70">
                 Result
               </span>
-              <span class="text-[10px] opacity-45 font-mono">{{ elapsedMs() }}ms</span>
+              <span class="text-[10px] text-text-muted font-mono">{{ elapsedMs() }}ms</span>
             </div>
             <pre
               class="text-base-content/80 whitespace-pre-wrap font-mono text-[11px] leading-relaxed"

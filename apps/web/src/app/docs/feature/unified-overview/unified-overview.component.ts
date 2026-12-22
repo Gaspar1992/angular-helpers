@@ -121,6 +121,7 @@ export class UnifiedOverviewComponent {
       this.seo.updateMetadata({
         title: cfg.packageName,
         description: cfg.lead,
+        url: `/docs/${cfg.packageName}`,
       });
     });
   }
