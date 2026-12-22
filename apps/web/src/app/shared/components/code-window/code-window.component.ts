@@ -70,7 +70,8 @@ export interface CodeTab {
               height="14"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#28ca41"
+              stroke="currentColor"
+              class="text-success"
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -118,8 +119,8 @@ export interface CodeTab {
     `
       .code-window-container {
         container-type: inline-size;
-        background-color: var(--c-bg-surface);
-        border: 1px solid var(--c-border);
+        background-color: var(--ah-bg-surface);
+        border: 1px solid var(--ah-border);
         border-radius: var(--radius-xl);
         overflow: hidden;
         display: flex;
@@ -127,7 +128,7 @@ export interface CodeTab {
         block-size: 100%;
         position: relative;
         box-shadow: 0 20px 50px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.4));
-        transition: transform var(--t-fast);
+        transition: transform var(--ah-t-fast);
 
         &:hover {
           box-shadow: 0 30px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6));
@@ -179,8 +180,8 @@ export interface CodeTab {
           align-items: center;
           justify-content: space-between;
           padding-inline: var(--spacing-4);
-          background-color: color-mix(in oklab, var(--c-bg-surface), black 2%);
-          border-block-end: 1px solid var(--c-border-subtle);
+          background-color: color-mix(in oklab, var(--ah-bg-surface), black 2%);
+          border-block-end: 1px solid var(--ah-border-subtle);
           user-select: none;
           z-index: 10;
           min-block-size: var(--spacing-12);
@@ -201,17 +202,17 @@ export interface CodeTab {
                 inline-size: 10px;
                 block-size: 10px;
                 border-radius: var(--radius-full);
-                background-color: var(--c-border);
-                transition: background-color var(--t-fast);
+                background-color: var(--ah-border);
+                transition: background-color var(--ah-t-fast);
 
                 &.close:hover {
-                  background-color: #ff5f57;
+                  background-color: var(--ah-error);
                 }
                 &.minimize:hover {
-                  background-color: #ffbd2e;
+                  background-color: var(--ah-warning);
                 }
                 &.maximize:hover {
-                  background-color: #28ca41;
+                  background-color: var(--ah-success);
                 }
               }
             }
@@ -232,30 +233,30 @@ export interface CodeTab {
                 padding-block: var(--spacing-2);
                 font-family: var(--font-mono);
                 font-size: 11px;
-                color: var(--c-text-secondary);
+                color: var(--ah-text-secondary);
                 background: transparent;
                 border: none;
                 border-block-end: 2px solid transparent;
                 cursor: pointer;
-                transition: all var(--t-fast);
+                transition: all var(--ah-t-fast);
                 white-space: nowrap;
                 flex-shrink: 0;
 
                 &:hover {
-                  color: var(--c-text-main);
-                  background-color: var(--c-border-subtle);
+                  color: var(--ah-text-main);
+                  background-color: var(--ah-border-subtle);
                 }
 
                 &.active {
-                  color: var(--c-text-main);
-                  border-block-end-color: var(--c-primary);
+                  color: var(--ah-text-main);
+                  border-block-end-color: var(--ah-primary);
                 }
               }
             }
           }
 
           .copy-btn {
-            color: var(--c-text-muted);
+            color: var(--ah-text-muted);
             padding: var(--spacing-1-5);
             min-inline-size: 24px;
             min-block-size: 24px;
@@ -263,15 +264,15 @@ export interface CodeTab {
             border: 1px solid transparent;
             background: transparent;
             cursor: pointer;
-            transition: all var(--t-fast);
+            transition: all var(--ah-t-fast);
             display: flex;
             align-items: center;
             justify-content: center;
 
             &:hover {
-              color: var(--c-text-main);
-              background-color: var(--c-border-subtle);
-              border-color: var(--c-border);
+              color: var(--ah-text-main);
+              background-color: var(--ah-border-subtle);
+              border-color: var(--ah-border);
             }
 
             &:active {
@@ -283,7 +284,7 @@ export interface CodeTab {
         .code-content {
           position: relative;
           flex: 1;
-          background-color: var(--c-bg-main);
+          background-color: var(--ah-bg-main);
 
           .noise-overlay {
             position: absolute;
@@ -303,9 +304,9 @@ export interface CodeTab {
 
           code {
             font-family: var(--font-mono);
-            font-size: var(--fs-sm);
+            font-size: var(--ah-fs-sm);
             line-height: 1.7;
-            color: var(--c-text-main);
+            color: var(--ah-text-main);
           }
         }
 

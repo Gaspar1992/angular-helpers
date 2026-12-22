@@ -39,35 +39,35 @@ export interface DocTab {
       .tabs-container {
         display: flex;
         align-items: center;
-        gap: var(--space-1);
-        border-block-end: 2px solid var(--c-border-subtle);
-        margin-block-end: var(--space-8);
+        gap: var(--spacing-1);
+        border-block-end: 2px solid var(--ah-border-subtle);
+        margin-block-end: var(--spacing-8);
 
         .tab-btn {
-          padding: var(--space-2) var(--space-4);
-          font-size: var(--fs-sm);
+          padding: var(--spacing-2) var(--spacing-4);
+          font-size: var(--ah-fs-sm);
           font-weight: 600;
-          color: var(--c-text-muted);
+          color: var(--ah-text-muted);
           background: transparent;
           border: none;
           border-block-end: 2px solid transparent;
           margin-block-end: -2px;
           cursor: pointer;
-          transition: all var(--t-fast);
+          transition: all var(--ah-t-fast);
           white-space: nowrap;
 
           &:hover {
-            color: var(--c-text-main);
-            background-color: var(--c-border-subtle);
+            color: var(--ah-text-main);
+            background-color: var(--ah-border-subtle);
           }
 
           &.active {
-            color: var(--c-text-main);
-            border-block-end-color: var(--c-primary);
+            color: var(--ah-text-main);
+            border-block-end-color: var(--ah-primary);
           }
 
           &:focus-visible {
-            outline: 2px solid var(--c-primary);
+            outline: 2px solid var(--ah-primary);
             outline-offset: -2px;
             border-radius: 4px;
           }

@@ -1,0 +1,189 @@
+/* oxlint-disable no-console */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const WORKSPACE_ROOT = process.cwd();
+const WEB_SRC_ROOT = path.resolve(WORKSPACE_ROOT, 'apps/web/src');
+const WEB_APP_ROOT = path.resolve(WORKSPACE_ROOT, 'apps/web/src/app');
+const ALLOWED_EXTENSIONS = new Set(['.ts', '.html', '.css']);
+
+/**
+ * Narrow, documented exceptions:
+ * - apps/web/src/styles/theme.css: explicit canonical token definitions.
+ * - apps/web/src/styles.css (syntax-highlighting block): highlight.js token colors.
+ * - apps/web/src/app/docs/data/: static documentation code example strings.
+ * - apps/web/src/app/shared/components/package-icon/package-icon.component.ts: brand SVG artwork.
+ */
+const HEX_TOKEN_DEF_FILES = new Set(['apps/web/src/styles/theme.css']);
+const DOCS_DATA_PREFIX = 'apps/web/src/app/docs/data/';
+const SVG_BRAND_ICON_FILES = new Set([
+  'apps/web/src/app/shared/components/package-icon/package-icon.component.ts',
+]);
+
+const DEPRECATED_PREFIX_RE = /--c-[a-z0-9-]+/g;
+const SLATE_950_RE = /\bbg-slate-950(?:\/\d+)?\b/g;
+const BG_BLACK_RE = /\bbg-black(?![/\w-])/g;
+const CSS_HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+const TAILWIND_ARBITRARY_HEX_RE =
+  /\b[a-z-]+-\[[^\]]*(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+const CSS_PROP_HEX_RE =
+  /(?<![a-zA-Z-])(?:color|background(?:-color)?|border(?:-(?:top|right|bottom|left|block|inline|color))?|outline(?:-color)?|box-shadow|text-shadow|fill|stroke|stop-color|caret-color|accent-color)\s*:\s*[^;\n'"]*(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+const SVG_ATTR_HEX_RE =
+  /(?<![a-zA-Z-])(?:fill|stroke|stop-color|color)\s*=\s*["'](?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})["']/g;
+
+function toPosixRelative(filePath) {
+  return path.relative(WORKSPACE_ROOT, filePath).split(path.sep).join('/');
+}
+
+function collectFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectFiles(fullPath, out);
+    } else if (entry.isFile() && ALLOWED_EXTENSIONS.has(path.extname(entry.name))) {
+      out.push(fullPath);
+    }
+  }
+  return out;
+}
+
+function resolveTargetFiles(cliArgs) {
+  if (cliArgs.length > 0) {
+    return cliArgs
+      .map((arg) => path.resolve(WORKSPACE_ROOT, arg))
+      .filter((absPath) => {
+        if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) return false;
+        const ext = path.extname(absPath);
+        if (!ALLOWED_EXTENSIONS.has(ext)) return false;
+        return absPath.startsWith(WEB_SRC_ROOT + path.sep);
+      });
+  }
+
+  const files = collectFiles(WEB_APP_ROOT);
+  for (const extra of ['apps/web/src/styles.css', 'apps/web/src/styles/theme.css']) {
+    const abs = path.resolve(WORKSPACE_ROOT, extra);
+    if (fs.existsSync(abs)) {
+      files.push(abs);
+    }
+  }
+  return files;
+}
+
+function isInSyntaxHighlightingBlock(relPath, lines, lineIndex) {
+  if (relPath !== 'apps/web/src/styles.css') return false;
+  let inBlock = false;
+  for (let i = 0; i <= lineIndex; i++) {
+    if (lines[i].includes('SYNTAX HIGHLIGHTING')) {
+      inBlock = true;
+    } else if (inBlock && lines[i].trimStart().startsWith('.hljs {')) {
+      inBlock = false;
+    }
+  }
+  return inBlock;
+}
+
+function lintFile(absPath) {
+  const relPath = toPosixRelative(absPath);
+  const ext = path.extname(absPath);
+  const content = fs.readFileSync(absPath, 'utf8');
+  const lines = content.split(/\r?\n/);
+  const violations = [];
+  const isDocsData = relPath.startsWith(DOCS_DATA_PREFIX);
+  const isTokenDef = HEX_TOKEN_DEF_FILES.has(relPath);
+  const isSvgBrandIcon = SVG_BRAND_ICON_FILES.has(relPath);
+  const isUnderApp = relPath.startsWith('apps/web/src/app/');
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const lineNum = idx + 1;
+
+    // 1. Disallow deprecated --c-* custom properties everywhere in apps/web/src/
+    for (const match of line.matchAll(DEPRECATED_PREFIX_RE)) {
+      violations.push({
+        file: relPath,
+        line: lineNum,
+        rule: 'no-deprecated-token-prefix',
+        message: `Deprecated custom property "${match[0]}" found; use canonical "--ah-*" tokens instead.`,
+      });
+    }
+
+    if (isDocsData) continue;
+
+    // 2. Disallow off-palette bg-slate-950 and standalone bg-black overrides in apps/web/src/app/
+    if (isUnderApp) {
+      for (const match of line.matchAll(SLATE_950_RE)) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          rule: 'no-off-palette-surface',
+          message: `Off-palette surface class "${match[0]}" found; use ".demo-card", ".surface-elevated", or semantic "bg-base-*" tokens.`,
+        });
+      }
+      for (const match of line.matchAll(BG_BLACK_RE)) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          rule: 'no-off-palette-surface',
+          message: `Off-palette canvas class "${match[0]}" found; use semantic "bg-base-100" instead.`,
+        });
+      }
+    }
+
+    // 3. Disallow hardcoded hex color literals outside explicit token definitions & syntax highlighting
+    if (isTokenDef || isSvgBrandIcon || isInSyntaxHighlightingBlock(relPath, lines, idx)) {
+      continue;
+    }
+
+    if (ext === '.css') {
+      for (const match of line.matchAll(CSS_HEX_RE)) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          rule: 'no-hardcoded-hex',
+          message: `Hardcoded hex color "${match[0]}" found; use canonical "--ah-*" design tokens.`,
+        });
+      }
+    } else if (isUnderApp) {
+      const seen = new Set();
+      for (const re of [TAILWIND_ARBITRARY_HEX_RE, CSS_PROP_HEX_RE, SVG_ATTR_HEX_RE]) {
+        for (const match of line.matchAll(re)) {
+          const key = `${match.index}:${match[0]}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-hardcoded-hex',
+            message: `Hardcoded hex color in "${match[0].trim()}" found; use canonical "--ah-*" or semantic Tailwind tokens.`,
+          });
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
+const cliArgs = process.argv.slice(2);
+const targetFiles = resolveTargetFiles(cliArgs);
+
+if (targetFiles.length === 0) {
+  console.log('✅ Design token lint skipped (no matching files under apps/web/src/).');
+  process.exit(0);
+}
+
+const allViolations = [];
+for (const file of targetFiles) {
+  allViolations.push(...lintFile(file));
+}
+
+if (allViolations.length > 0) {
+  console.error(`❌ Design token lint failed with ${allViolations.length} violation(s):\n`);
+  for (const v of allViolations) {
+    console.error(`  ${v.file}:${v.line}: [${v.rule}] ${v.message}`);
+  }
+  process.exit(1);
+}
+
+console.log(`✅ Design token lint passed across ${targetFiles.length} file(s) with 0 violations.`);

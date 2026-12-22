@@ -63,18 +63,18 @@ import { RouterLink } from '@angular/router';
 
       .demo-logo-icon {
         padding: 0.25rem;
-        background: var(--c-primary-dim);
-        border-radius: var(--r-lg);
-        border: 1px solid color-mix(in oklab, var(--c-primary), transparent 70%);
-        box-shadow: 0 0 12px color-mix(in oklab, var(--c-primary), transparent 80%);
+        background: var(--ah-primary-dim);
+        border-radius: var(--ah-radius-lg);
+        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 70%);
+        box-shadow: 0 0 12px color-mix(in oklab, var(--ah-primary), transparent 80%);
         transition:
           border-color 150ms ease,
           box-shadow 150ms ease;
       }
 
       .demo-logo-link:hover .demo-logo-icon {
-        border-color: color-mix(in oklab, var(--c-primary), transparent 40%);
-        box-shadow: 0 0 20px color-mix(in oklab, var(--c-primary), transparent 60%);
+        border-color: color-mix(in oklab, var(--ah-primary), transparent 40%);
+        box-shadow: 0 0 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
       }
     `,
   ],

@@ -150,12 +150,12 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       align-items: center;
       gap: 4px;
       padding: 6px 12px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-lg);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 88%, transparent);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       cursor: pointer;
       font-size: 11px;
       font-weight: 600;
@@ -164,22 +164,22 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-toggle:hover {
-      background: rgba(15, 23, 42, 0.9);
-      border-color: rgba(255, 255, 255, 0.25);
+      background: var(--ah-bg-elevated);
+      border-color: var(--ah-border-hover);
     }
 
     .vitals-content {
       margin-top: 8px;
       padding: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 12px;
-      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-xl);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 94%, transparent);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      box-shadow: var(--ah-shadow-elevated);
       min-width: 140px;
       transform-origin: bottom right;
     }
@@ -192,7 +192,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-label {
-      color: #94a3b8;
+      color: var(--ah-text-muted);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -205,7 +205,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       gap: 4px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       white-space: nowrap;
     }
 
@@ -216,15 +216,15 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-good {
-      color: #4ade80;
+      color: var(--ah-success);
     }
 
     .vitals-needs-improvement {
-      color: #fbbf24;
+      color: var(--ah-warning);
     }
 
     .vitals-poor {
-      color: #f87171;
+      color: var(--ah-error);
     }
   `,
 })

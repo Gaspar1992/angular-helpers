@@ -70,8 +70,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
         .docs-page-title {
           margin-block-end: 0;
-          font-size: var(--fs-h1);
-          background: linear-gradient(to right, #ffffff, var(--ah-primary), var(--ah-accent));
+          font-size: var(--ah-fs-h1);
+          background: linear-gradient(to right, white, var(--ah-primary), var(--ah-accent));
           -webkit-background-clip: text;
           background-clip: text;
           color: transparent;
@@ -91,7 +91,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
         .bookmark-btn {
           margin-inline-start: auto;
-          color: var(--c-warning, #f59e0b);
+          color: var(--ah-warning);
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -104,7 +104,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           transition: background-color 0.2s;
 
           &:hover {
-            background-color: var(--c-bg-hover, rgba(0, 0, 0, 0.05));
+            background-color: color-mix(in oklab, white 6%, transparent);
           }
         }
 
@@ -125,8 +125,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
         .docs-page-lead {
           margin-block-start: var(--spacing-4);
-          color: var(--c-text-secondary);
-          font-size: var(--fs-lg);
+          color: var(--ah-text-secondary);
+          font-size: var(--ah-fs-lg);
           max-inline-size: 65ch;
           line-height: 1.6;
           text-wrap: pretty;
