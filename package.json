@@ -23,6 +23,7 @@
     "generate:package": "nx generate ./tools/generators/collection.json:create-package",
     "generate:llms": "node scripts/generate-llms-txt.mjs",
     "verify:seo": "node scripts/verify-prerender-seo.mjs",
+    "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",
     "release:check": "node scripts/publish-packages.mjs --dry-run",
     "release:publish": "node scripts/publish-packages.mjs",
     "clean": "node scripts/clean.js",
