@@ -36,7 +36,22 @@ import { NgOptimizedImage } from '@angular/common';
             target="_blank"
             rel="noopener noreferrer"
             class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
-            >GitHub <span class="text-xs opacity-75">↗</span></a
+            >GitHub <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
+          >
+          <a
+            href="https://www.linkedin.com/in/grodriguez1992"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            >LinkedIn <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
+          >
+          <a
+            href="rss.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            aria-label="RSS feed"
+            >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
         </nav>
 
