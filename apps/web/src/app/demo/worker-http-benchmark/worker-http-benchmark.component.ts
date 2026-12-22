@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, type OnInit, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  type OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 
 import { SCENARIOS } from './services/benchmark-scenarios';
@@ -268,12 +276,16 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
     () => this.suiteAction.isPending() || this.states().some((s) => s.runningMode !== null),
   );
 
-  protected readonly longTaskUnsupported = computed(() => {
-    const supported =
-      typeof PerformanceObserver !== 'undefined' &&
-      (PerformanceObserver.supportedEntryTypes ?? []).includes('longtask');
-    return !supported;
-  });
+  protected readonly longTaskUnsupported = signal(false);
+
+  constructor() {
+    afterNextRender(() => {
+      const supported =
+        typeof PerformanceObserver !== 'undefined' &&
+        (PerformanceObserver.supportedEntryTypes ?? []).includes('longtask');
+      this.longTaskUnsupported.set(!supported);
+    });
+  }
 
   protected modeLabel(mode: BenchmarkMode): string {
     return MODE_LABELS[mode];

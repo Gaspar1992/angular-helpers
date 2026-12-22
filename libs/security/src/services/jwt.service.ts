@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { base64UrlToBytes } from '@angular-helpers/core/utils';
 
 /**
  * Thrown when a string is not a well-formed JWT (wrong number of segments,
@@ -139,14 +140,5 @@ export class JwtService {
 }
 
 function base64UrlDecode(input: string): string {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padLength = (4 - (padded.length % 4)) % 4;
-  const base64 = padded + '='.repeat(padLength);
-
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder().decode(base64UrlToBytes(input));
 }

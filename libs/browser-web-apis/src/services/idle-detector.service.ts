@@ -41,25 +41,10 @@ export class IdleDetectorService extends BrowserApiBaseService {
     return 'idleDetector';
   }
 
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      typeof window !== 'undefined' &&
-      'IdleDetector' in window &&
-      window.isSecureContext
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (!window.isSecureContext) {
-      throw new Error('IdleDetector API requires a secure context (HTTPS)');
-    }
-  }
-
+  /** Requests user permission to detect user and screen idle states. */
   async requestPermission(): Promise<PermissionState> {
     this.ensureSupported();
-    const IdleDetectorClass = (window as unknown as WindowWithIdleDetector).IdleDetector!;
+    const IdleDetectorClass = (this.window as unknown as WindowWithIdleDetector).IdleDetector!;
     return IdleDetectorClass.requestPermission();
   }
 
@@ -74,7 +59,7 @@ export class IdleDetectorService extends BrowserApiBaseService {
     return new Observable<IdleState>((observer) => {
       this.ensureSupported();
 
-      const IdleDetectorClass = (window as unknown as WindowWithIdleDetector).IdleDetector!;
+      const IdleDetectorClass = (this.window as unknown as WindowWithIdleDetector).IdleDetector!;
       const detector = new IdleDetectorClass();
 
       const emit = () => {

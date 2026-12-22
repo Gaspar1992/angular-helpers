@@ -213,8 +213,8 @@ const { getByText } = await render(MyComponent, {
       return {
         packageName: 'schematics',
         npmPackage: '@angular-helpers/schematics',
-        lead: 'CLI generators for scaffolding new @angular-helpers packages with strict TypeScript and ng-packagr config.',
-        providerExample: `pnpm exec schematics @angular-helpers/schematics:create-package --name=my-feature`,
+        lead: 'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless signal stores.',
+        providerExample: `ng add @angular-helpers/schematics`,
         serviceGroups: [
           {
             label: 'Generators',

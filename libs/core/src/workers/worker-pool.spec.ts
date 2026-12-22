@@ -980,4 +980,193 @@ describe('WorkerPool class', () => {
       expect(lateWorker.terminate).toHaveBeenCalled();
     });
   });
+
+  describe('Lazy initialization & warmUp()', () => {
+    it('should not invoke workerFactory in constructor when lazy is true', () => {
+      const workerFactory = vi.fn(() => createMockWorker() as any);
+
+      registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+        }),
+      );
+
+      expect(workerFactory).not.toHaveBeenCalled();
+      expect(createdWorkers.length).toBe(0);
+    });
+
+    it('should invoke workerFactory only once across multiple warmUp() calls', () => {
+      const workerFactory = vi.fn(() => createMockWorker() as any);
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+        }),
+      );
+
+      expect(workerFactory).not.toHaveBeenCalled();
+
+      pool.warmUp();
+      pool.warmUp();
+      pool.warmUp();
+
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+      expect(createdWorkers.length).toBe(1);
+    });
+
+    it('should not re-invoke async workerFactory when warmUp() is called while initialization is pending', async () => {
+      let resolveWorker!: (w: any) => void;
+      const workerFactory = vi.fn(
+        () =>
+          new Promise<any>((resolve) => {
+            resolveWorker = resolve;
+          }),
+      );
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+        }),
+      );
+
+      pool.warmUp();
+      pool.warmUp();
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+
+      const mockWorker = createMockWorker();
+      resolveWorker(mockWorker);
+      await Promise.resolve();
+
+      pool.warmUp();
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not re-invoke workerFactory on subsequent warmUp() calls after an init error', () => {
+      const workerFactory = vi.fn(() => {
+        throw new Error('Worker boot failed');
+      });
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+        }),
+      );
+
+      pool.warmUp();
+      pool.warmUp();
+
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it('should initialize the worker once on first execute() when warmUp() was not called', async () => {
+      const workerFactory = vi.fn(() => createMockWorker() as any);
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+        }),
+      );
+
+      expect(workerFactory).not.toHaveBeenCalled();
+
+      const firstPromise = pool.execute('lazy-task-1', { value: 1 });
+      await Promise.resolve();
+
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+      const worker = createdWorkers[0];
+      expect(worker.postMessage).toHaveBeenCalledTimes(1);
+
+      const firstTaskId = worker.postMessage.mock.calls[0][0].id;
+      worker.emitMessage({ id: firstTaskId, data: 'result-1' });
+      expect(await firstPromise).toBe('result-1');
+
+      const secondPromise = pool.execute('lazy-task-2', { value: 2 });
+      await Promise.resolve();
+
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+      const secondTaskId = worker.postMessage.mock.calls[1][0].id;
+      worker.emitMessage({ id: secondTaskId, data: 'result-2' });
+      expect(await secondPromise).toBe('result-2');
+    });
+
+    it('should fall back gracefully on lazy execute() when workerFactory throws', async () => {
+      const workerFactory = vi.fn(() => {
+        throw new Error('Blocked by CSP');
+      });
+      const fallbackExecutor = vi.fn().mockResolvedValue('lazy-fallback-result');
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+          fallbackExecutor,
+        }),
+      );
+
+      expect(workerFactory).not.toHaveBeenCalled();
+
+      const result = await pool.execute('search', { q: 'core' });
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+      expect(fallbackExecutor).toHaveBeenCalledWith('search', { q: 'core' });
+      expect(result).toBe('lazy-fallback-result');
+    });
+
+    it('should not restart a lazy worker after 3 consecutive crashes', async () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const workerFactory = vi.fn(() => createMockWorker() as any);
+      const fallbackExecutor = vi.fn().mockResolvedValue('post-crash-fallback');
+
+      const pool = registerPool(
+        new WorkerPool({
+          workerFactory,
+          lazy: true,
+          fallbackExecutor,
+        }),
+      );
+
+      pool.warmUp();
+      expect(workerFactory).toHaveBeenCalledTimes(1);
+
+      createdWorkers[0].emitError({ message: 'crash 1' });
+      createdWorkers[1].emitError({ message: 'crash 2' });
+      createdWorkers[2].emitError({ message: 'crash 3' });
+      createdWorkers[3].emitError({ message: 'crash 4' });
+      expect(workerFactory).toHaveBeenCalledTimes(4);
+
+      pool.warmUp();
+      const result = await pool.execute('after-crash', { q: 'test' });
+      expect(workerFactory).toHaveBeenCalledTimes(4);
+      expect(fallbackExecutor).toHaveBeenCalledWith('after-crash', { q: 'test' });
+      expect(result).toBe('post-crash-fallback');
+      expect(consoleErrorSpy).toHaveBeenCalled();
+    });
+
+    it('should not construct Worker in injectWorkerPool when lazy is true until warmUp()', () => {
+      const workerConstructorSpy = vi.fn();
+      class SpyWorker {
+        terminate = vi.fn();
+        constructor(url: any, options: any) {
+          workerConstructorSpy(url, options);
+        }
+      }
+      globalThis.Worker = SpyWorker as any;
+
+      const pool = registerPool(
+        injectWorkerPool('https://example.com/lazy.worker.js', { lazy: true }),
+      );
+
+      expect(workerConstructorSpy).not.toHaveBeenCalled();
+
+      pool.warmUp();
+      expect(workerConstructorSpy).toHaveBeenCalledTimes(1);
+      expect(workerConstructorSpy).toHaveBeenCalledWith('https://example.com/lazy.worker.js', {
+        type: 'module',
+      });
+    });
+  });
 });

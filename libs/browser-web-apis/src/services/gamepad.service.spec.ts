@@ -1,9 +1,9 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
+import { NgZone, PLATFORM_ID } from '@angular/core';
 import { firstValueFrom, take } from 'rxjs';
-import { GamepadService } from './gamepad.service';
+import { GamepadService, type GamepadState } from './gamepad.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 
 describe('GamepadService', () => {
@@ -26,6 +26,7 @@ describe('GamepadService', () => {
     vi.stubGlobal('navigator', {
       getGamepads: vi.fn().mockReturnValue([mockGamepad, null]),
     });
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [GamepadService, BrowserCapabilityService],
@@ -111,5 +112,53 @@ describe('GamepadService', () => {
     expect(serverService.isSupported()).toBe(false);
     expect(serverService.getSnapshot(0)).toBeNull();
     expect(serverService.getConnectedGamepads()).toEqual([]);
+  });
+
+  it('should run polling outside Angular zone and share one timer across subscribers', () => {
+    let rafCb: FrameRequestCallback | null = null;
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      rafCb = cb;
+      return 606;
+    });
+    const cancelRafSpy = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', rafSpy);
+    vi.stubGlobal('cancelAnimationFrame', cancelRafSpy);
+
+    const runOutsideAngular = vi.fn((fn: () => unknown) => fn());
+    const mockZone = {
+      runOutsideAngular,
+      run: vi.fn((fn: () => unknown) => fn()),
+    } as unknown as NgZone;
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        GamepadService,
+        BrowserCapabilityService,
+        { provide: NgZone, useValue: mockZone },
+      ],
+    });
+    const zonedService = TestBed.inject(GamepadService);
+
+    const emittedA: GamepadState[] = [];
+    const emittedB: GamepadState[] = [];
+
+    const subA = zonedService.poll(0, 16).subscribe((s) => emittedA.push(s));
+    const subB = zonedService.poll(0, 16).subscribe((s) => emittedB.push(s));
+
+    expect(runOutsideAngular).toHaveBeenCalled();
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+
+    (rafCb as unknown as () => void)();
+    expect(emittedA).toHaveLength(1);
+    expect(emittedB).toHaveLength(1);
+    expect(emittedA[0].id).toBe('Xbox Controller');
+    expect(emittedB[0].id).toBe('Xbox Controller');
+
+    subA.unsubscribe();
+    expect(cancelRafSpy).not.toHaveBeenCalled();
+
+    subB.unsubscribe();
+    expect(cancelRafSpy).toHaveBeenCalledWith(606);
   });
 });

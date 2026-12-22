@@ -1,12 +1,6 @@
-import {
-  assertInInjectionContext,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions, NAVIGATOR } from '@angular-helpers/core';
 
 interface BatteryManagerLike extends EventTarget {
   charging: boolean;
@@ -34,87 +28,82 @@ export interface BatteryRef {
   refresh(): Promise<void>;
 }
 
-export function injectBattery(): BatteryRef {
-  assertInInjectionContext(injectBattery);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+export function injectBattery(options?: InjectorOptions): BatteryRef {
+  return assertInjector(injectBattery, options?.injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
+    const nav = inject(NAVIGATOR) as NavigatorWithBattery;
 
-  const isBrowser = isPlatformBrowser(platformId);
-  const supported = signal<boolean>(false);
-  const info = signal<BatteryInfo | null>(null);
-  const error = signal<string | null>(null);
-  let manager: BatteryManagerLike | null = null;
-  let disposed = false;
+    const isBrowser = isPlatformBrowser(platformId);
+    const supported = signal<boolean>(isBrowser && Boolean(nav && 'getBattery' in nav));
+    const info = signal<BatteryInfo | null>(null);
+    const error = signal<string | null>(null);
+    let manager: BatteryManagerLike | null = null;
+    let disposed = false;
 
-  const snapshot = (): BatteryInfo | null =>
-    manager
-      ? {
-          charging: manager.charging,
-          level: manager.level,
-          chargingTime: manager.chargingTime,
-          dischargingTime: manager.dischargingTime,
+    const snapshot = (): BatteryInfo | null =>
+      manager
+        ? {
+            charging: manager.charging,
+            level: manager.level,
+            chargingTime: manager.chargingTime,
+            dischargingTime: manager.dischargingTime,
+          }
+        : null;
+
+    const update = (): void => {
+      if (!disposed) info.set(snapshot());
+    };
+
+    const events: Array<keyof BatteryManagerEventMap> = [
+      'chargingchange',
+      'levelchange',
+      'chargingtimechange',
+      'dischargingtimechange',
+    ];
+
+    const refresh = async (): Promise<void> => {
+      if (!supported() || disposed) return;
+      try {
+        if (!manager) {
+          manager = await nav.getBattery!();
+          for (const ev of events) {
+            manager!.addEventListener(ev, update);
+          }
         }
-      : null;
-
-  const update = (): void => {
-    if (!disposed) info.set(snapshot());
-  };
-
-  const events: Array<keyof BatteryManagerEventMap> = [
-    'chargingchange',
-    'levelchange',
-    'chargingtimechange',
-    'dischargingtimechange',
-  ];
-
-  const refresh = async (): Promise<void> => {
-    if (!supported() || disposed) return;
-    try {
-      if (!manager) {
-        const nav = navigator as NavigatorWithBattery;
-        manager = await nav.getBattery!();
-        for (const ev of events) {
-          manager!.addEventListener(ev, update);
-        }
+        update();
+      } catch (err) {
+        if (!disposed) error.set(err instanceof Error ? err.message : 'getBattery failed');
       }
-      update();
-    } catch (err) {
-      if (!disposed) error.set(err instanceof Error ? err.message : 'getBattery failed');
-    }
-  };
+    };
 
-  if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'getBattery' in navigator);
+    if (isBrowser) {
       if (supported()) {
         void refresh();
       }
-    });
 
-    destroyRef.onDestroy(() => {
-      destroyed = true;
-      disposed = true;
-      if (manager) {
-        for (const ev of events) {
-          manager.removeEventListener(ev, update);
+      destroyRef.onDestroy(() => {
+        disposed = true;
+        if (manager) {
+          for (const ev of events) {
+            manager.removeEventListener(ev, update);
+          }
+          manager = null;
         }
-        manager = null;
-      }
-    });
-  } else {
-    destroyRef.onDestroy(() => {
-      disposed = true;
-    });
-  }
+      });
+    } else {
+      destroyRef.onDestroy(() => {
+        disposed = true;
+      });
+    }
 
-  return {
-    info: info.asReadonly(),
-    error: error.asReadonly(),
-    isSupported: supported.asReadonly(),
-    refresh,
-  };
+    return {
+      info: info.asReadonly(),
+      error: error.asReadonly(),
+      isSupported: supported.asReadonly(),
+      refresh,
+    };
+  });
 }
 
 interface BatteryManagerEventMap {

@@ -1,12 +1,6 @@
-import {
-  assertInInjectionContext,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions, NAVIGATOR } from '@angular-helpers/core';
 
 interface WakeLockSentinelLike extends EventTarget {
   released: boolean;
@@ -26,86 +20,80 @@ export interface WakeLockRef {
   release(): Promise<void>;
 }
 
-export function injectWakeLock(): WakeLockRef {
-  assertInInjectionContext(injectWakeLock);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+export function injectWakeLock(options?: InjectorOptions): WakeLockRef {
+  return assertInjector(injectWakeLock, options?.injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
+    const nav = inject(NAVIGATOR) as unknown as WakeLockNavigator;
 
-  const isBrowser = isPlatformBrowser(platformId);
-  const supported = signal<boolean>(false);
-  const active = signal<boolean>(false);
-  const error = signal<string | null>(null);
-  let sentinel: WakeLockSentinelLike | null = null;
-  let disposed = false;
+    const isBrowser = isPlatformBrowser(platformId);
+    const supported = signal<boolean>(isBrowser && Boolean(nav && 'wakeLock' in nav));
+    const active = signal<boolean>(false);
+    const error = signal<string | null>(null);
+    let sentinel: WakeLockSentinelLike | null = null;
+    let disposed = false;
 
-  const onRelease = (): void => {
-    if (sentinel) {
-      sentinel.removeEventListener('release', onRelease);
-    }
-    if (!disposed) active.set(false);
-    sentinel = null;
-  };
-
-  if (isBrowser) {
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'wakeLock' in navigator);
-    });
-
-    destroyRef.onDestroy(() => {
-      destroyed = true;
-      disposed = true;
+    const onRelease = (): void => {
       if (sentinel) {
         sentinel.removeEventListener('release', onRelease);
-        if (!sentinel.released) {
-          void sentinel.release();
+      }
+      if (!disposed) active.set(false);
+      sentinel = null;
+    };
+
+    if (isBrowser) {
+      destroyRef.onDestroy(() => {
+        disposed = true;
+        if (sentinel) {
+          sentinel.removeEventListener('release', onRelease);
+          if (!sentinel.released) {
+            void sentinel.release();
+          }
         }
+        sentinel = null;
+      });
+    } else {
+      destroyRef.onDestroy(() => {
+        disposed = true;
+        sentinel = null;
+      });
+    }
+
+    const request = async (): Promise<boolean> => {
+      if (!supported() || disposed) {
+        error.set('Screen Wake Lock API not supported');
+        return false;
       }
-      sentinel = null;
-    });
-  } else {
-    destroyRef.onDestroy(() => {
-      disposed = true;
-      sentinel = null;
-    });
-  }
-
-  const request = async (): Promise<boolean> => {
-    if (!supported() || disposed) {
-      error.set('Screen Wake Lock API not supported');
-      return false;
-    }
-    if (sentinel && !sentinel.released) return true;
-    try {
-      const nav = navigator as unknown as WakeLockNavigator;
-      sentinel = await nav.wakeLock!.request('screen');
-      sentinel!.addEventListener('release', onRelease);
-      if (!disposed) {
-        active.set(true);
-        error.set(null);
+      if (sentinel && !sentinel.released) return true;
+      try {
+        sentinel = await nav.wakeLock!.request('screen');
+        sentinel!.addEventListener('release', onRelease);
+        if (!disposed) {
+          active.set(true);
+          error.set(null);
+        }
+        return true;
+      } catch (err) {
+        if (!disposed) error.set(err instanceof Error ? err.message : 'wakeLock.request failed');
+        return false;
       }
-      return true;
-    } catch (err) {
-      if (!disposed) error.set(err instanceof Error ? err.message : 'wakeLock.request failed');
-      return false;
-    }
-  };
+    };
 
-  const release = async (): Promise<void> => {
-    if (!sentinel || sentinel.released) return;
-    try {
-      await sentinel.release();
-    } finally {
-      onRelease();
-    }
-  };
+    const release = async (): Promise<void> => {
+      if (!sentinel || sentinel.released) return;
+      try {
+        await sentinel.release();
+      } finally {
+        onRelease();
+      }
+    };
 
-  return {
-    active: active.asReadonly(),
-    error: error.asReadonly(),
-    isSupported: supported.asReadonly(),
-    request,
-    release,
-  };
+    return {
+      active: active.asReadonly(),
+      error: error.asReadonly(),
+      isSupported: supported.asReadonly(),
+      request,
+      release,
+    };
+  });
 }

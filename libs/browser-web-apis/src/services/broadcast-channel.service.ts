@@ -21,6 +21,7 @@ export class BroadcastChannelService extends ConnectionRegistryBaseService<Broad
     this.ensureSupported();
   }
 
+  /** Opens (or reuses) a named BroadcastChannel and returns an Observable of messages received from other contexts. */
   open<T = unknown>(name: string): Observable<T> {
     this.ensureBroadcastChannelSupported();
 
@@ -46,6 +47,7 @@ export class BroadcastChannelService extends ConnectionRegistryBaseService<Broad
     });
   }
 
+  /** Broadcasts a message payload to all other browsing contexts subscribed to the named channel. */
   post<T = unknown>(name: string, data: T): void {
     this.ensureBroadcastChannelSupported();
 
@@ -60,14 +62,17 @@ export class BroadcastChannelService extends ConnectionRegistryBaseService<Broad
     channel.postMessage(data);
   }
 
+  /** Closes the named BroadcastChannel and completes its message stream. */
   close(name: string): void {
     this.removeConnection(name);
   }
 
+  /** Closes all open BroadcastChannel instances managed by the service. */
   closeAll(): void {
     this.closeAllConnections();
   }
 
+  /** Returns the list of currently open BroadcastChannel names. */
   getOpenChannels(): string[] {
     return this.getConnectionKeys();
   }

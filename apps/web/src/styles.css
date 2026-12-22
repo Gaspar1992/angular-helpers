@@ -114,7 +114,7 @@
   }
 
   /* Global override for bright DaisyUI borders to keep them premium and subtle */
-  .border-base-300 {
+  .border-base-300:not(input, select, textarea, .demo-input, .demo-select, .demo-textarea) {
     border-color: var(--c-border-subtle) !important;
   }
 
@@ -189,9 +189,13 @@
   input[type='text'],
   input[type='password'],
   input[type='email'],
+  input[type='url'],
+  input[type='number'],
+  input[type='search'],
   select,
   textarea {
-    @apply bg-black/20 border border-white/10 rounded-xl px-4 py-2 transition-all duration-200;
+    @apply bg-black/20 border rounded-xl px-4 py-2 transition-all duration-200;
+    border-color: var(--ah-border-control);
     color: white;
 
     &:focus {
@@ -220,6 +224,12 @@
 }
 
 @layer components {
+  .input,
+  .select,
+  .textarea {
+    border-color: var(--ah-border-control);
+  }
+
   .badge,
   .tag {
     --_badge-accent: var(--c-text-muted);
@@ -466,14 +476,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .demo-page,
-    .animate-fade-in-up,
-    .animate-toast-enter {
-      animation: none;
-    }
-  }
-
   .demo-card {
     background: var(--ah-surface-glass);
     backdrop-filter: blur(16px);
@@ -494,16 +496,6 @@
       transform: translateY(-3px);
       border-color: var(--ah-border-hover);
       box-shadow: var(--ah-shadow-card-hover);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .demo-card-interactive {
-      transition: none;
-
-      &:hover {
-        transform: none;
-      }
     }
   }
 
@@ -549,5 +541,27 @@
     max-width: 80rem;
     margin-inline: auto;
     padding-inline: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within,
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .demo-card-interactive:hover {
+    transform: none;
   }
 }

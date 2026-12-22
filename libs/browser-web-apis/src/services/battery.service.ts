@@ -21,11 +21,12 @@ export class BatteryService extends BrowserApiBaseService {
     return 'battery';
   }
 
+  /** Initializes the Battery Status API manager and resolves with the initial BatteryInfo snapshot. */
   async initialize(): Promise<BatteryInfo> {
     this.ensureSupported();
 
     try {
-      const nav = navigator as NavigatorWithBattery;
+      const nav = this.navigator as NavigatorWithBattery;
       this.batteryManager = await nav.getBattery!();
 
       const batteryInfo = this.getBatteryInfo();
@@ -37,9 +38,14 @@ export class BatteryService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns the latest cached BatteryInfo snapshot (charging state, level, and charge/discharge times). */
   getBatteryInfo(): BatteryInfo {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
 
     return {
@@ -50,9 +56,14 @@ export class BatteryService extends BrowserApiBaseService {
     };
   }
 
+  /** Returns an Observable that emits updated BatteryInfo whenever battery status or level changes. */
   watchBatteryInfo(): Observable<BatteryInfo> {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
 
     return new Observable<BatteryInfo>((observer) => {
@@ -80,25 +91,34 @@ export class BatteryService extends BrowserApiBaseService {
   }
 
   // Direct access to native battery API
+  /** Returns the underlying native BatteryManager instance after initialization. */
   getNativeBatteryManager(): BatteryManager {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     return this.batteryManager;
   }
 
+  /** Returns whether the device battery is currently charging. */
   isCharging(): boolean {
     return this.getBatteryInfo().charging;
   }
 
+  /** Returns the current battery charge level as a number between 0 and 1. */
   getLevel(): number {
     return this.getBatteryInfo().level;
   }
 
+  /** Returns the remaining time in seconds until the battery is fully charged, or Infinity if not charging. */
   getChargingTime(): number {
     return this.getBatteryInfo().chargingTime;
   }
 
+  /** Returns the remaining time in seconds until the battery is completely discharged, or Infinity if charging. */
   getDischargingTime(): number {
     return this.getBatteryInfo().dischargingTime;
   }

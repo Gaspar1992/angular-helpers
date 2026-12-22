@@ -11,7 +11,7 @@
     "noUnusedParameters": true,
     "noUnusedLocals": true,
     "rootDir": "src",
-    "outDir": "../../dist/libs/schematics",
+    "outDir": "../../dist/schematics",
     "skipDefaultLibCheck": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

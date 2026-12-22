@@ -5,6 +5,7 @@ import { Injectable, PLATFORM_ID } from '@angular/core';
 import { BrowserApiBaseService } from './browser-api-base.service';
 import { BROWSER_API_LOGGER, type BrowserApiLogger } from '../../tokens/logger.token';
 import { BrowserCapabilityService, type BrowserCapabilityId } from '../browser-capability.service';
+import { BrowserApiError, type BrowserApiErrorCode } from '../../interfaces/common.types';
 
 @Injectable()
 class TestBrowserApiService extends BrowserApiBaseService {
@@ -22,8 +23,12 @@ class TestBrowserApiService extends BrowserApiBaseService {
     this.ensureSupported();
   }
 
-  public testCreateError(message: string, cause?: unknown): Error {
-    return this.createError(message, cause);
+  public testCreateError(
+    message: string,
+    cause?: unknown,
+    code?: BrowserApiErrorCode,
+  ): BrowserApiError {
+    return this.createError(message, cause, code);
   }
 
   public testLogError(message: string, error?: unknown): void {
@@ -46,7 +51,11 @@ class TestBrowserApiService extends BrowserApiBaseService {
 describe('BrowserApiBaseService', () => {
   let service: TestBrowserApiService;
   let mockLogger: BrowserApiLogger;
-  let mockCapabilities: { isSupported: ReturnType<typeof vi.fn> };
+  let mockCapabilities: {
+    isSupported: ReturnType<typeof vi.fn>;
+    requiresSecureContext: ReturnType<typeof vi.fn>;
+    isSecureContext: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     mockLogger = {
@@ -58,6 +67,8 @@ describe('BrowserApiBaseService', () => {
 
     mockCapabilities = {
       isSupported: vi.fn().mockReturnValue(true),
+      requiresSecureContext: vi.fn().mockReturnValue(false),
+      isSecureContext: vi.fn().mockReturnValue(true),
     };
 
     TestBed.configureTestingModule({
@@ -88,6 +99,27 @@ describe('BrowserApiBaseService', () => {
       expect(service.isSupported()).toBe(true);
     });
 
+    it('returns false when capability requires a secure context and context is insecure', () => {
+      service.capability = 'webSerial';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(service.isSupported()).toBe(false);
+      expect(mockCapabilities.requiresSecureContext).toHaveBeenCalledWith('webSerial');
+      expect(mockCapabilities.isSecureContext).toHaveBeenCalled();
+    });
+
+    it('returns true when capability does not require a secure context even if context is insecure', () => {
+      service.capability = 'webSocket';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(false);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(service.isSupported()).toBe(true);
+      expect(mockCapabilities.isSecureContext).not.toHaveBeenCalled();
+    });
+
     it('returns false when in server environment', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -110,7 +142,7 @@ describe('BrowserApiBaseService', () => {
       expect(() => service.testEnsureSupported()).not.toThrow();
     });
 
-    it('throws error when in server environment', () => {
+    it('throws BrowserApiError with SSR_UNAVAILABLE when in server environment', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
@@ -121,26 +153,75 @@ describe('BrowserApiBaseService', () => {
         ],
       });
       const serverService = TestBed.inject(TestBrowserApiService);
-      expect(() => serverService.testEnsureSupported()).toThrow(
+      let caught: unknown;
+      try {
+        serverService.testEnsureSupported();
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).toBeInstanceOf(BrowserApiError);
+      expect((caught as BrowserApiError).code).toBe('SSR_UNAVAILABLE');
+      expect((caught as BrowserApiError).apiName).toBe('TestApi');
+      expect((caught as BrowserApiError).message).toBe(
         'TestApi API not available in server environment',
       );
     });
 
-    it('throws error when capability is not supported in browser', () => {
+    it('throws BrowserApiError with NOT_SUPPORTED when capability is not supported in browser', () => {
       service.capability = 'camera';
       mockCapabilities.isSupported.mockReturnValue(false);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+      let caught: unknown;
+      try {
+        service.testEnsureSupported();
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).toBeInstanceOf(BrowserApiError);
+      expect((caught as BrowserApiError).code).toBe('NOT_SUPPORTED');
+      expect((caught as BrowserApiError).apiName).toBe('TestApi');
+      expect((caught as BrowserApiError).message).toBe('TestApi API not supported in this browser');
+    });
+
+    it('throws secure-context error after feature check when capability requires HTTPS', () => {
+      service.capability = 'webSerial';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
       expect(() => service.testEnsureSupported()).toThrow(
-        'TestApi API not supported in this browser',
+        'TestApi API requires a secure context (HTTPS)',
       );
+    });
+
+    it('does not throw when capability does not require a secure context in an insecure context', () => {
+      service.capability = 'webSocket';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(false);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(() => service.testEnsureSupported()).not.toThrow();
     });
   });
 
   describe('createError and logging', () => {
-    it('attaches cause when provided in createError', () => {
+    it('creates BrowserApiError with cause, apiName, and default or custom code', () => {
       const cause = new Error('root cause');
       const err = service.testCreateError('failed operation', cause);
+      expect(err).toBeInstanceOf(Error);
+      expect(err).toBeInstanceOf(BrowserApiError);
+      expect(err.name).toBe('BrowserApiError');
+      expect(err.code).toBe('OPERATION_FAILED');
+      expect(err.apiName).toBe('TestApi');
       expect(err.message).toBe('failed operation');
-      expect((err as any).cause).toBe(cause);
+      expect(err.cause).toBe(cause);
+
+      const customErr = service.testCreateError('needs https', undefined, 'INSECURE_CONTEXT');
+      expect(customErr.code).toBe('INSECURE_CONTEXT');
+      expect(customErr.apiName).toBe('TestApi');
     });
 
     it('delegates log messages with API prefix to logger', () => {

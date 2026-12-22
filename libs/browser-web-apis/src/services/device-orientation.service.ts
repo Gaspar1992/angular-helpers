@@ -1,27 +1,16 @@
-import { Injectable, inject, NgZone, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { BrowserApiBaseService } from './base/browser-api-base.service';
+import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { DeviceSensorBaseService } from './base/device-sensor-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
 import {
   type DeviceOrientationData,
   type DeviceSensorConfig,
-  requestDeviceOrientationPermission,
+  type DeviceSensorEventConstructor,
   createDeviceOrientationStream,
 } from '../utils/device-orientation.utils';
 
 @Injectable()
-export class DeviceOrientationService extends BrowserApiBaseService {
-  private readonly ngZone = inject(NgZone, { optional: true });
-  private readonly permission = signal<'prompt' | 'granted' | 'denied'>(
-    !this.isSupported()
-      ? 'denied'
-      : typeof DeviceOrientationEvent !== 'undefined' &&
-          typeof (DeviceOrientationEvent as any).requestPermission === 'function'
-        ? 'prompt'
-        : 'granted',
-  );
-  readonly permissionState = this.permission.asReadonly();
-
+export class DeviceOrientationService extends DeviceSensorBaseService<DeviceOrientationData> {
   protected override getApiName(): string {
     return 'deviceOrientation';
   }
@@ -30,20 +19,15 @@ export class DeviceOrientationService extends BrowserApiBaseService {
     return 'deviceOrientation';
   }
 
-  async requestPermission(): Promise<'granted' | 'denied' | 'prompt'> {
-    if (!this.isSupported()) {
-      this.permission.set('denied');
-      return 'denied';
-    }
-    const state = await requestDeviceOrientationPermission();
-    this.permission.set(state as 'granted' | 'denied' | 'prompt');
-    return state as 'granted' | 'denied' | 'prompt';
+  protected override getEventConstructor(): DeviceSensorEventConstructor | undefined {
+    return typeof DeviceOrientationEvent !== 'undefined'
+      ? (DeviceOrientationEvent as unknown as DeviceSensorEventConstructor)
+      : undefined;
   }
 
-  watch(config?: DeviceSensorConfig): Observable<DeviceOrientationData | null> {
-    if (!this.isSupported()) {
-      return of(null);
-    }
+  protected override createStream(
+    config?: DeviceSensorConfig,
+  ): Observable<DeviceOrientationData | null> {
     return createDeviceOrientationStream(config, this.ngZone);
   }
 }
