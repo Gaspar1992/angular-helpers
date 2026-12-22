@@ -47,7 +47,7 @@ describe('HomeComponent', () => {
     window.localStorage.clear();
   });
 
-  it('renders zero package pills in the hero header and displays Get started and Explore Demos CTAs', () => {
+  it('renders Angular 20-22 Ready badge, zero package pills in the hero header, and displays Get started and Explore Demos CTAs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
@@ -56,6 +56,7 @@ describe('HomeComponent', () => {
     ) as HTMLElement;
     const links = Array.from(heroHeader.querySelectorAll('a')) as HTMLAnchorElement[];
 
+    expect(heroHeader.textContent).toContain('Angular 20-22 Ready');
     expect(links).toHaveLength(2);
     expect(links[0].textContent?.trim()).toBe('Get started');
     expect(links[0].getAttribute('href')).toBe('/docs');
@@ -64,7 +65,7 @@ describe('HomeComponent', () => {
     expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
   });
 
-  it('synchronizes install command, Read Docs link, and Live Demo link across all five code tabs', () => {
+  it('synchronizes install command, View Docs link, and Try Live Demo link across all five code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
@@ -113,11 +114,11 @@ describe('HomeComponent', () => {
       const installCode = fixture.nativeElement.querySelector(
         '[data-testid="hero-install-command"]',
       ) as HTMLElement;
-      const actionBarLinks = Array.from(
-        fixture.nativeElement.querySelectorAll('.hero-section .demo-card a'),
+      const footerLinks = Array.from(
+        fixture.nativeElement.querySelectorAll('app-code-window footer a'),
       ) as HTMLAnchorElement[];
-      const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
-      const demoLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Live Demo');
+      const docsLink = footerLinks.find((a) => a.textContent?.includes('View Docs'));
+      const demoLink = footerLinks.find((a) => a.textContent?.includes('Try Live Demo'));
 
       expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
       expect(installCode.textContent?.trim()).toBe(entry.cmd);
@@ -216,5 +217,23 @@ describe('HomeComponent', () => {
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
     expect(announceMock).not.toHaveBeenCalled();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+  });
+
+  it('renders the UI Thread to Web Worker diagram only on the worker-http Bento card', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const diagrams = fixture.nativeElement.querySelectorAll('[data-testid="worker-http-diagram"]');
+    expect(diagrams).toHaveLength(1);
+
+    const card = diagrams[0].closest('.demo-card') as HTMLElement;
+    expect(card.textContent).toContain('worker-http');
+    expect(card.textContent).not.toContain('browser-web-apis');
   });
 });

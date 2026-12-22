@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CodeWindowComponent, type CodeTab } from './code-window.component';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
@@ -31,6 +32,7 @@ describe('CodeWindowComponent', () => {
     TestBed.configureTestingModule({
       imports: [CodeWindowComponent],
       providers: [
+        provideRouter([]),
         {
           provide: LiveAnnouncerService,
           useValue: { announce: announceMock, clear: vi.fn() },
@@ -110,5 +112,49 @@ describe('CodeWindowComponent', () => {
     expect(emitted).toEqual([1, 0]);
 
     sub.unsubscribe();
+  });
+
+  it('renders contextual footer links when active tab provides docsLink or demoLink and omits footer otherwise', () => {
+    const richTabs: CodeTab[] = [
+      {
+        title: 'geo.ts',
+        html: '<span>geo</span>',
+        raw: 'geo',
+        npmPackage: '@angular-helpers/browser-web-apis',
+        docsLink: '/docs/browser-web-apis',
+        demoLink: '/demo/browser-apis',
+      },
+      {
+        title: 'plain.ts',
+        html: '<span>plain</span>',
+        raw: 'plain',
+      },
+    ];
+
+    const fixture = TestBed.createComponent(CodeWindowComponent);
+    fixture.componentRef.setInput('tabs', richTabs);
+    fixture.detectChanges();
+
+    const footer = fixture.nativeElement.querySelector(
+      '[data-testid="code-window-footer"]',
+    ) as HTMLElement;
+    expect(footer).toBeTruthy();
+    expect(footer.textContent).toContain('@angular-helpers/browser-web-apis');
+
+    const links = Array.from(footer.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(links.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href')).toBe(
+      '/docs/browser-web-apis',
+    );
+    expect(links.find((a) => a.textContent?.includes('Try Live Demo'))?.getAttribute('href')).toBe(
+      '/demo/browser-apis',
+    );
+
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+    ) as HTMLButtonElement[];
+    tabButtons[1].click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="code-window-footer"]')).toBeNull();
   });
 });

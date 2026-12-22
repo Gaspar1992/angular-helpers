@@ -50,6 +50,7 @@ export const HOME_CODE_TABS: readonly CodeTab[] = [
   {
     title: 'geolocation.ts',
     npmPackage: '@angular-helpers/browser-web-apis',
+    installCmd: 'pnpm add @angular-helpers/browser-web-apis',
     docsLink: '/docs/browser-web-apis',
     demoLink: '/demo/browser-apis',
     raw: `import { Component, inject } from '@angular/core';
@@ -96,6 +97,7 @@ export class MapComponent {
   {
     title: 'security.ts',
     npmPackage: '@angular-helpers/security',
+    installCmd: 'pnpm add @angular-helpers/security',
     docsLink: '/docs/security',
     demoLink: '/demo/security',
     raw: `import { Component, signal } from '@angular/core';
@@ -132,6 +134,7 @@ export class SecurityDemoComponent {
   {
     title: 'storage.ts',
     npmPackage: '@angular-helpers/storage',
+    installCmd: 'pnpm add @angular-helpers/storage',
     docsLink: '/docs/storage',
     demoLink: '/demo/storage',
     raw: `import { injectStorageSignal } from '@angular-helpers/storage';
@@ -184,6 +187,7 @@ export class PrefsComponent {
   {
     title: 'openlayers.ts',
     npmPackage: '@angular-helpers/openlayers',
+    installCmd: 'pnpm add @angular-helpers/openlayers',
     docsLink: '/docs/openlayers',
     demoLink: '/demo/openlayers',
     raw: `import { Component, signal } from '@angular/core';
@@ -226,6 +230,7 @@ export class MapDemoComponent {
   {
     title: 'yjs.ts',
     npmPackage: '@angular-helpers/yjs',
+    installCmd: 'pnpm add @angular-helpers/yjs',
     docsLink: '/docs/yjs',
     demoLink: '/demo/yjs',
     raw: `import { Component, inject } from '@angular/core';
