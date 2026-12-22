@@ -32,12 +32,14 @@ export class StorageManagerService extends BrowserApiBaseService {
     return 'storage-manager';
   }
 
+  /** Returns true when the Storage Manager API (navigator.storage) is available. */
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
     const sm = (this.navigator as unknown as NavigatorWithStorageManager)?.storage;
     return !!sm && typeof sm.estimate === 'function';
   }
 
+  /** Resolves with the origin's storage usage and quota estimate (StorageQuotaEstimate). */
   async estimate(): Promise<StorageQuotaEstimate> {
     this.ensureSupported();
     const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
@@ -50,6 +52,7 @@ export class StorageManagerService extends BrowserApiBaseService {
     };
   }
 
+  /** Requests persistent storage for the origin so data is not evicted under storage pressure. */
   async persist(): Promise<boolean> {
     this.ensureSupported();
     const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
@@ -57,6 +60,7 @@ export class StorageManagerService extends BrowserApiBaseService {
     return sm.persist();
   }
 
+  /** Checks whether the origin has already been granted persistent storage. */
   async persisted(): Promise<boolean> {
     this.ensureSupported();
     const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;

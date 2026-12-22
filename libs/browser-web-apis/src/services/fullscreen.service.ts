@@ -39,6 +39,7 @@ export class FullscreenService extends BrowserApiBaseService {
     );
   }
 
+  /** Requests fullscreen mode for the specified DOM Element (defaults to document.documentElement). */
   async request(element?: Element): Promise<void> {
     if (!this.isSupported()) {
       throw this.createError(
@@ -62,6 +63,7 @@ export class FullscreenService extends BrowserApiBaseService {
     }
   }
 
+  /** Exits fullscreen mode if the document is currently fullscreen. */
   async exit(): Promise<void> {
     if (!this.isFullscreen) return;
     try {
@@ -77,6 +79,7 @@ export class FullscreenService extends BrowserApiBaseService {
     }
   }
 
+  /** Enters fullscreen for the target element if inactive, or exits fullscreen if already active. */
   async toggle(element?: Element): Promise<void> {
     if (this.isFullscreen) {
       await this.exit();
@@ -85,6 +88,7 @@ export class FullscreenService extends BrowserApiBaseService {
     }
   }
 
+  /** Emits true when entering fullscreen mode and false when exiting. */
   watch(): Observable<boolean> {
     return new Observable<boolean>((observer) => {
       if (!this.isBrowserEnvironment()) {

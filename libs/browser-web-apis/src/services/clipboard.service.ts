@@ -23,6 +23,7 @@ export class ClipboardService extends BrowserApiBaseService {
     }
   }
 
+  /** Writes the provided text string to the system clipboard. */
   async writeText(text: string): Promise<void> {
     this.ensureSupported();
     try {
@@ -33,6 +34,7 @@ export class ClipboardService extends BrowserApiBaseService {
     }
   }
 
+  /** Reads and resolves with the current plain-text content from the system clipboard. */
   async readText(): Promise<string> {
     this.ensureSupported();
     try {

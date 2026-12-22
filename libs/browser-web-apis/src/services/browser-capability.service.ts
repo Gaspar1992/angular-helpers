@@ -118,18 +118,22 @@ export class BrowserCapabilityService {
     return this.window?.navigator ?? this.injectedNavigator;
   }
 
+  /** Returns the full map of detected browser API capabilities for the current environment. */
   getCapabilities() {
     return BROWSER_CAPABILITIES;
   }
 
+  /** Returns true when the specified browser capability requires a secure context (HTTPS). */
   requiresSecureContext(capability: BrowserCapabilityId): boolean {
     return SECURE_CONTEXT_REQUIREMENTS.get(capability) ?? false;
   }
 
+  /** Returns true when the current execution context is a secure context (HTTPS or localhost). */
   isSecureContext(): boolean {
     return Boolean(this.window && this.window.isSecureContext);
   }
 
+  /** Checks whether a specific browser capability identifier is supported in the current environment. */
   isSupported(capability: BrowserCapabilityId): boolean {
     const win = this.window;
     const nav = this.navigator;
@@ -235,6 +239,7 @@ export class BrowserCapabilityService {
     }
   }
 
+  /** Returns a summary status report for all tracked browser capabilities. */
   getAllStatuses() {
     const secureContext = this.isSecureContext();
 
@@ -247,6 +252,7 @@ export class BrowserCapabilityService {
     }));
   }
 
+  /** Queries the Permissions API for the current state of a permission, returning 'unknown' if unsupported. */
   async getPermissionState(permission: PermissionName): Promise<PermissionState | 'unknown'> {
     if (!this.navigator || !('permissions' in this.navigator)) {
       return 'unknown';

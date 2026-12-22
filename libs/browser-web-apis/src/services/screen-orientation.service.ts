@@ -40,6 +40,7 @@ export class ScreenOrientationService extends BrowserApiBaseService {
     return 'screenOrientation';
   }
 
+  /** Returns the current OrientationInfo (type and angle) of the screen. */
   getSnapshot(): OrientationInfo {
     return this.isBrowserEnvironment()
       ? getOrientationSnapshot()
@@ -54,10 +55,12 @@ export class ScreenOrientationService extends BrowserApiBaseService {
     return this.getSnapshot().type.startsWith('landscape');
   }
 
+  /** Emits updated OrientationInfo whenever the screen orientation changes. */
   watch(): Observable<OrientationInfo> {
     return screenOrientationStream();
   }
 
+  /** Locks the screen to the specified OrientationLockType. */
   async lock(orientation: OrientationLockType): Promise<void> {
     if (!this.isSupported()) {
       throw this.createError('Screen Orientation API not supported', undefined, 'NOT_SUPPORTED');
@@ -70,6 +73,7 @@ export class ScreenOrientationService extends BrowserApiBaseService {
     }
   }
 
+  /** Unlocks the screen orientation so it can rotate freely again. */
   unlock(): void {
     if (this.isSupported()) {
       screen.orientation.unlock();
