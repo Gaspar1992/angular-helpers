@@ -111,6 +111,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@angular-helpers/core/state': here('./libs/core/state/src/index.ts'),
       '@angular-helpers/core/utils': here('./libs/core/utils/src/index.ts'),
       '@angular-helpers/core': here('./libs/core/src/index.ts'),
       '@angular-helpers/testing': here('./libs/testing/src/public-api.ts'),

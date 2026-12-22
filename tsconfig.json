@@ -18,6 +18,7 @@
     "rootDir": ".",
     "paths": {
       "@angular-helpers/core": ["./libs/core/src/index.ts"],
+      "@angular-helpers/core/state": ["./libs/core/state/src/index.ts"],
       "@angular-helpers/core/utils": ["./libs/core/utils/src/index.ts"],
       "@angular-helpers/storage": ["./libs/storage/src/index.ts"],
       "@angular-helpers/storage/worker": ["./libs/storage/worker/src/index.ts"],
