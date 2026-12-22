@@ -45,4 +45,11 @@ export { WorkerHttpBackend } from './worker-http-backend';
 export { WorkerHttpClient } from './worker-http-client';
 export type { WorkerRequestOptions } from './worker-http-client';
 
+export { workerHttpResource } from './worker-http-resource';
+export type {
+  WorkerHttpResourceOptions,
+  WorkerHttpResourceRequest,
+  WorkerHttpResourceRequestInput,
+} from './worker-http-resource';
+
 export { toSerializableRequest, toHttpResponse, matchWorkerRoute } from './worker-request-adapter';
