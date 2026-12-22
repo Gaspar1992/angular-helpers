@@ -46,7 +46,46 @@ export class SearchBoxComponent {
 | `injectPlatform()`              | **SSR / Platform** | SSR-safe access to `isBrowser`, `window`, and `document`.               |
 | `injectWorkerPool(url, opts?)`  | **Workers**        | Typed Web Worker pool with timeout, queueing, and main-thread fallback. |
 | `injectErrorBoundaryReporter()` | **Resilience**     | Structured error reporting helper for Angular `@boundary` blocks.       |
+| `@angular-helpers/core/state`   | **State**          | Lightweight `signalState`, `patchState`, and `withStorageSync` helpers. |
 | `@angular-helpers/core/utils`   | **Utilities**      | Shared retry, assertion, and functional helpers.                        |
+
+---
+
+## Lightweight Signal State (`@angular-helpers/core/state`)
+
+For structured component or service state without adding a separate state management package, import from the tree-shakable `@angular-helpers/core/state` secondary entry point:
+
+```typescript
+import { Injectable } from '@angular/core';
+import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+
+interface FilterState {
+  query: string;
+  pagination: {
+    page: number;
+    pageSize: number;
+  };
+}
+
+@Injectable({ providedIn: 'root' })
+export class FilterStore {
+  readonly state = signalState<FilterState>({
+    query: '',
+    pagination: { page: 1, pageSize: 25 },
+  });
+
+  readonly sync = withStorageSync(this.state, {
+    key: 'app:filters',
+    // Accepts any minimal { getItem, setItem, removeItem? } adapter (defaults to localStorage in browser; no-op under SSR)
+  });
+
+  setQuery(query: string): void {
+    patchState(this.state, { query }, (s) => ({
+      pagination: { ...s.pagination, page: 1 },
+    }));
+  }
+}
+```
 
 ---
 
