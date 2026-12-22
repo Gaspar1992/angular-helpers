@@ -1,32 +1,48 @@
-import { computed, DestroyRef, effect, inject, type Signal, signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  isSignal,
+  type Signal,
+  signal,
+  type ValueEqualityFn,
+} from '@angular/core';
 import { injectPlatform } from '../utils/platform';
 import { assertInjector, type InjectorOptions } from './assert-injector';
 
-export interface ThrottledSignalOptions extends InjectorOptions {
+export interface ThrottledSignalOptions<T = unknown> extends InjectorOptions {
   leading?: boolean;
   trailing?: boolean;
+  /** Custom equality comparator to ignore redundant updates (default: `Object.is`). */
+  equal?: ValueEqualityFn<T>;
 }
 
 export function throttledSignal<T>(
   source: Signal<T>,
-  timeMs: number,
-  options?: ThrottledSignalOptions,
+  timeMs: number | Signal<number>,
+  options?: ThrottledSignalOptions<T>,
 ): Signal<T> {
   return assertInjector(throttledSignal, options?.injector, () => {
     const platform = injectPlatform();
+    const equal = options?.equal ?? Object.is;
+    const signalOptions = options?.equal ? { equal: options.equal } : undefined;
 
     if (!platform.isBrowser) {
       // SSR context: reflect latest source value without scheduling timers
-      return computed(() => source());
+      return computed(() => source(), signalOptions);
     }
 
     const destroyRef = inject(DestroyRef);
-    const throttled = signal<T>(source());
+    const throttled = signal<T>(source(), signalOptions);
 
     const leading = options?.leading ?? true;
     const trailing = options?.trailing ?? true;
 
+    const getDelay = (): number => (isSignal(timeMs) ? timeMs() : timeMs);
+
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let currentDelay = getDelay();
     let inCooldown = false;
     let hasTrailingVal = false;
     let trailingVal: T;
@@ -52,7 +68,7 @@ export function throttledSignal<T>(
 
     const startCooldown = () => {
       inCooldown = true;
-      timeoutId = setTimeout(cooldownExpired, timeMs);
+      timeoutId = setTimeout(cooldownExpired, currentDelay);
     };
 
     destroyRef.onDestroy(() => {
@@ -61,7 +77,17 @@ export function throttledSignal<T>(
 
     effect(() => {
       const val = source();
-      if (Object.is(val, lastValue)) {
+      const delay = getDelay();
+
+      if (!Object.is(delay, currentDelay)) {
+        currentDelay = delay;
+        if (inCooldown) {
+          cleanup();
+          timeoutId = setTimeout(cooldownExpired, currentDelay);
+        }
+      }
+
+      if (equal(val, lastValue)) {
         return;
       }
       lastValue = val;

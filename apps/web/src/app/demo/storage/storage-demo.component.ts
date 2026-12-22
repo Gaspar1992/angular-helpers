@@ -9,12 +9,9 @@ import {
 } from '@angular/core';
 import { form, required, disabled, FormRoot, FormField } from '@angular/forms/signals';
 import { JsonPipe } from '@angular/common';
-import {
-  STORAGE_WORKER_FACTORY,
-  WorkerStorageTransport,
-  injectEntityStore,
-  LocalStorageTransport,
-} from '@angular-helpers/storage';
+import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
+import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';

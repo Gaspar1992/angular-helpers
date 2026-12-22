@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Breaking Changes & Tree-Shaking Improvements
+
+- **`@angular-helpers/security`**:
+  - **Breaking**: Removed the legacy `SecurityConfig` runtime branch from `provideSecurity(...features)` so `provideSecurity` contains zero static references to unused security services or `REGEX_WORKER_INLINE`.
+  - Exported a separate deprecated `provideSecurityConfig(config?)` helper for consumers migrating from legacy `SecurityConfig` objects.
+- **`@angular-helpers/storage`**:
+  - Refactored `provideStorage(...)` to support composable tree-shakable feature functions: `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker()`, `withCrypto()`, and `withToon()`.
+  - Replaced the monolithic `LocalStorageTransport` fallback in `resolveStorageTransport()` with the lightweight `DefaultStorageTransport` (plain JSON Web Storage in browser, `InMemoryStorageTransport` during SSR) without bundling IndexedDB, Cache API, workers, WebCrypto, or TOON.
+  - Decoupled `WebStorageTransport`, `CacheApiTransport`, and `InMemoryStorageTransport` from static WebCrypto and TOON imports via optional `STORAGE_CRYPTO` and `STORAGE_SERIALIZERS` DI tokens, throwing clear runtime errors when unregistered features or storage types are requested.
+  - **Breaking**: Moved `EntityStore`/`injectEntityStore` to `@angular-helpers/storage/entity-store`, `OfflineSyncService` to `@angular-helpers/storage/offline-sync`, and individual transports (`LocalStorageTransport`, `WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`) to `@angular-helpers/storage/transports`.
+
 ## [22.7.0 / 22.10.0] - 2026-12-07
 
 ### Features, Hardening & Architecture Patterns

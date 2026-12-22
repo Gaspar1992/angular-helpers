@@ -5,3 +5,7 @@ export * from './throttled-signal';
 export * from './timer-signal';
 export * from './inject-error-boundary-reporter';
 export * from './previous-signal';
+export * from './signal-method';
+export * from './mutation-signal';
+export * from './history-signal';
+export * from './select-signal';

@@ -312,13 +312,15 @@ export class CollaborativeEditorComponent {
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 
-**Summary:** Angular DevKit schematics to scaffold new @angular-helpers packages with ng-packagr config, strict TypeScript, and tsconfig.json path mappings.
+**Summary:** Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 22 signal stores.
 
 ### Canonical Usage Example (Angular 22)
 
 ```typescript
-// Generate a new @angular-helpers library package:
-// pnpm exec schematics @angular-helpers/schematics:create-package --name=my-feature
+// Install and wire @angular-helpers/browser-web-apis:
+// ng add @angular-helpers/schematics
+// ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
+// ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
 ```
 
 ---
