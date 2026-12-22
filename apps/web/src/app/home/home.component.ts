@@ -38,101 +38,81 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
         <div class="ambient-glow glow-secondary" aria-hidden="true"></div>
 
         <div
-          class="max-width-container grid grid-cols-1 place-items-center gap-5 sm:gap-6 min-w-0 relative z-10"
+          class="max-width-container grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] items-center gap-8 lg:gap-12 min-w-0 relative z-10"
         >
-          <header
-            class="text-center w-full max-w-3xl min-w-0 flex flex-col items-center gap-3.5 sm:gap-4 z-10"
-          >
+          <header class="w-full min-w-0 flex flex-col items-start text-left gap-4 sm:gap-5 z-10">
             <!-- Badge -->
             <div
               class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
             >
               <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
-              <span class="text-[11px] font-bold uppercase tracking-widest">Angular v22 Ready</span>
+              <span class="text-[11px] font-bold uppercase tracking-widest"
+                >Angular 20-22 Ready</span
+              >
             </div>
 
             <!-- Hero Headline -->
             <h1
-              class="text-4xl sm:text-5xl @3xl:text-[3.375rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
+              class="text-4xl sm:text-5xl lg:text-[3.25rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
             >
-              The Modular Toolkit for <br />
+              The Modular Toolkit for
               <span
-                class="hero-accent text-transparent bg-clip-text bg-gradient-to-r from-white via-primary to-accent"
+                class="hero-accent block text-transparent bg-clip-text bg-gradient-to-r from-base-content via-primary to-accent mt-1"
                 >Modern Angular.</span
               >
             </h1>
 
             <p
-              class="text-sm sm:text-base text-base-content/75 font-medium text-balance max-w-xl m-0 leading-relaxed"
+              class="text-sm sm:text-base text-base-content/75 font-medium max-w-xl m-0 leading-relaxed"
             >
-              Signal-first, zoneless Angular libraries for Browser APIs, Security, Storage, Maps,
-              and Real-Time CRDTs.
+              Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage,
+              Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.
             </p>
 
             <!-- Actions -->
-            <div class="flex flex-wrap items-center justify-center gap-3.5 mt-0.5">
+            <div class="flex flex-wrap items-center gap-3.5 pt-1">
               <a
                 routerLink="/docs"
-                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-7 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-6 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 Get started
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline min-h-11 h-11 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-7 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-outline min-h-11 h-11 gap-2 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
-                Explore Demos
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 fill-current text-primary"
+                  viewBox="0 0 16 16"
+                >
+                  <path
+                    d="M4 3.2v9.6a.6.6 0 0 0 .92.51l8.04-4.8a.6.6 0 0 0 0-1.02L4.92 2.69A.6.6 0 0 0 4 3.2z"
+                  ></path>
+                </svg>
+                <span>Explore Demos</span>
               </a>
             </div>
-          </header>
 
-          <!-- Code Window + Synchronized Install & Action Bar -->
-          <div class="demo-card w-full max-w-4xl min-w-0 z-10 overflow-hidden rounded-2xl">
-            <app-code-window
-              [tabs]="codeTabs"
-              [activeTab]="activeTabIndex()"
-              (activeTabChange)="onTabChange($event)"
-              [attachedFooter]="true"
-            />
-
-            <div
-              class="px-4 py-3 border-t border-base-content/10 bg-base-200/90 flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <!-- Left: Segmented Package Manager Toggle -->
+            <!-- Synchronized Install Command Bar -->
+            <div class="w-full max-w-md flex flex-col gap-2 pt-1">
               <div
-                role="group"
-                aria-label="Package manager"
-                class="inline-flex items-center p-0.5 rounded-lg bg-base-100/90 border border-base-content/10"
+                class="flex items-center justify-between gap-2 w-full min-w-0 px-3.5 py-2 rounded-xl bg-base-200/90 border border-base-content/10 shadow-inner"
               >
-                @for (pm of packageManagers; track pm) {
-                  <button
-                    type="button"
-                    class="min-h-11 min-w-11 sm:min-h-7 sm:min-w-0 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-                    [class.bg-primary]="pmService.current() === pm"
-                    [class.text-primary-content]="pmService.current() === pm"
-                    [class.text-base-content/70]="pmService.current() !== pm"
-                    [class.hover:text-base-content]="pmService.current() !== pm"
-                    [attr.aria-pressed]="pmService.current() === pm"
-                    (click)="selectPackageManager(pm)"
-                  >
-                    {{ pm }}
-                  </button>
-                }
-              </div>
-
-              <!-- Center: Synchronized Monospace Install Command + Copy Button -->
-              <div
-                class="flex items-center gap-2 max-w-full min-w-0 px-3 py-1 rounded-lg bg-base-100/90 border border-base-content/10 font-mono text-xs text-base-content/90"
-              >
-                <code
-                  class="overflow-x-auto whitespace-nowrap no-scrollbar select-all focus-visible:outline-2 focus-visible:outline-primary"
-                  [appScrollableRegion]="'Install command'"
-                  data-testid="hero-install-command"
-                  >{{ installCommand() }}</code
+                <div
+                  class="flex items-center gap-2 min-w-0 flex-1 font-mono text-xs sm:text-[13px]"
                 >
+                  <span class="text-primary select-none shrink-0" aria-hidden="true">$</span>
+                  <code
+                    class="overflow-x-auto whitespace-nowrap no-scrollbar select-all text-base-content/90 focus-visible:outline-2 focus-visible:outline-primary"
+                    [appScrollableRegion]="'Install command'"
+                    data-testid="hero-install-command"
+                    >{{ installCommand() }}</code
+                  >
+                </div>
                 <button
                   type="button"
-                  class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-md text-base-content/70 hover:text-primary hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
+                  class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-lg text-base-content/70 hover:text-primary hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
                   [class.text-success]="copied()"
                   [attr.aria-label]="
                     copied() ? 'Install command copied to clipboard' : 'Copy install command'
@@ -170,26 +150,37 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
                 </button>
               </div>
 
-              <!-- Right: Contextual Docs & Demo Links -->
-              <div class="flex items-center gap-4 text-xs font-semibold">
-                @if (activeTab().docsLink; as docsLink) {
-                  <a
-                    [routerLink]="docsLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              <!-- Compact Package Manager Switcher -->
+              <div
+                role="group"
+                aria-label="Package manager"
+                class="inline-flex items-center self-start p-0.5 rounded-lg bg-base-200/70 border border-base-content/10"
+              >
+                @for (pm of packageManagers; track pm) {
+                  <button
+                    type="button"
+                    class="min-h-11 min-w-11 sm:min-h-7 sm:min-w-0 px-2.5 py-0.5 rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                    [class.bg-primary]="pmService.current() === pm"
+                    [class.text-primary-content]="pmService.current() === pm"
+                    [class.text-base-content/70]="pmService.current() !== pm"
+                    [class.hover:text-base-content]="pmService.current() !== pm"
+                    [attr.aria-pressed]="pmService.current() === pm"
+                    (click)="selectPackageManager(pm)"
                   >
-                    Read Docs
-                  </a>
-                }
-                @if (activeTab().demoLink; as demoLink) {
-                  <a
-                    [routerLink]="demoLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Live Demo
-                  </a>
+                    {{ pm }}
+                  </button>
                 }
               </div>
             </div>
+          </header>
+
+          <!-- Interactive Code Showcase Window -->
+          <div class="w-full min-w-0 z-10">
+            <app-code-window
+              [tabs]="codeTabs"
+              [activeTab]="activeTabIndex()"
+              (activeTabChange)="onTabChange($event)"
+            />
           </div>
         </div>
       </section>
@@ -240,10 +231,11 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
                   <div
                     class="demo-card demo-card-interactive flex flex-col gap-6 p-6 sm:p-8 h-full group overflow-hidden"
                   >
-                    @if (i === 0) {
+                    @if (p.name === 'worker-http') {
                       <div
                         class="absolute right-0 top-0 bottom-0 w-1/2 opacity-20 group-hover:opacity-40 transition-opacity pointer-events-none hidden md:block overflow-hidden"
                         aria-hidden="true"
+                        data-testid="worker-http-diagram"
                       >
                         <div
                           class="absolute inset-0 bg-gradient-to-l from-transparent to-base-200 z-10"
@@ -403,7 +395,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
   styles: `
     @reference "../../styles.css";
     .hero-section {
-      @apply relative overflow-hidden pt-6 sm:pt-7 pb-12 sm:pb-16 border-b border-base-300 bg-base-100;
+      @apply relative overflow-hidden pt-8 lg:pt-12 pb-12 lg:pb-16 border-b border-base-300 bg-base-100;
     }
     .hero-grid {
       position: absolute;

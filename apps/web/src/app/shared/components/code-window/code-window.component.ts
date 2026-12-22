@@ -1,4 +1,5 @@
-import { Component, inject, input, model, signal } from '@angular/core';
+import { Component, computed, inject, input, model, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
@@ -7,13 +8,14 @@ export interface CodeTab {
   html: string;
   raw?: string;
   npmPackage?: string;
+  installCmd?: string;
   docsLink?: string;
   demoLink?: string;
 }
 
 @Component({
   selector: 'app-code-window',
-  imports: [RovingFocusDirective],
+  imports: [RouterLink, RovingFocusDirective],
   template: `
     <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
       <!-- Glossy Top Highlight -->
@@ -30,7 +32,7 @@ export interface CodeTab {
           </div>
 
           <div
-            class="tabs"
+            class="code-tabs"
             role="tablist"
             aria-label="Code examples"
             appRovingFocus="horizontal"
@@ -110,9 +112,29 @@ export interface CodeTab {
           class="no-scrollbar"
           tabindex="0"
           role="region"
-          [attr.aria-label]="tabs()[activeTab()].title + ' code snippet'"
-        ><code [innerHTML]="tabs()[activeTab()].html"></code></pre>
+          [attr.aria-label]="currentTab().title + ' code snippet'"
+        ><code [innerHTML]="currentTab().html"></code></pre>
       </div>
+
+      <!-- Contextual Footer -->
+      @if (currentTab().docsLink || currentTab().demoLink) {
+        <footer class="code-footer" data-testid="code-window-footer">
+          @if (currentTab().npmPackage; as pkg) {
+            <span class="code-footer-pkg">{{ pkg }}</span>
+          }
+          <div class="code-footer-links">
+            @if (currentTab().docsLink; as docsLink) {
+              <a [routerLink]="docsLink" class="code-footer-link">View Docs</a>
+            }
+            @if (currentTab().demoLink; as demoLink) {
+              <a [routerLink]="demoLink" class="code-footer-link code-footer-demo">
+                <span>Try Live Demo</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            }
+          </div>
+        </footer>
+      }
     </div>
   `,
   styles: [
@@ -217,8 +239,9 @@ export interface CodeTab {
               }
             }
 
-            .tabs {
+            .code-tabs {
               display: flex;
+              flex-wrap: nowrap;
               gap: var(--spacing-1);
               overflow-x: auto;
               scrollbar-width: none;
@@ -297,16 +320,71 @@ export interface CodeTab {
 
           pre {
             margin: 0;
-            padding: var(--spacing-6);
-            overflow-x: auto;
+            padding: 1.125rem 1.25rem;
+            overflow: auto;
+            max-block-size: 26rem;
             block-size: 100%;
           }
 
           code {
             font-family: var(--font-mono);
-            font-size: var(--ah-fs-sm);
-            line-height: 1.7;
+            font-size: 0.8125rem;
+            line-height: 1.55;
             color: var(--ah-text-main);
+          }
+        }
+
+        .code-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: var(--spacing-3);
+          padding: 0.625rem var(--spacing-4);
+          background-color: color-mix(in oklab, var(--ah-bg-surface), black 4%);
+          border-block-start: 1px solid var(--ah-border-subtle);
+          font-size: var(--ah-fs-xs);
+
+          .code-footer-pkg {
+            font-family: var(--font-mono);
+            color: var(--ah-text-muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            min-inline-size: 0;
+          }
+
+          .code-footer-links {
+            display: flex;
+            align-items: center;
+            gap: var(--spacing-4);
+            margin-inline-start: auto;
+            flex-shrink: 0;
+          }
+
+          .code-footer-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            min-block-size: 28px;
+            color: var(--ah-text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            border-radius: var(--radius-sm);
+            transition: color var(--ah-t-fast);
+
+            &:hover {
+              color: var(--ah-text-main);
+            }
+          }
+
+          .code-footer-demo {
+            color: var(--ah-primary);
+            font-weight: 600;
+
+            &:hover {
+              color: color-mix(in oklab, var(--ah-primary) 80%, white);
+            }
           }
         }
 
@@ -331,6 +409,7 @@ export class CodeWindowComponent {
   readonly attachedFooter = input(false);
 
   readonly activeTab = model(0);
+  protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
   copied = signal(false);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
