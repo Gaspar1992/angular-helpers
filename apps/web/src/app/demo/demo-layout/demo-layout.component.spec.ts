@@ -360,9 +360,15 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
 
     await router.navigateByUrl('/demo/worker-http-benchmark');
     fixture.detectChanges();
+    const installTrigger = host.querySelector<HTMLButtonElement>(
+      '[data-testid="mobile-contextual-install"]',
+    );
+    expect(installTrigger).not.toBeNull();
+    installTrigger?.click();
+    fixture.detectChanges();
     expect(
       host
-        .querySelector('app-package-manager-switcher [data-testid="install-command"]')
+        .querySelector('[data-testid="mobile-install-popover"] [data-testid="install-command"]')
         ?.textContent?.trim(),
     ).toBe('pnpm add @angular-helpers/worker-http');
   });

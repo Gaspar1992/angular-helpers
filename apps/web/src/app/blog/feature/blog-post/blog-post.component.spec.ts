@@ -220,6 +220,8 @@ describe('BlogPostComponent', () => {
     expect(copyBtn).not.toBeNull();
     copyBtn?.click();
     await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
     expect(writeTextMock).toHaveBeenCalledWith(
       expect.stringContaining('@angular-helpers/worker-http'),

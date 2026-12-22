@@ -91,8 +91,17 @@ import {
                 <span>Explore Demos</span>
               </a>
             </div>
+          </header>
+
+          <!-- Interactive Code Showcase Window -->
+          <div class="w-full min-w-0 z-10 flex flex-col gap-3">
+            <app-code-window
+              [tabs]="codeTabs"
+              [activeTab]="activeTabIndex()"
+              (activeTabChange)="onTabChange($event)"
+            />
             <!-- Synchronized Install Command Bar -->
-            <div class="w-full max-w-md flex flex-col gap-2 pt-1">
+            <div class="w-full flex flex-col gap-2">
               <app-package-manager-switcher
                 [pkg]="activeNpmPackage()"
                 [packages]="packageOptions"
@@ -119,15 +128,6 @@ import {
                 }
               </div>
             </div>
-          </header>
-
-          <!-- Interactive Code Showcase Window -->
-          <div class="w-full min-w-0 z-10">
-            <app-code-window
-              [tabs]="codeTabs"
-              [activeTab]="activeTabIndex()"
-              (activeTabChange)="onTabChange($event)"
-            />
           </div>
         </div>
       </section>
