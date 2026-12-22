@@ -19,9 +19,7 @@ export {
 } from './services/web-storage.service';
 export {
   WebSocketService,
-  type WebSocketConfig,
   type WebSocketMessage,
-  type WebSocketStatus,
   type WebSocketStatusV2,
   type WebSocketClientConfig,
   WebSocketClient,
