@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EntityStore, injectStorageSignal, storageResource, STORAGE_TRANSPORT } from './public-api';
+import { injectStorageSignal, storageResource, STORAGE_TRANSPORT } from './public-api';
+import { EntityStore } from '@angular-helpers/storage/entity-store';
 import { PBKDF2_ITERATIONS, encrypt, decrypt } from '../worker/src/utils/crypto.utils';
 import type { StorageTransport } from './services/storage-transport';
 

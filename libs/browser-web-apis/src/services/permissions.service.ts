@@ -9,9 +9,14 @@ export class PermissionsService extends BrowserApiBaseService implements Browser
     return 'permissions';
   }
 
+  /** Queries the browser Permissions API for the current PermissionStatus of the given descriptor. */
   async query(descriptor: PermissionDescriptor): Promise<PermissionStatus> {
     if (!this.isSupported()) {
-      throw new Error('Permissions API not supported in this environment');
+      throw this.createError(
+        'Permissions API not supported in this environment',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     try {

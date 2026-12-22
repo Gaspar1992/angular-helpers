@@ -44,6 +44,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     return this.window as WindowWithFileSystem;
   }
 
+  /** Opens a native file picker dialog and resolves with the selected File[] list. */
   async openFile(options: FileOpenOptions = {}): Promise<File[]> {
     this.ensureSupported();
     try {
@@ -58,6 +59,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Opens a native save-file picker dialog and writes the given string or Blob content to disk. */
   async saveFile(content: string | Blob, options: FileSaveOptions = {}): Promise<void> {
     this.ensureSupported();
     if (!this.win.showSaveFilePicker) {
@@ -77,6 +79,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Opens a native directory picker dialog and resolves with a FileSystemDirectoryHandle, or null if cancelled. */
   async openDirectory(
     options: {
       id?: string;
@@ -99,10 +102,12 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Reads the contents of a File object and resolves with its UTF-8 text string. */
   async readFileAsText(file: File): Promise<string> {
     return file.text();
   }
 
+  /** Reads the contents of a File object and resolves with its raw ArrayBuffer. */
   async readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
     return file.arrayBuffer();
   }

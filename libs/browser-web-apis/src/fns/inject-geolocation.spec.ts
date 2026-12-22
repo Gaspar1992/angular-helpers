@@ -35,6 +35,17 @@ describe('injectGeolocation', () => {
     expect(() => injectGeolocation()).toThrow(/injectGeolocation/);
   });
 
+  it('should detect support synchronously without waiting for a microtask', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectGeolocation();
+      expect(ref.isSupported()).toBe(true);
+    });
+  });
+
   it('should get current position and watch position', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],

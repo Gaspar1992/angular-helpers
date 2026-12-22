@@ -633,9 +633,9 @@ importers:
       '@angular/forms':
         specifier: 22.3.3
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
-      '@angular/platform-browser':
+      '@angular/router':
         specifier: 22.3.3
-        version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       rxjs:
         specifier: ^7.0.0 || ^8.0.0
         version: 7.8.2
@@ -660,15 +660,15 @@ importers:
       '@angular-helpers/testing':
         specifier: workspace:*
         version: link:../testing
-      '@angular/common':
-        specifier: 22.3.3
-        version: 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core':
         specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       ol:
         specifier: ^10.0.0
         version: 10.11.0
+      rxjs:
+        specifier: ^7.0.0 || ^8.0.0
+        version: 7.8.2
       tslib:
         specifier: 'catalog:'
         version: 2.9.1
@@ -723,9 +723,6 @@ importers:
       '@angular/core':
         specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
-      '@angular/platform-browser':
-        specifier: 22.3.3
-        version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@toon-format/toon':
         specifier: ^2.0.0
         version: 2.3.1
@@ -805,6 +802,9 @@ importers:
 
   libs/yjs:
     dependencies:
+      '@angular/common':
+        specifier: 22.3.3
+        version: 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core':
         specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)

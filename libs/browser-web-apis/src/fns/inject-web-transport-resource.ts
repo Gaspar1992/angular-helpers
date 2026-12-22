@@ -1,5 +1,4 @@
 import {
-  assertInInjectionContext,
   computed,
   DestroyRef,
   inject,
@@ -11,6 +10,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { Observable } from 'rxjs';
 import type {
   WebTransportOptions,
@@ -20,7 +20,7 @@ import type {
 
 export type WebTransportStatus = 'connecting' | 'connected' | 'closed' | 'error';
 
-export interface WebTransportResourceOptions extends WebTransportOptions {
+export interface WebTransportResourceOptions extends WebTransportOptions, InjectorOptions {
   /** Optional auto-connect flag. Defaults to true. */
   autoConnect?: boolean;
 }
@@ -59,263 +59,267 @@ export function injectWebTransportResource(
   url: string | Signal<string | null | undefined> | (() => string | null | undefined),
   options?: WebTransportResourceOptions,
 ): WebTransportResourceRef {
-  assertInInjectionContext(injectWebTransportResource);
-  const platformId = inject(PLATFORM_ID);
-  const destroyRef = inject(DestroyRef);
-  const isBrowser = isPlatformBrowser(platformId);
+  const { injector, ...transportOptions } = options ?? {};
 
-  const supported = signal<boolean>(false);
-  if (isBrowser) {
-    supported.set(typeof globalThis !== 'undefined' && 'WebTransport' in globalThis);
-  }
+  return assertInjector(injectWebTransportResource, injector, () => {
+    const platformId = inject(PLATFORM_ID);
+    const destroyRef = inject(DestroyRef);
+    const isBrowser = isPlatformBrowser(platformId);
 
-  const internalStatus = signal<WebTransportStatus>('closed');
-  const datagramSignal = signal<Uint8Array | null>(null);
-  let currentTransport: any = null;
-
-  const getUrl = (): string | null | undefined => {
-    if (typeof url === 'function') {
-      return url();
+    const supported = signal<boolean>(false);
+    if (isBrowser) {
+      supported.set(typeof globalThis !== 'undefined' && 'WebTransport' in globalThis);
     }
-    if (isSignal(url)) {
-      return (url as Signal<string | null | undefined>)();
-    }
-    return url;
-  };
 
-  const resource = rxResource<WebTransportSessionInfo | null, string | null>({
-    params: () => {
-      if (!isBrowser || !supported()) {
-        return 'UNSUPPORTED';
+    const internalStatus = signal<WebTransportStatus>('closed');
+    const datagramSignal = signal<Uint8Array | null>(null);
+    let currentTransport: any = null;
+
+    const getUrl = (): string | null | undefined => {
+      if (typeof url === 'function') {
+        return url();
       }
-      if (options?.autoConnect === false) {
-        return null;
+      if (isSignal(url)) {
+        return (url as Signal<string | null | undefined>)();
       }
-      const targetUrl = getUrl();
-      return targetUrl || null;
-    },
-    stream: (param) => {
-      const targetUrl = (param as any).request ?? (param as any).params;
-      const abortSignal = param.abortSignal;
-      if (targetUrl === 'UNSUPPORTED') {
-        return new Observable<WebTransportSessionInfo | null>((subscriber) => {
-          subscriber.error(new Error('WebTransport is not supported in this environment'));
-        });
-      }
+      return url;
+    };
 
-      internalStatus.set('connecting');
-
-      return new Observable<WebTransportSessionInfo | null>((subscriber) => {
-        let transport: any = null;
-        let datagramReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-        let active = true;
-
-        const WebTransportCtor = (globalThis as any).WebTransport;
-        if (!WebTransportCtor) {
-          internalStatus.set('error');
-          subscriber.error(new Error('WebTransport constructor is not available'));
-          return;
+    const resource = rxResource<WebTransportSessionInfo | null, string | null>({
+      params: () => {
+        if (!isBrowser || !supported()) {
+          return 'UNSUPPORTED';
+        }
+        if (options?.autoConnect === false) {
+          return null;
+        }
+        const targetUrl = getUrl();
+        return targetUrl || null;
+      },
+      stream: (param) => {
+        const targetUrl = (param as any).request ?? (param as any).params;
+        const abortSignal = param.abortSignal;
+        if (targetUrl === 'UNSUPPORTED') {
+          return new Observable<WebTransportSessionInfo | null>((subscriber) => {
+            subscriber.error(new Error('WebTransport is not supported in this environment'));
+          });
         }
 
-        try {
-          transport = new WebTransportCtor(targetUrl, options);
-          currentTransport = transport;
+        internalStatus.set('connecting');
 
-          const listenDatagrams = async (t: any) => {
-            if (!t.datagrams?.readable) return;
-            try {
-              const reader: ReadableStreamDefaultReader<Uint8Array> =
-                t.datagrams.readable.getReader();
-              datagramReader = reader;
-              while (active && currentTransport === t) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                if (value) {
-                  datagramSignal.set(value instanceof Uint8Array ? value : new Uint8Array(value));
-                }
-              }
-            } catch {
-              // Ignore reader cancellation errors
-            } finally {
+        return new Observable<WebTransportSessionInfo | null>((subscriber) => {
+          let transport: any = null;
+          let datagramReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+          let active = true;
+
+          const WebTransportCtor = (globalThis as any).WebTransport;
+          if (!WebTransportCtor) {
+            internalStatus.set('error');
+            subscriber.error(new Error('WebTransport constructor is not available'));
+            return;
+          }
+
+          try {
+            transport = new WebTransportCtor(targetUrl, options ? transportOptions : undefined);
+            currentTransport = transport;
+
+            const listenDatagrams = async (t: any) => {
+              if (!t.datagrams?.readable) return;
               try {
-                datagramReader?.releaseLock();
+                const reader: ReadableStreamDefaultReader<Uint8Array> =
+                  t.datagrams.readable.getReader();
+                datagramReader = reader;
+                while (active && currentTransport === t) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  if (value) {
+                    datagramSignal.set(value instanceof Uint8Array ? value : new Uint8Array(value));
+                  }
+                }
               } catch {
-                // Ignore if already released
+                // Ignore reader cancellation errors
+              } finally {
+                try {
+                  datagramReader?.releaseLock();
+                } catch {
+                  // Ignore if already released
+                }
+                datagramReader = null;
               }
-              datagramReader = null;
+            };
+
+            Promise.resolve(transport.ready).then(
+              () => {
+                if (!active) return;
+                internalStatus.set('connected');
+                subscriber.next({ transport, url: targetUrl });
+                listenDatagrams(transport);
+
+                if (transport.closed) {
+                  Promise.resolve(transport.closed).then(
+                    () => {
+                      if (active) {
+                        internalStatus.set('closed');
+                      }
+                    },
+                    (closedErr) => {
+                      if (active) {
+                        internalStatus.set('error');
+                        subscriber.error(
+                          closedErr instanceof Error ? closedErr : new Error(String(closedErr)),
+                        );
+                      }
+                    },
+                  );
+                }
+              },
+              (readyErr) => {
+                if (active) {
+                  internalStatus.set('error');
+                  subscriber.error(
+                    readyErr instanceof Error ? readyErr : new Error(String(readyErr)),
+                  );
+                }
+              },
+            );
+          } catch (err) {
+            internalStatus.set('error');
+            subscriber.error(err instanceof Error ? err : new Error(String(err)));
+          }
+
+          const cleanup = () => {
+            active = false;
+            if (typeof datagramReader?.cancel === 'function') {
+              void datagramReader.cancel().catch(() => {});
+            }
+            if (currentTransport === transport) {
+              currentTransport = null;
+            }
+            if (transport) {
+              try {
+                transport.close();
+              } catch {
+                // Ignore
+              }
+            }
+            if (internalStatus() === 'connected' || internalStatus() === 'connecting') {
+              internalStatus.set('closed');
             }
           };
 
-          Promise.resolve(transport.ready).then(
-            () => {
-              if (!active) return;
-              internalStatus.set('connected');
-              subscriber.next({ transport, url: targetUrl });
-              listenDatagrams(transport);
+          const abortHandler = () => {
+            cleanup();
+            subscriber.complete();
+          };
 
-              if (transport.closed) {
-                Promise.resolve(transport.closed).then(
-                  () => {
-                    if (active) {
-                      internalStatus.set('closed');
-                    }
-                  },
-                  (closedErr) => {
-                    if (active) {
-                      internalStatus.set('error');
-                      subscriber.error(
-                        closedErr instanceof Error ? closedErr : new Error(String(closedErr)),
-                      );
-                    }
-                  },
-                );
-              }
-            },
-            (readyErr) => {
-              if (active) {
-                internalStatus.set('error');
-                subscriber.error(
-                  readyErr instanceof Error ? readyErr : new Error(String(readyErr)),
-                );
-              }
-            },
-          );
-        } catch (err) {
-          internalStatus.set('error');
-          subscriber.error(err instanceof Error ? err : new Error(String(err)));
-        }
+          abortSignal.addEventListener('abort', abortHandler);
 
-        const cleanup = () => {
-          active = false;
-          if (typeof datagramReader?.cancel === 'function') {
-            void datagramReader.cancel().catch(() => {});
-          }
-          if (currentTransport === transport) {
-            currentTransport = null;
-          }
-          if (transport) {
-            try {
-              transport.close();
-            } catch {
-              // Ignore
-            }
-          }
-          if (internalStatus() === 'connected' || internalStatus() === 'connecting') {
-            internalStatus.set('closed');
-          }
-        };
+          return () => {
+            cleanup();
+            abortSignal.removeEventListener('abort', abortHandler);
+          };
+        });
+      },
+    });
 
-        const abortHandler = () => {
-          cleanup();
-          subscriber.complete();
-        };
-
-        abortSignal.addEventListener('abort', abortHandler);
-
-        return () => {
-          cleanup();
-          abortSignal.removeEventListener('abort', abortHandler);
-        };
-      });
-    },
-  });
-
-  const status = computed<WebTransportStatus>(() => {
-    if (!isBrowser || !supported()) {
-      return 'error';
-    }
-
-    const resStatus = resource.status();
-    if (resStatus === 'error') {
-      return 'error';
-    }
-
-    try {
-      resource.value();
-    } catch {
-      return 'error';
-    }
-
-    if (internalStatus() === 'closed') {
-      const u = getUrl();
-      if (options?.autoConnect !== false && u && resStatus !== 'resolved') {
-        return 'connecting';
+    const status = computed<WebTransportStatus>(() => {
+      if (!isBrowser || !supported()) {
+        return 'error';
       }
-    }
-    return internalStatus();
-  });
 
-  const sendDatagram = async (data: Uint8Array | ArrayBuffer): Promise<void> => {
-    if (!currentTransport || status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
-    }
-    const payload = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const writer = currentTransport.datagrams?.writable?.getWriter();
-    if (!writer) {
-      throw new Error('Datagrams writable stream is not available');
-    }
-    try {
-      await writer.write(payload);
-    } finally {
-      writer.releaseLock();
-    }
-  };
+      const resStatus = resource.status();
+      if (resStatus === 'error') {
+        return 'error';
+      }
 
-  const createUnidirectionalStream = async (
-    streamOptions?: Record<string, unknown>,
-  ): Promise<WritableStream<Uint8Array>> => {
-    if (!currentTransport || status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
-    }
-    return await currentTransport.createUnidirectionalStream(streamOptions);
-  };
-
-  const createBidirectionalStream = async (): Promise<WebTransportBidirectionalStream> => {
-    if (!currentTransport || status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
-    }
-    return await currentTransport.createBidirectionalStream();
-  };
-
-  const close = (closeInfo?: WebTransportCloseInfo): void => {
-    if (currentTransport) {
-      const t = currentTransport;
-      currentTransport = null;
       try {
-        t.close(closeInfo);
+        resource.value();
       } catch {
-        // Ignore
+        return 'error';
       }
-    }
-    internalStatus.set('closed');
-  };
 
-  destroyRef.onDestroy(() => {
-    close();
+      if (internalStatus() === 'closed') {
+        const u = getUrl();
+        if (options?.autoConnect !== false && u && resStatus !== 'resolved') {
+          return 'connecting';
+        }
+      }
+      return internalStatus();
+    });
+
+    const sendDatagram = async (data: Uint8Array | ArrayBuffer): Promise<void> => {
+      if (!currentTransport || status() !== 'connected') {
+        throw new Error('WebTransport is not connected');
+      }
+      const payload = data instanceof Uint8Array ? data : new Uint8Array(data);
+      const writer = currentTransport.datagrams?.writable?.getWriter();
+      if (!writer) {
+        throw new Error('Datagrams writable stream is not available');
+      }
+      try {
+        await writer.write(payload);
+      } finally {
+        writer.releaseLock();
+      }
+    };
+
+    const createUnidirectionalStream = async (
+      streamOptions?: Record<string, unknown>,
+    ): Promise<WritableStream<Uint8Array>> => {
+      if (!currentTransport || status() !== 'connected') {
+        throw new Error('WebTransport is not connected');
+      }
+      return await currentTransport.createUnidirectionalStream(streamOptions);
+    };
+
+    const createBidirectionalStream = async (): Promise<WebTransportBidirectionalStream> => {
+      if (!currentTransport || status() !== 'connected') {
+        throw new Error('WebTransport is not connected');
+      }
+      return await currentTransport.createBidirectionalStream();
+    };
+
+    const close = (closeInfo?: WebTransportCloseInfo): void => {
+      if (currentTransport) {
+        const t = currentTransport;
+        currentTransport = null;
+        try {
+          t.close(closeInfo);
+        } catch {
+          // Ignore
+        }
+      }
+      internalStatus.set('closed');
+    };
+
+    destroyRef.onDestroy(() => {
+      close();
+    });
+
+    return {
+      resource: resource as unknown as ResourceRef<WebTransportSessionInfo | null>,
+      status,
+      datagram: datagramSignal.asReadonly(),
+      isSupported: supported.asReadonly(),
+      sendDatagram,
+      createUnidirectionalStream,
+      createBidirectionalStream,
+      get incomingUnidirectionalStreams() {
+        return currentTransport?.incomingUnidirectionalStreams ?? null;
+      },
+      get incomingBidirectionalStreams() {
+        return currentTransport?.incomingBidirectionalStreams ?? null;
+      },
+      close,
+    };
   });
-
-  return {
-    resource: resource as unknown as ResourceRef<WebTransportSessionInfo | null>,
-    status,
-    datagram: datagramSignal.asReadonly(),
-    isSupported: supported.asReadonly(),
-    sendDatagram,
-    createUnidirectionalStream,
-    createBidirectionalStream,
-    get incomingUnidirectionalStreams() {
-      return currentTransport?.incomingUnidirectionalStreams ?? null;
-    },
-    get incomingBidirectionalStreams() {
-      return currentTransport?.incomingBidirectionalStreams ?? null;
-    },
-    close,
-  };
 }
 
 export function injectWebTransport(
   url: string | Signal<string | null | undefined> | (() => string | null | undefined),
   options?: WebTransportResourceOptions,
 ): WebTransportResourceRef {
-  assertInInjectionContext(injectWebTransport);
-  return injectWebTransportResource(url, options);
+  return assertInjector(injectWebTransport, options?.injector, () =>
+    injectWebTransportResource(url, options),
+  );
 }

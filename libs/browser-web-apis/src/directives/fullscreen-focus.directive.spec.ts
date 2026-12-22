@@ -57,14 +57,101 @@ describe('FullscreenFocusDirective', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('should preventDefault on Tab when fullscreen is active but no focusable elements have dimensions', () => {
+  it('should not preventDefault on Tab when fullscreen is active and no focusable elements have dimensions', () => {
     fullscreenService.fullscreenElement = container;
     fullscreenService.watchSubject.next(true);
 
     // By default in JSDOM offsetWidth/offsetHeight are 0
     const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
     container.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('should restore focus to the previously focused element when exiting fullscreen entered via click', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Open fullscreen';
+    document.body.appendChild(trigger);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    const directive =
+      result.fixture.debugElement.children[0].injector.get(FullscreenFocusDirective);
+    await directive.onClick();
+
+    fullscreenService.fullscreenElement = container;
+    fullscreenService.watchSubject.next(true);
+    btn1.focus();
+    expect(document.activeElement).toBe(btn1);
+
+    fullscreenService.fullscreenElement = null;
+    fullscreenService.watchSubject.next(false);
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.remove();
+  });
+
+  it('should restore focus to the previously focused element when entering fullscreen without onClick', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'External trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    fullscreenService.fullscreenElement = container;
+    fullscreenService.watchSubject.next(true);
+    btn2.focus();
+    expect(document.activeElement).toBe(btn2);
+
+    fullscreenService.fullscreenElement = null;
+    fullscreenService.watchSubject.next(false);
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.remove();
+  });
+
+  it('should ignore detached trigger elements when restoring focus on fullscreen exit', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Detached trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const focusSpy = vi.spyOn(trigger, 'focus');
+
+    fullscreenService.fullscreenElement = container;
+    fullscreenService.watchSubject.next(true);
+    btn1.focus();
+
+    trigger.remove();
+
+    fullscreenService.fullscreenElement = null;
+    fullscreenService.watchSubject.next(false);
+    expect(focusSpy).not.toHaveBeenCalled();
+  });
+
+  it('should clear captured trigger focus if toggle rejects', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Rejected trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const focusSpy = vi.spyOn(trigger, 'focus');
+    fullscreenService.toggle.mockRejectedValueOnce(new Error('Blocked'));
+
+    const directive =
+      result.fixture.debugElement.children[0].injector.get(FullscreenFocusDirective);
+    await directive.onClick();
+
+    // Subsequent programmatic fullscreen enter/exit with a different active element
+    btn1.focus();
+    fullscreenService.fullscreenElement = container;
+    fullscreenService.watchSubject.next(true);
+    btn2.focus();
+
+    fullscreenService.fullscreenElement = null;
+    fullscreenService.watchSubject.next(false);
+    expect(focusSpy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(btn1);
+
+    trigger.remove();
   });
 
   it('should trap focus forward and backward on Tab / Shift+Tab when fullscreen is active', () => {

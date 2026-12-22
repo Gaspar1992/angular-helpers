@@ -41,6 +41,7 @@ export class IdleDetectorService extends BrowserApiBaseService {
     return 'idleDetector';
   }
 
+  /** Requests user permission to detect user and screen idle states. */
   async requestPermission(): Promise<PermissionState> {
     this.ensureSupported();
     const IdleDetectorClass = (this.window as unknown as WindowWithIdleDetector).IdleDetector!;

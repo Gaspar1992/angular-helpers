@@ -6,12 +6,9 @@ import {
   signal,
   resourceFromSnapshots,
 } from '@angular/core';
-import {
-  injectEntityStore,
-  injectStorageSignal,
-  injectStorageResource,
-  OfflineSyncService,
-} from '@angular-helpers/storage';
+import { injectStorageSignal, injectStorageResource } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
+import { OfflineSyncService } from '@angular-helpers/storage/offline-sync';
 import {
   BrowserCapabilityService,
   BatteryService,

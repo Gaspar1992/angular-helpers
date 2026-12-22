@@ -1,12 +1,8 @@
 import { Component, effect, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
-import {
-  provideStorage,
-  injectStorageSignal,
-  injectStorageResource,
-  EntityStore,
-} from './public-api';
+import { provideStorage, injectStorageSignal, injectStorageResource } from './public-api';
+import { EntityStore } from '@angular-helpers/storage/entity-store';
 import type { StorageTransport } from './services/storage-transport';
 
 function createMemoryTransport(initial: Record<string, unknown>): StorageTransport {

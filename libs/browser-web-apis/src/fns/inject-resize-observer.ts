@@ -1,4 +1,5 @@
-import { assertInInjectionContext, computed, type Signal } from '@angular/core';
+import { computed, type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
 import { type ElementSize, type ResizeObserverOptions } from '../services/resize-observer.service';
 import { isResizeObserverSupported, resizeObserverStream } from '../utils/resize-observer.utils';
@@ -15,23 +16,26 @@ export interface ResizeRef {
 
 export function injectResizeObserver(
   elementOrRef: ElementInput,
-  options?: ResizeObserverOptions,
+  options?: ResizeObserverOptions & InjectorOptions,
 ): ResizeRef {
-  assertInInjectionContext(injectResizeObserver);
+  const { injector, ...observerOptions } = options ?? {};
+  const streamOpts = options ? observerOptions : undefined;
 
-  const size = observeElementSignal<ElementSize | null>(elementOrRef, {
-    initialValue: () => null,
-    isSupported: isResizeObserverSupported,
-    createStream: (el) => resizeObserverStream(el, options),
-    debounceMs: options?.debounceMs,
-    throttleMs: options?.throttleMs,
+  return assertInjector(injectResizeObserver, injector, () => {
+    const size = observeElementSignal<ElementSize | null>(elementOrRef, {
+      initialValue: () => null,
+      isSupported: isResizeObserverSupported,
+      createStream: (el) => resizeObserverStream(el, streamOpts),
+      debounceMs: observerOptions.debounceMs,
+      throttleMs: observerOptions.throttleMs,
+    });
+
+    return {
+      size,
+      width: computed(() => size()?.width ?? 0),
+      height: computed(() => size()?.height ?? 0),
+      inlineSize: computed(() => size()?.inlineSize ?? 0),
+      blockSize: computed(() => size()?.blockSize ?? 0),
+    };
   });
-
-  return {
-    size,
-    width: computed(() => size()?.width ?? 0),
-    height: computed(() => size()?.height ?? 0),
-    inlineSize: computed(() => size()?.inlineSize ?? 0),
-    blockSize: computed(() => size()?.blockSize ?? 0),
-  };
 }

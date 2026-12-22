@@ -47,10 +47,12 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
       ?.BarcodeDetector;
   }
 
+  /** Returns true when the browser supports the Shape Detection BarcodeDetector API. */
   override isSupported(): boolean {
     return this.isBrowserEnvironment() && Boolean(this.window && 'BarcodeDetector' in this.window);
   }
 
+  /** Resolves with the list of BarcodeFormat types supported by the current browser. */
   async getSupportedFormats(): Promise<BarcodeFormat[]> {
     if (!this.isSupported()) {
       return [];
@@ -58,15 +60,17 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
     return this.getBarcodeDetectorClass()!.getSupportedFormats();
   }
 
+  /** Scans an ImageBitmapSource (image, video, canvas, or bitmap) and resolves with all detected barcodes. */
   async detect(source: ImageBitmapSource, formats?: BarcodeFormat[]): Promise<DetectedBarcode[]> {
     if (!this.isSupported()) {
-      throw new Error('BarcodeDetector API not supported');
+      throw this.createError('BarcodeDetector API not supported', undefined, 'NOT_SUPPORTED');
     }
 
     const detector = new (this.getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
     return detector.detect(source);
   }
 
+  /** Continuously scans frames from an HTMLVideoElement at the configured interval and emits detected barcodes. */
   detectStream(
     video: HTMLVideoElement,
     options: { formats?: BarcodeFormat[]; interval?: number } = {},
