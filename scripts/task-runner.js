@@ -93,7 +93,9 @@ const tasks = {
       envVars.CI = '1';
       envVars.BROWSER_TEST_USE_HTTPS = 'false';
       envVars.BROWSER_TEST_SERVER_CMD = `node ${process.cwd()}/dist/angular-helpers/server/server.mjs`;
-      cmd += ' --project=firefox-smoke --project=webkit-smoke --workers=1';
+      // WebKitGTK 27.2 on Ubuntu 24.04 headless runners repeatedly crashes/hangs;
+      // keep webkit-smoke available for local runs via --project=webkit-smoke.
+      cmd += ' --project=firefox-smoke --workers=1';
     } else if (mode === 'install') {
       cmd = 'playwright install chromium';
     } else if (mode === 'install:all') {

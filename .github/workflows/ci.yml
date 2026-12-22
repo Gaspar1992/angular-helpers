@@ -170,7 +170,7 @@ jobs:
           retention-days: 14
 
   cross-browser-smoke:
-    name: Cross-browser smoke (firefox + webkit)
+    name: Cross-browser smoke (firefox)
     # Only run on pushes to main (post-merge validation) to save PR minutes.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -186,18 +186,18 @@ jobs:
         uses: ./.github/actions/setup
         with:
           playwright-cache: 'true'
-          playwright-cache-key: 'firefox-webkit'
+          playwright-cache-key: 'firefox'
 
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
 
-      - name: Install Playwright Firefox and WebKit
+      - name: Install Playwright Firefox
         if: steps.setup.outputs.playwright-cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps firefox webkit
+        run: pnpm exec playwright install --with-deps firefox
 
-      - name: Install Playwright Firefox and WebKit OS dependencies
+      - name: Install Playwright Firefox OS dependencies
         if: steps.setup.outputs.playwright-cache-hit == 'true'
-        run: pnpm exec playwright install-deps firefox webkit
+        run: pnpm exec playwright install-deps firefox
 
       - name: Run cross-browser smoke suite
         run: pnpm nx e2e web-e2e --configuration cross
