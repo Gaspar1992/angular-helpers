@@ -714,6 +714,111 @@ function isVariableRepeatingQuantifier(node: RegexAstNode): node is QuantifierNo
   return node.type === 'Quantifier' && isRepeatingQuantifier(node) && isVariableQuantifier(node);
 }
 
+function unwrapTransparentNode(node: RegexAstNode): RegexAstNode {
+  let current = node;
+  let groupDepth = 0;
+  while (groupDepth <= MAX_NESTING_DEPTH) {
+    if (current.type === 'Group') {
+      groupDepth++;
+      current = current.body;
+    } else if (current.type === 'Disjunction' && current.alternatives.length === 1) {
+      current = current.alternatives[0];
+    } else if (current.type === 'Sequence' && current.elements.length === 1) {
+      current = current.elements[0];
+    } else {
+      break;
+    }
+  }
+  return current;
+}
+
+function extractTrailingVariableRepeatingQuantifiers(
+  node: RegexAstNode,
+  depth = 0,
+): QuantifierNode[] {
+  if (depth > MAX_NESTING_DEPTH) {
+    return [];
+  }
+  if (isVariableRepeatingQuantifier(node)) {
+    return [node];
+  }
+  switch (node.type) {
+    case 'Group':
+      return extractTrailingVariableRepeatingQuantifiers(node.body, depth + 1);
+    case 'Disjunction': {
+      const result: QuantifierNode[] = [];
+      for (const alt of node.alternatives) {
+        result.push(...extractTrailingVariableRepeatingQuantifiers(alt, depth));
+      }
+      return result;
+    }
+    case 'Sequence': {
+      const result: QuantifierNode[] = [];
+      for (let i = node.elements.length - 1; i >= 0; i--) {
+        const el = node.elements[i];
+        result.push(...extractTrailingVariableRepeatingQuantifiers(el, depth));
+        if (!canMatchEmpty(el)) {
+          break;
+        }
+      }
+      return result;
+    }
+    default:
+      return [];
+  }
+}
+
+function extractLeadingVariableRepeatingQuantifiers(
+  node: RegexAstNode,
+  depth = 0,
+): QuantifierNode[] {
+  if (depth > MAX_NESTING_DEPTH) {
+    return [];
+  }
+  if (isVariableRepeatingQuantifier(node)) {
+    return [node];
+  }
+  switch (node.type) {
+    case 'Group':
+      return extractLeadingVariableRepeatingQuantifiers(node.body, depth + 1);
+    case 'Disjunction': {
+      const result: QuantifierNode[] = [];
+      for (const alt of node.alternatives) {
+        result.push(...extractLeadingVariableRepeatingQuantifiers(alt, depth));
+      }
+      return result;
+    }
+    case 'Sequence': {
+      const result: QuantifierNode[] = [];
+      for (const el of node.elements) {
+        result.push(...extractLeadingVariableRepeatingQuantifiers(el, depth));
+        if (!canMatchEmpty(el)) {
+          break;
+        }
+      }
+      return result;
+    }
+    default:
+      return [];
+  }
+}
+
+function singleAtomCharSet(node: RegexAstNode): CharSet | null {
+  const unwrapped = unwrapTransparentNode(node);
+  switch (unwrapped.type) {
+    case 'Literal':
+      return [[unwrapped.codePoint, unwrapped.codePoint]];
+    case 'CharClass':
+      return unwrapped.charSet;
+    case 'Shorthand':
+      return shorthandCharSet(unwrapped.kind);
+    case 'Dot':
+      return DOT_RANGES;
+    default:
+      return null;
+  }
+}
+
 /**
  * Analyzes a parsed RegExp AST for structural ReDoS hazards and complexity metrics.
  */
@@ -768,26 +873,48 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
       }
 
       case 'Sequence': {
-        // Check for adjacent ambiguous quantifiers (possibly separated only by nullable elements)
+        // Check for adjacent ambiguous quantifiers (possibly separated by nullable elements
+        // or non-nullable single-atom separators that overlap with the preceding quantifier)
         const elements = node.elements;
         for (let i = 0; i < elements.length; i++) {
-          const left = elements[i];
-          if (!isVariableRepeatingQuantifier(left)) continue;
-          const leftLast = lastChars(left);
-          const leftFirst = firstChars(left);
+          const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(elements[i]);
+          if (leftQuantifiers.length === 0) continue;
+
+          let leftLast: CharSet = [];
+          let leftFirst: CharSet = [];
+          for (const q of leftQuantifiers) {
+            leftLast = unionCharSets(leftLast, lastChars(q));
+            leftFirst = unionCharSets(leftFirst, firstChars(q));
+          }
+
+          let separatorChars: CharSet = [];
           for (let j = i + 1; j < elements.length; j++) {
             const right = elements[j];
-            if (isVariableRepeatingQuantifier(right)) {
-              const rightFirst = firstChars(right);
+            const rightQuantifiers = extractLeadingVariableRepeatingQuantifiers(right);
+            if (rightQuantifiers.length > 0) {
+              let rightFirst: CharSet = [];
+              for (const q of rightQuantifiers) {
+                rightFirst = unionCharSets(rightFirst, firstChars(q));
+              }
               if (
                 charSetsIntersect(leftLast, rightFirst) ||
-                charSetsIntersect(leftFirst, rightFirst)
+                charSetsIntersect(leftFirst, rightFirst) ||
+                (separatorChars.length > 0 && charSetsIntersect(separatorChars, rightFirst))
               ) {
                 findings.adjacentAmbiguousQuantifiers++;
                 break;
               }
             }
             if (!canMatchEmpty(right)) {
+              const sepCharSet = singleAtomCharSet(right);
+              if (
+                sepCharSet !== null &&
+                (charSetsIntersect(leftLast, sepCharSet) ||
+                  charSetsIntersect(leftFirst, sepCharSet))
+              ) {
+                separatorChars = unionCharSets(separatorChars, sepCharSet);
+                continue;
+              }
               break;
             }
           }
