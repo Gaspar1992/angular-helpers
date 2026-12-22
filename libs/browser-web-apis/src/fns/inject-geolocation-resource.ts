@@ -1,7 +1,12 @@
 import { computed, inject, signal, type Signal, type ResourceRef } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
-import { injectErrorBoundaryReporter, NAVIGATOR } from '@angular-helpers/core';
+import {
+  assertInjector,
+  injectErrorBoundaryReporter,
+  type InjectorOptions,
+  NAVIGATOR,
+} from '@angular-helpers/core';
 import { createBrowserSignal, injectIsBrowser } from '../tokens/ssr.token';
 
 export interface GeolocationResourceOptions extends PositionOptions, InjectorOptions {
