@@ -8,6 +8,8 @@ import {
   WINDOW,
 } from '@angular-helpers/core';
 import { WebStorageTransport } from './web-storage.transport';
+import { STORAGE_CRYPTO } from './storage.tokens';
+import { encrypt, decrypt } from '@angular-helpers/storage/worker';
 
 describe('WebStorageTransport', () => {
   let mockLocalStorage: any;
@@ -111,6 +113,16 @@ describe('WebStorageTransport', () => {
   });
 
   it('should encrypt data on write and decrypt on read with a passphrase', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WINDOW, useValue: mockWindow },
+        { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+        { provide: SESSION_STORAGE, useValue: mockSessionStorage },
+        { provide: STORAGE_CRYPTO, useValue: { encrypt, decrypt } },
+      ],
+    });
+
     await TestBed.runInInjectionContext(async () => {
       const transport = new WebStorageTransport(passphrase);
       const secret = { apiKey: 'ultra-secret-key' };
@@ -128,7 +140,32 @@ describe('WebStorageTransport', () => {
     });
   });
 
+  it('should throw clear errors when encrypt or toon is requested without strategy providers', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport(passphrase);
+
+      await expect(transport.write('k', { a: 1 }, { encrypt: true })).rejects.toThrow(
+        /withCrypto\(\)/,
+      );
+      await expect(transport.read('k', { encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+      await expect(transport.write('k', { a: 1 }, { serializer: 'toon' })).rejects.toThrow(
+        /withToon\(\)/,
+      );
+      await expect(transport.read('k', { serializer: 'toon' })).rejects.toThrow(/withToon\(\)/);
+    });
+  });
+
   it('should throw on write and return undefined on read when passphrase is missing', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WINDOW, useValue: mockWindow },
+        { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+        { provide: SESSION_STORAGE, useValue: mockSessionStorage },
+        { provide: STORAGE_CRYPTO, useValue: { encrypt, decrypt } },
+      ],
+    });
+
     await TestBed.runInInjectionContext(async () => {
       const transport = new WebStorageTransport(); // No passphrase
 

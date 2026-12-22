@@ -3,7 +3,7 @@ import { HttpBackend, HttpRequest } from '@angular/common/http';
 import { fromEvent } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { INDEXED_DB, injectPlatform, NAVIGATOR, WINDOW } from '@angular-helpers/core';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
+import { resolveStorageLogger } from '@angular-helpers/storage';
 import { OFFLINE_SYNC_SERVICE_DEFAULTS } from './offline-sync.constants';
 
 @Injectable({ providedIn: 'root' })

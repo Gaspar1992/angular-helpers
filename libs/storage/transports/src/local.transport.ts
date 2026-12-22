@@ -1,21 +1,44 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
-import type { StorageTransport } from './storage-transport';
-import { SECURE_STORAGE_PASSPHRASE } from '../tokens/storage.tokens';
-import { STORAGE_WORKER_FACTORY } from '../tokens/worker.tokens';
-import type { StorageSignalOptions } from '../interfaces/storage.types';
-import { WebStorageTransport } from './transports/web-storage.transport';
-import { IndexedDBTransport } from './transports/indexeddb.transport';
-import { CacheApiTransport } from './transports/cache-api.transport';
-import { WorkerStorageTransport } from './worker-transport';
-import { InMemoryStorageTransport } from './transports/in-memory.transport';
+import {
+  decrypt,
+  deserializeData,
+  encrypt,
+  IndexedDBTransport,
+  serializeData,
+  type StorageSignalOptions,
+  type StorageTransport,
+} from '@angular-helpers/storage/worker';
+import {
+  isPlaceholderPassphrase,
+  NOOP_STORAGE_LOGGER,
+  SECURE_STORAGE_PASSPHRASE,
+  STORAGE_LOGGER,
+  STORAGE_WORKER_FACTORY,
+  type StorageSerializerStrategy,
+  type TransportStrategyOptions,
+} from './storage.tokens';
+import { WebStorageTransport } from './web-storage.transport';
+import { CacheApiTransport } from './cache-api.transport';
+import { WorkerStorageTransport } from './worker.transport';
+import { InMemoryStorageTransport } from './in-memory.transport';
+
+const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
+  name: 'toon',
+  serialize: <T>(data: T) => serializeData(data, true),
+  deserialize: <T>(text: string) => deserializeData<T>(text, true),
+};
+
+const ALL_STRATEGIES: TransportStrategyOptions = {
+  crypto: { encrypt, decrypt },
+  serializers: [WORKER_TOON_SERIALIZER],
+};
 
 /**
- * Composite transport that delegates to specific storage strategies (local, indexeddb, cacheapi).
- * Acts as the default provider for STORAGE_TRANSPORT.
+ * Legacy composite transport that eagerly bundles all storage strategies (web storage,
+ * IndexedDB, Cache API, in-memory, Web Worker, WebCrypto, and TOON).
  *
- * Performance optimization: if a STORAGE_WORKER_FACTORY is provided and running in the main thread,
- * it automatically delegates to WorkerStorageTransport to move serialization/encryption off-main-thread.
+ * Prefer `provideStorage(withWebStorage(), withIndexedDB(), ...)` for tree-shakable setups.
  */
 @Injectable({ providedIn: 'root' })
 export class LocalStorageTransport implements StorageTransport {
@@ -40,15 +63,17 @@ export class LocalStorageTransport implements StorageTransport {
     let secret: string | undefined;
     let factory: (() => Worker) | undefined = undefined;
     let injectedWorkerTransport: WorkerStorageTransport | undefined;
+    let logger = NOOP_STORAGE_LOGGER;
 
     try {
       secret = inject(SECURE_STORAGE_PASSPHRASE, { optional: true }) ?? undefined;
       factory = inject(STORAGE_WORKER_FACTORY, { optional: true }) ?? undefined;
       injectedWorkerTransport = inject(WorkerStorageTransport, { optional: true }) ?? undefined;
+      logger = inject(STORAGE_LOGGER, { optional: true }) ?? NOOP_STORAGE_LOGGER;
       const destroyRef = inject(DestroyRef, { optional: true });
       destroyRef?.onDestroy(() => this.broadcastChannel?.close());
     } catch {
-      // Graceful fallback when executed outside Angular injection context (e.g. unit tests doing new LocalStorageTransport())
+      // Graceful fallback when executed outside Angular injection context
     }
 
     this.secretPassphrase = secret;
@@ -57,10 +82,10 @@ export class LocalStorageTransport implements StorageTransport {
     const { isBrowser, window: globalWindow } = injectPlatform();
     this.isBrowser = isBrowser;
 
-    this.webStorage = new WebStorageTransport(this.secretPassphrase);
+    this.webStorage = new WebStorageTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
     this.indexedDB = new IndexedDBTransport(this.secretPassphrase);
-    this.cacheApi = new CacheApiTransport(this.secretPassphrase);
-    this.inMemory = new InMemoryStorageTransport(this.secretPassphrase);
+    this.cacheApi = new CacheApiTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
+    this.inMemory = new InMemoryStorageTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
 
     if (isBrowser && this.workerFactory) {
       this.workerTransport = injectedWorkerTransport ?? new WorkerStorageTransport();
@@ -79,11 +104,7 @@ export class LocalStorageTransport implements StorageTransport {
   private assertPassphraseIfEncrypted(options: StorageSignalOptions): void {
     if (!options.encrypt) return;
     const passphrase = options.passphrase ?? this.secretPassphrase;
-    if (
-      !passphrase ||
-      passphrase === 'angular-helpers-secure-storage-passphrase' ||
-      passphrase === 'fallback-passphrase-angular-helpers-default-key-sec'
-    ) {
+    if (isPlaceholderPassphrase(passphrase)) {
       throw new Error(
         '[LocalStorageTransport] Encryption is enabled, but no custom passphrase was provided. ' +
           'Configure SECURE_STORAGE_PASSPHRASE or pass options.passphrase.',

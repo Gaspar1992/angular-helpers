@@ -4,7 +4,7 @@ import { DestroyRef } from '@angular/core';
 import { injectStorageSignal } from './inject-storage-signal';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { LocalStorageTransport } from '../services/local-transport';
+import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
 
 describe('injectStorageSignal', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -29,10 +29,10 @@ describe('injectStorageSignal', () => {
     );
   });
 
-  it('should fallback to LocalStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
+  it('should fallback to DefaultStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [LocalStorageTransport],
+      providers: [DefaultStorageTransport],
     });
 
     await TestBed.runInInjectionContext(async () => {
@@ -279,7 +279,7 @@ describe('injectStorageSignal', () => {
   it('should not call JSON.stringify inside safeEqual and run only one JSON.stringify on changed transport writes', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [LocalStorageTransport],
+      providers: [DefaultStorageTransport],
     });
 
     const stringifySpy = vi.spyOn(JSON, 'stringify');

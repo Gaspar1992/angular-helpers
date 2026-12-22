@@ -5,9 +5,12 @@ import {
   type WritableSignal,
   assertInInjectionContext,
 } from '@angular/core';
-import { resolveStorageTransport } from '../utils/resolve-transport';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
-import type { EntityStoreOptions, StorageSignalOptions } from '../interfaces/storage.types';
+import {
+  resolveStorageLogger,
+  resolveStorageTransport,
+  type EntityStoreOptions,
+  type StorageSignalOptions,
+} from '@angular-helpers/storage';
 
 export class EntityStore<Id, Entity> {
   private readonly _rawMap = new Map<Id, Entity>();

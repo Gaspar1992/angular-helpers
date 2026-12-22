@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { WorkerStorageTransport } from './worker-transport';
-import { WorkerStorageRequest } from '../interfaces/worker-storage.types';
-import { STORAGE_WORKER_FACTORY } from '../tokens/worker.tokens';
+import { WorkerStorageTransport } from './worker.transport';
+import type { WorkerStorageRequest } from '@angular-helpers/storage/worker';
+import { STORAGE_WORKER_FACTORY } from './storage.tokens';
 
 describe('WorkerStorageTransport', () => {
   let mockWorker: any;

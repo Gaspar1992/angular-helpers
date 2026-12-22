@@ -4,7 +4,7 @@ import { HttpBackend, HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { INDEXED_DB, NAVIGATOR, provideUniversalBrowserMocks, WINDOW } from '@angular-helpers/core';
 import { OfflineSyncService } from './offline-sync.service';
-import { STORAGE_LOGGER } from '../tokens/storage.tokens';
+import { STORAGE_LOGGER } from '@angular-helpers/storage';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 describe('OfflineSyncService', () => {

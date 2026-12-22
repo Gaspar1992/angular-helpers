@@ -1,9 +1,20 @@
 import { inject, type ProviderToken } from '@angular/core';
-import type { StorageTransport } from '../storage-transport';
-import type { StorageSignalOptions } from '../../interfaces/storage-options.types';
-import { NOOP_STORAGE_LOGGER, type StorageLogger } from '../../tokens/storage.tokens';
-import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
+import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import {
+  deserializeWithStrategies,
+  findSerializer,
+  missingCryptoError,
+  missingToonError,
+  NOOP_STORAGE_LOGGER,
+  serializeWithStrategies,
+  STORAGE_CRYPTO,
+  STORAGE_SERIALIZERS,
+  type StorageCryptoStrategy,
+  type StorageLogger,
+  type StorageSerializerStrategy,
+  type TransportStrategyOptions,
+} from './storage.tokens';
 
 export class WebStorageTransport implements StorageTransport {
   private readonly platform = injectPlatform();
@@ -16,11 +27,22 @@ export class WebStorageTransport implements StorageTransport {
     SESSION_STORAGE,
     () => this.platform.window?.sessionStorage ?? null,
   );
+  private readonly crypto?: StorageCryptoStrategy;
+  private readonly serializers?: readonly StorageSerializerStrategy[];
 
   constructor(
     private readonly secretPassphrase?: string,
     private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
-  ) {}
+    strategies?: TransportStrategyOptions,
+  ) {
+    if (strategies) {
+      this.crypto = strategies.crypto;
+      this.serializers = strategies.serializers;
+    } else {
+      this.crypto = this.resolveOptionalToken(STORAGE_CRYPTO);
+      this.serializers = this.resolveOptionalToken(STORAGE_SERIALIZERS);
+    }
+  }
 
   private resolveToken<T>(token: ProviderToken<T>, fallback: () => T): T {
     try {
@@ -30,18 +52,34 @@ export class WebStorageTransport implements StorageTransport {
     }
   }
 
+  private resolveOptionalToken<T>(token: ProviderToken<T>): T | undefined {
+    try {
+      return inject(token, { optional: true }) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private getStorage(storageType: string): Storage | null {
     return storageType === 'session' ? this.sessionStorageRef : this.localStorageRef;
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = options?.serializer;
+
+    if (encryptData && !this.crypto) {
+      throw missingCryptoError('WebStorageTransport');
+    }
+    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
+      throw missingToonError('WebStorageTransport');
+    }
+
     if (!this.platform.isBrowser) {
       return undefined;
     }
 
     const storageType = options?.storageType ?? 'local';
-    const encryptData = options?.encrypt ?? false;
-    const useToon = options?.serializer === 'toon';
     const storage = this.getStorage(storageType);
     if (!storage) {
       return undefined;
@@ -54,10 +92,20 @@ export class WebStorageTransport implements StorageTransport {
       if (encryptData) {
         const passphrase = options?.passphrase ?? this.secretPassphrase;
         if (!passphrase) throw new Error('Encryption passphrase not provided');
-        const plainText = await decrypt(raw, passphrase);
-        return await deserializeData<T>(plainText, useToon);
+        const plainText = await this.crypto!.decrypt(raw, passphrase);
+        return await deserializeWithStrategies<T>(
+          plainText,
+          serializerName,
+          this.serializers,
+          'WebStorageTransport',
+        );
       }
-      return await deserializeData<T>(raw, useToon);
+      return await deserializeWithStrategies<T>(
+        raw,
+        serializerName,
+        this.serializers,
+        'WebStorageTransport',
+      );
     } catch (err) {
       this.logger.error(`[WebStorageTransport] Error reading key:`, key, err);
       return undefined;
@@ -65,24 +113,37 @@ export class WebStorageTransport implements StorageTransport {
   }
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = options?.serializer;
+
+    if (encryptData && !this.crypto) {
+      throw missingCryptoError('WebStorageTransport');
+    }
+    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
+      throw missingToonError('WebStorageTransport');
+    }
+
     if (!this.platform.isBrowser) {
       return;
     }
 
     const storageType = options?.storageType ?? 'local';
-    const encryptData = options?.encrypt ?? false;
-    const useToon = options?.serializer === 'toon';
     const storage = this.getStorage(storageType);
     if (!storage) {
       return;
     }
 
-    let payload = await serializeData(data, useToon);
+    let payload = await serializeWithStrategies(
+      data,
+      serializerName,
+      this.serializers,
+      'WebStorageTransport',
+    );
 
     if (encryptData) {
       const passphrase = options?.passphrase ?? this.secretPassphrase;
       if (!passphrase) throw new Error('Encryption passphrase not provided');
-      payload = await encrypt(payload, passphrase);
+      payload = await this.crypto!.encrypt(payload, passphrase);
     }
 
     storage.setItem(key, payload);
@@ -102,9 +163,12 @@ export class WebStorageTransport implements StorageTransport {
     const globalWindow = this.windowRef;
     const listener = (event: StorageEvent) => {
       if (event.key === key && event.newValue !== null) {
-        // Note: cross-tab sync usually doesn't know if toon was used for the remote update
-        // without additional metadata. For now we assume default JSON or toon if configured.
-        deserializeData<T>(event.newValue)
+        deserializeWithStrategies<T>(
+          event.newValue,
+          undefined,
+          this.serializers,
+          'WebStorageTransport',
+        )
           .then((val) => callback(val))
           .catch(() => {
             // Ignore failed parsing

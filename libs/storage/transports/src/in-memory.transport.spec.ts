@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { InMemoryStorageTransport } from './in-memory.transport';
+import { encrypt, decrypt } from '@angular-helpers/storage/worker';
 
 describe('InMemoryStorageTransport', () => {
   let transport: InMemoryStorageTransport;
   const passphrase = 'test-secret-passphrase';
+  const cryptoStrategies = { crypto: { encrypt, decrypt } };
 
   beforeEach(() => {
-    transport = new InMemoryStorageTransport(passphrase);
+    transport = new InMemoryStorageTransport(passphrase, undefined, cryptoStrategies);
   });
 
   it('should write a value and read it back successfully', async () => {
@@ -56,7 +58,7 @@ describe('InMemoryStorageTransport', () => {
 
   it('should handle encryption error when passphrase is not provided', async () => {
     const logger = { warn: vi.fn(), error: vi.fn() };
-    const noPassTransport = new InMemoryStorageTransport(undefined, logger); // No passphrase
+    const noPassTransport = new InMemoryStorageTransport(undefined, logger, cryptoStrategies); // No passphrase
     const consoleSpy = logger.error;
 
     await noPassTransport.write('encKey', { a: 1 }, { encrypt: true } as any);

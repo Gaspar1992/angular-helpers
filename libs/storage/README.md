@@ -12,21 +12,37 @@ Tiered, encrypted reactive storage for Angular 22+. Combines synchronous L1 Sign
 pnpm add @angular-helpers/storage
 ```
 
-### 2. Provider Setup
+### 2. Tree-Shakable Provider Setup
+
+Plain JSON `localStorage` / `sessionStorage` with SSR in-memory fallback works out of the box with zero extra configuration via the lightweight `DefaultStorageTransport` (without bundling IndexedDB, Cache API, workers, WebCrypto, or TOON).
+
+Opt into additional transports, encryption, or TOON serialization using composable `with*()` features:
 
 ```typescript
 import { ApplicationConfig } from '@angular/core';
-import { provideStorage } from '@angular-helpers/storage';
+import {
+  provideStorage,
+  withWebStorage,
+  withIndexedDB,
+  withCacheApi,
+  withCrypto,
+  withToon,
+} from '@angular-helpers/storage';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideStorage({
-      passphrase: 'app-secret-passphrase', // Required when encrypt: true is used
-      logger: console, // Optional StorageLogger (silent no-op by default)
-    }),
+    provideStorage(
+      withWebStorage(),
+      withIndexedDB(),
+      withCacheApi(),
+      withCrypto('app-secret-passphrase'), // Required when encrypt: true is used
+      withToon(), // Required when serializer: 'toon' is used
+    ),
   ],
 };
 ```
+
+> Requesting `encrypt: true`, `serializer: 'toon'`, or an unregistered `storageType` (such as `'indexeddb'` or `'cacheapi'`) without registering the matching `with*()` feature throws a clear runtime error.
 
 ### 3. Signal & Resource Storage (Static or Reactive Keys)
 
@@ -48,10 +64,10 @@ export class PrefsComponent {
 }
 ```
 
-### 4. O(1) Reactive `EntityStore`
+### 4. O(1) Reactive `EntityStore` (`@angular-helpers/storage/entity-store`)
 
 ```typescript
-import { injectEntityStore } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 
 interface Product {
   id: string;
@@ -70,16 +86,17 @@ const item = store.entitySignal('p1'); // O(1) Signal<Product | undefined>
 
 ---
 
-## Core Primitives
+## Core Primitives & Secondary Entry Points
 
-| Primitive                                                        | Category         | Description                                                                                    |
-| :--------------------------------------------------------------- | :--------------- | :--------------------------------------------------------------------------------------------- |
-| `provideStorage(config?)`                                        | **DI Setup**     | Configures AES-GCM passphrase, worker factory, `StorageLogger`, and custom `StorageTransport`. |
-| `injectStorageSignal(key, defaultValue, opts?)`                  | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys.                     |
-| `injectStorageResource(key, defaultValue, opts?)`                | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.                  |
-| `injectEntityStore(options)`                                     | **Entity State** | Freeze-on-write entity store with O(1) `entitySignal(id)` and microtask L2 persistence.        |
-| `OfflineSyncService`                                             | **Offline**      | Queues mutations offline and replays them when connectivity returns.                           |
-| `attachStorageWorker(opts?)` (`@angular-helpers/storage/worker`) | **Web Worker**   | Binds a hardened IndexedDB + BroadcastChannel RPC handler with no hardcoded passphrase.        |
+| Primitive / Entry Point                                          | Category         | Description                                                                                                                                  |
+| :--------------------------------------------------------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provideStorage(...features)`                                    | **DI Setup**     | Composes `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker()`, `withCrypto()`, `withToon()`.                              |
+| `injectStorageSignal(key, defaultValue, opts?)`                  | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys with lightweight default Web Storage.                              |
+| `injectStorageResource(key, defaultValue, opts?)`                | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.                                                                |
+| `@angular-helpers/storage/entity-store`                          | **Entity State** | `EntityStore` & `injectEntityStore(options)` with freeze-on-write and O(1) `entitySignal(id)`.                                               |
+| `@angular-helpers/storage/offline-sync`                          | **Offline**      | `OfflineSyncService` for queueing mutations offline and replaying when connectivity returns.                                                 |
+| `@angular-helpers/storage/transports`                            | **Transports**   | Individual transports (`WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`, `LocalStorageTransport`). |
+| `attachStorageWorker(opts?)` (`@angular-helpers/storage/worker`) | **Web Worker**   | Binds a hardened IndexedDB + BroadcastChannel RPC handler with no hardcoded passphrase.                                                      |
 
 ### 5. Web Worker Entry (`storage.worker.ts`)
 
