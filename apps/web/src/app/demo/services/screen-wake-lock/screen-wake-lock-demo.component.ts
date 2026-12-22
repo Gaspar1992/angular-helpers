@@ -2,15 +2,18 @@ import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-screen-wake-lock-demo',
   providers: [ScreenWakeLockService],
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="wl-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Screen Wake Lock"
         icon="🕯️"
         titleId="wl-title"
@@ -54,10 +57,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class ScreenWakeLockDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['screen-wake-lock'];
   private readonly svc = inject(ScreenWakeLockService);
 
   readonly supported = this.svc.isSupported();

@@ -17,6 +17,8 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
 import { createAsyncAction, extractErrorMessage } from '../shared/demo-async-action';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
+import { STORAGE_SNIPPETS } from './storage.snippets';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -57,6 +59,7 @@ interface TaskEntity {
     DemoHeroComponent,
     DemoStatusBannerComponent,
     WidgetErrorFallbackComponent,
+    DemoCardComponent,
     ScrollableRegionDirective,
     RovingFocusDirective,
   ],
@@ -70,6 +73,8 @@ interface TaskEntity {
   ],
 })
 export class StorageDemoComponent implements OnInit, OnDestroy {
+  protected readonly snippets = STORAGE_SNIPPETS;
+
   protected readonly tabs: ReadonlyArray<{
     id: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities';
     icon: string;

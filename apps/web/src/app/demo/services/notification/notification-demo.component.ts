@@ -2,15 +2,18 @@ import { Component, inject, signal } from '@angular/core';
 import { NotificationService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-notification-demo',
   providers: [NotificationService],
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="notif-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Notifications"
         icon="🔔"
         titleId="notif-title"
@@ -53,10 +56,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class NotificationDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['notification'];
   private readonly svc = inject(NotificationService);
 
   readonly supported = this.svc.isSupported();

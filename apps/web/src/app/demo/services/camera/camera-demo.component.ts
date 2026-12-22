@@ -2,14 +2,17 @@ import { Component, type OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-camera-demo',
-  imports: [FormsModule, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="cam-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Camera"
         icon="📸"
         titleId="cam-title"
@@ -124,10 +127,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class CameraDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['camera'];
   readonly supported = typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
 
   selectedCamera = '';

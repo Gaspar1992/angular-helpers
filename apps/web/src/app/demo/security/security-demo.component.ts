@@ -14,7 +14,9 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { SECURITY_SNIPPETS } from './security.snippets';
 
 interface LogEntry {
   id: number;
@@ -26,7 +28,14 @@ interface LogEntry {
 
 @Component({
   selector: 'app-security-demo',
-  imports: [DecimalPipe, FormsModule, SafeHtmlDirective, DemoHeroComponent, DemoFieldComponent],
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    SafeHtmlDirective,
+    DemoHeroComponent,
+    DemoCardComponent,
+    DemoFieldComponent,
+  ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -49,19 +58,12 @@ interface LogEntry {
       <!-- Demo Cards Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Regex Security -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-primary text-3xl">🔒</span> RegexSecurity
-            </h2>
+        <app-demo-card [demo]="snippets.regexSecurity" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-primary/30 text-primary font-bold"
               >ReDoS Protection</span
             >
-          </div>
-          <p class="svc-desc">
-            Safe regex execution in Web Workers to prevent main-thread freezing during complex
-            pattern matching.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -116,22 +118,15 @@ interface LogEntry {
               </div>
             }
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- WebCrypto -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-secondary text-3xl">🔐</span> WebCrypto
-            </h2>
+        <app-demo-card [demo]="snippets.webCrypto" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-secondary/30 text-secondary font-bold"
               >Native Crypto</span
             >
-          </div>
-          <p class="svc-desc">
-            Hardware-accelerated hashing, HMAC, and AES encryption using the browser's internal
-            crypto engine.
-          </p>
+          </ng-container>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button (click)="hashData()" class="btn btn-primary">SHA-256</button>
@@ -165,20 +160,13 @@ interface LogEntry {
               </div>
             }
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- SecureStorage -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-accent text-3xl">🗄️</span> SecureStorage
-            </h2>
+        <app-demo-card [demo]="snippets.secureStorage" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-accent/30 text-accent font-bold">AES-GCM</span>
-          </div>
-          <p class="svc-desc">
-            Authenticated encryption for localStorage and sessionStorage to protect sensitive user
-            preferences.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -233,22 +221,15 @@ interface LogEntry {
               </div>
             }
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- Input Sanitizer -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-info text-3xl">🧹</span> InputSanitizer
-            </h2>
+        <app-demo-card [demo]="snippets.inputSanitizer" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-info/30 text-info font-bold"
               >XSS Protection</span
             >
-          </div>
-          <p class="svc-desc">
-            Advanced HTML sanitization and strict URL validation to prevent Cross-Site Scripting
-            (XSS) attacks.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="space-y-2">
@@ -313,22 +294,19 @@ interface LogEntry {
               <div [safeHtml]="htmlInput()"></div>
             </div>
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- Password Strength -->
-        <section class="svc-card lg:col-span-2">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-success text-3xl">🔑</span> PasswordStrength
-            </h2>
+        <app-demo-card
+          class="lg:col-span-2"
+          [demo]="snippets.passwordStrength"
+          cardClass="svc-card"
+        >
+          <ng-container demo-badges>
             <span class="badge badge-outline border-success/30 text-success font-bold"
               >Entropy Analysis</span
             >
-          </div>
-          <p class="svc-desc">
-            Information-theoretic security assessment with zxcvbn-inspired entropy calculation and
-            real-time security tips.
-          </p>
+          </ng-container>
 
           <div class="space-y-8">
             <div class="flex flex-col sm:flex-row sm:items-end gap-4">
@@ -404,22 +382,15 @@ interface LogEntry {
               </div>
             }
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- Rate Limiter -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-warning text-3xl">⏳</span> RateLimiter
-            </h2>
+        <app-demo-card [demo]="snippets.rateLimiter" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-warning/30 text-warning font-bold"
               >Token Bucket</span
             >
-          </div>
-          <p class="svc-desc">
-            Client-side rate limiting with persistent local storage. Refills smoothly over time and
-            prevents spamming.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div
@@ -446,22 +417,15 @@ interface LogEntry {
               ℹ️ Try mashing the button, then refresh the page! The token count persists.
             </p>
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- WebAuthn -->
-        <section class="svc-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-success text-3xl">🔑</span> WebAuthn (Passkeys)
-            </h2>
+        <app-demo-card [demo]="snippets.webAuthn" cardClass="svc-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-success/30 text-success font-bold"
               >WebAuthn API</span
             >
-          </div>
-          <p class="svc-desc">
-            Passwordless authentication via security keys or built-in platform authenticators
-            (TouchID, Windows Hello).
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="grid grid-cols-2 gap-4">
@@ -521,7 +485,7 @@ interface LogEntry {
               </div>
             }
           </div>
-        </section>
+        </app-demo-card>
       </div>
 
       <!-- Activity Log -->
@@ -574,6 +538,8 @@ interface LogEntry {
   `,
 })
 export class SecurityDemoComponent {
+  readonly snippets = SECURITY_SNIPPETS;
+
   // Services
   private regexService = inject(RegexSecurityService);
   private cryptoService = inject(WebCryptoService);

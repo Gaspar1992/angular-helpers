@@ -3,15 +3,18 @@ import { DecimalPipe } from '@angular/common';
 import { FileSystemAccessService, PermissionsService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-file-system-access-demo',
   providers: [PermissionsService, FileSystemAccessService],
-  imports: [DecimalPipe, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, DecimalPipe, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="fs-acc-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="File System Access"
         icon="📁"
         titleId="fs-acc-title"
@@ -69,10 +72,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           }
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class FileSystemAccessDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['file-system-access'];
   private readonly svc = inject(FileSystemAccessService);
 
   readonly supported = this.svc.isSupported();

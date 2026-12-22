@@ -21,7 +21,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="api-banner-head">
-      @if (apiName()) {
+      @if (!embedded() && apiName()) {
         <h2 class="api-banner-title" [attr.id]="titleId() || null">
           @if (icon()) {
             <span class="api-banner-icon" aria-hidden="true">{{ icon() }}</span>
@@ -78,7 +78,7 @@ import {
       </div>
     </div>
 
-    @if (description()) {
+    @if (!embedded() && description()) {
       <p class="api-banner-desc">{{ description() }}</p>
     }
 
@@ -425,6 +425,7 @@ export class ApiSupportBannerComponent {
   readonly retryLabel = input<string>('Retry');
   readonly showRetry = input<boolean>(true);
   readonly showReset = input<boolean>(true);
+  readonly embedded = input<boolean>(false);
 
   readonly retry = output<void>();
   readonly resetError = output<void>();

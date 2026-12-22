@@ -4,15 +4,18 @@ import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/br
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-page-visibility-demo',
   providers: [PageVisibilityService],
-  imports: [CodeBlockComponent, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="vis-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Page Visibility"
         icon="👁️"
         titleId="vis-title"
@@ -126,10 +129,11 @@ this.svc.watch().subscribe(state => {
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class PageVisibilityDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['page-visibility'];
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 

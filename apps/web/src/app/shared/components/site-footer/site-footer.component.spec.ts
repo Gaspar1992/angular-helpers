@@ -21,7 +21,15 @@ describe('SiteFooterComponent', () => {
     const links = Array.from(nav!.querySelectorAll<HTMLAnchorElement>('a'));
     const labels = links.map((a) => a.textContent?.replace(/\s+/g, ' ').trim());
 
-    expect(labels).toEqual(['Docs', 'Demo', 'Blog', 'GitHub ↗', 'LinkedIn ↗', 'RSS ↗']);
+    expect(labels).toEqual([
+      'Docs',
+      'Demo',
+      'Blog',
+      'GitHub ↗',
+      'LinkedIn ↗',
+      'RSS ↗',
+      'Report Issue ↗',
+    ]);
 
     const githubLink = links.find((a) => a.textContent?.includes('GitHub'));
     expect(githubLink?.getAttribute('href')).toBe('https://github.com/Gaspar1992/angular-helpers');

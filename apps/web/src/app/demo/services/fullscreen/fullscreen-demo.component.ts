@@ -3,15 +3,18 @@ import { Subscription } from 'rxjs';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-fullscreen-demo',
   providers: [FullscreenService],
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="fs-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Fullscreen API"
         icon="🖥️"
         titleId="fs-title"
@@ -37,10 +40,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </button>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class FullscreenDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['fullscreen'];
   private readonly svc = inject(FullscreenService);
   private readonly subs: Subscription[] = [];
 

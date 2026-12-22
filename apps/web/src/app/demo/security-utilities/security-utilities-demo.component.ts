@@ -10,7 +10,9 @@ import {
   SensitiveClipboardService,
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { SECURITY_SNIPPETS } from '../security/security.snippets';
 
 interface DemoLog {
   id: number;
@@ -22,7 +24,14 @@ interface DemoLog {
 
 @Component({
   selector: 'app-security-utilities-demo',
-  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent, DemoFieldComponent],
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    ReactiveFormsModule,
+    DemoHeroComponent,
+    DemoCardComponent,
+    DemoFieldComponent,
+  ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -43,22 +52,16 @@ interface DemoLog {
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Reactive Forms validators -->
-        <section class="svc-card" data-testid="validators-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-primary text-3xl">✅</span> SecurityValidators
-            </h2>
+        <app-demo-card
+          [demo]="snippets.securityValidators"
+          cardClass="svc-card"
+          data-testid="validators-card"
+        >
+          <ng-container demo-badges>
             <span class="badge badge-outline border-primary/30 text-primary font-bold"
               >Reactive Forms</span
             >
-          </div>
-          <p class="svc-desc">
-            Sub-entry
-            <code
-              class="text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-lg border border-primary/10"
-              >@angular-helpers/security/forms</code
-            >.
-          </p>
+          </ng-container>
 
           <form [formGroup]="form" class="space-y-6">
             <div class="space-y-2">
@@ -137,24 +140,15 @@ interface DemoLog {
               </span>
             </div>
           </form>
-        </section>
+        </app-demo-card>
 
         <!-- JWT -->
-        <section class="svc-card" data-testid="jwt-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-secondary text-3xl">🔎</span> JwtService
-            </h2>
+        <app-demo-card [demo]="snippets.jwt" cardClass="svc-card" data-testid="jwt-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-secondary/30 text-secondary font-bold"
               >Decode only</span
             >
-          </div>
-          <p class="svc-desc">
-            Decode JWT payload and inspect expiration.
-            <span class="text-warning font-bold underline decoration-warning/30 underline-offset-4"
-              >Does not verify signature.</span
-            >
-          </p>
+          </ng-container>
 
           <app-demo-field fieldId="sec-util-jwt-input" label="JWT Token">
             <textarea
@@ -203,20 +197,15 @@ interface DemoLog {
               <span class="text-2xl">⚠️</span> {{ err }}
             </div>
           }
-        </section>
+        </app-demo-card>
 
         <!-- HIBP -->
-        <section class="svc-card" data-testid="hibp-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title"><span class="text-accent text-3xl">💧</span> HibpService</h2>
+        <app-demo-card [demo]="snippets.hibp" cardClass="svc-card" data-testid="hibp-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-accent/30 text-accent font-bold"
               >k-anonymity</span
             >
-          </div>
-          <p class="svc-desc">
-            Privacy-preserving breach check. Only the first 5 hex chars of the SHA-1 hash leave the
-            browser.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="space-y-2">
@@ -268,24 +257,17 @@ interface DemoLog {
               }
             </div>
           }
-        </section>
+        </app-demo-card>
 
         <!-- Rate Limiter -->
-        <section class="svc-card" data-testid="rate-limiter-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-info text-3xl">⏱️</span> RateLimiterService
-            </h2>
+        <app-demo-card
+          [demo]="snippets.rateLimiter"
+          cardClass="svc-card"
+          data-testid="rate-limiter-card"
+        >
+          <ng-container demo-badges>
             <span class="badge badge-outline border-info/30 text-info font-bold">token-bucket</span>
-          </div>
-          <p class="svc-desc">
-            Client-side rate limiting with policy
-            <code
-              class="text-info font-bold bg-info/10 px-1.5 py-0.5 rounded-lg border border-info/10"
-              >demo</code
-            >
-            (3 tokens, 0.05/s refill).
-          </p>
+          </ng-container>
 
           <div class="flex items-center gap-4 mb-8">
             <button
@@ -336,26 +318,15 @@ interface DemoLog {
               </ul>
             }
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- CSRF -->
-        <section class="svc-card" data-testid="csrf-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-warning text-3xl">🛡️</span> CsrfService
-            </h2>
+        <app-demo-card [demo]="snippets.csrf" cardClass="svc-card" data-testid="csrf-card">
+          <ng-container demo-badges>
             <span class="badge badge-outline border-warning/30 text-warning font-bold"
               >double-submit</span
             >
-          </div>
-          <p class="svc-desc">
-            Pair with
-            <code
-              class="text-warning font-bold bg-warning/10 px-1.5 py-0.5 rounded-lg border border-warning/10"
-              >withCsrfHeader()</code
-            >
-            interceptor for zero-config XSRF defense.
-          </p>
+          </ng-container>
 
           <div class="flex flex-wrap gap-4 mb-8">
             <button
@@ -383,22 +354,19 @@ interface DemoLog {
               {{ csrfToken() || '(no token currently stored)' }}
             </div>
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- Sensitive Clipboard -->
-        <section class="svc-card" data-testid="clipboard-card">
-          <div class="svc-card-head">
-            <h2 class="svc-card-title">
-              <span class="text-success text-3xl">📋</span> SensitiveClipboard
-            </h2>
+        <app-demo-card
+          [demo]="snippets.sensitiveClipboard"
+          cardClass="svc-card"
+          data-testid="clipboard-card"
+        >
+          <ng-container demo-badges>
             <span class="badge badge-outline border-success/30 text-success font-bold"
               >auto-clear</span
             >
-          </div>
-          <p class="svc-desc">
-            Copies and clears the clipboard after a delay, skipping the clear if third party content
-            was detected.
-          </p>
+          </ng-container>
 
           <div class="space-y-6">
             <div class="space-y-2">
@@ -439,7 +407,7 @@ interface DemoLog {
               >{{ clipboardStatus() }}</span
             >
           </div>
-        </section>
+        </app-demo-card>
       </div>
 
       <!-- Activity log -->
@@ -494,6 +462,7 @@ interface DemoLog {
   `,
 })
 export class SecurityUtilitiesDemoComponent {
+  readonly snippets = SECURITY_SNIPPETS;
   private readonly jwt = inject(JwtService);
   private readonly hibp = inject(HibpService);
   private readonly rateLimiter = inject(RateLimiterService);

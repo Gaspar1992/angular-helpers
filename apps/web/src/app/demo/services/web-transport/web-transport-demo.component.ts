@@ -3,14 +3,17 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-web-transport-demo',
-  imports: [ApiSupportBannerComponent, DemoFieldComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="wt-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="WebTransport Resource"
         icon="⚡"
         titleId="wt-title"
@@ -97,10 +100,11 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
           </p>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class WebTransportDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['web-transport'];
   readonly inputUrl = signal<string>('https://echo.webtransport.day');
   readonly activeUrl = signal<string>('');
   readonly error = signal<NormalizedApiError | null>(null);

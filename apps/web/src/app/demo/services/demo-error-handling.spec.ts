@@ -1,11 +1,23 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NotificationService } from '@angular-helpers/browser-web-apis';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { of, throwError } from 'rxjs';
+import {
+  IntersectionObserverService,
+  NetworkInformationService,
+  NotificationService,
+  ResizeObserverService,
+  ScreenOrientationService,
+} from '@angular-helpers/browser-web-apis';
 import { GeolocationDemoComponent } from './geolocation/geolocation-demo.component';
 import { NotificationDemoComponent } from './notification/notification-demo.component';
 import { CameraDemoComponent } from './camera/camera-demo.component';
 import { MediaRecorderDemoComponent } from './media-recorder/media-recorder-demo.component';
 import { ClipboardDemoComponent } from './clipboard/clipboard-demo.component';
+import { ScreenOrientationDemoComponent } from './screen-orientation/screen-orientation-demo.component';
+import { NetworkInformationDemoComponent } from './network-information/network-information-demo.component';
+import { IntersectionObserverDemoComponent } from './intersection-observer/intersection-observer-demo.component';
+import { ResizeObserverDemoComponent } from './resize-observer/resize-observer-demo.component';
 
 describe('Browser Web API demo error recovery', () => {
   const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
@@ -13,6 +25,10 @@ describe('Browser Web API demo error recovery', () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions');
   const originalMediaRecorder = Object.getOwnPropertyDescriptor(window, 'MediaRecorder');
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
 
   afterEach(() => {
     const restore = (
@@ -282,5 +298,178 @@ describe('Browser Web API demo error recovery', () => {
     fixture.componentInstance.retry();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  it('ScreenOrientationDemoComponent handles watch updates, lock/unlock errors, retry, and resetError', async () => {
+    const lock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Lock denied'))
+      .mockResolvedValueOnce(undefined);
+    const unlock = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('Unlock failed');
+      })
+      .mockImplementationOnce(() => undefined);
+
+    TestBed.overrideComponent(ScreenOrientationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ScreenOrientationService,
+            useValue: {
+              isSupported: () => true,
+              getSnapshot: () => ({ type: 'landscape-primary', angle: 90 }),
+              watch: () => of({ type: 'portrait-primary', angle: 0 }),
+              lock,
+              unlock,
+            },
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(ScreenOrientationDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    expect(comp.orientation()).toBe('portrait-primary');
+    comp.setMode('Signal Fn');
+    expect(comp.apiMode()).toBe('Signal Fn');
+
+    await comp.lock('landscape');
+    expect(comp.error()).not.toBeNull();
+    comp.retry();
+    await Promise.resolve();
+    expect(lock).toHaveBeenCalledTimes(2);
+
+    comp.unlock();
+    expect(comp.error()).not.toBeNull();
+    comp.retry();
+    expect(unlock).toHaveBeenCalledTimes(2);
+
+    comp.resetError();
+    expect(comp.error()).toBeNull();
+    fixture.destroy();
+  });
+
+  it('NetworkInformationDemoComponent handles supported snapshot, watch error, and resetError', () => {
+    TestBed.overrideComponent(NetworkInformationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: NetworkInformationService,
+            useValue: {
+              isSupported: () => true,
+              getSnapshot: () => ({ online: true, effectiveType: '4g' }),
+              watch: () => throwError(() => new Error('Network unavailable')),
+            },
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(NetworkInformationDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    comp.setMode('Signal Fn');
+    expect(comp.apiMode()).toBe('Signal Fn');
+    comp.startWatch();
+    expect(comp.error()).not.toBeNull();
+    comp.resetError();
+    expect(comp.error()).toBeNull();
+    fixture.destroy();
+  });
+
+  it('IntersectionObserverDemoComponent handles attach success, error, throw, and resetError', () => {
+    const observeVisibility = vi
+      .fn()
+      .mockReturnValueOnce(of(true))
+      .mockReturnValueOnce(throwError(() => new Error('IO stream failed')))
+      .mockImplementationOnce(() => {
+        throw new Error('IO sync throw');
+      });
+
+    TestBed.overrideComponent(IntersectionObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: IntersectionObserverService,
+            useValue: { isSupported: () => true, observeVisibility },
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(IntersectionObserverDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    comp.setMode('Signal Fn');
+    expect(comp.apiMode()).toBe('Signal Fn');
+    comp.setMode('Service');
+    fixture.detectChanges();
+
+    comp.attach();
+    expect(comp.observing()).toBe(true);
+    expect(comp.isIntersecting()).toBe(true);
+
+    comp.attach();
+    expect(comp.error()).not.toBeNull();
+
+    comp.resetError();
+    expect(comp.error()).toBeNull();
+
+    comp.attach();
+    expect(comp.observing()).toBe(false);
+    expect(comp.error()).not.toBeNull();
+    fixture.destroy();
+  });
+
+  it('ResizeObserverDemoComponent handles attach success, error, throw, and resetError', () => {
+    const observe = vi
+      .fn()
+      .mockReturnValueOnce(of([{ contentRect: { width: 320, height: 180 } }]))
+      .mockReturnValueOnce(throwError(() => new Error('RO stream failed')))
+      .mockImplementationOnce(() => {
+        throw new Error('RO sync throw');
+      });
+
+    TestBed.overrideComponent(ResizeObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ResizeObserverService,
+            useValue: { isSupported: () => true, observe },
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(ResizeObserverDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    comp.setMode('Signal Fn');
+    expect(comp.apiMode()).toBe('Signal Fn');
+    comp.setMode('Service');
+    fixture.detectChanges();
+
+    comp.attach();
+    expect(comp.observing()).toBe(true);
+    expect(comp.width()).toBe(320);
+    expect(comp.height()).toBe(180);
+
+    comp.attach();
+    expect(comp.error()).not.toBeNull();
+
+    comp.resetError();
+    expect(comp.error()).toBeNull();
+
+    comp.attach();
+    expect(comp.observing()).toBe(false);
+    expect(comp.error()).not.toBeNull();
+    fixture.destroy();
   });
 });

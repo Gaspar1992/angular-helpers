@@ -1,14 +1,17 @@
 import { Component, signal } from '@angular/core';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-clipboard-demo',
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="clip-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Clipboard API"
         icon="📋"
         titleId="clip-title"
@@ -52,10 +55,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class ClipboardDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['clipboard'];
   readonly supported = typeof navigator !== 'undefined' && 'clipboard' in navigator;
   readonly clipboardText = signal('');
   readonly error = signal<NormalizedApiError | null>(null);

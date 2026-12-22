@@ -2,16 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { createAesEncryptor } from '@angular-helpers/worker-http/crypto';
 import type { AesEncryptor, EncryptedPayload } from '@angular-helpers/worker-http/crypto';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-aes-card',
+  imports: [DemoCardComponent],
   template: `
-    <div class="svc-card h-full flex flex-col">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>🔐</span> AES Encryption</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card h-full">
+      <ng-container demo-badges>
         <span class="badge badge-info font-black">AES-GCM</span>
-      </div>
-      <p class="svc-desc">Encrypt and decrypt sensitive payloads using AES-GCM.</p>
+      </ng-container>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button type="button" (click)="encrypt()" class="btn btn-primary">Encrypt</button>
@@ -43,11 +44,12 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           </div>
         }
       </div>
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class AesCardComponent {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.aes;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly encryptedHex = signal<string>('');

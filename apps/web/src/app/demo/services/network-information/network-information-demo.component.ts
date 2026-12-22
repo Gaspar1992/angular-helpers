@@ -8,15 +8,18 @@ import {
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-network-information-demo',
   providers: [NetworkInformationService],
-  imports: [CodeBlockComponent, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="net-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Network Information"
         icon="📶"
         titleId="net-title"
@@ -139,10 +142,11 @@ ngOnInit() {
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class NetworkInformationDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['network-information'];
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 

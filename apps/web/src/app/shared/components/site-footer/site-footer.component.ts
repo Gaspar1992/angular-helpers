@@ -53,6 +53,13 @@ import { NgOptimizedImage } from '@angular/common';
             aria-label="RSS feed"
             >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
+          <a
+            href="https://github.com/Gaspar1992/angular-helpers/issues/new"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            >Report Issue <span class="text-xs opacity-75">↗</span></a
+          >
         </nav>
 
         <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70 m-0">

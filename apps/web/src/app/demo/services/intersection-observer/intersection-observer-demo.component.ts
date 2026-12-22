@@ -15,15 +15,18 @@ import {
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-intersection-observer-demo',
   providers: [IntersectionObserverService],
-  imports: [CodeBlockComponent, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="inter-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Intersection Observer"
         icon="👁️‍🗨️"
         titleId="inter-title"
@@ -137,10 +140,11 @@ this.svc.observeVisibility(element, { threshold: 0.5 })
           }
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class IntersectionObserverDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['intersection-observer'];
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 

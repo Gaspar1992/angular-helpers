@@ -2,15 +2,18 @@ import { Component, type OnDestroy, signal } from '@angular/core';
 import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-media-recorder-demo',
   providers: [MediaRecorderService],
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="rec-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Media Recorder"
         icon="⏺️"
         titleId="rec-title"
@@ -76,10 +79,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           }
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class MediaRecorderDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['media-recorder'];
   readonly supported =
     typeof window !== 'undefined' &&
     'MediaRecorder' in window &&

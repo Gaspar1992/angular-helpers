@@ -62,6 +62,8 @@ import { OPENLAYERS_DEMO_BASEMAPS } from './openlayers-demo.constants';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
+import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
 
 @Component({
   encapsulation: ViewEncapsulation.None,
@@ -88,6 +90,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
     DemoHeroComponent,
     DemoFieldComponent,
     WidgetErrorFallbackComponent,
+    DemoCardComponent,
   ],
   styleUrl: './openlayers-demo.component.css',
   providers: [
@@ -106,6 +109,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
   templateUrl: './openlayers-demo.component.html',
 })
 export class OpenLayersDemoComponent {
+  protected readonly mapDemo = OPENLAYERS_SNIPPETS.interactiveMap;
   private layerService = inject(OlLayerService);
   private mapServicePromise = injectAsync(() =>
     import('@angular-helpers/openlayers/core').then((m) => m.OlMapService),

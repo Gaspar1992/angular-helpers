@@ -15,11 +15,14 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 import { DemoFieldComponent } from '../../shared/demo-field.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
   imports: [
+    DemoCardComponent,
     CodeBlockComponent,
     FormsModule,
     DecimalPipe,
@@ -28,8 +31,9 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
   ],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="resize-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Resize Observer"
         icon="📏"
         titleId="resize-title"
@@ -164,10 +168,11 @@ this.svc.observe(element).subscribe(entry => {
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class ResizeObserverDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['resize-observer'];
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 
