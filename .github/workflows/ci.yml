@@ -124,6 +124,9 @@ jobs:
       - name: Verify docs consistency
         run: pnpm exec tsx scripts/verify-docs-consistency.ts
 
+      - name: Validate bilingual LinkedIn content bank
+        run: pnpm run validate:social && pnpm run test:social
+
   browser-tests:
     name: Browser tests (chromium)
     runs-on: ubuntu-latest

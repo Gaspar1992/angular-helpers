@@ -1,10 +1,22 @@
-import { Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ViewEncapsulation,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
+
+const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
+const AUTHOR_NAME = 'Gaspar Rodriguez';
+const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
 
 @Component({
   selector: 'app-blog-post',
@@ -43,21 +55,59 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
             >
               {{ d.meta.title }}
             </h1>
-            <div class="flex flex-wrap items-center gap-4">
-              <time
-                [attr.datetime]="d.meta.publishedAt"
-                class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] flex items-center gap-3"
-              >
-                <span
-                  class="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)]"
-                ></span>
-                Published {{ d.meta.publishedAt }}
-              </time>
-              @if (d.readingTimeMinutes) {
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center gap-4">
+                <time
+                  [attr.datetime]="d.meta.publishedAt"
+                  class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] flex items-center gap-3"
+                >
+                  <span
+                    class="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)]"
+                  ></span>
+                  Published {{ d.meta.publishedAt }}
+                </time>
+                @if (d.readingTimeMinutes) {
+                  <span class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">
+                    · {{ d.readingTimeMinutes }} min read
+                  </span>
+                }
                 <span class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">
-                  · {{ d.readingTimeMinutes }} min read
+                  · By
+                  <a
+                    [href]="authorLinkedInUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-base-content/85 hover:text-primary underline underline-offset-4 transition-colors"
+                  >
+                    {{ authorName }}
+                  </a>
                 </span>
-              }
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <a
+                  [href]="linkedInShareUrl()"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5"
+                  [attr.aria-label]="'Share on LinkedIn: ' + d.meta.title"
+                >
+                  <span>Share on LinkedIn</span>
+                  <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+                </a>
+                <button
+                  type="button"
+                  (click)="copyPostLink()"
+                  class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold"
+                  [attr.aria-label]="
+                    copiedLink()
+                      ? 'Link copied! Article URL copied to clipboard'
+                      : 'Copy link to this article'
+                  "
+                >
+                  {{ copiedLink() ? 'Link copied!' : 'Copy link' }}
+                </button>
+              </div>
             </div>
           </header>
 
@@ -85,6 +135,66 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
           }
 
           <div class="prose-angular" [innerHTML]="d.html"></div>
+
+          <section
+            aria-label="Share this article"
+            class="mt-16 pt-8 border-t border-base-content/10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p class="text-sm font-bold text-base-content m-0">
+                Written by
+                <a
+                  [href]="authorLinkedInUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-primary hover:underline underline-offset-4"
+                >
+                  {{ authorName }}
+                </a>
+              </p>
+              <p class="text-sm text-base-content/75 m-0 mt-1">
+                Follow on LinkedIn for Angular 22+ signals, workers, and architecture notes.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <a
+                [href]="linkedInShareUrl()"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary btn-sm font-bold no-underline gap-1.5"
+                [attr.aria-label]="'Share on LinkedIn: ' + d.meta.title"
+              >
+                <span>Share on LinkedIn</span>
+                <span aria-hidden="true" class="text-xs">↗</span>
+              </a>
+              <button
+                type="button"
+                (click)="copyPostLink()"
+                class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold"
+                [attr.aria-label]="
+                  copiedLink()
+                    ? 'Link copied! Article URL copied to clipboard'
+                    : 'Copy link to this article'
+                "
+              >
+                {{ copiedLink() ? 'Link copied!' : 'Copy link' }}
+              </button>
+              <a
+                [href]="authorLinkedInUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5"
+              >
+                <span>Follow on LinkedIn</span>
+                <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+              </a>
+            </div>
+
+            <span class="sr-only" role="status" aria-live="polite">
+              {{ copiedLink() ? 'Article link copied to clipboard.' : '' }}
+            </span>
+          </section>
         </article>
       } @else {
         <div class="max-width-container py-32 text-center flex flex-col items-center gap-8">
@@ -109,15 +219,58 @@ import type { BlogPostData } from '../../services/blog-post.resolver';
 })
 export class BlogPostComponent {
   readonly post = input<BlogPostData | null>(null);
+  readonly authorName = AUTHOR_NAME;
+  readonly authorLinkedInUrl = AUTHOR_LINKEDIN_URL;
+  readonly copiedLink = signal(false);
 
   private readonly route = inject(ActivatedRoute);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly routeDataPost = toSignal(
     this.route.data.pipe(map((d) => (d['post'] as BlogPostData | null) ?? null)),
   );
 
   readonly data = computed(() => this.post() ?? this.routeDataPost() ?? null);
+
+  readonly canonicalUrl = computed(() => {
+    const slug = this.data()?.meta.slug;
+    return slug ? `${SITE_BASE_URL}/blog/${encodeURIComponent(slug)}` : '';
+  });
+
+  readonly linkedInShareUrl = computed(() => {
+    const url = this.canonicalUrl();
+    return url
+      ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`
+      : '';
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer !== null) {
+        clearTimeout(this.copyResetTimer);
+      }
+    });
+  }
+
+  copyPostLink(): void {
+    const url = this.canonicalUrl();
+    if (!url) return;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(url).then(() => {
+        this.copiedLink.set(true);
+        if (this.copyResetTimer !== null) {
+          clearTimeout(this.copyResetTimer);
+        }
+        this.copyResetTimer = setTimeout(() => {
+          this.copiedLink.set(false);
+          this.copyResetTimer = null;
+        }, 2000);
+      });
+    }
+  }
 
   onArticleClick(event: Event): void {
     const target = event.target as HTMLElement | null;
