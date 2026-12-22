@@ -1,63 +1,89 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { VibrationService } from '@angular-helpers/browser-web-apis';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+
+type VibrationPattern = 'success' | 'error' | 'notification' | 'doubleTap';
 
 @Component({
   selector: 'app-vibration-demo',
   providers: [VibrationService],
+  imports: [ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="vib-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="vib-title">
-          <span class="text-primary text-2xl">📳</span> Vibration API
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-warning font-black">mobile only</span>
-          }
+      <app-api-support-banner
+        apiName="Vibration API"
+        icon="📳"
+        titleId="vib-title"
+        description="Trigger haptic feedback patterns. Essential for improving mobile UX through physical tactile responses."
+        [supported]="supported"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Vibration_API"
+        unsupportedMessage="Vibration API is not available on this device or browser (typically supported on mobile browsers)."
+        [error]="error()"
+        (retry)="retry()"
+        (resetError)="resetError()"
+      >
+        <div apiControls class="svc-controls">
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="trigger('success')"
+            [disabled]="!supported"
+          >
+            Success
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="trigger('error')"
+            [disabled]="!supported"
+          >
+            Error
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="trigger('notification')"
+            [disabled]="!supported"
+          >
+            Notification
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="trigger('doubleTap')"
+            [disabled]="!supported"
+          >
+            Double tap
+          </button>
         </div>
-      </div>
-      <p class="svc-desc">
-        Trigger haptic feedback patterns. Essential for improving mobile UX through physical tactile
-        responses.
-      </p>
-      <div class="svc-controls">
-        <button
-          class="btn btn-secondary font-black"
-          (click)="svc.success()"
-          [disabled]="!supported"
-        >
-          Success
-        </button>
-        <button class="btn btn-secondary font-black" (click)="svc.error()" [disabled]="!supported">
-          Error
-        </button>
-        <button
-          class="btn btn-secondary font-black"
-          (click)="svc.notification()"
-          [disabled]="!supported"
-        >
-          Notification
-        </button>
-        <button
-          class="btn btn-secondary font-black"
-          (click)="svc.doubleTap()"
-          [disabled]="!supported"
-        >
-          Double tap
-        </button>
-      </div>
-      @if (!supported) {
-        <p class="text-xs text-text-muted italic mt-6 ml-2 font-medium">
-          Vibration API is not available on this device/browser.
-        </p>
-      }
+      </app-api-support-banner>
     </section>
   `,
 })
 export class VibrationDemoComponent {
   protected readonly svc = inject(VibrationService);
   readonly supported = this.svc.isSupported();
+  readonly error = signal<NormalizedApiError | null>(null);
+  private lastPattern: VibrationPattern = 'success';
+
+  trigger(pattern: VibrationPattern): void {
+    if (!this.supported) return;
+    this.lastPattern = pattern;
+    this.error.set(null);
+    try {
+      this.svc[pattern]();
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Vibration'));
+    }
+  }
+
+  retry(): void {
+    this.trigger(this.lastPattern);
+  }
+
+  resetError(): void {
+    this.error.set(null);
+  }
 }
