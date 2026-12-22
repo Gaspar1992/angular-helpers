@@ -1,9 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
-import { computed } from '@angular/core';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  computed,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  PLATFORM_ID,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EntityStore, injectEntityStore } from './entity-store';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { StorageTransport } from './storage-transport';
+import { InMemoryStorageTransport } from './transports/in-memory.transport';
+import type { StorageTransport } from './storage-transport';
 
 interface User {
   id: string;
@@ -445,6 +451,621 @@ describe('injectEntityStore', () => {
     TestBed.runInInjectionContext(() => {
       const store = injectEntityStore<string, User>({ idKey: 'id' });
       expect(store).toBeInstanceOf(EntityStore);
+    });
+  });
+
+  it('should support creating a store outside injection context via { injector } option', async () => {
+    const mockTransport: StorageTransport = {
+      read: vi.fn().mockResolvedValue([{ id: '1', name: 'Injected', age: 40 }]),
+      write: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector(
+      [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      parentInjector,
+    );
+
+    const store = injectEntityStore<string, User>(
+      { idKey: 'id', persistKey: 'injector_store' },
+      { injector: childInjector },
+    );
+
+    expect(store).toBeInstanceOf(EntityStore);
+    expect(store.isLoading()).toBe(true);
+    expect(store.isHydrated()).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(store.isLoading()).toBe(false);
+    expect(store.isHydrated()).toBe(true);
+    expect(store.get('1')).toEqual({ id: '1', name: 'Injected', age: 40 });
+
+    // Destroying the provided injector should cancel pending microtask writes
+    store.setOne({ id: '2', name: 'Pending', age: 20 });
+    childInjector.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(mockTransport.write).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntityStore Hardening & Ergonomics', () => {
+  const createDeferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+
+  describe('Status & Error Signals', () => {
+    it('should expose hydrated=true, loading=false, error=null for non-persisted store', () => {
+      const store = new EntityStore<string, User>({ idKey: 'id' });
+      expect(store.isHydrated()).toBe(true);
+      expect(store.isLoading()).toBe(false);
+      expect(store.error()).toBeNull();
+    });
+
+    it('should track isLoading and isHydrated during async hydration', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'status_store',
+          }),
+      );
+
+      expect(store.isLoading()).toBe(true);
+      expect(store.isHydrated()).toBe(false);
+      expect(store.error()).toBeNull();
+
+      deferred.resolve([{ id: '1', name: 'Alice', age: 25 }]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.isLoading()).toBe(false);
+      expect(store.isHydrated()).toBe(true);
+      expect(store.error()).toBeNull();
+      expect(store.size()).toBe(1);
+    });
+
+    it('should expose read/write errors as Error instances and clear error on next success', async () => {
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockRejectedValue('disk-unreadable'),
+        write: vi.fn().mockRejectedValueOnce('quota-exceeded').mockResolvedValueOnce(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+      const errorSpy = vi
+        .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+        .mockImplementation(() => {});
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'error_lifecycle_store',
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.isLoading()).toBe(false);
+      expect(store.isHydrated()).toBe(true);
+      expect(store.error()).toBeInstanceOf(Error);
+      expect(store.error()?.message).toBe('disk-unreadable');
+
+      // First write fails with non-Error rejection
+      store.setOne({ id: '1', name: 'Alice', age: 25 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.error()).toBeInstanceOf(Error);
+      expect(store.error()?.message).toBe('quota-exceeded');
+
+      // Next write succeeds -> clears error
+      store.patch('1', { age: 26 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.error()).toBeNull();
+      errorSpy.mockRestore();
+    });
+  });
+
+  describe('Hydration Race Protection', () => {
+    it('should preserve setOne, patch, update, and deleteOne made during pending hydration and persist merged state', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'race_merge_store',
+          }),
+      );
+
+      // Early mutations while hydration is still pending
+      store.setOne({ id: '1', name: 'Alice Fresh', age: 29 });
+      store.patch('1', { age: 30 });
+      store.setMany([{ id: '4', name: 'Dana', age: 40 }]);
+      store.update('4', (u) => ({ ...u, age: 41 }));
+      store.deleteOne('2'); // Not yet in _rawMap, exists only in storage!
+
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      // Hydrate with stale '1', deleted '2', and untouched '3'
+      deferred.resolve([
+        { id: '1', name: 'Alice Stale', age: 20 },
+        { id: '2', name: 'Bob Deleted', age: 30 },
+        { id: '3', name: 'Charlie Untouched', age: 35 },
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.isHydrated()).toBe(true);
+      expect(store.has('2')).toBe(false);
+      expect(store.get('1')).toEqual({ id: '1', name: 'Alice Fresh', age: 30 });
+      expect(store.get('3')).toEqual({ id: '3', name: 'Charlie Untouched', age: 35 });
+      expect(store.get('4')).toEqual({ id: '4', name: 'Dana', age: 41 });
+      expect(store.size()).toBe(3);
+
+      // Merged state should have been flushed to storage once
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'race_merge_store',
+        expect.arrayContaining([
+          { id: '1', name: 'Alice Fresh', age: 30 },
+          { id: '3', name: 'Charlie Untouched', age: 35 },
+          { id: '4', name: 'Dana', age: 41 },
+        ]),
+        undefined,
+      );
+    });
+
+    it('should preserve clear() and subsequent writes made during pending hydration', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'race_clear_store',
+          }),
+      );
+
+      store.clear();
+      store.setOne({ id: '9', name: 'Fresh After Clear', age: 18 });
+
+      deferred.resolve([
+        { id: '1', name: 'Stale 1', age: 25 },
+        { id: '2', name: 'Stale 2', age: 30 },
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.list()).toEqual([{ id: '9', name: 'Fresh After Clear', age: 18 }]);
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'race_clear_store',
+        [{ id: '9', name: 'Fresh After Clear', age: 18 }],
+        undefined,
+      );
+    });
+
+    it('should preserve setAll() and deleteMany() made during pending hydration', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'race_setall_store',
+          }),
+      );
+
+      store.setAll([
+        { id: '10', name: 'Ten', age: 10 },
+        { id: '11', name: 'Eleven', age: 11 },
+      ]);
+      store.deleteMany(['11']);
+
+      deferred.resolve([{ id: '1', name: 'Old One', age: 1 }]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.list()).toEqual([{ id: '10', name: 'Ten', age: 10 }]);
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'race_setall_store',
+        [{ id: '10', name: 'Ten', age: 10 }],
+        undefined,
+      );
+    });
+  });
+
+  describe('DestroyRef Teardown & SSR Fallback', () => {
+    it('should cancel pending hydration state updates when owning injector is destroyed', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector(
+        [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+        parentInjector,
+      );
+
+      const store = injectEntityStore<string, User>(
+        { idKey: 'id', persistKey: 'teardown_hydrate_store' },
+        { injector: childInjector },
+      );
+
+      expect(store.isLoading()).toBe(true);
+      childInjector.destroy();
+
+      deferred.resolve([{ id: '1', name: 'Late Arrival', age: 50 }]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.size()).toBe(0);
+      expect(store.isHydrated()).toBe(false);
+      expect(mockTransport.write).not.toHaveBeenCalled();
+    });
+
+    it('should ignore pending hydration rejection after owning injector is destroyed', async () => {
+      const deferred = createDeferred<User[]>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const errorSpy = vi
+        .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
+        .mockImplementation(() => {});
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector(
+        [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+        parentInjector,
+      );
+
+      const store = injectEntityStore<string, User>(
+        { idKey: 'id', persistKey: 'teardown_err_store' },
+        { injector: childInjector },
+      );
+
+      childInjector.destroy();
+      deferred.reject(new Error('late read failure'));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.error()).toBeNull();
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it('should resolve InMemoryStorageTransport on non-browser SSR platforms', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const localStorageSpy = vi.spyOn(Storage.prototype, 'getItem');
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'ssr_store',
+          }),
+      );
+
+      expect((store as any)._transport).toBeInstanceOf(InMemoryStorageTransport);
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      store.setOne({ id: '1', name: 'SSR User', age: 22 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.isHydrated()).toBe(true);
+      expect(store.get('1')).toEqual({ id: '1', name: 'SSR User', age: 22 });
+      expect(localStorageSpy).not.toHaveBeenCalled();
+      localStorageSpy.mockRestore();
+    });
+  });
+
+  describe('Immutable ID Enforcement', () => {
+    it('should reject ID mutations in update() and patch() without leaving orphaned keys', () => {
+      const store = new EntityStore<string, User>({ idKey: 'id' });
+      store.setOne({ id: '1', name: 'Alice', age: 25 });
+      const sig1 = store.entitySignal('1');
+      const signalsMap = (store as any)._entitySignals as Map<string, unknown>;
+
+      expect(() => store.update('1', (user) => ({ ...user, id: '2', name: 'Mutated' }))).toThrow(
+        /Cannot change entity ID during update/,
+      );
+
+      expect(() => store.patch('1', { id: '2', name: 'Mutated' })).toThrow(
+        /Cannot change entity ID during patch/,
+      );
+
+      expect(store.size()).toBe(1);
+      expect(store.has('1')).toBe(true);
+      expect(store.has('2')).toBe(false);
+      expect(sig1()).toEqual({ id: '1', name: 'Alice', age: 25 });
+      expect(signalsMap.size).toBe(1);
+
+      // Patching with the same ID is allowed
+      store.patch('1', { id: '1', age: 26 });
+      expect(store.get('1')).toEqual({ id: '1', name: 'Alice', age: 26 });
+    });
+
+    it('should reject ID mutations atomically in updateMany() and patchMany()', () => {
+      const store = new EntityStore<string, User>({ idKey: 'id' });
+      store.setMany([
+        { id: '1', name: 'Alice', age: 25 },
+        { id: '2', name: 'Bob', age: 30 },
+      ]);
+
+      expect(() =>
+        store.updateMany([
+          { id: '1', updater: (u) => ({ ...u, age: 99 }) },
+          { id: '2', updater: (u) => ({ ...u, id: '999' }) },
+        ]),
+      ).toThrow(/Cannot change entity ID during updateMany/);
+
+      // Entity '1' must remain unchanged because the batch failed atomically
+      expect(store.get('1')?.age).toBe(25);
+      expect(store.has('999')).toBe(false);
+
+      expect(() =>
+        store.patchMany([
+          { id: '1', changes: { age: 88 } },
+          { id: '2', changes: { id: '888' } },
+        ]),
+      ).toThrow(/Cannot change entity ID during patchMany/);
+
+      expect(store.get('1')?.age).toBe(25);
+      expect(store.has('888')).toBe(false);
+    });
+  });
+
+  describe('NgRx-Inspired Collection Methods & Batch Atomicity', () => {
+    it('should support has, get, isEmpty, and select (including type-guard narrowing)', () => {
+      type Member = User & { role: 'admin' | 'guest' };
+      type Admin = User & { role: 'admin' };
+
+      const store = new EntityStore<string, Member>({ idKey: 'id' });
+      const admins = store.select((m): m is Admin => m.role === 'admin');
+      const adults = store.select((m) => m.age >= 18);
+
+      expect(store.isEmpty()).toBe(true);
+      expect(store.has('1')).toBe(false);
+      expect(store.get('1')).toBeUndefined();
+      expect(admins()).toEqual([]);
+      expect(adults()).toEqual([]);
+
+      store.setMany([
+        { id: '1', name: 'Alice', age: 25, role: 'admin' },
+        { id: '2', name: 'Bob', age: 16, role: 'guest' },
+      ]);
+
+      expect(store.isEmpty()).toBe(false);
+      expect(store.has('1')).toBe(true);
+      expect(store.get('2')?.name).toBe('Bob');
+      expect(admins()).toEqual([{ id: '1', name: 'Alice', age: 25, role: 'admin' }]);
+      expect(adults()).toEqual([{ id: '1', name: 'Alice', age: 25, role: 'admin' }]);
+
+      store.clear();
+      expect(store.isEmpty()).toBe(true);
+      expect(admins()).toEqual([]);
+    });
+
+    it('should perform setAll, updateMany, patchMany, and deleteMany with a single reactive update and single persistence write', async () => {
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'batch_store',
+          }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      let listEvaluations = 0;
+      const derivedList = computed(() => {
+        listEvaluations++;
+        return store.list();
+      });
+      expect(derivedList()).toEqual([]);
+      expect(listEvaluations).toBe(1);
+
+      // setAll replaces collection atomically
+      const sig1 = store.entitySignal('1');
+      const sig2 = store.entitySignal('2');
+      store.setAll([
+        { id: '1', name: 'Alice', age: 25 },
+        { id: '2', name: 'Bob', age: 30 },
+        { id: '3', name: 'Charlie', age: 35 },
+      ]);
+      expect(derivedList().length).toBe(3);
+      expect(listEvaluations).toBe(2);
+      expect(sig1()?.name).toBe('Alice');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+
+      // setAll detaches removed signals and retains kept signals
+      store.setAll([
+        { id: '1', name: 'Alice Updated', age: 26 },
+        { id: '4', name: 'Dana', age: 40 },
+      ]);
+      expect(derivedList().length).toBe(2);
+      expect(listEvaluations).toBe(3);
+      expect(sig1()).toEqual({ id: '1', name: 'Alice Updated', age: 26 });
+      expect(sig2()).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(2);
+
+      // updateMany (including chained updates on same id and missing id)
+      store.updateMany([
+        { id: '1', updater: (u) => ({ ...u, age: u.age + 1 }) },
+        { id: '1', updater: (u) => ({ ...u, age: u.age + 1 }) },
+        { id: '4', updater: (u) => ({ ...u, name: 'Dana Updated' }) },
+        { id: '999', updater: (u) => ({ ...u, age: 0 }) },
+      ]);
+      expect(derivedList()).toEqual([
+        { id: '1', name: 'Alice Updated', age: 28 },
+        { id: '4', name: 'Dana Updated', age: 40 },
+      ]);
+      expect(listEvaluations).toBe(4);
+      expect(Object.isFrozen(store.get('1'))).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(3);
+
+      // patchMany (including chained patches on same id and missing id)
+      store.patchMany([
+        { id: '1', changes: { name: 'Alice Patched' } },
+        { id: '1', changes: { age: 29 } },
+        { id: '4', changes: { age: 41 } },
+        { id: '999', changes: { age: 1 } },
+      ]);
+      expect(derivedList()).toEqual([
+        { id: '1', name: 'Alice Patched', age: 29 },
+        { id: '4', name: 'Dana Updated', age: 41 },
+      ]);
+      expect(listEvaluations).toBe(5);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(4);
+
+      // deleteMany removes existing IDs and detaches signals in one update
+      store.deleteMany(['1', '999', '4']);
+      expect(derivedList()).toEqual([]);
+      expect(listEvaluations).toBe(6);
+      expect(sig1()).toBeUndefined();
+      expect(store.isEmpty()).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(5);
+
+      // No-op calls should not bump version or schedule persistence
+      store.setMany([]);
+      store.updateMany([]);
+      store.updateMany([{ id: 'missing', updater: (u) => u }]);
+      store.patchMany([]);
+      store.patchMany([{ id: 'missing', changes: { age: 1 } }]);
+      store.deleteMany([]);
+      store.deleteMany(['missing']);
+      expect(derivedList()).toEqual([]);
+      expect(listEvaluations).toBe(6);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe('Compile-time Type Safety', () => {
+    it('should enforce idKey assignability to Id and typed storageOptions.validator', () => {
+      interface Other {
+        code: number;
+      }
+
+      // Valid usages
+      const validStore = new EntityStore<string, User>({
+        idKey: 'id',
+        storageOptions: {
+          validator: (data: unknown): data is User =>
+            typeof data === 'object' && data !== null && 'id' in data,
+        },
+      });
+      expect(validStore).toBeInstanceOf(EntityStore);
+
+      // Invalid idKey: User['age'] is number, not string
+      const invalidIdKey = () =>
+        new EntityStore<string, User>({
+          // @ts-expect-error age is number and not assignable to Id (string)
+          idKey: 'age',
+        });
+
+      // Invalid idKey: User['id'] is string, not number
+      const invalidNumericIdKey = () =>
+        new EntityStore<number, User>({
+          // @ts-expect-error id is string and not assignable to Id (number)
+          idKey: 'id',
+        });
+
+      // Invalid validator: guards Other instead of User
+      const invalidValidator = () =>
+        new EntityStore<string, User>({
+          idKey: 'id',
+          storageOptions: {
+            // @ts-expect-error validator must narrow to User, not Other
+            validator: (data: unknown): data is Other =>
+              typeof data === 'object' && data !== null && 'code' in data,
+          },
+        });
+
+      expect(typeof invalidIdKey).toBe('function');
+      expect(typeof invalidNumericIdKey).toBe('function');
+      expect(typeof invalidValidator).toBe('function');
     });
   });
 });

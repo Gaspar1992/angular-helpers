@@ -1,17 +1,37 @@
 import {
   signal,
   computed,
+  inject,
+  DestroyRef,
+  Injector,
+  runInInjectionContext,
   type Signal,
   type WritableSignal,
   assertInInjectionContext,
 } from '@angular/core';
 import { resolveStorageTransport } from '../utils/resolve-transport';
 import { resolveStorageLogger } from '../tokens/storage.tokens';
-import type { EntityStoreOptions, StorageSignalOptions } from '../interfaces/storage.types';
+import type {
+  EntityPatch,
+  EntityStoreOptions,
+  EntityUpdate,
+  StorageSignalOptions,
+} from '../interfaces/storage.types';
+
+export interface InjectEntityStoreOptions {
+  injector?: Injector;
+}
+
+function sameId<Id>(a: Id, b: Id): boolean {
+  return a === b || (Number.isNaN(a) && Number.isNaN(b));
+}
 
 export class EntityStore<Id, Entity> {
   private readonly _rawMap = new Map<Id, Entity>();
   private readonly _version = signal(0);
+  private readonly _isHydrated = signal(true);
+  private readonly _isLoading = signal(false);
+  private readonly _error = signal<Error | null>(null);
 
   // Public Reactive APIs
   readonly entities: Signal<ReadonlyMap<Id, Entity>> = computed(() => {
@@ -30,6 +50,10 @@ export class EntityStore<Id, Entity> {
     this._version();
     return this._rawMap.size;
   });
+  readonly isEmpty: Signal<boolean> = computed(() => this.size() === 0);
+  readonly isHydrated: Signal<boolean> = this._isHydrated.asReadonly();
+  readonly isLoading: Signal<boolean> = this._isLoading.asReadonly();
+  readonly error: Signal<Error | null> = this._error.asReadonly();
 
   private readonly _entitySignals = new Map<Id, WritableSignal<Entity | undefined>>();
   private readonly _detachedSignals = new Map<Id, WeakRef<WritableSignal<Entity | undefined>>>();
@@ -42,15 +66,32 @@ export class EntityStore<Id, Entity> {
     }
   });
   private readonly _idResolver: (entity: Entity) => Id;
+  private readonly _dirtyIds = new Set<Id>();
+  private readonly _deletedIds = new Set<Id>();
+  private _clearedDuringRestore = false;
   private _isRestoring = false;
-  private _persistTimer: any = null;
-  private readonly _transport = resolveStorageTransport({ allowOutsideInjectionContext: true });
+  private _destroyed = false;
+  private _pendingPersist: Promise<void> | null = null;
+  private readonly _transport = resolveStorageTransport({
+    ssrInMemory: true,
+    allowOutsideInjectionContext: true,
+  });
   private readonly _logger = resolveStorageLogger();
 
   constructor(private readonly options: EntityStoreOptions<Id, Entity>) {
     const idKey = options.idKey;
     this._idResolver =
       typeof idKey === 'function' ? idKey : (entity: Entity) => entity[idKey] as unknown as Id;
+
+    try {
+      const destroyRef = inject(DestroyRef, { optional: true });
+      destroyRef?.onDestroy(() => {
+        this._destroyed = true;
+        this._pendingPersist = null;
+      });
+    } catch {
+      // Usable outside an Angular injection context without automatic DestroyRef teardown
+    }
 
     if (options.persistKey) {
       this.initPersistence(options.persistKey);
@@ -71,6 +112,29 @@ export class EntityStore<Id, Entity> {
   }
 
   /**
+   * Returns whether an entity with the given ID exists in the store (O(1))
+   */
+  has(id: Id): boolean {
+    return this._rawMap.has(id);
+  }
+
+  /**
+   * Returns the entity for the given ID, or undefined if absent (O(1))
+   */
+  get(id: Id): Entity | undefined {
+    return this._rawMap.get(id);
+  }
+
+  /**
+   * Returns a derived reactive Signal containing entities matching the predicate
+   */
+  select<S extends Entity>(predicate: (entity: Entity) => entity is S): Signal<S[]>;
+  select(predicate: (entity: Entity) => boolean): Signal<Entity[]>;
+  select(predicate: (entity: Entity) => boolean): Signal<Entity[]> {
+    return computed(() => this.list().filter(predicate));
+  }
+
+  /**
    * Saves or updates an entity by cloning and freezing it on write (Freeze-on-Write)
    */
   setOne(entity: Entity): void {
@@ -78,6 +142,7 @@ export class EntityStore<Id, Entity> {
     const secureEntity = Object.freeze({ ...entity });
 
     this._rawMap.set(id, secureEntity);
+    this.markDirty(id);
     this._version.update((v) => v + 1);
 
     const sig = this.getOrPromoteSignal(id);
@@ -91,12 +156,54 @@ export class EntityStore<Id, Entity> {
   /**
    * Saves or updates multiple entities at once atomically and frozen
    */
-  setMany(entities: Entity[]): void {
+  setMany(entities: ReadonlyArray<Entity>): void {
+    if (entities.length === 0) return;
+
     for (const entity of entities) {
       const id = this._idResolver(entity);
       const secureEntity = Object.freeze({ ...entity });
 
       this._rawMap.set(id, secureEntity);
+      this.markDirty(id);
+
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    this._version.update((v) => v + 1);
+    this.triggerPersist();
+  }
+
+  /**
+   * Replaces the entire collection atomically with the provided entities
+   */
+  setAll(entities: ReadonlyArray<Entity>): void {
+    const nextEntries = new Map<Id, Entity>();
+    for (const entity of entities) {
+      const id = this._idResolver(entity);
+      nextEntries.set(id, Object.freeze({ ...entity }));
+    }
+
+    for (const [id, sig] of Array.from(this._entitySignals.entries())) {
+      if (!nextEntries.has(id)) {
+        sig.set(undefined);
+        this._entitySignals.delete(id);
+        this.detachSignal(id, sig);
+      }
+    }
+
+    this._rawMap.clear();
+    if (this._isRestoring) {
+      this._clearedDuringRestore = true;
+      this._dirtyIds.clear();
+      this._deletedIds.clear();
+    }
+
+    for (const [id, secureEntity] of nextEntries.entries()) {
+      this._rawMap.set(id, secureEntity);
+      this.markDirty(id);
 
       const sig = this.getOrPromoteSignal(id);
       if (sig) {
@@ -116,7 +223,40 @@ export class EntityStore<Id, Entity> {
     if (!current) return;
 
     const next = updater(current);
+    this.assertUnchangedId(id, next, 'update');
     this.setOne(next);
+  }
+
+  /**
+   * Updates multiple existing entities atomically with a single version bump and persistence write
+   */
+  updateMany(updates: ReadonlyArray<EntityUpdate<Id, Entity>>): void {
+    if (updates.length === 0) return;
+
+    const staged = new Map<Id, Entity>();
+    for (const { id, updater } of updates) {
+      const current = staged.has(id) ? staged.get(id) : this._rawMap.get(id);
+      if (!current) continue;
+
+      const next = updater(current);
+      this.assertUnchangedId(id, next, 'updateMany');
+      staged.set(id, Object.freeze({ ...next }));
+    }
+
+    if (staged.size === 0) return;
+
+    for (const [id, secureEntity] of staged.entries()) {
+      this._rawMap.set(id, secureEntity);
+      this.markDirty(id);
+
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    this._version.update((v) => v + 1);
+    this.triggerPersist();
   }
 
   /**
@@ -126,13 +266,52 @@ export class EntityStore<Id, Entity> {
     const current = this._rawMap.get(id);
     if (!current) return;
 
-    this.setOne({ ...current, ...partial });
+    const next = { ...current, ...partial };
+    this.assertUnchangedId(id, next, 'patch');
+    this.setOne(next);
+  }
+
+  /**
+   * Applies partial patches to multiple existing entities atomically with a single version bump and persistence write
+   */
+  patchMany(patches: ReadonlyArray<EntityPatch<Id, Entity>>): void {
+    if (patches.length === 0) return;
+
+    const staged = new Map<Id, Entity>();
+    for (const { id, changes } of patches) {
+      const current = staged.has(id) ? staged.get(id) : this._rawMap.get(id);
+      if (!current) continue;
+
+      const next = { ...current, ...changes };
+      this.assertUnchangedId(id, next, 'patchMany');
+      staged.set(id, Object.freeze({ ...next }));
+    }
+
+    if (staged.size === 0) return;
+
+    for (const [id, secureEntity] of staged.entries()) {
+      this._rawMap.set(id, secureEntity);
+      this.markDirty(id);
+
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    this._version.update((v) => v + 1);
+    this.triggerPersist();
   }
 
   /**
    * Deletes an entity by its ID and cleans up its granular signal
    */
   deleteOne(id: Id): void {
+    if (this._isRestoring) {
+      this._deletedIds.add(id);
+      this._dirtyIds.delete(id);
+    }
+
     if (!this._rawMap.has(id)) return;
 
     this._rawMap.delete(id);
@@ -149,9 +328,47 @@ export class EntityStore<Id, Entity> {
   }
 
   /**
+   * Deletes multiple entities atomically with a single version bump and persistence write
+   */
+  deleteMany(ids: ReadonlyArray<Id>): void {
+    if (ids.length === 0) return;
+
+    let deleted = false;
+    for (const id of ids) {
+      if (this._isRestoring) {
+        this._deletedIds.add(id);
+        this._dirtyIds.delete(id);
+      }
+
+      if (!this._rawMap.has(id)) continue;
+
+      this._rawMap.delete(id);
+      deleted = true;
+
+      const sig = this._entitySignals.get(id);
+      if (sig) {
+        sig.set(undefined);
+        this._entitySignals.delete(id);
+        this.detachSignal(id, sig);
+      }
+    }
+
+    if (deleted) {
+      this._version.update((v) => v + 1);
+      this.triggerPersist();
+    }
+  }
+
+  /**
    * Completely clears the Store and all its associated signals
    */
   clear(): void {
+    if (this._isRestoring) {
+      this._clearedDuringRestore = true;
+      this._dirtyIds.clear();
+      this._deletedIds.clear();
+    }
+
     this._rawMap.clear();
     this._version.update((v) => v + 1);
 
@@ -162,6 +379,45 @@ export class EntityStore<Id, Entity> {
     this._entitySignals.clear();
 
     this.triggerPersist();
+  }
+
+  private markDirty(id: Id): void {
+    if (this._isRestoring) {
+      this._dirtyIds.add(id);
+      this._deletedIds.delete(id);
+    }
+  }
+
+  private assertUnchangedId(expectedId: Id, nextEntity: Entity, operation: string): void {
+    const nextId = this._idResolver(nextEntity);
+    if (!sameId(nextId, expectedId)) {
+      throw new Error(
+        `[EntityStore] Cannot change entity ID during ${operation} (expected "${String(expectedId)}", received "${String(nextId)}"). Delete and re-insert instead.`,
+      );
+    }
+  }
+
+  private applyHydratedEntities(entities: ReadonlyArray<Entity>): void {
+    let applied = false;
+    for (const entity of entities) {
+      const id = this._idResolver(entity);
+      if (this._dirtyIds.has(id) || this._deletedIds.has(id)) {
+        continue;
+      }
+
+      const secureEntity = Object.freeze({ ...entity });
+      this._rawMap.set(id, secureEntity);
+      applied = true;
+
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    if (applied) {
+      this._version.update((v) => v + 1);
+    }
   }
 
   private getOrPromoteSignal(id: Id): WritableSignal<Entity | undefined> | undefined {
@@ -201,15 +457,26 @@ export class EntityStore<Id, Entity> {
 
   private initPersistence(key: string): void {
     this._isRestoring = true;
-    const storageOpts = this.options.storageOptions as StorageSignalOptions;
+    this._isLoading.set(true);
+    this._isHydrated.set(false);
+    this._error.set(null);
+
+    const storageOpts = this.options.storageOptions as StorageSignalOptions<Entity> | undefined;
+    let needsRepair = false;
 
     this._transport
       .read<Entity[]>(key, storageOpts)
       .then((data) => {
+        if (this._destroyed) return;
+
+        this._error.set(null);
+
         if (data && Array.isArray(data)) {
+          let validData = data;
           if (storageOpts?.validator) {
-            const validData = data.filter((item): item is Entity => {
-              const isValid = storageOpts.validator!(item);
+            const validator = storageOpts.validator;
+            validData = data.filter((item): item is Entity => {
+              const isValid = validator(item);
               if (!isValid) {
                 this._logger.warn(
                   `[EntityStore] Schema drift detected for item in store: ${key}. Filtering out.`,
@@ -217,46 +484,82 @@ export class EntityStore<Id, Entity> {
               }
               return isValid;
             });
-            this.setMany(validData);
+            needsRepair = validData.length !== data.length;
+          }
 
-            this._isRestoring = false;
-            // If some items were invalid, trigger auto-repair rewrite
-            if (validData.length !== data.length) {
-              this.triggerPersist();
-            }
-          } else {
-            this.setMany(data);
+          if (!this._clearedDuringRestore) {
+            this.applyHydratedEntities(validData);
           }
         }
       })
-      .catch((err) => this._logger.error(`[EntityStore] Error loading persisted entities:`, err))
+      .catch((err) => {
+        if (this._destroyed) return;
+        const errorObj = err instanceof Error ? err : new Error(String(err));
+        this._error.set(errorObj);
+        this._logger.error(`[EntityStore] Error loading persisted entities:`, err);
+      })
       .finally(() => {
+        if (this._destroyed) return;
+
+        const hadMutations =
+          this._clearedDuringRestore || this._dirtyIds.size > 0 || this._deletedIds.size > 0;
+
+        this._dirtyIds.clear();
+        this._deletedIds.clear();
+        this._clearedDuringRestore = false;
         this._isRestoring = false;
+        this._isLoading.set(false);
+        this._isHydrated.set(true);
+
+        if (hadMutations || needsRepair) {
+          this.triggerPersist();
+        }
       });
   }
 
   private triggerPersist(): void {
-    if (this._isRestoring || !this.options.persistKey || this._persistTimer) return;
+    if (this._destroyed || this._isRestoring || !this.options.persistKey || this._pendingPersist) {
+      return;
+    }
 
     // Debounce persistence to the next microtask to batch multiple sync writes
-    this._persistTimer = Promise.resolve().then(() => {
-      this._persistTimer = null;
-      if (!this.options.persistKey) return;
+    const pending = Promise.resolve().then(() => {
+      if (this._pendingPersist === pending) {
+        this._pendingPersist = null;
+      }
+      if (this._destroyed || !this.options.persistKey) return;
+
+      const persistKey = this.options.persistKey;
+      const storageOpts = this.options.storageOptions as StorageSignalOptions<Entity> | undefined;
 
       this._transport
-        .write(
-          this.options.persistKey,
-          this.list(),
-          this.options.storageOptions as StorageSignalOptions,
-        )
-        .catch((err) => this._logger.error(`[EntityStore] Error saving persisted entities:`, err));
+        .write(persistKey, this.list(), storageOpts)
+        .then(() => {
+          if (!this._destroyed) {
+            this._error.set(null);
+          }
+        })
+        .catch((err) => {
+          if (!this._destroyed) {
+            const errorObj = err instanceof Error ? err : new Error(String(err));
+            this._error.set(errorObj);
+            this._logger.error(`[EntityStore] Error saving persisted entities:`, err);
+          }
+        });
     });
+
+    this._pendingPersist = pending;
   }
 }
 
 export function injectEntityStore<Id, Entity>(
   options: EntityStoreOptions<Id, Entity>,
+  injectOptions?: InjectEntityStoreOptions,
 ): EntityStore<Id, Entity> {
+  const injector = injectOptions?.injector;
+  if (injector) {
+    return runInInjectionContext(injector, () => new EntityStore<Id, Entity>(options));
+  }
   assertInInjectionContext(injectEntityStore);
   return new EntityStore<Id, Entity>(options);
 }
