@@ -714,24 +714,6 @@ function isVariableRepeatingQuantifier(node: RegexAstNode): node is QuantifierNo
   return node.type === 'Quantifier' && isRepeatingQuantifier(node) && isVariableQuantifier(node);
 }
 
-function unwrapTransparentNode(node: RegexAstNode): RegexAstNode {
-  let current = node;
-  let groupDepth = 0;
-  while (groupDepth <= MAX_NESTING_DEPTH) {
-    if (current.type === 'Group') {
-      groupDepth++;
-      current = current.body;
-    } else if (current.type === 'Disjunction' && current.alternatives.length === 1) {
-      current = current.alternatives[0];
-    } else if (current.type === 'Sequence' && current.elements.length === 1) {
-      current = current.elements[0];
-    } else {
-      break;
-    }
-  }
-  return current;
-}
-
 function extractTrailingVariableRepeatingQuantifiers(
   node: RegexAstNode,
   depth = 0,
@@ -803,17 +785,67 @@ function extractLeadingVariableRepeatingQuantifiers(
   }
 }
 
-function singleAtomCharSet(node: RegexAstNode): CharSet | null {
-  const unwrapped = unwrapTransparentNode(node);
-  switch (unwrapped.type) {
-    case 'Literal':
-      return [[unwrapped.codePoint, unwrapped.codePoint]];
+function overlappingSeparatorCharSet(
+  node: RegexAstNode,
+  leftLast: CharSet,
+  leftFirst: CharSet,
+  depth = 0,
+): CharSet | null {
+  if (depth > MAX_NESTING_DEPTH) {
+    return null;
+  }
+
+  switch (node.type) {
+    case 'Literal': {
+      const charSet: CharSet = [[node.codePoint, node.codePoint]];
+      return charSetsIntersect(leftLast, charSet) || charSetsIntersect(leftFirst, charSet)
+        ? charSet
+        : null;
+    }
     case 'CharClass':
-      return unwrapped.charSet;
-    case 'Shorthand':
-      return shorthandCharSet(unwrapped.kind);
+      return charSetsIntersect(leftLast, node.charSet) || charSetsIntersect(leftFirst, node.charSet)
+        ? node.charSet
+        : null;
+    case 'Shorthand': {
+      const charSet = shorthandCharSet(node.kind);
+      return charSetsIntersect(leftLast, charSet) || charSetsIntersect(leftFirst, charSet)
+        ? charSet
+        : null;
+    }
     case 'Dot':
-      return DOT_RANGES;
+      return charSetsIntersect(leftLast, DOT_RANGES) || charSetsIntersect(leftFirst, DOT_RANGES)
+        ? DOT_RANGES
+        : null;
+    case 'Group':
+      return overlappingSeparatorCharSet(node.body, leftLast, leftFirst, depth + 1);
+    case 'Sequence': {
+      let acc: CharSet = [];
+      for (const el of node.elements) {
+        if (canMatchEmpty(el)) {
+          continue;
+        }
+        const elCharSet = overlappingSeparatorCharSet(el, leftLast, leftFirst, depth);
+        if (elCharSet === null) {
+          return null;
+        }
+        acc = unionCharSets(acc, elCharSet);
+      }
+      return acc;
+    }
+    case 'Disjunction': {
+      let acc: CharSet = [];
+      let hasBridgeableAlt = false;
+      for (const alt of node.alternatives) {
+        const altCharSet = overlappingSeparatorCharSet(alt, leftLast, leftFirst, depth);
+        if (altCharSet !== null) {
+          hasBridgeableAlt = true;
+          acc = unionCharSets(acc, altCharSet);
+        }
+      }
+      return hasBridgeableAlt ? acc : null;
+    }
+    case 'Quantifier':
+      return overlappingSeparatorCharSet(node.child, leftLast, leftFirst, depth);
     default:
       return null;
   }
@@ -874,7 +906,8 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
 
       case 'Sequence': {
         // Check for adjacent ambiguous quantifiers (possibly separated by nullable elements
-        // or non-nullable single-atom separators that overlap with the preceding quantifier)
+        // or non-nullable separators that can be bridged by characters overlapping with
+        // the preceding quantifier)
         const elements = node.elements;
         for (let i = 0; i < elements.length; i++) {
           const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(elements[i]);
@@ -906,12 +939,8 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
               }
             }
             if (!canMatchEmpty(right)) {
-              const sepCharSet = singleAtomCharSet(right);
-              if (
-                sepCharSet !== null &&
-                (charSetsIntersect(leftLast, sepCharSet) ||
-                  charSetsIntersect(leftFirst, sepCharSet))
-              ) {
+              const sepCharSet = overlappingSeparatorCharSet(right, leftLast, leftFirst);
+              if (sepCharSet !== null) {
                 separatorChars = unionCharSets(separatorChars, sepCharSet);
                 continue;
               }

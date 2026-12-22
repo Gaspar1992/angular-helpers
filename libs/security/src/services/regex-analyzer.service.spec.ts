@@ -28,6 +28,9 @@ describe('RegexAnalyzerService', () => {
         '^[a-z]+-[a-z]+$',
         '^\\w+\\.\\w+$',
         '^(\\d+)-(\\d+)$',
+        '^a+(bb)a+$',
+        '^(\\d+)(--|\\|\\|)(\\d+)$',
+        '^a+(ab)a+$',
         '^(foo|bar)+$',
         '^\\+[0-9]+$',
         '\\++',
@@ -105,6 +108,12 @@ describe('RegexAnalyzerService', () => {
         'KD86XHcrKSg/Olx3Kyk=', // (?:\w+)(?:\w+)
         'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
         'XHcrKGEpXHcr', // \w+(a)\w+
+        'YSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsk', // a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+$
+        'YSsoYXxiKWErKGF8YilhKyhhfGIpYSsoYXxiKWErKGF8YilhKyhhfGIpYSsk', // a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+$
+        'YSsoYWJ8YWEpYSs=', // a+(ab|aa)a+
+        'YSsoKGFhKSlhKw==', // a+((aa))a+
+        'YSsoKGF8YikpYSs=', // a+((a|b))a+
+        'YSsoKGFiKXwoYShhfGIpKSlhKw==', // a+((ab)|(a(a|b)))a+
       ].map(decodePattern);
       for (const pattern of patterns) {
         const result = await service.analyzePatternSecurity(pattern);

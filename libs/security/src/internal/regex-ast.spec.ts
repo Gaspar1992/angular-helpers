@@ -233,6 +233,17 @@ describe('regex-ast', () => {
         'XHcrXHdcdys=', // \w+\w\w+
         'XHcrLlx3Kw==', // \w+.\w+
         'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
+        'YSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsk', // a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+$
+        'YSsoYXxiKWErKGF8YilhKyhhfGIpYSsoYXxiKWErKGF8YilhKyhhfGIpYSsk', // a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+$
+        'YSsoYWEpYSs=', // a+(aa)a+
+        'YSsoYXxiKWEr', // a+(a|b)a+
+        'YSsoYWJ8YWEpYSs=', // a+(ab|aa)a+
+        'YSsoKGFhKSlhKw==', // a+((aa))a+
+        'YSsoKGF8YikpYSs=', // a+((a|b))a+
+        'YSsoYShhfGIpKWEr', // a+(a(a|b))a+
+        'YSsoKGFiKXwoYShhfGIpKSlhKw==', // a+((ab)|(a(a|b)))a+
+        'YSsoYj9hKWEr', // a+(b?a)a+
+        'YSthezJ9YSs=', // a+a{2}a+
       ].map(decodePattern);
 
       for (const pattern of unsafePatterns) {
@@ -250,6 +261,12 @@ describe('regex-ast', () => {
         '^(\\d+)-(\\d+)$',
         '^(\\w+)(-)(\\w+)$',
         '^([a-z]+)([0-9]+)$',
+        '^a+(bb)a+$',
+        '^(\\d+)(--|\\|\\|)(\\d+)$',
+        '^a+(ab)a+$',
+        '^a+((bb))a+$',
+        '^[ab]+(a|c)c+$',
+        '^a+b{2}a+$',
       ];
       for (const pattern of safePatterns) {
         const findings = analyzeRegexAst(parseRegexAst(pattern));

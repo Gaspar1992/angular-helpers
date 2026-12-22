@@ -180,5 +180,29 @@ describe('RegexSecurityService', () => {
       expect(res.error).toBeUndefined();
       expect(res.timeout).toBe(false);
     });
+
+    it('rejects polynomial ReDoS patterns separated by grouped sequences and disjunctions without blocking', async () => {
+      const patterns = [
+        'YSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsoYWEpYSsk', // a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+(aa)a+$
+        'YSsoYXxiKWErKGF8YilhKyhhfGIpYSsoYXxiKWErKGF8YilhKyhhfGIpYSsk', // a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+(a|b)a+$
+      ].map(decodePattern);
+
+      for (const pattern of patterns) {
+        const analysis = await regexSecurity.analyzePatternSecurity(pattern);
+        expect(analysis.safe).toBe(false);
+        expect(analysis.risk).toBe('high');
+
+        const start = performance.now();
+        const res = await regexSecurity.testRegex(pattern, 'a'.repeat(45) + '!', {
+          timeout: 100,
+        });
+        const elapsed = performance.now() - start;
+
+        expect(res.match).toBe(false);
+        expect(res.timeout).toBe(false);
+        expect(res.error).toMatch(/^Pattern rejected:/);
+        expect(elapsed).toBeLessThan(100);
+      }
+    });
   });
 });
