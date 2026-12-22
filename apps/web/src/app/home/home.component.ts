@@ -12,6 +12,7 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { ReleaseAnnouncementBannerComponent } from '../shared/components/release-announcement-banner/release-announcement-banner.component';
 
 @Component({
   selector: 'app-home',
@@ -24,10 +25,12 @@ import {
     SiteFooterComponent,
     PackageIconComponent,
     PackageManagerSwitcherComponent,
+    ReleaseAnnouncementBannerComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
     <main id="main-content" class="min-h-dvh overflow-x-clip">
+      <app-release-announcement-banner />
       <!-- HERO SECTION -->
       <section class="hero-section @container">
         <!-- Ambient Background & Dot Grid -->

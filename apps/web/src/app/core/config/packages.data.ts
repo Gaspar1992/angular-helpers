@@ -25,12 +25,13 @@ export const PACKAGES: readonly PackageInfo[] = [
     title: 'Browser Web APIs',
     npmPackage: '@angular-helpers/browser-web-apis',
     tagline: `${SERVICE_COUNT} typed Angular services for the browser. One provider.`,
-    description: `${SERVICE_COUNT} typed Angular services covering Camera, Geolocation, Storage, WebSocket, WebLocks, StorageManager, Compression, EyeDropper, IdleDetector, and 31 more. Plus ${INJECT_FN_COUNT} signal-based inject() primitives.`,
+    description: `${SERVICE_COUNT} typed Angular services covering Camera, Geolocation, Storage, WebSocket, WebLocks, StorageManager, Compression, EyeDropper, IdleDetector, and ${SERVICE_COUNT - 9} more. Plus ${INJECT_FN_COUNT} signal-based inject() primitives.`,
     highlights: [
       'Geolocation · Camera · MediaDevices · MediaRecorder',
       'WebSocket · WebWorker · ServerSentEvents · BroadcastChannel',
       'Clipboard · Notifications · WebStorage · FileSystemAccess',
       'WebLocks · StorageManager · Compression · Gamepad · +28 more',
+      'Dedicated /a11y entry point (LiveAnnouncerService) & BrowserApiError',
     ],
     highlightsLabel: 'Included services',
     installCmd: 'ng add @angular-helpers/browser-web-apis',
@@ -51,6 +52,7 @@ export const PACKAGES: readonly PackageInfo[] = [
       'ReDoS-safe regex execution in Web Workers, WebCrypto utilities (AES-GCM, HMAC), encrypted storage, input sanitization, and password strength evaluation.',
     highlights: [
       'Worker-isolated regex with timeout protection',
+      'provideSecurity(with*()): 14 composable tree-shakable helpers, injectSessionIdle() & injectRateLimiter()',
       'WebCrypto: AES-GCM, HMAC-SHA256/384/512, hashing',
       'SecureStorage: encrypted localStorage/sessionStorage',
       'InputSanitizer: XSS prevention, URL validation',
@@ -95,11 +97,11 @@ export const PACKAGES: readonly PackageInfo[] = [
     description:
       'Dynamic multi-transport storage (WebStorage, IndexedDB, CacheAPI) with dynamic AES-GCM client-side encryption and dynamic binary compression. Surgically reactive Freeze-on-Write Entity management.',
     highlights: [
+      'Composable provideStorage(withWebStorage(), withIndexedDB(), withCacheApi(), withWorker(), withCrypto(), withToon())',
+      'Dedicated entry points: /entity-store, /offline-sync, and /transports',
       'injectStorageSignal: Reactive Signal backed by async L2 storage',
-      'injectEntityStore: Surgical Freeze-on-Write reactive Entity management',
-      'Dynamic PBKDF2/AES-GCM client-side encryption',
-      'Binary compression using high-performance TOON format',
-      'Worker-isolated storage: offload serialization & crypt off main thread',
+      'injectEntityStore: Freeze-on-Write entities with lazy versioned signals & WeakRef tracking',
+      'Worker-isolated storage: offload serialization & crypto off main thread',
     ],
     highlightsLabel: 'Storage features',
     installCmd: 'ng add @angular-helpers/storage',
@@ -167,6 +169,7 @@ export const PACKAGES: readonly PackageInfo[] = [
       'The foundational core of the Angular Helpers ecosystem. Provides type-safe worker pooling with DI lifecycle management, SSR-safe platform tokens, and injection context assertions.',
     highlights: [
       'injectWorkerPool: Multi-threaded worker pool with DI lifecycle',
+      'previousSignal() & debouncedSignal(): pure signal operators without effect()',
       'injectPlatform: SSR-safe window, document, and navigator tokens',
       'assertInInjectionContext: Clean diagnostics for custom inject functions',
       'Zero external runtime dependencies',
