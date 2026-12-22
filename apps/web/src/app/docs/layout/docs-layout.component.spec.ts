@@ -107,10 +107,27 @@ describe('DocsLayoutComponent', () => {
     expect(bookmarksSec.textContent).toContain('WorkerPool');
   });
 
-  it('should not render app-vitals-panel on docs routes', () => {
+  it('should render docked app-vitals-panel in the topbar on desktop', () => {
     fixture.detectChanges();
-    const vitalsPanel = fixture.nativeElement.querySelector('app-vitals-panel');
-    expect(vitalsPanel).toBeNull();
+    const topbar = fixture.nativeElement.querySelector('[aria-label="Documentation controls"]');
+    const vitalsPanel = topbar?.querySelector('app-vitals-panel');
+    expect(vitalsPanel).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('app-vitals-panel').length).toBe(1);
+  });
+
+  it('should list all nine packages directly in the sidebar on /docs when activeLibrary is null', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const packagesNav = el.querySelector('aside nav[aria-label="Packages"]');
+    expect(packagesNav).toBeTruthy();
+    const packageLinks = packagesNav!.querySelectorAll('a');
+    expect(packageLinks.length).toBe(9);
+    expect(el.querySelector('aside')?.getAttribute('aria-label')).toBe('Documentation navigation');
   });
 
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
@@ -260,8 +277,16 @@ describe('DocsLayoutComponent', () => {
     expect(cmp.isDrawerInert()).toBe(true);
 
     const asides = Array.from<HTMLElement>(mobileFixture.nativeElement.querySelectorAll('aside'));
-    expect(asides.length).toBeGreaterThanOrEqual(2);
+    expect(asides.length).toBe(1);
     expect(asides.every((el) => el.hasAttribute('inert'))).toBe(true);
+
+    // On mobile, Vitals panel mounts in footer (not topbar)
+    const topbar = mobileFixture.nativeElement.querySelector(
+      '[aria-label="Documentation controls"]',
+    );
+    const footer = mobileFixture.nativeElement.querySelector('footer');
+    expect(topbar?.querySelector('app-vitals-panel')).toBeNull();
+    expect(footer?.querySelector('app-vitals-panel')).toBeTruthy();
 
     // Open mobile drawer: inert attribute should be removed
     cmp.toggleSidebar();
@@ -359,14 +384,14 @@ describe('DocsLayoutComponent', () => {
     expect(toggleFocusSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('should expose uniquely labeled aside landmarks and no duplicate header landmark', () => {
+  it('should expose a single labeled aside landmark with package switcher and no duplicate header landmark', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
     const asides = Array.from(el.querySelectorAll('aside'));
-    expect(asides.length).toBe(2);
-    expect(asides[0].getAttribute('aria-label')).toBe('Libraries');
-    expect(asides[1].getAttribute('aria-label')).toBe('Core sections');
+    expect(asides.length).toBe(1);
+    expect(asides[0].getAttribute('aria-label')).toBe('Core documentation');
+    expect(asides[0].querySelector('app-package-switcher')).toBeTruthy();
 
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();

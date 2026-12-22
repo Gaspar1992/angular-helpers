@@ -14,7 +14,7 @@ import { RovingFocusDirective } from '../../../shared/directives/roving-focus.di
       class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-base-200 border border-border-subtle"
     >
       <div
-        class="flex items-center gap-1.5"
+        class="flex items-center gap-1.5 shrink-0"
         role="tablist"
         aria-label="Package manager"
         appRovingFocus="horizontal"
@@ -44,12 +44,14 @@ import { RovingFocusDirective } from '../../../shared/directives/roving-focus.di
         role="tabpanel"
         [id]="uid + '-panel'"
         [attr.aria-labelledby]="uid + '-tab-' + pmService.current()"
-        class="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-base-100 border border-base-300 font-mono text-xs sm:text-sm"
+        class="flex-1 min-w-0 flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-base-100 border border-base-300 font-mono text-xs sm:text-sm"
       >
-        <code class="text-base-content/90 select-all">{{ command() }}</code>
+        <code class="text-base-content/90 select-all whitespace-nowrap overflow-x-auto">{{
+          command()
+        }}</code>
         <button
           type="button"
-          class="btn btn-xs btn-ghost font-bold"
+          class="btn btn-xs btn-ghost font-bold shrink-0"
           [class.text-success]="copied()"
           (click)="copy()"
           [attr.aria-label]="copied() ? 'Copied install command' : 'Copy install command'"

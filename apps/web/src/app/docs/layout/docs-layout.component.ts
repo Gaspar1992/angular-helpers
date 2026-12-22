@@ -27,6 +27,8 @@ import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import { VersionDropdownComponent } from '../shared/version-dropdown.component';
+import { PackageSwitcherComponent } from '../shared/package-switcher/package-switcher.component';
+import { VitalsPanelComponent } from './vitals-panel.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
@@ -43,6 +45,8 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     RouterLink,
     RouterLinkActive,
     VersionDropdownComponent,
+    PackageSwitcherComponent,
+    VitalsPanelComponent,
     PackageIconComponent,
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
@@ -51,41 +55,30 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     <div
       class="flex h-[calc(100dvh-52px)] sm:h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
-      <!-- First Sidebar - Libraries -->
+      <!-- Unified Documentation Sidebar -->
       <aside
         #firstSidebar
-        aria-label="Libraries"
-        class="fixed lg:sticky lg:top-0 h-full w-16 lg:w-56 z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none"
+        [attr.aria-label]="
+          activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
+        "
+        class="fixed lg:sticky lg:top-0 h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
       >
-        <!-- Header -->
+        <!-- Sticky Package Switcher Header -->
         <div
-          class="flex-none flex items-center justify-between px-4 h-[57px] border-b border-border-subtle bg-base-200/50"
+          class="flex-none sticky top-0 z-20 flex items-center gap-2 px-3 h-[57px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
         >
-          <a
-            routerLink="/docs"
-            queryParamsHandling="merge"
-            class="font-black text-sm text-base-content no-underline tracking-tighter hover:text-primary transition-colors hidden lg:flex items-center gap-2"
-            (click)="closeSidebar()"
-          >
-            <span
-              class="w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)]"
-            ></span>
-            Angular Helpers
-          </a>
-          <a
-            routerLink="/docs"
-            queryParamsHandling="merge"
-            class="font-black text-lg text-base-content no-underline hover:text-primary transition-colors lg:hidden mx-auto"
-            (click)="closeSidebar()"
-          >
-            AH
-          </a>
+          <app-package-switcher
+            class="flex-1 min-w-0"
+            [libraries]="libraries()"
+            [activeLibrary]="activeLibrary()"
+            (navigate)="closeSidebar()"
+          />
           <button
             type="button"
-            class="bg-transparent border-none text-text-muted cursor-pointer text-base p-1.5 rounded-md hover:text-base-content hover:bg-base-content/5 transition-all lg:hidden"
+            class="bg-transparent border-none text-text-muted cursor-pointer text-base p-1.5 rounded-md hover:text-base-content hover:bg-base-content/5 transition-all lg:hidden shrink-0"
             (click)="closeSidebar(true)"
             aria-label="Close sidebar"
           >
@@ -93,47 +86,9 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           </button>
         </div>
 
-        <!-- Library Navigation -->
-        <nav class="flex-1 py-3 px-2 flex flex-col gap-1.5" aria-label="Library navigation">
-          @for (lib of libraries(); track lib.id) {
-            <a
-              [routerLink]="lib.overviewRoute"
-              queryParamsHandling="merge"
-              routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
-              [routerLinkActiveOptions]="{ exact: false }"
-              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 transition-all duration-300 no-underline group"
-              [title]="lib.label"
-            >
-              <app-package-icon
-                [pkg]="lib.id"
-                [size]="18"
-                class="opacity-80 group-hover:opacity-100 transition-opacity"
-              />
-              <span class="hidden lg:block truncate font-bold">{{ lib.label }}</span>
-            </a>
-          }
-        </nav>
-      </aside>
-
-      <!-- Second Sidebar - Library Sections -->
-      @if (activeLibrary(); as lib) {
-        <aside
-          [attr.aria-label]="lib.label + ' sections'"
-          class="fixed lg:sticky lg:top-0 h-full w-[min(16rem,calc(100vw-4rem))] lg:w-64 z-40 bg-base-200/50 backdrop-blur-md border-r border-border-subtle flex flex-col overflow-y-auto transition-all duration-300 shadow-xl lg:shadow-none"
-          [class.-left-72]="!sidebarOpen()"
-          [class.left-16]="sidebarOpen()"
-          [attr.inert]="isDrawerInert() ? '' : null"
-        >
-          <!-- Library Header -->
-          <div
-            class="flex-none flex items-center gap-3 px-5 h-[57px] border-b border-border-subtle bg-base-200/80"
-          >
-            <app-package-icon [pkg]="lib.id" [size]="22" class="drop-shadow-md" />
-            <span class="font-black text-sm text-base-content tracking-tight">{{ lib.label }}</span>
-          </div>
-
-          <!-- Sections Navigation -->
-          <nav class="flex-1 py-4 px-4 no-scrollbar" aria-label="Documentation sections">
+        <!-- Sidebar Navigation -->
+        @if (activeLibrary(); as lib) {
+          <nav class="flex-1 py-4 px-3" aria-label="Documentation sections">
             <!-- Overview Link -->
             <a
               [routerLink]="lib.overviewRoute"
@@ -143,15 +98,15 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 border border-transparent transition-all duration-200 no-underline mb-4 font-bold"
               (click)="closeSidebar()"
             >
-              <span class="text-base opacity-70">📋</span>
+              <span class="text-base opacity-70" aria-hidden="true">📋</span>
               <span>Overview</span>
             </a>
 
             <!-- Sections -->
             @for (section of lib.sections; track section.title) {
-              <div class="mt-6 mb-2">
+              <div class="mt-5 mb-2">
                 <div
-                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-3"
+                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-2"
                 >
                   {{ section.title }}
                 </div>
@@ -164,24 +119,28 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         [routerLinkActiveOptions]="{ exact: true }"
-                        class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
                       >
                         <span
                           class="truncate transition-transform duration-200 group-hover:translate-x-0.5"
                           >{{ item.label }}</span
                         >
-                        @if (item.experimental) {
-                          <span
-                            class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 ml-auto select-none"
-                            >EXP</span
-                          >
-                        }
-                        @if (item.hasFn) {
-                          <span
-                            class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 ml-auto select-none"
-                            >FN</span
-                          >
+                        @if (item.experimental || item.hasFn) {
+                          <span class="flex items-center gap-1 ml-auto shrink-0">
+                            @if (item.experimental) {
+                              <span
+                                class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none"
+                                >EXP</span
+                              >
+                            }
+                            @if (item.hasFn) {
+                              <span
+                                class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none"
+                                >FN</span
+                              >
+                            }
+                          </span>
                         }
                       </a>
                     </li>
@@ -194,7 +153,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             @if (bookmarkedItems().length > 0) {
               <div class="mt-6 mb-2" id="sidebar-bookmarks">
                 <div
-                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-3"
+                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-2"
                 >
                   ⭐ Bookmarks
                 </div>
@@ -206,7 +165,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         [routerLinkActiveOptions]="{ exact: true }"
-                        class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
                       >
                         <span
@@ -220,8 +179,65 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               </div>
             }
           </nav>
-        </aside>
-      }
+        } @else {
+          <!-- Catalog Navigation on /docs -->
+          <nav class="flex-1 py-4 px-3 flex flex-col gap-1" aria-label="Packages">
+            <div
+              class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-1"
+            >
+              Packages
+            </div>
+            @for (lib of libraries(); track lib.id) {
+              <a
+                [routerLink]="lib.overviewRoute"
+                queryParamsHandling="merge"
+                routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
+                [routerLinkActiveOptions]="{ exact: false }"
+                class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
+                [title]="lib.label"
+                (click)="closeSidebar()"
+              >
+                <app-package-icon
+                  [pkg]="lib.id"
+                  [size]="18"
+                  class="opacity-80 group-hover:opacity-100 transition-opacity"
+                />
+                <span class="truncate font-bold">{{ lib.label }}</span>
+              </a>
+            }
+
+            <!-- Bookmarks Section -->
+            @if (bookmarkedItems().length > 0) {
+              <div class="mt-6 mb-2" id="sidebar-bookmarks">
+                <div
+                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-2"
+                >
+                  ⭐ Bookmarks
+                </div>
+                <ul class="list-none p-0 m-0 flex flex-col gap-0.5">
+                  @for (item of bookmarkedItems(); track item.route) {
+                    <li>
+                      <a
+                        [routerLink]="item.route"
+                        queryParamsHandling="merge"
+                        routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        [routerLinkActiveOptions]="{ exact: true }"
+                        class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
+                        (click)="closeSidebar()"
+                      >
+                        <span
+                          class="truncate transition-transform duration-200 group-hover:translate-x-0.5"
+                          >{{ item.label }}</span
+                        >
+                      </a>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </nav>
+        }
+      </aside>
 
       <!-- Backdrop -->
       @if (sidebarOpen()) {
@@ -335,6 +351,9 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               </svg>
               <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
             </button>
+            @if (!isMobileViewport()) {
+              <app-vitals-panel variant="popover" />
+            }
             <a
               href="llms.txt"
               target="_blank"
@@ -457,6 +476,16 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                     View llms.txt
                   </a>
                 </div>
+
+                @if (isMobileViewport()) {
+                  <div class="pt-4 border-t border-border-subtle/60">
+                    <app-vitals-panel variant="inline" />
+                  </div>
+                }
+              </footer>
+            } @else if (isMobileViewport()) {
+              <footer class="max-w-[900px] mx-auto mt-10 pt-6 pb-12 border-t border-border-subtle">
+                <app-vitals-panel variant="inline" />
               </footer>
             }
           </div>

@@ -68,4 +68,16 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(copyBtn.getAttribute('aria-label')).toBe('Copied install command');
     expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
   });
+
+  it('renders install command with whitespace-nowrap inside a flexible tabpanel', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.detectChanges();
+
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    const code = panel.querySelector('code') as HTMLElement;
+    expect(panel.className).toContain('flex-1');
+    expect(code.className).toContain('whitespace-nowrap');
+    expect(code.textContent?.trim()).toBe('pnpm add @angular-helpers/browser-web-apis');
+  });
 });
