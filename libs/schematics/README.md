@@ -1,35 +1,40 @@
-# 🛠️ @angular-helpers/schematics
+# 🛠️ @angular-helpers/schematics (Internal / Contributor-Only)
 
-Angular CLI schematics and workspace generators for `@angular-helpers/*` — scaffold browser API services, security configurations, and zoneless signal components.
+> **Note:** `@angular-helpers/schematics` is a **private** (`"private": true`) workspace package used exclusively by contributors to scaffold new libraries inside this monorepo. It is **not** published to npm.
 
 ---
 
-## Quick Path
+## Installing `@angular-helpers/*` in Your Angular App
 
-### 1. Installation
-
-```bash
-pnpm add -D @angular-helpers/schematics
-```
-
-### 2. Available Schematics
+Each publishable `@angular-helpers/*` library ships its own built-in Angular CLI `ng-add` schematic. Run `ng add` directly against the library you want to install:
 
 ```bash
-# Add @angular-helpers/browser-web-apis to an Angular project
-ng add @angular-helpers/schematics
-
-# Generate a browser-API-backed service
-ng generate @angular-helpers/schematics:api-service --name location --api geolocation
+ng add @angular-helpers/browser-web-apis
+ng add @angular-helpers/security
+ng add @angular-helpers/storage
+ng add @angular-helpers/worker-http
+ng add @angular-helpers/openlayers
+ng add @angular-helpers/yjs
+ng add @angular-helpers/core
+ng add @angular-helpers/testing
 ```
 
 ---
 
-## Schematics Reference
+## Contributor Usage (Monorepo Scaffolding)
 
-| Schematic     | Purpose                                                                                                |
-| :------------ | :----------------------------------------------------------------------------------------------------- |
-| `ng-add`      | Installs `@angular-helpers/browser-web-apis` and wires `provideBrowserWebApis()` into `app.config.ts`. |
-| `api-service` | Scaffolds a typed service wrapping a selected Browser Web API with unit tests.                         |
+Inside this repository, build `@angular-helpers/schematics` and run the `create-package` generator to scaffold a new library under `libs/<name>`:
+
+```bash
+pnpm nx build @angular-helpers/schematics
+pnpm run generate:package -- --name=my-feature --description="My new Angular helper library"
+```
+
+## Available Internal Schematics
+
+| Schematic        | Purpose                                                                                                                                |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `create-package` | Scaffolds a new `@angular-helpers/*` library with `ng-packagr`, `project.json`, `package.json`, and root `tsconfig.json` path mapping. |
 
 ---
 

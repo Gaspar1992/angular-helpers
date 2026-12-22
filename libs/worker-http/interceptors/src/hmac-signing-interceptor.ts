@@ -1,12 +1,9 @@
+import { bufferToHex } from '@angular-helpers/core/utils';
 import type {
   HmacInterceptorConfig,
   SerializableRequest,
   WorkerInterceptorFn,
 } from './worker-interceptor.types';
-
-function arrayBufferToHex(buffer: ArrayBuffer): string {
-  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 function defaultPayloadBuilder(req: SerializableRequest): string {
   const body = req.body !== null && req.body !== undefined ? JSON.stringify(req.body) : '';
@@ -64,7 +61,7 @@ export function hmacSigningInterceptor(config: HmacInterceptorConfig): WorkerInt
       key,
       new TextEncoder().encode(payload),
     );
-    const signatureHex = arrayBufferToHex(signatureBuffer);
+    const signatureHex = bufferToHex(signatureBuffer);
 
     const signedReq: SerializableRequest = {
       ...req,
