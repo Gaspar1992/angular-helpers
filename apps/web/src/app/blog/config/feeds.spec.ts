@@ -1,0 +1,128 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
+import { BLOG_POSTS } from './posts.data';
+
+interface FeedsModule {
+  escapeXml: (value: string) => string;
+  generateRssXml: (posts: readonly unknown[], baseUrl?: string) => string;
+  generateSitemapXml: (
+    posts: readonly unknown[],
+    docsRoutes: { overviewRoutes: string[]; detailRoutes: string[] },
+    baseUrl?: string,
+  ) => string;
+  parseBlogPosts: (sourceCode: string) => unknown[];
+  parseDocsRoutes: (sourceCode: string) => { overviewRoutes: string[]; detailRoutes: string[] };
+}
+
+let feeds: FeedsModule;
+
+describe('generate-feeds.mjs', () => {
+  beforeAll(async () => {
+    const scriptUrl = pathToFileURL(resolve(process.cwd(), 'scripts/generate-feeds.mjs')).href;
+    feeds = (await import(scriptUrl)) as FeedsModule;
+  });
+
+  it('escapes all XML special characters', () => {
+    expect(feeds.escapeXml(`A & B <tag attr="1" single='2'>`)).toBe(
+      'A &amp; B &lt;tag attr=&quot;1&quot; single=&apos;2&apos;&gt;',
+    );
+  });
+
+  it('parses all BLOG_POSTS and DOCS_NAV_LIBRARIES routes accurately', () => {
+    const postsSource = readFileSync(
+      resolve(process.cwd(), 'apps/web/src/app/blog/config/posts.data.ts'),
+      'utf8',
+    );
+    const docsNavSource = readFileSync(
+      resolve(process.cwd(), 'apps/web/src/app/docs/config/docs-nav.data.ts'),
+      'utf8',
+    );
+
+    const parsedPosts = feeds.parseBlogPosts(postsSource);
+    expect(parsedPosts.length).toBe(BLOG_POSTS.length);
+    expect(parsedPosts.length).toBeGreaterThanOrEqual(28);
+
+    const parsedDocs = feeds.parseDocsRoutes(docsNavSource);
+    expect(parsedDocs.overviewRoutes.length).toBe(DOCS_NAV_LIBRARIES.length);
+
+    const expectedDetailRoutes = new Set(
+      DOCS_NAV_LIBRARIES.flatMap((lib) =>
+        lib.sections.flatMap((section) =>
+          section.items
+            .filter((item) => item.route.startsWith(`${lib.overviewRoute}/`))
+            .map((item) => item.route),
+        ),
+      ),
+    );
+    expect(parsedDocs.detailRoutes.length).toBe(expectedDetailRoutes.size);
+  });
+
+  it('generates sitemap.xml with all top-level pages, doc routes, and blog posts', () => {
+    const docsRoutes = {
+      overviewRoutes: DOCS_NAV_LIBRARIES.map((lib) => lib.overviewRoute),
+      detailRoutes: DOCS_NAV_LIBRARIES.flatMap((lib) =>
+        lib.sections.flatMap((section) =>
+          section.items
+            .filter((item) => item.route.startsWith(`${lib.overviewRoute}/`))
+            .map((item) => item.route),
+        ),
+      ),
+    };
+
+    const xml = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes);
+
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/</loc>');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs</loc>');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/blog</loc>');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/demo</loc>');
+
+    for (const post of BLOG_POSTS) {
+      expect(xml).toContain(
+        `<loc>https://gaspar1992.github.io/angular-helpers/blog/${post.slug}</loc>`,
+      );
+    }
+
+    for (const route of docsRoutes.detailRoutes) {
+      expect(xml).toContain(`<loc>https://gaspar1992.github.io/angular-helpers${route}</loc>`);
+    }
+  });
+
+  it('generates valid RSS 2.0 ordered by publishedAt descending with escaped fields', () => {
+    const samplePosts = [
+      {
+        slug: 'older-post',
+        title: 'Older <Post> & "Quotes"',
+        publishedAt: '2026-04-01',
+        tags: ['angular', 'r&d'],
+        excerpt: "Excerpt with 'quotes' & <angles>",
+      },
+      {
+        slug: 'newer-post',
+        title: 'Newer Post',
+        publishedAt: '2026-06-30',
+        tags: ['signals'],
+        excerpt: 'Latest updates.',
+      },
+    ];
+
+    const rss = feeds.generateRssXml(samplePosts);
+
+    expect(rss).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">');
+    expect(rss).toContain(
+      '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />',
+    );
+    expect(rss.indexOf('newer-post')).toBeLessThan(rss.indexOf('older-post'));
+    expect(rss).toContain('<title>Older &lt;Post&gt; &amp; &quot;Quotes&quot;</title>');
+    expect(rss).toContain(
+      '<description>Excerpt with &apos;quotes&apos; &amp; &lt;angles&gt;</description>',
+    );
+    expect(rss).toContain('<category>r&amp;d</category>');
+    expect(rss).toContain(
+      '<guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/newer-post</guid>',
+    );
+  });
+});

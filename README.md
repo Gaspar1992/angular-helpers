@@ -7,6 +7,8 @@
 [![CI](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://gaspar1992.github.io/angular-helpers/docs)
 [![Demos](https://img.shields.io/badge/demos-interactive-violet)](https://gaspar1992.github.io/angular-helpers/demo)
+[![Blog](https://img.shields.io/badge/blog-articles-indigo)](https://gaspar1992.github.io/angular-helpers/blog)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Gaspar%20Rodriguez-0A66C2)](https://www.linkedin.com/in/grodriguez1992)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -113,8 +115,9 @@ angular-helpers/
 - 🌐 **[Bilingual LinkedIn Content Bank](docs/social/linkedin/README.md)** — Verified English & Spanish technical drafts for all 8 published packages.
 - ✅ **[Release Content Checklist](docs/social/linkedin/release-checklist.md)** — Maintainer checklist for publishing release education content.
 - 📝 **[Changelog](CHANGELOG.md)** — Recent `22.x` releases and DX/UX modernization history.
+- 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** & **[RSS Feed](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Release deep dives and Angular 22+ architecture notes.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — LLM-friendly full documentation index.
 
 ## License
 
-MIT © [Gaspar](https://github.com/Gaspar1992)
+MIT © [Gaspar Rodriguez](https://github.com/Gaspar1992) · [LinkedIn](https://www.linkedin.com/in/grodriguez1992)

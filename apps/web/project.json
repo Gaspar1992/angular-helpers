@@ -13,6 +13,12 @@
         "command": "node scripts/generate-llms-txt.mjs"
       }
     },
+    "generate-feeds": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node scripts/generate-feeds.mjs"
+      }
+    },
     "build-workers": {
       "executor": "nx:run-commands",
       "options": {
@@ -21,7 +27,7 @@
     },
     "build": {
       "executor": "@angular/build:application",
-      "dependsOn": ["build-workers", "generate-llms", "^build"],
+      "dependsOn": ["build-workers", "generate-llms", "generate-feeds", "^build"],
       "outputs": ["{workspaceRoot}/dist/angular-helpers"],
       "options": {
         "outputPath": "dist/angular-helpers",
