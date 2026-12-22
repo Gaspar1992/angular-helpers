@@ -26,6 +26,17 @@ describe('injectClipboard', () => {
     expect(() => injectClipboard()).toThrow(/injectClipboard/);
   });
 
+  it('should detect support synchronously without waiting for a microtask', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectClipboard();
+      expect(ref.isSupported()).toBe(true);
+    });
+  });
+
   it('should support writing and reading text in browser environment', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],

@@ -76,6 +76,38 @@ jobs:
       - name: Validate package metadata and APF exports
         run: pnpm run lint:packages
 
+  angular-lts-compat:
+    name: Angular ${{ matrix.angular }} LTS compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        angular: [20, 21, 22]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Cache Nx
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-
+
+      - name: Build publishable packages
+        run: pnpm nx run-many -t build:prod
+
+      - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
+        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+
   docs-consistency:
     name: Documentation consistency
     runs-on: ubuntu-latest

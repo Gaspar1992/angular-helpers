@@ -1,8 +1,10 @@
 import { inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { LocalStorageTransport } from '../services/local-transport';
-import { InMemoryStorageTransport } from '../services/transports/in-memory.transport';
+import {
+  DefaultStorageTransport,
+  InMemoryStorageTransport,
+  STORAGE_TRANSPORT,
+} from '@angular-helpers/storage/transports';
 import type { StorageTransport } from '../services/storage-transport';
 
 export interface ResolveStorageTransportOptions {
@@ -13,7 +15,9 @@ export interface ResolveStorageTransportOptions {
 
 /**
  * Resolves the active `StorageTransport` from the Angular injector or options,
- * with optional SSR `InMemoryStorageTransport` fallback and outside-injection-context fallback.
+ * falling back to the lightweight `DefaultStorageTransport` (plain JSON Web Storage
+ * in browser, `InMemoryStorageTransport` during SSR) without bundling IndexedDB,
+ * Cache API, Web Workers, WebCrypto, or TOON.
  */
 export function resolveStorageTransport(
   options: ResolveStorageTransportOptions = {},
@@ -30,10 +34,10 @@ export function resolveStorageTransport(
       return options.transport;
     }
 
-    return inject(STORAGE_TRANSPORT, { optional: true }) ?? inject(LocalStorageTransport);
+    return inject(STORAGE_TRANSPORT, { optional: true }) ?? inject(DefaultStorageTransport);
   } catch (err) {
     if (options.allowOutsideInjectionContext) {
-      return options.transport ?? new LocalStorageTransport();
+      return options.transport ?? new DefaultStorageTransport();
     }
     throw err;
   }

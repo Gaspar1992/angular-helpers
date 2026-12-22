@@ -2,10 +2,11 @@ import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, of } from 'rxjs';
 import { GeolocationService } from './geolocation.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 import { NAVIGATOR, provideUniversalBrowserMocks } from '@angular-helpers/core';
+import { BrowserApiError } from '../interfaces/common.types';
 
 describe('GeolocationService', () => {
   let service: GeolocationService;
@@ -96,7 +97,7 @@ describe('GeolocationService', () => {
     expect(service.getNativeGeolocation()).toBe(mockGeolocation);
   });
 
-  it('should throw when on server platform', () => {
+  it('should throw BrowserApiError on imperative methods and emit stream error on watchPosition on server platform', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -109,6 +110,43 @@ describe('GeolocationService', () => {
     expect(serverService.isSupported()).toBe(false);
     expect(() => serverService.getCurrentPosition()).toThrow(/server environment/);
     expect(() => serverService.getNativeGeolocation()).toThrow(/server environment/);
+
+    let caughtError: unknown;
+    const recovered = await firstValueFrom(
+      serverService.watchPosition().pipe(
+        catchError((err) => {
+          caughtError = err;
+          return of(null);
+        }),
+      ),
+    );
+    expect(recovered).toBeNull();
+    expect(caughtError).toBeInstanceOf(BrowserApiError);
+    expect((caughtError as BrowserApiError).code).toBe('SSR_UNAVAILABLE');
+    expect((caughtError as BrowserApiError).apiName).toBe('geolocation');
+  });
+
+  it('should emit NOT_SUPPORTED BrowserApiError in watchPosition when geolocation is unsupported', async () => {
+    vi.stubGlobal('navigator', {});
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [GeolocationService, BrowserCapabilityService],
+    });
+    const unsupportedService = TestBed.inject(GeolocationService);
+
+    let caughtError: unknown;
+    const recovered = await firstValueFrom(
+      unsupportedService.watchPosition().pipe(
+        catchError((err) => {
+          caughtError = err;
+          return of('fallback');
+        }),
+      ),
+    );
+    expect(recovered).toBe('fallback');
+    expect(caughtError).toBeInstanceOf(BrowserApiError);
+    expect((caughtError as BrowserApiError).code).toBe('NOT_SUPPORTED');
+    expect((caughtError as BrowserApiError).apiName).toBe('geolocation');
   });
 
   it('should handle clearWatch safely on server platform with provideUniversalBrowserMocks()', () => {

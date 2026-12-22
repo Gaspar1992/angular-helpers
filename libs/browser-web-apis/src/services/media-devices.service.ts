@@ -21,10 +21,15 @@ export class MediaDevicesService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.navigator?.mediaDevices) {
-      throw new Error('MediaDevices API not supported — a secure context (HTTPS) is required');
+      throw this.createError(
+        'MediaDevices API not supported — a secure context (HTTPS) is required',
+        undefined,
+        this.window && !this.window.isSecureContext ? 'INSECURE_CONTEXT' : 'NOT_SUPPORTED',
+      );
     }
   }
 
+  /** Enumerates and resolves with all available media input and output devices. */
   async getDevices(): Promise<MediaDeviceInfo[]> {
     this.ensureSupported();
 
@@ -37,6 +42,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
     }
   }
 
+  /** Requests a camera and/or microphone MediaStream matching the provided MediaStreamConstraints. */
   async getUserMedia(constraints?: MediaStreamConstraints): Promise<MediaStream> {
     this.ensureSupported();
 
@@ -54,11 +60,16 @@ export class MediaDevicesService extends BrowserApiBaseService {
     }
   }
 
+  /** Prompts the user to capture a screen, window, or tab as a MediaStream. */
   async getDisplayMedia(constraints?: DisplayMediaConstraints): Promise<MediaStream> {
     this.ensureSupported();
 
     if (!('getDisplayMedia' in this.navigator.mediaDevices)) {
-      throw new Error('Display media API not supported in this browser');
+      throw this.createError(
+        'Display media API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     try {
@@ -75,6 +86,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns an Observable that emits updated MediaDeviceInfo[] lists whenever devices are connected or disconnected. */
   watchDeviceChanges(): Observable<MediaDeviceInfo[]> {
     this.ensureSupported();
 
@@ -100,14 +112,17 @@ export class MediaDevicesService extends BrowserApiBaseService {
     });
   }
 
+  /** Enumerates and resolves with all available video input devices. */
   getVideoInputDevices(): Promise<MediaDeviceInfo[]> {
     return this.getDevicesByKind('videoinput');
   }
 
+  /** Enumerates and resolves with all available audio input (microphone) devices. */
   getAudioInputDevices(): Promise<MediaDeviceInfo[]> {
     return this.getDevicesByKind('audioinput');
   }
 
+  /** Enumerates and resolves with all available audio output (speaker) devices. */
   getAudioOutputDevices(): Promise<MediaDeviceInfo[]> {
     return this.getDevicesByKind('audiooutput');
   }
@@ -148,6 +163,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
   }
 
   // Direct access to native media devices API
+  /** Returns the underlying native navigator.mediaDevices object. */
   getNativeMediaDevices(): MediaDevices {
     this.ensureSupported();
     return this.navigator.mediaDevices;

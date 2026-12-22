@@ -8,6 +8,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 | :---------------------------------------------------------------- | :-------------------------------------------------------------------- |
 | [Root README](../README.md)                                       | Monorepo overview, 9-package matrix, quickstart, and scripts.         |
 | [Root README (Español)](../README.es.md)                          | Spanish onboarding guide for all 8 published packages.                |
+| [Angular Version Compatibility](angular-compatibility.md)         | Supported Angular LTS versions (20, 21, 22) and entry point rules.    |
 | [CHANGELOG](../CHANGELOG.md)                                      | Workspace release history and modernization highlights.               |
 | [Bilingual LinkedIn Content Bank](social/linkedin/README.md)      | Versioned EN/ES technical LinkedIn drafts and authoring guardrails.   |
 | [Release Content Checklist](social/linkedin/release-checklist.md) | Maintainer checklist and validation steps for new package releases.   |

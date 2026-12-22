@@ -20,7 +20,7 @@
     "lint:packages": "node scripts/lint-packages.mjs",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "generate:package": "nx generate ./dist/libs/schematics/collection.json:create-package",
+    "generate:package": "nx generate ./tools/generators/collection.json:create-package",
     "generate:llms": "node scripts/generate-llms-txt.mjs",
     "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages",
     "test:social": "node --test scripts/validate-linkedin-content.test.mjs",

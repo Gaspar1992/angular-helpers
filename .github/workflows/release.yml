@@ -21,6 +21,7 @@ on:
           - openlayers
           - testing
           - yjs
+          - schematics
       dry_run:
         description: 'Dry run (simulate without publishing)'
         required: false
