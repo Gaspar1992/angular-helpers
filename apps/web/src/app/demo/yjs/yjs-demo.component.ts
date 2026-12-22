@@ -27,6 +27,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
 import { createAsyncAction } from '../shared/demo-async-action';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 
 const DEFAULT_YJS_DOC_CONTENT =
   'Architect reactive Angular applications with CRDT state management. Signals and directives automatically synchronize across users with zero feedback loops.';
@@ -50,6 +51,7 @@ interface UserPresence {
     DemoHeroComponent,
     DemoStatusBannerComponent,
     ScrollableRegionDirective,
+    WidgetErrorFallbackComponent,
   ],
   template: `
     <div class="demo-page">
@@ -72,316 +74,356 @@ interface UserPresence {
         <!-- Column 1 & 2: Collaborative Document & Signals -->
         <div class="lg:col-span-2 space-y-6">
           <!-- Collaborative Editor Card -->
-          <div class="demo-card p-6 space-y-6">
-            <div
-              class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-base-300"
-            >
-              <div class="flex items-center gap-3">
-                <span class="text-3xl">📝</span>
-                <div>
-                  <h2 class="text-xl font-bold">Collaborative Document</h2>
-                  <p class="text-xs text-base-content/60">
-                    Y.Map & Y.Text bound to WritableSignal and [yjsText]
-                  </p>
+          @boundary {
+            <div class="demo-card p-6 space-y-6">
+              <div
+                class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-base-300"
+              >
+                <div class="flex items-center gap-3">
+                  <span class="text-3xl">📝</span>
+                  <div>
+                    <h2 class="text-xl font-bold">Collaborative Document</h2>
+                    <p class="text-xs text-base-content/60">
+                      Y.Map & Y.Text bound to WritableSignal and [yjsText]
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Undo/Redo Toolbar -->
+                <div
+                  class="flex items-center gap-2 bg-base-300/50 p-1.5 rounded-2xl border border-base-300"
+                >
+                  <button
+                    class="btn btn-sm btn-ghost gap-1 font-mono"
+                    [disabled]="!undoRef.canUndo()"
+                    (click)="undoRef.undo()"
+                    title="Undo last CRDT mutation"
+                  >
+                    <span>↺</span> Undo
+                  </button>
+                  <button
+                    class="btn btn-sm btn-ghost gap-1 font-mono"
+                    [disabled]="!undoRef.canRedo()"
+                    (click)="undoRef.redo()"
+                    title="Redo CRDT mutation"
+                  >
+                    <span>↻</span> Redo
+                  </button>
+                  <button
+                    class="btn btn-sm btn-ghost text-error font-mono text-xs"
+                    [disabled]="!undoRef.canUndo() && !undoRef.canRedo()"
+                    (click)="undoRef.clear()"
+                  >
+                    Clear Stack
+                  </button>
                 </div>
               </div>
 
-              <!-- Undo/Redo Toolbar -->
-              <div
-                class="flex items-center gap-2 bg-base-300/50 p-1.5 rounded-2xl border border-base-300"
-              >
-                <button
-                  class="btn btn-sm btn-ghost gap-1 font-mono"
-                  [disabled]="!undoRef.canUndo()"
-                  (click)="undoRef.undo()"
-                  title="Undo last CRDT mutation"
-                >
-                  <span>↺</span> Undo
-                </button>
-                <button
-                  class="btn btn-sm btn-ghost gap-1 font-mono"
-                  [disabled]="!undoRef.canRedo()"
-                  (click)="undoRef.redo()"
-                  title="Redo CRDT mutation"
-                >
-                  <span>↻</span> Redo
-                </button>
-                <button
-                  class="btn btn-sm btn-ghost text-error font-mono text-xs"
-                  [disabled]="!undoRef.canUndo() && !undoRef.canRedo()"
-                  (click)="undoRef.clear()"
-                >
-                  Clear Stack
-                </button>
-              </div>
-            </div>
+              <!-- Fields -->
+              <div class="space-y-4">
+                <div>
+                  <label
+                    for="yjs-doc-title"
+                    class="block text-xs font-semibold text-base-content/70 uppercase tracking-wider mb-2"
+                  >
+                    Document Title (yjsSignal key: 'title')
+                  </label>
+                  <input
+                    id="yjs-doc-title"
+                    type="text"
+                    [value]="title()"
+                    (input)="title.set($any($event.target).value)"
+                    placeholder="Enter document title..."
+                    class="input input-bordered w-full font-bold text-lg bg-base-100/70 focus:outline-primary"
+                  />
+                </div>
 
-            <!-- Fields -->
-            <div class="space-y-4">
-              <div>
-                <label
-                  for="yjs-doc-title"
-                  class="block text-xs font-semibold text-base-content/70 uppercase tracking-wider mb-2"
-                >
-                  Document Title (yjsSignal key: 'title')
-                </label>
-                <input
-                  id="yjs-doc-title"
-                  type="text"
-                  [value]="title()"
-                  (input)="title.set($any($event.target).value)"
-                  placeholder="Enter document title..."
-                  class="input input-bordered w-full font-bold text-lg bg-base-100/70 focus:outline-primary"
-                />
+                <div>
+                  <label
+                    for="yjs-doc-body"
+                    class="block text-xs font-semibold text-base-content/70 uppercase tracking-wider mb-2"
+                  >
+                    Content Body ([yjsText] Directive with Cursor Preservation)
+                  </label>
+                  <textarea
+                    id="yjs-doc-body"
+                    rows="5"
+                    [yjsText]="yText"
+                    placeholder="Start typing collaborative notes..."
+                    class="textarea textarea-bordered w-full font-mono text-sm bg-base-100/70 focus:outline-primary"
+                  ></textarea>
+                </div>
               </div>
 
-              <div>
-                <label
-                  for="yjs-doc-body"
-                  class="block text-xs font-semibold text-base-content/70 uppercase tracking-wider mb-2"
+              <!-- Signal Output Inspector -->
+              <div class="bg-base-300/40 rounded-2xl p-4 space-y-2 border border-base-300">
+                <div
+                  class="text-xs font-semibold uppercase tracking-wider text-base-content/60 flex items-center justify-between"
                 >
-                  Content Body ([yjsText] Directive with Cursor Preservation)
-                </label>
-                <textarea
-                  id="yjs-doc-body"
-                  rows="5"
-                  [yjsText]="yText"
-                  placeholder="Start typing collaborative notes..."
-                  class="textarea textarea-bordered w-full font-mono text-sm bg-base-100/70 focus:outline-primary"
-                ></textarea>
-              </div>
-            </div>
-
-            <!-- Signal Output Inspector -->
-            <div class="bg-base-300/40 rounded-2xl p-4 space-y-2 border border-base-300">
-              <div
-                class="text-xs font-semibold uppercase tracking-wider text-base-content/60 flex items-center justify-between"
-              >
-                <span>Live State Snapshot</span>
-                <span class="badge badge-xs badge-accent">Reactive Signals</span>
-              </div>
-              <pre
-                class="text-xs font-mono bg-base-100/80 p-3 rounded-xl overflow-x-auto text-primary"
-                [appScrollableRegion]="'Live State Snapshot JSON'"
-                >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
+                  <span>Live State Snapshot</span>
+                  <span class="badge badge-xs badge-accent">Reactive Signals</span>
+                </div>
+                <pre
+                  class="text-xs font-mono bg-base-100/80 p-3 rounded-xl overflow-x-auto text-primary"
+                  [appScrollableRegion]="'Live State Snapshot JSON'"
+                  >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
               </pre>
+              </div>
             </div>
-          </div>
+          } @error (let err) {
+            <app-widget-error-fallback
+              [error]="err"
+              widgetName="Collaborative Document"
+              [compact]="true"
+              (retry)="$reset()"
+            />
+          }
 
           <!-- Feature Cards Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Offline Persistence Card -->
-            <div class="demo-card p-5 space-y-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">💾</span>
-                <div>
-                  <h3 class="font-bold text-sm">IndexedDB Persistence</h3>
-                  <span class="text-xs text-base-content/60">injectYjsIndexeddb</span>
+            @boundary {
+              <div class="demo-card p-5 space-y-3">
+                <div class="flex items-center gap-3">
+                  <span class="text-2xl">💾</span>
+                  <div>
+                    <h3 class="font-bold text-sm">IndexedDB Persistence</h3>
+                    <span class="text-xs text-base-content/60">injectYjsIndexeddb</span>
+                  </div>
                 </div>
-              </div>
-              <div class="flex items-center justify-between text-xs pt-2">
-                <span class="text-base-content/70">Hydration Status:</span>
-                <span
-                  class="badge badge-sm gap-1"
-                  data-testid="yjs-hydration-badge"
-                  [class.badge-success]="hydrationStatus() === 'hydrated'"
-                  [class.badge-warning]="
-                    hydrationStatus() === 'hydrating' || hydrationStatus() === 'timeout'
-                  "
-                  [class.badge-ghost]="hydrationStatus() === 'unsupported'"
-                  [class.badge-info]="hydrationStatus() === 'cleared'"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-                  {{ hydrationBadgeLabel() }}
-                </span>
-              </div>
-
-              @if (hydrationStatus() === 'unsupported') {
-                <app-demo-status-banner
-                  tone="warning"
-                  title="Offline storage unavailable"
-                  message="IndexedDB is not supported in this environment. Document edits stay in memory for this session."
-                  testId="yjs-hydration-banner"
-                />
-              } @else if (hydrationStatus() === 'timeout') {
-                <app-demo-status-banner
-                  tone="warning"
-                  title="Hydration timed out"
-                  message="IndexedDB did not respond in time (storage may be blocked or restricted). Continuing with in-memory state."
-                  testId="yjs-hydration-banner"
-                />
-              }
-
-              <button
-                type="button"
-                class="btn btn-xs btn-outline btn-error w-full font-mono mt-1"
-                data-testid="yjs-clear-cache-btn"
-                [disabled]="clearCacheAction.isPending() || !dbRef.isSupported"
-                (click)="clearIndexeddbCache()"
-              >
-                @if (clearCacheAction.isPending()) {
+                <div class="flex items-center justify-between text-xs pt-2">
+                  <span class="text-base-content/70">Hydration Status:</span>
                   <span
-                    class="loading loading-spinner loading-xs motion-reduce:animate-none"
-                    aria-hidden="true"
-                  ></span>
-                  Clearing Cache...
-                } @else {
-                  Clear IndexedDB Cache
-                }
-              </button>
+                    class="badge badge-sm gap-1"
+                    data-testid="yjs-hydration-badge"
+                    [class.badge-success]="hydrationStatus() === 'hydrated'"
+                    [class.badge-warning]="
+                      hydrationStatus() === 'hydrating' || hydrationStatus() === 'timeout'
+                    "
+                    [class.badge-ghost]="hydrationStatus() === 'unsupported'"
+                    [class.badge-info]="hydrationStatus() === 'cleared'"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    {{ hydrationBadgeLabel() }}
+                  </span>
+                </div>
 
-              @if (clearCacheAction.isError() && clearCacheAction.error(); as clearErr) {
-                <app-demo-status-banner
-                  tone="error"
-                  title="Cache clear failed"
-                  [message]="clearErr"
-                  [dismissible]="true"
-                  retryLabel="Retry"
-                  [retryDisabled]="clearCacheAction.isPending()"
-                  testId="yjs-clear-error-banner"
-                  (retry)="clearIndexeddbCache()"
-                  (dismiss)="clearCacheAction.reset()"
-                />
-              } @else if (clearCacheAction.isSuccess()) {
-                <app-demo-status-banner
-                  tone="success"
-                  message="IndexedDB cache cleared."
-                  [dismissible]="true"
-                  testId="yjs-clear-success-banner"
-                  (dismiss)="clearCacheAction.reset()"
-                />
-              }
-            </div>
+                @if (hydrationStatus() === 'unsupported') {
+                  <app-demo-status-banner
+                    tone="warning"
+                    title="Offline storage unavailable"
+                    message="IndexedDB is not supported in this environment. Document edits stay in memory for this session."
+                    testId="yjs-hydration-banner"
+                  />
+                } @else if (hydrationStatus() === 'timeout') {
+                  <app-demo-status-banner
+                    tone="warning"
+                    title="Hydration timed out"
+                    message="IndexedDB did not respond in time (storage may be blocked or restricted). Continuing with in-memory state."
+                    testId="yjs-hydration-banner"
+                  />
+                }
+
+                <button
+                  type="button"
+                  class="btn btn-xs btn-outline btn-error w-full font-mono mt-1"
+                  data-testid="yjs-clear-cache-btn"
+                  [disabled]="clearCacheAction.isPending() || !dbRef.isSupported"
+                  (click)="clearIndexeddbCache()"
+                >
+                  @if (clearCacheAction.isPending()) {
+                    <span
+                      class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                      aria-hidden="true"
+                    ></span>
+                    Clearing Cache...
+                  } @else {
+                    Clear IndexedDB Cache
+                  }
+                </button>
+
+                @if (clearCacheAction.isError() && clearCacheAction.error(); as clearErr) {
+                  <app-demo-status-banner
+                    tone="error"
+                    title="Cache clear failed"
+                    [message]="clearErr"
+                    [dismissible]="true"
+                    retryLabel="Retry"
+                    [retryDisabled]="clearCacheAction.isPending()"
+                    testId="yjs-clear-error-banner"
+                    (retry)="clearIndexeddbCache()"
+                    (dismiss)="clearCacheAction.reset()"
+                  />
+                } @else if (clearCacheAction.isSuccess()) {
+                  <app-demo-status-banner
+                    tone="success"
+                    message="IndexedDB cache cleared."
+                    [dismissible]="true"
+                    testId="yjs-clear-success-banner"
+                    (dismiss)="clearCacheAction.reset()"
+                  />
+                }
+              </div>
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="IndexedDB Persistence"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
 
             <!-- CRDT Architecture Specs -->
-            <div class="demo-card p-5 space-y-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">⚡</span>
-                <div>
-                  <h3 class="font-bold text-sm">CRDT Architecture</h3>
-                  <span class="text-xs text-base-content/60">State-based convergence</span>
+            @boundary {
+              <div class="demo-card p-5 space-y-3">
+                <div class="flex items-center gap-3">
+                  <span class="text-2xl">⚡</span>
+                  <div>
+                    <h3 class="font-bold text-sm">CRDT Architecture</h3>
+                    <span class="text-xs text-base-content/60">State-based convergence</span>
+                  </div>
+                </div>
+                <div class="space-y-1 text-xs text-base-content/70">
+                  <div class="flex justify-between">
+                    <span>Client ID:</span>
+                    <span class="font-mono text-primary font-bold">{{
+                      isBrowser() ? yjs.doc.clientID : '—'
+                    }}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Feedback Prevention:</span>
+                    <span class="font-mono text-success">Active (Origin filter)</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Cursor Tracking:</span>
+                    <span class="font-mono text-accent">Relative Position Map</span>
+                  </div>
                 </div>
               </div>
-              <div class="space-y-1 text-xs text-base-content/70">
-                <div class="flex justify-between">
-                  <span>Client ID:</span>
-                  <span class="font-mono text-primary font-bold">{{
-                    isBrowser() ? yjs.doc.clientID : '—'
-                  }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span>Feedback Prevention:</span>
-                  <span class="font-mono text-success">Active (Origin filter)</span>
-                </div>
-                <div class="flex justify-between">
-                  <span>Cursor Tracking:</span>
-                  <span class="font-mono text-accent">Relative Position Map</span>
-                </div>
-              </div>
-            </div>
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="CRDT Architecture"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         </div>
 
         <!-- Column 3: Presence & Active Collaborators -->
         <div class="space-y-6">
-          <div class="demo-card p-6 space-y-6">
-            <div class="flex items-center justify-between pb-4 border-b border-base-300">
-              <div class="flex items-center gap-3">
-                <span class="text-3xl">👥</span>
-                <div>
-                  <h2 class="text-xl font-bold">Awareness & Presence</h2>
-                  <p class="text-xs text-base-content/60">injectYjsAwareness</p>
-                </div>
-              </div>
-              <span class="badge badge-sm badge-primary font-mono font-bold">
-                {{ presence.users().length }} online
-              </span>
-            </div>
-
-            <!-- Local User Info -->
-            <div class="bg-base-300/40 p-4 rounded-2xl space-y-3 border border-base-300">
-              <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                Local Presence
-              </span>
-              <div class="flex items-center gap-3">
-                <div
-                  class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
-                  [style.background-color]="isBrowser() ? presence.localState()?.color : '#3b82f6'"
-                >
-                  {{ isBrowser() ? presence.localState()?.name?.charAt(0) : 'A' }}
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="font-bold text-sm truncate">
-                    {{ isBrowser() ? presence.localState()?.name : 'Connecting...' }}
-                  </div>
-                  <div class="text-xs text-base-content/60 font-mono">
-                    ClientID: {{ isBrowser() ? yjs.doc.clientID : '—' }}
+          @boundary {
+            <div class="demo-card p-6 space-y-6">
+              <div class="flex items-center justify-between pb-4 border-b border-base-300">
+                <div class="flex items-center gap-3">
+                  <span class="text-3xl">👥</span>
+                  <div>
+                    <h2 class="text-xl font-bold">Awareness & Presence</h2>
+                    <p class="text-xs text-base-content/60">injectYjsAwareness</p>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <!-- Remote Users List -->
-            <div class="space-y-3">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                  Active Remote Peers
+                <span class="badge badge-sm badge-primary font-mono font-bold">
+                  {{ presence.users().length }} online
                 </span>
-                <button
-                  class="btn btn-xs btn-primary gap-1 font-mono"
-                  (click)="simulateRemoteUserJoin()"
-                >
-                  <span>+</span> Simulate Join
-                </button>
               </div>
 
-              @if (presence.remoteUsers().length === 0) {
-                <div
-                  class="text-center py-8 px-4 bg-base-300/20 rounded-2xl border border-dashed border-base-300 text-text-muted text-xs space-y-1"
-                >
-                  <p>No remote peers connected.</p>
-                  <p class="text-[11px]">
-                    Open another tab in this browser for live BroadcastChannel sync, or click
-                    "Simulate Join".
-                  </p>
-                </div>
-              }
-
-              <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
-                @for (user of presence.remoteUsers(); track user.clientID) {
+              <!-- Local User Info -->
+              <div class="bg-base-300/40 p-4 rounded-2xl space-y-3 border border-base-300">
+                <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                  Local Presence
+                </span>
+                <div class="flex items-center gap-3">
                   <div
-                    class="flex items-center justify-between p-3 rounded-2xl bg-base-100/60 border border-base-300 animate-in fade-in zoom-in-95 duration-200"
+                    class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
+                    [style.background-color]="
+                      isBrowser() ? presence.localState()?.color : '#3b82f6'
+                    "
                   >
-                    <div class="flex items-center gap-3">
-                      <div
-                        class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm"
-                        [style.background-color]="user.state.color"
-                      >
-                        {{ user.state.name.charAt(0) }}
-                      </div>
-                      <div>
-                        <div class="text-xs font-bold">{{ user.state.name }}</div>
-                        <div class="text-[10px] text-text-muted font-mono">
-                          ClientID: {{ user.clientID }}
-                        </div>
-                      </div>
+                    {{ isBrowser() ? presence.localState()?.name?.charAt(0) : 'A' }}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-bold text-sm truncate">
+                      {{ isBrowser() ? presence.localState()?.name : 'Connecting...' }}
                     </div>
-                    @if (!user.isLocal) {
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs text-error btn-circle"
-                        (click)="removeSimulatedUser(user.clientID)"
-                        title="Disconnect simulated user"
-                        [attr.aria-label]="'Disconnect ' + user.state.name"
-                      >
-                        <span aria-hidden="true">✕</span>
-                      </button>
-                    }
+                    <div class="text-xs text-base-content/60 font-mono">
+                      ClientID: {{ isBrowser() ? yjs.doc.clientID : '—' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Remote Users List -->
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                    Active Remote Peers
+                  </span>
+                  <button
+                    class="btn btn-xs btn-primary gap-1 font-mono"
+                    (click)="simulateRemoteUserJoin()"
+                  >
+                    <span>+</span> Simulate Join
+                  </button>
+                </div>
+
+                @if (presence.remoteUsers().length === 0) {
+                  <div
+                    class="text-center py-8 px-4 bg-base-300/20 rounded-2xl border border-dashed border-base-300 text-text-muted text-xs space-y-1"
+                  >
+                    <p>No remote peers connected.</p>
+                    <p class="text-[11px]">
+                      Open another tab in this browser for live BroadcastChannel sync, or click
+                      "Simulate Join".
+                    </p>
                   </div>
                 }
+
+                <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  @for (user of presence.remoteUsers(); track user.clientID) {
+                    <div
+                      class="flex items-center justify-between p-3 rounded-2xl bg-base-100/60 border border-base-300 animate-in fade-in zoom-in-95 duration-200"
+                    >
+                      <div class="flex items-center gap-3">
+                        <div
+                          class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm"
+                          [style.background-color]="user.state.color"
+                        >
+                          {{ user.state.name.charAt(0) }}
+                        </div>
+                        <div>
+                          <div class="text-xs font-bold">
+                            {{ user.state.name }}
+                          </div>
+                          <div class="text-[10px] text-text-muted font-mono">
+                            ClientID: {{ user.clientID }}
+                          </div>
+                        </div>
+                      </div>
+                      @if (!user.isLocal) {
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs text-error btn-circle"
+                          (click)="removeSimulatedUser(user.clientID)"
+                          title="Disconnect simulated user"
+                          [attr.aria-label]="'Disconnect ' + user.state.name"
+                        >
+                          <span aria-hidden="true">✕</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
               </div>
             </div>
-          </div>
+          } @error (let err) {
+            <app-widget-error-fallback
+              [error]="err"
+              widgetName="Awareness & Presence"
+              [compact]="true"
+              (retry)="$reset()"
+            />
+          }
         </div>
       </div>
     </div>
@@ -513,7 +555,10 @@ export class YjsDemoComponent {
 
         const handleDocUpdate = (update: Uint8Array, origin: unknown) => {
           if (origin !== 'broadcast') {
-            channel.postMessage({ type: 'doc-update', update: Array.from(update) });
+            channel.postMessage({
+              type: 'doc-update',
+              update: Array.from(update),
+            });
           }
         };
 
@@ -524,7 +569,10 @@ export class YjsDemoComponent {
           if (origin !== 'broadcast') {
             const changed = added.concat(updated, removed);
             const encoded = encodeAwarenessUpdate(this.awarenessInstance, changed);
-            channel.postMessage({ type: 'awareness-update', update: Array.from(encoded) });
+            channel.postMessage({
+              type: 'awareness-update',
+              update: Array.from(encoded),
+            });
           }
         };
 

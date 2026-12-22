@@ -16,6 +16,7 @@ import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
 import { createAsyncAction, extractErrorMessage } from '../shared/demo-async-action';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -55,6 +56,7 @@ interface TaskEntity {
     JsonPipe,
     DemoHeroComponent,
     DemoStatusBannerComponent,
+    WidgetErrorFallbackComponent,
     ScrollableRegionDirective,
     RovingFocusDirective,
   ],

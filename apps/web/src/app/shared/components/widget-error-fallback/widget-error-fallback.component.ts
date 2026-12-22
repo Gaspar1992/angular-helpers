@@ -1,0 +1,104 @@
+import { Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { mapFriendlyError } from '../../utils/friendly-error';
+
+@Component({
+  selector: 'app-widget-error-fallback',
+  imports: [RouterLink],
+  template: `
+    <div
+      role="alert"
+      class="bg-error/10 border border-error/25 rounded-2xl flex flex-col gap-3 text-base-content"
+      [class.p-5]="compact()"
+      [class.p-6]="!compact()"
+    >
+      <div class="flex items-start gap-3">
+        <span
+          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-error/15 text-error text-lg"
+          aria-hidden="true"
+        >
+          ⚠️
+        </span>
+        <div class="min-w-0 flex-1 flex flex-col gap-1">
+          @if (widgetName(); as contextLabel) {
+            <span class="text-[11px] font-black uppercase tracking-widest text-error/90">
+              {{ contextLabel }}
+            </span>
+          }
+          <h3 class="text-base sm:text-lg font-bold text-base-content m-0 leading-snug">
+            {{ resolvedTitle() }}
+          </h3>
+          <p class="text-sm text-base-content/80 m-0 leading-relaxed">
+            {{ friendly().message }}
+          </p>
+        </div>
+      </div>
+
+      @if (showTechnicalDetails() && friendly().technicalDetails; as details) {
+        <details
+          class="rounded-xl bg-base-300/60 border border-base-content/10 px-3.5 py-2 text-xs text-base-content/80"
+        >
+          <summary
+            class="cursor-pointer select-none font-semibold text-base-content/80 hover:text-base-content rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Technical details
+          </summary>
+          <code
+            class="mt-2 block break-words rounded-lg bg-base-100/70 px-2.5 py-2 font-mono text-xs text-base-content/90"
+            >{{ details }}</code
+          >
+        </details>
+      }
+
+      <div class="mt-1 flex flex-wrap items-center gap-3">
+        @if (homeLink(); as targetLink) {
+          <a
+            [routerLink]="targetLink"
+            (click)="homeClick.emit()"
+            class="btn btn-sm btn-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ homeLabel() }}
+          </a>
+        }
+        <button
+          type="button"
+          (click)="retry.emit()"
+          class="btn btn-sm btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          {{ retryLabel() }}
+        </button>
+      </div>
+    </div>
+  `,
+})
+export class WidgetErrorFallbackComponent {
+  readonly error = input<unknown>();
+  readonly title = input<string | undefined>(undefined);
+  readonly fallbackTitle = input<string | undefined>(undefined);
+  readonly widgetName = input<string | undefined>(undefined);
+  readonly homeLink = input<string | null>(null);
+  readonly homeLabel = input<string>('Back to Home');
+  readonly retryLabel = input<string>('Retry');
+  readonly showTechnicalDetails = input<boolean>(true);
+  readonly compact = input<boolean>(false);
+
+  readonly retry = output<void>();
+  readonly homeClick = output<void>();
+
+  protected readonly friendly = computed(() => mapFriendlyError(this.error()));
+
+  protected readonly resolvedTitle = computed(() => {
+    const explicit = this.title();
+    if (explicit) {
+      return explicit;
+    }
+    const mapped = this.friendly();
+    if (mapped.kind === 'unknown') {
+      const customFallback = this.fallbackTitle();
+      if (customFallback) {
+        return customFallback;
+      }
+    }
+    return mapped.title;
+  });
+}

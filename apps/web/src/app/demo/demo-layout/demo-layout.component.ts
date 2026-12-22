@@ -13,6 +13,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -81,6 +82,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RouterOutlet,
     PackageIconComponent,
     DialogFocusTrapDirective,
+    WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
   ],
@@ -202,26 +204,14 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           <router-outlet />
         } @error (let err) {
           <div class="max-width-container py-12 px-4" [appResetBoundaryOnNav]="$reset">
-            <div class="p-6 bg-error/10 border border-error/20 rounded-2xl flex flex-col gap-3">
-              <div class="flex items-center gap-3 text-error">
-                <span class="text-2xl">⚠️</span>
-                <h3 class="text-lg font-bold">Failed to load demo environment</h3>
-              </div>
-              <p class="text-sm text-base-content/80">
-                A runtime exception occurred while executing this browser demo:
-                <code class="px-2 py-0.5 bg-base-300 rounded font-mono text-xs">{{
-                  err.message || err
-                }}</code>
-              </p>
-              <div class="mt-2 flex gap-3">
-                <a routerLink="/demo" (click)="$reset()" class="btn btn-sm btn-outline"
-                  >Back to Demos</a
-                >
-                <button type="button" (click)="reload()" class="btn btn-sm btn-primary">
-                  Retry
-                </button>
-              </div>
-            </div>
+            <app-widget-error-fallback
+              [error]="err"
+              fallbackTitle="Unable to load demo environment"
+              homeLink="/demo"
+              homeLabel="Back to Demos"
+              (retry)="$reset()"
+              (homeClick)="$reset()"
+            />
           </div>
         }
       </main>
@@ -791,12 +781,6 @@ export class DemoLayoutComponent {
   protected onDocumentEscape(): void {
     if (this.mobileSheetOpen()) {
       this.closeMobileSheet();
-    }
-  }
-
-  protected reload(): void {
-    if (typeof window !== 'undefined') {
-      window.location.reload();
     }
   }
 }
