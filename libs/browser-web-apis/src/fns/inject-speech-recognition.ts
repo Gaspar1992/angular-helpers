@@ -31,14 +31,11 @@ export function injectSpeechRecognition(options?: InjectorOptions): SpeechRecogn
 
     let subscription: any = null;
     const service = inject(SpeechRecognitionService);
+    if (isBrowser && typeof service?.isSupported === 'function') {
+      supported.set(service.isSupported());
+    }
 
     if (isBrowser) {
-      queueMicrotask(() => {
-        if (typeof service?.isSupported === 'function') {
-          supported.set(service.isSupported());
-        }
-      });
-
       destroyRef.onDestroy(() => {
         cleanup();
       });

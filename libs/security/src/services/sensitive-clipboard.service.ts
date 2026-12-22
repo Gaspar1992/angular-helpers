@@ -48,6 +48,7 @@ export class SensitiveClipboardService {
     this.destroyRef.onDestroy(() => this.cancelPendingClear());
   }
 
+  /** Returns true when the Async Clipboard API is available in the current environment. */
   isSupported(): boolean {
     return (
       isPlatformBrowser(this.platformId) &&

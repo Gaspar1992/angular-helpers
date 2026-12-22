@@ -1,4 +1,12 @@
-import { inject, effect, untracked, DestroyRef, resource, type Signal } from '@angular/core';
+import {
+  inject,
+  signal,
+  effect,
+  untracked,
+  DestroyRef,
+  resource,
+  type Signal,
+} from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
 import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
 import { resolveStorageTransport } from '../utils/resolve-transport';
@@ -49,24 +57,32 @@ export function injectStorageResource<T>(
       },
     });
 
-    const persist = (targetKey: string, newData: T | undefined) => {
-      transport
-        .write(targetKey, newData, resolvedOptions)
-        .catch((err) =>
-          logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err),
-        );
+    const writeErrorSignal = signal<Error | null>(null);
+    let writeGeneration = 0;
+
+    const persist = (targetKey: string, newData: T | undefined, generation: number) => {
+      transport.write(targetKey, newData, resolvedOptions).catch((err) => {
+        logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err);
+        if (writeGeneration === generation) {
+          writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
     };
 
     const set = (newValue: T | undefined) => {
-      persist(resolveKey(), newValue);
+      const generation = ++writeGeneration;
+      writeErrorSignal.set(null);
+      persist(resolveKey(), newValue, generation);
       res.update(() => newValue);
     };
 
     const update = (updater: (current: T | undefined) => T | undefined) => {
+      const generation = ++writeGeneration;
       const targetKey = resolveKey();
+      writeErrorSignal.set(null);
       res.update((current) => {
         const next = updater(current);
-        persist(targetKey, next);
+        persist(targetKey, next, generation);
         return next;
       });
     };
@@ -88,6 +104,6 @@ export function injectStorageResource<T>(
       }
     }
 
-    return { resource: res, set, update };
+    return { resource: res, set, update, writeError: writeErrorSignal.asReadonly() };
   });
 }

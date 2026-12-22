@@ -25,7 +25,9 @@ export function injectIdleDetector(options?: InjectorOptions): IdleDetectorRef {
     const win = inject(WINDOW);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const supported = signal<boolean>(false);
+    const supported = signal<boolean>(
+      isBrowser && Boolean(win && 'IdleDetector' in win && win.isSecureContext),
+    );
     const state = signal<IdleState | null>(null);
     const error = signal<Error | null>(null);
     const isTracking = signal<boolean>(false);
@@ -43,15 +45,7 @@ export function injectIdleDetector(options?: InjectorOptions): IdleDetectorRef {
     };
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        const hasDetector = Boolean(win && 'IdleDetector' in win);
-        supported.set(hasDetector && Boolean(win.isSecureContext));
-      });
-
       destroyRef.onDestroy(() => {
-        destroyed = true;
         disposed = true;
         stop();
       });
