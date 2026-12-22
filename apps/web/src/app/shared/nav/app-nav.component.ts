@@ -33,9 +33,7 @@ import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge
 
       <!-- Actions & Nav -->
       <div class="flex items-center gap-1.5 sm:gap-3">
-        @defer (on idle) {
-          <app-offline-badge />
-        }
+        <app-offline-badge />
 
         <!-- Search Trigger Button -->
         <button

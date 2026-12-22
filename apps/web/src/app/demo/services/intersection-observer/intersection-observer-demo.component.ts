@@ -81,7 +81,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
         <p
           class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
         >
-          <span class="animate-bounce">↓</span> Scroll down inside this box
+          <span aria-hidden="true">↓</span> Scroll down inside this box
         </p>
         <div class="h-48"></div>
         <div

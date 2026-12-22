@@ -466,12 +466,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .demo-page {
-      animation: none;
-    }
-  }
-
   .demo-card {
     background: var(--ah-surface-glass);
     backdrop-filter: blur(16px);
@@ -492,16 +486,6 @@
       transform: translateY(-3px);
       border-color: var(--ah-border-hover);
       box-shadow: var(--ah-shadow-card-hover);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .demo-card-interactive {
-      transition: none;
-
-      &:hover {
-        transform: none;
-      }
     }
   }
 
@@ -547,5 +531,27 @@
     max-width: 80rem;
     margin-inline: auto;
     padding-inline: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within,
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .demo-card-interactive:hover {
+    transform: none;
   }
 }
