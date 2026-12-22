@@ -67,8 +67,18 @@ export class WebStorageService extends BrowserApiBaseService {
         ),
     };
 
-    this.local = new StorageNamespaceImpl('localStorage', this.eventBus, this.storageLogger);
-    this.session = new StorageNamespaceImpl('sessionStorage', this.eventBus, this.storageLogger);
+    this.local = new StorageNamespaceImpl(
+      'localStorage',
+      this.eventBus,
+      this.storageLogger,
+      () => this.localStorage,
+    );
+    this.session = new StorageNamespaceImpl(
+      'sessionStorage',
+      this.eventBus,
+      this.storageLogger,
+      () => this.sessionStorage,
+    );
 
     this.setupCrossTabListener();
   }
@@ -92,12 +102,12 @@ export class WebStorageService extends BrowserApiBaseService {
   }
 
   private setupCrossTabListener(): void {
-    if (!this.isBrowserEnvironment()) return;
-    fromEvent<globalThis.StorageEvent>(window, 'storage')
+    if (!this.isBrowserEnvironment() || typeof this.window?.addEventListener !== 'function') return;
+    fromEvent<globalThis.StorageEvent>(this.window, 'storage')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
         const area: 'localStorage' | 'sessionStorage' =
-          event.storageArea === window.localStorage ? 'localStorage' : 'sessionStorage';
+          event.storageArea === this.localStorage ? 'localStorage' : 'sessionStorage';
         this.storageEvents$.next({
           key: event.key,
           newValue: event.newValue ? this.safeParse(event.newValue) : null,

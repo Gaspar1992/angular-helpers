@@ -2,34 +2,37 @@ import { inject, Injectable, signal, DestroyRef } from '@angular/core';
 import { HttpBackend, HttpRequest } from '@angular/common/http';
 import { fromEvent } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { injectPlatform } from '@angular-helpers/core';
+import { INDEXED_DB, injectPlatform, NAVIGATOR, WINDOW } from '@angular-helpers/core';
 import { resolveStorageLogger } from '../tokens/storage.tokens';
 import { OFFLINE_SYNC_SERVICE_DEFAULTS } from './offline-sync.constants';
 
 @Injectable({ providedIn: 'root' })
 export class OfflineSyncService {
   private readonly platform = injectPlatform();
+  private readonly windowRef = inject(WINDOW);
+  private readonly navigatorRef = inject(NAVIGATOR);
+  private readonly indexedDbRef = inject(INDEXED_DB);
   private readonly destroyRef = inject(DestroyRef);
   private readonly httpBackend = inject(HttpBackend, { optional: true });
   private readonly logger = resolveStorageLogger();
 
   readonly isOnline = signal<boolean>(
-    this.platform.isBrowser && typeof navigator !== 'undefined' ? navigator.onLine : true,
+    this.platform.isBrowser && this.navigatorRef ? this.navigatorRef.onLine : true,
   );
   readonly pendingSyncsCount = signal<number>(0);
 
   constructor() {
-    if (!this.platform.isBrowser || !this.platform.window) return;
+    if (!this.platform.isBrowser || !this.windowRef) return;
 
     // Listen to network status changes
-    fromEvent(this.platform.window, OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_ONLINE)
+    fromEvent(this.windowRef, OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_ONLINE)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.isOnline.set(true);
         this.triggerSync();
       });
 
-    fromEvent(this.platform.window, OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_OFFLINE)
+    fromEvent(this.windowRef, OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_OFFLINE)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.isOnline.set(false);
@@ -43,7 +46,7 @@ export class OfflineSyncService {
    * Triggers the offline sync queue draining pipeline in the worker.
    */
   triggerSync(): void {
-    if (this.platform.isBrowser && typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (this.platform.isBrowser && this.navigatorRef && !this.navigatorRef.onLine) {
       this.logger.warn('[OfflineSyncService] Cannot trigger sync while offline.');
       return;
     }
@@ -86,14 +89,15 @@ export class OfflineSyncService {
    */
   checkPendingCount(): Promise<number> {
     return new Promise<number>((resolve) => {
-      if (typeof indexedDB === 'undefined') {
+      const idb = this.indexedDbRef;
+      if (!this.platform.isBrowser || !idb || typeof idb.open !== 'function') {
         this.pendingSyncsCount.set(0);
         resolve(0);
         return;
       }
 
       try {
-        const request = indexedDB.open(
+        const request = idb.open(
           OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME,
           OFFLINE_SYNC_SERVICE_DEFAULTS.DB_VERSION,
         );

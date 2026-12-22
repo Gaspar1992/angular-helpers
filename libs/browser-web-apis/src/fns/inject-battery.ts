@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { NAVIGATOR } from '@angular-helpers/core';
 
 interface BatteryManagerLike extends EventTarget {
   charging: boolean;
@@ -38,6 +39,7 @@ export function injectBattery(): BatteryRef {
   assertInInjectionContext(injectBattery);
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID);
+  const nav = inject(NAVIGATOR) as NavigatorWithBattery;
 
   const isBrowser = isPlatformBrowser(platformId);
   const supported = signal<boolean>(false);
@@ -71,7 +73,6 @@ export function injectBattery(): BatteryRef {
     if (!supported() || disposed) return;
     try {
       if (!manager) {
-        const nav = navigator as NavigatorWithBattery;
         manager = await nav.getBattery!();
         for (const ev of events) {
           manager!.addEventListener(ev, update);
@@ -87,7 +88,7 @@ export function injectBattery(): BatteryRef {
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'getBattery' in navigator);
+      supported.set(Boolean(nav && 'getBattery' in nav));
       if (supported()) {
         void refresh();
       }

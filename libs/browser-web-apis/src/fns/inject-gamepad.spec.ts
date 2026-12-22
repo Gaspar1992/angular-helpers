@@ -152,6 +152,9 @@ describe('injectGamepad', () => {
     vi.stubGlobal('requestAnimationFrame', rafSpy);
     vi.stubGlobal('cancelAnimationFrame', cancelRafSpy);
 
+    const prevSecureContext = Object.getOwnPropertyDescriptor(window, 'isSecureContext');
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+
     TestBed.configureTestingModule({
       providers: [
         { provide: PLATFORM_ID, useValue: 'browser' },
@@ -160,39 +163,47 @@ describe('injectGamepad', () => {
       ],
     });
 
-    const parentInjector = TestBed.inject(EnvironmentInjector);
-    const injector1 = createEnvironmentInjector([], parentInjector);
-    const injector2 = createEnvironmentInjector([], parentInjector);
-    const service = TestBed.inject(GamepadService);
+    try {
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const injector1 = createEnvironmentInjector([], parentInjector);
+      const injector2 = createEnvironmentInjector([], parentInjector);
+      const service = TestBed.inject(GamepadService);
 
-    const ref1 = injector1.runInContext(() => injectGamepad(0, 16));
-    const ref2 = injector2.runInContext(() => injectGamepad(0, 16));
-    const serviceEmitted: GamepadState[] = [];
-    const serviceSub = service.poll(0, 16).subscribe((s) => serviceEmitted.push(s));
+      const ref1 = injector1.runInContext(() => injectGamepad(0, 16));
+      const ref2 = injector2.runInContext(() => injectGamepad(0, 16));
+      const serviceEmitted: GamepadState[] = [];
+      const serviceSub = service.poll(0, 16).subscribe((s) => serviceEmitted.push(s));
 
-    // Only one rAF polling timer is scheduled for all three consumers
-    expect(rafSpy).toHaveBeenCalledTimes(1);
+      // Only one rAF polling timer is scheduled for all three consumers
+      expect(rafSpy).toHaveBeenCalledTimes(1);
 
-    (rafCb as unknown as () => void)();
-    expect(ref1.state()?.timestamp).toBe(100);
-    expect(ref2.state()?.timestamp).toBe(100);
-    expect(serviceEmitted).toHaveLength(1);
-    expect(serviceEmitted[0].timestamp).toBe(100);
+      (rafCb as unknown as () => void)();
+      expect(ref1.state()?.timestamp).toBe(100);
+      expect(ref2.state()?.timestamp).toBe(100);
+      expect(serviceEmitted).toHaveLength(1);
+      expect(serviceEmitted[0].timestamp).toBe(100);
 
-    // Subsequent change delivers to all three consumers
-    mockGamepad.timestamp = 250;
-    (rafCb as unknown as () => void)();
-    expect(ref1.state()?.timestamp).toBe(250);
-    expect(ref2.state()?.timestamp).toBe(250);
-    expect(serviceEmitted).toHaveLength(2);
-    expect(serviceEmitted[1].timestamp).toBe(250);
+      // Subsequent change delivers to all three consumers
+      mockGamepad.timestamp = 250;
+      (rafCb as unknown as () => void)();
+      expect(ref1.state()?.timestamp).toBe(250);
+      expect(ref2.state()?.timestamp).toBe(250);
+      expect(serviceEmitted).toHaveLength(2);
+      expect(serviceEmitted[1].timestamp).toBe(250);
 
-    // Tear down all three consumers
-    injector1.destroy();
-    injector2.destroy();
-    expect(cancelRafSpy).not.toHaveBeenCalled();
+      // Tear down all three consumers
+      injector1.destroy();
+      injector2.destroy();
+      expect(cancelRafSpy).not.toHaveBeenCalled();
 
-    serviceSub.unsubscribe();
-    expect(cancelRafSpy).toHaveBeenCalledWith(903);
+      serviceSub.unsubscribe();
+      expect(cancelRafSpy).toHaveBeenCalledWith(903);
+    } finally {
+      if (prevSecureContext) {
+        Object.defineProperty(window, 'isSecureContext', prevSecureContext);
+      } else {
+        delete (window as Partial<Window>).isSecureContext;
+      }
+    }
   });
 });

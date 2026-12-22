@@ -41,11 +41,15 @@
     "tslib": "catalog:"
   },
   "peerDependencies": {
+    "@angular-helpers/testing": "workspace:*",
     "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "ol": "^10.0.0"
   },
   "peerDependenciesMeta": {
+    "@angular-helpers/testing": {
+      "optional": true
+    },
     "ol": {
       "optional": false
     }

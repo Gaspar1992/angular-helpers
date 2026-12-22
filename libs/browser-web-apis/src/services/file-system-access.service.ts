@@ -40,20 +40,8 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     return 'fileSystemAccess';
   }
 
-  /** Override to also assert secure context (required by the spec). */
-  override isSupported(): boolean {
-    return super.isSupported() && typeof window !== 'undefined' && window.isSecureContext;
-  }
-
   private get win(): WindowWithFileSystem {
-    return window as WindowWithFileSystem;
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (!window.isSecureContext) {
-      throw new Error('File System Access API requires a secure context (HTTPS)');
-    }
+    return this.window as WindowWithFileSystem;
   }
 
   async openFile(options: FileOpenOptions = {}): Promise<File[]> {

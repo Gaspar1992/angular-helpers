@@ -39,6 +39,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@angular-helpers/core": "workspace:*",
     "tslib": "catalog:"
   },
   "peerDependencies": {

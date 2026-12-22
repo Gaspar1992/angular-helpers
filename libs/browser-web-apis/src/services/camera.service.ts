@@ -16,7 +16,7 @@ export class CameraService extends BrowserApiBaseService {
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!this.navigator?.mediaDevices?.getUserMedia) {
       throw new Error('Camera API not supported — getUserMedia missing or HTTPS required');
     }
   }
@@ -37,7 +37,7 @@ export class CameraService extends BrowserApiBaseService {
         },
       };
 
-      this.currentStream = await navigator.mediaDevices.getUserMedia(streamConstraints);
+      this.currentStream = await this.navigator.mediaDevices.getUserMedia(streamConstraints);
       return this.currentStream;
     } catch (error: unknown) {
       this.logError('Error starting camera:', error);
@@ -111,7 +111,7 @@ export class CameraService extends BrowserApiBaseService {
         return activeTrack.getCapabilities() ?? null;
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await this.navigator.mediaDevices.getUserMedia({
         video: { deviceId: { exact: deviceId } },
       });
 
@@ -138,7 +138,7 @@ export class CameraService extends BrowserApiBaseService {
     this.ensureSupported();
 
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
+      const devices = await this.navigator.mediaDevices.enumerateDevices();
       return devices.filter((device) => device.kind === 'videoinput');
     } catch (error) {
       this.logError('Error enumerating video devices:', error);
@@ -149,6 +149,6 @@ export class CameraService extends BrowserApiBaseService {
   // Direct access to native camera API
   getNativeMediaDevices(): MediaDevices {
     this.ensureSupported();
-    return navigator.mediaDevices;
+    return this.navigator.mediaDevices;
   }
 }

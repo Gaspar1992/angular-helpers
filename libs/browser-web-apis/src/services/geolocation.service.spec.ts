@@ -5,6 +5,7 @@ import { PLATFORM_ID } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { GeolocationService } from './geolocation.service';
 import { BrowserCapabilityService } from './browser-capability.service';
+import { NAVIGATOR, provideUniversalBrowserMocks } from '@angular-helpers/core';
 
 describe('GeolocationService', () => {
   let service: GeolocationService;
@@ -37,6 +38,7 @@ describe('GeolocationService', () => {
     vi.stubGlobal('navigator', {
       geolocation: mockGeolocation,
     });
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [GeolocationService, BrowserCapabilityService],
@@ -107,5 +109,43 @@ describe('GeolocationService', () => {
     expect(serverService.isSupported()).toBe(false);
     expect(() => serverService.getCurrentPosition()).toThrow(/server environment/);
     expect(() => serverService.getNativeGeolocation()).toThrow(/server environment/);
+  });
+
+  it('should handle clearWatch safely on server platform with provideUniversalBrowserMocks()', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        GeolocationService,
+        BrowserCapabilityService,
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideUniversalBrowserMocks(),
+      ],
+    });
+    const serverService = TestBed.inject(GeolocationService);
+    expect(serverService.isSupported()).toBe(false);
+    expect(() => serverService.clearWatch(123)).not.toThrow();
+  });
+
+  it('should respect DI-overridden NAVIGATOR token without touching globalThis', async () => {
+    const diGeolocation = {
+      getCurrentPosition: vi.fn((success) => success(mockPosition)),
+      watchPosition: vi.fn(),
+      clearWatch: vi.fn(),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        GeolocationService,
+        BrowserCapabilityService,
+        { provide: NAVIGATOR, useValue: { geolocation: diGeolocation } },
+      ],
+    });
+    const diService = TestBed.inject(GeolocationService);
+    expect(diService.isSupported()).toBe(true);
+    const pos = await diService.getCurrentPosition();
+    expect(pos).toEqual(mockPosition);
+    expect(diGeolocation.getCurrentPosition).toHaveBeenCalledTimes(1);
+    diService.clearWatch(77);
+    expect(diGeolocation.clearWatch).toHaveBeenCalledWith(77);
   });
 });

@@ -15,7 +15,7 @@ export class PermissionsService extends BrowserApiBaseService implements Browser
     }
 
     try {
-      return await navigator.permissions.query(descriptor);
+      return await this.navigator.permissions.query(descriptor);
     } catch (error) {
       // Firefox does not support querying 'camera', 'microphone', or 'speaker' via
       // the Permissions API and throws a TypeError. Return a synthetic 'prompt' status

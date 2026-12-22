@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { WINDOW } from '@angular-helpers/core';
 
 export interface MousePosition {
   x: number;
@@ -26,6 +27,7 @@ export interface MousePosition {
 export function injectMousePosition(): Signal<MousePosition> {
   assertInInjectionContext(injectMousePosition);
   const platformId = inject(PLATFORM_ID);
+  const win = inject(WINDOW);
   const isBrowser = isPlatformBrowser(platformId);
 
   const initialVal: MousePosition = {
@@ -41,7 +43,7 @@ export function injectMousePosition(): Signal<MousePosition> {
 
   const pos = signal<MousePosition>(initialVal);
 
-  if (isBrowser && typeof window !== 'undefined') {
+  if (isBrowser && win && typeof win.addEventListener === 'function') {
     const listener = (event: MouseEvent) => {
       pos.set({
         x: event.clientX,
@@ -55,11 +57,11 @@ export function injectMousePosition(): Signal<MousePosition> {
       });
     };
 
-    window.addEventListener('mousemove', listener, { passive: true });
+    win.addEventListener('mousemove', listener, { passive: true });
 
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
-      window.removeEventListener('mousemove', listener);
+      win.removeEventListener('mousemove', listener);
     });
   }
 

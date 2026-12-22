@@ -1,6 +1,8 @@
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpBackend, HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
+import { INDEXED_DB, NAVIGATOR, provideUniversalBrowserMocks, WINDOW } from '@angular-helpers/core';
 import { OfflineSyncService } from './offline-sync.service';
 import { STORAGE_LOGGER } from '../tokens/storage.tokens';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -8,20 +10,34 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 describe('OfflineSyncService', () => {
   let service: OfflineSyncService;
   let mockHttpBackend: any;
-  let originalNavigator: any;
-  let originalIndexedDB: any;
+  let mockWindow: EventTarget;
+  let mockNavigator: { onLine: boolean };
+  let mockIndexedDB: any;
   let dbStore: Map<string, any>;
+
+  function configureService(overrides: { indexedDB?: any; platformId?: string } = {}) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        OfflineSyncService,
+        { provide: HttpBackend, useValue: mockHttpBackend },
+        { provide: WINDOW, useValue: mockWindow },
+        { provide: NAVIGATOR, useValue: mockNavigator },
+        {
+          provide: INDEXED_DB,
+          useValue: 'indexedDB' in overrides ? overrides.indexedDB : mockIndexedDB,
+        },
+        ...(overrides.platformId ? [{ provide: PLATFORM_ID, useValue: overrides.platformId }] : []),
+      ],
+    });
+    return TestBed.inject(OfflineSyncService);
+  }
 
   beforeEach(() => {
     vi.useFakeTimers();
     dbStore = new Map();
-
-    originalNavigator = globalThis.navigator;
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { onLine: true },
-      configurable: true,
-      writable: true,
-    });
+    mockWindow = new EventTarget();
+    mockNavigator = { onLine: true };
 
     mockHttpBackend = {
       handle: vi.fn().mockImplementation(() => {
@@ -66,39 +82,18 @@ describe('OfflineSyncService', () => {
       onerror: null,
     };
 
-    const mockIndexedDB = {
+    mockIndexedDB = {
       open: vi.fn().mockImplementation(() => {
         queueMicrotask(() => mockIDBOpenRequest.onsuccess?.());
         return mockIDBOpenRequest;
       }),
     };
 
-    originalIndexedDB = (globalThis as any).indexedDB;
-    (globalThis as any).indexedDB = mockIndexedDB;
-
-    TestBed.configureTestingModule({
-      providers: [OfflineSyncService, { provide: HttpBackend, useValue: mockHttpBackend }],
-    });
-
-    service = TestBed.inject(OfflineSyncService);
+    service = configureService();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    if (originalNavigator !== undefined) {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNavigator,
-        configurable: true,
-        writable: true,
-      });
-    } else {
-      delete (globalThis as any).navigator;
-    }
-    if (originalIndexedDB !== undefined) {
-      (globalThis as any).indexedDB = originalIndexedDB;
-    } else {
-      delete (globalThis as any).indexedDB;
-    }
   });
 
   it('should initialize with correct online status and pending count', async () => {
@@ -111,20 +106,12 @@ describe('OfflineSyncService', () => {
   it('should react to window online event and trigger sync', async () => {
     const triggerSyncSpy = vi.spyOn(service, 'triggerSync');
 
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { onLine: false },
-      configurable: true,
-      writable: true,
-    });
-    window.dispatchEvent(new Event('offline'));
+    mockNavigator.onLine = false;
+    mockWindow.dispatchEvent(new Event('offline'));
     expect(service.isOnline()).toBe(false);
 
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { onLine: true },
-      configurable: true,
-      writable: true,
-    });
-    window.dispatchEvent(new Event('online'));
+    mockNavigator.onLine = true;
+    mockWindow.dispatchEvent(new Event('online'));
 
     expect(service.isOnline()).toBe(true);
     expect(triggerSyncSpy).toHaveBeenCalled();
@@ -134,11 +121,7 @@ describe('OfflineSyncService', () => {
     const consoleWarnSpy = vi
       .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
       .mockImplementation(() => {});
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { onLine: false },
-      configurable: true,
-      writable: true,
-    });
+    mockNavigator.onLine = false;
 
     service.triggerSync();
     expect(consoleWarnSpy).toHaveBeenCalledWith(
@@ -221,10 +204,10 @@ describe('OfflineSyncService', () => {
 
   describe('checkPendingCount edge cases', () => {
     it('should resolve to 0 when indexedDB is undefined', async () => {
-      (globalThis as any).indexedDB = undefined;
-      const count = await service.checkPendingCount();
+      const noIdbService = configureService({ indexedDB: undefined });
+      const count = await noIdbService.checkPendingCount();
       expect(count).toBe(0);
-      expect(service.pendingSyncsCount()).toBe(0);
+      expect(noIdbService.pendingSyncsCount()).toBe(0);
     });
 
     it('should resolve to 0 when store name does not exist in db', async () => {
@@ -233,17 +216,16 @@ describe('OfflineSyncService', () => {
         objectStoreNames: { contains: vi.fn().mockReturnValue(false) },
         close: closeSpy,
       };
-
-      (globalThis as any).indexedDB = {
-        open: vi.fn().mockReturnValue({
-          result: mockDBWithoutStore,
-          onsuccess: null,
-          onerror: null,
-        }),
+      const openReq: any = {
+        result: mockDBWithoutStore,
+        onsuccess: null,
+        onerror: null,
       };
+      const customService = configureService({
+        indexedDB: { open: vi.fn().mockReturnValue(openReq) },
+      });
 
-      const openReq = (globalThis as any).indexedDB.open();
-      const promise = service.checkPendingCount();
+      const promise = customService.checkPendingCount();
       openReq.onsuccess();
 
       const count = await promise;
@@ -265,11 +247,11 @@ describe('OfflineSyncService', () => {
       };
 
       const openReq: any = { result: mockDB, onsuccess: null, onerror: null };
-      (globalThis as any).indexedDB = {
-        open: vi.fn().mockReturnValue(openReq),
-      };
+      const customService = configureService({
+        indexedDB: { open: vi.fn().mockReturnValue(openReq) },
+      });
 
-      const promise = service.checkPendingCount();
+      const promise = customService.checkPendingCount();
       openReq.onsuccess();
       countReq.onerror();
 
@@ -280,11 +262,11 @@ describe('OfflineSyncService', () => {
 
     it('should resolve to 0 when indexedDB.open errors', async () => {
       const openReq: any = { onsuccess: null, onerror: null };
-      (globalThis as any).indexedDB = {
-        open: vi.fn().mockReturnValue(openReq),
-      };
+      const customService = configureService({
+        indexedDB: { open: vi.fn().mockReturnValue(openReq) },
+      });
 
-      const promise = service.checkPendingCount();
+      const promise = customService.checkPendingCount();
       openReq.onerror();
 
       const count = await promise;
@@ -292,16 +274,18 @@ describe('OfflineSyncService', () => {
     });
 
     it('should resolve to 0 and catch when indexedDB.open throws synchronously', async () => {
+      const customService = configureService({
+        indexedDB: {
+          open: vi.fn().mockImplementation(() => {
+            throw new Error('Database locked');
+          }),
+        },
+      });
       const consoleErrorSpy = vi
         .spyOn(TestBed.inject(STORAGE_LOGGER), 'error')
         .mockImplementation(() => {});
-      (globalThis as any).indexedDB = {
-        open: vi.fn().mockImplementation(() => {
-          throw new Error('Database locked');
-        }),
-      };
 
-      const count = await service.checkPendingCount();
+      const count = await customService.checkPendingCount();
       expect(count).toBe(0);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('[OfflineSyncService] Error opening IndexedDB:'),
@@ -313,12 +297,18 @@ describe('OfflineSyncService', () => {
   });
 
   describe('SSR / non-browser environment', () => {
-    it('should initialize gracefully when running outside browser', () => {
-      TestBed.runInInjectionContext(() => {
-        const ssrService = new OfflineSyncService();
-        (ssrService as any).platform = { isBrowser: false, window: null };
-        expect(ssrService.isOnline()).toBe(true);
+    it('should initialize gracefully when running outside browser with provideUniversalBrowserMocks()', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          OfflineSyncService,
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideUniversalBrowserMocks(),
+        ],
       });
+      const ssrService = TestBed.inject(OfflineSyncService);
+      expect(ssrService.isOnline()).toBe(true);
+      await expect(ssrService.checkPendingCount()).resolves.toBe(0);
     });
   });
 });

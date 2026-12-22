@@ -34,13 +34,13 @@ export class StorageManagerService extends BrowserApiBaseService {
 
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager)?.storage;
     return !!sm && typeof sm.estimate === 'function';
   }
 
   async estimate(): Promise<StorageQuotaEstimate> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     const result = await sm.estimate!();
     return {
       usage: result.usage ?? 0,
@@ -52,14 +52,14 @@ export class StorageManagerService extends BrowserApiBaseService {
 
   async persist(): Promise<boolean> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     if (typeof sm.persist !== 'function') return false;
     return sm.persist();
   }
 
   async persisted(): Promise<boolean> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     if (typeof sm.persisted !== 'function') return false;
     return sm.persisted();
   }

@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { WINDOW } from '@angular-helpers/core';
 
 export interface MediaQueryOptions {
   defaultValue?: boolean;
@@ -19,13 +20,14 @@ export interface MediaQueryOptions {
 export function injectMediaQuery(query: string, options?: MediaQueryOptions): Signal<boolean> {
   assertInInjectionContext(injectMediaQuery);
   const platformId = inject(PLATFORM_ID);
+  const win = inject(WINDOW);
   const isBrowser = isPlatformBrowser(platformId);
 
   const defaultValue = options?.defaultValue ?? false;
   const matches = signal<boolean>(defaultValue);
 
-  if (isBrowser && typeof window !== 'undefined' && 'matchMedia' in window) {
-    const mediaQueryList = window.matchMedia(query);
+  if (isBrowser && win && 'matchMedia' in win) {
+    const mediaQueryList = win.matchMedia(query);
     matches.set(mediaQueryList.matches);
 
     const listener = (event: MediaQueryListEvent | MediaQueryList) => {
