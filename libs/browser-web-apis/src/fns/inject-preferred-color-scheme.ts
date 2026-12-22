@@ -1,7 +1,8 @@
-import { assertInInjectionContext, type Signal } from '@angular/core';
+import { type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { injectMediaQuery } from './inject-media-query';
 
-export interface PreferredColorSchemeOptions {
+export interface PreferredColorSchemeOptions extends InjectorOptions {
   defaultValue?: boolean;
 }
 
@@ -11,6 +12,7 @@ export interface PreferredColorSchemeOptions {
  * Layers on top of `injectMediaQuery`.
  */
 export function injectPreferredColorScheme(options?: PreferredColorSchemeOptions): Signal<boolean> {
-  assertInInjectionContext(injectPreferredColorScheme);
-  return injectMediaQuery('(prefers-color-scheme: dark)', options);
+  return assertInjector(injectPreferredColorScheme, options?.injector, () =>
+    injectMediaQuery('(prefers-color-scheme: dark)', options),
+  );
 }

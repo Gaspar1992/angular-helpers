@@ -57,6 +57,7 @@ export class HibpService {
     this.endpoint = config.endpoint ?? DEFAULT_ENDPOINT;
   }
 
+  /** Returns true when Fetch and Web Crypto APIs required for k-anonymity password checks are available. */
   isSupported(): boolean {
     return (
       isPlatformBrowser(this.platformId) &&

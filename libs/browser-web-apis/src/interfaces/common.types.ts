@@ -2,9 +2,35 @@
 
 import { type ElementRef, type Signal } from '@angular/core';
 
+export type BrowserApiErrorCode =
+  | 'NOT_SUPPORTED'
+  | 'SSR_UNAVAILABLE'
+  | 'INSECURE_CONTEXT'
+  | 'PERMISSION_DENIED'
+  | 'NOT_INITIALIZED'
+  | 'OPERATION_FAILED';
+
+export class BrowserApiError extends Error {
+  readonly code: BrowserApiErrorCode;
+  readonly apiName: string;
+  override readonly cause?: unknown;
+
+  constructor(code: BrowserApiErrorCode, apiName: string, message: string, cause?: unknown) {
+    super(message, cause !== undefined ? { cause } : undefined);
+    this.name = 'BrowserApiError';
+    this.code = code;
+    this.apiName = apiName;
+    if (cause !== undefined) {
+      this.cause = cause;
+    }
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
 export type BrowserError = Error & {
   name?: string;
   message?: string;
+  code?: BrowserApiErrorCode;
 };
 
 export type EventHandler<T = Event> = (event: T) => void;

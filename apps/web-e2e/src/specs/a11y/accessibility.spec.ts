@@ -162,10 +162,11 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     const queryResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(queryResults.violations, 'Violations in populated Search Modal').toEqual([]);
 
-    // Escape closes dialog and removes inert from background
+    // Escape closes dialog, removes inert from background, and restores focus to Search trigger
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.locator('[data-app-shell]')).not.toHaveAttribute('inert', '');
+    await expect(searchBtn).toBeFocused();
   });
 
   test('tab bars across home, docs, and demos support roving tabindex, arrow keys, and pass axe', async ({
@@ -341,6 +342,8 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
 
   test('representative demo routes should have no detectable a11y violations', async ({ page }) => {
     for (const route of [
+      '/demo/security-utilities',
+      '/demo/worker-http',
       '/demo/security-signal-forms',
       '/demo/storage',
       '/demo/openlayers',
@@ -448,6 +451,112 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     await expect(densitySlider).toBeVisible();
     const densityBox = await densitySlider.boundingBox();
     expect(densityBox?.height ?? 0).toBeGreaterThanOrEqual(24);
+  });
+
+  test('demo fields, segmented mode toggles, OpenLayers toolbar, and Yjs disconnect expose WCAG 2.2 A names and states', async ({
+    page,
+  }) => {
+    // 1. Security Utilities: JWT textarea wrapped in DemoFieldComponent
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const jwtField = page.getByLabel('JWT Token');
+    await expect(jwtField).toBeVisible();
+    await expect(jwtField).toHaveAttribute('id', 'sec-util-jwt-input');
+    await expect(jwtField).toHaveAttribute('data-testid', 'jwt-input');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag21a']).analyze()).violations,
+      'WCAG Level A violations on /demo/security-utilities',
+    ).toEqual([]);
+
+    // 2. Security: Password Strength input wrapped in DemoFieldComponent
+    await page.goto('/demo/security');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const passwordField = page.getByLabel('Password to Analyze');
+    await expect(passwordField).toBeVisible();
+    await expect(passwordField).toHaveAttribute('id', 'sec-password-strength-input');
+
+    // 3. Browser APIs: Segmented API mode switches + WebTransport URL DemoField
+    await page.goto('/demo/browser-apis');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const observerGroups = page.locator('.segmented[aria-label="API mode"]');
+    await expect(observerGroups).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const group = observerGroups.nth(i);
+      const serviceBtn = group.getByRole('button', { name: 'Service' });
+      const signalBtn = group.getByRole('button', { name: 'Signal Fn' });
+      await expect(serviceBtn).toHaveAttribute('aria-pressed', 'true');
+      await expect(signalBtn).toHaveAttribute('aria-pressed', 'false');
+      await signalBtn.click();
+      await expect(serviceBtn).toHaveAttribute('aria-pressed', 'false');
+      await expect(signalBtn).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    // System tab -> Screen Orientation segmented switch
+    await page.getByRole('tab', { name: /system/i }).click();
+    const orientGroup = page.locator(
+      'app-screen-orientation-demo .segmented[aria-label="API mode"]',
+    );
+    await expect(orientGroup.getByRole('button', { name: 'Service' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await orientGroup.getByRole('button', { name: 'Signal Fn' }).click();
+    await expect(orientGroup.getByRole('button', { name: 'Signal Fn' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Realtime tab -> WebTransport URL DemoField
+    await page.getByRole('tab', { name: /realtime/i }).click();
+    const wtInput = page.getByLabel('WebTransport URL');
+    await expect(wtInput).toBeVisible();
+    await expect(wtInput).toHaveAttribute('id', 'wt-server-url');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/browser-apis Realtime tab',
+    ).toEqual([]);
+
+    // 4. OpenLayers: Primary toolbar toggles + draw/measure sub-mode buttons
+    await page.goto('/demo/openlayers');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const drawToolBtn = page.getByRole('button', { name: 'Draw tool' });
+    await expect(drawToolBtn).toHaveAttribute('aria-pressed', 'false');
+    await drawToolBtn.click();
+    await expect(drawToolBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const drawPolygonBtn = page.getByRole('button', { name: 'Draw polygon' });
+    const drawCircleBtn = page.getByRole('button', { name: 'Draw circle' });
+    await expect(drawPolygonBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawCircleBtn).toHaveAttribute('aria-pressed', 'false');
+    await drawCircleBtn.click();
+    await expect(drawPolygonBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(drawCircleBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const measureToolBtn = page.getByRole('button', { name: 'Measure tool' });
+    await measureToolBtn.click();
+    await expect(measureToolBtn).toHaveAttribute('aria-pressed', 'true');
+    const areaBtn = page.getByRole('button', { name: 'Area' });
+    const distBtn = page.getByRole('button', { name: 'Dist' });
+    await expect(distBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'false');
+    await areaBtn.click();
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(distBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // 5. Yjs: Simulate Join + Disconnect button accessible name
+    await page.goto('/demo/yjs');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.getByRole('button', { name: /simulate join/i }).click();
+    const disconnectBtn = page.getByRole('button', { name: /^Disconnect / }).first();
+    await expect(disconnectBtn).toBeVisible();
+    await expect(disconnectBtn.locator('span[aria-hidden="true"]')).toHaveText('✕');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/yjs with simulated user',
+    ).toEqual([]);
   });
 });
 
@@ -766,5 +875,145 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       .poll(async () => demoTableContainer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
       .toBe(true);
     await expect(demoTableContainer).not.toHaveAttribute('tabindex', '0');
+  });
+
+  test('mobile 320px navigation drawer prevents horizontal overflow, exposes 44px+ links, restores focus on Escape, and aligns demo header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    for (const route of ['/', '/docs', '/demo', '/blog']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(320);
+    }
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
+    await expect(menuBtn).toBeVisible();
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(menuBtn).toHaveAttribute('aria-controls', 'mobile-nav-panel');
+
+    await menuBtn.click();
+    await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const drawer = page.locator('#mobile-nav-panel');
+    await expect(drawer).toBeVisible();
+
+    for (const label of ['Docs', 'Demo', 'Blog']) {
+      const link = drawer.getByRole('link', { name: label });
+      await expect(link).toBeVisible();
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(44);
+    }
+
+    await waitForFiniteAnimations(page);
+    const drawerScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(drawerScan.violations, 'Violations with open mobile navigation drawer').toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeFocused();
+
+    // Verify BrandLinkComponent accessible names and sticky demo-header alignment across viewports
+    await page.goto('/demo');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    for (const width of [320, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const brandLinks = page.getByRole('link', { name: 'Angular Helpers home' });
+      await expect(brandLinks).toHaveCount(2);
+
+      if (width === 320 || width === 1280) {
+        const alignment = await page.evaluate(() => {
+          const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
+          const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();
+          return { navBottom: Math.round(navRect.bottom), demoTop: Math.round(demoRect.top) };
+        });
+        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.navBottom - 1);
+        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.navBottom + 1);
+      }
+    }
+  });
+
+  test('demo form controls render visible focus-visible outlines, --ah-border-control borders, and forced-colors support', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Clipboard status span must not pulse (preserves constant 8.29:1 contrast)
+    const clipboardStatus = page.getByTestId('clipboard-status');
+    await expect(clipboardStatus).toBeVisible();
+    await expect(clipboardStatus).not.toHaveClass(/animate-pulse/);
+
+    // Unfocused demo inputs & textarea must use --ah-border-control (#73737c / rgb(115, 115, 124))
+    for (const testId of [
+      'validators-password',
+      'validators-bio',
+      'validators-homepage',
+      'jwt-input',
+    ]) {
+      const control = page.getByTestId(testId);
+      const borderColor = await control.evaluate((el) => getComputedStyle(el).borderTopColor);
+      expect(borderColor, `Unfocused border color on ${testId}`).toBe('rgb(115, 115, 124)');
+    }
+
+    // Keyboard tabbing into password input must display 2px :focus-visible outline with 2px offset
+    const passwordInput = page.getByTestId('validators-password');
+    const bioInput = page.getByTestId('validators-bio');
+    await passwordInput.focus();
+    await page.keyboard.press('Tab');
+    await expect(bioInput).toBeFocused();
+
+    const focusStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        outlineOffset: parseFloat(computed.outlineOffset),
+      };
+    });
+    expect(focusStyles.matchesFocusVisible).toBe(true);
+    expect(focusStyles.outlineStyle).toBe('solid');
+    expect(focusStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(focusStyles.outlineOffset).toBe(2);
+
+    // Forced-colors mode must keep a visible 2px focus outline and non-zero border
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forcedStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        borderTopWidth: parseFloat(computed.borderTopWidth),
+      };
+    });
+    expect(forcedStyles.outlineStyle).toBe('solid');
+    expect(forcedStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(forcedStyles.borderTopWidth).toBeGreaterThanOrEqual(1);
+    await page.emulateMedia({ forcedColors: 'none' });
+
+    // Mobile viewport (320x640) axe-core color-contrast check on /demo/security-utilities and /demo/worker-http
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const route of ['/demo/security-utilities', '/demo/worker-http']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+      const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      const contrastViolations = scanResults.violations.filter((v) => v.id === 'color-contrast');
+      expect(contrastViolations, `Mobile color-contrast violations on ${route}`).toEqual([]);
+    }
   });
 });

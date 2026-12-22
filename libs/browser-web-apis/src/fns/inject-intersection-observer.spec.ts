@@ -1,25 +1,40 @@
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID, ElementRef, signal } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  ElementRef,
+  EnvironmentInjector,
+  PLATFORM_ID,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectIntersectionObserver } from './inject-intersection-observer';
 
 describe('injectIntersectionObserver', () => {
   let ioCallback: any;
+  let ioObserve: ReturnType<typeof vi.fn>;
+  let ioUnobserve: ReturnType<typeof vi.fn>;
+  let ioDisconnect: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    ioObserve = vi.fn();
+    ioUnobserve = vi.fn();
+    ioDisconnect = vi.fn();
+
     class MockIntersectionObserver {
       constructor(cb: any) {
         ioCallback = cb;
       }
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
+      observe = ioObserve;
+      unobserve = ioUnobserve;
+      disconnect = ioDisconnect;
     }
 
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -64,5 +79,103 @@ describe('injectIntersectionObserver', () => {
       ioCallback([{ isIntersecting: true }]);
       expect(ref.isIntersecting()).toBe(true);
     });
+  });
+
+  it('should reset intersection state to false when element signal becomes null', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const elSignal = signal<HTMLElement | null>(null);
+      const ref = injectIntersectionObserver(elSignal);
+
+      const div = document.createElement('div');
+      elSignal.set(div);
+      TestBed.flushEffects();
+
+      ioCallback([{ isIntersecting: true }]);
+      expect(ref.isIntersecting()).toBe(true);
+      expect(ref.isVisible()).toBe(true);
+
+      elSignal.set(null);
+      TestBed.flushEffects();
+
+      expect(ref.isIntersecting()).toBe(false);
+      expect(ref.isVisible()).toBe(false);
+      expect(ioDisconnect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should support debouncing intersection events when debounceMs is specified', () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectIntersectionObserver(el, { debounceMs: 30 });
+
+      ioCallback([{ isIntersecting: true }]);
+      expect(ref.isIntersecting()).toBe(false);
+
+      vi.advanceTimersByTime(30);
+      expect(ref.isIntersecting()).toBe(true);
+    });
+  });
+
+  it('should support throttling intersection events when throttleMs is specified', () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectIntersectionObserver(el, { throttleMs: 50 });
+
+      ioCallback([{ isIntersecting: true }]);
+      expect(ref.isIntersecting()).toBe(true); // Leading
+
+      ioCallback([{ isIntersecting: false }]);
+      expect(ref.isIntersecting()).toBe(true); // Throttled
+
+      vi.advanceTimersByTime(50);
+      expect(ref.isIntersecting()).toBe(false); // Trailing
+    });
+  });
+
+  it('should be a no-op during SSR', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectIntersectionObserver(el);
+
+      expect(ref.isIntersecting()).toBe(false);
+      expect(ref.isVisible()).toBe(false);
+      expect(ioObserve).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should disconnect observer on destroy', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const el = document.createElement('div');
+
+    runInInjectionContext(envInjector, () => {
+      injectIntersectionObserver(el);
+    });
+
+    expect(ioObserve).toHaveBeenCalledWith(el);
+    envInjector.destroy();
+    expect(ioUnobserve).toHaveBeenCalledWith(el);
+    expect(ioDisconnect).toHaveBeenCalledTimes(1);
   });
 });

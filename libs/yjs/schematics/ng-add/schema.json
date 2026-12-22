@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "YjsNgAddSchema",
+  "title": "yjs ng-add options",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "optionalPeers": {
+      "type": "array",
+      "description": "Optional Yjs sync, persistence, and protocol peer packages to install.",
+      "default": [],
+      "items": {
+        "type": "string",
+        "enum": ["y-websocket", "y-indexeddb", "y-protocols"]
+      },
+      "x-prompt": {
+        "message": "Which optional Yjs sync/persistence peer packages would you like to install?",
+        "type": "list",
+        "multiselect": true,
+        "items": [
+          { "value": "y-websocket", "label": "y-websocket — Real-time WebSocket sync provider" },
+          { "value": "y-indexeddb", "label": "y-indexeddb — Offline IndexedDB persistence" },
+          { "value": "y-protocols", "label": "y-protocols — Presence awareness & sync protocols" }
+        ]
+      }
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip scheduling package installation.",
+      "default": false
+    }
+  },
+  "required": []
+}

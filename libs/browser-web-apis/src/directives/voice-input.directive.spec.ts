@@ -52,10 +52,10 @@ describe('VoiceInputDirective', () => {
     vi.useRealTimers();
   });
 
-  it('should create and apply aria-autocomplete attribute', () => {
+  it('should create without setting aria-autocomplete on plain inputs', () => {
     const inputElement = result.fixture.nativeElement.querySelector('input');
     expect(inputElement).toBeTruthy();
-    expect(inputElement.getAttribute('aria-autocomplete')).toBe('list');
+    expect(inputElement.getAttribute('aria-autocomplete')).toBeNull();
   });
 
   it('should announce listening status by setting aria-busy and updating live region', () => {

@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "StorageNgAddSchema",
+  "title": "storage ng-add options",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "installToon": {
+      "type": "boolean",
+      "description": "Install optional @toon-format/toon peer dependency for TOON binary compression.",
+      "default": false,
+      "x-prompt": "Install optional @toon-format/toon peer dependency for TOON binary compression?"
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip scheduling package installation.",
+      "default": false
+    }
+  },
+  "required": []
+}

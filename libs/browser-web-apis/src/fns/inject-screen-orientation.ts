@@ -1,13 +1,6 @@
-import {
-  assertInInjectionContext,
-  computed,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { type Subscription } from 'rxjs';
 
 import {
@@ -31,45 +24,38 @@ interface ScreenOrientationWithLock extends ScreenOrientation {
   lock(orientation: OrientationLockType): Promise<void>;
 }
 
-export function injectScreenOrientation(): ScreenOrientationRef {
-  assertInInjectionContext(injectScreenOrientation);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
-  const isBrowser = isPlatformBrowser(platformId);
+export function injectScreenOrientation(options?: InjectorOptions): ScreenOrientationRef {
+  return assertInjector(injectScreenOrientation, options?.injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
+    const isBrowser = isPlatformBrowser(platformId);
 
-  const orientation = signal<OrientationInfo>({ type: 'portrait-primary', angle: 0 });
+    const orientation = signal<OrientationInfo>(
+      isBrowser ? getOrientationSnapshot() : { type: 'portrait-primary', angle: 0 },
+    );
 
-  if (isBrowser) {
-    let sub: Subscription | null = null;
-    let destroyed = false;
+    if (isBrowser) {
+      const sub: Subscription = screenOrientationStream().subscribe((o) => orientation.set(o));
 
-    queueMicrotask(() => {
-      if (destroyed) return;
-      orientation.set(getOrientationSnapshot());
-      sub = screenOrientationStream().subscribe((o) => orientation.set(o));
-    });
-
-    destroyRef.onDestroy(() => {
-      destroyed = true;
-      if (sub) {
+      destroyRef.onDestroy(() => {
         sub.unsubscribe();
-      }
-    });
-  }
+      });
+    }
 
-  return {
-    orientation: orientation.asReadonly(),
-    type: computed(() => orientation().type),
-    angle: computed(() => orientation().angle),
-    isPortrait: computed(() => orientation().type.startsWith('portrait')),
-    isLandscape: computed(() => orientation().type.startsWith('landscape')),
+    return {
+      orientation: orientation.asReadonly(),
+      type: computed(() => orientation().type),
+      angle: computed(() => orientation().angle),
+      isPortrait: computed(() => orientation().type.startsWith('portrait')),
+      isLandscape: computed(() => orientation().type.startsWith('landscape')),
 
-    async lock(o: OrientationLockType): Promise<void> {
-      await (screen.orientation as ScreenOrientationWithLock).lock(o);
-    },
+      async lock(o: OrientationLockType): Promise<void> {
+        await (screen.orientation as ScreenOrientationWithLock).lock(o);
+      },
 
-    unlock(): void {
-      screen.orientation.unlock();
-    },
-  };
+      unlock(): void {
+        screen.orientation.unlock();
+      },
+    };
+  });
 }

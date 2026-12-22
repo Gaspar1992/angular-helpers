@@ -6,7 +6,7 @@ import {
 } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
 import * as Y from 'yjs';
 import {
   applyAwarenessUpdate,
@@ -15,6 +15,7 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 interface UserPresence {
   name: string;
@@ -24,7 +25,7 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [YjsTextDirective, DemoHeroComponent],
+  imports: [YjsTextDirective, DemoHeroComponent, ScrollableRegionDirective],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -136,6 +137,7 @@ interface UserPresence {
               </div>
               <pre
                 class="text-xs font-mono bg-base-100/80 p-3 rounded-xl overflow-x-auto text-primary"
+                [appScrollableRegion]="'Live State Snapshot JSON'"
                 >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
               </pre>
             </div>
@@ -183,7 +185,9 @@ interface UserPresence {
               <div class="space-y-1 text-xs text-base-content/70">
                 <div class="flex justify-between">
                   <span>Client ID:</span>
-                  <span class="font-mono text-primary font-bold">{{ yjs.doc.clientID }}</span>
+                  <span class="font-mono text-primary font-bold">{{
+                    isBrowser() ? yjs.doc.clientID : '—'
+                  }}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>Feedback Prevention:</span>
@@ -222,16 +226,16 @@ interface UserPresence {
               <div class="flex items-center gap-3">
                 <div
                   class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
-                  [style.background-color]="presence.localState()?.color"
+                  [style.background-color]="isBrowser() ? presence.localState()?.color : '#3b82f6'"
                 >
-                  {{ presence.localState()?.name?.charAt(0) }}
+                  {{ isBrowser() ? presence.localState()?.name?.charAt(0) : 'A' }}
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="font-bold text-sm truncate">
-                    {{ presence.localState()?.name }}
+                    {{ isBrowser() ? presence.localState()?.name : 'Connecting...' }}
                   </div>
                   <div class="text-xs text-base-content/60 font-mono">
-                    ClientID: {{ yjs.doc.clientID }}
+                    ClientID: {{ isBrowser() ? yjs.doc.clientID : '—' }}
                   </div>
                 </div>
               </div>
@@ -284,11 +288,13 @@ interface UserPresence {
                     </div>
                     @if (!user.isLocal) {
                       <button
+                        type="button"
                         class="btn btn-ghost btn-xs text-error btn-circle"
                         (click)="removeSimulatedUser(user.clientID)"
                         title="Disconnect simulated user"
+                        [attr.aria-label]="'Disconnect ' + user.state.name"
                       >
-                        ✕
+                        <span aria-hidden="true">✕</span>
                       </button>
                     }
                   </div>
@@ -344,6 +350,7 @@ export class YjsDemoComponent {
   // IndexedDB persistence binding
   protected readonly dbRef = injectYjsIndexeddb('angular_helpers_yjs_demo', this.yjs.doc);
 
+  protected readonly isBrowser = signal(false);
   private readonly simulatedCount = signal(1);
 
   constructor() {
@@ -354,79 +361,85 @@ export class YjsDemoComponent {
       );
     }
 
-    if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel('angular_helpers_yjs_demo_sync');
+    afterNextRender(() => {
+      this.isBrowser.set(true);
 
-      const handleDocUpdate = (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'broadcast') {
-          channel.postMessage({ type: 'doc-update', update: Array.from(update) });
-        }
-      };
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('angular_helpers_yjs_demo_sync');
 
-      const handleAwarenessUpdate = (
-        { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
-        origin: unknown,
-      ) => {
-        if (origin !== 'broadcast') {
-          const changed = added.concat(updated, removed);
-          const encoded = encodeAwarenessUpdate(this.awarenessInstance, changed);
-          channel.postMessage({ type: 'awareness-update', update: Array.from(encoded) });
-        }
-      };
+        const handleDocUpdate = (update: Uint8Array, origin: unknown) => {
+          if (origin !== 'broadcast') {
+            channel.postMessage({ type: 'doc-update', update: Array.from(update) });
+          }
+        };
 
-      this.yjs.doc.on('update', handleDocUpdate);
-      this.awarenessInstance.on('update', handleAwarenessUpdate);
+        const handleAwarenessUpdate = (
+          { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+          origin: unknown,
+        ) => {
+          if (origin !== 'broadcast') {
+            const changed = added.concat(updated, removed);
+            const encoded = encodeAwarenessUpdate(this.awarenessInstance, changed);
+            channel.postMessage({ type: 'awareness-update', update: Array.from(encoded) });
+          }
+        };
 
-      channel.onmessage = (event: MessageEvent) => {
-        const data = event.data as
-          | { type: 'doc-update' | 'awareness-update'; update: number[] }
-          | { type: 'sync-request' }
-          | undefined;
-        if (!data) return;
+        this.yjs.doc.on('update', handleDocUpdate);
+        this.awarenessInstance.on('update', handleAwarenessUpdate);
 
-        if (data.type === 'doc-update') {
-          Y.applyUpdate(this.yjs.doc, new Uint8Array(data.update), 'broadcast');
-        } else if (data.type === 'awareness-update') {
-          applyAwarenessUpdate(this.awarenessInstance, new Uint8Array(data.update), 'broadcast');
-        } else if (data.type === 'sync-request') {
-          channel.postMessage({
-            type: 'doc-update',
-            update: Array.from(Y.encodeStateAsUpdate(this.yjs.doc)),
-          });
-          channel.postMessage({
-            type: 'awareness-update',
-            update: Array.from(
-              encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID]),
-            ),
-          });
-        }
-      };
+        channel.onmessage = (event: MessageEvent) => {
+          const data = event.data as
+            | { type: 'doc-update' | 'awareness-update'; update: number[] }
+            | { type: 'sync-request' }
+            | undefined;
+          if (!data) return;
 
-      // Request current state from existing tabs and announce our own presence
-      channel.postMessage({ type: 'sync-request' });
-      channel.postMessage({
-        type: 'awareness-update',
-        update: Array.from(encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID])),
-      });
+          if (data.type === 'doc-update') {
+            Y.applyUpdate(this.yjs.doc, new Uint8Array(data.update), 'broadcast');
+          } else if (data.type === 'awareness-update') {
+            applyAwarenessUpdate(this.awarenessInstance, new Uint8Array(data.update), 'broadcast');
+          } else if (data.type === 'sync-request') {
+            channel.postMessage({
+              type: 'doc-update',
+              update: Array.from(Y.encodeStateAsUpdate(this.yjs.doc)),
+            });
+            channel.postMessage({
+              type: 'awareness-update',
+              update: Array.from(
+                encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID]),
+              ),
+            });
+          }
+        };
 
-      const handleUnload = () => {
-        removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
-      };
+        // Request current state from existing tabs and announce our own presence
+        channel.postMessage({ type: 'sync-request' });
+        channel.postMessage({
+          type: 'awareness-update',
+          update: Array.from(
+            encodeAwarenessUpdate(this.awarenessInstance, [this.yjs.doc.clientID]),
+          ),
+        });
 
-      if (typeof window !== 'undefined') {
-        window.addEventListener('beforeunload', handleUnload);
-      }
+        const handleUnload = () => {
+          removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
+        };
 
-      this.destroyRef.onDestroy(() => {
         if (typeof window !== 'undefined') {
-          window.removeEventListener('beforeunload', handleUnload);
+          window.addEventListener('beforeunload', handleUnload);
         }
-        removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
-        this.yjs.doc.off('update', handleDocUpdate);
-        this.awarenessInstance.off('update', handleAwarenessUpdate);
-        channel.close();
-      });
-    }
+
+        this.destroyRef.onDestroy(() => {
+          if (typeof window !== 'undefined') {
+            window.removeEventListener('beforeunload', handleUnload);
+          }
+          removeAwarenessStates(this.awarenessInstance, [this.yjs.doc.clientID], 'local');
+          this.yjs.doc.off('update', handleDocUpdate);
+          this.awarenessInstance.off('update', handleAwarenessUpdate);
+          channel.close();
+        });
+      }
+    });
   }
 
   simulateRemoteUserJoin(): void {

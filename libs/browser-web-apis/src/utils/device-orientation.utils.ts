@@ -21,110 +21,120 @@ export interface DeviceMotionData {
   interval: number;
 }
 
+export interface DeviceSensorEventConstructor {
+  requestPermission?: () => Promise<PermissionState>;
+}
+
+type DeviceSensorEventCtorName = 'DeviceOrientationEvent' | 'DeviceMotionEvent';
+type DeviceSensorWindowEventName = 'deviceorientation' | 'devicemotion';
+
+function isDeviceSensorSupported(eventCtorName: DeviceSensorEventCtorName): boolean {
+  return typeof window !== 'undefined' && eventCtorName in window;
+}
+
 export function isDeviceOrientationSupported(): boolean {
-  return typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
+  return isDeviceSensorSupported('DeviceOrientationEvent');
 }
 
 export function isDeviceMotionSupported(): boolean {
-  return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+  return isDeviceSensorSupported('DeviceMotionEvent');
 }
 
-export async function requestDeviceOrientationPermission(): Promise<PermissionState> {
-  if (
-    typeof DeviceOrientationEvent !== 'undefined' &&
-    typeof (DeviceOrientationEvent as any).requestPermission === 'function'
-  ) {
-    return (DeviceOrientationEvent as any).requestPermission();
+export async function requestDeviceSensorPermission(
+  eventCtor: DeviceSensorEventConstructor | undefined,
+): Promise<PermissionState> {
+  if (typeof eventCtor?.requestPermission === 'function') {
+    return eventCtor.requestPermission();
   }
   return 'granted';
 }
 
-export async function requestDeviceMotionPermission(): Promise<PermissionState> {
-  if (
-    typeof DeviceMotionEvent !== 'undefined' &&
-    typeof (DeviceMotionEvent as any).requestPermission === 'function'
-  ) {
-    return (DeviceMotionEvent as any).requestPermission();
+export function requestDeviceOrientationPermission(): Promise<PermissionState> {
+  return requestDeviceSensorPermission(
+    typeof DeviceOrientationEvent !== 'undefined'
+      ? (DeviceOrientationEvent as unknown as DeviceSensorEventConstructor)
+      : undefined,
+  );
+}
+
+export function requestDeviceMotionPermission(): Promise<PermissionState> {
+  return requestDeviceSensorPermission(
+    typeof DeviceMotionEvent !== 'undefined'
+      ? (DeviceMotionEvent as unknown as DeviceSensorEventConstructor)
+      : undefined,
+  );
+}
+
+export function createDeviceSensorStream<TEvent extends Event, TData>(
+  eventCtorName: DeviceSensorEventCtorName,
+  eventName: DeviceSensorWindowEventName,
+  mapEvent: (event: TEvent) => TData,
+  config?: DeviceSensorConfig,
+  zone?: NgZone | null,
+): Observable<TData | null> {
+  if (!isDeviceSensorSupported(eventCtorName)) {
+    return of(null);
   }
-  return 'granted';
+
+  const stream$ = new Observable<TData | null>((subscriber) => {
+    const handler: EventListener = (event) => {
+      subscriber.next(mapEvent(event as TEvent));
+    };
+
+    const register = () => {
+      window.addEventListener(eventName, handler);
+    };
+
+    if (config?.runOutsideAngular !== false && zone) {
+      zone.runOutsideAngular(register);
+    } else {
+      register();
+    }
+
+    return () => {
+      window.removeEventListener(eventName, handler);
+    };
+  });
+
+  if (config?.throttleTime !== undefined && config.throttleTime > 0) {
+    return stream$.pipe(throttleTime(config.throttleTime));
+  }
+
+  return stream$;
 }
 
 export function createDeviceOrientationStream(
   config?: DeviceSensorConfig,
   zone?: NgZone | null,
 ): Observable<DeviceOrientationData | null> {
-  if (!isDeviceOrientationSupported()) {
-    return of(null);
-  }
-
-  const stream$ = new Observable<DeviceOrientationData | null>((subscriber) => {
-    const handler = (event: DeviceOrientationEvent) => {
-      subscriber.next({
-        alpha: event.alpha,
-        beta: event.beta,
-        gamma: event.gamma,
-        absolute: event.absolute,
-      });
-    };
-
-    const register = () => {
-      window.addEventListener('deviceorientation', handler);
-    };
-
-    if (config?.runOutsideAngular !== false && zone) {
-      zone.runOutsideAngular(register);
-    } else {
-      register();
-    }
-
-    return () => {
-      window.removeEventListener('deviceorientation', handler);
-    };
-  });
-
-  if (config?.throttleTime !== undefined && config.throttleTime > 0) {
-    return stream$.pipe(throttleTime(config.throttleTime));
-  }
-
-  return stream$;
+  return createDeviceSensorStream<DeviceOrientationEvent, DeviceOrientationData>(
+    'DeviceOrientationEvent',
+    'deviceorientation',
+    (event) => ({
+      alpha: event.alpha,
+      beta: event.beta,
+      gamma: event.gamma,
+      absolute: event.absolute,
+    }),
+    config,
+    zone,
+  );
 }
 
 export function createDeviceMotionStream(
   config?: DeviceSensorConfig,
   zone?: NgZone | null,
 ): Observable<DeviceMotionData | null> {
-  if (!isDeviceMotionSupported()) {
-    return of(null);
-  }
-
-  const stream$ = new Observable<DeviceMotionData | null>((subscriber) => {
-    const handler = (event: DeviceMotionEvent) => {
-      subscriber.next({
-        acceleration: event.acceleration,
-        accelerationIncludingGravity: event.accelerationIncludingGravity,
-        rotationRate: event.rotationRate,
-        interval: event.interval,
-      });
-    };
-
-    const register = () => {
-      window.addEventListener('devicemotion', handler);
-    };
-
-    if (config?.runOutsideAngular !== false && zone) {
-      zone.runOutsideAngular(register);
-    } else {
-      register();
-    }
-
-    return () => {
-      window.removeEventListener('devicemotion', handler);
-    };
-  });
-
-  if (config?.throttleTime !== undefined && config.throttleTime > 0) {
-    return stream$.pipe(throttleTime(config.throttleTime));
-  }
-
-  return stream$;
+  return createDeviceSensorStream<DeviceMotionEvent, DeviceMotionData>(
+    'DeviceMotionEvent',
+    'devicemotion',
+    (event) => ({
+      acceleration: event.acceleration,
+      accelerationIncludingGravity: event.accelerationIncludingGravity,
+      rotationRate: event.rotationRate,
+      interval: event.interval,
+    }),
+    config,
+    zone,
+  );
 }

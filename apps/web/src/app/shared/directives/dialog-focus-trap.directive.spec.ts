@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DialogFocusTrapDirective } from './dialog-focus-trap.directive';
 
 @Component({
@@ -138,5 +138,185 @@ describe('DialogFocusTrapDirective', () => {
     });
     document.dispatchEvent(inactiveTab);
     expect(inactiveTab.defaultPrevented).toBe(false);
+  });
+
+  it('removes inert from app shell before calling focus() on the previously active element', () => {
+    @Component({
+      imports: [DialogFocusTrapDirective],
+      template: `
+        <div data-app-shell>
+          <button type="button" id="search-trigger">Search</button>
+        </div>
+
+        @if (open()) {
+          <div role="dialog" [appDialogFocusTrap]="open()" [restoreFocus]="restoreFocus()">
+            <input id="dialog-input" type="text" />
+          </div>
+        }
+      `,
+    })
+    class RestoreFocusHostComponent {
+      readonly open = signal(false);
+      readonly restoreFocus = signal(true);
+    }
+
+    const fixture = TestBed.createComponent(RestoreFocusHostComponent);
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
+    const trigger = fixture.nativeElement.querySelector('#search-trigger') as HTMLButtonElement;
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(true);
+
+    const dialogInput = fixture.nativeElement.querySelector('#dialog-input') as HTMLInputElement;
+    dialogInput.focus();
+    expect(document.activeElement).toBe(dialogInput);
+
+    let inertDuringFocus: boolean | null = null;
+    const originalFocus = trigger.focus.bind(trigger);
+    const focusSpy = vi.spyOn(trigger, 'focus').mockImplementation(() => {
+      inertDuringFocus = shell.hasAttribute('inert') || ('inert' in shell && shell.inert);
+      originalFocus();
+    });
+
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+    expect(inertDuringFocus).toBe(false);
+    expect(shell.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+
+    // When restoreFocus is false, closing does not call focus()
+    focusSpy.mockClear();
+    fixture.componentInstance.restoreFocus.set(false);
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(focusSpy).not.toHaveBeenCalled();
+  });
+
+  it('handles disconnected or disabled previous focus elements safely without throwing', () => {
+    @Component({
+      imports: [DialogFocusTrapDirective],
+      template: `
+        <div data-app-shell>
+          @if (showTrigger()) {
+            <button type="button" id="ephemeral-trigger">Trigger</button>
+          }
+        </div>
+
+        @if (open()) {
+          <div role="dialog" [appDialogFocusTrap]="open()">
+            <button type="button" id="close-btn">Close</button>
+          </div>
+        }
+      `,
+    })
+    class DisconnectedTriggerHostComponent {
+      readonly showTrigger = signal(true);
+      readonly open = signal(false);
+    }
+
+    const fixture = TestBed.createComponent(DisconnectedTriggerHostComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('#ephemeral-trigger') as HTMLButtonElement;
+    trigger.focus();
+    const focusSpy = vi.spyOn(trigger, 'focus');
+
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    // Remove the trigger from the DOM before closing the dialog
+    fixture.componentInstance.showTrigger.set(false);
+    fixture.detectChanges();
+
+    expect(() => {
+      fixture.componentInstance.open.set(false);
+      fixture.detectChanges();
+    }).not.toThrow();
+
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    // Re-add trigger, disable it before closing
+    fixture.componentInstance.showTrigger.set(true);
+    fixture.detectChanges();
+    const trigger2 = fixture.nativeElement.querySelector('#ephemeral-trigger') as HTMLButtonElement;
+    trigger2.focus();
+    const focusSpy2 = vi.spyOn(trigger2, 'focus');
+
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    trigger2.setAttribute('disabled', '');
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+
+    expect(focusSpy2).not.toHaveBeenCalled();
+  });
+
+  it('preserves inert across nested focus traps and does not steal focus from another open dialog', () => {
+    @Component({
+      imports: [DialogFocusTrapDirective],
+      template: `
+        <div data-app-shell>
+          <button type="button" id="root-trigger">Open A</button>
+        </div>
+
+        @if (openA()) {
+          <div role="dialog" id="dialog-a" [appDialogFocusTrap]="openA()">
+            <button type="button" id="a-btn">Inside A</button>
+          </div>
+        }
+
+        @if (openB()) {
+          <div role="dialog" id="dialog-b" [appDialogFocusTrap]="openB()">
+            <button type="button" id="b-btn">Inside B</button>
+          </div>
+        }
+      `,
+    })
+    class NestedDialogsHostComponent {
+      readonly openA = signal(false);
+      readonly openB = signal(false);
+    }
+
+    const fixture = TestBed.createComponent(NestedDialogsHostComponent);
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
+    const rootTrigger = fixture.nativeElement.querySelector('#root-trigger') as HTMLButtonElement;
+    rootTrigger.focus();
+
+    fixture.componentInstance.openA.set(true);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(true);
+
+    const aBtn = fixture.nativeElement.querySelector('#a-btn') as HTMLButtonElement;
+    aBtn.focus();
+
+    fixture.componentInstance.openB.set(true);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(true);
+
+    const bBtn = fixture.nativeElement.querySelector('#b-btn') as HTMLButtonElement;
+    bBtn.focus();
+
+    // Closing dialog A while dialog B is focused must keep shell inert and keep focus in dialog B
+    fixture.componentInstance.openA.set(false);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(bBtn);
+
+    // Closing dialog B finally clears inert from shell
+    fixture.componentInstance.openB.set(false);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(false);
   });
 });

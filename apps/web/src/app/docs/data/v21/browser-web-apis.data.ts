@@ -19,49 +19,54 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
       {
         name: 'initialize',
         signature: 'initialize(): Promise<BatteryInfo>',
-        description: 'Public method initialize.',
+        description:
+          'Initializes the Battery Status API manager and resolves with the initial BatteryInfo snapshot.',
         returns: 'Promise<BatteryInfo>',
       },
       {
         name: 'getBatteryInfo',
         signature: 'getBatteryInfo(): BatteryInfo',
-        description: 'Public method getBatteryInfo.',
+        description:
+          'Returns the latest cached BatteryInfo snapshot (charging state, level, and charge/discharge times).',
         returns: 'BatteryInfo',
       },
       {
         name: 'watchBatteryInfo',
         signature: 'watchBatteryInfo(): Observable<BatteryInfo>',
-        description: 'Public method watchBatteryInfo.',
+        description:
+          'Returns an Observable that emits updated BatteryInfo whenever battery status or level changes.',
         returns: 'Observable<BatteryInfo>',
       },
       {
         name: 'getNativeBatteryManager',
         signature: 'getNativeBatteryManager(): BatteryManager',
-        description: 'Public method getNativeBatteryManager.',
+        description: 'Returns the underlying native BatteryManager instance after initialization.',
         returns: 'BatteryManager',
       },
       {
         name: 'isCharging',
         signature: 'isCharging(): boolean',
-        description: 'Public method isCharging.',
+        description: 'Returns whether the device battery is currently charging.',
         returns: 'boolean',
       },
       {
         name: 'getLevel',
         signature: 'getLevel(): number',
-        description: 'Public method getLevel.',
+        description: 'Returns the current battery charge level as a number between 0 and 1.',
         returns: 'number',
       },
       {
         name: 'getChargingTime',
         signature: 'getChargingTime(): number',
-        description: 'Public method getChargingTime.',
+        description:
+          'Returns the remaining time in seconds until the battery is fully charged, or Infinity if not charging.',
         returns: 'number',
       },
       {
         name: 'getDischargingTime',
         signature: 'getDischargingTime(): number',
-        description: 'Public method getDischargingTime.',
+        description:
+          'Returns the remaining time in seconds until the battery is completely discharged, or Infinity if charging.',
         returns: 'number',
       },
     ],
@@ -129,32 +134,36 @@ export class BatteryComponent {
       {
         name: 'getCapabilities',
         signature: 'getCapabilities(): void',
-        description: 'Public method getCapabilities.',
+        description:
+          'Returns the full map of detected browser API capabilities for the current environment.',
         returns: 'void',
       },
       {
         name: 'isSecureContext',
         signature: 'isSecureContext(): boolean',
-        description: 'Public method isSecureContext.',
+        description:
+          'Returns true when the current execution context is a secure context (HTTPS or localhost).',
         returns: 'boolean',
       },
       {
         name: 'isSupported',
         signature: 'isSupported(capability: BrowserCapabilityId): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Checks whether a specific browser capability identifier is supported in the current environment.',
         returns: 'boolean',
       },
       {
         name: 'getAllStatuses',
         signature: 'getAllStatuses(): void',
-        description: 'Public method getAllStatuses.',
+        description: 'Returns a summary status report for all tracked browser capabilities.',
         returns: 'void',
       },
       {
         name: 'getPermissionState',
         signature:
           "getPermissionState(permission: PermissionName): Promise<PermissionState | 'unknown'>",
-        description: 'Public method getPermissionState.',
+        description:
+          "Queries the Permissions API for the current state of a permission, returning 'unknown' if unsupported.",
         returns: "Promise<PermissionState | 'unknown'>",
       },
     ],
@@ -189,51 +198,56 @@ export class MyComponent {
       {
         name: 'startCamera',
         signature: 'startCamera(constraints?: MediaStreamConstraints): Promise<MediaStream>',
-        description: 'Public method startCamera.',
+        description:
+          'Requests camera access via getUserMedia with the given constraints and starts the active video stream.',
         returns: 'Promise<MediaStream>',
       },
       {
         name: 'stopCamera',
         signature: 'stopCamera(): void',
-        description: 'Public method stopCamera.',
+        description:
+          'Stops all tracks on the active camera MediaStream and releases the camera hardware.',
         returns: 'void',
       },
       {
         name: 'switchCamera',
         signature:
           'switchCamera(deviceId: string, constraints: MediaStreamConstraints): Promise<MediaStream>',
-        description: 'Public method switchCamera.',
+        description:
+          'Switches the active camera stream to the specified video input deviceId using the provided constraints.',
         returns: 'Promise<MediaStream>',
       },
       {
         name: 'getCameraCapabilities',
         signature:
           'getCameraCapabilities(deviceId: string): Promise<MediaTrackCapabilities | null>',
-        description: 'Public method getCameraCapabilities.',
+        description:
+          'Returns the MediaTrackCapabilities for the given video device, or null if unavailable.',
         returns: 'Promise<MediaTrackCapabilities | null>',
       },
       {
         name: 'getCurrentStream',
         signature: 'getCurrentStream(): MediaStream | null',
-        description: 'Public method getCurrentStream.',
+        description:
+          'Returns the currently active camera MediaStream, or null if no stream is running.',
         returns: 'MediaStream | null',
       },
       {
         name: 'isStreaming',
         signature: 'isStreaming(): boolean',
-        description: 'Public method isStreaming.',
+        description: 'Returns true when a camera MediaStream is currently active.',
         returns: 'boolean',
       },
       {
         name: 'getVideoInputDevices',
         signature: 'getVideoInputDevices(): Promise<MediaDeviceInfo[]>',
-        description: 'Public method getVideoInputDevices.',
+        description: 'Lists all available video input (videoinput) media devices.',
         returns: 'Promise<MediaDeviceInfo[]>',
       },
       {
         name: 'getNativeMediaDevices',
         signature: 'getNativeMediaDevices(): MediaDevices',
-        description: 'Public method getNativeMediaDevices.',
+        description: 'Returns the underlying native navigator.mediaDevices object.',
         returns: 'MediaDevices',
       },
     ],
@@ -384,13 +398,14 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
       {
         name: 'writeText',
         signature: 'writeText(text: string): Promise<void>',
-        description: 'Public method writeText.',
+        description: 'Writes the provided text string to the system clipboard.',
         returns: 'Promise<void>',
       },
       {
         name: 'readText',
         signature: 'readText(): Promise<string>',
-        description: 'Public method readText.',
+        description:
+          'Reads and resolves with the current plain-text content from the system clipboard.',
         returns: 'Promise<string>',
       },
     ],
@@ -468,25 +483,27 @@ export class CopyButtonComponent {
       {
         name: 'getCurrentPosition',
         signature: 'getCurrentPosition(options?: PositionOptions): Promise<GeolocationPosition>',
-        description: 'Public method getCurrentPosition.',
+        description:
+          "Resolves once with the device's current geographic position using optional PositionOptions.",
         returns: 'Promise<GeolocationPosition>',
       },
       {
         name: 'watchPosition',
         signature: 'watchPosition(options?: PositionOptions): Observable<GeolocationPosition>',
-        description: 'Public method watchPosition.',
+        description:
+          'Returns an Observable that continuously emits GeolocationPosition updates and clears the watch on unsubscribe.',
         returns: 'Observable<GeolocationPosition>',
       },
       {
         name: 'clearWatch',
         signature: 'clearWatch(watchId: number): void',
-        description: 'Public method clearWatch.',
+        description: 'Stops an active native geolocation watcher by its numeric watchId.',
         returns: 'void',
       },
       {
         name: 'getNativeGeolocation',
         signature: 'getNativeGeolocation(): Geolocation',
-        description: 'Public method getNativeGeolocation.',
+        description: 'Returns the underlying native navigator.geolocation object.',
         returns: 'Geolocation',
       },
     ],
@@ -559,49 +576,51 @@ export class MapComponent {
       {
         name: 'getDevices',
         signature: 'getDevices(): Promise<MediaDeviceInfo[]>',
-        description: 'Public method getDevices.',
+        description: 'Enumerates and resolves with all available media input and output devices.',
         returns: 'Promise<MediaDeviceInfo[]>',
       },
       {
         name: 'getUserMedia',
         signature: 'getUserMedia(constraints?: MediaStreamConstraints): Promise<MediaStream>',
-        description: 'Public method getUserMedia.',
+        description:
+          'Requests a camera and/or microphone MediaStream matching the provided MediaStreamConstraints.',
         returns: 'Promise<MediaStream>',
       },
       {
         name: 'getDisplayMedia',
         signature: 'getDisplayMedia(constraints?: DisplayMediaConstraints): Promise<MediaStream>',
-        description: 'Public method getDisplayMedia.',
+        description: 'Prompts the user to capture a screen, window, or tab as a MediaStream.',
         returns: 'Promise<MediaStream>',
       },
       {
         name: 'watchDeviceChanges',
         signature: 'watchDeviceChanges(): Observable<MediaDeviceInfo[]>',
-        description: 'Public method watchDeviceChanges.',
+        description:
+          'Returns an Observable that emits updated MediaDeviceInfo[] lists whenever devices are connected or disconnected.',
         returns: 'Observable<MediaDeviceInfo[]>',
       },
       {
         name: 'getVideoInputDevices',
         signature: 'getVideoInputDevices(): Promise<MediaDeviceInfo[]>',
-        description: 'Public method getVideoInputDevices.',
+        description: 'Enumerates and resolves with all available video input devices.',
         returns: 'Promise<MediaDeviceInfo[]>',
       },
       {
         name: 'getAudioInputDevices',
         signature: 'getAudioInputDevices(): Promise<MediaDeviceInfo[]>',
-        description: 'Public method getAudioInputDevices.',
+        description: 'Enumerates and resolves with all available audio input (microphone) devices.',
         returns: 'Promise<MediaDeviceInfo[]>',
       },
       {
         name: 'getAudioOutputDevices',
         signature: 'getAudioOutputDevices(): Promise<MediaDeviceInfo[]>',
-        description: 'Public method getAudioOutputDevices.',
+        description: 'Enumerates and resolves with all available audio output (speaker) devices.',
         returns: 'Promise<MediaDeviceInfo[]>',
       },
       {
         name: 'getNativeMediaDevices',
         signature: 'getNativeMediaDevices(): MediaDevices',
-        description: 'Public method getNativeMediaDevices.',
+        description: 'Returns the underlying native navigator.mediaDevices object.',
         returns: 'MediaDevices',
       },
     ],
@@ -635,14 +654,16 @@ export class DeviceSelectorComponent {
       {
         name: 'requestNotificationPermission',
         signature: 'requestNotificationPermission(): Promise<NotificationPermission>',
-        description: 'Public method requestNotificationPermission.',
+        description:
+          'Requests user permission to display desktop notifications and resolves with the resulting NotificationPermission.',
         returns: 'Promise<NotificationPermission>',
       },
       {
         name: 'showNotification',
         signature:
           'showNotification(title: string, options?: NotificationOptions): Promise<Notification>',
-        description: 'Public method showNotification.',
+        description:
+          'Displays a browser notification with the given title and optional NotificationOptions.',
         returns: 'Promise<Notification>',
       },
     ],
@@ -677,7 +698,8 @@ export class AlertComponent {
       {
         name: 'query',
         signature: 'query(descriptor: PermissionDescriptor): Promise<PermissionStatus>',
-        description: 'Public method query.',
+        description:
+          'Queries the browser Permissions API for the current PermissionStatus of the given descriptor.',
         returns: 'Promise<PermissionStatus>',
       },
     ],
@@ -708,25 +730,26 @@ export class PermissionCheckComponent {
       {
         name: 'share',
         signature: 'share(data: ShareData): Promise<ShareResult>',
-        description: 'Public method share.',
+        description:
+          'Invokes the native Web Share dialog with the provided ShareData and resolves with a ShareResult.',
         returns: 'Promise<ShareResult>',
       },
       {
         name: 'canShare',
         signature: 'canShare(): boolean',
-        description: 'Public method canShare.',
+        description: 'Returns true when the browser supports the Web Share API (navigator.share).',
         returns: 'boolean',
       },
       {
         name: 'canShareFiles',
         signature: 'canShareFiles(): boolean',
-        description: 'Public method canShareFiles.',
+        description: 'Returns true when the browser supports sharing files via navigator.canShare.',
         returns: 'boolean',
       },
       {
         name: 'getNativeShare',
         signature: 'getNativeShare(): typeof navigator.share',
-        description: 'Public method getNativeShare.',
+        description: 'Returns the underlying native navigator.share function.',
         returns: 'typeof navigator.share',
       },
     ],
@@ -779,61 +802,66 @@ The returned client is automatically disposed when the host injector is destroye
       {
         name: 'connect',
         signature: 'connect(config: WebSocketConfig): Observable<WebSocketStatus>',
-        description: 'Public method connect.',
+        description:
+          'Opens a WebSocket connection using the provided WebSocketConfig and emits connection status updates.',
         returns: 'Observable<WebSocketStatus>',
       },
       {
         name: 'disconnect',
         signature: 'disconnect(): void',
-        description: 'Public method disconnect.',
+        description: 'Closes the active WebSocket connection and stops reconnection attempts.',
         returns: 'void',
       },
       {
         name: 'send',
         signature: 'send(message: WebSocketMessage<T>): void',
-        description: 'Public method send.',
+        description:
+          'Serializes and sends a typed WebSocketMessage<T> over the active WebSocket connection.',
         returns: 'void',
       },
       {
         name: 'sendRaw',
         signature: 'sendRaw(data: string): void',
-        description: 'Public method sendRaw.',
+        description: 'Sends a raw string payload directly over the active WebSocket connection.',
         returns: 'void',
       },
       {
         name: 'getStatus',
         signature: 'getStatus(): Observable<WebSocketStatus>',
-        description: 'Public method getStatus.',
+        description:
+          'Returns an Observable emitting WebSocketStatus transitions for the connection.',
         returns: 'Observable<WebSocketStatus>',
       },
       {
         name: 'getMessages',
         signature: 'getMessages(): Observable<WebSocketMessage<T>>',
-        description: 'Public method getMessages.',
+        description: 'Returns an Observable of all incoming typed WebSocketMessage<T> messages.',
         returns: 'Observable<WebSocketMessage<T>>',
       },
       {
         name: 'getMessagesByType',
         signature: 'getMessagesByType(type: string): Observable<WebSocketMessage<T>>',
-        description: 'Public method getMessagesByType.',
+        description:
+          'Returns an Observable of incoming messages filtered by the given message type.',
         returns: 'Observable<WebSocketMessage<T>>',
       },
       {
         name: 'getNativeWebSocket',
         signature: 'getNativeWebSocket(): WebSocket | null',
-        description: 'Public method getNativeWebSocket.',
+        description: 'Returns the underlying native WebSocket instance, or null if disconnected.',
         returns: 'WebSocket | null',
       },
       {
         name: 'isConnected',
         signature: 'isConnected(): boolean',
-        description: 'Public method isConnected.',
+        description: 'Returns true when the WebSocket is currently open and ready to send data.',
         returns: 'boolean',
       },
       {
         name: 'getReadyState',
         signature: 'getReadyState(): number',
-        description: 'Public method getReadyState.',
+        description:
+          'Returns the numeric WebSocket.readyState value (or WebSocket.CLOSED when disconnected).',
         returns: 'number',
       },
     ],
@@ -884,88 +912,95 @@ export class ChatComponent {
       {
         name: 'setLocalStorage',
         signature: 'setLocalStorage(key: string, value: T, options: StorageOptions): boolean',
-        description: 'Public method setLocalStorage.',
+        description:
+          'Serializes and stores a value in localStorage under the given key with optional prefix and TTL options.',
         returns: 'boolean',
       },
       {
         name: 'getLocalStorage',
         signature:
           'getLocalStorage(key: string, defaultValue: T | null, options: StorageOptions): T | null',
-        description: 'Public method getLocalStorage.',
+        description:
+          'Reads and deserializes a value from localStorage, returning defaultValue if absent or expired.',
         returns: 'T | null',
       },
       {
         name: 'removeLocalStorage',
         signature: 'removeLocalStorage(key: string, options: StorageOptions): boolean',
-        description: 'Public method removeLocalStorage.',
+        description: 'Removes the specified key from localStorage.',
         returns: 'boolean',
       },
       {
         name: 'clearLocalStorage',
         signature: 'clearLocalStorage(options: StorageOptions): boolean',
-        description: 'Public method clearLocalStorage.',
+        description: 'Clears entries from localStorage (respecting any configured prefix option).',
         returns: 'boolean',
       },
       {
         name: 'setSessionStorage',
         signature: 'setSessionStorage(key: string, value: T, options: StorageOptions): boolean',
-        description: 'Public method setSessionStorage.',
+        description:
+          'Serializes and stores a value in sessionStorage under the given key with optional prefix and TTL options.',
         returns: 'boolean',
       },
       {
         name: 'getSessionStorage',
         signature:
           'getSessionStorage(key: string, defaultValue: T | null, options: StorageOptions): T | null',
-        description: 'Public method getSessionStorage.',
+        description:
+          'Reads and deserializes a value from sessionStorage, returning defaultValue if absent or expired.',
         returns: 'T | null',
       },
       {
         name: 'removeSessionStorage',
         signature: 'removeSessionStorage(key: string, options: StorageOptions): boolean',
-        description: 'Public method removeSessionStorage.',
+        description: 'Removes the specified key from sessionStorage.',
         returns: 'boolean',
       },
       {
         name: 'clearSessionStorage',
         signature: 'clearSessionStorage(options: StorageOptions): boolean',
-        description: 'Public method clearSessionStorage.',
+        description:
+          'Clears entries from sessionStorage (respecting any configured prefix option).',
         returns: 'boolean',
       },
       {
         name: 'getLocalStorageSize',
         signature: 'getLocalStorageSize(options: StorageOptions): number',
-        description: 'Public method getLocalStorageSize.',
+        description: 'Returns the approximate byte size of entries stored in localStorage.',
         returns: 'number',
       },
       {
         name: 'getSessionStorageSize',
         signature: 'getSessionStorageSize(options: StorageOptions): number',
-        description: 'Public method getSessionStorageSize.',
+        description: 'Returns the approximate byte size of entries stored in sessionStorage.',
         returns: 'number',
       },
       {
         name: 'watchLocalStorage',
         signature: 'watchLocalStorage(key: string, options: StorageOptions): Observable<T | null>',
-        description: 'Public method watchLocalStorage.',
+        description:
+          'Returns an Observable that emits updates whenever the specified localStorage key changes.',
         returns: 'Observable<T | null>',
       },
       {
         name: 'watchSessionStorage',
         signature:
           'watchSessionStorage(key: string, options: StorageOptions): Observable<T | null>',
-        description: 'Public method watchSessionStorage.',
+        description:
+          'Returns an Observable that emits updates whenever the specified sessionStorage key changes.',
         returns: 'Observable<T | null>',
       },
       {
         name: 'getNativeLocalStorage',
         signature: 'getNativeLocalStorage(): Storage',
-        description: 'Public method getNativeLocalStorage.',
+        description: 'Returns the underlying native window.localStorage object.',
         returns: 'Storage',
       },
       {
         name: 'getNativeSessionStorage',
         signature: 'getNativeSessionStorage(): Storage',
-        description: 'Public method getNativeSessionStorage.',
+        description: 'Returns the underlying native window.sessionStorage object.',
         returns: 'Storage',
       },
     ],
@@ -1019,13 +1054,14 @@ accessible later via .`,
       {
         name: 'terminateWorker',
         signature: 'terminateWorker(name: string): void',
-        description: 'Public method terminateWorker.',
+        description:
+          'Terminates a single managed Web Worker by name and cleans up its streams and status.',
         returns: 'void',
       },
       {
         name: 'terminateAllWorkers',
         signature: 'terminateAllWorkers(): void',
-        description: 'Public method terminateAllWorkers.',
+        description: 'Terminates all managed Web Workers and clears internal registries.',
         returns: 'void',
       },
       {
@@ -1049,56 +1085,61 @@ const result = await ws.request<{ ok: boolean }>('worker', 'compute', { n: 1 });
       {
         name: 'getMessages',
         signature: 'getMessages(workerName: string): Observable<WorkerMessage<T>>',
-        description: 'Public method getMessages.',
+        description: 'Returns an Observable of all messages emitted by the named Web Worker.',
         returns: 'Observable<WorkerMessage<T>>',
       },
       {
         name: 'getMessagesByType',
         signature:
           'getMessagesByType(workerName: string, type: string): Observable<WorkerMessage<T>>',
-        description: 'Public method getMessagesByType.',
+        description:
+          'Returns an Observable of messages from the named Web Worker filtered by message type.',
         returns: 'Observable<WorkerMessage<T>>',
       },
       {
         name: 'getStatus',
         signature: 'getStatus(workerName: string): Observable<WorkerStatus>',
-        description: 'Public method getStatus.',
+        description:
+          'Returns an Observable emitting lifecycle status transitions for the named Web Worker.',
         returns: 'Observable<WorkerStatus>',
       },
       {
         name: 'getStatusSignal',
         signature: 'getStatusSignal(workerName: string): Signal<WorkerStatus>',
-        description: 'Public method getStatusSignal.',
+        description:
+          "Returns a reactive Angular Signal<WorkerStatus> tracking the named Web Worker's status.",
         returns: 'Signal<WorkerStatus>',
       },
       {
         name: 'getCurrentStatus',
         signature: 'getCurrentStatus(workerName: string): WorkerStatus | undefined',
-        description: 'Public method getCurrentStatus.',
+        description:
+          'Synchronously returns the current WorkerStatus of the named Web Worker, or undefined if not found.',
         returns: 'WorkerStatus | undefined',
       },
       {
         name: 'getAllStatuses',
         signature: 'getAllStatuses(): Map<string, WorkerStatus>',
-        description: 'Public method getAllStatuses.',
+        description: 'Returns a Map of all managed worker names to their current WorkerStatus.',
         returns: 'Map<string, WorkerStatus>',
       },
       {
         name: 'isWorkerRunning',
         signature: 'isWorkerRunning(workerName: string): boolean',
-        description: 'Public method isWorkerRunning.',
+        description: 'Returns true if the named Web Worker exists and is currently running.',
         returns: 'boolean',
       },
       {
         name: 'getNativeWorker',
         signature: 'getNativeWorker(name: string): Worker | undefined',
-        description: 'Public method getNativeWorker.',
+        description:
+          'Returns the underlying native Worker instance for the given name, or undefined if not found.',
         returns: 'Worker | undefined',
       },
       {
         name: 'getAllWorkers',
         signature: 'getAllWorkers(): Map<string, Worker>',
-        description: 'Public method getAllWorkers.',
+        description: 'Returns a Map of all active worker names to their native Worker instances.',
         returns: 'Map<string, Worker>',
       },
     ],
@@ -1143,14 +1184,16 @@ export class ProcessingComponent {
         name: 'observe',
         signature:
           'observe(element: Element, options: IntersectionObserverOptions): Observable<IntersectionObserverEntry[]>',
-        description: 'Public method observe.',
+        description:
+          'Observes an element with IntersectionObserver and emits IntersectionObserverEntry[] on intersection changes.',
         returns: 'Observable<IntersectionObserverEntry[]>',
       },
       {
         name: 'observeVisibility',
         signature:
           'observeVisibility(element: Element, options: IntersectionObserverOptions): Observable<boolean>',
-        description: 'Public method observeVisibility.',
+        description:
+          'Observes an element and emits a boolean indicating whether it is currently intersecting the viewport.',
         returns: 'Observable<boolean>',
       },
     ],
@@ -1213,14 +1256,16 @@ export class LazyCardComponent {
         name: 'observe',
         signature:
           'observe(element: Element, options: ResizeObserverOptions): Observable<ResizeObserverEntry[]>',
-        description: 'Public method observe.',
+        description:
+          'Observes an element with ResizeObserver and emits ResizeObserverEntry[] on size changes.',
         returns: 'Observable<ResizeObserverEntry[]>',
       },
       {
         name: 'observeSize',
         signature:
           'observeSize(element: Element, options: ResizeObserverOptions): Observable<ElementSize>',
-        description: 'Public method observeSize.',
+        description:
+          'Observes an element and emits its updated width and height as an ElementSize object.',
         returns: 'Observable<ElementSize>',
       },
     ],
@@ -1300,13 +1345,14 @@ export class ResponsiveComponent {
       {
         name: 'watch',
         signature: 'watch(): Observable<VisibilityState>',
-        description: 'Public method watch.',
+        description:
+          "Emits the document's VisibilityState ('visible' or 'hidden') whenever page visibility changes.",
         returns: 'Observable<VisibilityState>',
       },
       {
         name: 'watchVisibility',
         signature: 'watchVisibility(): Observable<boolean>',
-        description: 'Public method watchVisibility.',
+        description: 'Emits true when the page is visible and false when hidden.',
         returns: 'Observable<boolean>',
       },
     ],
@@ -1381,31 +1427,33 @@ export class VideoComponent {
       {
         name: 'open',
         signature: 'open(name: string): Observable<T>',
-        description: 'Public method open.',
+        description:
+          'Opens (or reuses) a named BroadcastChannel and returns an Observable of messages received from other contexts.',
         returns: 'Observable<T>',
       },
       {
         name: 'post',
         signature: 'post(name: string, data: T): void',
-        description: 'Public method post.',
+        description:
+          'Broadcasts a message payload to all other browsing contexts subscribed to the named channel.',
         returns: 'void',
       },
       {
         name: 'close',
         signature: 'close(name: string): void',
-        description: 'Public method close.',
+        description: 'Closes the named BroadcastChannel and completes its message stream.',
         returns: 'void',
       },
       {
         name: 'closeAll',
         signature: 'closeAll(): void',
-        description: 'Public method closeAll.',
+        description: 'Closes all open BroadcastChannel instances managed by the service.',
         returns: 'void',
       },
       {
         name: 'getOpenChannels',
         signature: 'getOpenChannels(): string[]',
-        description: 'Public method getOpenChannels.',
+        description: 'Returns the list of currently open BroadcastChannel names.',
         returns: 'string[]',
       },
     ],
@@ -1445,13 +1493,15 @@ export class SyncComponent {
       {
         name: 'getSnapshot',
         signature: 'getSnapshot(): NetworkInformation',
-        description: 'Public method getSnapshot.',
+        description:
+          'Returns a point-in-time NetworkInformation snapshot of connection type, downlink, RTT, and save-data status.',
         returns: 'NetworkInformation',
       },
       {
         name: 'watch',
         signature: 'watch(): Observable<NetworkInformation>',
-        description: 'Public method watch.',
+        description:
+          "Emits updated NetworkInformation snapshots whenever the browser's network connection properties change.",
         returns: 'Observable<NetworkInformation>',
       },
     ],
@@ -1530,19 +1580,21 @@ export class OfflineBannerComponent {
       {
         name: 'request',
         signature: 'request(type: WakeLockType): Promise<WakeLockStatus>',
-        description: 'Public method request.',
+        description:
+          "Requests a screen wake lock of the specified type (default 'screen') and resolves with its WakeLockStatus.",
         returns: 'Promise<WakeLockStatus>',
       },
       {
         name: 'release',
         signature: 'release(): Promise<void>',
-        description: 'Public method release.',
+        description: 'Releases the currently held screen wake lock if active.',
         returns: 'Promise<void>',
       },
       {
         name: 'watchStatus',
         signature: 'watchStatus(): Observable<WakeLockStatus>',
-        description: 'Public method watchStatus.',
+        description:
+          'Returns an Observable emitting WakeLockStatus updates as the wake lock is acquired or released.',
         returns: 'Observable<WakeLockStatus>',
       },
     ],
@@ -1622,25 +1674,25 @@ export class PresentationComponent {
       {
         name: 'getSnapshot',
         signature: 'getSnapshot(): OrientationInfo',
-        description: 'Public method getSnapshot.',
+        description: 'Returns the current OrientationInfo (type and angle) of the screen.',
         returns: 'OrientationInfo',
       },
       {
         name: 'watch',
         signature: 'watch(): Observable<OrientationInfo>',
-        description: 'Public method watch.',
+        description: 'Emits updated OrientationInfo whenever the screen orientation changes.',
         returns: 'Observable<OrientationInfo>',
       },
       {
         name: 'lock',
         signature: 'lock(orientation: OrientationLockType): Promise<void>',
-        description: 'Public method lock.',
+        description: 'Locks the screen to the specified OrientationLockType.',
         returns: 'Promise<void>',
       },
       {
         name: 'unlock',
         signature: 'unlock(): void',
-        description: 'Public method unlock.',
+        description: 'Unlocks the screen orientation so it can rotate freely again.',
         returns: 'void',
       },
     ],
@@ -1738,25 +1790,27 @@ export class MobileComponent {
       {
         name: 'request',
         signature: 'request(element: Element): Promise<void>',
-        description: 'Public method request.',
+        description:
+          'Requests fullscreen mode for the specified DOM Element (defaults to document.documentElement).',
         returns: 'Promise<void>',
       },
       {
         name: 'exit',
         signature: 'exit(): Promise<void>',
-        description: 'Public method exit.',
+        description: 'Exits fullscreen mode if the document is currently fullscreen.',
         returns: 'Promise<void>',
       },
       {
         name: 'toggle',
         signature: 'toggle(element: Element): Promise<void>',
-        description: 'Public method toggle.',
+        description:
+          'Enters fullscreen for the target element if inactive, or exits fullscreen if already active.',
         returns: 'Promise<void>',
       },
       {
         name: 'watch',
         signature: 'watch(): Observable<boolean>',
-        description: 'Public method watch.',
+        description: 'Emits true when entering fullscreen mode and false when exiting.',
         returns: 'Observable<boolean>',
       },
     ],
@@ -1802,13 +1856,15 @@ export class VideoPlayerComponent {
       {
         name: 'openFile',
         signature: 'openFile(options: FileOpenOptions): Promise<File[]>',
-        description: 'Public method openFile.',
+        description:
+          'Opens a native file picker dialog and resolves with the selected File[] list.',
         returns: 'Promise<File[]>',
       },
       {
         name: 'saveFile',
         signature: 'saveFile(content: string | Blob, options: FileSaveOptions): Promise<void>',
-        description: 'Public method saveFile.',
+        description:
+          'Opens a native save-file picker dialog and writes the given string or Blob content to disk.',
         returns: 'Promise<void>',
       },
       {
@@ -1818,19 +1874,20 @@ export class VideoPlayerComponent {
       mode?: 'read' | 'readwrite';
       startIn?: string;
     }): Promise<FileSystemDirectoryHandle | null>`,
-        description: 'Public method openDirectory.',
+        description:
+          'Opens a native directory picker dialog and resolves with a FileSystemDirectoryHandle, or null if cancelled.',
         returns: 'Promise<FileSystemDirectoryHandle | null>',
       },
       {
         name: 'readFileAsText',
         signature: 'readFileAsText(file: File): Promise<string>',
-        description: 'Public method readFileAsText.',
+        description: 'Reads the contents of a File object and resolves with its UTF-8 text string.',
         returns: 'Promise<string>',
       },
       {
         name: 'readFileAsArrayBuffer',
         signature: 'readFileAsArrayBuffer(file: File): Promise<ArrayBuffer>',
-        description: 'Public method readFileAsArrayBuffer.',
+        description: 'Reads the contents of a File object and resolves with its raw ArrayBuffer.',
         returns: 'Promise<ArrayBuffer>',
       },
     ],
@@ -1873,49 +1930,54 @@ export class FileEditorComponent {
       {
         name: 'isTypeSupported',
         signature: 'isTypeSupported(mimeType: string): boolean',
-        description: 'Public method isTypeSupported.',
+        description:
+          "Checks whether the browser's MediaRecorder supports recording with the given MIME type.",
         returns: 'boolean',
       },
       {
         name: 'watchState',
         signature: 'watchState(): Observable<RecordingState>',
-        description: 'Public method watchState.',
+        description:
+          "Returns an Observable emitting RecordingState transitions ('inactive', 'recording', 'paused').",
         returns: 'Observable<RecordingState>',
       },
       {
         name: 'watchData',
         signature: 'watchData(): Observable<Blob>',
-        description: 'Public method watchData.',
+        description:
+          'Returns an Observable emitting recorded Blob chunks as they become available.',
         returns: 'Observable<Blob>',
       },
       {
         name: 'start',
         signature: 'start(stream: MediaStream, options: RecordingOptions): Promise<void>',
-        description: 'Public method start.',
+        description: 'Starts recording the provided MediaStream with optional RecordingOptions.',
         returns: 'Promise<void>',
       },
       {
         name: 'pause',
         signature: 'pause(): void',
-        description: 'Public method pause.',
+        description: 'Pauses the active media recording session.',
         returns: 'void',
       },
       {
         name: 'resume',
         signature: 'resume(): void',
-        description: 'Public method resume.',
+        description: 'Resumes a paused media recording session.',
         returns: 'void',
       },
       {
         name: 'stop',
         signature: 'stop(): RecordingResult | null',
-        description: 'Public method stop.',
+        description:
+          'Stops the active recording and returns the assembled RecordingResult, or null if not recording.',
         returns: 'RecordingResult | null',
       },
       {
         name: 'getResult',
         signature: 'getResult(): RecordingResult | null',
-        description: 'Public method getResult.',
+        description:
+          'Returns the assembled RecordingResult from the most recent recording, or null if unavailable.',
         returns: 'RecordingResult | null',
       },
     ],
@@ -1957,31 +2019,32 @@ export class RecorderComponent {
       {
         name: 'connect',
         signature: 'connect(url: string, config: SSEConfig): Observable<SSEMessage<T>>',
-        description: 'Public method connect.',
+        description:
+          'Opens an EventSource connection to the given URL and emits parsed SSEMessage<T> events.',
         returns: 'Observable<SSEMessage<T>>',
       },
       {
         name: 'disconnect',
         signature: 'disconnect(url: string): void',
-        description: 'Public method disconnect.',
+        description: 'Closes the active EventSource connection for the specified URL.',
         returns: 'void',
       },
       {
         name: 'disconnectAll',
         signature: 'disconnectAll(): void',
-        description: 'Public method disconnectAll.',
+        description: 'Closes all active EventSource connections managed by the service.',
         returns: 'void',
       },
       {
         name: 'getState',
         signature: 'getState(url: string): SSEConnectionState',
-        description: 'Public method getState.',
+        description: 'Returns the current SSEConnectionState for the specified URL.',
         returns: 'SSEConnectionState',
       },
       {
         name: 'getActiveConnections',
         signature: 'getActiveConnections(): string[]',
-        description: 'Public method getActiveConnections.',
+        description: 'Returns an array of URLs for all currently open EventSource connections.',
         returns: 'string[]',
       },
     ],
@@ -2023,37 +2086,39 @@ export class LiveFeedComponent {
       {
         name: 'vibrate',
         signature: 'vibrate(pattern: VibrationPattern): boolean',
-        description: 'Public method vibrate.',
+        description:
+          'Triggers device vibration using a single duration in milliseconds or an alternating pulse/pause pattern.',
         returns: 'boolean',
       },
       {
         name: 'success',
         signature: 'success(): boolean',
-        description: 'Public method success.',
+        description:
+          'Triggers a short, crisp haptic vibration pattern indicating a successful action.',
         returns: 'boolean',
       },
       {
         name: 'error',
         signature: 'error(): boolean',
-        description: 'Public method error.',
+        description: 'Triggers a triple-pulse haptic vibration pattern indicating an error.',
         returns: 'boolean',
       },
       {
         name: 'notification',
         signature: 'notification(): boolean',
-        description: 'Public method notification.',
+        description: 'Triggers a two-pulse haptic vibration pattern suited for notifications.',
         returns: 'boolean',
       },
       {
         name: 'doubleTap',
         signature: 'doubleTap(): boolean',
-        description: 'Public method doubleTap.',
+        description: 'Triggers a rapid double-tap haptic vibration pattern.',
         returns: 'boolean',
       },
       {
         name: 'stop',
         signature: 'stop(): boolean',
-        description: 'Public method stop.',
+        description: 'Immediately cancels any ongoing device vibration.',
         returns: 'boolean',
       },
     ],
@@ -2094,37 +2159,40 @@ export class FeedbackComponent {
       {
         name: 'getVoices',
         signature: 'getVoices(): SpeechSynthesisVoice[]',
-        description: 'Public method getVoices.',
+        description:
+          'Returns the list of currently loaded SpeechSynthesisVoice options from the browser.',
         returns: 'SpeechSynthesisVoice[]',
       },
       {
         name: 'watchVoices',
         signature: 'watchVoices(): Observable<SpeechSynthesisVoice[]>',
-        description: 'Public method watchVoices.',
+        description:
+          'Returns an Observable that emits updated SpeechSynthesisVoice[] lists as voices load or change.',
         returns: 'Observable<SpeechSynthesisVoice[]>',
       },
       {
         name: 'speak',
         signature: 'speak(text: string, options: SpeechOptions): Observable<SpeechState>',
-        description: 'Public method speak.',
+        description:
+          'Speaks the provided text with optional SpeechOptions and emits SpeechState progress events.',
         returns: 'Observable<SpeechState>',
       },
       {
         name: 'pause',
         signature: 'pause(): void',
-        description: 'Public method pause.',
+        description: 'Pauses the currently speaking utterance.',
         returns: 'void',
       },
       {
         name: 'resume',
         signature: 'resume(): void',
-        description: 'Public method resume.',
+        description: 'Resumes a paused speech synthesis utterance.',
         returns: 'void',
       },
       {
         name: 'cancel',
         signature: 'cancel(): void',
-        description: 'Public method cancel.',
+        description: 'Stops speaking immediately and clears all queued utterances.',
         returns: 'void',
       },
     ],
@@ -2165,7 +2233,8 @@ export class VoiceComponent {
         name: 'observe',
         signature:
           'observe(target: Node, options?: MutationObserverOptions): Observable<MutationRecord[]>',
-        description: 'Public method observe.',
+        description:
+          'Observes DOM mutations on the target Node and emits MutationRecord[] batches until unsubscribed.',
         returns: 'Observable<MutationRecord[]>',
       },
     ],
@@ -2229,20 +2298,23 @@ export class DomWatcherComponent {
       {
         name: 'observe',
         signature: 'observe(config: PerformanceObserverConfig): Observable<PerformanceEntryList>',
-        description: 'Public method observe.',
+        description:
+          'Observes browser performance entries matching the provided PerformanceObserverConfig and emits PerformanceEntryList batches.',
         returns: 'Observable<PerformanceEntryList>',
       },
       {
         name: 'observeByType',
         signature:
           'observeByType(type: PerformanceEntryType, buffered: any): Observable<PerformanceEntryList>',
-        description: 'Public method observeByType.',
+        description:
+          'Convenience wrapper to observe a single PerformanceEntryType with optional buffered entries.',
         returns: 'Observable<PerformanceEntryList>',
       },
       {
         name: 'getSupportedEntryTypes',
         signature: 'getSupportedEntryTypes(): PerformanceEntryType[]',
-        description: 'Public method getSupportedEntryTypes.',
+        description:
+          'Returns the list of PerformanceEntryType values supported by the current browser.',
         returns: 'PerformanceEntryType[]',
       },
     ],
@@ -2310,13 +2382,14 @@ export class MetricsComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the browser supports the Idle Detection API (IdleDetector).',
         returns: 'boolean',
       },
       {
         name: 'requestPermission',
         signature: 'requestPermission(): Promise<PermissionState>',
-        description: 'Public method requestPermission.',
+        description: 'Requests user permission to detect user and screen idle states.',
         returns: 'Promise<PermissionState>',
       },
       {
@@ -2438,27 +2511,31 @@ export class ColorPickerComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the browser supports the Shape Detection BarcodeDetector API.',
         returns: 'boolean',
       },
       {
         name: 'getSupportedFormats',
         signature: 'getSupportedFormats(): Promise<BarcodeFormat[]>',
-        description: 'Public method getSupportedFormats.',
+        description:
+          'Resolves with the list of BarcodeFormat types supported by the current browser.',
         returns: 'Promise<BarcodeFormat[]>',
       },
       {
         name: 'detect',
         signature:
           'detect(source: ImageBitmapSource, formats?: BarcodeFormat[]): Promise<DetectedBarcode[]>',
-        description: 'Public method detect.',
+        description:
+          'Scans an ImageBitmapSource (image, video, canvas, or bitmap) and resolves with all detected barcodes.',
         returns: 'Promise<DetectedBarcode[]>',
       },
       {
         name: 'detectStream',
         signature:
           'detectStream(video: HTMLVideoElement, options: { formats?: BarcodeFormat[]; interval?: number }): Observable<DetectedBarcode[]>',
-        description: 'Public method detectStream.',
+        description:
+          'Continuously scans frames from an HTMLVideoElement at the configured interval and emits detected barcodes.',
         returns: 'Observable<DetectedBarcode[]>',
       },
     ],
@@ -2495,62 +2572,67 @@ export class ScannerComponent {
       {
         name: 'getContext',
         signature: 'getContext(): AudioContext',
-        description: 'Public method getContext.',
+        description: 'Returns the lazily created singleton AudioContext instance.',
         returns: 'AudioContext',
       },
       {
         name: 'resume',
         signature: 'resume(): Promise<void>',
-        description: 'Public method resume.',
+        description: 'Resumes a suspended AudioContext (typically called after a user gesture).',
         returns: 'Promise<void>',
       },
       {
         name: 'close',
         signature: 'close(): Promise<void>',
-        description: 'Public method close.',
+        description: 'Closes the active AudioContext and releases its audio hardware resources.',
         returns: 'Promise<void>',
       },
       {
         name: 'getState',
         signature: 'getState(): AudioContextState',
-        description: 'Public method getState.',
+        description: "Returns the current AudioContextState ('suspended', 'running', or 'closed').",
         returns: 'AudioContextState',
       },
       {
         name: 'createOscillator',
         signature: 'createOscillator(type: OscillatorType, frequency: any): OscillatorNode',
-        description: 'Public method createOscillator.',
+        description:
+          'Creates an OscillatorNode configured with the specified waveform type and frequency in Hz.',
         returns: 'OscillatorNode',
       },
       {
         name: 'createGain',
         signature: 'createGain(value: any): GainNode',
-        description: 'Public method createGain.',
+        description: 'Creates a GainNode initialized with the specified gain level.',
         returns: 'GainNode',
       },
       {
         name: 'createAnalyser',
         signature: 'createAnalyser(fftSize: any): AnalyserNode',
-        description: 'Public method createAnalyser.',
+        description:
+          'Creates an AnalyserNode configured with the specified FFT size for frequency and time-domain analysis.',
         returns: 'AnalyserNode',
       },
       {
         name: 'watchAnalyser',
         signature:
           'watchAnalyser(analyser: AnalyserNode, intervalMs: any): Observable<AudioAnalyserData>',
-        description: 'Public method watchAnalyser.',
+        description:
+          'Polls an AnalyserNode at the given interval and emits real-time AudioAnalyserData snapshots.',
         returns: 'Observable<AudioAnalyserData>',
       },
       {
         name: 'decodeAudioData',
         signature: 'decodeAudioData(arrayBuffer: ArrayBuffer): Promise<AudioBuffer>',
-        description: 'Public method decodeAudioData.',
+        description:
+          'Decodes raw audio file bytes from an ArrayBuffer into a playable AudioBuffer.',
         returns: 'Promise<AudioBuffer>',
       },
       {
         name: 'playBuffer',
         signature: 'playBuffer(buffer: AudioBuffer, loop: any): AudioBufferSourceNode',
-        description: 'Public method playBuffer.',
+        description:
+          'Creates and starts an AudioBufferSourceNode connected to the audio destination, optionally looping.',
         returns: 'AudioBufferSourceNode',
       },
     ],
@@ -2590,26 +2672,29 @@ export class ToneComponent {
       {
         name: 'getSnapshot',
         signature: 'getSnapshot(index: number): GamepadState | null',
-        description: 'Public method getSnapshot.',
+        description:
+          'Returns the current GamepadState for the gamepad at the given index, or null if not connected.',
         returns: 'GamepadState | null',
       },
       {
         name: 'getConnectedGamepads',
         signature: 'getConnectedGamepads(): GamepadState[]',
-        description: 'Public method getConnectedGamepads.',
+        description:
+          'Returns an array of GamepadState objects for all currently connected gamepads.',
         returns: 'GamepadState[]',
       },
       {
         name: 'watchConnections',
         signature:
           "watchConnections(): Observable<{ gamepad: GamepadState; type: 'connected' | 'disconnected' }>",
-        description: 'Public method watchConnections.',
+        description: 'Emits an event whenever a gamepad is connected or disconnected.',
         returns: "Observable<{ gamepad: GamepadState; type: 'connected' | 'disconnected' }>",
       },
       {
         name: 'poll',
         signature: 'poll(index: number, intervalMs: any): Observable<GamepadState>',
-        description: 'Public method poll.',
+        description:
+          'Polls the gamepad at the given index at the specified interval and emits GamepadState updates.',
         returns: 'Observable<GamepadState>',
       },
     ],
@@ -2956,50 +3041,56 @@ export class CheckoutComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the Credential Management API (navigator.credentials) is available.',
         returns: 'boolean',
       },
       {
         name: 'isPublicKeySupported',
         signature: 'isPublicKeySupported(): boolean',
-        description: 'Public method isPublicKeySupported.',
+        description:
+          'Returns true when WebAuthn (PublicKeyCredential) is supported by the browser.',
         returns: 'boolean',
       },
       {
         name: 'get',
         signature: 'get(options?: CredentialRequestOptions): Promise<Credential | null>',
-        description: 'Public method get.',
+        description:
+          'Retrieves a stored or federated credential matching the given CredentialRequestOptions.',
         returns: 'Promise<Credential | null>',
       },
       {
         name: 'store',
         signature: 'store(credential: Credential): Promise<void>',
-        description: 'Public method store.',
+        description: "Stores a Credential in the browser's credential manager.",
         returns: 'Promise<void>',
       },
       {
         name: 'createPasswordCredential',
         signature: 'createPasswordCredential(data: PasswordCredentialData): Promise<Credential>',
-        description: 'Public method createPasswordCredential.',
+        description: 'Creates a PasswordCredential from the provided user credentials data.',
         returns: 'Promise<Credential>',
       },
       {
         name: 'createPublicKeyCredential',
         signature:
           'createPublicKeyCredential(options: PublicKeyCredentialOptions): Promise<Credential | null>',
-        description: 'Public method createPublicKeyCredential.',
+        description:
+          'Creates a new WebAuthn PublicKeyCredential (passkey or security key) using the provided options.',
         returns: 'Promise<Credential | null>',
       },
       {
         name: 'preventSilentAccess',
         signature: 'preventSilentAccess(): Promise<void>',
-        description: 'Public method preventSilentAccess.',
+        description:
+          'Prevents automatic silent sign-in on subsequent visits until the user explicitly signs in again.',
         returns: 'Promise<void>',
       },
       {
         name: 'isConditionalMediationAvailable',
         signature: 'isConditionalMediationAvailable(): Promise<boolean>',
-        description: 'Public method isConditionalMediationAvailable.',
+        description:
+          'Checks whether conditional UI mediation (passkey autofill) is supported by the browser.',
         returns: 'Promise<boolean>',
       },
     ],
@@ -3039,7 +3130,8 @@ export class LoginComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the Web Locks API (navigator.locks) is available in the current environment.',
         returns: 'boolean',
       },
       {
@@ -3091,25 +3183,27 @@ export class SyncComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description: 'Returns true when the Storage Manager API (navigator.storage) is available.',
         returns: 'boolean',
       },
       {
         name: 'estimate',
         signature: 'estimate(): Promise<StorageQuotaEstimate>',
-        description: 'Public method estimate.',
+        description:
+          "Resolves with the origin's storage usage and quota estimate (StorageQuotaEstimate).",
         returns: 'Promise<StorageQuotaEstimate>',
       },
       {
         name: 'persist',
         signature: 'persist(): Promise<boolean>',
-        description: 'Public method persist.',
+        description:
+          'Requests persistent storage for the origin so data is not evicted under storage pressure.',
         returns: 'Promise<boolean>',
       },
       {
         name: 'persisted',
         signature: 'persisted(): Promise<boolean>',
-        description: 'Public method persisted.',
+        description: 'Checks whether the origin has already been granted persistent storage.',
         returns: 'Promise<boolean>',
       },
     ],
@@ -3149,7 +3243,8 @@ export class StorageComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when CompressionStream and DecompressionStream are available in the browser.',
         returns: 'boolean',
       },
       {

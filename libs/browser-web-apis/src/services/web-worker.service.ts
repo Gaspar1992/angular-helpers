@@ -1,5 +1,6 @@
 import { inject, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { generateId } from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import { BROWSER_API_LOGGER } from '../tokens/logger.token';
@@ -117,6 +118,7 @@ export class WebWorkerService extends BrowserApiBaseService {
     return entry.status.asReadonly();
   }
 
+  /** Terminates a single managed Web Worker by name and cleans up its streams and status. */
   terminateWorker(name: string): void {
     const entry = this.entries.get(name);
     if (!entry) return;
@@ -126,6 +128,7 @@ export class WebWorkerService extends BrowserApiBaseService {
     this.entries.delete(name);
   }
 
+  /** Terminates all managed Web Workers and clears internal registries. */
   terminateAllWorkers(): void {
     // Snapshot keys before mutating the map inside terminateWorker.
     // oxlint-disable-next-line unicorn/no-useless-spread
@@ -142,7 +145,7 @@ export class WebWorkerService extends BrowserApiBaseService {
       return;
     }
     const message: WorkerMessage = {
-      id: task.id ?? this.generateId(),
+      id: task.id ?? generateId('msg'),
       type: task.type,
       data: task.data,
       timestamp: Date.now(),
@@ -177,7 +180,7 @@ export class WebWorkerService extends BrowserApiBaseService {
     if (!entry || !entry.worker) {
       return Promise.reject(new Error(`Worker "${workerName}" not found`));
     }
-    const id = this.generateId();
+    const id = generateId('msg');
     const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
 
     return new Promise<TRes>((resolve, reject) => {
@@ -214,42 +217,51 @@ export class WebWorkerService extends BrowserApiBaseService {
     });
   }
 
+  /** Returns an Observable of all messages emitted by the named Web Worker. */
   getMessages<T = unknown>(workerName: string): Observable<WorkerMessage<T>> {
     const entry = this.ensureEntry(workerName);
     return entry.messages$.asObservable() as Observable<WorkerMessage<T>>;
   }
 
+  /** Returns an Observable of messages from the named Web Worker filtered by message type. */
   getMessagesByType<T = unknown>(workerName: string, type: string): Observable<WorkerMessage<T>> {
     return this.getMessages<T>(workerName).pipe(filter((m) => m.type === type));
   }
 
   /** @deprecated Use {@link getStatusSignal}. Kept as Observable for backward compat. */
+  /** Returns an Observable emitting lifecycle status transitions for the named Web Worker. */
   getStatus(workerName: string): Observable<WorkerStatus> {
     return toObservable(this.getStatusSignal(workerName));
   }
 
+  /** Returns a reactive Angular Signal<WorkerStatus> tracking the named Web Worker's status. */
   getStatusSignal(workerName: string): Signal<WorkerStatus> {
     return this.ensureEntry(workerName).status.asReadonly();
   }
 
+  /** Synchronously returns the current WorkerStatus of the named Web Worker, or undefined if not found. */
   getCurrentStatus(workerName: string): WorkerStatus | undefined {
     return this.entries.get(workerName)?.status();
   }
 
+  /** Returns a Map of all managed worker names to their current WorkerStatus. */
   getAllStatuses(): Map<string, WorkerStatus> {
     const result = new Map<string, WorkerStatus>();
     for (const [name, entry] of this.entries) result.set(name, entry.status());
     return result;
   }
 
+  /** Returns true if the named Web Worker exists and is currently running. */
   isWorkerRunning(workerName: string): boolean {
     return this.entries.get(workerName)?.status().running ?? false;
   }
 
+  /** Returns the underlying native Worker instance for the given name, or undefined if not found. */
   getNativeWorker(name: string): Worker | undefined {
     return this.entries.get(name)?.worker ?? undefined;
   }
 
+  /** Returns a Map of all active worker names to their native Worker instances. */
   getAllWorkers(): Map<string, Worker> {
     const result = new Map<string, Worker>();
     for (const [name, entry] of this.entries) {
@@ -275,7 +287,7 @@ export class WebWorkerService extends BrowserApiBaseService {
       }
 
       const message: WorkerMessage = {
-        id: data.id ?? this.generateId(),
+        id: data.id ?? generateId('msg'),
         type: data.type ?? 'message',
         data: data.data,
         timestamp: data.timestamp ?? Date.now(),
@@ -322,12 +334,5 @@ export class WebWorkerService extends BrowserApiBaseService {
       this.entries.set(workerName, entry);
     }
     return entry;
-  }
-
-  private generateId(): string {
-    if (typeof globalThis.crypto?.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   }
 }
