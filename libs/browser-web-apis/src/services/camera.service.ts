@@ -17,7 +17,11 @@ export class CameraService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.navigator?.mediaDevices?.getUserMedia) {
-      throw new Error('Camera API not supported — getUserMedia missing or HTTPS required');
+      throw this.createError(
+        'Camera API not supported — getUserMedia missing or HTTPS required',
+        undefined,
+        this.window && !this.window.isSecureContext ? 'INSECURE_CONTEXT' : 'NOT_SUPPORTED',
+      );
     }
   }
 

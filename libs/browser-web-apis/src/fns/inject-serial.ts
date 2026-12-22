@@ -29,7 +29,7 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
     const service = inject(WebSerialService);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const supported = signal<boolean>(false);
+    const supported = signal<boolean>(isBrowser && service.isSupported());
     const currentPort = signal<SerialPort | null>(null);
     const isPortOpen = signal<boolean>(false);
     const latestData = signal<Uint8Array | null>(null);
@@ -40,14 +40,7 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
     let disposed = false;
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        supported.set(service.isSupported());
-      });
-
       destroyRef.onDestroy(() => {
-        destroyed = true;
         disposed = true;
         if (activeSubscription) {
           activeSubscription.unsubscribe();

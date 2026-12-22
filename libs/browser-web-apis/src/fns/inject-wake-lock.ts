@@ -27,7 +27,7 @@ export function injectWakeLock(options?: InjectorOptions): WakeLockRef {
     const nav = inject(NAVIGATOR) as unknown as WakeLockNavigator;
 
     const isBrowser = isPlatformBrowser(platformId);
-    const supported = signal<boolean>(false);
+    const supported = signal<boolean>(isBrowser && Boolean(nav && 'wakeLock' in nav));
     const active = signal<boolean>(false);
     const error = signal<string | null>(null);
     let sentinel: WakeLockSentinelLike | null = null;
@@ -42,14 +42,7 @@ export function injectWakeLock(options?: InjectorOptions): WakeLockRef {
     };
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        supported.set(Boolean(nav && 'wakeLock' in nav));
-      });
-
       destroyRef.onDestroy(() => {
-        destroyed = true;
         disposed = true;
         if (sentinel) {
           sentinel.removeEventListener('release', onRelease);

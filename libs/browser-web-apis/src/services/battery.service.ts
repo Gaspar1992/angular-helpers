@@ -39,7 +39,11 @@ export class BatteryService extends BrowserApiBaseService {
 
   getBatteryInfo(): BatteryInfo {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
 
     return {
@@ -52,7 +56,11 @@ export class BatteryService extends BrowserApiBaseService {
 
   watchBatteryInfo(): Observable<BatteryInfo> {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
 
     return new Observable<BatteryInfo>((observer) => {
@@ -82,7 +90,11 @@ export class BatteryService extends BrowserApiBaseService {
   // Direct access to native battery API
   getNativeBatteryManager(): BatteryManager {
     if (!this.batteryManager) {
-      throw new Error('Battery service not initialized. Call initialize() first.');
+      throw this.createError(
+        'Battery service not initialized. Call initialize() first.',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     return this.batteryManager;
   }

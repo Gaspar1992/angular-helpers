@@ -33,7 +33,8 @@ export function injectHid(options?: InjectorOptions): HidRef {
     const service = inject(WebHidService);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const supported = signal<boolean>(false);
+    const isApiSupported = isBrowser && service.isSupported();
+    const supported = signal<boolean>(isApiSupported);
     const deviceList = signal<HIDDevice[]>([]);
     const currentDevice = signal<HIDDevice | null>(null);
     const isDeviceOpen = signal<boolean>(false);
@@ -45,32 +46,25 @@ export function injectHid(options?: InjectorOptions): HidRef {
     let disposed = false;
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        const isApiSupported = service.isSupported();
-        supported.set(isApiSupported);
-        if (isApiSupported) {
-          service
-            .getDevices()
-            .then((devs) => {
-              if (!destroyed && devs.length > 0) {
-                deviceList.set(devs);
-                if (!currentDevice()) {
-                  currentDevice.set(devs[0]);
-                  activeDevice = devs[0];
-                  isDeviceOpen.set(devs[0].opened);
-                }
+      if (isApiSupported) {
+        service
+          .getDevices()
+          .then((devs) => {
+            if (!disposed && devs.length > 0) {
+              deviceList.set(devs);
+              if (!currentDevice()) {
+                currentDevice.set(devs[0]);
+                activeDevice = devs[0];
+                isDeviceOpen.set(devs[0].opened);
               }
-            })
-            .catch(() => {
-              // Ignore error loading initial devices
-            });
-        }
-      });
+            }
+          })
+          .catch(() => {
+            // Ignore error loading initial devices
+          });
+      }
 
       destroyRef.onDestroy(() => {
-        destroyed = true;
         disposed = true;
         if (activeReportSubscription) {
           activeReportSubscription.unsubscribe();

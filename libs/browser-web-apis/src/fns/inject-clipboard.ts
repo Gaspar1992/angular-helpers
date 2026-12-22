@@ -22,21 +22,14 @@ export function injectClipboard(options?: InjectorOptions): ClipboardRef {
     const nav = inject(NAVIGATOR);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const supported = signal<boolean>(false);
+    const supported = signal<boolean>(isBrowser && Boolean(nav && nav.clipboard));
     const text = signal<string | null>(null);
     const error = signal<string | null>(null);
     const busy = signal<boolean>(false);
     let disposed = false;
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        supported.set(Boolean(nav && nav.clipboard));
-      });
-
       destroyRef.onDestroy(() => {
-        destroyed = true;
         disposed = true;
       });
     } else {

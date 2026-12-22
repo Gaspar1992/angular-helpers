@@ -28,8 +28,10 @@ export class NotificationService extends BrowserApiBaseService {
     this.ensureSupported();
 
     if (Notification.permission !== 'granted') {
-      throw new Error(
+      throw this.createError(
         'Notification permission required. Please grant notification access and try again.',
+        undefined,
+        'PERMISSION_DENIED',
       );
     }
 

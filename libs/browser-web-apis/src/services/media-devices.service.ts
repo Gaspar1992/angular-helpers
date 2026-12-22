@@ -21,7 +21,11 @@ export class MediaDevicesService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.navigator?.mediaDevices) {
-      throw new Error('MediaDevices API not supported — a secure context (HTTPS) is required');
+      throw this.createError(
+        'MediaDevices API not supported — a secure context (HTTPS) is required',
+        undefined,
+        this.window && !this.window.isSecureContext ? 'INSECURE_CONTEXT' : 'NOT_SUPPORTED',
+      );
     }
   }
 
@@ -58,7 +62,11 @@ export class MediaDevicesService extends BrowserApiBaseService {
     this.ensureSupported();
 
     if (!('getDisplayMedia' in this.navigator.mediaDevices)) {
-      throw new Error('Display media API not supported in this browser');
+      throw this.createError(
+        'Display media API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
 
     try {

@@ -47,21 +47,21 @@ export class CredentialManagementService extends BrowserApiBaseService {
 
   async get(options?: CredentialRequestOptions): Promise<Credential | null> {
     if (!this.isSupported()) {
-      throw new Error('Credential Management API not supported');
+      throw this.createError('Credential Management API not supported', undefined, 'NOT_SUPPORTED');
     }
     return this.navigator.credentials.get(options);
   }
 
   async store(credential: Credential): Promise<void> {
     if (!this.isSupported()) {
-      throw new Error('Credential Management API not supported');
+      throw this.createError('Credential Management API not supported', undefined, 'NOT_SUPPORTED');
     }
     await this.navigator.credentials.store(credential);
   }
 
   async createPasswordCredential(data: PasswordCredentialData): Promise<Credential> {
     if (!this.isSupported()) {
-      throw new Error('Credential Management API not supported');
+      throw this.createError('Credential Management API not supported', undefined, 'NOT_SUPPORTED');
     }
     return this.navigator.credentials.create({
       password: data,
@@ -70,7 +70,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
 
   async createPublicKeyCredential(options: PublicKeyCredentialOptions): Promise<Credential | null> {
     if (!this.isPublicKeySupported()) {
-      throw new Error('PublicKeyCredential API not supported');
+      throw this.createError('PublicKeyCredential API not supported', undefined, 'NOT_SUPPORTED');
     }
     return this.navigator.credentials.create({
       publicKey: options as unknown as PublicKeyCredentialCreationOptions,

@@ -27,7 +27,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
     const nav = inject(NAVIGATOR);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const supported = signal<boolean>(false);
+    const supported = signal<boolean>(isBrowser && Boolean(nav && 'geolocation' in nav));
     const position = signal<GeolocationPosition | null>(null);
     const error = signal<GeolocationPositionError | null>(null);
     const watching = signal<boolean>(false);
@@ -75,17 +75,11 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
     };
 
     if (isBrowser) {
-      let destroyed = false;
-      queueMicrotask(() => {
-        if (destroyed) return;
-        supported.set(Boolean(nav && 'geolocation' in nav));
-        if (opts.watch) {
-          watch(opts);
-        }
-      });
+      if (opts.watch) {
+        watch(opts);
+      }
 
       destroyRef.onDestroy(() => {
-        destroyed = true;
         stop();
       });
     }
