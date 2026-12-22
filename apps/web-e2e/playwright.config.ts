@@ -43,6 +43,8 @@ export default defineConfig({
       testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
       use: {
         ...devices['Desktop Firefox'],
+        video: 'off',
+        trace: 'off',
       },
     },
     {
@@ -50,6 +52,8 @@ export default defineConfig({
       testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
       use: {
         ...devices['Desktop Safari'],
+        video: 'off',
+        trace: 'off',
       },
     },
   ],
