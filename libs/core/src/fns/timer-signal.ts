@@ -36,8 +36,8 @@ export function timerSignal(
 
   const destroyRef = executeInContext(() => inject(DestroyRef));
 
-  let timeoutId: any = null;
-  let intervalId: any = null;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let intervalId: ReturnType<typeof setInterval> | null = null;
 
   const cleanup = () => {
     if (timeoutId !== null) {
