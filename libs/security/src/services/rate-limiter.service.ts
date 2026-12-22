@@ -62,6 +62,12 @@ interface BucketState {
   // Reactive signal — current remaining units
   remaining: ReturnType<typeof signal<number>>;
   timerId?: ReturnType<typeof setTimeout>;
+  // Hydration and background write coordination
+  generation: number;
+  hydrationPromise: Promise<void> | null;
+  dirty: boolean;
+  writeScheduled: boolean;
+  writePromise: Promise<void> | null;
 }
 
 /**
@@ -93,19 +99,50 @@ export class RateLimiterService {
   private readonly secureStorage = inject(SecureStorageService, { optional: true });
 
   private readonly buckets = new Map<string, BucketState>();
-  private readonly consumeLocks = new Map<string, Promise<void>>();
+  private nextGeneration = 0;
 
   constructor() {
     const config = inject(RATE_LIMITER_CONFIG, { optional: true });
     if (config?.defaults) {
       for (const [key, policy] of Object.entries(config.defaults)) {
-        this.configure(key, policy);
+        void this.configure(key, policy);
       }
     }
     this.destroyRef.onDestroy(() => {
-      for (const bucket of this.buckets.values()) {
-        if (bucket.timerId) clearTimeout(bucket.timerId);
+      const dirtySnapshots: Array<{
+        key: string;
+        bucket: BucketState;
+        snapshot: PersistedState;
+      }> = [];
+
+      for (const [key, bucket] of this.buckets.entries()) {
+        if (bucket.timerId) {
+          clearTimeout(bucket.timerId);
+          bucket.timerId = undefined;
+        }
+        if (bucket.dirty) {
+          const storageType = bucket.policy.storage ?? 'memory';
+          if (storageType !== 'memory') {
+            bucket.dirty = false;
+            dirtySnapshots.push({
+              key,
+              bucket,
+              snapshot: this.createSnapshot(bucket),
+            });
+          }
+        }
       }
+
+      for (const { key, bucket, snapshot } of dirtySnapshots) {
+        if (bucket.writePromise) {
+          void bucket.writePromise.then(() =>
+            this.writeSnapshotToStorage(key, bucket.policy, snapshot),
+          );
+        } else {
+          void this.writeSnapshotToStorage(key, bucket.policy, snapshot);
+        }
+      }
+
       this.buckets.clear();
     });
   }
@@ -117,12 +154,18 @@ export class RateLimiterService {
     validatePolicy(policy);
 
     const existing = this.buckets.get(key);
-    if (existing && existing.timerId) {
-      clearTimeout(existing.timerId);
+    if (existing) {
+      if (existing.timerId) {
+        clearTimeout(existing.timerId);
+        existing.timerId = undefined;
+      }
+      existing.dirty = false;
+      existing.generation = ++this.nextGeneration;
     }
 
     const now = Date.now();
     const initialRemaining = policy.type === 'token-bucket' ? policy.capacity : policy.max;
+    const generation = ++this.nextGeneration;
 
     const bucket: BucketState = {
       policy,
@@ -130,19 +173,49 @@ export class RateLimiterService {
       lastRefillAt: now,
       timestamps: [],
       remaining: signal(initialRemaining),
+      generation,
+      hydrationPromise: null,
+      dirty: false,
+      writeScheduled: false,
+      writePromise: null,
     };
 
     this.buckets.set(key, bucket);
 
-    await this.loadPersistedState(key, bucket);
+    const storageType = policy.storage ?? 'memory';
+    if (storageType !== 'memory') {
+      const hydration = (async () => {
+        if (existing?.writePromise) {
+          await existing.writePromise.catch(() => {});
+        }
+        if (this.buckets.get(key) !== bucket || bucket.generation !== generation) {
+          return;
+        }
 
-    const loadTime = Date.now();
-    if (bucket.policy.type === 'token-bucket') {
-      this.refillTokenBucket(bucket, loadTime);
-    } else {
-      const windowStart = loadTime - bucket.policy.windowMs;
-      bucket.timestamps = bucket.timestamps.filter((t) => t > windowStart);
-      bucket.remaining.set(bucket.policy.max - bucket.timestamps.length);
+        await this.loadPersistedState(key, bucket, generation);
+        if (this.buckets.get(key) !== bucket || bucket.generation !== generation) {
+          return;
+        }
+
+        const loadTime = Date.now();
+        if (bucket.policy.type === 'token-bucket') {
+          this.refillTokenBucket(bucket, loadTime);
+        } else {
+          const windowStart = loadTime - bucket.policy.windowMs;
+          bucket.timestamps = bucket.timestamps.filter((t) => t > windowStart);
+          bucket.remaining.set(bucket.policy.max - bucket.timestamps.length);
+        }
+
+        this.scheduleAutoRefill(key, bucket);
+      })().finally(() => {
+        if (bucket.hydrationPromise === hydration) {
+          bucket.hydrationPromise = null;
+        }
+      });
+
+      bucket.hydrationPromise = hydration;
+      await hydration;
+      return;
     }
 
     this.scheduleAutoRefill(key, bucket);
@@ -156,25 +229,19 @@ export class RateLimiterService {
    * (fail-open behaviour — intentional to avoid silent failures when a policy is missing).
    */
   async consume(key: string, tokens = 1): Promise<void> {
-    const prev = this.consumeLocks.get(key) ?? Promise.resolve();
-    const run = prev.catch(() => {}).then(() => this.consumeInternal(key, tokens));
-    const lockMarker = run.catch(() => {});
-    this.consumeLocks.set(key, lockMarker);
-    try {
-      return await run;
-    } finally {
-      if (this.consumeLocks.get(key) === lockMarker) {
-        this.consumeLocks.delete(key);
-      }
-    }
-  }
-
-  private async consumeInternal(key: string, tokens: number): Promise<void> {
-    const bucket = this.buckets.get(key);
+    let bucket = this.buckets.get(key);
     if (!bucket) return;
 
-    await this.loadPersistedState(key, bucket);
+    while (bucket.hydrationPromise) {
+      await bucket.hydrationPromise;
+      bucket = this.buckets.get(key);
+      if (!bucket) return;
+    }
 
+    this.consumeSync(key, bucket, tokens);
+  }
+
+  private consumeSync(key: string, bucket: BucketState, tokens: number): void {
     const now = Date.now();
 
     if (bucket.policy.type === 'token-bucket') {
@@ -185,14 +252,13 @@ export class RateLimiterService {
       if (bucket.tokens < tokens) {
         const deficit = tokens - bucket.tokens;
         const retryAfterMs = Math.ceil((deficit / bucket.policy.refillPerSecond) * 1000);
-        await this.savePersistedState(key, bucket);
         throw new RateLimitExceededError(key, retryAfterMs);
       }
       bucket.tokens -= tokens;
       bucket.remaining.set(Math.floor(bucket.tokens));
 
       this.scheduleAutoRefill(key, bucket);
-      await this.savePersistedState(key, bucket);
+      this.schedulePersist(key, bucket);
       return;
     }
 
@@ -202,14 +268,13 @@ export class RateLimiterService {
     if (bucket.timestamps.length + tokens > bucket.policy.max) {
       const oldest = bucket.timestamps[0] ?? now;
       const retryAfterMs = Math.max(0, oldest + bucket.policy.windowMs - now);
-      await this.savePersistedState(key, bucket);
       throw new RateLimitExceededError(key, retryAfterMs);
     }
     for (let i = 0; i < tokens; i++) bucket.timestamps.push(now);
     bucket.remaining.set(bucket.policy.max - bucket.timestamps.length);
 
     this.scheduleAutoRefill(key, bucket);
-    await this.savePersistedState(key, bucket);
+    this.schedulePersist(key, bucket);
   }
 
   /**
@@ -233,6 +298,22 @@ export class RateLimiterService {
   }
 
   /**
+   * Flushes pending background persistence writes for `key`, or for all configured keys
+   * when `key` is omitted.
+   */
+  async flush(key?: string): Promise<void> {
+    if (key !== undefined) {
+      const bucket = this.buckets.get(key);
+      if (!bucket) return;
+      await this.flushBucket(key, bucket);
+      return;
+    }
+
+    const entries = Array.from(this.buckets.entries());
+    await Promise.all(entries.map(([k, bucket]) => this.flushBucket(k, bucket)));
+  }
+
+  /**
    * Resets the counter for `key` to its maximum. No-op for undeclared keys.
    */
   async reset(key: string): Promise<void> {
@@ -244,6 +325,10 @@ export class RateLimiterService {
       bucket.timerId = undefined;
     }
 
+    const resetGeneration = ++this.nextGeneration;
+    bucket.generation = resetGeneration;
+    bucket.dirty = false;
+
     bucket.timestamps = [];
     if (bucket.policy.type === 'token-bucket') {
       bucket.tokens = bucket.policy.capacity;
@@ -251,6 +336,15 @@ export class RateLimiterService {
       bucket.remaining.set(bucket.policy.capacity);
     } else {
       bucket.remaining.set(bucket.policy.max);
+    }
+
+    const inFlightWrite = bucket.writePromise;
+    if (inFlightWrite) {
+      await inFlightWrite.catch(() => {});
+    }
+
+    if (this.buckets.get(key) !== bucket || bucket.generation !== resetGeneration) {
+      return;
     }
 
     const storageType = bucket.policy.storage ?? 'memory';
@@ -269,9 +363,88 @@ export class RateLimiterService {
         // Ignore storage removal errors in restricted or quota-exceeded environments
       }
     }
+
+    if (bucket.dirty && this.buckets.get(key) === bucket && bucket.generation === resetGeneration) {
+      this.schedulePersist(key, bucket);
+    }
   }
 
-  private async loadPersistedState(key: string, bucket: BucketState): Promise<void> {
+  private async flushBucket(key: string, bucket: BucketState): Promise<void> {
+    while (true) {
+      if (bucket.hydrationPromise) {
+        await bucket.hydrationPromise;
+      }
+      if (bucket.writePromise) {
+        await bucket.writePromise;
+      }
+      if (!bucket.dirty || this.buckets.get(key) !== bucket) {
+        return;
+      }
+      await this.startWriteLoop(key, bucket);
+    }
+  }
+
+  private schedulePersist(key: string, bucket: BucketState): void {
+    const storageType = bucket.policy.storage ?? 'memory';
+    if (storageType === 'memory') return;
+
+    bucket.dirty = true;
+    if (bucket.writeScheduled || bucket.writePromise) {
+      return;
+    }
+
+    bucket.writeScheduled = true;
+    const scheduledGeneration = bucket.generation;
+    queueMicrotask(() => {
+      bucket.writeScheduled = false;
+      if (this.buckets.get(key) !== bucket || bucket.generation !== scheduledGeneration) {
+        return;
+      }
+      if (!bucket.dirty || bucket.writePromise) {
+        return;
+      }
+      void this.startWriteLoop(key, bucket);
+    });
+  }
+
+  private startWriteLoop(key: string, bucket: BucketState): Promise<void> {
+    if (bucket.writePromise) {
+      return bucket.writePromise;
+    }
+
+    const loopPromise = (async () => {
+      while (bucket.dirty && this.buckets.get(key) === bucket) {
+        const writeGeneration = bucket.generation;
+        bucket.dirty = false;
+
+        const snapshot = this.createSnapshot(bucket);
+        await this.savePersistedState(key, bucket, snapshot, writeGeneration);
+
+        if (this.buckets.get(key) !== bucket || bucket.generation !== writeGeneration) {
+          return;
+        }
+      }
+    })().finally(() => {
+      if (bucket.writePromise === loopPromise) {
+        bucket.writePromise = null;
+      }
+    });
+
+    bucket.writePromise = loopPromise;
+    return loopPromise;
+  }
+
+  private createSnapshot(bucket: BucketState): PersistedState {
+    return bucket.policy.type === 'token-bucket'
+      ? { tokens: bucket.tokens, lastRefillAt: bucket.lastRefillAt }
+      : { timestamps: [...bucket.timestamps] };
+  }
+
+  private async loadPersistedState(
+    key: string,
+    bucket: BucketState,
+    expectedGeneration: number,
+  ): Promise<void> {
     const storageType = bucket.policy.storage ?? 'memory';
     if (storageType === 'memory') return;
 
@@ -283,8 +456,8 @@ export class RateLimiterService {
         if (this.secureStorage) {
           state = await this.secureStorage.get<PersistedState>(storageKey);
         }
-      } else {
-        const storage = storageType === 'local' ? localStorage : sessionStorage;
+      } else if (typeof window !== 'undefined') {
+        const storage = storageType === 'local' ? window.localStorage : window.sessionStorage;
         const raw = storage.getItem(storageKey);
         if (raw) {
           state = JSON.parse(raw);
@@ -292,6 +465,10 @@ export class RateLimiterService {
       }
     } catch {
       // Ignore storage read errors in restricted or corrupted environments
+    }
+
+    if (this.buckets.get(key) !== bucket || bucket.generation !== expectedGeneration) {
+      return;
     }
 
     if (state) {
@@ -312,23 +489,35 @@ export class RateLimiterService {
     }
   }
 
-  private async savePersistedState(key: string, bucket: BucketState): Promise<void> {
-    const storageType = bucket.policy.storage ?? 'memory';
+  private async savePersistedState(
+    key: string,
+    bucket: BucketState,
+    state: PersistedState,
+    expectedGeneration: number,
+  ): Promise<void> {
+    if (this.buckets.get(key) !== bucket || bucket.generation !== expectedGeneration) {
+      return;
+    }
+    await this.writeSnapshotToStorage(key, bucket.policy, state);
+  }
+
+  private async writeSnapshotToStorage(
+    key: string,
+    policy: RateLimitPolicy,
+    state: PersistedState,
+  ): Promise<void> {
+    const storageType = policy.storage ?? 'memory';
     if (storageType === 'memory') return;
 
     const storageKey = `rate-limit:${key}`;
-    const state: PersistedState =
-      bucket.policy.type === 'token-bucket'
-        ? { tokens: bucket.tokens, lastRefillAt: bucket.lastRefillAt }
-        : { timestamps: bucket.timestamps };
 
     try {
       if (storageType === 'secure') {
         if (this.secureStorage) {
           await this.secureStorage.set(storageKey, state);
         }
-      } else {
-        const storage = storageType === 'local' ? localStorage : sessionStorage;
+      } else if (typeof window !== 'undefined') {
+        const storage = storageType === 'local' ? window.localStorage : window.sessionStorage;
         storage.setItem(storageKey, JSON.stringify(state));
       }
     } catch {

@@ -25,6 +25,9 @@ describe('RegexAnalyzerService', () => {
         '^[a-zA-Z0-9]+$',
         '^hello',
         '^[a-z]+[0-9]+$',
+        '^[a-z]+-[a-z]+$',
+        '^\\w+\\.\\w+$',
+        '^(\\d+)-(\\d+)$',
         '^(foo|bar)+$',
         '^\\+[0-9]+$',
         '\\++',
@@ -83,6 +86,25 @@ describe('RegexAnalyzerService', () => {
         'YSphKiQ=', // a*a*$
         'W2Etel0rW2Etel0rJA==', // [a-z]+[a-z]+$
         'YStiP2ErJA==', // a+b?a+$
+      ].map(decodePattern);
+      for (const pattern of patterns) {
+        const result = await service.analyzePatternSecurity(pattern);
+        expect(result.safe, `expected "${pattern}" to be unsafe`).toBe(false);
+        expect(result.risk).toBe('high');
+        expect(result.warnings).toContain(
+          'Adjacent ambiguous quantifiers (polynomial backtracking)',
+        );
+      }
+    });
+
+    it('detects grouped and separator-split overlapping quantifiers', async () => {
+      const patterns = [
+        'KFx3KykoXHcrKShcdyspKFx3KykoXHcrKShcdyspKFx3KykoXHcrKWI=', // (\w+)(\w+)(\w+)(\w+)(\w+)(\w+)(\w+)(\w+)b
+        'XHcrYVx3K2FcdythXHcrYVx3K2FcdythXHcrYVx3K2I=', // \w+a\w+a\w+a\w+a\w+a\w+a\w+a\w+b
+        'KChcdyspKSgoXHcrKSk=', // ((\w+))((\w+))
+        'KD86XHcrKSg/Olx3Kyk=', // (?:\w+)(?:\w+)
+        'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
+        'XHcrKGEpXHcr', // \w+(a)\w+
       ].map(decodePattern);
       for (const pattern of patterns) {
         const result = await service.analyzePatternSecurity(pattern);

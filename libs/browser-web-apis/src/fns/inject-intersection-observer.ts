@@ -1,4 +1,5 @@
-import { assertInInjectionContext, computed, type Signal } from '@angular/core';
+import { computed, type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
 import { type IntersectionObserverOptions } from '../services/intersection-observer.service';
 import {
@@ -15,20 +16,23 @@ export interface IntersectionRef {
 
 export function injectIntersectionObserver(
   elementOrRef: ElementInput,
-  options?: IntersectionObserverOptions,
+  options?: IntersectionObserverOptions & InjectorOptions,
 ): IntersectionRef {
-  assertInInjectionContext(injectIntersectionObserver);
+  const { injector, ...observerOptions } = options ?? {};
+  const streamOpts = options ? observerOptions : undefined;
 
-  const isIntersecting = observeElementSignal<boolean>(elementOrRef, {
-    initialValue: () => false,
-    isSupported: isIntersectionObserverSupported,
-    createStream: (el) => intersectionObserverStream(el, options),
-    debounceMs: options?.debounceMs,
-    throttleMs: options?.throttleMs,
+  return assertInjector(injectIntersectionObserver, injector, () => {
+    const isIntersecting = observeElementSignal<boolean>(elementOrRef, {
+      initialValue: () => false,
+      isSupported: isIntersectionObserverSupported,
+      createStream: (el) => intersectionObserverStream(el, streamOpts),
+      debounceMs: observerOptions.debounceMs,
+      throttleMs: observerOptions.throttleMs,
+    });
+
+    return {
+      isIntersecting,
+      isVisible: computed(() => isIntersecting()),
+    };
   });
-
-  return {
-    isIntersecting,
-    isVisible: computed(() => isIntersecting()),
-  };
 }

@@ -28,7 +28,8 @@ import { BLOG_POSTS } from './config/posts.data';
             class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 shadow-lg shadow-primary/5 mb-8"
           >
             <span
-              class="flex h-2 w-2 rounded-full bg-primary animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]"
+              class="flex h-2 w-2 rounded-full bg-primary shadow-[0_0_8px_rgba(59,130,246,0.8)]"
+              aria-hidden="true"
             ></span>
             <span class="text-[11px] font-black uppercase tracking-widest text-primary"
               >Technical Engineering</span
@@ -127,6 +128,7 @@ export class BlogComponent {
       description:
         'Deep dives into Angular architecture, high-fidelity library design, and the latest advancements in the web platform.',
       keywords: 'Angular, Blog, Architecture, Web Development, Performance',
+      url: '/blog',
     });
   }
 

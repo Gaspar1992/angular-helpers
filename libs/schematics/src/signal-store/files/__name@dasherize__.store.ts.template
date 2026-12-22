@@ -1,0 +1,90 @@
+import { Injectable, computed, signal } from '@angular/core';
+
+export interface <%= entityName %> {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface <%= classify(name) %>State {
+  readonly items: readonly <%= entityName %>[];
+  readonly selectedId: string | null;
+  readonly loading: boolean;
+  readonly error: string | null;
+}
+
+/**
+ * Zoneless Angular 22 signal-based store for <%= dasherize(name) %>.
+ */
+@Injectable({
+  providedIn: 'root',
+})
+export class <%= classify(name) %>Store {
+  private readonly _items = signal<readonly <%= entityName %>[]>([]);
+  private readonly _selectedId = signal<string | null>(null);
+  private readonly _loading = signal(false);
+  private readonly _error = signal<string | null>(null);
+
+  readonly items = this._items.asReadonly();
+  readonly selectedId = this._selectedId.asReadonly();
+  readonly loading = this._loading.asReadonly();
+  readonly error = this._error.asReadonly();
+
+  readonly count = computed(() => this._items().length);
+  readonly isEmpty = computed(() => this._items().length === 0);
+  readonly hasError = computed(() => this._error() !== null);
+  readonly selectedItem = computed<<%= entityName %> | null>(() => {
+    const id = this._selectedId();
+    if (!id) {
+      return null;
+    }
+    return this._items().find((item) => item.id === id) ?? null;
+  });
+
+  readonly state = computed<<%= classify(name) %>State>(() => ({
+    items: this._items(),
+    selectedId: this._selectedId(),
+    loading: this._loading(),
+    error: this._error(),
+  }));
+
+  setItems(items: readonly <%= entityName %>[]): void {
+    this._items.set([...items]);
+    this._error.set(null);
+  }
+
+  addItem(item: <%= entityName %>): void {
+    this._items.update((current) => [...current, item]);
+  }
+
+  updateItem(id: string, changes: Partial<Omit<<%= entityName %>, 'id'>>): void {
+    this._items.update((current) =>
+      current.map((item) => (item.id === id ? { ...item, ...changes } : item)),
+    );
+  }
+
+  removeItem(id: string): void {
+    this._items.update((current) => current.filter((item) => item.id !== id));
+    if (this._selectedId() === id) {
+      this._selectedId.set(null);
+    }
+  }
+
+  select(id: string | null): void {
+    this._selectedId.set(id);
+  }
+
+  setLoading(loading: boolean): void {
+    this._loading.set(loading);
+  }
+
+  setError(error: string | null): void {
+    this._error.set(error);
+  }
+
+  reset(): void {
+    this._items.set([]);
+    this._selectedId.set(null);
+    this._loading.set(false);
+    this._error.set(null);
+  }
+}

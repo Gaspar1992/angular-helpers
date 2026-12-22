@@ -40,18 +40,22 @@ export class MediaRecorderService extends BrowserApiBaseService {
     return (this.recorder?.state as RecordingState) ?? 'inactive';
   }
 
+  /** Checks whether the browser's MediaRecorder supports recording with the given MIME type. */
   static isTypeSupported(mimeType: string): boolean {
     return typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mimeType);
   }
 
+  /** Returns an Observable emitting RecordingState transitions ('inactive', 'recording', 'paused'). */
   watchState(): Observable<RecordingState> {
     return this.stateSubject.asObservable();
   }
 
+  /** Returns an Observable emitting recorded Blob chunks as they become available. */
   watchData(): Observable<Blob> {
     return this.dataSubject.asObservable();
   }
 
+  /** Starts recording the provided MediaStream with optional RecordingOptions. */
   async start(stream: MediaStream, options: RecordingOptions = {}): Promise<void> {
     this.ensureSupported();
 
@@ -83,18 +87,21 @@ export class MediaRecorderService extends BrowserApiBaseService {
     }
   }
 
+  /** Pauses the active media recording session. */
   pause(): void {
     if (this.recorder?.state === 'recording') {
       this.recorder.pause();
     }
   }
 
+  /** Resumes a paused media recording session. */
   resume(): void {
     if (this.recorder?.state === 'paused') {
       this.recorder.resume();
     }
   }
 
+  /** Stops the active recording and returns the assembled RecordingResult, or null if not recording. */
   stop(): RecordingResult | null {
     if (!this.recorder || this.recorder.state === 'inactive') {
       return null;
@@ -113,6 +120,7 @@ export class MediaRecorderService extends BrowserApiBaseService {
     return { blob, url, mimeType, duration };
   }
 
+  /** Returns the assembled RecordingResult from the most recent recording, or null if unavailable. */
   getResult(): RecordingResult | null {
     if (this.chunks.length === 0) return null;
     const mimeType = this.recorder?.mimeType ?? 'video/webm';

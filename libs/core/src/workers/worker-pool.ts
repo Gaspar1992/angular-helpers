@@ -324,6 +324,7 @@ export class WorkerPool {
     });
   }
 
+  /** Terminates all active workers in the pool and rejects any pending tasks. */
   terminate(): void {
     if (this.worker) {
       this.failAllTasks('Worker terminated manually');

@@ -1,3 +1,4 @@
+import { isPlatformBrowser, isPlatformServer } from '@angular/common';
 import {
   assertInInjectionContext,
   computed,
@@ -5,8 +6,11 @@ import {
   effect,
   inject,
   linkedSignal,
+  makeStateKey,
+  PLATFORM_ID,
   resource,
   signal,
+  TransferState,
   type ResourceRef,
   type ResourceStatus,
   type Signal,
@@ -65,6 +69,14 @@ export interface StorageResourceOptions<T, R = unknown> {
    * Remote async loader function to fetch fresh data.
    */
   loader?: (params: { request: R; abortSignal: AbortSignal }) => Promise<T>;
+
+  /**
+   * Enable Angular `TransferState` serialization on SSR and hydration in the browser.
+   * When enabled, values resolved by `loader` on the server are serialized into `TransferState`
+   * and hydrated on the client without re-running `loader`, then persisted to the active transport.
+   * Default: `false`.
+   */
+  transferState?: boolean;
 }
 
 export interface StorageResourceRef<T> {
@@ -111,6 +123,8 @@ export interface StorageResourceRef<T> {
   reload(): boolean;
 }
 
+const TRANSFER_STATE_PREFIX = 'storage-resource:';
+
 /**
  * Creates a reactive Resource connected to a storage driver with optimistic updates,
  * automatic rollback, SSR memory fallback, and optional Stale-While-Revalidate caching.
@@ -125,11 +139,35 @@ export function storageResource<T, R = void>(
     ssrInMemory: true,
   });
   const logger = resolveStorageLogger();
+  const useTransferState = options.transferState === true;
+  const transferState = useTransferState ? inject(TransferState, { optional: true }) : null;
+  const platformId = inject(PLATFORM_ID);
+  const isServer = isPlatformServer(platformId);
+  const isBrowser = isPlatformBrowser(platformId);
 
+  const writeTransferState = (resolvedKey: string, value: T | undefined): void => {
+    if (!transferState || !isServer || value === undefined) {
+      return;
+    }
+    try {
+      const serialized = JSON.stringify(value);
+      if (serialized === undefined) {
+        return;
+      }
+      transferState.set(makeStateKey<T>(`${TRANSFER_STATE_PREFIX}${resolvedKey}`), value);
+    } catch (err) {
+      logger.warn(
+        `[storageResource] Skipping TransferState write for non-serializable key: ${resolvedKey}`,
+        err,
+      );
+    }
+  };
+
+  const { injector: _ignoredInjector, ...restStorageOptions } = options.storageOptions ?? {};
   const storageOpts: StorageSignalOptions<T> = {
     storageType: options.storageType ?? 'local',
-    serializer: options.storageOptions?.serializer ?? 'json',
-    ...options.storageOptions,
+    serializer: restStorageOptions.serializer ?? 'json',
+    ...restStorageOptions,
   };
   const strategy = options.strategy ?? (options.loader ? 'stale-while-revalidate' : 'cache-first');
   const persistingError = signal<Error | null>(null);
@@ -149,10 +187,32 @@ export function storageResource<T, R = void>(
 
       const resolvedKey = typeof options.key === 'function' ? options.key(currentReq) : options.key;
 
+      if (transferState && isBrowser) {
+        const stateKey = makeStateKey<T>(`${TRANSFER_STATE_PREFIX}${resolvedKey}`);
+        if (transferState.hasKey(stateKey)) {
+          const hydrated = transferState.get<T | undefined>(stateKey, undefined);
+          transferState.remove(stateKey);
+          if (hydrated !== undefined) {
+            if (!abortSignal?.aborted) {
+              try {
+                await activeTransport.write(resolvedKey, hydrated, storageOpts);
+              } catch (err) {
+                logger.warn(
+                  `[storageResource] Failed to persist hydrated TransferState value for key: ${resolvedKey}`,
+                  err,
+                );
+              }
+            }
+            return hydrated;
+          }
+        }
+      }
+
       if (options.loader && strategy === 'network-first') {
         try {
           const remote = await options.loader({ request: currentReq, abortSignal });
           if (!abortSignal?.aborted) {
+            writeTransferState(resolvedKey, remote);
             void activeTransport.write(resolvedKey, remote, storageOpts).catch((err) => {
               logger.warn(
                 `[storageResource] Background persistence failed for key: ${resolvedKey}`,
@@ -184,6 +244,7 @@ export function storageResource<T, R = void>(
             .loader({ request: currentReq, abortSignal })
             .then(async (fresh) => {
               if (abortSignal?.aborted) return;
+              writeTransferState(resolvedKey, fresh);
               await activeTransport.write(resolvedKey, fresh, storageOpts);
               revalidatedValue.set(fresh);
             })
@@ -202,6 +263,9 @@ export function storageResource<T, R = void>(
         }
 
         const fresh = await options.loader({ request: currentReq, abortSignal });
+        if (!abortSignal?.aborted) {
+          writeTransferState(resolvedKey, fresh);
+        }
         await activeTransport.write(resolvedKey, fresh, storageOpts);
         return fresh;
       }

@@ -608,7 +608,17 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://gaspar1992.github.io/angular-helpers/docs/schematics/create-package</loc>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/schematics/ng-add</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/schematics/api-service</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/schematics/signal-store</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

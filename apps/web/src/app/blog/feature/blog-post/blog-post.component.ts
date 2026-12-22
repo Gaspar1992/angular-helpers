@@ -10,6 +10,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 
@@ -224,6 +225,7 @@ export class BlogPostComponent {
 
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly routeDataPost = toSignal(
@@ -280,6 +282,7 @@ export class BlogPostComponent {
       void navigator.clipboard.writeText(codeText).then(() => {
         const originalText = copyBtn.textContent ?? 'Copy';
         copyBtn.textContent = 'Copied!';
+        this.liveAnnouncer.announce('Code copied to clipboard');
         setTimeout(() => {
           copyBtn.textContent = originalText;
         }, 2000);

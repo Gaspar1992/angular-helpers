@@ -1,107 +1,114 @@
 import {
-  assertInInjectionContext,
   computed,
   DestroyRef,
   effect,
   inject,
-  Injector,
-  runInInjectionContext,
+  isSignal,
   type Signal,
   signal,
+  type ValueEqualityFn,
 } from '@angular/core';
 import { injectPlatform } from '../utils/platform';
+import { assertInjector, type InjectorOptions } from './assert-injector';
+
+export interface ThrottledSignalOptions<T = unknown> extends InjectorOptions {
+  leading?: boolean;
+  trailing?: boolean;
+  /** Custom equality comparator to ignore redundant updates (default: `Object.is`). */
+  equal?: ValueEqualityFn<T>;
+}
 
 export function throttledSignal<T>(
   source: Signal<T>,
-  timeMs: number,
-  options?: { leading?: boolean; trailing?: boolean; injector?: Injector },
+  timeMs: number | Signal<number>,
+  options?: ThrottledSignalOptions<T>,
 ): Signal<T> {
-  const injector = options?.injector;
-  if (!injector) {
-    assertInInjectionContext(throttledSignal);
-  }
+  return assertInjector(throttledSignal, options?.injector, () => {
+    const platform = injectPlatform();
+    const equal = options?.equal ?? Object.is;
+    const signalOptions = options?.equal ? { equal: options.equal } : undefined;
 
-  const executeInContext = <R>(fn: () => R): R => {
-    if (injector) {
-      return runInInjectionContext(injector, fn);
+    if (!platform.isBrowser) {
+      // SSR context: reflect latest source value without scheduling timers
+      return computed(() => source(), signalOptions);
     }
-    return fn();
-  };
 
-  const platform = executeInContext(() => injectPlatform());
+    const destroyRef = inject(DestroyRef);
+    const throttled = signal<T>(source(), signalOptions);
 
-  if (!platform.isBrowser) {
-    // SSR context: reflect latest source value without scheduling timers
-    return computed(() => source());
-  }
+    const leading = options?.leading ?? true;
+    const trailing = options?.trailing ?? true;
 
-  const destroyRef = executeInContext(() => inject(DestroyRef));
-  const throttled = signal<T>(source());
+    const getDelay = (): number => (isSignal(timeMs) ? timeMs() : timeMs);
 
-  const leading = options?.leading ?? true;
-  const trailing = options?.trailing ?? true;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let currentDelay = getDelay();
+    let inCooldown = false;
+    let hasTrailingVal = false;
+    let trailingVal: T;
+    let lastValue = source();
 
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  let inCooldown = false;
-  let hasTrailingVal = false;
-  let trailingVal: T;
-  let lastValue = source();
+    const cleanup = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
 
-  const cleanup = () => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
+    const cooldownExpired = () => {
       timeoutId = null;
-    }
-  };
+      inCooldown = false;
+      if (trailing && hasTrailingVal) {
+        const nextVal = trailingVal;
+        hasTrailingVal = false;
+        throttled.set(nextVal);
+        startCooldown();
+      }
+    };
 
-  const cooldownExpired = () => {
-    timeoutId = null;
-    inCooldown = false;
-    if (trailing && hasTrailingVal) {
-      const nextVal = trailingVal;
-      hasTrailingVal = false;
-      throttled.set(nextVal);
-      startCooldown();
-    }
-  };
+    const startCooldown = () => {
+      inCooldown = true;
+      timeoutId = setTimeout(cooldownExpired, currentDelay);
+    };
 
-  const startCooldown = () => {
-    inCooldown = true;
-    timeoutId = setTimeout(cooldownExpired, timeMs);
-  };
+    destroyRef.onDestroy(() => {
+      cleanup();
+    });
 
-  destroyRef.onDestroy(() => {
-    cleanup();
-  });
+    effect(() => {
+      const val = source();
+      const delay = getDelay();
 
-  executeInContext(() => {
-    effect(
-      () => {
-        const val = source();
-        if (Object.is(val, lastValue)) {
-          return;
-        }
-        lastValue = val;
-
+      if (!Object.is(delay, currentDelay)) {
+        currentDelay = delay;
         if (inCooldown) {
-          if (trailing) {
-            hasTrailingVal = true;
-            trailingVal = val;
-          }
-        } else {
-          if (leading) {
-            throttled.set(val);
-            startCooldown();
-          } else if (trailing) {
-            hasTrailingVal = true;
-            trailingVal = val;
-            startCooldown();
-          }
+          cleanup();
+          timeoutId = setTimeout(cooldownExpired, currentDelay);
         }
-      },
-      { injector },
-    );
-  });
+      }
 
-  return throttled.asReadonly();
+      if (equal(val, lastValue)) {
+        return;
+      }
+      lastValue = val;
+
+      if (inCooldown) {
+        if (trailing) {
+          hasTrailingVal = true;
+          trailingVal = val;
+        }
+      } else {
+        if (leading) {
+          throttled.set(val);
+          startCooldown();
+        } else if (trailing) {
+          hasTrailingVal = true;
+          trailingVal = val;
+          startCooldown();
+        }
+      }
+    });
+
+    return throttled.asReadonly();
+  });
 }

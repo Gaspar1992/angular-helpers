@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { DomSanitizer } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 import { BlogPostComponent } from './blog-post.component';
 
@@ -19,12 +21,28 @@ const MOCK_POST: BlogPostData = {
 
 describe('BlogPostComponent', () => {
   const originalClipboard = navigator.clipboard;
+  let announceMock: ReturnType<typeof vi.fn>;
+  let writeTextMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.useFakeTimers();
+    announceMock = vi.fn();
+    writeTextMock = vi.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
     TestBed.configureTestingModule({
       imports: [BlogPostComponent],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
     });
   });
 
@@ -34,7 +52,31 @@ describe('BlogPostComponent', () => {
       value: originalClipboard,
       configurable: true,
     });
+    vi.clearAllMocks();
   });
+
+  function createPostData(): BlogPostData {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    return {
+      meta: {
+        slug: 'test-post',
+        title: 'Test Post',
+        publishedAt: '2026-01-01',
+        tags: ['Angular'],
+        excerpt: 'Test excerpt',
+      },
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <div class="code-block-wrapper">
+          <div class="code-header">
+            <span class="lang-badge">ts</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code>const x = 42;</code></pre>
+        </div>
+      `),
+      readingTimeMinutes: 2,
+    };
+  }
 
   it('renders LinkedIn share link with encoded canonical post URL and maintainer attribution', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
@@ -69,12 +111,6 @@ describe('BlogPostComponent', () => {
   });
 
   it('copies the canonical post URL and resets feedback state after 2 seconds', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
@@ -89,7 +125,7 @@ describe('BlogPostComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeText).toHaveBeenCalledWith(
+    expect(writeTextMock).toHaveBeenCalledWith(
       'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost',
     );
     expect(fixture.componentInstance.copiedLink()).toBe(true);
@@ -114,5 +150,38 @@ describe('BlogPostComponent', () => {
 
     expect(() => fixture.componentInstance.copyPostLink()).not.toThrow();
     expect(fixture.componentInstance.copiedLink()).toBe(false);
+  });
+
+  it('announces copy confirmation via LiveAnnouncerService and resets button text', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', createPostData());
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    expect(copyBtn).not.toBeNull();
+    expect(copyBtn.textContent).toBe('Copy');
+
+    copyBtn.click();
+    await Promise.resolve();
+
+    expect(writeTextMock).toHaveBeenCalledWith('const x = 42;');
+    expect(copyBtn.textContent).toBe('Copied!');
+    expect(announceMock).toHaveBeenCalledWith('Code copied to clipboard');
+
+    vi.advanceTimersByTime(2000);
+    expect(copyBtn.textContent).toBe('Copy');
+  });
+
+  it('ignores clicks outside .copy-btn', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', createPostData());
+    fixture.detectChanges();
+
+    const heading = fixture.nativeElement.querySelector('h1') as HTMLElement;
+    heading.click();
+    await Promise.resolve();
+
+    expect(writeTextMock).not.toHaveBeenCalled();
+    expect(announceMock).not.toHaveBeenCalled();
   });
 });

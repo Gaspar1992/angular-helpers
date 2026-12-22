@@ -1,10 +1,49 @@
 {
   "name": "@angular-helpers/schematics",
   "version": "1.0.0",
-  "private": true,
+  "description": "Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores",
+  "type": "commonjs",
   "schematics": "./collection.json",
+  "keywords": [
+    "angular",
+    "schematics",
+    "cli",
+    "generators",
+    "signals",
+    "browser-web-apis",
+    "angular-helpers"
+  ],
+  "author": "Angular Helpers Team",
+  "license": "MIT",
+  "homepage": "https://gaspar1992.github.io/angular-helpers/docs/schematics",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gaspar1992/angular-helpers.git",
+    "directory": "libs/schematics"
+  },
+  "bugs": {
+    "url": "https://github.com/Gaspar1992/angular-helpers/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "collection.json",
+    "ng-add/",
+    "api-service/",
+    "signal-store/",
+    "utils/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs"
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
+    "build:prod": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
+    "clean": "node ../../scripts/clean.js"
+  },
+  "peerDependencies": {
+    "@angular-devkit/core": "^22.0.0",
+    "@angular-devkit/schematics": "^22.0.0"
   },
   "devDependencies": {
     "@angular-devkit/core": "catalog:",

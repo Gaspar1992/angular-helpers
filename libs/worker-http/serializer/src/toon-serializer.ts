@@ -119,27 +119,49 @@ export function isUniformObjectArray(value: unknown): boolean {
     return false;
   }
 
-  const expectedKeys = Object.keys(first as Record<string, unknown>)
-    .sort()
-    .join('\u0000');
-  if (expectedKeys === '') {
+  const firstRecord = first as Record<string, unknown>;
+  const expectedKeys = Object.keys(firstRecord);
+  const expectedCount = expectedKeys.length;
+  if (expectedCount === 0) {
     return false;
   }
 
-  for (const item of value) {
-    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
-      return false;
-    }
-    const record = item as Record<string, unknown>;
-    if (Object.keys(record).sort().join('\u0000') !== expectedKeys) {
-      return false;
-    }
-    for (const v of Object.values(record)) {
-      if (v === null) continue;
+  for (let k = 0; k < expectedCount; k++) {
+    const v = firstRecord[expectedKeys[k]];
+    if (v !== null) {
       const t = typeof v;
       if (t !== 'string' && t !== 'number' && t !== 'boolean') {
         return false;
       }
+    }
+  }
+
+  const keySet = new Set(expectedKeys);
+
+  for (let i = 1; i < value.length; i++) {
+    const item = value[i];
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return false;
+    }
+
+    const record = item as Record<string, unknown>;
+    let count = 0;
+
+    for (const key in record) {
+      if (!Object.hasOwn(record, key)) continue;
+      if (!keySet.has(key)) return false;
+      const v = record[key];
+      if (v !== null) {
+        const t = typeof v;
+        if (t !== 'string' && t !== 'number' && t !== 'boolean') {
+          return false;
+        }
+      }
+      count++;
+    }
+
+    if (count !== expectedCount) {
+      return false;
     }
   }
 

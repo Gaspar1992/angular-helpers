@@ -142,14 +142,30 @@ describe('RegexWorkerPoolService', () => {
       'KGEqKSok', // (a*)*$
       'KGF8YWEpKyQ=', // (a|aa)+$
       'KFthLXpdKykrJA==', // ([a-z]+)+$
+      'KFx3KykoXHcrKShcdyspKFx3KykoXHcrKShcdyspKFx3KykoXHcrKWI=', // (\w+)(\w+)(\w+)(\w+)(\w+)(\w+)(\w+)(\w+)b
+      'XHcrYVx3K2FcdythXHcrYVx3K2FcdythXHcrYVx3K2I=', // \w+a\w+a\w+a\w+a\w+a\w+a\w+a\w+b
+      'KChcdyspKSgoXHcrKSk=', // ((\w+))((\w+))
+      'KD86XHcrKSg/Olx3Kyk=', // (?:\w+)(?:\w+)
+      'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
     ].map(decodePattern);
     for (const pattern of unsafePatterns) {
       const unsafePattern = await capturedOptions.fallbackExecutor('regex-test', {
         pattern,
-        text: 'a'.repeat(22) + '!',
+        text: 'a'.repeat(33) + '!',
       });
       expect(unsafePattern.match, `expected "${pattern}" to be rejected`).toBe(false);
       expect(unsafePattern.error).toContain('Unsafe pattern blocked on main-thread fallback');
+    }
+
+    // Safe disjoint and non-overlapping separator patterns remain allowed on fallback
+    for (const [pattern, text] of [
+      ['^[a-z]+[0-9]+$', 'abc123'],
+      ['^[a-z]+-[a-z]+$', 'foo-bar'],
+      ['^(\\d+)-(\\d+)$', '12-34'],
+    ] as const) {
+      const safeRes = await capturedOptions.fallbackExecutor('regex-test', { pattern, text });
+      expect(safeRes.match, `expected "${pattern}" to match "${text}"`).toBe(true);
+      expect(safeRes.error).toBeUndefined();
     }
 
     // Pattern length cap enforced on main-thread fallback
