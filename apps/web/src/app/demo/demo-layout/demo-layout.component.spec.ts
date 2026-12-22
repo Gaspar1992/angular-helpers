@@ -119,7 +119,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('renders slim desktop subnav without duplicate logo or Docs link', () => {
+  it('renders slim desktop subnav without duplicate logo and with contextual Docs and Install actions', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
@@ -131,7 +131,6 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(demoHeader.classList.contains('h-[44px]')).toBe(true);
 
     expect(demoHeader.querySelector('.demo-logo-link')).toBeNull();
-    expect(demoHeader.querySelector('a[href="/docs"]')).toBeNull();
     expect(demoHeader.textContent).not.toContain('Angular Helpers');
     expect(demoHeader.textContent).not.toContain('⚡');
 
@@ -139,6 +138,126 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       'nav[aria-label="Demo sections"] .demo-nav-item',
     );
     expect(desktopItems.length).toBe(7);
+
+    const docsLink = demoHeader.querySelector(
+      '[data-testid="demo-contextual-docs"]',
+    ) as HTMLAnchorElement;
+    expect(docsLink).toBeTruthy();
+    expect(docsLink.getAttribute('href')).toBe('/docs');
+
+    const installBtn = demoHeader.querySelector(
+      '[data-testid="demo-contextual-install"]',
+    ) as HTMLButtonElement;
+    expect(installBtn).toBeTruthy();
+    expect(installBtn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('updates contextual Docs link and Install popover package across demo routes and handles dismissal', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    // On /demo home, mobile contextual bar is omitted
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-contextual-bar"]')).toBeNull();
+
+    const routeExpectations = [
+      {
+        route: '/demo/browser-apis',
+        docsHref: '/docs/browser-web-apis',
+        pkg: '@angular-helpers/browser-web-apis',
+      },
+      {
+        route: '/demo/security',
+        docsHref: '/docs/security',
+        pkg: '@angular-helpers/security',
+      },
+      {
+        route: '/demo/worker-http',
+        docsHref: '/docs/worker-http',
+        pkg: '@angular-helpers/worker-http',
+      },
+      {
+        route: '/demo/openlayers',
+        docsHref: '/docs/openlayers',
+        pkg: '@angular-helpers/openlayers',
+      },
+      {
+        route: '/demo/storage',
+        docsHref: '/docs/storage',
+        pkg: '@angular-helpers/storage',
+      },
+      {
+        route: '/demo/yjs',
+        docsHref: '/docs/yjs',
+        pkg: '@angular-helpers/yjs',
+      },
+    ];
+
+    const desktopDocs = host.querySelector(
+      '[data-testid="demo-contextual-docs"]',
+    ) as HTMLAnchorElement;
+    const desktopInstall = host.querySelector(
+      '[data-testid="demo-contextual-install"]',
+    ) as HTMLButtonElement;
+
+    for (const item of routeExpectations) {
+      await router.navigateByUrl(item.route);
+      fixture.detectChanges();
+
+      expect(desktopDocs.getAttribute('href')).toBe(item.docsHref);
+
+      const mobileBar = host.querySelector('[data-testid="mobile-contextual-bar"]') as HTMLElement;
+      expect(mobileBar).toBeTruthy();
+      expect(
+        mobileBar.querySelector('[data-testid="mobile-contextual-docs"]')?.getAttribute('href'),
+      ).toBe(item.docsHref);
+
+      // Open desktop install popover and verify PackageManagerSwitcherComponent command
+      desktopInstall.click();
+      fixture.detectChanges();
+      const popover = host.querySelector('[data-testid="demo-install-popover"]') as HTMLElement;
+      expect(popover).toBeTruthy();
+      expect(popover.textContent).toContain(item.pkg);
+      expect(desktopInstall.getAttribute('aria-expanded')).toBe('true');
+
+      // Escape closes popover and restores focus to desktop trigger
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+      expect(document.activeElement).toBe(desktopInstall);
+    }
+
+    // Outside click closes popover; inside click keeps it open
+    desktopInstall.click();
+    fixture.detectChanges();
+    const popover = host.querySelector('[data-testid="demo-install-popover"]') as HTMLElement;
+    popover.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeTruthy();
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+
+    // Mobile install popover opens and restores focus on Escape
+    const mobileInstall = host.querySelector(
+      '[data-testid="mobile-contextual-install"]',
+    ) as HTMLButtonElement;
+    mobileInstall.click();
+    fixture.detectChanges();
+    const mobilePopover = host.querySelector(
+      '[data-testid="mobile-install-popover"]',
+    ) as HTMLElement;
+    expect(mobilePopover).toBeTruthy();
+    expect(mobilePopover.textContent).toContain('@angular-helpers/yjs');
+
+    mobilePopover.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
+    expect(document.activeElement).toBe(mobileInstall);
   });
 
   it('opens mobile All Demos sheet with all 10 routes and closes via Close, backdrop, Escape, and navigation', async () => {

@@ -1,9 +1,20 @@
+import { PACKAGES, SERVICE_COUNT, type PackageInfo } from '../../core/config/packages.data';
+
 export interface DemoSection {
   path: string;
   title: string;
   description: string;
   icon: string;
   packageName: string;
+  npmPackage: string;
+  docsLink: string;
+}
+
+export interface DemoPackageContext {
+  readonly docsLink: string;
+  readonly npmPackage: string;
+  readonly packageTitle: string;
+  readonly isPackageDemo: boolean;
 }
 
 export interface DemoRouteMetadata {
@@ -13,6 +24,27 @@ export interface DemoRouteMetadata {
   readonly image: string;
   readonly keywords: string;
 }
+
+const PACKAGES_BY_NAME: ReadonlyMap<string, PackageInfo> = new Map(
+  PACKAGES.map((pkg) => [pkg.name, pkg]),
+);
+
+function requirePackage(name: string): PackageInfo {
+  const pkg = PACKAGES_BY_NAME.get(name);
+  if (!pkg) {
+    throw new Error(`Unknown package in PACKAGES catalog: ${name}`);
+  }
+  return pkg;
+}
+
+const BROWSER_WEB_APIS_PKG = requirePackage('browser-web-apis');
+const SECURITY_PKG = requirePackage('security');
+const WORKER_HTTP_PKG = requirePackage('worker-http');
+const OPENLAYERS_PKG = requirePackage('openlayers');
+const STORAGE_PKG = requirePackage('storage');
+const YJS_PKG = requirePackage('yjs');
+
+const BROWSER_WEB_APIS_NAMED_SERVICES = 4;
 
 export const DEFAULT_DEMO_OG_IMAGE = '/icon.png';
 
@@ -30,9 +62,11 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
   {
     path: '/demo/browser-apis',
     title: 'Browser Web APIs',
-    description: 'Geolocation, Camera, WebSocket, Clipboard, and 33 more typed Angular services.',
+    description: `Geolocation, Camera, WebSocket, Clipboard, and ${SERVICE_COUNT - BROWSER_WEB_APIS_NAMED_SERVICES} more typed Angular services.`,
     icon: '🌐',
-    packageName: '@angular-helpers/browser-web-apis',
+    packageName: BROWSER_WEB_APIS_PKG.npmPackage,
+    npmPackage: BROWSER_WEB_APIS_PKG.npmPackage,
+    docsLink: BROWSER_WEB_APIS_PKG.docsLink,
   },
   {
     path: '/demo/security',
@@ -40,7 +74,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'ReDoS-safe regex, WebCrypto, SecureStorage, InputSanitizer, and PasswordStrength.',
     icon: '🛡️',
-    packageName: '@angular-helpers/security',
+    packageName: SECURITY_PKG.npmPackage,
+    npmPackage: SECURITY_PKG.npmPackage,
+    docsLink: SECURITY_PKG.docsLink,
   },
   {
     path: '/demo/security-utilities',
@@ -48,7 +84,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'Reactive Forms validators, JWT inspection, HIBP, CSRF, rate limiter, and sensitive clipboard.',
     icon: '🧰',
-    packageName: '@angular-helpers/security',
+    packageName: SECURITY_PKG.npmPackage,
+    npmPackage: SECURITY_PKG.npmPackage,
+    docsLink: SECURITY_PKG.docsLink,
   },
   {
     path: '/demo/security-signal-forms',
@@ -57,6 +95,8 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
       'Angular v21 Signal Forms validators with sync strongPassword and async hibpPassword rules.',
     icon: '🧪',
     packageName: '@angular-helpers/security/signal-forms',
+    npmPackage: SECURITY_PKG.npmPackage,
+    docsLink: SECURITY_PKG.docsLink,
   },
   {
     path: '/demo/worker-http',
@@ -64,7 +104,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'Off-main-thread HTTP with typed RPC bridge, interceptors, and pluggable serialization.',
     icon: '🚀',
-    packageName: '@angular-helpers/worker-http',
+    packageName: WORKER_HTTP_PKG.npmPackage,
+    npmPackage: WORKER_HTTP_PKG.npmPackage,
+    docsLink: WORKER_HTTP_PKG.docsLink,
   },
   {
     path: '/demo/worker-http-benchmark',
@@ -72,7 +114,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'Reproducible benchmarks comparing main-thread vs worker transports across 4 workloads.',
     icon: '📊',
-    packageName: '@angular-helpers/worker-http',
+    packageName: WORKER_HTTP_PKG.npmPackage,
+    npmPackage: WORKER_HTTP_PKG.npmPackage,
+    docsLink: WORKER_HTTP_PKG.docsLink,
   },
   {
     path: '/demo/openlayers',
@@ -80,7 +124,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'Interactive maps with OpenLayers: tile layers, controls, and reactive vector layers.',
     icon: '🗺️',
-    packageName: '@angular-helpers/openlayers',
+    packageName: OPENLAYERS_PKG.npmPackage,
+    npmPackage: OPENLAYERS_PKG.npmPackage,
+    docsLink: OPENLAYERS_PKG.docsLink,
   },
   {
     path: '/demo/storage',
@@ -88,7 +134,9 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'High-performance reactive local storage with signal bindings, entity state selectors, and automated transaction queuing.',
     icon: '💾',
-    packageName: '@angular-helpers/storage',
+    packageName: STORAGE_PKG.npmPackage,
+    npmPackage: STORAGE_PKG.npmPackage,
+    docsLink: STORAGE_PKG.docsLink,
   },
   {
     path: '/demo/yjs',
@@ -96,9 +144,43 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     description:
       'Real-time collaborative CRDT state with Angular Signals, UndoManager, and presence awareness.',
     icon: '🔄',
-    packageName: '@angular-helpers/yjs',
+    packageName: YJS_PKG.npmPackage,
+    npmPackage: YJS_PKG.npmPackage,
+    docsLink: YJS_PKG.docsLink,
   },
 ];
+
+const SECTIONS_BY_PATH_LENGTH = [...PUBLIC_DEMO_SECTIONS].sort(
+  (a, b) => b.path.length - a.path.length,
+);
+
+const DEFAULT_DEMO_PACKAGE_CONTEXT: DemoPackageContext = {
+  docsLink: '/docs',
+  npmPackage: BROWSER_WEB_APIS_PKG.npmPackage,
+  packageTitle: 'Angular Helpers',
+  isPackageDemo: false,
+};
+
+function normalizeDemoPath(url: string): string {
+  const clean = url.split(/[?#]/)[0] ?? '/';
+  return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+}
+
+export function getDemoPackageContext(url: string): DemoPackageContext {
+  const normalized = normalizeDemoPath(url);
+  const matched = SECTIONS_BY_PATH_LENGTH.find(
+    (section) => normalized === section.path || normalized.startsWith(`${section.path}/`),
+  );
+  if (!matched) {
+    return DEFAULT_DEMO_PACKAGE_CONTEXT;
+  }
+  return {
+    docsLink: matched.docsLink,
+    npmPackage: matched.npmPackage,
+    packageTitle: matched.title,
+    isPackageDemo: true,
+  };
+}
 
 export const PUBLIC_DEMO_METADATA: readonly DemoRouteMetadata[] = [
   DEMO_HOME_METADATA,

@@ -1,0 +1,110 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { DemoHomeComponent } from './demo-home.component';
+import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
+import { PackageManagerService } from '../../core/services/package-manager.service';
+
+describe('DemoHomeComponent', () => {
+  let announceMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    announceMock = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [DemoHomeComponent],
+      providers: [
+        provideRouter([]),
+        PackageManagerService,
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('renders all demo cards with accurate Browser Web APIs count, Open demo, Docs, and quick-install strips', () => {
+    const fixture = TestBed.createComponent(DemoHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const cards = host.querySelectorAll('article.demo-card');
+    expect(cards.length).toBe(PUBLIC_DEMO_SECTIONS.length);
+
+    const browserApisCard = host.querySelector(
+      '[data-testid="demo-card-browser-apis"]',
+    ) as HTMLElement;
+    expect(browserApisCard).toBeTruthy();
+    expect(browserApisCard.textContent).toContain('43 more typed Angular services');
+    expect(browserApisCard.textContent).toContain('pnpm add @angular-helpers/browser-web-apis');
+
+    const links = Array.from(browserApisCard.querySelectorAll('a'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/demo/browser-apis',
+      '/docs/browser-web-apis',
+    ]);
+  });
+
+  it('copies install command to clipboard, announces via LiveAnnouncerService, and resets feedback', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(DemoHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const copyBtn = host.querySelector(
+      'button[aria-label="Copy install command for Browser Web APIs"]',
+    ) as HTMLButtonElement;
+    expect(copyBtn).toBeTruthy();
+
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
+    expect(copyBtn.textContent?.trim()).toBe('Copied');
+    expect(announceMock).toHaveBeenCalledWith(
+      'pnpm install command for Browser Web APIs copied to clipboard',
+    );
+
+    // Clicking again before timeout clears previous timer cleanly
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(1900);
+    fixture.detectChanges();
+    expect(copyBtn.textContent?.trim()).toBe('Copy');
+  });
+
+  it('handles missing clipboard API gracefully', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(DemoHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const copyBtn = host.querySelector(
+      'button[aria-label="Copy install command for Browser Web APIs"]',
+    ) as HTMLButtonElement;
+    copyBtn.click();
+    fixture.detectChanges();
+
+    expect(copyBtn.textContent?.trim()).toBe('Copy');
+    expect(announceMock).not.toHaveBeenCalled();
+  });
+});
