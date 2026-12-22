@@ -2,6 +2,23 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup',
+    title: 'Angular Helpers 22.4 to 22.12: Tree-Shaking, DI Primitives, and Breaking API Cleanup',
+    publishedAt: '2026-12-22',
+    tags: [
+      'release',
+      'angular',
+      'browser-web-apis',
+      'storage',
+      'security',
+      'worker-http',
+      'core',
+      'migration',
+    ],
+    excerpt:
+      'Everything in the December 2026 release wave across all 8 @angular-helpers/* packages: why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.',
+  },
+  {
     slug: 'core-signal-primitives-previous-signal-and-worker-pool',
     title: 'Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core',
     publishedAt: '2026-12-21',

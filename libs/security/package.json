@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/security",
-  "version": "22.11.0",
+  "version": "22.12.0",
   "description": "Angular security helpers for preventing ReDoS and other security vulnerabilities",
   "schematics": "./schematics/collection.json",
   "keywords": [

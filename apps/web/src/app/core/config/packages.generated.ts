@@ -2,10 +2,10 @@
 // Do not edit manually - run: npx tsx scripts/generate-package-metadata.ts
 
 export const GENERATED_METADATA = {
-  version: '22.10.0',
+  version: '22.11.0',
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 37,
+    injectFnCount: 38,
     experimentalServiceCount: 3,
     services: [
       'BarcodeDetectorService',
@@ -62,6 +62,7 @@ export const GENERATED_METADATA = {
       'inject-clipboard',
       'inject-device-motion',
       'inject-device-orientation',
+      'inject-device-sensor',
       'inject-document-title',
       'inject-eye-dropper',
       'inject-fullscreen',

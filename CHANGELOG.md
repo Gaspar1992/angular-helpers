@@ -4,22 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [22.4.0 – 22.12.0] - 2026-12-22
+
 ### Breaking Changes & Tree-Shaking Improvements
 
-- **`@angular-helpers/security`**:
+- **`@angular-helpers/security@22.12.0`**:
   - **Breaking**: Removed the legacy `SecurityConfig` runtime branch from `provideSecurity(...features)` so `provideSecurity` contains zero static references to unused security services or `REGEX_WORKER_INLINE`.
   - Exported a separate deprecated `provideSecurityConfig(config?)` helper for consumers migrating from legacy `SecurityConfig` objects.
-- **`@angular-helpers/storage`**:
+- **`@angular-helpers/storage@22.8.0`**:
   - Refactored `provideStorage(...)` to support composable tree-shakable feature functions: `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker()`, `withCrypto()`, and `withToon()`.
   - Replaced the monolithic `LocalStorageTransport` fallback in `resolveStorageTransport()` with the lightweight `DefaultStorageTransport` (plain JSON Web Storage in browser, `InMemoryStorageTransport` during SSR) without bundling IndexedDB, Cache API, workers, WebCrypto, or TOON.
   - Decoupled `WebStorageTransport`, `CacheApiTransport`, and `InMemoryStorageTransport` from static WebCrypto and TOON imports via optional `STORAGE_CRYPTO` and `STORAGE_SERIALIZERS` DI tokens, throwing clear runtime errors when unregistered features or storage types are requested.
   - **Breaking**: Moved `EntityStore`/`injectEntityStore` to `@angular-helpers/storage/entity-store`, `OfflineSyncService` to `@angular-helpers/storage/offline-sync`, and individual transports (`LocalStorageTransport`, `WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`) to `@angular-helpers/storage/transports`.
+  - Added lazy versioned signals and `WeakRef` tracking in `EntityStore`, background cache persistence for network-first reads, and surfaced storage errors.
 
-- **`@angular-helpers/browser-web-apis`**:
+- **`@angular-helpers/browser-web-apis@22.11.0`**:
   - **Breaking**: Removed the 14 overdue v22 deprecated `WebStorageService` compatibility wrappers (`setLocalStorage`, `getLocalStorage`, `removeLocalStorage`, `clearLocalStorage`, `setSessionStorage`, `getSessionStorage`, `removeSessionStorage`, `clearSessionStorage`, `getLocalStorageSize`, `getSessionStorageSize`, `watchLocalStorage`, `watchSessionStorage`, `getNativeLocalStorage`, `getNativeSessionStorage`) and internal deprecation warning helper.
     - **Migration**: Use the `storage.local` and `storage.session` namespaces (`set`, `get`, `remove`, `clear`, `size`, `watch`, `native`). `WebStorageService.isSupported()` and `WebStorageService.getStorageEvents()` remain unchanged.
   - **Breaking**: Removed the 13 overdue v22 deprecated `WebSocketService` legacy APIs (`WebSocketStatus`, `WebSocketConfig` including `heartbeatMessage`, `connect`, `disconnect`, `send`, `sendRaw`, `getStatus`, `getMessages`, `getMessagesByType`, `getNativeWebSocket`, `isConnected`, `getReadyState`), internal `legacyClient` state, deprecation warning helper, and the `toObservableLike()` `setInterval(..., 100)` polling loop.
     - **Migration**: Use `WebSocketService.createClient(config: WebSocketClientConfig)` and the returned `WebSocketClient` instance (`status` signal returning `WebSocketStatusV2`, `send()`, `sendRaw()`, `request()`, `messages$`, `messagesByType()`, `getNativeSocket()`, `close()`). `WebSocketService.disposeAll()` remains unchanged.
+  - Added the `@angular-helpers/browser-web-apis/a11y` entry point (`LiveAnnouncerService`), `BrowserApiError`, `{ injector }` option support across all 40 helpers, secure-context metadata, and TransferState hydration.
+
+### Performance, DI & Ecosystem Alignment
+
+- **`@angular-helpers/core@22.8.0`**: Centralized browser DI tokens, added DI primitives, adopted `{ injector }` options, and improved TransferState/SSR support.
+- **`@angular-helpers/worker-http@22.8.0`**: Gated online queue drains with empty-state tracking and optimized transferable scans and UTF-8 checks.
+- **`@angular-helpers/openlayers@22.11.0`**: Fixed SSR/hydration edge cases and refined DI/performance internals.
+- **`@angular-helpers/testing@22.4.0` & `@angular-helpers/yjs@22.4.0`**: Aligned Angular 20–22 peer dependencies and DI patterns.
 
 ## [22.7.0 / 22.10.0] - 2026-12-07
 
