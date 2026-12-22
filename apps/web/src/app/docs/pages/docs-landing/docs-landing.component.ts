@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink, PackageIconComponent],
+  imports: [RouterLink, PackageIconComponent, ScrollableRegionDirective],
   template: `
     <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
@@ -102,7 +103,8 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
             <span class="text-xs font-mono text-base-content/70 ml-6">app.config.ts</span>
           </div>
           <pre
-            class="m-0 p-10 overflow-x-auto"
+            class="m-0 p-10 overflow-x-auto focus-visible:-outline-offset-2"
+            [appScrollableRegion]="'app.config.ts code example'"
           ><code class="font-mono text-sm leading-relaxed text-base-content/90">bootstrapApplication(AppComponent, &#123;
   providers: [
     provideBrowserWebApis(),

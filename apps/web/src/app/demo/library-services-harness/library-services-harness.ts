@@ -39,6 +39,7 @@ import {
   type WorkerTask,
 } from '@angular-helpers/browser-web-apis';
 import { RegexSecurityService, type RegexTestResult } from '@angular-helpers/security';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 type HarnessPermissionState = PermissionStatus['state'] | 'unknown';
 type HarnessWorkerState = 'idle' | 'running' | 'terminated' | 'error';
@@ -47,6 +48,7 @@ type HarnessCapabilityOverview = ReturnType<BrowserCapabilityService['getAllStat
 
 @Component({
   selector: 'app-library-services-harness',
+  imports: [ScrollableRegionDirective],
   templateUrl: './library-services-harness.component.html',
   styleUrl: './library-services-harness.component.css',
   providers: [
