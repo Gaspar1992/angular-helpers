@@ -1,4 +1,5 @@
 import { PACKAGES, SERVICE_COUNT, INJECT_FN_COUNT } from '../../core/config/packages.data';
+import type { CodeTab } from '../../shared/components/code-window/code-window.component';
 import type { Feature } from '../models/feature.model';
 import type { Stat } from '../models/stat.model';
 
@@ -45,9 +46,12 @@ export const HOME_STATS: readonly Stat[] = [
 export { PACKAGES as HOME_PACKAGES };
 
 // prettier-ignore
-export const HOME_CODE_TABS = [
+export const HOME_CODE_TABS: readonly CodeTab[] = [
   {
     title: 'geolocation.ts',
+    npmPackage: '@angular-helpers/browser-web-apis',
+    docsLink: '/docs/browser-web-apis',
+    demoLink: '/demo/browser-apis',
     raw: `import { Component, inject } from '@angular/core';
 import { GeolocationService } from '@angular-helpers/browser-web-apis';
 
@@ -91,6 +95,9 @@ export class MapComponent {
   },
   {
     title: 'security.ts',
+    npmPackage: '@angular-helpers/security',
+    docsLink: '/docs/security',
+    demoLink: '/demo/security',
     raw: `import { Component, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { strongPassword, hibpPassword, safeHtml } from '@angular-helpers/security/signal-forms';
@@ -124,6 +131,9 @@ export class SecurityDemoComponent {
   },
   {
     title: 'storage.ts',
+    npmPackage: '@angular-helpers/storage',
+    docsLink: '/docs/storage',
+    demoLink: '/demo/storage',
     raw: `import { injectStorageSignal } from '@angular-helpers/storage';
 
 @Component({
@@ -173,6 +183,9 @@ export class PrefsComponent {
   },
   {
     title: 'openlayers.ts',
+    npmPackage: '@angular-helpers/openlayers',
+    docsLink: '/docs/openlayers',
+    demoLink: '/demo/openlayers',
     raw: `import { Component, signal } from '@angular/core';
 import { OlMapComponent } from '@angular-helpers/openlayers/core';
 import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
@@ -212,6 +225,9 @@ export class MapDemoComponent {
   },
   {
     title: 'yjs.ts',
+    npmPackage: '@angular-helpers/yjs',
+    docsLink: '/docs/yjs',
+    demoLink: '/demo/yjs',
     raw: `import { Component, inject } from '@angular/core';
 import { YjsDocService, yjsSignal, YjsTextDirective } from '@angular-helpers/yjs';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';

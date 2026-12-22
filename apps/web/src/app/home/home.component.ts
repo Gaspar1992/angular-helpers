@@ -1,7 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
+import {
+  PackageManagerService,
+  type PackageManager,
+} from '../core/services/package-manager.service';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
@@ -31,14 +36,14 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
         <div class="ambient-glow glow-secondary" aria-hidden="true"></div>
 
         <div
-          class="max-width-container grid grid-cols-1 place-items-center gap-10 sm:gap-12 @3xl:gap-16 min-w-0 relative z-10"
+          class="max-width-container grid grid-cols-1 place-items-center gap-5 sm:gap-6 min-w-0 relative z-10"
         >
           <header
-            class="text-center w-full max-w-3xl min-w-0 flex flex-col items-center gap-6 z-10"
+            class="text-center w-full max-w-3xl min-w-0 flex flex-col items-center gap-3.5 sm:gap-4 z-10"
           >
             <!-- Badge -->
             <div
-              class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
+              class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
             >
               <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
               <span class="text-[11px] font-bold uppercase tracking-widest">Angular v22 Ready</span>
@@ -46,7 +51,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
 
             <!-- Hero Headline -->
             <h1
-              class="text-4xl sm:text-5xl @3xl:text-[5rem] font-black leading-[1.1] tracking-tight text-balance text-base-content m-0"
+              class="text-4xl sm:text-5xl @3xl:text-[3.375rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
             >
               The Modular Toolkit for <br />
               <span
@@ -56,64 +61,100 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
             </h1>
 
             <p
-              class="text-base sm:text-lg @xl:text-xl text-base-content/75 font-medium text-balance max-w-2xl m-0"
+              class="text-sm sm:text-base text-base-content/75 font-medium text-balance max-w-xl m-0 leading-relaxed"
             >
-              Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage,
-              Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.
+              Signal-first, zoneless Angular libraries for Browser APIs, Security, Storage, Maps,
+              and Real-Time CRDTs.
             </p>
 
-            <!-- Ecosystem Quick Links -->
-            <div class="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
-              @for (p of packages; track p.npmPackage) {
-                <a
-                  [routerLink]="p.docsLink"
-                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-base-200/70 border border-base-content/10 text-base-content/80 hover:border-primary/40 hover:text-primary transition-colors no-underline"
-                >
-                  <app-package-icon [pkg]="p.name" [size]="15" />
-                  <span>{{ p.title ?? p.name }}</span>
-                </a>
-              }
-            </div>
-
             <!-- Actions -->
-            <div class="flex flex-wrap items-center justify-center gap-4 mt-2">
+            <div class="flex flex-wrap items-center justify-center gap-3.5 mt-0.5">
               <a
                 routerLink="/docs"
-                class="btn btn-primary btn-lg shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-8 border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-7 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 Get started
               </a>
-              <!-- Interactive install snippet -->
+              <a
+                routerLink="/demo"
+                class="btn btn-outline min-h-11 h-11 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-7 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                Explore Demos
+              </a>
+            </div>
+          </header>
+
+          <!-- Code Window + Synchronized Install & Action Bar -->
+          <div class="demo-card w-full max-w-4xl min-w-0 z-10 overflow-hidden rounded-2xl">
+            <app-code-window
+              [tabs]="codeTabs"
+              [activeTab]="activeTabIndex()"
+              (activeTabChange)="onTabChange($event)"
+              [attachedFooter]="true"
+            />
+
+            <div
+              class="px-4 py-3 border-t border-base-content/10 bg-base-200/90 flex flex-wrap items-center justify-between gap-3 text-xs"
+            >
+              <!-- Left: Segmented Package Manager Toggle -->
               <div
-                class="flex items-center gap-2 sm:gap-3 max-w-full min-w-0 bg-base-200/70 backdrop-blur-md border border-base-content/10 hover:border-primary/35 rounded-xl px-3 sm:px-4 py-2 shadow-inner transition-colors relative"
+                role="group"
+                aria-label="Package manager"
+                class="inline-flex items-center p-0.5 rounded-lg bg-base-100/90 border border-base-content/10"
+              >
+                @for (pm of packageManagers; track pm) {
+                  <button
+                    type="button"
+                    class="min-h-11 min-w-11 sm:min-h-7 sm:min-w-0 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                    [class.bg-primary]="pmService.current() === pm"
+                    [class.text-primary-content]="pmService.current() === pm"
+                    [class.text-base-content/70]="pmService.current() !== pm"
+                    [class.hover:text-base-content]="pmService.current() !== pm"
+                    [attr.aria-pressed]="pmService.current() === pm"
+                    (click)="selectPackageManager(pm)"
+                  >
+                    {{ pm }}
+                  </button>
+                }
+              </div>
+
+              <!-- Center: Synchronized Monospace Install Command + Copy Button -->
+              <div
+                class="flex items-center gap-2 max-w-full min-w-0 px-3 py-1 rounded-lg bg-base-100/90 border border-base-content/10 font-mono text-xs text-base-content/90"
               >
                 <code
-                  class="font-mono text-xs sm:text-sm text-base-content/90 font-semibold overflow-x-auto whitespace-nowrap no-scrollbar"
-                  >pnpm add @angular-helpers/browser-web-apis</code
+                  class="overflow-x-auto whitespace-nowrap no-scrollbar select-all"
+                  data-testid="hero-install-command"
+                  >{{ installCommand() }}</code
                 >
                 <button
                   type="button"
-                  class="btn btn-square btn-sm btn-ghost text-base-content/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors"
+                  class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-md text-base-content/70 hover:text-primary hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
                   [class.text-success]="copied()"
-                  [attr.aria-label]="copied() ? 'Command copied to clipboard' : 'Copy command'"
+                  [attr.aria-label]="
+                    copied() ? 'Install command copied to clipboard' : 'Copy install command'
+                  "
+                  [title]="copied() ? 'Copied!' : 'Copy install command'"
                   (click)="copyInstallCommand()"
                 >
                   @if (copied()) {
                     <svg
-                      width="16"
-                      height="16"
+                      aria-hidden="true"
+                      width="15"
+                      height="15"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
                       stroke-width="2.5"
-                      class="text-success animate-in fade-in zoom-in duration-200"
+                      class="text-success"
                     >
                       <polyline points="20 6 9 17 4 12"></polyline>
                     </svg>
                   } @else {
                     <svg
-                      width="16"
-                      height="16"
+                      aria-hidden="true"
+                      width="15"
+                      height="15"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -124,16 +165,28 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
                     </svg>
                   }
                 </button>
-                <span class="sr-only" role="status" aria-live="polite">
-                  {{ copied() ? 'Command copied to clipboard' : '' }}
-                </span>
+              </div>
+
+              <!-- Right: Contextual Docs & Demo Links -->
+              <div class="flex items-center gap-4 text-xs font-semibold">
+                @if (activeTab().docsLink; as docsLink) {
+                  <a
+                    [routerLink]="docsLink"
+                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  >
+                    Read Docs
+                  </a>
+                }
+                @if (activeTab().demoLink; as demoLink) {
+                  <a
+                    [routerLink]="demoLink"
+                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  >
+                    Live Demo
+                  </a>
+                }
               </div>
             </div>
-          </header>
-
-          <!-- Code Window -->
-          <div class="demo-card w-full max-w-4xl min-w-0 z-10 overflow-hidden">
-            <app-code-window [tabs]="codeTabs" />
           </div>
         </div>
       </section>
@@ -347,7 +400,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
   styles: `
     @reference "../../styles.css";
     .hero-section {
-      @apply relative overflow-hidden pt-20 sm:pt-24 pb-24 sm:pb-32 border-b border-base-300 bg-base-100;
+      @apply relative overflow-hidden pt-6 sm:pt-7 pb-12 sm:pb-16 border-b border-base-300 bg-base-100;
     }
     .hero-grid {
       position: absolute;
@@ -406,6 +459,12 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly pmService = inject(PackageManagerService);
+
+  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.seo.updateMetadata({
@@ -415,18 +474,62 @@ export class HomeComponent {
       keywords:
         'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
     });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+    });
   }
 
   protected readonly features = HOME_FEATURES;
   protected readonly stats = HOME_STATS;
   protected readonly packages = HOME_PACKAGES;
   protected readonly codeTabs = HOME_CODE_TABS;
+  protected readonly packageManagers: readonly PackageManager[] = ['pnpm', 'npm', 'yarn', 'bun'];
 
+  protected readonly activeTabIndex = signal(0);
+  protected readonly activeTab = computed(
+    () => this.codeTabs[this.activeTabIndex()] ?? this.codeTabs[0],
+  );
+  protected readonly installCommand = computed(() =>
+    this.pmService.getInstallCommand(
+      this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
+    ),
+  );
   protected readonly copied = signal(false);
 
-  copyInstallCommand() {
-    navigator.clipboard.writeText('pnpm add @angular-helpers/browser-web-apis');
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+  protected onTabChange(index: number): void {
+    this.activeTabIndex.set(index);
+    this.resetCopiedState();
+  }
+
+  protected selectPackageManager(pm: PackageManager): void {
+    this.pmService.setPackageManager(pm);
+    this.resetCopiedState();
+  }
+
+  async copyInstallCommand(): Promise<void> {
+    const command = this.installCommand();
+    const ok = await this.clipboard.writeText(command);
+    if (ok) {
+      this.copied.set(true);
+      this.liveAnnouncer.announce(`${command} copied to clipboard`);
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => {
+        this.copied.set(false);
+        this.copyResetTimer = null;
+      }, 2000);
+    }
+  }
+
+  private resetCopiedState(): void {
+    if (this.copyResetTimer) {
+      clearTimeout(this.copyResetTimer);
+      this.copyResetTimer = null;
+    }
+    this.copied.set(false);
   }
 }
