@@ -13,7 +13,7 @@ export class NotificationService extends BrowserApiBaseService {
   }
 
   get permission(): NotificationPermission {
-    if (!this.isBrowserEnvironment() || !('Notification' in window)) {
+    if (!this.isBrowserEnvironment() || !this.window || !('Notification' in this.window)) {
       return 'default';
     }
     return Notification.permission;

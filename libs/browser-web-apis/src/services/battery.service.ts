@@ -26,7 +26,7 @@ export class BatteryService extends BrowserApiBaseService {
     this.ensureSupported();
 
     try {
-      const nav = navigator as NavigatorWithBattery;
+      const nav = this.navigator as NavigatorWithBattery;
       this.batteryManager = await nav.getBattery!();
 
       const batteryInfo = this.getBatteryInfo();

@@ -2,6 +2,10 @@
   "name": "@angular-helpers/testing",
   "version": "22.3.0",
   "description": "Streamlined testing utilities for modern Angular applications",
+  "schematics": "./schematics/collection.json",
+  "ng-add": {
+    "save": "devDependencies"
+  },
   "keywords": [
     "angular",
     "typescript",
@@ -27,13 +31,15 @@
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs testing",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/testing",
     "lint": "eslint ."
   },
   "dependencies": {
+    "@angular-helpers/core": "workspace:*",
     "tslib": "catalog:"
   },
   "peerDependencies": {

@@ -1,6 +1,13 @@
-import { assertInInjectionContext, signal, type Signal, type ResourceRef } from '@angular/core';
+import {
+  assertInInjectionContext,
+  inject,
+  signal,
+  type Signal,
+  type ResourceRef,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
+import { NAVIGATOR } from '@angular-helpers/core';
 import { createBrowserSignal, injectIsBrowser } from '../tokens/ssr.token';
 
 interface BatteryManagerLike extends EventTarget {
@@ -31,10 +38,8 @@ export interface BatteryResourceRef {
 export function injectBatteryResource(): BatteryResourceRef {
   assertInInjectionContext(injectBatteryResource);
   const isBrowser = injectIsBrowser();
-  const supported = createBrowserSignal(
-    () => typeof navigator !== 'undefined' && 'getBattery' in navigator,
-    false,
-  );
+  const nav = inject(NAVIGATOR) as NavigatorWithBattery;
+  const supported = createBrowserSignal(() => Boolean(nav && 'getBattery' in nav), false);
 
   const requestState = signal<{ trigger: number }>({ trigger: 0 });
 
@@ -67,7 +72,6 @@ export function injectBatteryResource(): BatteryResourceRef {
           'dischargingtimechange',
         ];
 
-        const nav = navigator as NavigatorWithBattery;
         nav.getBattery!()
           .then((m) => {
             if (disposed) return;

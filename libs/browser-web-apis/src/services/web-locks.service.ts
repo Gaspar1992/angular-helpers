@@ -53,7 +53,7 @@ export class WebLocksService extends BrowserApiBaseService {
   /** Returns true when the Web Locks API (navigator.locks) is available in the current environment. */
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
-    return !!(navigator as unknown as NavigatorWithLocks).locks;
+    return !!(this.navigator as unknown as NavigatorWithLocks)?.locks;
   }
 
   /**
@@ -66,7 +66,7 @@ export class WebLocksService extends BrowserApiBaseService {
     options: LockOptionsLike = {},
   ): Promise<T> {
     this.ensureSupported();
-    const nav = navigator as unknown as NavigatorWithLocks;
+    const nav = this.navigator as unknown as NavigatorWithLocks;
     if (Object.keys(options).length === 0) {
       return nav.locks!.request<T>(name, () => callback());
     }
@@ -79,7 +79,7 @@ export class WebLocksService extends BrowserApiBaseService {
    */
   query(): Promise<LockManagerSnapshot> {
     this.ensureSupported();
-    return (navigator as unknown as NavigatorWithLocks).locks!.query();
+    return (this.navigator as unknown as NavigatorWithLocks).locks!.query();
   }
 
   protected override ensureSupported(): void {

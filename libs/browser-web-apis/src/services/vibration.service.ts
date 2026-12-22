@@ -31,7 +31,7 @@ export class VibrationService extends BrowserApiBaseService {
   /** Triggers device vibration using a single duration in milliseconds or an alternating pulse/pause pattern. */
   vibrate(pattern: VibrationPattern = 200): boolean {
     if (!this.isSupported()) return false;
-    return navigator.vibrate(pattern);
+    return this.navigator.vibrate(pattern);
   }
 
   /** Triggers a short, crisp haptic vibration pattern indicating a successful action. */

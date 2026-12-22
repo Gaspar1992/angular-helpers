@@ -1,7 +1,7 @@
 import { inject, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subject } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { generateId } from '@angular-helpers/core/utils';
+import { filter, Observable, Subject } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import { BROWSER_API_LOGGER } from '../tokens/logger.token';
 import type { BrowserCapabilityId } from './browser-capability.service';
@@ -145,7 +145,7 @@ export class WebWorkerService extends BrowserApiBaseService {
       return;
     }
     const message: WorkerMessage = {
-      id: task.id ?? this.generateId(),
+      id: task.id ?? generateId('msg'),
       type: task.type,
       data: task.data,
       timestamp: Date.now(),
@@ -180,7 +180,7 @@ export class WebWorkerService extends BrowserApiBaseService {
     if (!entry || !entry.worker) {
       return Promise.reject(new Error(`Worker "${workerName}" not found`));
     }
-    const id = this.generateId();
+    const id = generateId('msg');
     const timeoutMs = opts?.timeout ?? DEFAULT_REQUEST_TIMEOUT;
 
     return new Promise<TRes>((resolve, reject) => {
@@ -287,7 +287,7 @@ export class WebWorkerService extends BrowserApiBaseService {
       }
 
       const message: WorkerMessage = {
-        id: data.id ?? this.generateId(),
+        id: data.id ?? generateId('msg'),
         type: data.type ?? 'message',
         data: data.data,
         timestamp: data.timestamp ?? Date.now(),
@@ -334,12 +334,5 @@ export class WebWorkerService extends BrowserApiBaseService {
       this.entries.set(workerName, entry);
     }
     return entry;
-  }
-
-  private generateId(): string {
-    if (typeof globalThis.crypto?.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   }
 }

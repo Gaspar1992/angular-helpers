@@ -125,11 +125,3 @@ export function generateServiceGroups(
       items: grouped[cat],
     }));
 }
-
-/**
- * Validates that all services have categories assigned.
- * Returns list of service IDs missing categories.
- */
-export function validateServiceCategories(services: ServiceDoc[]): string[] {
-  return services.filter((s) => !s.category).map((s) => s.id);
-}

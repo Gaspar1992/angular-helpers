@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-imports */
 import { DestroyRef, inject } from '@angular/core';
-import { detectTransferables } from '@angular-helpers/core/utils';
+import { detectTransferables, generateId } from '@angular-helpers/core/utils';
 import { injectPlatform } from '../utils/platform';
 
 export function injectWorkerPool(
@@ -100,6 +100,8 @@ export interface WorkerPoolOptions {
   onCrash?: (error: unknown) => void;
   /** Callback for a fallback execution if worker is not available (e.g. SSR) */
   fallbackExecutor?: (type: string, data: unknown) => Promise<unknown>;
+  /** Defer worker creation until warmUp() or the first execute() call. Default: false */
+  lazy?: boolean;
 }
 
 /**
@@ -115,7 +117,20 @@ export class WorkerPool {
   private consecutiveCrashes = 0;
 
   constructor(private options: WorkerPoolOptions) {
-    this.initWorker();
+    if (!options.lazy) {
+      this.initWorker();
+    }
+  }
+
+  /**
+   * Initializes the worker once if it has not been initialized yet.
+   * Safe to call multiple times — subsequent calls are no-ops once initialization
+   * has started, succeeded, or failed.
+   */
+  warmUp(): void {
+    if (!this.worker && !this.workerPromise && !this.initError && this.consecutiveCrashes < 3) {
+      this.initWorker();
+    }
   }
 
   private initWorker(): void {
@@ -181,6 +196,7 @@ export class WorkerPool {
   private restartWorker(): void {
     this.terminate();
     if (this.consecutiveCrashes >= 3) {
+      // oxlint-disable-next-line no-console
       console.error(
         'WorkerPool: Web Worker crashed repeatedly. Halting restarts to prevent infinite loops.',
       );
@@ -232,6 +248,10 @@ export class WorkerPool {
     data: unknown,
     timeoutMsOrOptions?: number | { timeoutMs?: number; transfer?: Transferable[] },
   ): Promise<T> {
+    if (this.options.lazy) {
+      this.warmUp();
+    }
+
     if (this.workerPromise) {
       await this.workerPromise;
     }
@@ -257,11 +277,7 @@ export class WorkerPool {
     const explicitTransfer = options.transfer;
 
     return new Promise<T>((resolve, reject) => {
-      const randomPart =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : Math.random().toString(36).substring(2, 9);
-      const taskId = `${type}_${Date.now()}_${randomPart}`;
+      const taskId = `${type}_${Date.now()}_${generateId('task')}`;
       const activeTimeout = timeoutMs ?? this.options.defaultTimeout ?? 5000;
 
       const task: WorkerTaskConfig<unknown> = {

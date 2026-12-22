@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { NAVIGATOR } from '@angular-helpers/core';
 
 export interface ClipboardRef {
   /** Last text successfully read from the clipboard, or `null`. */
@@ -25,6 +26,7 @@ export function injectClipboard(): ClipboardRef {
   assertInInjectionContext(injectClipboard);
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID);
+  const nav = inject(NAVIGATOR);
   const isBrowser = isPlatformBrowser(platformId);
 
   const supported = signal<boolean>(false);
@@ -37,7 +39,7 @@ export function injectClipboard(): ClipboardRef {
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && !!navigator.clipboard);
+      supported.set(Boolean(nav && nav.clipboard));
     });
 
     destroyRef.onDestroy(() => {
@@ -57,7 +59,7 @@ export function injectClipboard(): ClipboardRef {
     }
     busy.set(true);
     try {
-      await navigator.clipboard.writeText(value);
+      await nav.clipboard.writeText(value);
       if (!disposed) {
         text.set(value);
         error.set(null);
@@ -78,7 +80,7 @@ export function injectClipboard(): ClipboardRef {
     }
     busy.set(true);
     try {
-      const value = await navigator.clipboard.readText();
+      const value = await nav.clipboard.readText();
       if (!disposed) {
         text.set(value);
         error.set(null);

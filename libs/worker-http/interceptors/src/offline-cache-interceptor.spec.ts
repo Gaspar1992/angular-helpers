@@ -88,6 +88,12 @@ describe('offlineCacheInterceptor', () => {
     }
   });
 
+  const flushMicrotasks = async (turns = 6): Promise<void> => {
+    for (let i = 0; i < turns; i++) {
+      await Promise.resolve();
+    }
+  };
+
   it('performs standard network-first fetching and populates cache', async () => {
     const next = vi.fn().mockResolvedValue(makeResponse({ count: 10 }));
     const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
@@ -96,8 +102,170 @@ describe('offlineCacheInterceptor', () => {
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(result.body).toEqual({ count: 10 });
+
+    await flushMicrotasks();
+
     expect(mockCaches.open).toHaveBeenCalledWith('ah-http-offline-cache');
     expect(mockCache.put).toHaveBeenCalled();
+  });
+
+  it('resolves network-first requests before a delayed cache.put finishes', async () => {
+    let resolvePut!: () => void;
+    let putCompleted = false;
+    mockCache.put.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePut = () => {
+            putCompleted = true;
+            resolve();
+          };
+        }),
+    );
+
+    const next = vi.fn().mockResolvedValue(makeResponse({ fast: true }));
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+
+    const result = await interceptor(req, next);
+
+    expect(result.body).toEqual({ fast: true });
+    expect(putCompleted).toBe(false);
+
+    await flushMicrotasks();
+    expect(mockCache.put).toHaveBeenCalledTimes(1);
+    expect(putCompleted).toBe(false);
+
+    resolvePut();
+    await flushMicrotasks();
+    expect(putCompleted).toBe(true);
+  });
+
+  it('calls caches.open only once across 20 consecutive GET requests in network-first and cache-first', async () => {
+    const networkFirst = offlineCacheInterceptor({ strategy: 'network-first' });
+    const nextNetwork = vi.fn().mockResolvedValue(makeResponse({ ok: true }));
+
+    for (let i = 0; i < 20; i++) {
+      const result = await networkFirst({ ...req, url: `${req.url}/${i}` }, nextNetwork);
+      expect(result.body).toEqual({ ok: true });
+    }
+    await flushMicrotasks();
+    expect(mockCaches.open).toHaveBeenCalledTimes(1);
+
+    mockCaches.open.mockClear();
+
+    const cacheFirst = offlineCacheInterceptor({ strategy: 'cache-first' });
+    const nextCache = vi.fn().mockResolvedValue(makeResponse({ cached: true }));
+
+    for (let i = 0; i < 20; i++) {
+      const result = await cacheFirst(req, nextCache);
+      expect(result.body).toEqual({ cached: true });
+    }
+    await flushMicrotasks();
+    expect(mockCaches.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to next(req) when caches.open rejects and retries open on the next request', async () => {
+    const logger = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    mockCaches.open
+      .mockRejectedValueOnce(new Error('CacheStorage unavailable'))
+      .mockResolvedValue(mockCache);
+
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first', logger });
+    const next1 = vi.fn().mockResolvedValue(makeResponse({ attempt: 1 }));
+    const next2 = vi.fn().mockResolvedValue(makeResponse({ attempt: 2 }));
+
+    const result1 = await interceptor(req, next1);
+    expect(result1.body).toEqual({ attempt: 1 });
+    expect(next1).toHaveBeenCalledTimes(1);
+
+    await flushMicrotasks();
+    expect(mockCaches.open).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+
+    const result2 = await interceptor(req, next2);
+    expect(result2.body).toEqual({ attempt: 2 });
+
+    await flushMicrotasks();
+    expect(mockCaches.open).toHaveBeenCalledTimes(2);
+    expect(mockCache.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to next(req) in cache-first when caches.open rejects and retries open on subsequent access', async () => {
+    mockCaches.open.mockRejectedValueOnce(new Error('SecurityError')).mockResolvedValue(mockCache);
+
+    const interceptor = offlineCacheInterceptor({ strategy: 'cache-first' });
+    const next = vi.fn().mockResolvedValue(makeResponse({ recovered: true }));
+
+    const result = await interceptor(req, next);
+    expect(result.body).toEqual({ recovered: true });
+    expect(next).toHaveBeenCalledTimes(1);
+
+    await flushMicrotasks();
+    expect(mockCaches.open).toHaveBeenCalledTimes(2);
+    expect(mockCache.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for an in-flight background write on the same cacheKey during immediate offline fallback', async () => {
+    let resolvePut!: () => void;
+    const originalPutImpl = mockCache.put.getMockImplementation();
+    mockCache.put.mockImplementation(
+      (key: string, val: unknown) =>
+        new Promise<void>((resolve) => {
+          resolvePut = () => {
+            void originalPutImpl?.(key, val);
+            resolve();
+          };
+        }),
+    );
+
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+
+    const firstResult = await interceptor(req, vi.fn().mockResolvedValue(makeResponse({ id: 99 })));
+    expect(firstResult.body).toEqual({ id: 99 });
+
+    // Immediately trigger offline fallback while the background write is still in flight
+    const fallbackPromise = interceptor(req, vi.fn().mockRejectedValue(new Error('Offline')));
+
+    await flushMicrotasks();
+    expect(mockCache.put).toHaveBeenCalledTimes(1);
+    expect(mockCache.match).not.toHaveBeenCalled();
+
+    resolvePut();
+    const fallbackResult = await fallbackPromise;
+    expect(fallbackResult.status).toBe(200);
+    expect(fallbackResult.body).toEqual({ id: 99 });
+    expect(mockCache.match).toHaveBeenCalledTimes(1);
+  });
+
+  it('never calls caches.open for non-GET requests', async () => {
+    const postReq: SerializableRequest = {
+      ...req,
+      method: 'POST',
+      body: { name: 'Alice' },
+    };
+    const next = vi.fn().mockResolvedValue(makeResponse({ created: true }));
+    const interceptor = offlineCacheInterceptor();
+
+    const result = await interceptor(postReq, next);
+
+    expect(result.body).toEqual({ created: true });
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(mockCaches.open).not.toHaveBeenCalled();
+  });
+
+  it('falls back to next(req) when Cache API is not available', async () => {
+    delete (globalThis as any).caches;
+    const next = vi.fn().mockResolvedValue(makeResponse({ direct: true }));
+    const interceptor = offlineCacheInterceptor();
+
+    const result = await interceptor(req, next);
+
+    expect(result.body).toEqual({ direct: true });
+    expect(next).toHaveBeenCalledTimes(1);
   });
 
   it('serves cached response when offline/network failure in network-first strategy', async () => {

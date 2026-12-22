@@ -37,12 +37,14 @@ export class CredentialManagementService extends BrowserApiBaseService {
 
   /** Returns true when the Credential Management API (navigator.credentials) is available. */
   override isSupported(): boolean {
-    return this.isBrowserEnvironment() && 'credentials' in navigator;
+    return (
+      this.isBrowserEnvironment() && Boolean(this.navigator && 'credentials' in this.navigator)
+    );
   }
 
   /** Returns true when WebAuthn (PublicKeyCredential) is supported by the browser. */
   isPublicKeySupported(): boolean {
-    return this.isSupported() && 'PublicKeyCredential' in window;
+    return this.isSupported() && Boolean(this.window && 'PublicKeyCredential' in this.window);
   }
 
   /** Retrieves a stored or federated credential matching the given CredentialRequestOptions. */
@@ -50,7 +52,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    return navigator.credentials.get(options);
+    return this.navigator.credentials.get(options);
   }
 
   /** Stores a Credential in the browser's credential manager. */
@@ -58,7 +60,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    await navigator.credentials.store(credential);
+    await this.navigator.credentials.store(credential);
   }
 
   /** Creates a PasswordCredential from the provided user credentials data. */
@@ -66,7 +68,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    return navigator.credentials.create({
+    return this.navigator.credentials.create({
       password: data,
     } as CredentialCreationOptions) as Promise<Credential>;
   }
@@ -76,7 +78,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
     if (!this.isPublicKeySupported()) {
       throw new Error('PublicKeyCredential API not supported');
     }
-    return navigator.credentials.create({
+    return this.navigator.credentials.create({
       publicKey: options as unknown as PublicKeyCredentialCreationOptions,
     });
   }
@@ -84,7 +86,7 @@ export class CredentialManagementService extends BrowserApiBaseService {
   /** Prevents automatic silent sign-in on subsequent visits until the user explicitly signs in again. */
   async preventSilentAccess(): Promise<void> {
     if (!this.isSupported()) return;
-    await navigator.credentials.preventSilentAccess();
+    await this.navigator.credentials.preventSilentAccess();
   }
 
   /** Checks whether conditional UI mediation (passkey autofill) is supported by the browser. */

@@ -8,7 +8,7 @@ import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
-import { OlMapService, featureToOlFeature, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import type {
   VectorLayerConfig,
   HeatmapLayerConfig,
@@ -16,6 +16,7 @@ import type {
   AutoFitOptions,
 } from '../models/layer.types';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
+import { clearFeatureSyncCache, syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import {
   buildClusterSource,
   DEFAULT_FORMAT_FACTORIES,
@@ -43,11 +44,13 @@ function disposeSourceTree(source: SourceWrapper): void {
   if (typeof source.getSource === 'function') {
     const underlying = source.getSource() as SourceWrapper | null | undefined;
     if (underlying && typeof underlying.dispose === 'function') {
+      clearFeatureSyncCache(underlying);
       underlying.clear?.(true);
       underlying.dispose();
     }
   }
   if (typeof source.dispose === 'function') {
+    clearFeatureSyncCache(source);
     source.clear?.(true);
     source.dispose();
   }
@@ -348,7 +351,10 @@ export class OlLayerService {
       ? clusterSource.getSource()
       : (source as VectorSource);
 
-    vectorSource?.clear();
+    if (vectorSource) {
+      clearFeatureSyncCache(vectorSource);
+      vectorSource.clear();
+    }
   }
 
   updateFeatures(id: string, features: VectorLayerConfig['features']): void {
@@ -373,36 +379,13 @@ export class OlLayerService {
     if (!(vectorSource instanceof VectorSource)) return;
 
     if (features) {
-      const newFeatureIds = new Set<string | number>(features.map((f) => f.id));
-      const sourceFeatures = vectorSource.getFeatures();
-
-      sourceFeatures.forEach((f) => {
-        const fId = f.getId();
-        if (fId !== undefined && !newFeatureIds.has(fId)) {
-          vectorSource.removeFeature(f);
-        }
-      });
-
-      const existingIds = new Set(
-        vectorSource
-          .getFeatures()
-          .map((f) => f.getId())
-          .filter((fId): fId is string | number => fId !== undefined),
-      );
-
-      const featuresToAdd = features.filter((f) => !existingIds.has(f.id));
-
-      if (featuresToAdd.length > 0) {
-        const olFeatures = featuresToAdd.map((f) => {
-          const olf = featureToOlFeature(f, {
-            sourceProjection: sourceProj,
-            targetProjection: targetProj,
-          });
-          if (f.style) olf.set(STYLE_PROP, f.style);
-          return olf;
+      this.zoneHelper.runOutsideAngular(() => {
+        syncVectorSourceFeatures(vectorSource, features, {
+          sourceProjection: sourceProj,
+          targetProjection: targetProj,
+          styleProp: STYLE_PROP,
         });
-        vectorSource.addFeatures(olFeatures);
-      }
+      });
     }
   }
 

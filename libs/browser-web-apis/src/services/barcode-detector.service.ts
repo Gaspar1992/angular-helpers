@@ -34,10 +34,6 @@ interface BarcodeDetectorConstructor {
   getSupportedFormats(): Promise<BarcodeFormat[]>;
 }
 
-function getBarcodeDetectorClass(): BarcodeDetectorConstructor | undefined {
-  return (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
-}
-
 @Injectable({
   providedIn: 'root',
 })
@@ -46,9 +42,14 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
     return 'barcode-detector';
   }
 
+  private getBarcodeDetectorClass(): BarcodeDetectorConstructor | undefined {
+    return (this.window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor })
+      ?.BarcodeDetector;
+  }
+
   /** Returns true when the browser supports the Shape Detection BarcodeDetector API. */
   override isSupported(): boolean {
-    return this.isBrowserEnvironment() && 'BarcodeDetector' in window;
+    return this.isBrowserEnvironment() && Boolean(this.window && 'BarcodeDetector' in this.window);
   }
 
   /** Resolves with the list of BarcodeFormat types supported by the current browser. */
@@ -56,7 +57,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       return [];
     }
-    return getBarcodeDetectorClass()!.getSupportedFormats();
+    return this.getBarcodeDetectorClass()!.getSupportedFormats();
   }
 
   /** Scans an ImageBitmapSource (image, video, canvas, or bitmap) and resolves with all detected barcodes. */
@@ -65,7 +66,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
       throw new Error('BarcodeDetector API not supported');
     }
 
-    const detector = new (getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
+    const detector = new (this.getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
     return detector.detect(source);
   }
 
@@ -80,7 +81,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
         return () => {};
       }
 
-      const detector = new (getBarcodeDetectorClass()!)(
+      const detector = new (this.getBarcodeDetectorClass()!)(
         options.formats ? { formats: options.formats } : undefined,
       );
 

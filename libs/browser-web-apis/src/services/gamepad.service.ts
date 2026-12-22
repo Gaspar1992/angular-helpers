@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
@@ -14,6 +14,8 @@ export type { GamepadState };
 
 @Injectable()
 export class GamepadService extends BrowserApiBaseService {
+  private readonly ngZone = inject(NgZone, { optional: true });
+
   protected override getApiName(): string {
     return 'gamepad';
   }
@@ -31,7 +33,7 @@ export class GamepadService extends BrowserApiBaseService {
   /** Returns an array of GamepadState objects for all currently connected gamepads. */
   getConnectedGamepads(): GamepadState[] {
     if (!this.isSupported()) return [];
-    return navigator
+    return this.navigator
       .getGamepads()
       .filter((gp): gp is Gamepad => gp !== null)
       .map((gp) => ({
@@ -57,6 +59,6 @@ export class GamepadService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('Gamepad API not supported')));
     }
-    return gamepadPollStream(index, intervalMs);
+    return gamepadPollStream(index, intervalMs, this.ngZone);
   }
 }

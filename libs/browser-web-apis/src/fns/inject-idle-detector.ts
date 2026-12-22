@@ -8,6 +8,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { WINDOW } from '@angular-helpers/core';
 import type { IdleState, IdleDetectorOptions } from '../services/idle-detector.service';
 
 export interface IdleDetectorRef {
@@ -29,6 +30,7 @@ export function injectIdleDetector(): IdleDetectorRef {
   assertInInjectionContext(injectIdleDetector);
   const platformId = inject(PLATFORM_ID);
   const destroyRef = inject(DestroyRef);
+  const win = inject(WINDOW);
   const isBrowser = isPlatformBrowser(platformId);
 
   const supported = signal<boolean>(false);
@@ -52,8 +54,8 @@ export function injectIdleDetector(): IdleDetectorRef {
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      const hasDetector = typeof window !== 'undefined' && 'IdleDetector' in window;
-      supported.set(hasDetector && window.isSecureContext);
+      const hasDetector = Boolean(win && 'IdleDetector' in win);
+      supported.set(hasDetector && Boolean(win.isSecureContext));
     });
 
     destroyRef.onDestroy(() => {
@@ -84,7 +86,7 @@ export function injectIdleDetector(): IdleDetectorRef {
 
   const requestPermission = async (): Promise<PermissionState> => {
     if (!supported()) return 'denied';
-    const IdleDetectorClass = (window as unknown as WindowWithIdleDetector).IdleDetector;
+    const IdleDetectorClass = (win as unknown as WindowWithIdleDetector).IdleDetector;
     return IdleDetectorClass.requestPermission();
   };
 
@@ -97,7 +99,7 @@ export function injectIdleDetector(): IdleDetectorRef {
     stop();
     error.set(null);
 
-    const IdleDetectorClass = (window as unknown as WindowWithIdleDetector).IdleDetector;
+    const IdleDetectorClass = (win as unknown as WindowWithIdleDetector).IdleDetector;
     detector = new IdleDetectorClass();
 
     abortController = new AbortController();

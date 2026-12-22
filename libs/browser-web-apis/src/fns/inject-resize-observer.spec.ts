@@ -1,25 +1,40 @@
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID, ElementRef, signal } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  ElementRef,
+  EnvironmentInjector,
+  PLATFORM_ID,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectResizeObserver } from './inject-resize-observer';
 
 describe('injectResizeObserver', () => {
   let roCallback: any;
+  let roObserve: ReturnType<typeof vi.fn>;
+  let roUnobserve: ReturnType<typeof vi.fn>;
+  let roDisconnect: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    roObserve = vi.fn();
+    roUnobserve = vi.fn();
+    roDisconnect = vi.fn();
+
     class MockResizeObserver {
       constructor(cb: any) {
         roCallback = cb;
       }
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
+      observe = roObserve;
+      unobserve = roUnobserve;
+      disconnect = roDisconnect;
     }
 
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -99,5 +114,59 @@ describe('injectResizeObserver', () => {
       await new Promise((r) => setTimeout(r, 30));
       expect(ref.width()).toBe(300);
     });
+  });
+
+  it('should support throttling resize events when throttleMs is specified', () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectResizeObserver(el, { throttleMs: 50 });
+
+      roCallback([{ contentRect: { width: 120, height: 60 } }]);
+      expect(ref.width()).toBe(120); // Leading
+
+      roCallback([{ contentRect: { width: 240, height: 120 } }]);
+      expect(ref.width()).toBe(120); // Throttled
+
+      vi.advanceTimersByTime(50);
+      expect(ref.width()).toBe(240); // Trailing
+    });
+  });
+
+  it('should be a no-op during SSR', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectResizeObserver(el);
+
+      expect(ref.size()).toBeNull();
+      expect(ref.width()).toBe(0);
+      expect(roObserve).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should disconnect observer on destroy', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const el = document.createElement('div');
+
+    runInInjectionContext(envInjector, () => {
+      injectResizeObserver(el);
+    });
+
+    expect(roObserve).toHaveBeenCalledWith(el, {});
+    envInjector.destroy();
+    expect(roUnobserve).toHaveBeenCalledWith(el);
+    expect(roDisconnect).toHaveBeenCalledTimes(1);
   });
 });

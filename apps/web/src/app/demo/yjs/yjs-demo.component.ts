@@ -6,9 +6,7 @@ import {
 } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
-import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import * as Y from 'yjs';
 import {
   applyAwarenessUpdate,
@@ -26,7 +24,7 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [CommonModule, FormsModule, YjsTextDirective, DemoHeroComponent],
+  imports: [YjsTextDirective, DemoHeroComponent],
   template: `
     <div class="demo-page">
       <app-demo-hero

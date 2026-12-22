@@ -14,7 +14,7 @@ export class ClipboardService extends BrowserApiBaseService {
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (!navigator.clipboard) {
+    if (!this.navigator?.clipboard) {
       throw new Error('Clipboard API not supported \u2014 a secure context (HTTPS) is required');
     }
   }
@@ -23,7 +23,7 @@ export class ClipboardService extends BrowserApiBaseService {
   async writeText(text: string): Promise<void> {
     this.ensureSupported();
     try {
-      await navigator.clipboard.writeText(text);
+      await this.navigator.clipboard.writeText(text);
     } catch (error) {
       this.logError('Error writing to clipboard:', error);
       throw error;
@@ -34,7 +34,7 @@ export class ClipboardService extends BrowserApiBaseService {
   async readText(): Promise<string> {
     this.ensureSupported();
     try {
-      return await navigator.clipboard.readText();
+      return await this.navigator.clipboard.readText();
     } catch (error) {
       this.logError('Error reading from clipboard:', error);
       throw error;

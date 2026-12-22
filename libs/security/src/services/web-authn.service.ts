@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { base64UrlToBytes, bytesToBase64Url } from '@angular-helpers/core/utils';
 
 // --- JSON Interfaces for WebAuthn ---
 
@@ -221,29 +222,13 @@ export class WebAuthnService {
    * Converts an ArrayBuffer to a base64url-encoded string.
    */
   bufferToBase64url(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    const base64 = btoa(binary);
-    return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    return bytesToBase64Url(buffer);
   }
 
   /**
    * Converts a base64url-encoded string to an ArrayBuffer.
    */
   base64urlToBuffer(base64url: string): ArrayBuffer {
-    let base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = base64.length % 4;
-    if (pad) {
-      base64 += '='.repeat(4 - pad);
-    }
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes.buffer;
+    return base64UrlToBytes(base64url).buffer;
   }
 }

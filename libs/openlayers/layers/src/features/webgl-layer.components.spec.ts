@@ -9,7 +9,16 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+
+vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+  return {
+    ...actual,
+    featureToOlFeature: vi.fn(actual.featureToOlFeature),
+  };
+});
+
+import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlWebGLTileLayerComponent } from './webgl-tile-layer.component';
 import { OlWebGLVectorLayerComponent } from './webgl-vector-layer.component';
 import XYZ from 'ol/source/XYZ';
@@ -378,6 +387,109 @@ describe('WebGL Layer Components', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mapMock.addLayer).not.toHaveBeenCalled();
+      componentRef.destroy();
+    });
+
+    it('incrementally diffs features outside Angular zone and projects only added or modified items', async () => {
+      const projectSpy = vi.mocked(featureToOlFeature);
+      projectSpy.mockClear();
+
+      const zoneSpy = {
+        runOutsideAngular: vi.fn(<T>(f: () => T) => f()),
+        runInsideAngular: vi.fn(<T>(f: () => T) => f()),
+      };
+
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [
+          { provide: OlMapService, useValue: mapServiceMock },
+          { provide: OlZoneHelper, useValue: zoneSpy },
+        ],
+        parent,
+      );
+
+      const appRef = parent.get(ApplicationRef);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+
+      const componentRef = createComponent(OlWebGLVectorLayerComponent, {
+        environmentInjector: env,
+        hostElement: host,
+      });
+
+      const initialFeatures = Array.from({ length: 10 }, (_, idx) => ({
+        id: `m-${idx}`,
+        geometry: { type: 'Point' as const, coordinates: [idx, idx] as [number, number] },
+        properties: { idx },
+      }));
+
+      componentRef.setInput('id', 'webgl-diff');
+      componentRef.setInput('features', initialFeatures);
+
+      appRef.attachView(componentRef.hostView);
+      componentRef.changeDetectorRef.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      // Ensure layer reference exists in jsdom (where WebGL2 context may be unavailable)
+      (componentRef.instance as any).layer = {
+        setStyle: vi.fn(),
+        setOpacity: vi.fn(),
+        setVisible: vi.fn(),
+        setZIndex: vi.fn(),
+        updateStyleVariables: vi.fn(),
+        dispose: vi.fn(),
+      };
+
+      const source: VectorSource = (componentRef.instance as any).vectorSource;
+      const clearSpy = vi.spyOn(source, 'clear');
+      clearSpy.mockClear();
+      projectSpy.mockClear();
+      zoneSpy.runOutsideAngular.mockClear();
+
+      // Modify 1 feature and add 1 feature; keep 9 unchanged
+      const updatedFeatures = [
+        ...initialFeatures.slice(0, 9),
+        {
+          id: 'm-9',
+          geometry: { type: 'Point' as const, coordinates: [99, 99] as [number, number] },
+          properties: { idx: 9, updated: true },
+        },
+        {
+          id: 'm-10',
+          geometry: { type: 'Point' as const, coordinates: [10, 10] as [number, number] },
+          properties: { idx: 10 },
+        },
+      ];
+
+      componentRef.setInput('features', updatedFeatures);
+      componentRef.changeDetectorRef.detectChanges();
+      appRef.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(zoneSpy.runOutsideAngular).toHaveBeenCalled();
+      expect(clearSpy).not.toHaveBeenCalled();
+      expect(projectSpy).toHaveBeenCalledTimes(2);
+      expect(source.getFeatures()).toHaveLength(11);
+      expect(source.getFeatureById('m-9')?.get('updated')).toBe(true);
+
+      // Full dataset swap falls back to clear(true) + single addFeatures
+      const addSpy = vi.spyOn(source, 'addFeatures');
+      projectSpy.mockClear();
+      const swappedFeatures = Array.from({ length: 10 }, (_, idx) => ({
+        id: `swap-${idx}`,
+        geometry: { type: 'Point' as const, coordinates: [idx, idx] as [number, number] },
+      }));
+
+      componentRef.setInput('features', swappedFeatures);
+      componentRef.changeDetectorRef.detectChanges();
+      appRef.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(clearSpy).toHaveBeenCalledWith(true);
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(projectSpy).toHaveBeenCalledTimes(10);
+      expect(source.getFeatures()).toHaveLength(10);
+
       componentRef.destroy();
     });
   });

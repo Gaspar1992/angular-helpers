@@ -18,7 +18,7 @@ export class GeolocationService extends BrowserApiBaseService {
     this.ensureSupported();
 
     return new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(
+      this.navigator.geolocation.getCurrentPosition(
         (position) => resolve(position),
         (error) => {
           this.logError('Error getting position:', error);
@@ -34,7 +34,7 @@ export class GeolocationService extends BrowserApiBaseService {
     this.ensureSupported();
 
     return new Observable<GeolocationPosition>((observer) => {
-      const watchId = navigator.geolocation.watchPosition(
+      const watchId = this.navigator.geolocation.watchPosition(
         (position) => observer.next(position),
         (error) => {
           this.logError('Error watching position:', error);
@@ -44,20 +44,23 @@ export class GeolocationService extends BrowserApiBaseService {
       );
 
       return () => {
-        navigator.geolocation.clearWatch(watchId);
+        this.clearWatch(watchId);
       };
     });
   }
 
   /** Stops an active native geolocation watcher by its numeric watchId. */
   clearWatch(watchId: number): void {
-    navigator.geolocation.clearWatch(watchId);
+    if (!this.isSupported() || !this.navigator?.geolocation?.clearWatch) {
+      return;
+    }
+    this.navigator.geolocation.clearWatch(watchId);
   }
 
   // Direct access to native geolocation API
   /** Returns the underlying native navigator.geolocation object. */
   getNativeGeolocation(): Geolocation {
     this.ensureSupported();
-    return navigator.geolocation;
+    return this.navigator.geolocation;
   }
 }

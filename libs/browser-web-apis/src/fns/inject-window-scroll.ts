@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { WINDOW } from '@angular-helpers/core';
 
 export interface ScrollPosition {
   x: number;
@@ -20,6 +21,7 @@ export interface ScrollPosition {
 export function injectWindowScroll(): Signal<ScrollPosition> {
   assertInInjectionContext(injectWindowScroll);
   const platformId = inject(PLATFORM_ID);
+  const win = inject(WINDOW);
   const isBrowser = isPlatformBrowser(platformId);
 
   const initialVal: ScrollPosition = {
@@ -29,10 +31,10 @@ export function injectWindowScroll(): Signal<ScrollPosition> {
 
   const pos = signal<ScrollPosition>(initialVal);
 
-  if (isBrowser && typeof window !== 'undefined') {
+  if (isBrowser && win && typeof win.addEventListener === 'function') {
     const getScrollPosition = (): ScrollPosition => ({
-      x: window.scrollX !== undefined ? window.scrollX : window.pageXOffset,
-      y: window.scrollY !== undefined ? window.scrollY : window.pageYOffset,
+      x: win.scrollX !== undefined ? win.scrollX : win.pageXOffset,
+      y: win.scrollY !== undefined ? win.scrollY : win.pageYOffset,
     });
 
     pos.set(getScrollPosition());
@@ -41,11 +43,11 @@ export function injectWindowScroll(): Signal<ScrollPosition> {
       pos.set(getScrollPosition());
     };
 
-    window.addEventListener('scroll', listener, { passive: true });
+    win.addEventListener('scroll', listener, { passive: true });
 
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
-      window.removeEventListener('scroll', listener);
+      win.removeEventListener('scroll', listener);
     });
   }
 

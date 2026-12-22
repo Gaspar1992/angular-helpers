@@ -19,6 +19,7 @@ describe('NotificationService', () => {
     MockNotification.requestPermission = vi.fn().mockResolvedValue('granted');
 
     vi.stubGlobal('Notification', MockNotification);
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [NotificationService, BrowserCapabilityService],

@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { NAVIGATOR } from '@angular-helpers/core';
 
 interface WakeLockSentinelLike extends EventTarget {
   released: boolean;
@@ -30,6 +31,7 @@ export function injectWakeLock(): WakeLockRef {
   assertInInjectionContext(injectWakeLock);
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID);
+  const nav = inject(NAVIGATOR) as unknown as WakeLockNavigator;
 
   const isBrowser = isPlatformBrowser(platformId);
   const supported = signal<boolean>(false);
@@ -50,7 +52,7 @@ export function injectWakeLock(): WakeLockRef {
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'wakeLock' in navigator);
+      supported.set(Boolean(nav && 'wakeLock' in nav));
     });
 
     destroyRef.onDestroy(() => {
@@ -78,7 +80,6 @@ export function injectWakeLock(): WakeLockRef {
     }
     if (sentinel && !sentinel.released) return true;
     try {
-      const nav = navigator as unknown as WakeLockNavigator;
       sentinel = await nav.wakeLock!.request('screen');
       sentinel!.addEventListener('release', onRelease);
       if (!disposed) {

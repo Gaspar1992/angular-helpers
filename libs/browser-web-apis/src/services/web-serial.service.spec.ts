@@ -46,6 +46,16 @@ describe('WebSerialService', () => {
       expect(service.isSupported()).toBe(false);
     });
 
+    it('should return false when context is not secure', () => {
+      vi.stubGlobal('isSecureContext', false);
+      expect(service.isSupported()).toBe(false);
+    });
+
+    it('should throw secure context error from requestPort when context is insecure', async () => {
+      vi.stubGlobal('isSecureContext', false);
+      await expect(service.requestPort()).rejects.toThrow(/secure context/);
+    });
+
     it('should return false on server platform', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -158,11 +168,9 @@ describe('WebSerialService', () => {
   describe('watchPorts', () => {
     it('should emit connect and disconnect events', async () => {
       let connectListener: any;
-      let disconnectListener: any;
 
       mockSerialApi.addEventListener.mockImplementation((type: string, listener: any) => {
         if (type === 'connect') connectListener = listener;
-        if (type === 'disconnect') disconnectListener = listener;
       });
 
       const events$ = service.watchPorts();

@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { NAVIGATOR } from '@angular-helpers/core';
 
 export interface GeolocationOptions extends PositionOptions {
   /** Start watching immediately. Defaults to `false`. */
@@ -30,6 +31,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
   assertInInjectionContext(injectGeolocation);
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID);
+  const nav = inject(NAVIGATOR);
   const isBrowser = isPlatformBrowser(platformId);
 
   const supported = signal<boolean>(false);
@@ -41,7 +43,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
   const watch = (positionOpts?: PositionOptions): void => {
     if (!supported() || watchId !== null) return;
     watching.set(true);
-    watchId = navigator.geolocation.watchPosition(
+    watchId = nav.geolocation.watchPosition(
       (pos) => {
         position.set(pos);
         error.set(null);
@@ -53,7 +55,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
 
   const stop = (): void => {
     if (watchId !== null) {
-      navigator?.geolocation?.clearWatch?.(watchId);
+      nav?.geolocation?.clearWatch?.(watchId);
       watchId = null;
     }
     watching.set(false);
@@ -64,7 +66,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
       return Promise.reject(new Error('Geolocation API not supported'));
     }
     return new Promise<GeolocationPosition>((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(
+      nav.geolocation.getCurrentPosition(
         (pos) => {
           position.set(pos);
           error.set(null);
@@ -83,7 +85,7 @@ export function injectGeolocation(opts: GeolocationOptions = {}): GeolocationRef
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      supported.set(typeof navigator !== 'undefined' && 'geolocation' in navigator);
+      supported.set(Boolean(nav && 'geolocation' in nav));
       if (opts.watch) {
         watch(opts);
       }
