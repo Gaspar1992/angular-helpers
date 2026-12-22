@@ -359,13 +359,23 @@ import {
       opacity: 0.45;
     }
     .ambient-glow {
-      @apply absolute rounded-full blur-[120px] pointer-events-none opacity-50;
+      @apply absolute rounded-full pointer-events-none opacity-60;
     }
     .glow-primary {
-      @apply -top-24 -left-20 w-96 h-96 bg-primary/20;
+      @apply -top-24 -left-20 w-96 h-96;
+      background: radial-gradient(
+        circle at center,
+        color-mix(in oklab, var(--ah-primary) 22%, transparent) 0%,
+        transparent 70%
+      );
     }
     .glow-secondary {
-      @apply top-1/2 -right-20 w-80 h-80 bg-secondary/10;
+      @apply top-1/2 -right-20 w-80 h-80;
+      background: radial-gradient(
+        circle at center,
+        color-mix(in oklab, var(--ah-accent) 14%, transparent) 0%,
+        transparent 70%
+      );
     }
     .cta-glow {
       position: absolute;
@@ -380,7 +390,6 @@ import {
         color-mix(in oklab, var(--ah-accent) 10%, transparent) 50%,
         transparent 75%
       );
-      filter: blur(36px);
       pointer-events: none;
     }
     @media (forced-colors: active) {
