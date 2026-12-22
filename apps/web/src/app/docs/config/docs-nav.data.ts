@@ -440,7 +440,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
     sections: [
       {
         title: 'Generators',
-        items: [{ label: 'create-package', route: '/docs/schematics/create-package' }],
+        items: [
+          { label: 'ng-add', route: '/docs/schematics/ng-add' },
+          { label: 'api-service', route: '/docs/schematics/api-service' },
+          { label: 'signal-store', route: '/docs/schematics/signal-store' },
+        ],
       },
     ],
   },
