@@ -9,14 +9,14 @@ import {
   type WritableSignal,
   assertInInjectionContext,
 } from '@angular/core';
-import { resolveStorageTransport } from '../utils/resolve-transport';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
-import type {
-  EntityPatch,
-  EntityStoreOptions,
-  EntityUpdate,
-  StorageSignalOptions,
-} from '../interfaces/storage.types';
+import {
+  resolveStorageLogger,
+  resolveStorageTransport,
+  type EntityPatch,
+  type EntityStoreOptions,
+  type EntityUpdate,
+  type StorageSignalOptions,
+} from '@angular-helpers/storage';
 
 export interface InjectEntityStoreOptions {
   injector?: Injector;

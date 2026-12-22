@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { LocalStorageTransport } from './local-transport';
-import { SECURE_STORAGE_PASSPHRASE } from '../tokens/storage.tokens';
-import { STORAGE_WORKER_FACTORY } from '../tokens/worker.tokens';
+import { LocalStorageTransport } from './local.transport';
+import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
 
 describe('LocalStorageTransport', () => {
   beforeEach(() => {

@@ -4,7 +4,7 @@ import { DestroyRef, Injector, signal } from '@angular/core';
 import { injectStorageResource } from './inject-storage-resource';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { LocalStorageTransport } from '../services/local-transport';
+import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
 
 describe('injectStorageResource', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -29,10 +29,10 @@ describe('injectStorageResource', () => {
     );
   });
 
-  it('should fallback to LocalStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
+  it('should fallback to DefaultStorageTransport if STORAGE_TRANSPORT is not provided', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [LocalStorageTransport],
+      providers: [DefaultStorageTransport],
     });
 
     await TestBed.runInInjectionContext(async () => {

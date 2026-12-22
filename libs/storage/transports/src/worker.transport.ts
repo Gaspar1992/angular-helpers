@@ -1,14 +1,13 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { generateId } from '@angular-helpers/core/utils';
-import type { StorageTransport } from './storage-transport';
-import { SECURE_STORAGE_PASSPHRASE } from '../tokens/storage.tokens';
-import { STORAGE_WORKER_FACTORY } from '../tokens/worker.tokens';
-import type {
-  WorkerStorageAction,
-  WorkerStorageResponse,
-} from '../interfaces/worker-storage.types';
-import type { StorageSignalOptions } from '../interfaces/storage.types';
-import { detectTransferables } from '../utils/detect-transferables';
+import {
+  detectTransferables,
+  type StorageSignalOptions,
+  type StorageTransport,
+  type WorkerStorageAction,
+  type WorkerStorageResponse,
+} from '@angular-helpers/storage/worker';
+import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
 
 @Injectable({
   providedIn: 'root',

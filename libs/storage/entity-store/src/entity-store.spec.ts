@@ -7,9 +7,9 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EntityStore, injectEntityStore } from './entity-store';
-import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { InMemoryStorageTransport } from './transports/in-memory.transport';
-import type { StorageTransport } from './storage-transport';
+import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '@angular-helpers/storage';
+import { InMemoryStorageTransport } from '@angular-helpers/storage/transports';
+import type { StorageTransport } from '@angular-helpers/storage/worker';
 
 interface User {
   id: string;

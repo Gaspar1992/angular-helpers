@@ -3,15 +3,16 @@
  */
 
 export * from './interfaces/storage.types';
-export * from './services/local-transport';
-export * from './services/transports/in-memory.transport';
+export {
+  DefaultStorageTransport,
+  InMemoryStorageTransport,
+} from '@angular-helpers/storage/transports';
 export * from './fns/inject-storage-signal';
 export * from './fns/inject-storage-resource';
 export * from './fns/storage-resource';
-export * from './services/entity-store';
+export * from './utils/resolve-transport';
 export * from './tokens/worker.tokens';
 export * from './tokens/storage.tokens';
-export * from './services/worker-transport';
-export * from './services/offline-sync.service';
 export * from './utils/detect-transferables';
+export * from './features';
 export * from './providers';
