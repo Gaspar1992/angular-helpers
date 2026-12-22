@@ -327,7 +327,7 @@ export interface BlogPostData {
   toc?: BlogTocItem[];
 }
 
-function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: string } {
+export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: string } {
   const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---\r?\n([\s\S]*)$/);
   if (!match) return { meta: {}, body: raw };
 
@@ -349,19 +349,26 @@ function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: string 
         const listTags: string[] = [];
         while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
           idx++;
-          listTags.push(
-            lines[idx]
-              .replace(/^\s*-\s+/, '')
-              .replace(/^['"]|['"]$/g, '')
-              .trim(),
-          );
+          const tag = lines[idx]
+            .replace(/^\s*-\s+/, '')
+            .trim()
+            .replace(/^['"]|['"]$/g, '')
+            .trim();
+          if (tag) {
+            listTags.push(tag);
+          }
         }
         meta.tags = listTags;
       } else {
         const inner = rawValue.replace(/^\[|\]$/g, '');
         meta.tags = inner
           .split(',')
-          .map((t) => t.replace(/^['"]|['"]$/g, '').trim())
+          .map((t) =>
+            t
+              .trim()
+              .replace(/^['"]|['"]$/g, '')
+              .trim(),
+          )
           .filter(Boolean);
       }
       continue;
@@ -411,6 +418,7 @@ export function fetchBlogPost(
           publishedAt: meta.publishedAt ?? '',
           tags: meta.tags ?? [],
           excerpt: meta.excerpt ?? '',
+          ...(meta.package ? { package: meta.package } : {}),
         } satisfies BlogPost,
         html: sanitizer.bypassSecurityTrustHtml(html),
         readingTimeMinutes,

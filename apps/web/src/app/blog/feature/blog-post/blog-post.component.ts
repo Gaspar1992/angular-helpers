@@ -11,8 +11,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
+import { resolveRelatedPackage } from '../../utils/resolve-related-package';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 const AUTHOR_NAME = 'Gaspar Rodriguez';
@@ -21,7 +23,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
 @Component({
   selector: 'app-blog-post',
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, SiteFooterComponent],
+  imports: [RouterLink, SiteFooterComponent, PackageManagerSwitcherComponent],
   styleUrl: './blog-post.component.css',
   host: {
     '(click)': 'onArticleClick($event)',
@@ -137,6 +139,78 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
           <div class="prose-angular" [innerHTML]="d.html"></div>
 
           <section
+            aria-labelledby="try-install-heading"
+            class="mt-14 p-6 sm:p-8 rounded-2xl bg-base-200 border border-border-subtle"
+          >
+            @if (relatedPackage(); as pkg) {
+              <div class="flex flex-col gap-5">
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-[11px] font-black uppercase tracking-[0.18em] text-primary">
+                    Try &amp; Install
+                  </span>
+                  <h2
+                    id="try-install-heading"
+                    class="text-xl sm:text-2xl font-black text-base-content tracking-tight m-0"
+                  >
+                    {{ pkg.title ?? pkg.npmPackage }}
+                  </h2>
+                  <p class="text-sm text-text-muted m-0">
+                    {{ pkg.tagline }}
+                  </p>
+                </div>
+
+                <app-package-manager-switcher [pkg]="pkg.npmPackage" />
+
+                <div class="flex flex-wrap items-center gap-3">
+                  <a
+                    [routerLink]="pkg.docsLink"
+                    class="btn btn-primary btn-sm font-bold no-underline"
+                  >
+                    Read Docs
+                  </a>
+                  @if (pkg.demoLink) {
+                    <a
+                      [routerLink]="pkg.demoLink"
+                      class="btn btn-sm bg-base-100 border border-border-subtle text-base-content hover:border-primary hover:text-primary no-underline font-bold"
+                    >
+                      Open Live Demo
+                    </a>
+                  }
+                </div>
+              </div>
+            } @else {
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-[11px] font-black uppercase tracking-[0.18em] text-primary">
+                    Explore Angular Helpers
+                  </span>
+                  <h2
+                    id="try-install-heading"
+                    class="text-xl sm:text-2xl font-black text-base-content tracking-tight m-0"
+                  >
+                    Ready to build with Angular Helpers?
+                  </h2>
+                  <p class="text-sm text-text-muted m-0">
+                    Browse the documentation or try interactive demos across all packages.
+                  </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 shrink-0">
+                  <a routerLink="/docs" class="btn btn-primary btn-sm font-bold no-underline">
+                    Read Docs
+                  </a>
+                  <a
+                    routerLink="/demo"
+                    class="btn btn-sm bg-base-100 border border-border-subtle text-base-content hover:border-primary hover:text-primary no-underline font-bold"
+                  >
+                    Open Live Demo
+                  </a>
+                </div>
+              </div>
+            }
+          </section>
+
+          <section
             aria-label="Share this article"
             class="mt-16 pt-8 border-t border-base-content/10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between"
           >
@@ -233,6 +307,8 @@ export class BlogPostComponent {
   );
 
   readonly data = computed(() => this.post() ?? this.routeDataPost() ?? null);
+
+  readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
 
   readonly canonicalUrl = computed(() => {
     const slug = this.data()?.meta.slug;

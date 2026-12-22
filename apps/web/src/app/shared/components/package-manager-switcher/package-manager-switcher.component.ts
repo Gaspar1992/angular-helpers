@@ -4,7 +4,7 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { RovingFocusDirective } from '../../../shared/directives/roving-focus.directive';
+import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 @Component({
   selector: 'app-package-manager-switcher',

@@ -4,4 +4,5 @@ export interface BlogPost {
   publishedAt: string;
   tags: string[];
   excerpt: string;
+  package?: string;
 }
