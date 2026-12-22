@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -591,12 +591,14 @@ export class SecurityDemoComponent {
       storage: 'local',
     });
 
-    this.webAuthnSupported.set(this.webAuthnService.isSupported());
-    if (this.webAuthnSupported()) {
-      this.webAuthnService.isPlatformAuthenticatorAvailable().then((avail) => {
-        this.webAuthnPlatformAvailable.set(avail);
-      });
-    }
+    afterNextRender(() => {
+      this.webAuthnSupported.set(this.webAuthnService.isSupported());
+      if (this.webAuthnSupported()) {
+        this.webAuthnService.isPlatformAuthenticatorAvailable().then((avail) => {
+          this.webAuthnPlatformAvailable.set(avail);
+        });
+      }
+    });
   }
 
   // Regex Signals

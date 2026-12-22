@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
@@ -19,7 +19,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           <span class="text-secondary text-2xl">📶</span> Network Information
         </h2>
         <div class="flex gap-2 flex-wrap">
-          @if (supported) {
+          @if (supported()) {
             <span class="badge badge-success font-black">supported</span>
           } @else {
             <span class="badge badge-warning font-black">partial</span>
@@ -144,20 +144,24 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly networkInfo = signal<NetworkInformation>({
-    online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+    online: true,
   });
   readonly fnRef = injectNetworkInformation();
 
   constructor() {
-    if (typeof navigator !== 'undefined') {
-      this.networkInfo.set(this.svc.getSnapshot());
-    }
-    if (this.supported) {
-      this.subs.push(this.svc.watch().subscribe((n) => this.networkInfo.set(n)));
-    }
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (typeof navigator !== 'undefined') {
+        this.networkInfo.set(this.svc.getSnapshot());
+      }
+      if (isSupported) {
+        this.subs.push(this.svc.watch().subscribe((n) => this.networkInfo.set(n)));
+      }
+    });
   }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {

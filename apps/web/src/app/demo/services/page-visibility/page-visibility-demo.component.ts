@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
@@ -15,7 +15,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           <span class="text-primary text-2xl">👁️</span> Page Visibility
         </h2>
         <div class="flex gap-2 flex-wrap">
-          @if (supported) {
+          @if (supported()) {
             <span class="badge badge-success font-black">supported</span>
           } @else {
             <span class="badge badge-error font-black">unsupported</span>
@@ -132,21 +132,25 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly pageVisible = signal(true);
   readonly visibilityState = signal<string>('visible');
   readonly fnRef = injectPageVisibility();
 
   constructor() {
-    if (this.supported) {
-      this.subs.push(
-        this.svc.watch().subscribe((s) => {
-          this.visibilityState.set(s);
-          this.pageVisible.set(s === 'visible');
-        }),
-      );
-    }
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (isSupported) {
+        this.subs.push(
+          this.svc.watch().subscribe((s) => {
+            this.visibilityState.set(s);
+            this.pageVisible.set(s === 'visible');
+          }),
+        );
+      }
+    });
   }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {
