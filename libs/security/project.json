@@ -16,7 +16,7 @@
       "dependsOn": ["inline-workers", "^build"],
       "outputs": ["{workspaceRoot}/dist/security"],
       "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security",
+        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
         "cwd": "libs/security"
       }
     },
@@ -25,7 +25,7 @@
       "dependsOn": ["inline-workers", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/security"],
       "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security",
+        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
         "cwd": "libs/security"
       }
     }

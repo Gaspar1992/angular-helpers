@@ -2,6 +2,7 @@
   "name": "@angular-helpers/browser-web-apis",
   "version": "23.0.0",
   "description": "Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, WebAuthn, and more)",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "typescript",
@@ -30,8 +31,9 @@
   },
   "scripts": {
     "prebuild": "node ../../scripts/sync-versions.js . src/public-api.ts",
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis",
-    "build:prod": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
+    "build:prod": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs browser-web-apis",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/browser-web-apis",
     "lint": "eslint ."

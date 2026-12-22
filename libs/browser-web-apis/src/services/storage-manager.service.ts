@@ -32,15 +32,17 @@ export class StorageManagerService extends BrowserApiBaseService {
     return 'storage-manager';
   }
 
+  /** Returns true when the Storage Manager API (navigator.storage) is available. */
   override isSupported(): boolean {
     if (!this.isBrowserEnvironment()) return false;
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager)?.storage;
     return !!sm && typeof sm.estimate === 'function';
   }
 
+  /** Resolves with the origin's storage usage and quota estimate (StorageQuotaEstimate). */
   async estimate(): Promise<StorageQuotaEstimate> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     const result = await sm.estimate!();
     return {
       usage: result.usage ?? 0,
@@ -50,16 +52,18 @@ export class StorageManagerService extends BrowserApiBaseService {
     };
   }
 
+  /** Requests persistent storage for the origin so data is not evicted under storage pressure. */
   async persist(): Promise<boolean> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     if (typeof sm.persist !== 'function') return false;
     return sm.persist();
   }
 
+  /** Checks whether the origin has already been granted persistent storage. */
   async persisted(): Promise<boolean> {
     this.ensureSupported();
-    const sm = (navigator as unknown as NavigatorWithStorageManager).storage!;
+    const sm = (this.navigator as unknown as NavigatorWithStorageManager).storage!;
     if (typeof sm.persisted !== 'function') return false;
     return sm.persisted();
   }
@@ -67,7 +71,11 @@ export class StorageManagerService extends BrowserApiBaseService {
   protected override ensureSupported(): void {
     super.ensureSupported();
     if (!this.isSupported()) {
-      throw new Error('StorageManager API not supported in this browser');
+      throw this.createError(
+        'StorageManager API not supported in this browser',
+        undefined,
+        'NOT_SUPPORTED',
+      );
     }
   }
 }

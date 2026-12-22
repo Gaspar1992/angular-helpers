@@ -10,7 +10,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
 

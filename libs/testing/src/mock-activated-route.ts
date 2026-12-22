@@ -1,7 +1,6 @@
 import type { Provider } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, type ParamMap } from '@angular/router';
-import { BehaviorSubject, Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { BehaviorSubject, map, Observable } from 'rxjs';
 
 export interface MockActivatedRouteOptions {
   params?: Record<string, any>;

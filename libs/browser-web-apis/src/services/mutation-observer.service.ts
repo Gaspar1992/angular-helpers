@@ -20,6 +20,7 @@ export class MutationObserverService extends BrowserApiBaseService {
     return 'mutationObserver';
   }
 
+  /** Observes DOM mutations on the target Node and emits MutationRecord[] batches until unsubscribed. */
   observe(target: Node, options?: MutationObserverOptions): Observable<MutationRecord[]> {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('MutationObserver API not supported')));

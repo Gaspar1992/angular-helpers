@@ -1,14 +1,15 @@
 import { Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { of, from } from 'rxjs';
 import {
-  switchMap,
   catchError,
-  tap,
-  finalize,
   debounceTime,
   distinctUntilChanged,
-} from 'rxjs/operators';
+  finalize,
+  from,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
 import { PACKAGES } from '../config/packages.data';
 
@@ -32,70 +33,72 @@ export class SearchService {
   readonly query = signal('');
   readonly searching = signal(false);
 
-  private readonly index: SearchResult[] = [
-    // Packages / Docs available synchronously
-    ...PACKAGES.map((p) => ({
-      type: 'docs' as const,
-      title: p.name,
-      description: p.tagline,
-      url: p.docsLink,
-      icon: p.icon,
-      tags: p.highlights,
-    })),
-  ];
+  // Packages / Docs available synchronously
+  private readonly index: SearchResult[] = PACKAGES.map((p) => ({
+    type: 'docs' as const,
+    title: p.name,
+    description: p.tagline,
+    url: p.docsLink,
+    icon: p.icon,
+    tags: p.highlights,
+  }));
 
-  private loadedExtra = false;
+  private extraIndexPromise: Promise<void> | null = null;
 
-  private async loadExtraIndex(): Promise<void> {
-    if (this.loadedExtra) return;
-    this.loadedExtra = true;
-    try {
-      const [{ DOCS_NAV_LIBRARIES }, { BLOG_POSTS }, { PUBLIC_DEMO_SECTIONS }] = await Promise.all([
-        import('../../docs/config/docs-nav.data'),
-        import('../../blog/config/posts.data'),
-        import('../../demo/config/demo.config'),
-      ]);
-      this.index.push(
-        ...DOCS_NAV_LIBRARIES.flatMap((lib) =>
-          lib.sections.flatMap((section) =>
-            section.items
-              .filter((item) => !packageUrls.has(item.route))
-              .map((item) => ({
-                type: 'docs' as const,
-                title: item.label,
-                description: `${lib.label} — ${section.title}`,
-                url: item.route,
-                icon: packageIcons.get(lib.id) ?? '📘',
-                tags: [
-                  lib.id,
-                  lib.label,
-                  section.title,
-                  ...(item.hasFn ? ['inject', 'function'] : []),
-                  ...(item.experimental ? ['experimental'] : []),
-                ],
-              })),
-          ),
-        ),
-        ...BLOG_POSTS.map((post) => ({
-          type: 'blog' as const,
-          title: post.title,
-          description: post.excerpt,
-          url: `/blog/${post.slug}`,
-          icon: '📄',
-          tags: post.tags,
-        })),
-        ...PUBLIC_DEMO_SECTIONS.map((demo) => ({
-          type: 'demo' as const,
-          title: demo.title,
-          description: demo.description,
-          url: demo.path,
-          icon: demo.icon,
-          tags: [demo.packageName],
-        })),
-      );
-    } catch {
-      // Ignore background load error
+  private loadExtraIndex(): Promise<void> {
+    if (!this.extraIndexPromise) {
+      this.extraIndexPromise = (async () => {
+        try {
+          const [{ DOCS_NAV_LIBRARIES }, { BLOG_POSTS }, { PUBLIC_DEMO_SECTIONS }] =
+            await Promise.all([
+              import('../../docs/config/docs-nav.data'),
+              import('../../blog/config/posts.data'),
+              import('../../demo/config/demo.config'),
+            ]);
+          this.index.push(
+            ...DOCS_NAV_LIBRARIES.flatMap((lib) =>
+              lib.sections.flatMap((section) =>
+                section.items
+                  .filter((item) => !packageUrls.has(item.route))
+                  .map((item) => ({
+                    type: 'docs' as const,
+                    title: item.label,
+                    description: `${lib.label} — ${section.title}`,
+                    url: item.route,
+                    icon: packageIcons.get(lib.id) ?? '📘',
+                    tags: [
+                      lib.id,
+                      lib.label,
+                      section.title,
+                      ...(item.hasFn ? ['inject', 'function'] : []),
+                      ...(item.experimental ? ['experimental'] : []),
+                    ],
+                  })),
+              ),
+            ),
+            ...BLOG_POSTS.map((post) => ({
+              type: 'blog' as const,
+              title: post.title,
+              description: post.excerpt,
+              url: `/blog/${post.slug}`,
+              icon: '📄',
+              tags: post.tags,
+            })),
+            ...PUBLIC_DEMO_SECTIONS.map((demo) => ({
+              type: 'demo' as const,
+              title: demo.title,
+              description: demo.description,
+              url: demo.path,
+              icon: demo.icon,
+              tags: [demo.packageName],
+            })),
+          );
+        } catch {
+          // Ignore background load error
+        }
+      })();
     }
+    return this.extraIndexPromise;
   }
 
   private readonly pool = (() => {
@@ -106,6 +109,7 @@ export class SearchService {
 
     return injectWorkerPool(workerUrl, {
       defaultTimeout: 5000,
+      lazy: true,
       fallbackExecutor: async (type, data) => {
         if (type !== 'search') {
           throw new Error(`Unknown task type: ${type}`);
@@ -114,7 +118,7 @@ export class SearchService {
         const query = (q || '').toLowerCase().trim();
         if (!query) return [];
 
-        void this.loadExtraIndex();
+        await this.loadExtraIndex();
         return this.index
           .map((item) => {
             const title = item.title.toLowerCase();
@@ -156,6 +160,7 @@ export class SearchService {
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
           tap(() => this.searching.set(false)),
           catchError((error) => {
+            // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
             return of([]);
           }),
@@ -167,7 +172,7 @@ export class SearchService {
   );
 
   open(): void {
-    void this.loadExtraIndex();
+    this.pool.warmUp();
     this.isOpen.set(true);
     this.query.set('');
   }

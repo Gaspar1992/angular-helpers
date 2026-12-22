@@ -1,7 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
 import { firstValueFrom, take } from 'rxjs';
 import { IntersectionObserverService } from './intersection-observer.service';
 import { BrowserCapabilityService } from './browser-capability.service';
@@ -18,11 +17,9 @@ describe('IntersectionObserverService', () => {
       disconnect: vi.fn(),
     };
 
-    const MockIO = vi.fn(function (this: any, cb: any) {
+    const MockIO = vi.fn(function (cb: any) {
       ioCallback = cb;
-      Object.assign(this, mockIOInstance);
-      mockIOInstance = this;
-      return this;
+      return mockIOInstance;
     });
 
     vi.stubGlobal('IntersectionObserver', MockIO);

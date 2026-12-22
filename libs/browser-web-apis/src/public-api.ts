@@ -238,6 +238,7 @@ export {
 export { injectMutationObserver, type MutationRef } from './fns/inject-mutation-observer';
 export {
   injectPerformanceObserver,
+  type PerformanceObserverOptions,
   type PerformanceObserverRef,
 } from './fns/inject-performance-observer';
 export { injectGamepad, type GamepadRef } from './fns/inject-gamepad';
@@ -292,7 +293,7 @@ export * from './guards/permission.guard';
 export {
   LiveAnnouncerService,
   type LiveAnnouncerPoliteness,
-} from './services/live-announcer.service';
+} from '@angular-helpers/browser-web-apis/a11y';
 export {
   VibrateFeedbackDirective,
   type VibrateFeedbackType,

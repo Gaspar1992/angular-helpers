@@ -5,6 +5,7 @@ import {
   BarcodeDetectorService as MainBarcodeDetectorService,
   CredentialManagementService as MainCredentialManagementService,
   WebBluetoothService as MainWebBluetoothService,
+  LiveAnnouncerService as MainLiveAnnouncerService,
   FullscreenService,
   ScreenWakeLockService,
   WebStorageService,
@@ -20,17 +21,18 @@ import {
   WebBluetoothService as ExpWebBluetoothService,
 } from '@angular-helpers/browser-web-apis/experimental';
 import { WebSocketClient } from './clients/web-socket.client';
-import { LiveAnnouncerService } from './services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 describe('browser-web-apis hardening regressions', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('shares identical DI tokens between main and experimental entrypoints', () => {
+  it('shares identical DI tokens between main, experimental, and a11y entrypoints', () => {
     expect(ExpBarcodeDetectorService).toBe(MainBarcodeDetectorService);
     expect(ExpCredentialManagementService).toBe(MainCredentialManagementService);
     expect(ExpWebBluetoothService).toBe(MainWebBluetoothService);
+    expect(LiveAnnouncerService).toBe(MainLiveAnnouncerService);
   });
 
   it('does not throw ReferenceError on SSR in FullscreenService.request() and ScreenWakeLockService.watchStatus()', async () => {

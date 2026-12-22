@@ -1,4 +1,5 @@
-import { Observable } from 'rxjs';
+import { type NgZone } from '@angular/core';
+import { Observable, finalize, shareReplay } from 'rxjs';
 
 export interface GamepadState {
   id: string;
@@ -70,28 +71,182 @@ export function gamepadConnectionStream(): Observable<{
   });
 }
 
-export function gamepadPollStream(index: number, intervalMs = 16): Observable<GamepadState> {
-  return new Observable<GamepadState>((subscriber) => {
-    let rafId: number;
+interface SharedPollEntry {
+  stream$: Observable<GamepadState>;
+  setZone: (zone?: NgZone | null) => void;
+}
 
-    const poll = () => {
+const sharedPollStreams = new Map<string, SharedPollEntry>();
+
+export function gamepadPollStream(
+  index: number,
+  intervalMs = 16,
+  zone?: NgZone | null,
+): Observable<GamepadState> {
+  const cacheKey = `${index}:${intervalMs}`;
+  const cached = sharedPollStreams.get(cacheKey);
+  if (cached) {
+    if (zone) {
+      cached.setZone(zone);
+    }
+    return cached.stream$;
+  }
+
+  let activeZone: NgZone | null | undefined = zone;
+
+  const runOutside = (fn: () => void) => {
+    if (activeZone) {
+      activeZone.runOutsideAngular(fn);
+    } else {
+      fn();
+    }
+  };
+
+  const source$ = new Observable<GamepadState>((subscriber) => {
+    let rafId: number | null = null;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let isPolling = false;
+    let lastTimestamp: number | null = null;
+    let lastConnected = false;
+    let lastId = '';
+
+    const stopPolling = () => {
+      isPolling = false;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const emitIfChanged = () => {
+      if (!isGamepadSupported()) {
+        stopPolling();
+        return;
+      }
+
+      const gp = navigator.getGamepads()[index];
+      if (!gp || !gp.connected) {
+        stopPolling();
+        if (lastConnected) {
+          const disconnectedState: GamepadState = {
+            id: gp?.id ?? lastId,
+            index,
+            connected: false,
+            buttons: [],
+            axes: [],
+            timestamp: gp?.timestamp ?? 0,
+          };
+          lastConnected = false;
+          lastTimestamp = null;
+          subscriber.next(disconnectedState);
+        }
+        return;
+      }
+
+      if (gp.timestamp === lastTimestamp && gp.connected === lastConnected) {
+        return;
+      }
+
+      lastTimestamp = gp.timestamp;
+      lastConnected = gp.connected;
+      lastId = gp.id;
+
       const state = gamepadSnapshot(index);
       if (state) {
         subscriber.next(state);
       }
-      rafId = requestAnimationFrame(poll);
     };
 
-    if (intervalMs <= 16) {
-      rafId = requestAnimationFrame(poll);
-      return () => cancelAnimationFrame(rafId);
+    const startPolling = () => {
+      if (isPolling) return;
+      isPolling = true;
+
+      runOutside(() => {
+        if (!isPolling) return;
+        if (intervalMs <= 16) {
+          const poll = () => {
+            if (!isPolling) return;
+            rafId = null;
+            emitIfChanged();
+            if (isPolling) {
+              rafId = requestAnimationFrame(poll);
+            }
+          };
+          rafId = requestAnimationFrame(poll);
+        } else {
+          intervalId = setInterval(() => {
+            emitIfChanged();
+          }, intervalMs);
+        }
+      });
+    };
+
+    const onConnect = (e: GamepadEvent) => {
+      if (e.gamepad.index !== index) return;
+      startPolling();
+    };
+
+    const onDisconnect = (e: GamepadEvent) => {
+      if (e.gamepad.index !== index) return;
+      stopPolling();
+      if (lastConnected) {
+        lastConnected = false;
+        lastTimestamp = null;
+        subscriber.next({
+          id: e.gamepad.id,
+          index: e.gamepad.index,
+          connected: false,
+          buttons: [],
+          axes: [],
+          timestamp: e.gamepad.timestamp,
+        });
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      runOutside(() => {
+        window.addEventListener('gamepadconnected', onConnect);
+        window.addEventListener('gamepaddisconnected', onDisconnect);
+      });
     }
 
-    const intervalId = setInterval(() => {
-      const state = gamepadSnapshot(index);
-      if (state) subscriber.next(state);
-    }, intervalMs);
+    if (isGamepadSupported()) {
+      const initialGamepad = navigator.getGamepads()[index];
+      if (initialGamepad && initialGamepad.connected) {
+        startPolling();
+      }
+    }
 
-    return () => clearInterval(intervalId);
+    return () => {
+      stopPolling();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('gamepadconnected', onConnect);
+        window.removeEventListener('gamepaddisconnected', onDisconnect);
+      }
+    };
   });
+
+  const shared$ = source$.pipe(
+    finalize(() => {
+      if (sharedPollStreams.get(cacheKey)?.stream$ === shared$) {
+        sharedPollStreams.delete(cacheKey);
+      }
+    }),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
+  sharedPollStreams.set(cacheKey, {
+    stream$: shared$,
+    setZone: (nextZone?: NgZone | null) => {
+      if (!activeZone && nextZone) {
+        activeZone = nextZone;
+      }
+    },
+  });
+
+  return shared$;
 }
