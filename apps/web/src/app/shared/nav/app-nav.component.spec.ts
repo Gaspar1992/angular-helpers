@@ -1,0 +1,197 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { AppNavComponent } from './app-nav.component';
+import { SearchService } from '../../core/services/search.service';
+
+describe('AppNavComponent', () => {
+  const isOpen = signal(false);
+  let openSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    isOpen.set(false);
+    openSpy = vi.fn(() => isOpen.set(true));
+
+    TestBed.configureTestingModule({
+      imports: [AppNavComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: AppNavComponent },
+          { path: 'docs', component: AppNavComponent },
+          { path: 'demo', component: AppNavComponent },
+          { path: 'blog', component: AppNavComponent },
+        ]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen,
+            open: openSpy,
+          },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders BrandLinkComponent with Angular Helpers home accessible name and desktop nav links', () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    fixture.detectChanges();
+
+    const brandLink = fixture.nativeElement.querySelector('app-brand-link a') as HTMLAnchorElement;
+    expect(brandLink).toBeTruthy();
+    expect(brandLink.getAttribute('aria-label')).toBe('Angular Helpers home');
+
+    const desktopLinks = Array.from(
+      fixture.nativeElement.querySelectorAll('nav[aria-label="Main navigation"] a'),
+    ) as HTMLAnchorElement[];
+    expect(desktopLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+  });
+
+  it('toggles mobile navigation drawer with proper ARIA attributes and restores focus on Escape', () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    fixture.detectChanges();
+
+    const menuBtn = fixture.nativeElement.querySelector(
+      'button[aria-controls="mobile-nav-panel"]',
+    ) as HTMLButtonElement;
+    expect(menuBtn).toBeTruthy();
+    expect(menuBtn.getAttribute('type')).toBe('button');
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(menuBtn.getAttribute('aria-label')).toBe('Open navigation menu');
+    expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+    // Pressing Escape when already closed is a no-op
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Open mobile drawer
+    menuBtn.click();
+    fixture.detectChanges();
+
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(menuBtn.getAttribute('aria-label')).toBe('Close navigation menu');
+
+    const panel = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
+    expect(panel).toBeTruthy();
+    expect(panel.getAttribute('aria-label')).toBe('Mobile navigation');
+
+    const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(mobileLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+
+    // Focus a link inside drawer and press Escape -> closes and restores focus to menu button
+    mobileLinks[0].focus();
+    expect(document.activeElement).toBe(mobileLinks[0]);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+    expect(document.activeElement).toBe(menuBtn);
+
+    // Toggle open then click Menu button again to close
+    menuBtn.click();
+    fixture.detectChanges();
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+
+    menuBtn.click();
+    fixture.detectChanges();
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menuBtn);
+  });
+
+  it('closes mobile drawer on backdrop click, search open, route navigation, and viewport resize >= 640px', async () => {
+    let mediaChangeListener: ((e: MediaQueryListEvent) => void) | null = null;
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          onchange: null,
+          addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
+            mediaChangeListener = cb as (e: MediaQueryListEvent) => void;
+          },
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(AppNavComponent);
+      fixture.detectChanges();
+
+      const menuBtn = fixture.nativeElement.querySelector(
+        'button[aria-controls="mobile-nav-panel"]',
+      ) as HTMLButtonElement;
+
+      // 1. Backdrop click closes drawer
+      menuBtn.click();
+      fixture.detectChanges();
+      const backdrop = fixture.nativeElement.querySelector(
+        'div[aria-hidden="true"]',
+      ) as HTMLDivElement;
+      expect(backdrop).toBeTruthy();
+      backdrop.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      // 2. Clicking Search closes drawer and opens search
+      menuBtn.click();
+      fixture.detectChanges();
+      const searchBtn = fixture.nativeElement.querySelector(
+        'button[aria-keyshortcuts="Control+K"]',
+      ) as HTMLButtonElement;
+      searchBtn.click();
+      fixture.detectChanges();
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      // 3. Route navigation closes drawer
+      isOpen.set(false);
+      fixture.detectChanges();
+      menuBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeTruthy();
+
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/docs');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      // 4. matchMedia change to >= 640px closes drawer
+      menuBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeTruthy();
+
+      mediaChangeListener?.({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      // 5. window resize to >= 640px closes drawer
+      menuBtn.click();
+      fixture.detectChanges();
+      Object.defineProperty(window, 'innerWidth', { value: 768, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      fixture.destroy();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+});

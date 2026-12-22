@@ -1,12 +1,4 @@
-import {
-  Component,
-  DOCUMENT,
-  inject,
-  ElementRef,
-  viewChild,
-  effect,
-  linkedSignal,
-} from '@angular/core';
+import { Component, inject, ElementRef, viewChild, effect, linkedSignal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
@@ -292,8 +284,6 @@ export class SearchModalComponent {
   protected readonly historyService = inject(DocsHistoryService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
-  private readonly document = inject(DOCUMENT);
-  private previousFocus: HTMLElement | null = null;
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   activeIndex = linkedSignal({
@@ -302,10 +292,9 @@ export class SearchModalComponent {
   });
 
   constructor() {
-    // Auto-focus input when modal opens and restore focus on close
+    // Auto-focus input when modal opens; DialogFocusTrapDirective restores focus on close
     effect((onCleanup) => {
       if (this.search.isOpen()) {
-        this.previousFocus = this.document.activeElement as HTMLElement | null;
         const timer = setTimeout(() => this.inputEl()?.nativeElement.focus(), 50);
         onCleanup(() => clearTimeout(timer));
       }
@@ -351,8 +340,6 @@ export class SearchModalComponent {
 
   close() {
     this.search.close();
-    this.previousFocus?.focus();
-    this.previousFocus = null;
   }
 
   navigateResults(delta: number) {
