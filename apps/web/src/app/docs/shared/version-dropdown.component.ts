@@ -24,7 +24,6 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
           (click)="toggleDropdown()"
           (keydown)="onKeydown($event)"
           class="flex items-center justify-between gap-2 bg-base-200/50 backdrop-blur-md text-base-content text-xs font-bold py-1.5 px-3 rounded-lg border border-border-subtle hover:border-border transition-all duration-200 cursor-pointer shadow-sm select-none"
-          style="border-radius: var(--rounded-btn, 0.5rem); transition: all var(--t-fast, 150ms);"
         >
           <span>Angular {{ currentVersionDisplay() }}</span>
           <span class="text-[10px] opacity-60" aria-hidden="true">▼</span>
@@ -35,14 +34,7 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
             id="version-listbox"
             role="listbox"
             aria-labelledby="version-combobox-trigger"
-            class="absolute right-0 mt-2 w-48 z-50 border border-border-subtle shadow-2xl py-1 focus:outline-none"
-            style="
-              background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
-              backdrop-filter: blur(16px) saturate(180%);
-              -webkit-backdrop-filter: blur(16px) saturate(180%);
-              border-radius: var(--rounded-box, 0.75rem);
-              border-color: var(--c-border-subtle);
-            "
+            class="surface-elevated absolute right-0 mt-2 w-48 z-50 rounded-xl py-1 focus:outline-none"
           >
             @for (option of options; track option.value; let idx = $index) {
               <li
@@ -53,13 +45,14 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
                 (click)="selectOption(option.value)"
                 (keydown.enter)="selectOption(option.value)"
                 (keydown.space)="$event.preventDefault(); selectOption(option.value)"
-                [class.bg-primary/20]="highlightedIndex() === idx"
-                [class.text-primary]="versionService.version() === option.value"
+                [class.bg-primary/15]="highlightedIndex() === idx"
+                [class.text-base-content]="versionService.version() === option.value"
+                [class.text-base-content/80]="versionService.version() !== option.value"
                 class="px-4 py-2 text-xs font-bold cursor-pointer hover:bg-base-content/10 transition-colors select-none flex items-center justify-between"
               >
                 <span>{{ option.label }}</span>
                 @if (versionService.version() === option.value) {
-                  <span class="text-[10px]" aria-hidden="true">✓</span>
+                  <span class="text-[10px] text-primary" aria-hidden="true">✓</span>
                 }
               </li>
             }

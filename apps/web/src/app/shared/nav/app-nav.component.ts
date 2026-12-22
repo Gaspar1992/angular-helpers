@@ -27,7 +27,7 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
   },
   template: `
     <header
-      class="flex items-center justify-between gap-2 px-4 sm:px-6 h-[52px] sm:h-[56px] bg-[rgba(10,10,20,0.94)] backdrop-blur-[14px] border-b border-base-300 sticky top-0 z-[100]"
+      class="surface-bar flex items-center justify-between gap-2 px-4 sm:px-6 h-[52px] sm:h-[56px] sticky top-0 z-[100]"
       role="banner"
     >
       <app-brand-link variant="nav" />

@@ -233,6 +233,22 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(cmp.getActiveFile(0, files).name).toBe('comp.ts');
   });
 
+  it('registers service detail config with DocsMarkdownService and clears on destroy', async () => {
+    const { DocsMarkdownService } = await import('../../services/docs-markdown.service');
+    const markdownService = TestBed.inject(DocsMarkdownService);
+
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const md = markdownService.toMarkdown();
+    expect(md).toContain('# ClipboardService');
+    expect(md).toContain('## Methods');
+    expect(md).toContain('ClipboardConfig');
+
+    fixture.destroy();
+    expect(markdownService.currentPage()).toBeNull();
+  });
+
   it('should render scope, requiresSecureContext, browserSupport, and notes when populated', () => {
     const metadataConfig: ServiceDetailConfig = {
       ...fullConfig,

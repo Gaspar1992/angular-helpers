@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaspar1992.github.io/angular-helpers/schemas/linkedin-published-posts.schema.json",
+  "title": "LinkedIn Published Posts Registry",
+  "description": "Version-controlled registry of approved, published English and Spanish LinkedIn technical posts for public @angular-helpers/* packages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["organizationUrn", "posts"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "organizationUrn": {
+      "description": "Official LinkedIn organization URN for the angular-helpers Company Page (returned by GET_COMPANY_INFO).",
+      "type": ["string", "null"],
+      "pattern": "^urn:li:organization:[0-9]+$"
+    },
+    "posts": {
+      "type": "array",
+      "description": "Chronological list of published LinkedIn posts.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["postUrn", "language", "targetPackage", "publishedAt", "authorType"],
+        "properties": {
+          "postUrn": {
+            "type": "string",
+            "description": "LinkedIn post or share URN returned upon publishing.",
+            "pattern": "^urn:li:(share|ugcPost):[0-9]+$"
+          },
+          "language": {
+            "type": "string",
+            "description": "Bilingual post language code.",
+            "enum": ["en", "es"]
+          },
+          "targetPackage": {
+            "type": "string",
+            "description": "Public @angular-helpers/* npm package covered by the post (private @angular-helpers/schematics is excluded).",
+            "enum": [
+              "@angular-helpers/browser-web-apis",
+              "@angular-helpers/core",
+              "@angular-helpers/openlayers",
+              "@angular-helpers/security",
+              "@angular-helpers/storage",
+              "@angular-helpers/testing",
+              "@angular-helpers/worker-http",
+              "@angular-helpers/yjs"
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "ISO 8601 publication date (YYYY-MM-DD) or UTC timestamp (YYYY-MM-DDTHH:mm:ssZ).",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}))?$"
+          },
+          "authorType": {
+            "type": "string",
+            "description": "Whether the post was published by the Company Page organization or a personal member profile.",
+            "enum": ["organization", "member"]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional short human-readable title for the published post."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Optional public LinkedIn post URL."
+          },
+          "approvedBy": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional maintainer handle who approved the post before publishing."
+          }
+        }
+      }
+    }
+  }
+}

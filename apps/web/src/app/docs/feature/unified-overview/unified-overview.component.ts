@@ -1,9 +1,13 @@
-import { Component, effect, inject, input } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { PackageManagerSwitcherComponent } from '../../../docs/shared/package-manager-switcher/package-manager-switcher.component';
+import {
+  DocsMarkdownService,
+  type OverviewMarkdownData,
+} from '../../services/docs-markdown.service';
 
 export interface ServiceGroupItem {
   id: string;
@@ -114,6 +118,9 @@ export interface OverviewConfig {
 export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
   private readonly seo = inject(SeoService);
+  private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly destroyRef = inject(DestroyRef);
+  private registeredPage?: OverviewMarkdownData;
 
   constructor() {
     effect(() => {
@@ -123,6 +130,15 @@ export class UnifiedOverviewComponent {
         description: cfg.lead,
         url: `/docs/${cfg.packageName}`,
       });
+      const entry: OverviewMarkdownData = { kind: 'overview', config: cfg };
+      this.registeredPage = entry;
+      this.docsMarkdown.register(entry);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+      }
     });
   }
 

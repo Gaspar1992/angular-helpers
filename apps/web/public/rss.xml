@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Angular Helpers Blog</title>
+    <link>https://gaspar1992.github.io/angular-helpers/blog</link>
+    <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 21 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <description>A practical tour of @angular-helpers/core: track previous signal emissions with previousSignal() without effect(), debounce user input with debouncedSignal(), guard SSR code with injectPlatform(), and offload heavy computation using injectWorkerPool().</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>previousSignal</category>
+      <category>debouncedSignal</category>
+      <category>web-workers</category>
+      <category>ssr</category>
+    </item>
+    <item>
+      <title>Collaborative Angular Apps with @angular-helpers/yjs: Signals and Multi-Doc DI</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di</guid>
+      <pubDate>Sat, 19 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Learn how @angular-helpers/yjs bridges Yjs CRDT shared types directly to Angular Signals, manages multi-document rooms with YjsDocService and provideYjsDoc(), and wires WebSocket sync and IndexedDB persistence.</description>
+      <category>yjs</category>
+      <category>crdt</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>collaboration</category>
+      <category>offline-first</category>
+    </item>
+    <item>
+      <title>Zoneless Angular 22 Component Testing with @angular-helpers/testing</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Write readable, accessibility-first tests for zoneless Angular 22 standalone components using render(), strongly typed ComponentOutputs&lt;T&gt;, semantic queries (getByRole, getByText, getByLabelText), and rerender().</description>
+      <category>testing</category>
+      <category>angular</category>
+      <category>zoneless</category>
+      <category>signals</category>
+      <category>vitest</category>
+      <category>a11y</category>
+    </item>
+    <item>
+      <title>Angular Helpers 22.7 to 22.11: Tree-Shakable Security, Hardened Storage, and Open/Closed DI</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-7-to-22-11-architecture-and-dx</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-7-to-22-11-architecture-and-dx</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <description>A deep dive into the November and December 2026 releases across @angular-helpers/*: provideSecurity(with*()), injectSessionIdle(), injectRateLimiter(), createStorageWorkerHandler, StorageLogger, EntityStore.entitySignal(id), OfflineQueueStore, OL_LAYER_FACTORIES, and new browser-web-apis signal primitives.</description>
+      <category>release</category>
+      <category>security</category>
+      <category>storage</category>
+      <category>worker-http</category>
+      <category>openlayers</category>
+      <category>browser-web-apis</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>Boosting Angular Web Worker HTTP Performance: Zero-Copy and Smart Routing</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost</guid>
+      <pubDate>Tue, 30 Jun 2026 00:00:00 GMT</pubDate>
+      <description>We introduced two major performance improvements to @angular-helpers/worker-http: opt-in payload-size routing to bypass the worker for small requests, and transparent zero-copy transferables for large payloads (&gt; 100 KB) to eliminate structured clone overhead.</description>
+      <category>worker-http</category>
+      <category>performance</category>
+      <category>angular</category>
+      <category>web-workers</category>
+      <category>zero-copy</category>
+      <category>transferables</category>
+    </item>
+    <item>
+      <title>Unlocking Angular&apos;s Reactivity: Browser Observer Signals &amp; Core Operators</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/browser-observer-signals-and-core-operators</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-observer-signals-and-core-operators</guid>
+      <pubDate>Fri, 26 Jun 2026 00:00:00 GMT</pubDate>
+      <description>We&apos;ve added 8 new browser observer signal helpers to @angular-helpers/browser-web-apis (including media queries, window scroll, mouse position, and permissions) and 3 general-purpose signal operators to @angular-helpers/core. Here is how they simplify responsive design, UX timing, and SSR-safe reactivity.</description>
+      <category>angular</category>
+      <category>signals</category>
+      <category>reactivity</category>
+      <category>browser-web-apis</category>
+      <category>core</category>
+      <category>performance</category>
+      <category>a11y</category>
+    </item>
+    <item>
+      <title>Angular v22: Injection Context Assertions and Hybrid Workers</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/angular-v22-injection-context-assertions-and-hybrid-workers</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-v22-injection-context-assertions-and-hybrid-workers</guid>
+      <pubDate>Wed, 24 Jun 2026 00:00:00 GMT</pubDate>
+      <description>We have rolled out major updates focusing on Angular v22 injection context robustness, hybrid worker orchestration, and polished UX animations. Here is a deep dive into what is new.</description>
+      <category>angular</category>
+      <category>v22</category>
+      <category>injection-context</category>
+      <category>web-workers</category>
+      <category>vitals</category>
+      <category>animations</category>
+      <category>ux</category>
+    </item>
+    <item>
+      <title>Angular 22 Modernization: rxResource, viewChild.required(), and cleaner code</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup</guid>
+      <pubDate>Fri, 05 Jun 2026 00:00:00 GMT</pubDate>
+      <description>We have fully modernized the monorepo for Angular 22! This exciting release includes a massive cleanup of redundant standalone: true flags, migrates openlayers to use viewChild.required(), and deeply integrates rxResource. We added new rxResource injections for battery and network in browser-web-apis, and wrapped the async storage transport in rxResource inside the storage package. A huge leap forward for reactivity and performance!</description>
+      <category>angular</category>
+      <category>v22</category>
+      <category>rxResource</category>
+      <category>openlayers</category>
+      <category>browser-web-apis</category>
+      <category>storage</category>
+      <category>release</category>
+    </item>
+    <item>
+      <title>Upgrading to Angular v22 — and what it means for every package</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap</guid>
+      <pubDate>Fri, 05 Jun 2026 00:00:00 GMT</pubDate>
+      <description>Angular v22 ships stable signals, rxResource, and Signal Forms. We upgraded the entire monorepo, removed 40+ redundant OnPush declarations, implemented injectGeolocationResource with rxResource(), applied injectAsync for lazy service loading, and refactored storage demos to Signal Forms. Here is what changed and what comes next for every package.</description>
+      <category>angular</category>
+      <category>v22</category>
+      <category>signals</category>
+      <category>rxResource</category>
+      <category>signal-forms</category>
+      <category>modernization</category>
+      <category>roadmap</category>
+    </item>
+    <item>
+      <title>docs v21.13.0: Guides &amp; Patterns section with interactive Mini-IDE visualizer</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/docs-v21-13-0-guides-patterns-mini-ide</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/docs-v21-13-0-guides-patterns-mini-ide</guid>
+      <pubDate>Mon, 25 May 2026 00:00:00 GMT</pubDate>
+      <description>Introducing the brand new Guides &amp; Patterns section in the Angular Helpers documentation website. Learn how we designed an interactive, glassmorphic Mini-IDE visualizer to present real-world multi-file architectural patterns with pure, decoupled Angular structure.</description>
+      <category>docs</category>
+      <category>dx</category>
+      <category>ide</category>
+      <category>signals</category>
+      <category>web-workers</category>
+      <category>architecture</category>
+    </item>
+    <item>
+      <title>Elevating Angular Storage: Zero-Copy, Off-Main-Thread Serialization, and Unergonomic APIs</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/storage-performance-overhaul-zero-copy-worker</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/storage-performance-overhaul-zero-copy-worker</guid>
+      <pubDate>Wed, 20 May 2026 00:00:00 GMT</pubDate>
+      <description>A deep dive into the massive performance overhaul of @angular-helpers/storage. Learn how we eliminated UI jank using off-main-thread serialization, implemented zero-copy data movement with Transferable Objects, and refactored our APIs for maximum ergonomics.</description>
+      <category>storage</category>
+      <category>performance</category>
+      <category>web-workers</category>
+      <category>signals</category>
+      <category>architecture</category>
+    </item>
+    <item>
+      <title>storage v21.12.0: L1/L2 reactive storage with Cache API, IndexedDB, and Entity Store</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/storage-v21-12-0-reactive-l1-l2-indexeddb-cacheapi</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/storage-v21-12-0-reactive-l1-l2-indexeddb-cacheapi</guid>
+      <pubDate>Sun, 17 May 2026 00:00:00 GMT</pubDate>
+      <description>Introducing @angular-helpers/storage v21.12.0, a high-performance reactive storage system for Angular. It bridges a fast synchronous L1 memory Signal Cache with async L2 storage backends (Cache API, IndexedDB, Local/SessionStorage) with dynamic TOON compression, AES-GCM encryption, and surgical key-level reactive Entity management.</description>
+      <category>storage</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>indexeddb</category>
+      <category>cache-api</category>
+      <category>toon</category>
+      <category>performance</category>
+    </item>
+    <item>
+      <title>openlayers v0.5.0: Proj4 projections, Geodesic precision, and WebGL Mapbox Vector Tiles</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/openlayers-v0-5-0</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/openlayers-v0-5-0</guid>
+      <pubDate>Sat, 16 May 2026 00:00:00 GMT</pubDate>
+      <description>Custom coordinate systems via withProjections() and proj4, zero-distortion geodesic geometry helpers, and GPU-accelerated Mapbox Vector Tiles (MVT) with WebGL.</description>
+      <category>openlayers</category>
+      <category>release</category>
+      <category>webgl</category>
+      <category>proj4</category>
+      <category>geodesic</category>
+    </item>
+    <item>
+      <title>openlayers v0.3.0: Overlays — Popups, Tooltips, and Dynamic Angular Components on the Map</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/openlayers-overlays</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/openlayers-overlays</guid>
+      <pubDate>Mon, 27 Apr 2026 00:00:00 GMT</pubDate>
+      <description>The overlays entry point grows up. v0.3.0 ships &lt;ol-popup&gt; with content projection, [olTooltip] for hover labels, and a real OlPopupService that supports three content modes — string, HTMLElement, and dynamic Angular components via createComponent + hostElement.</description>
+      <category>openlayers</category>
+      <category>angular</category>
+      <category>maps</category>
+      <category>overlays</category>
+      <category>popups</category>
+      <category>tooltips</category>
+      <category>createcomponent</category>
+      <category>signals</category>
+    </item>
+    <item>
+      <title>openlayers v0.2.0: SRP-refactored interactions, Circle draw, and a native-style toolbar</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/openlayers-interactions-srp</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/openlayers-interactions-srp</guid>
+      <pubDate>Mon, 27 Apr 2026 00:00:00 GMT</pubDate>
+      <description>The interactions entry point gets a clean Single-Responsibility split into Select / Draw / Modify services, a dedicated InteractionStateService for signal-based state, public types for every config and event, Circle drawing, and a demo toolbar restyled to match the native OpenLayers control aesthetic.</description>
+      <category>openlayers</category>
+      <category>angular</category>
+      <category>maps</category>
+      <category>interactions</category>
+      <category>srp</category>
+      <category>signals</category>
+    </item>
+    <item>
+      <title>worker-http v21.2.0: TOON serializer — 30–60% smaller postMessage payloads for uniform arrays</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-toon-serializer</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-toon-serializer</guid>
+      <pubDate>Sun, 26 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Most API responses are uniform arrays of objects, and most of those bytes are repeated keys. We added TOON (Token-Oriented Object Notation) as a first-class serializer for the worker↔main boundary. The auto-serializer now picks it automatically when it makes sense — and falls back to structured-clone or seroval when it does not.</description>
+      <category>worker-http</category>
+      <category>toon</category>
+      <category>serialization</category>
+      <category>performance</category>
+      <category>angular</category>
+      <category>postMessage</category>
+    </item>
+    <item>
+      <title>worker-http v21.1.0: per-request cancellation with AbortSignal and typed timeouts</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation</guid>
+      <pubDate>Sun, 26 Apr 2026 00:00:00 GMT</pubDate>
+      <description>v0.7.0 made cancellation work end-to-end internally. v21.1 exposes it: bring your own AbortSignal, override the timeout per request, and branch on a typed WorkerHttpAbortError vs WorkerHttpTimeoutError. No more relying on RxJS unsubscribe to cancel a worker fetch.</description>
+      <category>worker-http</category>
+      <category>cancellation</category>
+      <category>abort-signal</category>
+      <category>angular</category>
+      <category>web-workers</category>
+    </item>
+    <item>
+      <title>worker-http v1.0.0: The Journey from Proof-of-Concept to Production</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-v1-0</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-v1-0</guid>
+      <pubDate>Sat, 25 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Five phases, three new entry points, one schematic, and a lot of lessons learned. The complete story of how @angular-helpers/worker-http went from a promising experiment to a production-ready toolkit for off-main-thread HTTP.</description>
+      <category>worker-http</category>
+      <category>v1.0</category>
+      <category>web-workers</category>
+      <category>angular</category>
+      <category>esbuild</category>
+      <category>schematics</category>
+      <category>safari</category>
+    </item>
+    <item>
+      <title>OpenLayers for Angular — Phase 2 Complete</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/openlayers-phase2</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/openlayers-phase2</guid>
+      <pubDate>Fri, 24 Apr 2026 00:00:00 GMT</pubDate>
+      <description>A modern Angular wrapper for OpenLayers with standalone components, signals-based reactivity, and modular secondary entry points. Now with interactive controls and full demo.</description>
+      <category>openlayers</category>
+      <category>angular</category>
+      <category>maps</category>
+      <category>gis</category>
+      <category>standalone-components</category>
+    </item>
+    <item>
+      <title>worker-http v0.7.0: hardening — cancellation that actually cancels, real timeouts, and a latent AES bug</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-hardening</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-hardening</guid>
+      <pubDate>Tue, 21 Apr 2026 00:00:00 GMT</pubDate>
+      <description>A full audit of @angular-helpers/worker-http turned up three bugs hiding in plain sight — cancellation that did not cancel, a requestTimeout option that did nothing, and an AES-CBC/CTR path that threw on every call. Here is what we found, why it happened, and the plumbing fix that makes the package honest.</description>
+      <category>worker-http</category>
+      <category>bugfix</category>
+      <category>web-workers</category>
+      <category>webcrypto</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>security v21.3: JWT, HIBP, rate limiter, and a two-paradigm forms bridge</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/security-utilities-expansion</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/security-utilities-expansion</guid>
+      <pubDate>Tue, 21 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Seven new utilities land in @angular-helpers/security, including a Reactive Forms bridge, a Signal Forms bridge with async HIBP validation, client-side JWT inspection, CSRF helpers, and a verified-auto-clear sensitive clipboard.</description>
+      <category>security</category>
+      <category>angular</category>
+      <category>signal-forms</category>
+      <category>reactive-forms</category>
+      <category>jwt</category>
+      <category>hibp</category>
+      <category>csrf</category>
+      <category>rate-limiter</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.11: Signal-based Injection &amp; Composition-First API</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-v21-11-signal-injection</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-v21-11-signal-injection</guid>
+      <pubDate>Sun, 19 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Four new signal-based inject functions bring reactive Battery, Clipboard, Geolocation, and Screen Wake Lock APIs to your components. Plus the new composition-first provider API replaces the legacy flag-bag configuration.</description>
+      <category>browser-web-apis</category>
+      <category>signals</category>
+      <category>inject</category>
+      <category>angular</category>
+      <category>v21.11</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.11: log levels, experimental policy, and composition-first providers</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/log-levels-and-experimental-policy</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/log-levels-and-experimental-policy</guid>
+      <pubDate>Sun, 19 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Global log level control, one-time warnings for experimental APIs, and a composition-first provideBrowserWebApis({ services: [...] }) that replaces the flag-bag config.</description>
+      <category>browser-web-apis</category>
+      <category>logging</category>
+      <category>dx</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.10: Web Locks, Storage Manager, Compression Streams</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/three-new-web-apis-locks-storage-compression</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/three-new-web-apis-locks-storage-compression</guid>
+      <pubDate>Sat, 18 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Three new services land: WebLocksService coordinates exclusive access across tabs and workers, StorageManagerService exposes quota estimates and persistence requests, and CompressionService wraps CompressionStream/DecompressionStream for gzip/deflate.</description>
+      <category>browser-web-apis</category>
+      <category>web-locks</category>
+      <category>storage</category>
+      <category>compression</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.9: signal primitives for clipboard, geolocation, battery, and wake-lock</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis</guid>
+      <pubDate>Sat, 18 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Four new inject* primitives complete the signal-first surface for ambient browser state — drop them into a component and read state via signals, with cleanup wired to DestroyRef.</description>
+      <category>browser-web-apis</category>
+      <category>signals</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.8: WebWorker request/response with timeout, signals for status</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/web-worker-request-response</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/web-worker-request-response</guid>
+      <pubDate>Sat, 18 Apr 2026 00:00:00 GMT</pubDate>
+      <description>WebWorkerService now ships request/response with id correlation and timeout, exposes status as a signal, and fixes a lifecycle leak where every worker creation registered an additional onDestroy callback.</description>
+      <category>browser-web-apis</category>
+      <category>web-worker</category>
+      <category>signals</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.7: WebStorage that survives Safari private mode + a unified API</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/web-storage-safari-private-and-unified-api</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/web-storage-safari-private-and-unified-api</guid>
+      <pubDate>Sat, 18 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Two changes: every storage access is now wrapped in try/catch (Safari private mode and sandboxed iframes degrade gracefully instead of crashing), and the public API is unified into local and session namespaces sharing one method surface.</description>
+      <category>browser-web-apis</category>
+      <category>web-storage</category>
+      <category>safari</category>
+      <category>bugfix</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.6: stateful WebSocket client with signals, request/response, and a real reconnect</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/websocket-stateful-client</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/websocket-stateful-client</guid>
+      <pubDate>Sat, 18 Apr 2026 00:00:00 GMT</pubDate>
+      <description>We rebuilt the WebSocket service around a stateful client class. State is a signal, reconnect uses exponential backoff with jitter, request/response is built-in via id correlation, and the old reconnect dead-loop bug is gone.</description>
+      <category>browser-web-apis</category>
+      <category>websocket</category>
+      <category>signals</category>
+      <category>bugfix</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis: robustness deep-dive — spec compliance, leak prevention, and unified architecture</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-robustness-improvements</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-robustness-improvements</guid>
+      <pubDate>Mon, 13 Apr 2026 00:00:00 GMT</pubDate>
+      <description>A deep look at what breaks silently in a Browser API wrapper library — from permission pre-checks that block native prompts to WebSocket connections that outlive their host component — and how we fixed it.</description>
+      <category>browser-web-apis</category>
+      <category>bugfix</category>
+      <category>mdn</category>
+      <category>architecture</category>
+      <category>angular</category>
+    </item>
+    <item>
+      <title>browser-web-apis v21.5: real tree-shaking, bug fixes, and signal consistency</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-v21-5-improvements</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-v21-5-improvements</guid>
+      <pubDate>Mon, 13 Apr 2026 00:00:00 GMT</pubDate>
+      <description>We fixed a double permission check bug, made filter signals truly readonly, unified logging across all services, and restructured providers so each provideX() only pulls in what it needs.</description>
+      <category>browser-web-apis</category>
+      <category>tree-shaking</category>
+      <category>angular</category>
+      <category>architecture</category>
+      <category>signals</category>
+    </item>
+    <item>
+      <title>worker-http v0.3.0: Angular HttpBackend integration — HTTP off the main thread</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-backend-phase3</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-backend-phase3</guid>
+      <pubDate>Mon, 13 Apr 2026 00:00:00 GMT</pubDate>
+      <description>How we replaced Angular&apos;s HttpBackend to route HTTP requests through Web Workers — zero API change for the developer, zero cost for the main thread.</description>
+      <category>worker-http</category>
+      <category>performance</category>
+      <category>angular</category>
+      <category>web-workers</category>
+      <category>architecture</category>
+    </item>
+    <item>
+      <title>Redesigning the web &amp; our vision as a library ecosystem</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/web-redesign-and-library-vision</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/web-redesign-and-library-vision</guid>
+      <pubDate>Sun, 12 Apr 2026 00:00:00 GMT</pubDate>
+      <description>Why we rebuilt the Angular Helpers website from scratch, the decisions behind the new design system (Tailwind v4 + DaisyUI v5), and the principles that guide every package we ship.</description>
+      <category>meta</category>
+      <category>design</category>
+      <category>architecture</category>
+      <category>angular</category>
+    </item>
+  </channel>
+</rss>

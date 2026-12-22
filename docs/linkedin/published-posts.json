@@ -1,0 +1,5 @@
+{
+  "$schema": "./published-posts.schema.json",
+  "organizationUrn": null,
+  "posts": []
+}
