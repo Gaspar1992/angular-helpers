@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
-import { BrowserApiError } from '../interfaces/common.types';
 
 @Injectable()
 export class GeolocationService extends BrowserApiBaseService {
@@ -18,7 +17,7 @@ export class GeolocationService extends BrowserApiBaseService {
     this.ensureSupported();
 
     return new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(
+      this.navigator.geolocation.getCurrentPosition(
         (position) => resolve(position),
         (error) => {
           this.logError('Error getting position:', error);
@@ -31,29 +30,14 @@ export class GeolocationService extends BrowserApiBaseService {
 
   watchPosition(options?: PositionOptions): Observable<GeolocationPosition> {
     return new Observable<GeolocationPosition>((observer) => {
-      if (!this.isBrowserEnvironment()) {
-        observer.error(
-          new BrowserApiError(
-            'SSR_UNAVAILABLE',
-            this.getApiName(),
-            `${this.getApiName()} API not available in server environment`,
-          ),
-        );
+      try {
+        this.ensureSupported();
+      } catch (error) {
+        observer.error(error);
         return;
       }
 
-      if (!this.isSupported()) {
-        observer.error(
-          new BrowserApiError(
-            'NOT_SUPPORTED',
-            this.getApiName(),
-            `${this.getApiName()} API not supported in this browser`,
-          ),
-        );
-        return;
-      }
-
-      const watchId = navigator.geolocation.watchPosition(
+      const watchId = this.navigator.geolocation.watchPosition(
         (position) => observer.next(position),
         (error) => {
           this.logError('Error watching position:', error);
@@ -63,18 +47,21 @@ export class GeolocationService extends BrowserApiBaseService {
       );
 
       return () => {
-        navigator.geolocation.clearWatch(watchId);
+        this.clearWatch(watchId);
       };
     });
   }
 
   clearWatch(watchId: number): void {
-    navigator.geolocation.clearWatch(watchId);
+    if (!this.isSupported() || !this.navigator?.geolocation?.clearWatch) {
+      return;
+    }
+    this.navigator.geolocation.clearWatch(watchId);
   }
 
   // Direct access to native geolocation API
   getNativeGeolocation(): Geolocation {
     this.ensureSupported();
-    return navigator.geolocation;
+    return this.navigator.geolocation;
   }
 }

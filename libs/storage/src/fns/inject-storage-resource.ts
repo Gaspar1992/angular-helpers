@@ -4,10 +4,11 @@ import {
   effect,
   untracked,
   DestroyRef,
-  assertInInjectionContext,
   resource,
   type Signal,
 } from '@angular/core';
+import { assertInjector } from '@angular-helpers/core';
+import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
 import { resolveStorageTransport } from '../utils/resolve-transport';
 import { resolveStorageLogger } from '../tokens/storage.tokens';
 import type { StorageSignalOptions, StorageResource } from '../interfaces/storage.types';
@@ -26,80 +27,83 @@ export function injectStorageResource<T>(
   defaultValue: T,
   options: StorageSignalOptions<T> = {},
 ): StorageResource<T> {
-  assertInInjectionContext(injectStorageResource);
-  const resolvedOptions: StorageSignalOptions<T> = {
-    storageType: 'local',
-    serializer: 'json',
-    ...options,
-  };
-  const transport = resolveStorageTransport();
-  const logger = resolveStorageLogger();
-  const resolveKey = (): string => (typeof key === 'function' ? untracked(key) : key);
+  const { injector, ...storageOptions } = options;
 
-  const res = resource<T | undefined, string>({
-    params: () => (typeof key === 'function' ? key() : key),
-    loader: async ({ params: currentKey }) => {
-      const value = await transport.read<T>(currentKey, resolvedOptions);
-      if (value !== undefined) {
-        if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
-          logger.warn(
-            `[injectStorageResource] Schema drift detected for key: ${currentKey}. Data failed validation.`,
-          );
-          await transport.write(currentKey, defaultValue, resolvedOptions);
-          return defaultValue;
+  return assertInjector(injectStorageResource, injector, () => {
+    const resolvedOptions: WorkerStorageSignalOptions<T> = {
+      storageType: 'local',
+      serializer: 'json',
+      ...storageOptions,
+    };
+    const transport = resolveStorageTransport();
+    const logger = resolveStorageLogger();
+    const resolveKey = (): string => (typeof key === 'function' ? untracked(key) : key);
+
+    const res = resource<T | undefined, string>({
+      params: () => (typeof key === 'function' ? key() : key),
+      loader: async ({ params: currentKey }) => {
+        const value = await transport.read<T>(currentKey, resolvedOptions);
+        if (value !== undefined) {
+          if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
+            logger.warn(
+              `[injectStorageResource] Schema drift detected for key: ${currentKey}. Data failed validation.`,
+            );
+            await transport.write(currentKey, defaultValue, resolvedOptions);
+            return defaultValue;
+          }
+          return value;
         }
-        return value;
-      }
-      return defaultValue;
-    },
-  });
-
-  const writeErrorSignal = signal<Error | null>(null);
-  let writeGeneration = 0;
-
-  const persist = (targetKey: string, newData: T | undefined, generation: number) => {
-    transport.write(targetKey, newData, resolvedOptions).catch((err) => {
-      logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err);
-      if (writeGeneration === generation) {
-        writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
-      }
+        return defaultValue;
+      },
     });
-  };
 
-  const set = (newValue: T | undefined) => {
-    const generation = ++writeGeneration;
-    writeErrorSignal.set(null);
-    persist(resolveKey(), newValue, generation);
-    res.update(() => newValue);
-  };
+    const writeErrorSignal = signal<Error | null>(null);
+    let writeGeneration = 0;
 
-  const update = (updater: (current: T | undefined) => T | undefined) => {
-    const generation = ++writeGeneration;
-    const targetKey = resolveKey();
-    writeErrorSignal.set(null);
-    res.update((current) => {
-      const next = updater(current);
-      persist(targetKey, next, generation);
-      return next;
-    });
-  };
+    const persist = (targetKey: string, newData: T | undefined, generation: number) => {
+      transport.write(targetKey, newData, resolvedOptions).catch((err) => {
+        logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err);
+        if (writeGeneration === generation) {
+          writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    };
 
-  if (resolvedOptions.crossTabSync && transport.onChange) {
-    if (typeof key === 'function') {
-      effect((onCleanup) => {
-        const currentKey = key();
-        const unsubscribe = transport.onChange!<T>(currentKey, (newValue) => {
+    const set = (newValue: T | undefined) => {
+      const generation = ++writeGeneration;
+      writeErrorSignal.set(null);
+      persist(resolveKey(), newValue, generation);
+      res.update(() => newValue);
+    };
+
+    const update = (updater: (current: T | undefined) => T | undefined) => {
+      const generation = ++writeGeneration;
+      const targetKey = resolveKey();
+      writeErrorSignal.set(null);
+      res.update((current) => {
+        const next = updater(current);
+        persist(targetKey, next, generation);
+        return next;
+      });
+    };
+
+    if (resolvedOptions.crossTabSync && transport.onChange) {
+      if (typeof key === 'function') {
+        effect((onCleanup) => {
+          const currentKey = key();
+          const unsubscribe = transport.onChange!<T>(currentKey, (newValue) => {
+            res.update(() => newValue);
+          });
+          onCleanup(() => unsubscribe());
+        });
+      } else {
+        const unsubscribe = transport.onChange<T>(key, (newValue) => {
           res.update(() => newValue);
         });
-        onCleanup(() => unsubscribe());
-      });
-    } else {
-      const unsubscribe = transport.onChange<T>(key, (newValue) => {
-        res.update(() => newValue);
-      });
-      inject(DestroyRef).onDestroy(() => unsubscribe());
+        inject(DestroyRef).onDestroy(() => unsubscribe());
+      }
     }
-  }
 
-  return { resource: res, set, update, writeError: writeErrorSignal.asReadonly() };
+    return { resource: res, set, update, writeError: writeErrorSignal.asReadonly() };
+  });
 }

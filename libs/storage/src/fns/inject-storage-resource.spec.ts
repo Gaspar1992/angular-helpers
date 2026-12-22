@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DestroyRef } from '@angular/core';
+import { DestroyRef, Injector, signal } from '@angular/core';
 import { injectStorageResource } from './inject-storage-resource';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
@@ -237,5 +237,51 @@ describe('injectStorageResource', () => {
       }
       expect(unsubSpy).toHaveBeenCalled();
     });
+  });
+
+  it('should work outside an injection context with an explicit injector for a static key and strip injector from transport options', async () => {
+    const injector = TestBed.inject(Injector);
+    const { resource, set } = injectStorageResource('explicit-res-key', 'init', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(resource.value()).toBe('init');
+
+    const readOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(readOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in readOpts).toBe(false);
+
+    set('updated');
+    const writeOpts = (mockTransport.write as ReturnType<typeof vi.fn>).mock.calls[0][2];
+    expect(writeOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in writeOpts).toBe(false);
+  });
+
+  it('should work outside an injection context with an explicit injector for a reactive Signal<string> key', async () => {
+    const injector = TestBed.inject(Injector);
+    const keySig = signal('res-a');
+    mockTransport.read = vi.fn().mockImplementation(async (k: string) => `val-${k}`);
+
+    const { resource } = injectStorageResource(keySig, 'default', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(resource.value()).toBe('val-res-a');
+
+    keySig.set('res-b');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(resource.value()).toBe('val-res-b');
+
+    const lastReadOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+    expect('injector' in lastReadOpts).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DestroyRef } from '@angular/core';
+import { DestroyRef, Injector, signal } from '@angular/core';
 import { injectStorageSignal } from './inject-storage-signal';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
@@ -292,6 +292,51 @@ describe('injectStorageSignal', () => {
       }
       expect(unsubSpy).toHaveBeenCalled();
     });
+  });
+
+  it('should work outside an injection context with an explicit injector for a static key and strip injector from transport options', async () => {
+    const injector = TestBed.inject(Injector);
+    const sig = injectStorageSignal('explicit-key', 'init', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('init');
+
+    const readOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(readOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in readOpts).toBe(false);
+
+    sig.set('updated');
+    const writeOpts = (mockTransport.write as ReturnType<typeof vi.fn>).mock.calls[0][2];
+    expect(writeOpts).toEqual({ storageType: 'local', serializer: 'json' });
+    expect('injector' in writeOpts).toBe(false);
+  });
+
+  it('should work outside an injection context with an explicit injector for a reactive Signal<string> key', async () => {
+    const injector = TestBed.inject(Injector);
+    const keySig = signal('key-a');
+    mockTransport.read = vi.fn().mockImplementation(async (k: string) => `val-${k}`);
+
+    const sig = injectStorageSignal(keySig, 'default', {
+      storageType: 'local',
+      serializer: 'json',
+      injector,
+    });
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('val-key-a');
+
+    keySig.set('key-b');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sig()).toBe('val-key-b');
+
+    const lastReadOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+    expect('injector' in lastReadOpts).toBe(false);
   });
 
   it('should skip transport.write on no-op set and update while still clearing error state', async () => {

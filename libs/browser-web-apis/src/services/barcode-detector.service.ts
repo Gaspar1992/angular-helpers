@@ -34,10 +34,6 @@ interface BarcodeDetectorConstructor {
   getSupportedFormats(): Promise<BarcodeFormat[]>;
 }
 
-function getBarcodeDetectorClass(): BarcodeDetectorConstructor | undefined {
-  return (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
-}
-
 @Injectable({
   providedIn: 'root',
 })
@@ -46,15 +42,20 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
     return 'barcode-detector';
   }
 
+  private getBarcodeDetectorClass(): BarcodeDetectorConstructor | undefined {
+    return (this.window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor })
+      ?.BarcodeDetector;
+  }
+
   override isSupported(): boolean {
-    return this.isBrowserEnvironment() && 'BarcodeDetector' in window;
+    return this.isBrowserEnvironment() && Boolean(this.window && 'BarcodeDetector' in this.window);
   }
 
   async getSupportedFormats(): Promise<BarcodeFormat[]> {
     if (!this.isSupported()) {
       return [];
     }
-    return getBarcodeDetectorClass()!.getSupportedFormats();
+    return this.getBarcodeDetectorClass()!.getSupportedFormats();
   }
 
   async detect(source: ImageBitmapSource, formats?: BarcodeFormat[]): Promise<DetectedBarcode[]> {
@@ -62,7 +63,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
       throw this.createError('BarcodeDetector API not supported', undefined, 'NOT_SUPPORTED');
     }
 
-    const detector = new (getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
+    const detector = new (this.getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
     return detector.detect(source);
   }
 
@@ -76,7 +77,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
         return () => {};
       }
 
-      const detector = new (getBarcodeDetectorClass()!)(
+      const detector = new (this.getBarcodeDetectorClass()!)(
         options.formats ? { formats: options.formats } : undefined,
       );
 

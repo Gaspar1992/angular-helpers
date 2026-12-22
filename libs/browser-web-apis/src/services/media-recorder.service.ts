@@ -53,21 +53,7 @@ export class MediaRecorderService extends BrowserApiBaseService {
   }
 
   async start(stream: MediaStream, options: RecordingOptions = {}): Promise<void> {
-    if (!this.isSupported()) {
-      throw this.createError(
-        'MediaRecorder API not supported in this browser',
-        undefined,
-        'NOT_SUPPORTED',
-      );
-    }
-
-    if (!window.isSecureContext) {
-      throw this.createError(
-        'MediaRecorder requires a secure context (HTTPS)',
-        undefined,
-        'INSECURE_CONTEXT',
-      );
-    }
+    this.ensureSupported();
 
     this.stop();
     this.chunks = [];

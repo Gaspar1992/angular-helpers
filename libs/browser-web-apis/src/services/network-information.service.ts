@@ -46,6 +46,6 @@ export class NetworkInformationService extends BrowserApiBaseService {
   }
 
   get isOnline(): boolean {
-    return this.isBrowserEnvironment() ? navigator.onLine : true;
+    return this.isBrowserEnvironment() ? (this.navigator?.onLine ?? true) : true;
   }
 }

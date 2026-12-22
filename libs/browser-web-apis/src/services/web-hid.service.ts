@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
+import { createDeviceConnectionStream } from '../utils/device-connection-stream.util';
 
 export interface HIDDeviceFilter {
   vendorId?: number;
@@ -124,28 +125,8 @@ export class WebHidService extends BrowserApiBaseService {
     return 'webHid';
   }
 
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      typeof navigator !== 'undefined' &&
-      'hid' in navigator &&
-      (typeof window === 'undefined' || window.isSecureContext)
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
-      throw this.createError(
-        'WebHID API requires a secure context (HTTPS)',
-        undefined,
-        'INSECURE_CONTEXT',
-      );
-    }
-  }
-
   private get hidApi(): HIDNavigator['hid'] | undefined {
-    return typeof navigator !== 'undefined' ? (navigator as HIDNavigator).hid : undefined;
+    return this.navigator ? (this.navigator as HIDNavigator).hid : undefined;
   }
 
   /**
@@ -231,37 +212,14 @@ export class WebHidService extends BrowserApiBaseService {
    * Observes HID device connection and disconnection events.
    */
   watchDevices(): Observable<HIDConnectionEvent> {
-    if (!this.isSupported()) {
-      return throwError(() => this.createError('WebHID API not supported'));
-    }
-
-    const api = this.hidApi;
-    if (!api || typeof api.addEventListener !== 'function') {
-      return throwError(() => this.createError('WebHID event listening is not supported'));
-    }
-
-    return new Observable<HIDConnectionEvent>((subscriber) => {
-      const connectHandler = (event: Event) => {
-        const device =
-          (event as Event & { device?: HIDDevice }).device ??
-          (event.target as unknown as HIDDevice);
-        subscriber.next({ type: 'connect', device });
-      };
-
-      const disconnectHandler = (event: Event) => {
-        const device =
-          (event as Event & { device?: HIDDevice }).device ??
-          (event.target as unknown as HIDDevice);
-        subscriber.next({ type: 'disconnect', device });
-      };
-
-      api.addEventListener?.('connect', connectHandler);
-      api.addEventListener?.('disconnect', disconnectHandler);
-
-      return () => {
-        api.removeEventListener?.('connect', connectHandler);
-        api.removeEventListener?.('disconnect', disconnectHandler);
-      };
+    return createDeviceConnectionStream<HIDDevice, HIDConnectionEvent>({
+      isSupported: () => this.isSupported(),
+      target: this.hidApi,
+      unsupportedMessage: 'WebHID API not supported',
+      listenerUnsupportedMessage: 'WebHID event listening is not supported',
+      extractDevice: (event) => (event as Event & { device?: HIDDevice }).device,
+      mapEvent: (type, device) => ({ type, device }),
+      createError: (message) => this.createError(message),
     });
   }
 

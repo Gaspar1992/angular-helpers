@@ -47,7 +47,7 @@ export default [
             },
             {
               sourceTag: 'scope:testing',
-              onlyDependOnLibsWithTags: ['scope:testing'],
+              onlyDependOnLibsWithTags: ['scope:testing', 'scope:core'],
             },
             {
               sourceTag: 'scope:schematics',

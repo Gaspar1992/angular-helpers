@@ -28,27 +28,6 @@ export class EyeDropperService extends BrowserApiBaseService {
     return 'eyeDropper';
   }
 
-  /** Override to also assert secure context (required by the spec). */
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      typeof window !== 'undefined' &&
-      'EyeDropper' in window &&
-      window.isSecureContext
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (!window.isSecureContext) {
-      throw this.createError(
-        'EyeDropper API requires a secure context (HTTPS)',
-        undefined,
-        'INSECURE_CONTEXT',
-      );
-    }
-  }
-
   /**
    * Opens the system eye dropper tool and returns the selected color.
    *
@@ -59,7 +38,7 @@ export class EyeDropperService extends BrowserApiBaseService {
   async open(options?: { signal?: AbortSignal }): Promise<EyeDropperResult> {
     this.ensureSupported();
 
-    const EyeDropperClass = (window as unknown as WindowWithEyeDropper).EyeDropper;
+    const EyeDropperClass = (this.window as unknown as WindowWithEyeDropper).EyeDropper;
     if (!EyeDropperClass) {
       throw this.createError(
         'EyeDropper is not supported in this browser.',

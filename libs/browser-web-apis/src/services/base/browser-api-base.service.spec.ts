@@ -51,7 +51,11 @@ class TestBrowserApiService extends BrowserApiBaseService {
 describe('BrowserApiBaseService', () => {
   let service: TestBrowserApiService;
   let mockLogger: BrowserApiLogger;
-  let mockCapabilities: { isSupported: ReturnType<typeof vi.fn> };
+  let mockCapabilities: {
+    isSupported: ReturnType<typeof vi.fn>;
+    requiresSecureContext: ReturnType<typeof vi.fn>;
+    isSecureContext: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     mockLogger = {
@@ -63,6 +67,8 @@ describe('BrowserApiBaseService', () => {
 
     mockCapabilities = {
       isSupported: vi.fn().mockReturnValue(true),
+      requiresSecureContext: vi.fn().mockReturnValue(false),
+      isSecureContext: vi.fn().mockReturnValue(true),
     };
 
     TestBed.configureTestingModule({
@@ -91,6 +97,27 @@ describe('BrowserApiBaseService', () => {
 
       mockCapabilities.isSupported.mockReturnValue(true);
       expect(service.isSupported()).toBe(true);
+    });
+
+    it('returns false when capability requires a secure context and context is insecure', () => {
+      service.capability = 'webSerial';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(service.isSupported()).toBe(false);
+      expect(mockCapabilities.requiresSecureContext).toHaveBeenCalledWith('webSerial');
+      expect(mockCapabilities.isSecureContext).toHaveBeenCalled();
+    });
+
+    it('returns true when capability does not require a secure context even if context is insecure', () => {
+      service.capability = 'webSocket';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(false);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(service.isSupported()).toBe(true);
+      expect(mockCapabilities.isSecureContext).not.toHaveBeenCalled();
     });
 
     it('returns false when in server environment', () => {
@@ -144,6 +171,8 @@ describe('BrowserApiBaseService', () => {
     it('throws BrowserApiError with NOT_SUPPORTED when capability is not supported in browser', () => {
       service.capability = 'camera';
       mockCapabilities.isSupported.mockReturnValue(false);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
       let caught: unknown;
       try {
         service.testEnsureSupported();
@@ -155,6 +184,36 @@ describe('BrowserApiBaseService', () => {
       expect((caught as BrowserApiError).code).toBe('NOT_SUPPORTED');
       expect((caught as BrowserApiError).apiName).toBe('TestApi');
       expect((caught as BrowserApiError).message).toBe('TestApi API not supported in this browser');
+    });
+
+    it('throws BrowserApiError with INSECURE_CONTEXT after feature check when capability requires HTTPS', () => {
+      service.capability = 'webSerial';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(true);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      let caught: unknown;
+      try {
+        service.testEnsureSupported();
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).toBeInstanceOf(BrowserApiError);
+      expect((caught as BrowserApiError).code).toBe('INSECURE_CONTEXT');
+      expect((caught as BrowserApiError).apiName).toBe('TestApi');
+      expect((caught as BrowserApiError).message).toBe(
+        'TestApi API requires a secure context (HTTPS)',
+      );
+    });
+
+    it('does not throw when capability does not require a secure context in an insecure context', () => {
+      service.capability = 'webSocket';
+      mockCapabilities.isSupported.mockReturnValue(true);
+      mockCapabilities.requiresSecureContext.mockReturnValue(false);
+      mockCapabilities.isSecureContext.mockReturnValue(false);
+
+      expect(() => service.testEnsureSupported()).not.toThrow();
     });
   });
 

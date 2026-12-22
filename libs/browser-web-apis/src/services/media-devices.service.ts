@@ -20,13 +20,11 @@ export class MediaDevicesService extends BrowserApiBaseService {
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (!navigator.mediaDevices) {
+    if (!this.navigator?.mediaDevices) {
       throw this.createError(
         'MediaDevices API not supported — a secure context (HTTPS) is required',
         undefined,
-        typeof window !== 'undefined' && !window.isSecureContext
-          ? 'INSECURE_CONTEXT'
-          : 'NOT_SUPPORTED',
+        this.window && !this.window.isSecureContext ? 'INSECURE_CONTEXT' : 'NOT_SUPPORTED',
       );
     }
   }
@@ -35,7 +33,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
     this.ensureSupported();
 
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
+      const devices = await this.navigator.mediaDevices.enumerateDevices();
       return devices;
     } catch (error) {
       this.logError('Error enumerating devices:', error);
@@ -53,7 +51,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
       };
 
       const finalConstraints = constraints || defaultConstraints;
-      return await navigator.mediaDevices.getUserMedia(finalConstraints);
+      return await this.navigator.mediaDevices.getUserMedia(finalConstraints);
     } catch (error) {
       this.logError('Error getting user media:', error);
       throw this.handleMediaError(error);
@@ -63,7 +61,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
   async getDisplayMedia(constraints?: DisplayMediaConstraints): Promise<MediaStream> {
     this.ensureSupported();
 
-    if (!('getDisplayMedia' in navigator.mediaDevices)) {
+    if (!('getDisplayMedia' in this.navigator.mediaDevices)) {
       throw this.createError(
         'Display media API not supported in this browser',
         undefined,
@@ -78,7 +76,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
       };
 
       const finalConstraints = constraints || defaultConstraints;
-      return await navigator.mediaDevices.getDisplayMedia(finalConstraints);
+      return await this.navigator.mediaDevices.getDisplayMedia(finalConstraints);
     } catch (error) {
       this.logError('Error getting display media:', error);
       throw this.createError('Failed to get display media', error);
@@ -91,7 +89,7 @@ export class MediaDevicesService extends BrowserApiBaseService {
     return new Observable<MediaDeviceInfo[]>((observer) => {
       const handleDeviceChange = async () => {
         try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
+          const devices = await this.navigator.mediaDevices.enumerateDevices();
           observer.next(devices);
         } catch (error) {
           this.logError('Error handling device change:', error);
@@ -99,13 +97,13 @@ export class MediaDevicesService extends BrowserApiBaseService {
       };
 
       // Listen for device changes
-      navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
+      this.navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
 
       // Get initial devices
       handleDeviceChange();
 
       return () => {
-        navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
+        this.navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
       };
     });
   }
@@ -160,6 +158,6 @@ export class MediaDevicesService extends BrowserApiBaseService {
   // Direct access to native media devices API
   getNativeMediaDevices(): MediaDevices {
     this.ensureSupported();
-    return navigator.mediaDevices;
+    return this.navigator.mediaDevices;
   }
 }

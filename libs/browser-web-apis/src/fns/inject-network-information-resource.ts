@@ -1,4 +1,5 @@
-import { assertInInjectionContext, type Signal, computed, type ResourceRef } from '@angular/core';
+import { type Signal, computed, type ResourceRef } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { createBrowserSignal, injectIsBrowser } from '../tokens/ssr.token';
@@ -25,34 +26,37 @@ export interface NetworkInformationResourceRef {
   readonly isSupported: Signal<boolean>;
 }
 
-export function injectNetworkInformationResource(): NetworkInformationResourceRef {
-  assertInInjectionContext(injectNetworkInformationResource);
-  const isBrowser = injectIsBrowser();
-  const supported = createBrowserSignal(() => isNetworkInformationSupported(), false);
+export function injectNetworkInformationResource(
+  options?: InjectorOptions,
+): NetworkInformationResourceRef {
+  return assertInjector(injectNetworkInformationResource, options?.injector, () => {
+    const isBrowser = injectIsBrowser();
+    const supported = createBrowserSignal(() => isNetworkInformationSupported(), false);
 
-  const resource = rxResource<NetworkInformation, void>({
-    stream: () => {
-      if (!isBrowser) {
-        return new Observable<NetworkInformation>((subscriber) => {
-          subscriber.next({ online: true });
-          subscriber.complete();
-        });
-      }
-      return networkInformationStream();
-    },
+    const resource = rxResource<NetworkInformation, void>({
+      stream: () => {
+        if (!isBrowser) {
+          return new Observable<NetworkInformation>((subscriber) => {
+            subscriber.next({ online: true });
+            subscriber.complete();
+          });
+        }
+        return networkInformationStream();
+      },
+    });
+
+    const snapshot = resource.value;
+
+    return {
+      resource: resource as unknown as ResourceRef<NetworkInformation>,
+      snapshot,
+      online: computed(() => snapshot()?.online),
+      effectiveType: computed(() => snapshot()?.effectiveType),
+      downlink: computed(() => snapshot()?.downlink),
+      rtt: computed(() => snapshot()?.rtt),
+      type: computed(() => snapshot()?.type),
+      saveData: computed(() => snapshot()?.saveData),
+      isSupported: supported.asReadonly(),
+    };
   });
-
-  const snapshot = resource.value;
-
-  return {
-    resource: resource as unknown as ResourceRef<NetworkInformation>,
-    snapshot,
-    online: computed(() => snapshot()?.online),
-    effectiveType: computed(() => snapshot()?.effectiveType),
-    downlink: computed(() => snapshot()?.downlink),
-    rtt: computed(() => snapshot()?.rtt),
-    type: computed(() => snapshot()?.type),
-    saveData: computed(() => snapshot()?.saveData),
-    isSupported: supported.asReadonly(),
-  };
 }

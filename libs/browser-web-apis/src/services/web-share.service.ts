@@ -21,7 +21,7 @@ export class WebShareService extends BrowserApiBaseService {
     this.ensureSupported();
 
     try {
-      await navigator.share(data);
+      await this.navigator.share(data);
       return { shared: true };
     } catch (error: unknown) {
       this.logError('Error sharing:', error);
@@ -32,20 +32,20 @@ export class WebShareService extends BrowserApiBaseService {
   }
 
   canShare(): boolean {
-    return 'share' in navigator;
+    return Boolean(this.navigator && 'share' in this.navigator);
   }
 
   canShareFiles(): boolean {
-    if (!('share' in navigator)) return false;
+    if (!this.navigator || !('share' in this.navigator)) return false;
 
     // Check if the browser supports file sharing
     const testFiles = [new File([''], 'test.txt', { type: 'text/plain' })];
-    return navigator.canShare?.({ files: testFiles }) ?? false;
+    return this.navigator.canShare?.({ files: testFiles }) ?? false;
   }
 
   // Direct access to native share API
-  getNativeShare(): typeof navigator.share {
+  getNativeShare(): Navigator['share'] {
     this.ensureSupported();
-    return navigator.share;
+    return this.navigator.share;
   }
 }
