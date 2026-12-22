@@ -1,0 +1,280 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
+import type { YjsIndexeddbRef } from '@angular-helpers/yjs/indexeddb';
+import { YJS_HYDRATION_TIMEOUT_MS, YjsDemoComponent } from './yjs-demo.component';
+
+const mockDbRefFactory = vi.hoisted(() => ({
+  create: null as null | ((doc: Y.Doc) => YjsIndexeddbRef),
+}));
+
+vi.mock('@angular-helpers/yjs/indexeddb', () => ({
+  injectYjsIndexeddb: (_name: string, doc: Y.Doc) => {
+    if (!mockDbRefFactory.create) {
+      throw new Error('mockDbRefFactory.create was not configured');
+    }
+    return mockDbRefFactory.create(doc);
+  },
+}));
+
+describe('YjsDemoComponent', () => {
+  const originalBroadcastChannel = globalThis.BroadcastChannel;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    mockDbRefFactory.create = null;
+    if (originalBroadcastChannel === undefined) {
+      delete (globalThis as Record<string, unknown>)['BroadcastChannel'];
+    } else {
+      globalThis.BroadcastChannel = originalBroadcastChannel;
+    }
+  });
+
+  function createMockDbRef(options: {
+    isSupported: boolean;
+    initialHydrated: boolean;
+    clearData?: () => Promise<void>;
+  }) {
+    const hydrated = signal(options.initialHydrated);
+    const hydrating = signal(!options.initialHydrated);
+    const clearData = vi.fn(
+      options.clearData ??
+        (async () => {
+          hydrated.set(false);
+          hydrating.set(true);
+        }),
+    );
+
+    const ref: YjsIndexeddbRef = {
+      synced: hydrated.asReadonly(),
+      isHydrated: hydrated.asReadonly(),
+      isHydrating: hydrating.asReadonly(),
+      isSupported: options.isSupported,
+      provider: null,
+      clearData,
+    };
+
+    return {
+      ref,
+      setHydrated: (value: boolean) => {
+        hydrated.set(value);
+        hydrating.set(!value);
+      },
+      clearData,
+    };
+  }
+
+  it('defers seeding until hydration settles and preserves persisted text without duplicating default content', () => {
+    let dbControl!: ReturnType<typeof createMockDbRef>;
+    let capturedDoc!: Y.Doc;
+
+    mockDbRefFactory.create = (doc: Y.Doc) => {
+      capturedDoc = doc;
+      dbControl = createMockDbRef({ isSupported: true, initialHydrated: false });
+      return dbControl.ref;
+    };
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const yText = capturedDoc.getText('doc_content');
+
+    expect(yText.toString()).toBe('');
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'Hydrating...',
+    );
+
+    yText.insert(0, 'Persisted user draft');
+    dbControl.setHydrated(true);
+    fixture.detectChanges();
+
+    expect(yText.toString()).toBe('Persisted user draft');
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'Hydrated from IDB',
+    );
+
+    fixture.destroy();
+  });
+
+  it('seeds default text once after hydration finishes when document is empty and supports simulated peers + BroadcastChannel sync', () => {
+    const instances: Array<{
+      onmessage: ((e: MessageEvent) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class FakeBroadcastChannel {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      postMessage = vi.fn();
+      close = vi.fn();
+      constructor() {
+        instances.push(this);
+      }
+    }
+
+    globalThis.BroadcastChannel = FakeBroadcastChannel as unknown as typeof BroadcastChannel;
+
+    let dbControl!: ReturnType<typeof createMockDbRef>;
+    let capturedDoc!: Y.Doc;
+
+    mockDbRefFactory.create = (doc: Y.Doc) => {
+      capturedDoc = doc;
+      dbControl = createMockDbRef({ isSupported: true, initialHydrated: false });
+      return dbControl.ref;
+    };
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+
+    const yText = capturedDoc.getText('doc_content');
+    expect(yText.length).toBe(0);
+
+    dbControl.setHydrated(true);
+    fixture.detectChanges();
+
+    expect(yText.toString()).toContain('Architect reactive Angular applications');
+
+    // Simulate remote peer join & removal
+    fixture.componentInstance.simulateRemoteUserJoin();
+    fixture.detectChanges();
+    const remoteUsers = (
+      fixture.componentInstance as unknown as {
+        presence: { remoteUsers(): Array<{ clientID: number }> };
+      }
+    ).presence.remoteUsers();
+    expect(remoteUsers.length).toBe(1);
+
+    fixture.componentInstance.removeSimulatedUser(remoteUsers[0].clientID);
+    fixture.detectChanges();
+
+    // Exercise BroadcastChannel message handlers
+    const channel = instances[0];
+    expect(channel).toBeTruthy();
+    channel.onmessage?.({ data: undefined } as MessageEvent);
+    channel.onmessage?.({ data: { type: 'sync-request' } } as MessageEvent);
+    const otherDoc = new Y.Doc();
+    otherDoc.getText('doc_content').insert(0, 'Remote edit');
+    channel.onmessage?.({
+      data: { type: 'doc-update', update: Array.from(Y.encodeStateAsUpdate(otherDoc)) },
+    } as MessageEvent);
+
+    window.dispatchEvent(new Event('beforeunload'));
+    fixture.destroy();
+    expect(channel.close).toHaveBeenCalled();
+  });
+
+  it('transitions out of Hydrating... when IndexedDB is unsupported', () => {
+    mockDbRefFactory.create = () =>
+      createMockDbRef({ isSupported: false, initialHydrated: true }).ref;
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'IndexedDB Unavailable',
+    );
+    expect(el.querySelector('[data-testid="yjs-hydration-banner"]')?.textContent).toContain(
+      'IndexedDB is not supported',
+    );
+    const clearBtn = el.querySelector('[data-testid="yjs-clear-cache-btn"]') as HTMLButtonElement;
+    expect(clearBtn.disabled).toBe(true);
+
+    fixture.destroy();
+  });
+
+  it('transitions out of Hydrating... after bounded timeout when IndexedDB is blocked', () => {
+    vi.useFakeTimers();
+
+    mockDbRefFactory.create = () =>
+      createMockDbRef({ isSupported: true, initialHydrated: false }).ref;
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: YJS_HYDRATION_TIMEOUT_MS, useValue: 200 }],
+    });
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'Hydrating...',
+    );
+
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'Hydration Timed Out',
+    );
+    expect(el.querySelector('[data-testid="yjs-hydration-banner"]')?.textContent).toContain(
+      'IndexedDB did not respond in time',
+    );
+
+    fixture.destroy();
+  });
+
+  it('shows pending, error with retry, and completion feedback when clearing IndexedDB cache', async () => {
+    let resolveClear!: () => void;
+    let attempt = 0;
+
+    let dbControl!: ReturnType<typeof createMockDbRef>;
+    mockDbRefFactory.create = () => {
+      dbControl = createMockDbRef({
+        isSupported: true,
+        initialHydrated: true,
+        clearData: () => {
+          attempt += 1;
+          if (attempt === 1) {
+            return new Promise<void>((_, reject) => {
+              resolveClear = () => reject(new Error('Storage delete denied'));
+            });
+          }
+          return Promise.resolve().then(() => {
+            dbControl.setHydrated(false);
+          });
+        },
+      });
+      return dbControl.ref;
+    };
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const clearBtn = el.querySelector('[data-testid="yjs-clear-cache-btn"]') as HTMLButtonElement;
+
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(clearBtn.disabled).toBe(true);
+    expect(clearBtn.textContent).toContain('Clearing Cache...');
+
+    resolveClear();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const errBanner = el.querySelector('[data-testid="yjs-clear-error-banner"]');
+    expect(errBanner?.getAttribute('role')).toBe('alert');
+    expect(errBanner?.textContent).toContain('Storage delete denied');
+
+    const retryBtn = Array.from(errBanner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    retryBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="yjs-clear-success-banner"]')?.textContent).toContain(
+      'IndexedDB cache cleared.',
+    );
+    expect(el.querySelector('[data-testid="yjs-hydration-badge"]')?.textContent?.trim()).toBe(
+      'Cache Cleared',
+    );
+
+    fixture.destroy();
+  });
+});

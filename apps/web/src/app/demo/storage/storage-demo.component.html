@@ -57,21 +57,37 @@
     </div>
 
     <!-- Metric 3: Multi-Tab Status -->
-    <div class="demo-card demo-card-interactive p-6">
+    <div class="demo-card demo-card-interactive p-6" data-testid="multi-tab-sync-card">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs font-black uppercase tracking-wider text-text-muted"
           >Multi-Tab Sync</span
         >
         <span
-          class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] animate-pulse bg-cyan-500"
+          class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor]"
+          [class.animate-pulse]="isBroadcastChannelSupported()"
+          [class.bg-cyan-500]="isBroadcastChannelSupported()"
+          [class.bg-warning]="!isBroadcastChannelSupported()"
         ></span>
       </div>
       <div class="flex items-baseline gap-1.5">
-        <span class="text-3xl font-black text-cyan-400 font-mono">Active</span>
-        <span class="text-xs font-bold text-text-muted">Native Channel</span>
+        <span
+          class="text-3xl font-black font-mono"
+          [class.text-cyan-400]="isBroadcastChannelSupported()"
+          [class.text-warning]="!isBroadcastChannelSupported()"
+          data-testid="multi-tab-sync-status"
+        >
+          {{ isBroadcastChannelSupported() ? 'Active' : 'Unsupported' }}
+        </span>
+        <span class="text-xs font-bold text-text-muted">
+          {{ isBroadcastChannelSupported() ? 'Native Channel' : 'API Unavailable' }}
+        </span>
       </div>
       <p class="text-[11px] text-text-muted mt-1">
-        Asynchronous multi-tab state sync using BroadcastChannel.
+        @if (isBroadcastChannelSupported()) {
+          Asynchronous multi-tab state sync using BroadcastChannel.
+        } @else {
+          BroadcastChannel is unavailable in this browser environment.
+        }
       </p>
     </div>
   </section>
@@ -161,23 +177,57 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-3">
-          <button
-            type="button"
-            class="btn btn-primary"
-            (click)="onEncrypt()"
-            [disabled]="cryptoForm().invalid()"
-          >
-            🔐 Encrypt in Worker
-          </button>
-          <button
-            type="button"
-            class="btn btn-outline"
-            (click)="onDecrypt()"
-            [disabled]="!isEncrypted()"
-          >
-            🔓 Decrypt Message
-          </button>
+        <div class="flex flex-col gap-3">
+          @if (cryptoAction.isError() && cryptoAction.error(); as cryptoErr) {
+            <app-demo-status-banner
+              tone="error"
+              title="Worker Crypto Error"
+              [message]="cryptoErr"
+              [dismissible]="true"
+              retryLabel="Retry"
+              [retryDisabled]="cryptoAction.isPending()"
+              testId="crypto-error-banner"
+              (retry)="retryLastCryptoOp()"
+              (dismiss)="cryptoAction.reset()"
+            />
+          }
+
+          <div class="flex flex-wrap gap-3">
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-testid="crypto-encrypt-btn"
+              (click)="onEncrypt()"
+              [disabled]="cryptoForm().invalid() || cryptoAction.isPending()"
+            >
+              @if (pendingCryptoOp() === 'encrypt') {
+                <span
+                  class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                  aria-hidden="true"
+                ></span>
+                Encrypting...
+              } @else {
+                🔐 Encrypt in Worker
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline"
+              data-testid="crypto-decrypt-btn"
+              (click)="onDecrypt()"
+              [disabled]="!isEncrypted() || cryptoAction.isPending()"
+            >
+              @if (pendingCryptoOp() === 'decrypt') {
+                <span
+                  class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                  aria-hidden="true"
+                ></span>
+                Decrypting...
+              } @else {
+                🔓 Decrypt Message
+              }
+            </button>
+          </div>
         </div>
       </div>
 
@@ -230,7 +280,7 @@
       id="storage-panel-sync"
       role="tabpanel"
       aria-labelledby="storage-tab-sync"
-      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up"
     >
       <!-- Profile Card Controls -->
       <div class="demo-card p-6">
@@ -349,7 +399,7 @@
       id="storage-panel-toon"
       role="tabpanel"
       aria-labelledby="storage-tab-toon"
-      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up"
     >
       <!-- Text Input -->
       <div class="demo-card p-6">
@@ -362,16 +412,27 @@
           quota utilization.
         </p>
 
-        <div class="form-control mb-6">
+        <div class="form-control mb-4">
           <label class="label text-xs font-black uppercase text-text-muted mb-1" for="toon-object"
             >Test JSON Object</label
           >
           <textarea
             id="toon-object"
             class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-primary/50"
+            [class.textarea-error]="toonParseError() !== null"
+            [attr.aria-invalid]="toonParseError() !== null ? 'true' : null"
             [formField]="toonForm"
           ></textarea>
         </div>
+
+        @if (toonParseError(); as parseErr) {
+          <app-demo-status-banner
+            tone="error"
+            title="Invalid JSON"
+            [message]="parseErr"
+            testId="toon-parse-error"
+          />
+        }
       </div>
 
       <!-- Comparison Statistics -->
@@ -381,21 +442,33 @@
             📊 Byte Size Comparison
           </h2>
 
-          <div class="flex flex-col gap-6 mb-8">
+          @if (toonParseError()) {
+            <app-demo-status-banner
+              class="mb-6"
+              tone="warning"
+              title="Metrics unavailable"
+              message="Byte counts and compression savings are paused until the JSON input is valid."
+              testId="toon-stale-banner"
+            />
+          }
+
+          <div class="flex flex-col gap-6 mb-8" [class.opacity-50]="toonParseError() !== null">
             <!-- JSON size -->
             <div class="flex flex-col gap-1.5">
               <div
                 class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-400"
               >
                 <span>Standard JSON</span>
-                <span class="font-mono text-slate-300">{{ jsonBytes() }} bytes</span>
+                <span class="font-mono text-slate-300" data-testid="toon-json-bytes">
+                  {{ toonParseError() ? '--' : jsonBytes() + ' bytes' }}
+                </span>
               </div>
               <div
                 class="w-full h-3 rounded-full bg-slate-900/50 border border-white/5 overflow-hidden"
               >
                 <div
                   class="h-full bg-gradient-to-r from-slate-400 to-slate-500 transition-all duration-300"
-                  [style.width]="'100%'"
+                  [style.width]="toonParseError() ? '0%' : '100%'"
                 ></div>
               </div>
             </div>
@@ -406,7 +479,9 @@
                 class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-primary"
               >
                 <span>TOON Compression</span>
-                <span class="font-mono text-primary font-black">{{ toonBytes() }} bytes</span>
+                <span class="font-mono text-primary font-black" data-testid="toon-compressed-bytes">
+                  {{ toonParseError() ? '--' : toonBytes() + ' bytes' }}
+                </span>
               </div>
               <div class="w-full h-3 rounded-full bg-base-content/10 overflow-hidden">
                 <div
@@ -418,9 +493,10 @@
           </div>
 
           <!-- Savings Banner -->
-          @if (savingPercent() > 0) {
+          @if (!toonParseError() && savingPercent() > 0) {
             <div
               class="p-6 rounded-2xl bg-primary/10 border border-primary/20 text-center flex flex-col items-center"
+              data-testid="toon-savings-card"
             >
               <span class="text-xs font-black uppercase tracking-wider text-primary mb-1"
                 >Space Savings!</span
@@ -434,7 +510,7 @@
                 schema.
               </span>
             </div>
-          } @else if (savingPercent() < 0) {
+          } @else if (!toonParseError() && savingPercent() <= 0) {
             <div
               class="p-6 rounded-2xl bg-base-content/5 border border-base-content/10 text-center flex flex-col items-center"
             >
@@ -464,7 +540,7 @@
       id="storage-panel-benchmark"
       role="tabpanel"
       aria-labelledby="storage-tab-benchmark"
-      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animation-fade-in-up"
+      class="tab-content grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in-up"
     >
       <!-- Description & Controls -->
       <div class="demo-card p-6 flex flex-col justify-between">
@@ -896,23 +972,56 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-2.5">
-          <button
-            type="button"
-            class="btn btn-primary flex-1 font-bold text-xs"
-            (click)="generateDirectEntries()"
-            [disabled]="isDirectLoading()"
-          >
-            🚀 Write 5 Independent Rows
-          </button>
-          <button
-            type="button"
-            class="btn btn-outline text-xs"
-            (click)="clearDirectEntries()"
-            [disabled]="isDirectLoading() || directEntries().length === 0"
-          >
-            🗑️ Clear Rows
-          </button>
+        <div class="flex flex-col gap-3">
+          @if (clearDirectAction.isError() && clearDirectAction.error(); as clearErr) {
+            <app-demo-status-banner
+              tone="error"
+              title="Failed to clear entries"
+              [message]="clearErr"
+              [dismissible]="true"
+              retryLabel="Retry"
+              [retryDisabled]="isDirectLoading()"
+              testId="direct-clear-error-banner"
+              (retry)="clearDirectEntries()"
+              (dismiss)="clearDirectAction.reset()"
+            />
+          } @else if (clearDirectAction.isSuccess()) {
+            <app-demo-status-banner
+              tone="success"
+              message="Cleared independent entries from IndexedDB."
+              [dismissible]="true"
+              testId="direct-clear-success-banner"
+              (dismiss)="clearDirectAction.reset()"
+            />
+          }
+
+          <div class="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              class="btn btn-primary flex-1 font-bold text-xs"
+              (click)="generateDirectEntries()"
+              [disabled]="isDirectLoading()"
+            >
+              🚀 Write 5 Independent Rows
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline text-xs"
+              data-testid="direct-clear-btn"
+              (click)="clearDirectEntries()"
+              [disabled]="isDirectLoading() || directEntries().length === 0"
+            >
+              @if (clearDirectAction.isPending()) {
+                <span
+                  class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                  aria-hidden="true"
+                ></span>
+                Clearing...
+              } @else {
+                🗑️ Clear Rows
+              }
+            </button>
+          </div>
         </div>
       </div>
     </section>

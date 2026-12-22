@@ -14,6 +14,8 @@ import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
 import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
+import { createAsyncAction, extractErrorMessage } from '../shared/demo-async-action';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -52,6 +54,7 @@ interface TaskEntity {
     FormRoot,
     JsonPipe,
     DemoHeroComponent,
+    DemoStatusBannerComponent,
     ScrollableRegionDirective,
     RovingFocusDirective,
   ],
@@ -120,11 +123,18 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
 
   // Direct Multi-Entry Tab properties
   protected readonly directEntries = signal<{ key: string; value: any }[]>([]);
-  protected readonly isDirectLoading = signal<boolean>(false);
+  private readonly isGeneratingDirect = signal<boolean>(false);
+  protected readonly clearDirectAction = createAsyncAction<void>();
+  protected readonly isDirectLoading = computed(
+    () => this.isGeneratingDirect() || this.clearDirectAction.isPending(),
+  );
 
   // RPC Telemetry Signals
   protected readonly rpcLatency = signal<number | null>(null);
   protected readonly rpcLogs = signal<RPCMessageLog[]>([]);
+  protected readonly isBroadcastChannelSupported = signal<boolean>(
+    typeof globalThis !== 'undefined' && typeof globalThis.BroadcastChannel !== 'undefined',
+  );
 
   // Crypto Tab
   protected readonly cryptoModel = signal('');
@@ -132,6 +142,9 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
     required(p);
   });
   protected readonly isEncrypted = signal<boolean>(false);
+  protected readonly cryptoAction = createAsyncAction<void>();
+  protected readonly pendingCryptoOp = signal<'encrypt' | 'decrypt' | null>(null);
+  protected readonly lastCryptoOp = signal<'encrypt' | 'decrypt' | null>(null);
 
   // Multi-Tab Sync Tab
   protected readonly profileModel = signal({
@@ -155,15 +168,18 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   // TOON Tab
   protected readonly toonModel = signal('');
   protected readonly toonForm = form(this.toonModel);
+  protected readonly toonParseError = signal<string | null>(null);
   protected readonly toonBytes = signal<number>(0);
   protected readonly jsonBytes = signal<number>(0);
   protected readonly toonRatio = computed(() => {
+    if (this.toonParseError() !== null) return 0;
     const json = this.jsonBytes();
     const toon = this.toonBytes();
     if (json === 0) return 100;
     return Math.min(100, Math.round((toon / json) * 100));
   });
   protected readonly savingPercent = computed(() => {
+    if (this.toonParseError() !== null) return 0;
     return 100 - this.toonRatio();
   });
 
@@ -285,10 +301,12 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   // RPC Cripto: Action Encrypt
   async onEncrypt() {
     const text = this.cryptoModel();
-    if (!text) return;
+    if (!text || this.cryptoAction.isPending()) return;
 
     const start = performance.now();
     const requestId = this.generateRequestId();
+    this.pendingCryptoOp.set('encrypt');
+    this.lastCryptoOp.set('encrypt');
 
     // Log the Sent RPC message spec to telemetry
     this.logRPCMessage('sent', {
@@ -300,32 +318,44 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
     });
 
     try {
-      // Execute off-thread write inside the worker
-      await this.workerTransport.write('secure_msg', text);
-      const end = performance.now();
+      await this.cryptoAction.run(async () => {
+        try {
+          // Execute off-thread write inside the worker
+          await this.workerTransport.write('secure_msg', text);
+          const end = performance.now();
 
-      this.rpcLatency.set(Math.round(end - start));
-      this.isEncrypted.set(true);
+          this.rpcLatency.set(Math.round(end - start));
+          this.isEncrypted.set(true);
 
-      // Log successful received Response
-      this.logRPCMessage('received', {
-        type: 'response',
-        requestId,
-        status: 'success',
+          // Log successful received Response
+          this.logRPCMessage('received', {
+            type: 'response',
+            requestId,
+            status: 'success',
+          });
+        } catch (error: unknown) {
+          const message = extractErrorMessage(error, 'Worker write runtime error');
+          this.logRPCMessage('error', {
+            type: 'error',
+            requestId,
+            error: message,
+          });
+          throw new Error(message);
+        }
       });
-    } catch (error: any) {
-      this.logRPCMessage('error', {
-        type: 'error',
-        requestId,
-        error: error.message || 'Worker write runtime error',
-      });
+    } finally {
+      this.pendingCryptoOp.set(null);
     }
   }
 
   // RPC Cripto: Action Decrypt
   async onDecrypt() {
+    if (this.cryptoAction.isPending()) return;
+
     const start = performance.now();
     const requestId = this.generateRequestId();
+    this.pendingCryptoOp.set('decrypt');
+    this.lastCryptoOp.set('decrypt');
 
     this.logRPCMessage('sent', {
       type: 'read',
@@ -334,25 +364,41 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
     });
 
     try {
-      const result = await this.workerTransport.read('secure_msg');
-      const end = performance.now();
+      await this.cryptoAction.run(async () => {
+        try {
+          const result = await this.workerTransport.read('secure_msg');
+          const end = performance.now();
 
-      this.rpcLatency.set(Math.round(end - start));
-      this.cryptoModel.set(typeof result === 'string' ? result : JSON.stringify(result));
-      this.isEncrypted.set(false);
+          this.rpcLatency.set(Math.round(end - start));
+          this.cryptoModel.set(typeof result === 'string' ? result : JSON.stringify(result));
+          this.isEncrypted.set(false);
 
-      this.logRPCMessage('received', {
-        type: 'response',
-        requestId,
-        status: 'success',
-        payload: result,
+          this.logRPCMessage('received', {
+            type: 'response',
+            requestId,
+            status: 'success',
+            payload: result,
+          });
+        } catch (error: unknown) {
+          const message = extractErrorMessage(error, 'Worker read runtime error');
+          this.logRPCMessage('error', {
+            type: 'error',
+            requestId,
+            error: message,
+          });
+          throw new Error(message);
+        }
       });
-    } catch (error: any) {
-      this.logRPCMessage('error', {
-        type: 'error',
-        requestId,
-        error: error.message || 'Worker read runtime error',
-      });
+    } finally {
+      this.pendingCryptoOp.set(null);
+    }
+  }
+
+  protected async retryLastCryptoOp(): Promise<void> {
+    if (this.lastCryptoOp() === 'decrypt') {
+      await this.onDecrypt();
+    } else {
+      await this.onEncrypt();
     }
   }
 
@@ -388,21 +434,32 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   }
 
   private calculateSerializationWeights(value: string) {
+    if (!value.trim()) {
+      this.toonParseError.set('Enter valid JSON to calculate byte metrics.');
+      this.jsonBytes.set(0);
+      this.toonBytes.set(0);
+      return;
+    }
+
     try {
-      const parsed = JSON.parse(value);
+      const parsed: unknown = JSON.parse(value);
       const jsonStr = JSON.stringify(parsed);
       this.jsonBytes.set(new TextEncoder().encode(jsonStr).length);
 
       // Simple implementation of TOON (Object Notation compression simulation matching typical reductions)
       // Removes standard overheads, collapses duplicated keys, represents numbers compactly
-      const keys = Object.keys(parsed);
+      const keys =
+        parsed !== null && typeof parsed === 'object' ? Object.keys(parsed as object) : [];
       let toonLength = jsonStr.length;
       if (keys.length > 2) {
         toonLength = Math.round(jsonStr.length * 0.65); // Standard 35% typical compression reduction
       }
       this.toonBytes.set(toonLength);
-    } catch {
-      // Silent on parsing failure, keep previous weights
+      this.toonParseError.set(null);
+    } catch (error: unknown) {
+      this.toonParseError.set(extractErrorMessage(error, 'Invalid JSON syntax.'));
+      this.jsonBytes.set(0);
+      this.toonBytes.set(0);
     }
   }
 
@@ -555,7 +612,8 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   }
 
   protected async generateDirectEntries() {
-    this.isDirectLoading.set(true);
+    this.isGeneratingDirect.set(true);
+    this.clearDirectAction.reset();
     try {
       const sampleTasks = [
         {
@@ -604,7 +662,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
     } catch {
       this.triggerToast('Error writing directly to IndexedDB.');
     } finally {
-      this.isDirectLoading.set(false);
+      this.isGeneratingDirect.set(false);
     }
   }
 
@@ -630,8 +688,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   }
 
   protected async clearDirectEntries() {
-    this.isDirectLoading.set(true);
-    try {
+    await this.clearDirectAction.run(async () => {
       for (let i = 1; i <= 5; i++) {
         const key = `direct_task_${i}`;
         await this.localTransport.delete(key, {
@@ -641,12 +698,15 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
           serializer: 'json',
         });
       }
-      this.triggerToast('Cleared independent entries from IndexedDB.');
       await this.readDirectEntries();
-    } catch {
-      this.triggerToast('Error clearing entries from IndexedDB.');
-    } finally {
-      this.isDirectLoading.set(false);
+    });
+
+    if (this.clearDirectAction.isError()) {
+      this.triggerToast(
+        this.clearDirectAction.error() ?? 'Failed to clear entries from IndexedDB.',
+      );
+    } else if (this.clearDirectAction.isSuccess()) {
+      this.triggerToast('Cleared independent entries from IndexedDB.');
     }
   }
 }

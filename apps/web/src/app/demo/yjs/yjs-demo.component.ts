@@ -6,7 +6,16 @@ import {
 } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
-import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  InjectionToken,
+  signal,
+} from '@angular/core';
 import * as Y from 'yjs';
 import {
   applyAwarenessUpdate,
@@ -15,7 +24,18 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
+import { createAsyncAction } from '../shared/demo-async-action';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+
+const DEFAULT_YJS_DOC_CONTENT =
+  'Architect reactive Angular applications with CRDT state management. Signals and directives automatically synchronize across users with zero feedback loops.';
+
+export const YJS_HYDRATION_TIMEOUT_MS = new InjectionToken<number>('YJS_HYDRATION_TIMEOUT_MS', {
+  factory: () => 4000,
+});
+
+type HydrationStatus = 'hydrated' | 'hydrating' | 'unsupported' | 'timeout' | 'cleared';
 
 interface UserPresence {
   name: string;
@@ -25,7 +45,12 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [YjsTextDirective, DemoHeroComponent, ScrollableRegionDirective],
+  imports: [
+    YjsTextDirective,
+    DemoHeroComponent,
+    DemoStatusBannerComponent,
+    ScrollableRegionDirective,
+  ],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -158,19 +183,74 @@ interface UserPresence {
                 <span class="text-base-content/70">Hydration Status:</span>
                 <span
                   class="badge badge-sm gap-1"
-                  [class.badge-success]="dbRef.synced()"
-                  [class.badge-warning]="!dbRef.synced()"
+                  data-testid="yjs-hydration-badge"
+                  [class.badge-success]="hydrationStatus() === 'hydrated'"
+                  [class.badge-warning]="
+                    hydrationStatus() === 'hydrating' || hydrationStatus() === 'timeout'
+                  "
+                  [class.badge-ghost]="hydrationStatus() === 'unsupported'"
+                  [class.badge-info]="hydrationStatus() === 'cleared'"
                 >
                   <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-                  {{ dbRef.synced() ? 'Hydrated from IDB' : 'Hydrating...' }}
+                  {{ hydrationBadgeLabel() }}
                 </span>
               </div>
+
+              @if (hydrationStatus() === 'unsupported') {
+                <app-demo-status-banner
+                  tone="warning"
+                  title="Offline storage unavailable"
+                  message="IndexedDB is not supported in this environment. Document edits stay in memory for this session."
+                  testId="yjs-hydration-banner"
+                />
+              } @else if (hydrationStatus() === 'timeout') {
+                <app-demo-status-banner
+                  tone="warning"
+                  title="Hydration timed out"
+                  message="IndexedDB did not respond in time (storage may be blocked or restricted). Continuing with in-memory state."
+                  testId="yjs-hydration-banner"
+                />
+              }
+
               <button
+                type="button"
                 class="btn btn-xs btn-outline btn-error w-full font-mono mt-1"
-                (click)="dbRef.clearData()"
+                data-testid="yjs-clear-cache-btn"
+                [disabled]="clearCacheAction.isPending() || !dbRef.isSupported"
+                (click)="clearIndexeddbCache()"
               >
-                Clear IndexedDB Cache
+                @if (clearCacheAction.isPending()) {
+                  <span
+                    class="loading loading-spinner loading-xs motion-reduce:animate-none"
+                    aria-hidden="true"
+                  ></span>
+                  Clearing Cache...
+                } @else {
+                  Clear IndexedDB Cache
+                }
               </button>
+
+              @if (clearCacheAction.isError() && clearCacheAction.error(); as clearErr) {
+                <app-demo-status-banner
+                  tone="error"
+                  title="Cache clear failed"
+                  [message]="clearErr"
+                  [dismissible]="true"
+                  retryLabel="Retry"
+                  [retryDisabled]="clearCacheAction.isPending()"
+                  testId="yjs-clear-error-banner"
+                  (retry)="clearIndexeddbCache()"
+                  (dismiss)="clearCacheAction.reset()"
+                />
+              } @else if (clearCacheAction.isSuccess()) {
+                <app-demo-status-banner
+                  tone="success"
+                  message="IndexedDB cache cleared."
+                  [dismissible]="true"
+                  testId="yjs-clear-success-banner"
+                  (dismiss)="clearCacheAction.reset()"
+                />
+              }
             </div>
 
             <!-- CRDT Architecture Specs -->
@@ -349,17 +429,81 @@ export class YjsDemoComponent {
 
   // IndexedDB persistence binding
   protected readonly dbRef = injectYjsIndexeddb('angular_helpers_yjs_demo', this.yjs.doc);
+  private readonly hydrationTimeoutMs = inject(YJS_HYDRATION_TIMEOUT_MS);
+
+  protected readonly clearCacheAction = createAsyncAction<void>();
+  protected readonly hydrationTimedOut = signal(false);
+  private hasSeededDefaultText = false;
+
+  protected readonly hydrationStatus = computed<HydrationStatus>(() => {
+    if (!this.dbRef.isSupported) {
+      return 'unsupported';
+    }
+    if (this.dbRef.isHydrated()) {
+      return 'hydrated';
+    }
+    if (this.clearCacheAction.isSuccess()) {
+      return 'cleared';
+    }
+    if (this.hydrationTimedOut()) {
+      return 'timeout';
+    }
+    return 'hydrating';
+  });
+
+  protected readonly hydrationBadgeLabel = computed(() => {
+    switch (this.hydrationStatus()) {
+      case 'hydrated':
+        return 'Hydrated from IDB';
+      case 'unsupported':
+        return 'IndexedDB Unavailable';
+      case 'timeout':
+        return 'Hydration Timed Out';
+      case 'cleared':
+        return 'Cache Cleared';
+      case 'hydrating':
+        return 'Hydrating...';
+    }
+  });
+
+  private readonly hydrationSettled = computed(() => this.hydrationStatus() !== 'hydrating');
 
   protected readonly isBrowser = signal(false);
   private readonly simulatedCount = signal(1);
 
   constructor() {
-    if (this.yText.length === 0) {
-      this.yText.insert(
-        0,
-        'Architect reactive Angular applications with CRDT state management. Signals and directives automatically synchronize across users with zero feedback loops.',
-      );
+    let hydrationTimer: ReturnType<typeof setTimeout> | null = null;
+
+    if (this.dbRef.isSupported && !this.dbRef.isHydrated()) {
+      hydrationTimer = setTimeout(() => {
+        if (!this.dbRef.isHydrated()) {
+          this.hydrationTimedOut.set(true);
+        }
+      }, this.hydrationTimeoutMs);
     }
+
+    effect(() => {
+      if (this.dbRef.isHydrated() && hydrationTimer !== null) {
+        clearTimeout(hydrationTimer);
+        hydrationTimer = null;
+      }
+
+      if (!this.hydrationSettled() || this.hasSeededDefaultText) {
+        return;
+      }
+
+      this.hasSeededDefaultText = true;
+      if (this.yText.length === 0) {
+        this.yText.insert(0, DEFAULT_YJS_DOC_CONTENT);
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (hydrationTimer !== null) {
+        clearTimeout(hydrationTimer);
+        hydrationTimer = null;
+      }
+    });
 
     afterNextRender(() => {
       this.isBrowser.set(true);
@@ -439,6 +583,15 @@ export class YjsDemoComponent {
           channel.close();
         });
       }
+    });
+  }
+
+  protected async clearIndexeddbCache(): Promise<void> {
+    if (!this.dbRef.isSupported || this.clearCacheAction.isPending()) {
+      return;
+    }
+    await this.clearCacheAction.run(async () => {
+      await this.dbRef.clearData();
     });
   }
 
