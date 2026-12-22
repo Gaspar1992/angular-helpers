@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
@@ -15,7 +15,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           <span class="text-primary text-2xl">👁️</span> Page Visibility
         </h2>
         <div class="flex gap-2 flex-wrap">
-          @if (supported) {
+          @if (supported()) {
             <span class="badge badge-success font-black">supported</span>
           } @else {
             <span class="badge badge-error font-black">unsupported</span>
@@ -32,15 +32,19 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -56,7 +60,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
               @if (visibilityState() === 'visible') {
                 <span class="badge badge-success font-black">{{ visibilityState() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ visibilityState() }}</span>
+                <span class="badge badge-ghost font-black">{{ visibilityState() }}</span>
               }
             </span>
           </div>
@@ -71,7 +75,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
               @if (fnRef.state() === 'visible') {
                 <span class="badge badge-success font-black">{{ fnRef.state() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ fnRef.state() }}</span>
+                <span class="badge badge-ghost font-black">{{ fnRef.state() }}</span>
               }
             </span>
           </div>
@@ -132,21 +136,25 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly pageVisible = signal(true);
   readonly visibilityState = signal<string>('visible');
   readonly fnRef = injectPageVisibility();
 
   constructor() {
-    if (this.supported) {
-      this.subs.push(
-        this.svc.watch().subscribe((s) => {
-          this.visibilityState.set(s);
-          this.pageVisible.set(s === 'visible');
-        }),
-      );
-    }
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (isSupported) {
+        this.subs.push(
+          this.svc.watch().subscribe((s) => {
+            this.visibilityState.set(s);
+            this.pageVisible.set(s === 'visible');
+          }),
+        );
+      }
+    });
   }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {

@@ -128,6 +128,7 @@ export class UnifiedOverviewComponent {
       this.seo.updateMetadata({
         title: cfg.packageName,
         description: cfg.lead,
+        url: `/docs/${cfg.packageName}`,
       });
       const entry: OverviewMarkdownData = { kind: 'overview', config: cfg };
       this.registeredPage = entry;

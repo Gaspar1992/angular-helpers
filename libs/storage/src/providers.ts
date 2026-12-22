@@ -8,10 +8,12 @@ import {
   SECURE_STORAGE_PASSPHRASE,
   STORAGE_LOGGER,
   STORAGE_TRANSPORT,
+  STORAGE_WORKER_FACTORY,
+  StorageTransportRouter,
   type StorageLogger,
-} from './tokens/storage.tokens';
-import { STORAGE_WORKER_FACTORY } from './tokens/worker.tokens';
+} from '@angular-helpers/storage/transports';
 import type { StorageTransport } from './services/storage-transport';
+import type { StorageFeature } from './features';
 
 export interface StorageConfig {
   /**
@@ -35,39 +37,70 @@ export interface StorageConfig {
   logger?: StorageLogger;
 }
 
+function isStorageFeature(value: unknown): value is StorageFeature {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'kind' in value &&
+    'providers' in value &&
+    Array.isArray((value as StorageFeature).providers)
+  );
+}
+
 /**
- * Configures `@angular-helpers/storage` at the application or route level.
+ * Configures `@angular-helpers/storage` using tree-shakable `with*()` feature functions.
  *
  * @example
  * ```ts
  * bootstrapApplication(AppComponent, {
  *   providers: [
- *     provideStorage({
- *       passphrase: environment.storagePassphrase,
- *       workerFactory: () => new Worker(new URL('./storage.worker', import.meta.url), { type: 'module' }),
- *     }),
+ *     provideStorage(
+ *       withWebStorage(),
+ *       withIndexedDB(),
+ *       withCrypto(environment.storagePassphrase),
+ *       withToon(),
+ *     ),
  *   ],
  * });
  * ```
  */
-export function provideStorage(config: StorageConfig = {}): EnvironmentProviders {
+export function provideStorage(...features: StorageFeature[]): EnvironmentProviders;
+/**
+ * Configures `@angular-helpers/storage` with a `StorageConfig` object and optional `with*()` features.
+ */
+export function provideStorage(
+  config: StorageConfig,
+  ...features: StorageFeature[]
+): EnvironmentProviders;
+export function provideStorage(
+  ...args: (StorageConfig | StorageFeature | undefined)[]
+): EnvironmentProviders {
   const providers: Provider[] = [];
+  let config: StorageConfig | undefined;
+  let features: StorageFeature[] = [];
 
-  if (config.passphrase !== undefined) {
+  if (args.length > 0 && args[0] !== undefined && !isStorageFeature(args[0])) {
+    config = args[0] as StorageConfig;
+    features = args.slice(1).filter((arg): arg is StorageFeature => isStorageFeature(arg));
+  } else {
+    features = args.filter((arg): arg is StorageFeature => isStorageFeature(arg));
+  }
+
+  if (config?.passphrase !== undefined) {
     providers.push({
       provide: SECURE_STORAGE_PASSPHRASE,
       useValue: config.passphrase,
     });
   }
 
-  if (config.workerFactory !== undefined) {
+  if (config?.workerFactory !== undefined) {
     providers.push({
       provide: STORAGE_WORKER_FACTORY,
       useValue: config.workerFactory,
     });
   }
 
-  if (config.transport !== undefined) {
+  if (config?.transport !== undefined) {
     if (typeof config.transport === 'function') {
       providers.push({
         provide: STORAGE_TRANSPORT,
@@ -81,11 +114,24 @@ export function provideStorage(config: StorageConfig = {}): EnvironmentProviders
     }
   }
 
-  if (config.logger !== undefined) {
+  if (config?.logger !== undefined) {
     providers.push({
       provide: STORAGE_LOGGER,
       useValue: config.logger,
     });
+  }
+
+  if (features.length > 0) {
+    for (const feature of features) {
+      providers.push(...feature.providers);
+    }
+
+    if (config?.transport === undefined) {
+      providers.push({
+        provide: STORAGE_TRANSPORT,
+        useFactory: () => new StorageTransportRouter(),
+      });
+    }
   }
 
   return makeEnvironmentProviders(providers);

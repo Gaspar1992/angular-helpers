@@ -10,6 +10,7 @@ import {
   SensitiveClipboardService,
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 
 interface DemoLog {
   id: number;
@@ -21,7 +22,7 @@ interface DemoLog {
 
 @Component({
   selector: 'app-security-utilities-demo',
-  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent],
+  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent, DemoFieldComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -74,7 +75,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-password-weak"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Score {{ weak.score }} / required {{ weak.required }}
                 </p>
               }
@@ -94,7 +95,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-bio-unsafe"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Unsafe HTML detected
                 </p>
               }
@@ -114,7 +115,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-homepage-unsafe"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Scheme not allowed
                 </p>
               }
@@ -155,13 +156,16 @@ interface DemoLog {
             >
           </p>
 
-          <textarea
-            [(ngModel)]="jwtInput"
-            placeholder="Paste a JWT here..."
-            class="demo-input w-full font-mono text-xs leading-relaxed"
-            rows="5"
-            data-testid="jwt-input"
-          ></textarea>
+          <app-demo-field fieldId="sec-util-jwt-input" label="JWT Token">
+            <textarea
+              id="sec-util-jwt-input"
+              [(ngModel)]="jwtInput"
+              placeholder="Paste a JWT here..."
+              class="demo-input w-full font-mono text-xs leading-relaxed"
+              rows="5"
+              data-testid="jwt-input"
+            ></textarea>
+          </app-demo-field>
           <button
             class="btn btn-primary w-full mt-6 font-black"
             (click)="inspectJwt()"
@@ -318,7 +322,7 @@ interface DemoLog {
                     [class.text-success]="a.ok"
                     [class.text-error]="!a.ok"
                   >
-                    <span class="text-[10px] opacity-30 font-mono tracking-tighter">{{
+                    <span class="text-[10px] text-text-muted font-mono tracking-tighter">{{
                       a.time
                     }}</span>
                     <span class="font-bold flex-1 tracking-tight">{{ a.message }}</span>
@@ -430,7 +434,7 @@ interface DemoLog {
           <div class="mt-8 svc-result flex items-center justify-between">
             <span class="kv-key">Status</span>
             <span
-              class="text-xs font-mono font-black text-success uppercase tracking-widest animate-pulse"
+              class="text-xs font-mono font-black text-success uppercase tracking-widest"
               data-testid="clipboard-status"
               >{{ clipboardStatus() }}</span
             >
@@ -462,7 +466,7 @@ interface DemoLog {
                   [class.text-success]="log.type === 'success'"
                   [class.text-base-content/60]="log.type === 'info'"
                 >
-                  <span class="opacity-30 whitespace-nowrap font-mono tracking-tighter"
+                  <span class="text-text-muted whitespace-nowrap font-mono tracking-tighter"
                     >[{{ log.time }}]</span
                   >
                   <span class="badge badge-primary font-black px-4 shadow-lg shadow-primary/10"

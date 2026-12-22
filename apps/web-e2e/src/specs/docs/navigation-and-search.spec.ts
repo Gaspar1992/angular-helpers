@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Docs navigation, blog, and search modal', () => {
   test('navigates to schematics docs page', async ({ page }) => {
-    await page.goto('/docs/schematics/create-package');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('create-package');
+    await page.goto('/docs/schematics/ng-add');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('ng-add');
   });
 
   test('renders blog index and navigates to a post', async ({ page }) => {
