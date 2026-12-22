@@ -1,69 +1,52 @@
-import {
-  assertInInjectionContext,
-  DestroyRef,
-  inject,
-  Injector,
-  runInInjectionContext,
-  type Signal,
-  signal,
-} from '@angular/core';
+import { DestroyRef, inject, type Signal, signal } from '@angular/core';
 import { injectPlatform } from '../utils/platform';
+import { assertInjector, type InjectorOptions } from './assert-injector';
 
 export function timerSignal(
   delay: number,
   interval?: number,
-  options?: { injector?: Injector },
+  options?: InjectorOptions,
 ): Signal<number> {
-  const injector = options?.injector;
-  if (!injector) {
-    assertInInjectionContext(timerSignal);
-  }
+  return assertInjector(timerSignal, options?.injector, () => {
+    const platform = injectPlatform();
+    const timer = signal<number>(0);
 
-  const executeInContext = <R>(fn: () => R): R => {
-    if (injector) {
-      return runInInjectionContext(injector, fn);
+    if (!platform.isBrowser) {
+      // SSR context: return 0 immediately (no scheduling)
+      return timer.asReadonly();
     }
-    return fn();
-  };
 
-  const platform = executeInContext(() => injectPlatform());
-  const timer = signal<number>(0);
+    const destroyRef = inject(DestroyRef);
 
-  if (!platform.isBrowser) {
-    // SSR context: return 0 immediately (no scheduling)
-    return timer.asReadonly();
-  }
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
 
-  const destroyRef = executeInContext(() => inject(DestroyRef));
+    const cleanup = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
 
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  let intervalId: ReturnType<typeof setInterval> | null = null;
+    destroyRef.onDestroy(() => {
+      cleanup();
+    });
 
-  const cleanup = () => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => {
       timeoutId = null;
-    }
-    if (intervalId !== null) {
-      clearInterval(intervalId);
-      intervalId = null;
-    }
-  };
+      timer.set(1);
 
-  destroyRef.onDestroy(() => {
-    cleanup();
+      if (interval !== undefined && interval > 0) {
+        intervalId = setInterval(() => {
+          timer.update((val) => val + 1);
+        }, interval);
+      }
+    }, delay);
+
+    return timer.asReadonly();
   });
-
-  timeoutId = setTimeout(() => {
-    timeoutId = null;
-    timer.set(1);
-
-    if (interval !== undefined && interval > 0) {
-      intervalId = setInterval(() => {
-        timer.update((val) => val + 1);
-      }, interval);
-    }
-  }, delay);
-
-  return timer.asReadonly();
 }

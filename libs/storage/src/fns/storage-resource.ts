@@ -126,10 +126,11 @@ export function storageResource<T, R = void>(
   });
   const logger = resolveStorageLogger();
 
+  const { injector: _ignoredInjector, ...restStorageOptions } = options.storageOptions ?? {};
   const storageOpts: StorageSignalOptions<T> = {
     storageType: options.storageType ?? 'local',
-    serializer: options.storageOptions?.serializer ?? 'json',
-    ...options.storageOptions,
+    serializer: restStorageOptions.serializer ?? 'json',
+    ...restStorageOptions,
   };
   const strategy = options.strategy ?? (options.loader ? 'stale-while-revalidate' : 'cache-first');
   const persistingError = signal<Error | null>(null);

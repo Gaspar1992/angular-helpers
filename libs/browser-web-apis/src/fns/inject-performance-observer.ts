@@ -1,13 +1,6 @@
-import {
-  assertInInjectionContext,
-  computed,
-  DestroyRef,
-  inject,
-  PLATFORM_ID,
-  signal,
-  type Signal,
-} from '@angular/core';
+import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
 import { type PerformanceObserverConfig } from '../services/performance-observer.service';
 import {
@@ -49,45 +42,47 @@ function resolveMaxEntries(maxEntries: number | undefined): number {
 
 export function injectPerformanceObserver(
   config: PerformanceObserverOptions,
+  options?: InjectorOptions,
 ): PerformanceObserverRef {
-  assertInInjectionContext(injectPerformanceObserver);
-  const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
+  return assertInjector(injectPerformanceObserver, options?.injector, () => {
+    const destroyRef = inject(DestroyRef);
+    const platformId = inject(PLATFORM_ID);
 
-  const maxEntries = resolveMaxEntries(config.maxEntries);
-  const entries = signal<PerformanceEntryList>([]);
-  const latestEntry = signal<PerformanceEntry | undefined>(undefined);
+    const maxEntries = resolveMaxEntries(config.maxEntries);
+    const entries = signal<PerformanceEntryList>([]);
+    const latestEntry = signal<PerformanceEntry | undefined>(undefined);
 
-  if (isPlatformBrowser(platformId) && isPerformanceObserverSupported()) {
-    const sub = performanceObserverStream(config).subscribe((batch) => {
-      config.onEntries?.(batch);
+    if (isPlatformBrowser(platformId) && isPerformanceObserverSupported()) {
+      const sub = performanceObserverStream(config).subscribe((batch) => {
+        config.onEntries?.(batch);
 
-      if (batch.length === 0) {
-        return;
-      }
+        if (batch.length === 0) {
+          return;
+        }
 
-      latestEntry.set(batch[batch.length - 1]);
+        latestEntry.set(batch[batch.length - 1]);
 
-      if (maxEntries === 0) {
-        return;
-      }
+        if (maxEntries === 0) {
+          return;
+        }
 
-      if (batch.length >= maxEntries) {
-        entries.set(batch.slice(-maxEntries));
-        return;
-      }
+        if (batch.length >= maxEntries) {
+          entries.set(batch.slice(-maxEntries));
+          return;
+        }
 
-      entries.update((prev) => {
-        const overflow = prev.length + batch.length - maxEntries;
-        return overflow > 0 ? [...prev.slice(overflow), ...batch] : [...prev, ...batch];
+        entries.update((prev) => {
+          const overflow = prev.length + batch.length - maxEntries;
+          return overflow > 0 ? [...prev.slice(overflow), ...batch] : [...prev, ...batch];
+        });
       });
-    });
-    destroyRef.onDestroy(() => sub.unsubscribe());
-  }
+      destroyRef.onDestroy(() => sub.unsubscribe());
+    }
 
-  return {
-    entries: entries.asReadonly(),
-    entryCount: computed(() => entries().length),
-    latestEntry: latestEntry.asReadonly(),
-  };
+    return {
+      entries: entries.asReadonly(),
+      entryCount: computed(() => entries().length),
+      latestEntry: latestEntry.asReadonly(),
+    };
+  });
 }
