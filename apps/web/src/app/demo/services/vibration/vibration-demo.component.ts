@@ -2,17 +2,20 @@ import { Component, inject, signal } from '@angular/core';
 import { VibrationService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 type VibrationPattern = 'success' | 'error' | 'notification' | 'doubleTap';
 
 @Component({
   selector: 'app-vibration-demo',
   providers: [VibrationService],
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="vib-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Vibration API"
         icon="📳"
         titleId="vib-title"
@@ -59,10 +62,11 @@ type VibrationPattern = 'success' | 'error' | 'notification' | 'doubleTap';
           </button>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class VibrationDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['vibration'];
   protected readonly svc = inject(VibrationService);
   readonly supported = this.svc.isSupported();
   readonly error = signal<NormalizedApiError | null>(null);

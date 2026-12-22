@@ -1,0 +1,123 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DemoCardComponent } from './demo-card.component';
+import { StackBlitzService } from './stackblitz.service';
+
+@Component({
+  imports: [DemoCardComponent],
+  template: `
+    <app-demo-card
+      demoId="page-visibility"
+      title="Page Visibility"
+      icon="👁️"
+      docsRoute="/docs/browser-web-apis/page-visibility"
+      sourcePath="apps/web/src/app/demo/services/page-visibility/page-visibility-demo.component.ts"
+      packageName="@angular-helpers/browser-web-apis"
+      [tsCode]="tsCode"
+      [htmlCode]="htmlCode"
+    >
+      <span demo-badges class="badge">SUPPORTED</span>
+      <button type="button" data-testid="counter-btn" (click)="count.set(count() + 1)">
+        Count: {{ count() }}
+      </button>
+    </app-demo-card>
+  `,
+})
+class TestHostComponent {
+  readonly count = signal(0);
+  readonly tsCode = `import { Component } from '@angular/core';\nexport class PageVisibilityDemoComponent {}`;
+  readonly htmlCode = '<p>Visible</p>';
+}
+
+describe('DemoCardComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [provideRouter([])],
+    });
+  });
+
+  it('renders Preview tab by default and switches between TypeScript and HTML while preserving live state', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TypeScript', 'HTML']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
+    // Mutate live demo state in Preview
+    const counterBtn = el.querySelector<HTMLButtonElement>('[data-testid="counter-btn"]')!;
+    counterBtn.click();
+    fixture.detectChanges();
+    expect(counterBtn.textContent?.trim()).toBe('Count: 1');
+
+    // Switch to TypeScript tab
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('app-code-block')).toBeTruthy();
+    expect(el.textContent).toContain('PageVisibilityDemoComponent');
+
+    // Switch to HTML tab
+    tabs[2].click();
+    fixture.detectChanges();
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(el.textContent).toContain('<p>Visible</p>');
+
+    // Switch back to Preview and verify live state is preserved
+    tabs[0].click();
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(counterBtn.textContent?.trim()).toBe('Count: 1');
+  });
+
+  it('supports roving keyboard navigation on tabs', () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    tabs[0].focus();
+    tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renders contextual Docs, Source, Report Issue links and triggers StackBlitz lazily on click', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const docsLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Docs for"]');
+    const sourceLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Source for"]');
+    const issueLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Report Issue for"]');
+    const sbBtn = el.querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]');
+
+    expect(docsLink?.getAttribute('href')).toBe('/docs/browser-web-apis/page-visibility');
+    expect(sourceLink?.getAttribute('href')).toContain(
+      'https://github.com/Gaspar1992/angular-helpers/blob/main/apps/web/src/app/demo/services/page-visibility/page-visibility-demo.component.ts',
+    );
+    expect(issueLink?.getAttribute('href')).toContain(
+      'https://github.com/Gaspar1992/angular-helpers/issues/new?',
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+
+    sbBtn?.click();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Page Visibility',
+        packageName: '@angular-helpers/browser-web-apis',
+      }),
+    );
+    openSpy.mockRestore();
+  });
+});

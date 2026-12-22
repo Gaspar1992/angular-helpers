@@ -5,28 +5,17 @@ import { matchWorkerRoute } from '@angular-helpers/worker-http/backend';
 import type { SerializableResponse } from '@angular-helpers/worker-http/backend';
 import { DEMO_ROUTES, HTTP_API_WORKER_URL, ROUTING_TEST_URLS } from '../shared/samples';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-backend-card',
+  imports: [DemoCardComponent],
   template: `
-    <div class="svc-card col-span-full">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>🔀</span> HttpBackend</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card col-span-full">
+      <ng-container demo-badges>
         <span class="badge badge-success font-black">v0.3.0+</span>
-      </div>
-      <p class="svc-desc max-w-3xl">
-        <code class="font-mono text-xs text-success px-2 py-0.5 bg-green-500/10 rounded-md"
-          >WorkerHttpBackend</code
-        >
-        routes real HTTP requests off the main thread via
-        <code class="font-mono text-xs text-success px-2 py-0.5 bg-green-500/10 rounded-md"
-          >provideWorkerHttpClient()</code
-        >. This demo calls JSONPlaceholder via the
-        <code class="font-mono text-xs text-success px-2 py-0.5 bg-green-500/10 rounded-md"
-          >http-api.worker.js</code
-        >
-        using a worker pipeline with retry + cache interceptors.
-      </p>
+      </ng-container>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-4">
         <div class="flex flex-col">
@@ -96,11 +85,12 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           </div>
         </div>
       </div>
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class BackendCardComponent implements OnDestroy {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.backend;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');

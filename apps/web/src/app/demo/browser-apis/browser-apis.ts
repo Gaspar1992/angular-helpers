@@ -1,5 +1,6 @@
-import { Component, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PageVisibilityDemoComponent } from '../services/page-visibility/page-visibility-demo.component';
 import { NetworkInformationDemoComponent } from '../services/network-information/network-information-demo.component';
 import { ResizeObserverDemoComponent } from '../services/resize-observer/resize-observer-demo.component';
@@ -388,6 +389,9 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
 export class BrowserApisComponent {
   readonly embedded = input<boolean>(false);
 
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+
   activeTab = signal<DemoTab>('observers');
 
   readonly tabs: ReadonlyArray<{ id: DemoTab; icon: string; label: string }> = [
@@ -398,6 +402,15 @@ export class BrowserApisComponent {
     { id: 'realtime', icon: '📡', label: 'Realtime' },
     { id: 'location', icon: '📍', label: 'Location' },
   ];
+
+  constructor() {
+    this.route?.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const tab = params.get('tab');
+      if (tab && this.tabs.some((item) => item.id === tab)) {
+        this.activeTab.set(tab as DemoTab);
+      }
+    });
+  }
 
   setTab(tab: DemoTab): void {
     this.activeTab.set(tab);

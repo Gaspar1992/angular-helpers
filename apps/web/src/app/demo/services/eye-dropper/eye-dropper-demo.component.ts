@@ -2,14 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { EyeDropperService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-eye-dropper-demo',
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="eye-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="EyeDropper API"
         icon="🧪"
         titleId="eye-title"
@@ -55,10 +58,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class EyeDropperDemoComponent {
+  protected readonly demo = BROWSER_API_SNIPPETS['eye-dropper'];
   readonly eyeDropper = inject(EyeDropperService);
   readonly supported = this.eyeDropper.isSupported();
   readonly selectedColor = signal('');

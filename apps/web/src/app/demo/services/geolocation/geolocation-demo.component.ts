@@ -1,14 +1,17 @@
 import { Component, type OnDestroy, signal } from '@angular/core';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-geolocation-demo',
-  imports: [ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="geo-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="Geolocation"
         icon="📍"
         titleId="geo-title"
@@ -74,10 +77,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         }
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class GeolocationDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['geolocation'];
   readonly supported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
   readonly loading = signal(false);
   readonly position = signal<GeolocationPosition | null>(null);

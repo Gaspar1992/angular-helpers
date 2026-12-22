@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import {
   provideBrowserWebApis,
@@ -22,6 +23,7 @@ const readDemoFile = (relativePath: string): string =>
 
 describe('Demo views WCAG 2.2 Level A accessibility', () => {
   it('links WebTransport URL label[for] to input[id] via DemoFieldComponent', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(WebTransportDemoComponent);
     fixture.detectChanges();
 
@@ -80,7 +82,7 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
   for (const demo of segmentedDemos) {
     it(`toggles aria-pressed and sets type="button" on API mode buttons in ${demo.name}`, () => {
       TestBed.resetTestingModule();
-      TestBed.configureTestingModule({ providers: [...demo.providers] });
+      TestBed.configureTestingModule({ providers: [provideRouter([]), ...demo.providers] });
       const fixture = TestBed.createComponent(demo.component);
       fixture.detectChanges();
 

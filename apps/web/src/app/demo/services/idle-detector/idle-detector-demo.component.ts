@@ -4,15 +4,18 @@ import { Subscription } from 'rxjs';
 import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-idle-detector-demo',
   providers: [IdleDetectorService],
-  imports: [UpperCasePipe, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, UpperCasePipe, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <section class="svc-card" aria-labelledby="idle-title">
+    <app-demo-card [demo]="demo">
       <app-api-support-banner
+        [embedded]="true"
         apiName="IdleDetector API"
         icon="💤"
         titleId="idle-title"
@@ -94,10 +97,11 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           </div>
         </div>
       </app-api-support-banner>
-    </section>
+    </app-demo-card>
   `,
 })
 export class IdleDetectorDemoComponent implements OnDestroy {
+  protected readonly demo = BROWSER_API_SNIPPETS['idle-detector'];
   private readonly svc = inject(IdleDetectorService);
   private sub: Subscription | null = null;
 

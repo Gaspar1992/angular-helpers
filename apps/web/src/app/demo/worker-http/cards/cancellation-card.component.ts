@@ -7,26 +7,17 @@ import {
 import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 import { ECHO_WORKER_URL } from '../shared/samples';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-cancellation-card',
+  imports: [DemoCardComponent],
   template: `
-    <div class="svc-card h-full flex flex-col">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title"><span>🛑</span> Cancellation</h2>
+    <app-demo-card [demo]="demo" cardClass="svc-card h-full">
+      <ng-container demo-badges>
         <span class="badge badge-warning font-black">New in v21.1.0</span>
-      </div>
-      <p class="svc-desc">
-        Per-request
-        <code class="font-mono text-xs text-error px-2 py-0.5 bg-red-500/10 rounded-md"
-          >signal</code
-        >
-        and
-        <code class="font-mono text-xs text-error px-2 py-0.5 bg-red-500/10 rounded-md"
-          >timeout</code
-        >
-        flow to the worker. Observable rejects with typed errors.
-      </p>
+      </ng-container>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button
@@ -76,11 +67,12 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           </div>
         }
       </div>
-    </div>
+    </app-demo-card>
   `,
   styleUrl: '../../services/demo.styles.css',
 })
 export class CancellationCardComponent implements OnDestroy {
+  protected readonly demo = WORKER_HTTP_SNIPPETS.cancellation;
   private readonly log = inject(WorkerHttpDemoLogService);
 
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');

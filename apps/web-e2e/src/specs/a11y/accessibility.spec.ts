@@ -206,6 +206,7 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     const browserTablist = page.locator('app-browser-apis [role="tablist"]').first();
     await expect(browserTablist).toBeVisible();
     const browserTabs = browserTablist.locator('[role="tab"]');
+    await expect(browserTabs.nth(0)).not.toHaveAttribute('jsaction', /.*/);
     await browserTabs.nth(0).focus();
     await page.keyboard.press('ArrowRight');
     await expect(browserTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -219,6 +220,7 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     const storageTablist = page.locator('app-storage-demo [role="tablist"]').first();
     await expect(storageTablist).toBeVisible();
     const storageTabs = storageTablist.locator('[role="tab"]');
+    await expect(storageTabs.nth(0)).not.toHaveAttribute('jsaction', /.*/);
     await storageTabs.nth(0).focus();
     await page.keyboard.press('End');
     await expect(storageTabs.last()).toHaveAttribute('aria-selected', 'true');
@@ -285,6 +287,7 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
 
     const menuTrigger = page.locator('app-demo-layout button[aria-haspopup="menu"]').first();
     await expect(menuTrigger).toBeVisible();
+    await expect(menuTrigger).not.toHaveAttribute('jsaction', /.*/);
     await menuTrigger.focus();
     await page.keyboard.press('ArrowDown');
 
@@ -687,10 +690,15 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     // Keyboard-focus textarea on Crypto tab
     const cryptoInput = page.locator('#crypto-input');
     await expect(cryptoInput).toBeVisible();
-    // Tab until we reach #crypto-input
+    // Tab until we reach #crypto-input (passing through the demo card toolbar controls)
     const tabButton = page.getByRole('tab', { name: /Entity Store/i });
     await tabButton.focus();
-    await page.keyboard.press('Tab');
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      if (await cryptoInput.evaluate((el) => document.activeElement === el)) {
+        break;
+      }
+    }
     await expect(cryptoInput).toBeFocused();
     await expectVisibleFocusRing('storage crypto textarea');
 
