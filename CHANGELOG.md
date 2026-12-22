@@ -15,6 +15,12 @@ All notable changes to this project will be documented in this file.
   - Decoupled `WebStorageTransport`, `CacheApiTransport`, and `InMemoryStorageTransport` from static WebCrypto and TOON imports via optional `STORAGE_CRYPTO` and `STORAGE_SERIALIZERS` DI tokens, throwing clear runtime errors when unregistered features or storage types are requested.
   - **Breaking**: Moved `EntityStore`/`injectEntityStore` to `@angular-helpers/storage/entity-store`, `OfflineSyncService` to `@angular-helpers/storage/offline-sync`, and individual transports (`LocalStorageTransport`, `WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`) to `@angular-helpers/storage/transports`.
 
+- **`@angular-helpers/browser-web-apis`**:
+  - **Breaking**: Removed the 14 overdue v22 deprecated `WebStorageService` compatibility wrappers (`setLocalStorage`, `getLocalStorage`, `removeLocalStorage`, `clearLocalStorage`, `setSessionStorage`, `getSessionStorage`, `removeSessionStorage`, `clearSessionStorage`, `getLocalStorageSize`, `getSessionStorageSize`, `watchLocalStorage`, `watchSessionStorage`, `getNativeLocalStorage`, `getNativeSessionStorage`) and internal deprecation warning helper.
+    - **Migration**: Use the `storage.local` and `storage.session` namespaces (`set`, `get`, `remove`, `clear`, `size`, `watch`, `native`). `WebStorageService.isSupported()` and `WebStorageService.getStorageEvents()` remain unchanged.
+  - **Breaking**: Removed the 13 overdue v22 deprecated `WebSocketService` legacy APIs (`WebSocketStatus`, `WebSocketConfig` including `heartbeatMessage`, `connect`, `disconnect`, `send`, `sendRaw`, `getStatus`, `getMessages`, `getMessagesByType`, `getNativeWebSocket`, `isConnected`, `getReadyState`), internal `legacyClient` state, deprecation warning helper, and the `toObservableLike()` `setInterval(..., 100)` polling loop.
+    - **Migration**: Use `WebSocketService.createClient(config: WebSocketClientConfig)` and the returned `WebSocketClient` instance (`status` signal returning `WebSocketStatusV2`, `send()`, `sendRaw()`, `request()`, `messages$`, `messagesByType()`, `getNativeSocket()`, `close()`). `WebSocketService.disposeAll()` remains unchanged.
+
 ## [22.7.0 / 22.10.0] - 2026-12-07
 
 ### Features, Hardening & Architecture Patterns
