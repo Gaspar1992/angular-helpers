@@ -318,7 +318,7 @@ interface DemoLog {
                     [class.text-success]="a.ok"
                     [class.text-error]="!a.ok"
                   >
-                    <span class="text-[10px] opacity-30 font-mono tracking-tighter">{{
+                    <span class="text-[10px] text-text-muted font-mono tracking-tighter">{{
                       a.time
                     }}</span>
                     <span class="font-bold flex-1 tracking-tight">{{ a.message }}</span>
@@ -430,7 +430,7 @@ interface DemoLog {
           <div class="mt-8 svc-result flex items-center justify-between">
             <span class="kv-key">Status</span>
             <span
-              class="text-xs font-mono font-black text-success uppercase tracking-widest animate-pulse"
+              class="text-xs font-mono font-black text-success uppercase tracking-widest"
               data-testid="clipboard-status"
               >{{ clipboardStatus() }}</span
             >
@@ -462,7 +462,7 @@ interface DemoLog {
                   [class.text-success]="log.type === 'success'"
                   [class.text-base-content/60]="log.type === 'info'"
                 >
-                  <span class="opacity-30 whitespace-nowrap font-mono tracking-tighter"
+                  <span class="text-text-muted whitespace-nowrap font-mono tracking-tighter"
                     >[{{ log.time }}]</span
                   >
                   <span class="badge badge-primary font-black px-4 shadow-lg shadow-primary/10"

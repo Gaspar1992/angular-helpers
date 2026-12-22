@@ -341,6 +341,8 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
 
   test('representative demo routes should have no detectable a11y violations', async ({ page }) => {
     for (const route of [
+      '/demo/security-utilities',
+      '/demo/worker-http',
       '/demo/security-signal-forms',
       '/demo/storage',
       '/demo/openlayers',
@@ -760,5 +762,78 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       .poll(async () => demoTableContainer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
       .toBe(true);
     await expect(demoTableContainer).not.toHaveAttribute('tabindex', '0');
+  });
+
+  test('demo form controls render visible focus-visible outlines, --ah-border-control borders, and forced-colors support', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Clipboard status span must not pulse (preserves constant 8.29:1 contrast)
+    const clipboardStatus = page.getByTestId('clipboard-status');
+    await expect(clipboardStatus).toBeVisible();
+    await expect(clipboardStatus).not.toHaveClass(/animate-pulse/);
+
+    // Unfocused demo inputs & textarea must use --ah-border-control (#73737c / rgb(115, 115, 124))
+    for (const testId of [
+      'validators-password',
+      'validators-bio',
+      'validators-homepage',
+      'jwt-input',
+    ]) {
+      const control = page.getByTestId(testId);
+      const borderColor = await control.evaluate((el) => getComputedStyle(el).borderTopColor);
+      expect(borderColor, `Unfocused border color on ${testId}`).toBe('rgb(115, 115, 124)');
+    }
+
+    // Keyboard tabbing into password input must display 2px :focus-visible outline with 2px offset
+    const passwordInput = page.getByTestId('validators-password');
+    const bioInput = page.getByTestId('validators-bio');
+    await passwordInput.focus();
+    await page.keyboard.press('Tab');
+    await expect(bioInput).toBeFocused();
+
+    const focusStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        outlineOffset: parseFloat(computed.outlineOffset),
+      };
+    });
+    expect(focusStyles.matchesFocusVisible).toBe(true);
+    expect(focusStyles.outlineStyle).toBe('solid');
+    expect(focusStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(focusStyles.outlineOffset).toBe(2);
+
+    // Forced-colors mode must keep a visible 2px focus outline and non-zero border
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forcedStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        borderTopWidth: parseFloat(computed.borderTopWidth),
+      };
+    });
+    expect(forcedStyles.outlineStyle).toBe('solid');
+    expect(forcedStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(forcedStyles.borderTopWidth).toBeGreaterThanOrEqual(1);
+    await page.emulateMedia({ forcedColors: 'none' });
+
+    // Mobile viewport (320x640) axe-core color-contrast check on /demo/security-utilities and /demo/worker-http
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const route of ['/demo/security-utilities', '/demo/worker-http']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+      const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      const contrastViolations = scanResults.violations.filter((v) => v.id === 'color-contrast');
+      expect(contrastViolations, `Mobile color-contrast violations on ${route}`).toEqual([]);
+    }
   });
 });
