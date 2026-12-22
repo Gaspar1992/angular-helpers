@@ -1,19 +1,17 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
-import {
-  PackageManagerService,
-  type PackageManager,
-} from '../core/services/package-manager.service';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
-import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
+import {
+  PackageManagerSwitcherComponent,
+  type PackageInstallOption,
+} from '../shared/components/package-manager-switcher/package-manager-switcher.component';
 
 @Component({
   selector: 'app-home',
@@ -25,7 +23,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
     StatsBarComponent,
     SiteFooterComponent,
     PackageIconComponent,
-    ScrollableRegionDirective,
+    PackageManagerSwitcherComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
@@ -38,141 +36,81 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
         <div class="ambient-glow glow-secondary" aria-hidden="true"></div>
 
         <div
-          class="max-width-container grid grid-cols-1 place-items-center gap-5 sm:gap-6 min-w-0 relative z-10"
+          class="max-width-container grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] items-center gap-8 lg:gap-12 min-w-0 relative z-10"
         >
-          <header
-            class="text-center w-full max-w-3xl min-w-0 flex flex-col items-center gap-3.5 sm:gap-4 z-10"
-          >
+          <header class="w-full min-w-0 flex flex-col items-start text-left gap-4 sm:gap-5 z-10">
             <!-- Badge -->
             <div
               class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
             >
               <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
-              <span class="text-[11px] font-bold uppercase tracking-widest">Angular v22 Ready</span>
+              <span class="text-[11px] font-bold uppercase tracking-widest"
+                >Angular 20-22 Ready</span
+              >
             </div>
 
             <!-- Hero Headline -->
             <h1
-              class="text-4xl sm:text-5xl @3xl:text-[3.375rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
+              class="text-4xl sm:text-5xl lg:text-[3.25rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
             >
-              The Modular Toolkit for <br />
+              The Modular Toolkit for
               <span
-                class="hero-accent text-transparent bg-clip-text bg-gradient-to-r from-white via-primary to-accent"
+                class="hero-accent block text-transparent bg-clip-text bg-gradient-to-r from-base-content via-primary to-accent mt-1"
                 >Modern Angular.</span
               >
             </h1>
 
             <p
-              class="text-sm sm:text-base text-base-content/75 font-medium text-balance max-w-xl m-0 leading-relaxed"
+              class="text-sm sm:text-base text-base-content/75 font-medium max-w-xl m-0 leading-relaxed"
             >
-              Signal-first, zoneless Angular libraries for Browser APIs, Security, Storage, Maps,
-              and Real-Time CRDTs.
+              Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage,
+              Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.
             </p>
 
             <!-- Actions -->
-            <div class="flex flex-wrap items-center justify-center gap-3.5 mt-0.5">
+            <div class="flex flex-wrap items-center gap-3.5 pt-1">
               <a
                 routerLink="/docs"
-                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-7 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-6 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 Get started
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline min-h-11 h-11 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-7 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-outline min-h-11 h-11 gap-2 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
-                Explore Demos
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 fill-current text-primary"
+                  viewBox="0 0 16 16"
+                >
+                  <path
+                    d="M4 3.2v9.6a.6.6 0 0 0 .92.51l8.04-4.8a.6.6 0 0 0 0-1.02L4.92 2.69A.6.6 0 0 0 4 3.2z"
+                  ></path>
+                </svg>
+                <span>Explore Demos</span>
               </a>
             </div>
           </header>
 
-          <!-- Code Window + Synchronized Install & Action Bar -->
-          <div class="demo-card w-full max-w-4xl min-w-0 z-10 overflow-hidden rounded-2xl">
+          <!-- Interactive Code Showcase Window -->
+          <div class="w-full min-w-0 z-10 flex flex-col gap-3">
             <app-code-window
               [tabs]="codeTabs"
               [activeTab]="activeTabIndex()"
               (activeTabChange)="onTabChange($event)"
-              [attachedFooter]="true"
             />
-
-            <div
-              class="px-4 py-3 border-t border-base-content/10 bg-base-200/90 flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <!-- Left: Segmented Package Manager Toggle -->
-              <div
-                role="group"
-                aria-label="Package manager"
-                class="inline-flex items-center p-0.5 rounded-lg bg-base-100/90 border border-base-content/10"
-              >
-                @for (pm of packageManagers; track pm) {
-                  <button
-                    type="button"
-                    class="min-h-11 min-w-11 sm:min-h-7 sm:min-w-0 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-                    [class.bg-primary]="pmService.current() === pm"
-                    [class.text-primary-content]="pmService.current() === pm"
-                    [class.text-base-content/70]="pmService.current() !== pm"
-                    [class.hover:text-base-content]="pmService.current() !== pm"
-                    [attr.aria-pressed]="pmService.current() === pm"
-                    (click)="selectPackageManager(pm)"
-                  >
-                    {{ pm }}
-                  </button>
-                }
-              </div>
-
-              <!-- Center: Synchronized Monospace Install Command + Copy Button -->
-              <div
-                class="flex items-center gap-2 max-w-full min-w-0 px-3 py-1 rounded-lg bg-base-100/90 border border-base-content/10 font-mono text-xs text-base-content/90"
-              >
-                <code
-                  class="overflow-x-auto whitespace-nowrap no-scrollbar select-all focus-visible:outline-2 focus-visible:outline-primary"
-                  [appScrollableRegion]="'Install command'"
-                  data-testid="hero-install-command"
-                  >{{ installCommand() }}</code
-                >
-                <button
-                  type="button"
-                  class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-md text-base-content/70 hover:text-primary hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
-                  [class.text-success]="copied()"
-                  [attr.aria-label]="
-                    copied() ? 'Install command copied to clipboard' : 'Copy install command'
-                  "
-                  [title]="copied() ? 'Copied!' : 'Copy install command'"
-                  (click)="copyInstallCommand()"
-                >
-                  @if (copied()) {
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      class="text-success"
-                    >
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  } @else {
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    >
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                  }
-                </button>
-              </div>
-
-              <!-- Right: Contextual Docs & Demo Links -->
-              <div class="flex items-center gap-4 text-xs font-semibold">
-                @if (activeTab().docsLink; as docsLink) {
+            <!-- Synchronized Install Command Bar -->
+            <div class="w-full flex flex-col gap-2">
+              <app-package-manager-switcher
+                [pkg]="activeNpmPackage()"
+                [packages]="packageOptions"
+                [compact]="true"
+                commandTestId="hero-install-command"
+                (pkgChange)="onPackageSelect($event)"
+              />
+              <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                @if (activeDocsLink(); as docsLink) {
                   <a
                     [routerLink]="docsLink"
                     class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -180,7 +118,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
                     Read Docs
                   </a>
                 }
-                @if (activeTab().demoLink; as demoLink) {
+                @if (activeDemoLink(); as demoLink) {
                   <a
                     [routerLink]="demoLink"
                     class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -240,10 +178,11 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
                   <div
                     class="demo-card demo-card-interactive flex flex-col gap-6 p-6 sm:p-8 h-full group overflow-hidden"
                   >
-                    @if (i === 0) {
+                    @if (p.name === 'worker-http') {
                       <div
                         class="absolute right-0 top-0 bottom-0 w-1/2 opacity-20 group-hover:opacity-40 transition-opacity pointer-events-none hidden md:block overflow-hidden"
                         aria-hidden="true"
+                        data-testid="worker-http-diagram"
                       >
                         <div
                           class="absolute inset-0 bg-gradient-to-l from-transparent to-base-200 z-10"
@@ -403,7 +342,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
   styles: `
     @reference "../../styles.css";
     .hero-section {
-      @apply relative overflow-hidden pt-6 sm:pt-7 pb-12 sm:pb-16 border-b border-base-300 bg-base-100;
+      @apply relative overflow-hidden pt-8 lg:pt-12 pb-12 lg:pb-16 border-b border-base-300 bg-base-100;
     }
     .hero-grid {
       position: absolute;
@@ -462,12 +401,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
-  protected readonly pmService = inject(PackageManagerService);
-
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly installBar = viewChild(PackageManagerSwitcherComponent);
 
   constructor() {
     this.seo.updateMetadata({
@@ -477,62 +411,48 @@ export class HomeComponent {
       keywords:
         'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
     });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-    });
   }
 
   protected readonly features = HOME_FEATURES;
   protected readonly stats = HOME_STATS;
   protected readonly packages = HOME_PACKAGES;
   protected readonly codeTabs = HOME_CODE_TABS;
-  protected readonly packageManagers: readonly PackageManager[] = ['pnpm', 'npm', 'yarn', 'bun'];
+  protected readonly packageOptions: readonly PackageInstallOption[] = HOME_PACKAGES.map((p) => ({
+    label: p.title ?? p.name,
+    npmPackage: p.npmPackage,
+  }));
 
   protected readonly activeTabIndex = signal(0);
   protected readonly activeTab = computed(
     () => this.codeTabs[this.activeTabIndex()] ?? this.codeTabs[0],
   );
-  protected readonly installCommand = computed(() =>
-    this.pmService.getInstallCommand(
-      this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
-    ),
+  protected readonly activeNpmPackage = linkedSignal(
+    () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
   );
-  protected readonly copied = signal(false);
+  protected readonly activePackageInfo = computed(() =>
+    this.packages.find((p) => p.npmPackage === this.activeNpmPackage()),
+  );
+  protected readonly activeDocsLink = computed(
+    () => this.activePackageInfo()?.docsLink ?? this.activeTab().docsLink ?? null,
+  );
+  protected readonly activeDemoLink = computed(
+    () => this.activePackageInfo()?.demoLink ?? this.activeTab().demoLink ?? null,
+  );
 
   protected onTabChange(index: number): void {
     this.activeTabIndex.set(index);
-    this.resetCopiedState();
   }
 
-  protected selectPackageManager(pm: PackageManager): void {
-    this.pmService.setPackageManager(pm);
-    this.resetCopiedState();
+  protected onPackageSelect(npmPackage: string): void {
+    const tabIdx = this.codeTabs.findIndex((t) => t.npmPackage === npmPackage);
+    if (tabIdx !== -1) {
+      this.activeTabIndex.set(tabIdx);
+    } else {
+      this.activeNpmPackage.set(npmPackage);
+    }
   }
 
   async copyInstallCommand(): Promise<void> {
-    const command = this.installCommand();
-    const ok = await this.clipboard.writeText(command);
-    if (ok) {
-      this.copied.set(true);
-      this.liveAnnouncer.announce(`${command} copied to clipboard`);
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copied.set(false);
-        this.copyResetTimer = null;
-      }, 2000);
-    }
-  }
-
-  private resetCopiedState(): void {
-    if (this.copyResetTimer) {
-      clearTimeout(this.copyResetTimer);
-      this.copyResetTimer = null;
-    }
-    this.copied.set(false);
+    await this.installBar()?.copy();
   }
 }

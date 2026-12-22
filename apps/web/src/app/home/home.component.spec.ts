@@ -47,7 +47,7 @@ describe('HomeComponent', () => {
     window.localStorage.clear();
   });
 
-  it('renders zero package pills in the hero header and displays Get started and Explore Demos CTAs', () => {
+  it('renders Angular 20-22 Ready badge, zero package pills in the hero header, and displays Get started and Explore Demos CTAs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
@@ -56,6 +56,7 @@ describe('HomeComponent', () => {
     ) as HTMLElement;
     const links = Array.from(heroHeader.querySelectorAll('a')) as HTMLAnchorElement[];
 
+    expect(heroHeader.textContent).toContain('Angular 20-22 Ready');
     expect(links).toHaveLength(2);
     expect(links[0].textContent?.trim()).toBe('Get started');
     expect(links[0].getAttribute('href')).toBe('/docs');
@@ -64,7 +65,7 @@ describe('HomeComponent', () => {
     expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
   });
 
-  it('synchronizes install command, Read Docs link, and Live Demo link across all five code tabs', () => {
+  it('synchronizes install command, View Docs link, and Try Live Demo link across all five code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
@@ -113,11 +114,11 @@ describe('HomeComponent', () => {
       const installCode = fixture.nativeElement.querySelector(
         '[data-testid="hero-install-command"]',
       ) as HTMLElement;
-      const actionBarLinks = Array.from(
-        fixture.nativeElement.querySelectorAll('.hero-section .demo-card a'),
+      const footerLinks = Array.from(
+        fixture.nativeElement.querySelectorAll('app-code-window footer a'),
       ) as HTMLAnchorElement[];
-      const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
-      const demoLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Live Demo');
+      const docsLink = footerLinks.find((a) => a.textContent?.includes('View Docs'));
+      const demoLink = footerLinks.find((a) => a.textContent?.includes('Try Live Demo'));
 
       expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
       expect(installCode.textContent?.trim()).toBe(entry.cmd);
@@ -142,14 +143,23 @@ describe('HomeComponent', () => {
     tabButtons[1].click();
     fixture.detectChanges();
 
-    // Switch to npm
-    const npmBtn = pmButtons.find((b) => b.textContent?.trim() === 'npm') as HTMLButtonElement;
-    npmBtn.click();
+    // Switch to ng add
+    const ngAddBtn = pmButtons.find((b) => b.textContent?.trim() === 'ng add') as HTMLButtonElement;
+    ngAddBtn.click();
     fixture.detectChanges();
 
     const installCode = fixture.nativeElement.querySelector(
       '[data-testid="hero-install-command"]',
     ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('ng add @angular-helpers/security');
+    expect(pmService.current()).toBe('ng add');
+    expect(window.localStorage.getItem('ah-preferred-pm')).toBe('ng add');
+
+    // Switch to npm
+    const npmBtn = pmButtons.find((b) => b.textContent?.trim() === 'npm') as HTMLButtonElement;
+    npmBtn.click();
+    fixture.detectChanges();
+
     expect(installCode.textContent?.trim()).toBe('npm install @angular-helpers/security');
     expect(pmService.current()).toBe('npm');
     expect(window.localStorage.getItem('ah-preferred-pm')).toBe('npm');
@@ -184,12 +194,10 @@ describe('HomeComponent', () => {
       fixture.detectChanges();
 
       expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
-      expect(announceMock).toHaveBeenCalledWith(
-        'pnpm add @angular-helpers/browser-web-apis copied to clipboard',
-      );
-      expect(copyBtn.getAttribute('aria-label')).toBe('Install command copied to clipboard');
+      expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
+      expect(copyBtn.getAttribute('aria-label')).toBe('Copied install command');
 
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(1800);
       fixture.detectChanges();
       expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
     } finally {
@@ -216,5 +224,61 @@ describe('HomeComponent', () => {
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
     expect(announceMock).not.toHaveBeenCalled();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+  });
+
+  it('renders the UI Thread to Web Worker diagram only on the worker-http Bento card', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const diagrams = fixture.nativeElement.querySelectorAll('[data-testid="worker-http-diagram"]');
+    expect(diagrams).toHaveLength(1);
+
+    const card = diagrams[0].closest('.demo-card') as HTMLElement;
+    expect(card.textContent).toContain('worker-http');
+    expect(card.textContent).not.toContain('browser-web-apis');
+  });
+
+  it('synchronizes package selector changes for both code-tabbed and non-tabbed packages', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector(
+      'app-package-manager-switcher select[aria-label="Select package"]',
+    ) as HTMLSelectElement;
+    expect(select).toBeTruthy();
+
+    // Selecting a package that has a hero code tab switches the active tab
+    select.value = '@angular-helpers/security';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const installCode = fixture.nativeElement.querySelector(
+      '[data-testid="hero-install-command"]',
+    ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/security');
+    const securityTab = Array.from(
+      fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
+        'app-code-window button[role="tab"]',
+      ),
+    ).find((b) => b.textContent?.trim() === 'security.ts');
+    expect(securityTab?.getAttribute('aria-selected')).toBe('true');
+
+    // Selecting a package without a hero code tab updates the install command and docs link directly
+    select.value = '@angular-helpers/core';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/core');
+    const actionBarLinks = Array.from(
+      fixture.nativeElement.querySelectorAll('.hero-section a'),
+    ) as HTMLAnchorElement[];
+    const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
+    expect(docsLink?.getAttribute('href')).toBe('/docs/core');
   });
 });

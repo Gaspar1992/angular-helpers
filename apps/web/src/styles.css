@@ -564,6 +564,10 @@
     min-block-size: 24px;
   }
 
+  input[type='range'].a11y-target-min {
+    min-block-size: 28px;
+  }
+
   .max-width-container {
     width: 100%;
     max-width: 80rem;

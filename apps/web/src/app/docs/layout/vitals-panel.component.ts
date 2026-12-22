@@ -1,4 +1,4 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
 
 interface LayoutShiftEntry extends PerformanceEntry {
@@ -79,20 +79,42 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
 
 @Component({
   selector: 'app-vitals-panel',
+  host: {
+    '[class.vitals-inline]': "variant() === 'inline'",
+    '(document:keydown.escape)': 'onEscapeKey($event)',
+    '(document:click)': 'onClickOutside($event)',
+  },
   template: `
     <button
+      #toggleBtn
+      type="button"
       (click)="toggle()"
       [attr.aria-expanded]="expanded()"
       aria-controls="vitals-panel-content"
       class="vitals-toggle"
     >
-      ⚡ Vitals
+      <svg
+        aria-hidden="true"
+        class="vitals-icon"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+          d="M13 10V3L4 14h7v7l9-11h-7z"
+        />
+      </svg>
+      <span>Vitals</span>
     </button>
 
     @if (expanded()) {
       <div
         id="vitals-panel-content"
         class="vitals-content"
+        [class.vitals-content-inline]="variant() === 'inline'"
         role="region"
         aria-label="Core Web Vitals"
       >
@@ -134,54 +156,84 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
   `,
   styles: `
     :host {
-      position: fixed;
-      bottom: 16px;
-      right: 16px;
-      z-index: 9999;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       font-size: 12px;
+    }
+
+    :host(.vitals-inline) {
       display: flex;
       flex-direction: column;
-      align-items: flex-end;
+      align-items: flex-start;
+      width: 100%;
     }
 
     .vitals-toggle {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 6px 12px;
-      border: 1px solid var(--ah-border);
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid var(--ah-border-subtle, var(--ah-border));
       border-radius: var(--ah-radius-lg);
-      background: color-mix(in oklab, var(--ah-bg-elevated) 88%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 70%, transparent);
       color: var(--ah-text-main);
       cursor: pointer;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      line-height: 1.25;
+      white-space: nowrap;
+      transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
     }
 
     .vitals-toggle:hover {
       background: var(--ah-bg-elevated);
-      border-color: var(--ah-border-hover);
+      border-color: var(--ah-border-hover, var(--ah-border));
+    }
+
+    .vitals-toggle:focus-visible {
+      outline: 2px solid var(--ah-primary, currentColor);
+      outline-offset: 2px;
+    }
+
+    .vitals-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      opacity: 0.85;
     }
 
     .vitals-content {
-      margin-top: 8px;
-      padding: 12px;
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      z-index: 50;
+      padding: 12px 14px;
       border: 1px solid var(--ah-border);
       border-radius: var(--ah-radius-xl);
-      background: color-mix(in oklab, var(--ah-bg-elevated) 94%, transparent);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 96%, transparent);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       display: flex;
       flex-direction: column;
       gap: 8px;
       box-shadow: var(--ah-shadow-elevated);
-      min-width: 140px;
-      transform-origin: bottom right;
+      min-width: 210px;
+      transform-origin: top right;
+    }
+
+    .vitals-content-inline {
+      position: static;
+      top: auto;
+      right: auto;
+      z-index: auto;
+      margin-top: 8px;
+      width: 100%;
+      box-shadow: none;
     }
 
     .vitals-metric {
@@ -229,6 +281,10 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
   `,
 })
 export class VitalsPanelComponent {
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly toggleBtn = viewChild<ElementRef<HTMLButtonElement>>('toggleBtn');
+
+  readonly variant = input<'popover' | 'inline'>('popover');
   protected readonly expanded = signal(false);
 
   private readonly lcpState = signal<number | null>(null);
@@ -344,5 +400,19 @@ export class VitalsPanelComponent {
 
   protected toggle(): void {
     this.expanded.update((v) => !v);
+  }
+
+  protected onEscapeKey(event: Event): void {
+    if (this.expanded()) {
+      event.preventDefault();
+      this.expanded.set(false);
+      this.toggleBtn()?.nativeElement.focus();
+    }
+  }
+
+  protected onClickOutside(event: Event): void {
+    if (this.expanded() && !this.hostRef.nativeElement.contains(event.target as Node)) {
+      this.expanded.set(false);
+    }
   }
 }

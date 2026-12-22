@@ -16,6 +16,8 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 
 interface DemoSubItem {
   path: string;
@@ -85,9 +87,11 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
+    PackageManagerSwitcherComponent,
   ],
   host: {
     '(document:keydown.escape)': 'onDocumentEscape()',
+    '(document:click)': 'onDocumentClick($event)',
   },
   template: `
     <div
@@ -99,8 +103,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         aria-label="Demo controls"
         class="demo-header hidden lg:block sticky top-[56px] z-[90] h-[44px]"
       >
-        <div class="max-width-container h-full flex items-center justify-center">
-          <nav class="flex items-center justify-center gap-1 xl:gap-1.5" aria-label="Demo sections">
+        <div class="max-width-container h-full flex items-center justify-between gap-2 xl:gap-4">
+          <nav class="flex items-center gap-0.5 xl:gap-1.5 min-w-0" aria-label="Demo sections">
             @for (group of groups; track group.label) {
               @if (group.items) {
                 <!-- Dropdown Group -->
@@ -191,6 +195,106 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               }
             }
           </nav>
+
+          <!-- Contextual Package Docs & Quick Install Actions -->
+          <div
+            class="relative flex items-center gap-1.5 xl:gap-2 shrink-0"
+            data-install-popover-root
+          >
+            <a
+              [routerLink]="activePackage().docsLink"
+              class="demo-action-link"
+              data-testid="demo-contextual-docs"
+              [attr.aria-label]="
+                activePackage().isPackageDemo ? 'Docs for ' + activePackage().packageTitle : 'Docs'
+              "
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
+                />
+              </svg>
+              <span>Docs</span>
+            </a>
+
+            <button
+              #desktopInstallTrigger
+              type="button"
+              class="demo-action-install"
+              data-testid="demo-contextual-install"
+              aria-haspopup="dialog"
+              aria-controls="demo-install-popover"
+              [attr.aria-expanded]="installPopoverSource() === 'desktop'"
+              (click)="toggleInstallPopover('desktop')"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+              </svg>
+              <span>Install</span>
+            </button>
+
+            @if (installPopoverSource() === 'desktop') {
+              <div
+                id="demo-install-popover"
+                role="dialog"
+                [attr.aria-label]="'Install ' + activePackage().npmPackage"
+                class="demo-install-popover absolute top-full right-0 mt-2 z-120"
+                data-testid="demo-install-popover"
+              >
+                <div class="flex items-center justify-between gap-3 mb-2.5">
+                  <code class="text-xs font-mono font-semibold text-primary truncate">
+                    {{ activePackage().npmPackage }}
+                  </code>
+                  <button
+                    type="button"
+                    class="demo-install-popover__close"
+                    aria-label="Close install popover"
+                    (click)="closeInstallPopover(true)"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                </div>
+                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
+              </div>
+            }
+          </div>
         </div>
       </div>
 
@@ -200,6 +304,81 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         tabindex="-1"
         class="flex-1 w-full pb-20 lg:pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pb-[calc(var(--ah-demo-bottom-nav-height)+1rem)]"
       >
+        <!-- Mobile Non-Sticky Contextual Action Bar (package demo routes only) -->
+        @if (activePackage().isPackageDemo) {
+          <div
+            class="lg:hidden max-width-container px-4 pt-3"
+            data-install-popover-root
+            data-testid="mobile-contextual-bar"
+          >
+            <div
+              class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-base-200/80 border border-base-content/10"
+            >
+              <code class="text-[11px] font-mono text-primary truncate min-w-0">
+                {{ activePackage().npmPackage }}
+              </code>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a
+                  [routerLink]="activePackage().docsLink"
+                  class="demo-action-link"
+                  data-testid="mobile-contextual-docs"
+                  [attr.aria-label]="'Docs for ' + activePackage().packageTitle"
+                >
+                  <span>Docs</span>
+                </a>
+                <button
+                  #mobileInstallTrigger
+                  type="button"
+                  class="demo-action-install"
+                  data-testid="mobile-contextual-install"
+                  aria-haspopup="dialog"
+                  aria-controls="mobile-install-popover"
+                  [attr.aria-expanded]="installPopoverSource() === 'mobile'"
+                  (click)="toggleInstallPopover('mobile')"
+                >
+                  <span>Install</span>
+                </button>
+              </div>
+            </div>
+
+            @if (installPopoverSource() === 'mobile') {
+              <div
+                id="mobile-install-popover"
+                role="dialog"
+                [attr.aria-label]="'Install ' + activePackage().npmPackage"
+                class="demo-install-popover mt-2"
+                data-testid="mobile-install-popover"
+              >
+                <div class="flex items-center justify-between gap-3 mb-2">
+                  <span class="text-xs font-bold text-base-content">Quick install</span>
+                  <button
+                    type="button"
+                    class="demo-install-popover__close"
+                    aria-label="Close install popover"
+                    (click)="closeInstallPopover(true)"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                </div>
+                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
+              </div>
+            }
+          </div>
+        }
         @boundary {
           <router-outlet />
         } @error (let err) {
@@ -394,8 +573,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       .demo-nav-item {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.3rem 0.65rem;
+        gap: 0.35rem;
+        padding: 0.28rem 0.55rem;
         border-radius: 99px;
         font-size: 0.75rem;
         font-weight: 600;
@@ -411,9 +590,91 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       @media (min-width: 1280px) {
         .demo-nav-item {
           gap: 0.45rem;
-          padding: 0.32rem 0.8rem;
+          padding: 0.32rem 0.75rem;
           font-size: 0.8125rem;
         }
+      }
+
+      /* ─── Contextual Docs & Install Actions ───────────── */
+      .demo-action-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.65rem;
+        border-radius: 99px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ah-text-secondary);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
+        border: 1px solid var(--ah-border-subtle);
+        text-decoration: none;
+        transition: all 150ms ease;
+        white-space: nowrap;
+      }
+
+      .demo-action-link:hover {
+        color: var(--ah-text-main);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 90%);
+        border-color: var(--ah-border);
+      }
+
+      .demo-action-install {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.7rem;
+        border-radius: 99px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: var(--ah-primary);
+        background: var(--ah-primary-dim);
+        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 68%);
+        cursor: pointer;
+        transition: all 150ms ease;
+        white-space: nowrap;
+      }
+
+      .demo-action-install:hover {
+        background: color-mix(in oklab, var(--ah-primary), transparent 80%);
+        border-color: color-mix(in oklab, var(--ah-primary), transparent 45%);
+      }
+
+      .demo-install-popover {
+        padding: 0.85rem;
+        background: var(--ah-bg-elevated);
+        border: 1px solid var(--ah-border);
+        border-radius: var(--ah-radius-2xl);
+        box-shadow:
+          0 24px 48px -12px rgba(0, 0, 0, 0.55),
+          0 0 0 1px color-mix(in oklab, white, transparent 96%);
+        animation: dropdown-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      @media (min-width: 1024px) {
+        .demo-install-popover {
+          min-width: 28rem;
+          width: max-content;
+          max-width: calc(100vw - 2rem);
+        }
+      }
+
+      .demo-install-popover__close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 99px;
+        color: var(--ah-text-muted);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 94%);
+        border: 1px solid var(--ah-border-subtle);
+        cursor: pointer;
+        transition: all 150ms ease;
+      }
+
+      .demo-install-popover__close:hover {
+        color: var(--ah-text-main);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 88%);
       }
 
       .demo-nav-item:hover {
@@ -649,6 +910,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       @media (prefers-reduced-motion: reduce) {
         .demo-dropdown,
+        .demo-install-popover,
         .mobile-sheet {
           animation: none;
         }
@@ -661,6 +923,7 @@ export class DemoLayoutComponent {
   protected dropdownOpen = signal<string | null>(null);
   protected readonly openGroup = this.dropdownOpen;
   protected readonly mobileSheetOpen = signal(false);
+  protected readonly installPopoverSource = signal<'desktop' | 'mobile' | null>(null);
 
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
@@ -669,6 +932,10 @@ export class DemoLayoutComponent {
   private readonly mobileSheetTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileSheetTrigger');
   private readonly mobileSheetClose = viewChild<ElementRef<HTMLButtonElement>>('mobileSheetClose');
+  private readonly desktopInstallTrigger =
+    viewChild<ElementRef<HTMLButtonElement>>('desktopInstallTrigger');
+  private readonly mobileInstallTrigger =
+    viewChild<ElementRef<HTMLButtonElement>>('mobileInstallTrigger');
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
@@ -676,6 +943,10 @@ export class DemoLayoutComponent {
       map((event) => event.urlAfterRedirects),
     ),
     { initialValue: this.router.url },
+  );
+
+  protected readonly activePackage = computed<DemoPackageContext>(() =>
+    getDemoPackageContext(this.currentUrl()),
   );
 
   protected readonly activeDemo = computed<{ label: string; iconId: string }>(() => {
@@ -701,6 +972,7 @@ export class DemoLayoutComponent {
       )
       .subscribe(() => {
         this.dropdownOpen.set(null);
+        this.installPopoverSource.set(null);
         if (this.mobileSheetOpen()) {
           this.closeMobileSheet();
         }
@@ -778,7 +1050,36 @@ export class DemoLayoutComponent {
     this.mobileSheetTrigger()?.nativeElement.focus();
   }
 
+  protected toggleInstallPopover(source: 'desktop' | 'mobile'): void {
+    this.dropdownOpen.set(null);
+    this.installPopoverSource.update((current) => (current === source ? null : source));
+  }
+
+  protected closeInstallPopover(restoreFocus = false): void {
+    const source = this.installPopoverSource();
+    if (!source) return;
+    this.installPopoverSource.set(null);
+    if (restoreFocus) {
+      const trigger =
+        source === 'desktop' ? this.desktopInstallTrigger() : this.mobileInstallTrigger();
+      trigger?.nativeElement.focus();
+    }
+  }
+
+  protected onDocumentClick(event: Event): void {
+    if (!this.installPopoverSource()) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('[data-install-popover-root]')) {
+      return;
+    }
+    this.installPopoverSource.set(null);
+  }
+
   protected onDocumentEscape(): void {
+    if (this.installPopoverSource()) {
+      this.closeInstallPopover(true);
+      return;
+    }
     if (this.mobileSheetOpen()) {
       this.closeMobileSheet();
     }

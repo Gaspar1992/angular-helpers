@@ -2,8 +2,13 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
+import { PackageManagerService } from '../../../core/services/package-manager.service';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
+import {
+  PackageManagerSwitcherComponent,
+  type PackageInstallOption,
+} from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
   DocsMarkdownService,
@@ -21,7 +26,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink, PackageIconComponent, CodeBlockComponent],
+  imports: [RouterLink, PackageIconComponent, CodeBlockComponent, PackageManagerSwitcherComponent],
   template: `
     <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
@@ -35,6 +40,14 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
           Explore the libraries, utilities, and architectural patterns that make Angular Helpers the
           premier choice for modern, high-performance web applications.
         </p>
+
+        <div class="mt-8 max-w-3xl">
+          <app-package-manager-switcher
+            [pkg]="packages[0].npmPackage"
+            [packages]="packageOptions"
+            [compact]="true"
+          />
+        </div>
       </div>
 
       <!-- Grid of Packages -->
@@ -85,7 +98,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               class="bg-base-content/5 border border-base-content/10 rounded-xl px-3.5 py-2.5 mt-auto flex items-center justify-between gap-2 min-w-0"
             >
               <code class="text-xs text-base-content/80 font-mono truncate select-all">
-                {{ pkg.installCmd }}
+                {{ pmService.getInstallCommand(pkg.npmPackage) }}
               </code>
               <button
                 type="button"
@@ -133,8 +146,13 @@ export class DocsLandingComponent {
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly pmService = inject(PackageManagerService);
 
   protected readonly packages = PACKAGES;
+  protected readonly packageOptions: readonly PackageInstallOption[] = PACKAGES.map((p) => ({
+    label: p.title ?? p.name,
+    npmPackage: p.npmPackage,
+  }));
   protected readonly integrationCode = INTEGRATION_CODE;
   protected readonly copiedPkg = signal<string | null>(null);
   private copyResetTimer?: ReturnType<typeof setTimeout>;
@@ -171,7 +189,8 @@ export class DocsLandingComponent {
   }
 
   protected async copyInstallCommand(pkg: PackageInfo): Promise<void> {
-    const success = await this.clipboard.writeText(pkg.installCmd);
+    const command = this.pmService.getInstallCommand(pkg.npmPackage);
+    const success = await this.clipboard.writeText(command);
     if (success) {
       this.copiedPkg.set(pkg.npmPackage);
       this.liveAnnouncer.announce(

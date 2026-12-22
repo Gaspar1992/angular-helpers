@@ -1,118 +1,220 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
+import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
 import { SeoService } from '../core/services/seo.service';
 import { BLOG_POSTS } from './config/posts.data';
 
+export const BLOG_TOPICS = [
+  { label: 'All', value: 'all' },
+  { label: 'worker-http', value: 'worker-http' },
+  { label: 'browser-web-apis', value: 'browser-web-apis' },
+  { label: 'storage', value: 'storage' },
+  { label: 'openlayers', value: 'openlayers' },
+  { label: 'security', value: 'security' },
+  { label: 'core', value: 'core' },
+  { label: 'angular', value: 'angular' },
+] as const;
+
+export type BlogTopic = (typeof BLOG_TOPICS)[number]['value'];
+
+const VALID_TOPICS = new Set<string>(BLOG_TOPICS.map((t) => t.value));
+const MAX_VISIBLE_TAGS = 4;
+
+function normalizeTopic(raw: string | null): BlogTopic {
+  if (!raw) return 'all';
+  const normalized = raw.trim().toLowerCase();
+  return VALID_TOPICS.has(normalized) ? (normalized as BlogTopic) : 'all';
+}
+
 @Component({
   selector: 'app-blog',
-  imports: [RouterLink, SiteFooterComponent],
+  imports: [RouterLink, SiteFooterComponent, RovingFocusDirective],
   template: `
     <main
       id="main-content"
-      class="min-h-screen bg-base-100 text-base-content font-sans selection:bg-primary/30 relative overflow-hidden"
+      class="min-h-screen bg-base-100 text-base-content font-sans selection:bg-primary/30 relative overflow-x-clip"
     >
       <!-- Decorative Background Glows -->
       <div
+        aria-hidden="true"
         class="absolute top-[-300px] left-[-300px] w-[600px] h-[600px] rounded-full bg-primary/5 blur-[150px] pointer-events-none"
       ></div>
       <div
+        aria-hidden="true"
         class="absolute top-[400px] right-[-200px] w-[500px] h-[500px] rounded-full bg-secondary/5 blur-[130px] pointer-events-none"
       ></div>
 
-      <div class="max-width-container py-20 sm:py-28 max-w-[860px] relative z-10">
-        <header
-          class="mb-24 text-center sm:text-left animate-in fade-in slide-in-from-top-6 duration-700"
-        >
-          <div
-            class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 shadow-lg shadow-primary/5 mb-8"
-          >
-            <span
-              class="flex h-2 w-2 rounded-full bg-primary shadow-[0_0_8px_color-mix(in_oklab,var(--ah-primary)_80%,transparent)]"
-              aria-hidden="true"
-            ></span>
-            <span class="text-[11px] font-black uppercase tracking-widest text-primary"
-              >Technical Engineering</span
-            >
-          </div>
+      <div class="max-width-container py-12 sm:py-16 max-w-6xl relative z-10">
+        <header class="mb-8 animate-in fade-in slide-in-from-top-6 duration-700">
           <h1
-            class="text-[3.25rem] sm:text-[4.5rem] font-black text-white tracking-tighter leading-none m-0 mb-6"
+            class="text-4xl sm:text-5xl font-black text-base-content tracking-tight leading-tight m-0 mb-3"
           >
-            Insights &
+            Insights &amp;
             <span
               class="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary"
               >Engineering</span
             >
           </h1>
-          <p class="text-lg text-white/60 leading-relaxed m-0 max-w-2xl font-medium">
+          <p class="text-base sm:text-lg text-text-muted leading-relaxed m-0 max-w-2xl">
             Deep dives into Angular architecture, high-fidelity library design, and the latest
             advancements in the web platform.
           </p>
         </header>
 
-        <ul role="list" class="list-none p-0 m-0 flex flex-col gap-10">
-          @for (post of posts; track post.slug) {
-            <li class="animate-in fade-in slide-in-from-bottom-8 duration-500 fill-mode-both">
-              <article
-                class="demo-card demo-card-interactive p-8 sm:p-12 group flex flex-col items-start overflow-hidden"
+        <!-- Discovery Toolbar -->
+        <section aria-label="Filter articles" class="mb-8 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="relative w-full sm:max-w-md">
+              <label for="blog-article-search" class="sr-only">
+                Filter articles by title, tag, or package
+              </label>
+              <svg
+                aria-hidden="true"
+                class="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
               >
-                <!-- Decorative Cyber Glow Accent Line -->
-                <div
-                  class="absolute top-0 left-0 w-1.5 h-full bg-gradient-to-b from-primary via-secondary to-transparent opacity-30 group-hover:opacity-100 transition-opacity duration-500"
-                ></div>
+                <path
+                  d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <input
+                id="blog-article-search"
+                type="search"
+                [value]="searchQuery()"
+                (input)="onSearchInput($event)"
+                placeholder="Filter articles by title, tag, or package..."
+                class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-subtle rounded-xl text-base-content placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
+              />
+            </div>
 
-                <div class="flex flex-wrap gap-2.5 mb-8">
-                  @for (tag of post.tags; track tag) {
-                    <span
-                      class="px-3.5 py-1 text-[9px] font-black uppercase tracking-widest border rounded-full transition-all duration-300 bg-primary/10 border-primary/20 text-primary group-hover:border-primary/45 group-hover:shadow-[0_0_10px_color-mix(in_oklab,var(--ah-primary)_25%,transparent)]"
-                      >{{ tag }}</span
-                    >
-                  }
-                </div>
+            <p
+              class="text-xs sm:text-sm text-text-muted font-medium shrink-0 m-0"
+              role="status"
+              aria-live="polite"
+            >
+              Showing {{ filteredPosts().length }}
+              {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
+            </p>
+          </div>
 
-                <h2
-                  class="text-2xl sm:text-4xl font-black text-white m-0 mb-5 leading-tight tracking-tighter group-hover:text-primary transition-colors duration-300"
+          <div
+            role="group"
+            aria-label="Filter articles by topic"
+            appRovingFocus="horizontal"
+            itemSelector="button"
+            [manageTabindex]="true"
+            (activeIndexChange)="selectTopic(topics[$event].value)"
+            class="flex flex-wrap items-center gap-2"
+          >
+            @for (topic of topics; track topic.value) {
+              <button
+                type="button"
+                [attr.aria-pressed]="selectedTopic() === topic.value"
+                [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
+                (click)="selectTopic(topic.value)"
+                class="px-3.5 py-1.5 rounded-full text-xs border transition-colors cursor-pointer"
+                [class.bg-primary]="selectedTopic() === topic.value"
+                [class.text-primary-content]="selectedTopic() === topic.value"
+                [class.border-primary]="selectedTopic() === topic.value"
+                [class.font-bold]="selectedTopic() === topic.value"
+                [class.bg-base-200]="selectedTopic() !== topic.value"
+                [class.text-base-content]="selectedTopic() !== topic.value"
+                [class.border-border-subtle]="selectedTopic() !== topic.value"
+                [class.hover:border-primary]="selectedTopic() !== topic.value"
+                [class.font-medium]="selectedTopic() !== topic.value"
+              >
+                {{ topic.label }}
+              </button>
+            }
+          </div>
+        </section>
+
+        @if (filteredPosts().length > 0) {
+          <ul role="list" class="list-none p-0 m-0 grid grid-cols-1 md:grid-cols-2 gap-6">
+            @for (post of filteredPosts(); track post.slug) {
+              <li class="min-w-0 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                <article
+                  class="demo-card demo-card-interactive h-full p-6 group flex flex-col justify-between bg-base-200 border border-border-subtle rounded-2xl overflow-hidden"
                 >
-                  <a
-                    [routerLink]="['/blog', post.slug]"
-                    class="block no-underline text-inherit before:content-[''] before:absolute before:inset-0"
-                  >
-                    {{ post.title }}
-                  </a>
-                </h2>
+                  <div>
+                    <div class="flex flex-wrap items-center gap-1.5 mb-4">
+                      @for (tag of post.tags.slice(0, maxVisibleTags); track tag) {
+                        <span
+                          class="px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider rounded-full bg-base-300/80 text-primary border border-border-subtle"
+                          >{{ tag }}</span
+                        >
+                      }
+                      @if (post.tags.length > maxVisibleTags) {
+                        <span
+                          class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-base-300/60 text-text-muted border border-border-subtle"
+                          [attr.title]="post.tags.slice(maxVisibleTags).join(', ')"
+                          >+{{ post.tags.length - maxVisibleTags }}</span
+                        >
+                      }
+                    </div>
 
-                <p
-                  class="text-base sm:text-lg text-white/50 leading-relaxed m-0 mb-10 max-w-3xl font-medium line-clamp-3"
-                  [innerHTML]="post.excerpt"
-                ></p>
-
-                <div
-                  class="flex items-center justify-between w-full mt-auto pt-8 border-t border-white/5"
-                >
-                  <time
-                    [attr.datetime]="post.publishedAt"
-                    class="text-[10px] font-black text-white/50 uppercase tracking-[0.2em] flex items-center gap-3"
-                  >
-                    <span
-                      class="w-1.5 h-1.5 rounded-full bg-primary/50 group-hover:bg-primary group-hover:shadow-[0_0_8px_color-mix(in_oklab,var(--ah-primary)_80%,transparent)] transition-all duration-300"
-                    ></span>
-                    {{ post.publishedAt }}
-                  </time>
-                  <span
-                    aria-hidden="true"
-                    class="text-sm font-black text-primary group-hover:text-primary-active transition-all flex items-center gap-2 group-hover:gap-4.5"
-                  >
-                    <span>Read article</span>
-                    <span
-                      class="text-xl transition-transform duration-300 group-hover:translate-x-1.5"
-                      >→</span
+                    <h2
+                      class="text-xl font-bold text-base-content m-0 mb-3 leading-snug tracking-tight group-hover:text-primary transition-colors duration-200"
                     >
-                  </span>
-                </div>
-              </article>
-            </li>
-          }
-        </ul>
+                      <a
+                        [routerLink]="['/blog', post.slug]"
+                        class="block no-underline text-inherit before:content-[''] before:absolute before:inset-0"
+                      >
+                        {{ post.title }}
+                      </a>
+                    </h2>
+
+                    <p class="text-sm text-text-muted leading-relaxed m-0 mb-6 line-clamp-3">
+                      {{ post.excerpt }}
+                    </p>
+                  </div>
+
+                  <div
+                    class="flex items-center justify-between w-full mt-auto pt-4 border-t border-border-subtle text-xs"
+                  >
+                    <time
+                      [attr.datetime]="post.publishedAt"
+                      class="text-text-muted font-mono tracking-tight"
+                    >
+                      {{ post.publishedAt }}
+                    </time>
+                    <span
+                      aria-hidden="true"
+                      class="text-primary font-semibold group-hover:text-primary-active transition-colors flex items-center gap-1.5"
+                    >
+                      <span>Read article</span>
+                      <span class="transition-transform duration-200 group-hover:translate-x-1"
+                        >→</span
+                      >
+                    </span>
+                  </div>
+                </article>
+              </li>
+            }
+          </ul>
+        } @else {
+          <section
+            aria-label="No matching articles"
+            class="p-10 rounded-2xl bg-base-200 border border-border-subtle text-center flex flex-col items-center gap-4"
+          >
+            <h2 class="text-xl font-bold text-base-content m-0">No matching articles</h2>
+            <p class="text-sm text-text-muted m-0 max-w-md">
+              No articles matched your current search or topic filter. Try another keyword or clear
+              active filters to browse all {{ posts.length }} articles.
+            </p>
+            <button type="button" (click)="clearFilters()" class="btn btn-primary btn-sm font-bold">
+              Clear filters
+            </button>
+          </section>
+        }
       </div>
     </main>
 
@@ -121,6 +223,36 @@ import { BLOG_POSTS } from './config/posts.data';
 })
 export class BlogComponent {
   private readonly seo = inject(SeoService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+
+  protected readonly posts = BLOG_POSTS;
+  protected readonly topics = BLOG_TOPICS;
+  protected readonly maxVisibleTags = MAX_VISIBLE_TAGS;
+
+  readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
+  readonly selectedTopic = signal<BlogTopic>(
+    normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
+  );
+
+  readonly filteredPosts = computed(() => {
+    const topic = this.selectedTopic();
+    const query = this.searchQuery().trim().toLowerCase();
+
+    return this.posts.filter((post) => {
+      const matchesTopic = topic === 'all' || post.tags.some((tag) => tag.toLowerCase() === topic);
+      if (!matchesTopic) return false;
+
+      if (!query) return true;
+
+      return (
+        post.title.toLowerCase().includes(query) ||
+        post.excerpt.toLowerCase().includes(query) ||
+        post.tags.some((tag) => tag.toLowerCase().includes(query))
+      );
+    });
+  });
 
   constructor() {
     this.seo.updateMetadata({
@@ -130,7 +262,53 @@ export class BlogComponent {
       keywords: 'Angular, Blog, Architecture, Web Development, Performance',
       url: '/blog',
     });
+
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const q = params.get('q') ?? '';
+      const topic = normalizeTopic(params.get('topic'));
+      if (this.searchQuery() !== q) {
+        this.searchQuery.set(q);
+      }
+      if (this.selectedTopic() !== topic) {
+        this.selectedTopic.set(topic);
+      }
+    });
   }
 
-  protected readonly posts = BLOG_POSTS;
+  protected onSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.searchQuery.set(value);
+    this.syncQueryParams();
+  }
+
+  protected selectTopic(topic: BlogTopic): void {
+    this.selectedTopic.set(topic);
+    this.syncQueryParams();
+    const count = this.filteredPosts().length;
+    const topicLabel = topic === 'all' ? 'All topics' : topic;
+    this.liveAnnouncer.announce(
+      `Filtered by ${topicLabel}. Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
+    );
+  }
+
+  protected clearFilters(): void {
+    this.searchQuery.set('');
+    this.selectedTopic.set('all');
+    this.syncQueryParams();
+    this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
+  }
+
+  private syncQueryParams(): void {
+    const q = this.searchQuery().trim();
+    const topic = this.selectedTopic();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: q || null,
+        topic: topic === 'all' ? null : topic,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
 }

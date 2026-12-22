@@ -190,4 +190,73 @@ describe('BlogPostComponent', () => {
     expect(() => fixture.componentInstance.copyPostLink()).not.toThrow();
     expect(fixture.componentInstance.copiedLink()).toBe(false);
   });
+
+  it('renders contextual Try & Install card with switcher, docs link, and demo link for package posts', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance', 'angular'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const ctaSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(ctaSection).not.toBeNull();
+    expect(ctaSection?.textContent).toContain('Try & Install');
+    expect(ctaSection?.textContent).toContain('Worker HTTP');
+    expect(ctaSection?.querySelector('app-package-manager-switcher')).not.toBeNull();
+
+    const docsLink = ctaSection?.querySelector<HTMLAnchorElement>('a[href="/docs/worker-http"]');
+    const demoLink = ctaSection?.querySelector<HTMLAnchorElement>('a[href="/demo/worker-http"]');
+    expect(docsLink?.textContent?.trim()).toBe('Read Docs');
+    expect(demoLink?.textContent?.trim()).toBe('Open Live Demo');
+
+    const copyBtn = ctaSection?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy install command"]',
+    );
+    expect(copyBtn).not.toBeNull();
+    copyBtn?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(writeTextMock).toHaveBeenCalledWith(
+      expect.stringContaining('@angular-helpers/worker-http'),
+    );
+    expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('install command copied'));
+  });
+
+  it('omits Open Live Demo button for packages without a demoLink', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['core', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const ctaSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(ctaSection?.textContent).toContain('Core Foundation');
+    expect(ctaSection?.querySelector('a[href="/docs/core"]')).not.toBeNull();
+    expect(ctaSection?.textContent).not.toContain('Open Live Demo');
+  });
+
+  it('renders fallback Explore Angular Helpers CTA linking to /docs and /demo for general articles', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const ctaSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(ctaSection?.textContent).toContain('Ready to build with Angular Helpers?');
+    expect(ctaSection?.querySelector('app-package-manager-switcher')).toBeNull();
+    expect(ctaSection?.querySelector('a[href="/docs"]')).not.toBeNull();
+    expect(ctaSection?.querySelector('a[href="/demo"]')).not.toBeNull();
+  });
 });
