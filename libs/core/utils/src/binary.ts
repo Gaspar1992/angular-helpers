@@ -75,3 +75,20 @@ export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   }
   return bytes;
 }
+
+/**
+ * Encodes an `ArrayBuffer` or `Uint8Array` into a Base64URL string (RFC 4648 §5, without padding).
+ */
+export function bytesToBase64Url(buffer: ArrayBuffer | Uint8Array): string {
+  return bytesToBase64(buffer).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+/**
+ * Decodes a Base64URL string (padded or unpadded) into a `Uint8Array`.
+ */
+export function base64UrlToBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const normalized = base64url.replace(/-/g, '+').replace(/_/g, '/');
+  const padLength = (4 - (normalized.length % 4)) % 4;
+  const base64 = normalized + '='.repeat(padLength);
+  return base64ToBytes(base64);
+}

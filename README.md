@@ -1,6 +1,6 @@
 # ⚡ Angular Helpers
 
-> Production-ready, zoneless-first **Angular 22+** utility suite — signal-driven Browser Web APIs, tree-shakable client security, tiered L1/L2 storage, off-main-thread Web Worker HTTP, OpenLayers, Yjs CRDTs, and testing utilities.
+> Production-ready, zoneless-first **Angular 20–22** utility suite — signal-driven Browser Web APIs, tree-shakable client security, tiered L1/L2 storage, off-main-thread Web Worker HTTP, OpenLayers, Yjs CRDTs, and testing utilities.
 
 [![CI](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://gaspar1992.github.io/angular-helpers/docs)
@@ -17,18 +17,27 @@
 | [`@angular-helpers/browser-web-apis`](libs/browser-web-apis/README.md) | Signal-first Browser APIs (`injectFullscreen`, `injectNotifications`, `injectWebShare`, observers, sensors) | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis) | [Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis) |
 | [`@angular-helpers/security`](libs/security/README.md)                 | Tree-shakable `provideSecurity(with*())`, WebCrypto, ReDoS worker, `injectRateLimiter`, `injectSessionIdle` | [Docs](https://gaspar1992.github.io/angular-helpers/docs/security)         | [Demo](https://gaspar1992.github.io/angular-helpers/demo/security)     |
 | [`@angular-helpers/storage`](libs/storage/README.md)                   | Tiered L1/L2 storage, reactive `Signal<string>` keys, `injectStorageResource`, O(1) `EntityStore`           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)          | [Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)      |
-| [`@angular-helpers/worker-http`](libs/worker-http/README.md)           | Off-main-thread Angular `HttpClient` & `httpResource` over Web Workers + `ng add` schematic                 | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)      | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
+| [`@angular-helpers/worker-http`](libs/worker-http/README.md)           | Off-main-thread Angular `HttpClient` & `httpResource` over Web Workers                                      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)      | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
 | [`@angular-helpers/openlayers`](libs/openlayers/README.md)             | Modular standalone OpenLayers components (`core`, `layers`, `controls`, `interactions`, `overlays`)         | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
 | [`@angular-helpers/yjs`](libs/yjs/README.md)                           | Reactive Yjs CRDT signals, multi-doc `YjsDocService`, WebSocket & IndexedDB sync                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)              | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
 | [`@angular-helpers/testing`](libs/testing/README.md)                   | Zoneless `render()` with typed `ComponentOutputs<T>`, `getByRole`, `getByText`, `rerender()`                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)          | —                                                                      |
-| [`@angular-helpers/schematics`](libs/schematics/README.md)             | Angular CLI `ng add` & service generators                                                                   | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)       | —                                                                      |
+| [`@angular-helpers/schematics`](libs/schematics/README.md)             | Angular CLI schematics (`ng-add`, `api-service`, `signal-store`)                                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)       | —                                                                      |
 
 ---
 
-## Quick Start (Angular 22+)
+## Quick Start (Angular 20–22)
+
+Every publishable `@angular-helpers/*` library ships its own Angular CLI `ng-add` schematic:
 
 ```bash
-pnpm add @angular-helpers/browser-web-apis @angular-helpers/security @angular-helpers/storage
+ng add @angular-helpers/browser-web-apis
+ng add @angular-helpers/security
+ng add @angular-helpers/storage
+ng add @angular-helpers/worker-http
+ng add @angular-helpers/openlayers
+ng add @angular-helpers/yjs
+ng add @angular-helpers/core
+ng add @angular-helpers/testing
 ```
 
 ```typescript
@@ -46,6 +55,26 @@ export const appConfig: ApplicationConfig = {
   ],
 };
 ```
+
+---
+
+## Angular Version Compatibility
+
+All eight publishable `@angular-helpers/*` packages declare `@angular/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
+
+| Package / Entry Point                    | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Active) | Notes                                                                                   |
+| :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :-------------------------------------------------------------------------------------- |
+| `@angular-helpers/core`                  |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/browser-web-apis`      |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/security`              |        ✅        |        ✅        |         ✅          | Main entry point and `/forms` never import `@angular/forms/signals`                     |
+| `@angular-helpers/security/signal-forms` |        ❌        |        ✅        |         ✅          | Optional secondary entry point; requires `@angular/forms/signals` (Angular 21+)         |
+| `@angular-helpers/storage`               |        ✅        |        ✅        |         ✅          | `storageResource()` supports both `params` and `request` options                        |
+| `@angular-helpers/worker-http`           |       ✅\*       |       ✅\*       |         ✅          | \*`WorkerHttpClient.query()` requires Angular 22+ (`HttpClient.query`); throws on 20/21 |
+| `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+
+See the full **[Angular Version Compatibility Guide](docs/angular-compatibility.md)** for peer dependency details, secondary entry point requirements, and CI verification.
 
 ---
 

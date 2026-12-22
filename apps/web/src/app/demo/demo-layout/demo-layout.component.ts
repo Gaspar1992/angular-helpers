@@ -1,5 +1,6 @@
 import { Component, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { BrandLinkComponent } from '../../shared/components/brand-link/brand-link.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -53,6 +54,7 @@ const DEMO_GROUPS: DemoGroup[] = [
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
+    BrandLinkComponent,
     PackageIconComponent,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
@@ -69,16 +71,7 @@ const DEMO_GROUPS: DemoGroup[] = [
       >
         <div class="max-width-container h-15 flex items-center justify-between gap-3 xl:gap-4">
           <!-- Logo -->
-          <a routerLink="/" class="demo-logo-link group shrink-0">
-            <div class="demo-logo-icon">
-              <span class="text-xl">⚡</span>
-            </div>
-            <span
-              class="hidden xl:inline font-black text-base tracking-tighter text-base-content group-hover:text-primary transition-colors whitespace-nowrap"
-            >
-              Angular Helpers
-            </span>
-          </a>
+          <app-brand-link variant="demo" />
 
           <!-- Desktop Nav -->
           <nav class="hidden lg:flex gap-1 flex-1 justify-center" aria-label="Demo sections">
@@ -250,32 +243,6 @@ const DEMO_GROUPS: DemoGroup[] = [
         box-shadow:
           0 1px 0 color-mix(in oklab, white, transparent 97%),
           0 4px 20px rgba(0, 0, 0, 0.3);
-      }
-
-      .demo-logo-link {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        text-decoration: none;
-        transition: transform 150ms ease;
-      }
-      .demo-logo-link:active {
-        transform: scale(0.95);
-      }
-
-      .demo-logo-icon {
-        padding: 0.25rem;
-        background: var(--ah-primary-dim);
-        border-radius: var(--ah-radius-lg);
-        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 70%);
-        box-shadow: 0 0 12px color-mix(in oklab, var(--ah-primary), transparent 80%);
-        transition:
-          border-color 150ms ease,
-          box-shadow 150ms ease;
-      }
-      .demo-logo-link:hover .demo-logo-icon {
-        border-color: color-mix(in oklab, var(--ah-primary), transparent 40%);
-        box-shadow: 0 0 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
       }
 
       /* ─── Nav Items ───────────────────── */

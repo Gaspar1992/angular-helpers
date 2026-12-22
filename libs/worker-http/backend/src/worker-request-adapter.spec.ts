@@ -1,5 +1,5 @@
 import { HttpHeaders, HttpParams, HttpRequest } from '@angular/common/http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { matchWorkerRoute, toHttpResponse, toSerializableRequest } from './worker-request-adapter';
 import type { SerializableResponse } from './worker-http-backend.types';
@@ -168,6 +168,44 @@ describe('toHttpResponse', () => {
     expect(result.status).toBe(204);
     expect(result.body).toBeNull();
   });
+
+  it('ignores header keys whose value array is empty', () => {
+    const req = new HttpRequest('GET', baseUrl);
+    const res = makeSerializableResponse({
+      headers: {
+        'content-type': ['application/json'],
+        'x-empty': [],
+      },
+    });
+    const result = toHttpResponse(res, req);
+
+    expect(result.headers.has('x-empty')).toBe(false);
+    expect(result.headers.get('x-empty')).toBeNull();
+    expect(result.headers.getAll('x-empty')).toBeNull();
+    expect(result.headers.keys()).toEqual(['content-type']);
+    expect(result.headers.get('content-type')).toBe('application/json');
+  });
+
+  it('preserves get and getAll parity and case-insensitive lookups', () => {
+    const req = new HttpRequest('GET', baseUrl);
+    const res = makeSerializableResponse({
+      headers: {
+        'Content-Type': ['application/json; charset=utf-8'],
+        'Set-Cookie': ['a=1; Path=/', 'b=2; Path=/'],
+        'X-Request-Id': ['req-123'],
+      },
+    });
+    const result = toHttpResponse(res, req);
+
+    expect(result.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(result.headers.get('CONTENT-TYPE')).toBe('application/json; charset=utf-8');
+    expect(result.headers.getAll('content-type')).toEqual(['application/json; charset=utf-8']);
+    expect(result.headers.get('set-cookie')).toBe('a=1; Path=/');
+    expect(result.headers.getAll('set-cookie')).toEqual(['a=1; Path=/', 'b=2; Path=/']);
+    expect(result.headers.getAll('SET-COOKIE')).toEqual(['a=1; Path=/', 'b=2; Path=/']);
+    expect(result.headers.get('x-request-id')).toBe('req-123');
+    expect(result.headers.has('x-request-id')).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -230,5 +268,60 @@ describe('matchWorkerRoute', () => {
     matchWorkerRoute('https://api.example.com/a/data', original);
 
     expect(original).toEqual(copy);
+  });
+
+  it('preserves stable ordering for equal priorities when multiple rules match', () => {
+    const equalPriority = [
+      { pattern: '/api/', worker: 'first', priority: 5 },
+      { pattern: '/api/items', worker: 'second', priority: 5 },
+    ];
+
+    expect(matchWorkerRoute('https://api.example.com/api/items', equalPriority)).toBe('first');
+  });
+
+  it('returns identical results across repeated calls with the same array without mutating it', () => {
+    const sharedRoutes = [
+      { pattern: '/api/', worker: 'public', priority: 1 },
+      { pattern: '/api/admin/', worker: 'admin', priority: 10 },
+    ];
+    const snapshot = [...sharedRoutes];
+    const sortSpy = vi.spyOn(Array.prototype, 'sort');
+
+    try {
+      expect(matchWorkerRoute('https://api.example.com/api/admin/users', sharedRoutes)).toBe(
+        'admin',
+      );
+      expect(matchWorkerRoute('https://api.example.com/api/public/users', sharedRoutes)).toBe(
+        'public',
+      );
+      expect(matchWorkerRoute('https://api.example.com/api/admin/roles', sharedRoutes)).toBe(
+        'admin',
+      );
+
+      expect(sortSpy).toHaveBeenCalledTimes(1);
+      expect(sharedRoutes).toEqual(snapshot);
+    } finally {
+      sortSpy.mockRestore();
+    }
+  });
+
+  it('invalidates the cache when the caller mutates the routes array in place', () => {
+    const mutableRoutes: Array<{ pattern: RegExp | string; worker: string; priority?: number }> = [
+      { pattern: '/api/', worker: 'public', priority: 1 },
+    ];
+
+    expect(matchWorkerRoute('https://api.example.com/api/secret', mutableRoutes)).toBe('public');
+
+    // Push a higher-priority route in place
+    mutableRoutes.push({ pattern: '/api/secret', worker: 'secure', priority: 10 });
+    expect(matchWorkerRoute('https://api.example.com/api/secret', mutableRoutes)).toBe('secure');
+
+    // Mutate an existing route property in place
+    mutableRoutes[1].worker = 'vault';
+    expect(matchWorkerRoute('https://api.example.com/api/secret', mutableRoutes)).toBe('vault');
+
+    // Replace an element in place
+    mutableRoutes[1] = { pattern: '/api/secret', worker: 'replaced', priority: 20 };
+    expect(matchWorkerRoute('https://api.example.com/api/secret', mutableRoutes)).toBe('replaced');
   });
 });

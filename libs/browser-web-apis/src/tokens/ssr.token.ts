@@ -1,29 +1,6 @@
-import { InjectionToken, PLATFORM_ID, inject, signal, type WritableSignal } from '@angular/core';
+import { PLATFORM_ID, inject, signal, type WritableSignal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-
-/**
- * An SSR-safe InjectionToken for the global `window` object.
- * Returns the native `window` in the browser, or an empty mock object in SSR.
- */
-export const WINDOW = new InjectionToken<Window>('Safe Window Token', {
-  providedIn: 'root',
-  factory: () => {
-    const platformId = inject(PLATFORM_ID);
-    return isPlatformBrowser(platformId) ? window : ({} as Window);
-  },
-});
-
-/**
- * An SSR-safe InjectionToken for the global `navigator` object.
- * Returns the native `navigator` in the browser, or an empty mock object in SSR.
- */
-export const NAVIGATOR = new InjectionToken<Navigator>('Safe Navigator Token', {
-  providedIn: 'root',
-  factory: () => {
-    const platformId = inject(PLATFORM_ID);
-    return isPlatformBrowser(platformId) ? navigator : ({} as Navigator);
-  },
-});
+export { WINDOW, NAVIGATOR } from '@angular-helpers/core';
 
 /**
  * Returns `true` when executing in a browser platform context, `false` in SSR.

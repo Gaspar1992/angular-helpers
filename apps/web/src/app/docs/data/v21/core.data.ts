@@ -91,7 +91,7 @@ console.log(isTransferable(42));       // false`,
       {
         name: 'terminate',
         signature: 'terminate(): void',
-        description: 'Public method terminate.',
+        description: 'Terminates all active workers in the pool and rejects any pending tasks.',
         returns: 'void',
       },
     ],

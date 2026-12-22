@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID, signal } from '@angular/core';
+import { makeStateKey, PLATFORM_ID, signal, TransferState } from '@angular/core';
 import { storageResource, persistedResource } from './storage-resource';
 import type { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
@@ -507,6 +507,204 @@ describe('storageResource', () => {
       await new Promise((r) => setTimeout(r, 15));
       expect(res.status()).toBe('error');
       expect(res.error()?.message).toBe('Original Network Error');
+    });
+  });
+
+  describe('TransferState SSR hydration', () => {
+    it('should serialize resolved loader value into TransferState on the server when enabled', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const loaderFn = vi.fn().mockResolvedValue({ name: 'Ada', role: 'admin' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<{ name: string; role: string }>({
+          key: 'user-profile',
+          loader: loaderFn,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toEqual({ name: 'Ada', role: 'admin' });
+      });
+
+      const stateKey = makeStateKey<{ name: string; role: string }>(
+        'storage-resource:user-profile',
+      );
+      expect(transferState.hasKey(stateKey)).toBe(true);
+      expect(transferState.get(stateKey, null)).toEqual({ name: 'Ada', role: 'admin' });
+    });
+
+    it('should serialize resolved loader values with dynamic keys on the server', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const userId = signal(42);
+      const loaderFn = vi.fn(async ({ request }: { request: number }) => `profile-${request}`);
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string, number>({
+          params: () => userId(),
+          key: (id) => `user-${id}`,
+          strategy: 'network-first',
+          loader: loaderFn,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toBe('profile-42');
+      });
+
+      const stateKey = makeStateKey<string>('storage-resource:user-42');
+      expect(transferState.hasKey(stateKey)).toBe(true);
+      expect(transferState.get(stateKey, '')).toBe('profile-42');
+    });
+
+    it('should hydrate from TransferState in the browser without running loader, remove the key, and persist to transport', async () => {
+      const transferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<{ count: number }>('storage-resource:dashboard-stats');
+      transferState.set(stateKey, { count: 99 });
+
+      const loaderFn = vi.fn().mockResolvedValue({ count: 100 });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<{ count: number }>({
+          key: 'dashboard-stats',
+          loader: loaderFn,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toEqual({ count: 99 });
+        expect(loaderFn).not.toHaveBeenCalled();
+        expect(transferState.hasKey(stateKey)).toBe(false);
+        expect(mockTransport.write).toHaveBeenCalledWith(
+          'dashboard-stats',
+          { count: 99 },
+          {
+            serializer: 'json',
+            storageType: 'local',
+          },
+        );
+
+        // Subsequent reload after key cleanup should run normal flow (read transport / call loader)
+        mockTransport.read = vi.fn().mockResolvedValue({ count: 99 });
+        res.reload();
+        await new Promise((r) => setTimeout(r, 15));
+        expect(loaderFn).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('should not read or write TransferState by default when transferState option is omitted', async () => {
+      // Browser: pre-populated TransferState should be ignored
+      const browserTransferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<string>('storage-resource:disabled-key');
+      browserTransferState.set(stateKey, 'from-ssr');
+
+      const browserLoader = vi.fn().mockResolvedValue('from-network');
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'disabled-key',
+          loader: browserLoader,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toBe('from-network');
+        expect(browserLoader).toHaveBeenCalledTimes(1);
+        expect(browserTransferState.hasKey(stateKey)).toBe(true);
+      });
+
+      // Server: resolved loader value should not be written to TransferState
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const serverTransferState = TestBed.inject(TransferState);
+      const serverLoader = vi.fn().mockResolvedValue('server-value');
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'disabled-server-key',
+          loader: serverLoader,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toBe('server-value');
+      });
+
+      expect(
+        serverTransferState.hasKey(makeStateKey<string>('storage-resource:disabled-server-key')),
+      ).toBe(false);
+    });
+
+    it('should fall back silently when TransferState is not provided in the injector', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          { provide: STORAGE_TRANSPORT, useValue: mockTransport },
+          { provide: TransferState, useValue: null },
+        ],
+      });
+
+      const loaderFn = vi.fn().mockResolvedValue('fallback-value');
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'no-transfer-state',
+          loader: loaderFn,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.value()).toBe('fallback-value');
+        expect(loaderFn).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('should skip TransferState writes for undefined and non-serializable values on the server', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      const transferState = TestBed.inject(TransferState);
+
+      const circular: Record<string, unknown> = { label: 'loop' };
+      circular['self'] = circular;
+
+      await TestBed.runInInjectionContext(async () => {
+        const undefRes = storageResource<string | undefined>({
+          key: 'undef-ssr',
+          loader: async () => undefined,
+          transferState: true,
+        });
+
+        const circularRes = storageResource<Record<string, unknown>>({
+          key: 'circular-ssr',
+          loader: async () => circular,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(undefRes.value()).toBeUndefined();
+        expect(circularRes.value()).toBe(circular);
+      });
+
+      expect(transferState.hasKey(makeStateKey('storage-resource:undef-ssr'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('storage-resource:circular-ssr'))).toBe(false);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('circular-ssr'),
+        expect.anything(),
+      );
+      warnSpy.mockRestore();
     });
   });
 });

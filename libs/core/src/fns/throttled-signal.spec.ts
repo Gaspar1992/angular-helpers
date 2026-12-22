@@ -184,4 +184,85 @@ describe('throttledSignal', () => {
     childInjector.destroy();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('should reschedule active cooldown when reactive delay signal changes', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const source = signal('initial');
+      const delay = signal(100);
+      const throttled = throttledSignal(source, delay);
+
+      TestBed.flushEffects();
+
+      // Changing delay when not in cooldown does not schedule a timer
+      delay.set(120);
+      TestBed.flushEffects();
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Leading update starts 120ms cooldown
+      source.set('update1');
+      TestBed.flushEffects();
+      expect(throttled()).toBe('update1');
+
+      // Queue trailing value during cooldown
+      vi.advanceTimersByTime(60);
+      source.set('update2');
+      TestBed.flushEffects();
+      expect(throttled()).toBe('update1');
+
+      // Reschedule cooldown to 200ms
+      delay.set(200);
+      TestBed.flushEffects();
+
+      vi.advanceTimersByTime(100);
+      expect(throttled()).toBe('update1');
+
+      vi.advanceTimersByTime(100);
+      expect(throttled()).toBe('update2');
+    });
+  });
+
+  it('should respect custom equal comparator in browser and SSR', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const source = signal({ id: 1, label: 'a' });
+      const throttled = throttledSignal(source, 100, {
+        equal: (a, b) => a.id === b.id,
+      });
+
+      TestBed.flushEffects();
+
+      // Same id -> ignored, no cooldown started
+      source.set({ id: 1, label: 'b' });
+      TestBed.flushEffects();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(throttled().label).toBe('a');
+
+      // Different id -> leading update emits immediately
+      source.set({ id: 2, label: 'c' });
+      TestBed.flushEffects();
+      expect(throttled()).toEqual({ id: 2, label: 'c' });
+    });
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const source = signal({ id: 1, label: 'ssr-a' });
+      const throttled = throttledSignal(source, 100, {
+        equal: (a, b) => a.id === b.id,
+      });
+      expect(throttled()).toEqual({ id: 1, label: 'ssr-a' });
+      source.set({ id: 1, label: 'ssr-b' });
+      expect(throttled().label).toBe('ssr-a');
+    });
+  });
 });

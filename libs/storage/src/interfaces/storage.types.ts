@@ -24,10 +24,27 @@ export interface StorageResource<T> {
   resource: ResourceRef<T | undefined>;
   set: (value: T | undefined) => void;
   update: (updater: (current: T | undefined) => T | undefined) => void;
+  readonly writeError: Signal<Error | null>;
+}
+
+export type EntityIdKey<Entity, Id> = {
+  [K in keyof Entity]: Entity[K] extends Id ? K : never;
+}[keyof Entity];
+
+export interface EntityUpdate<Id, Entity> {
+  id: Id;
+  updater: (entity: Entity) => Entity;
+}
+
+export interface EntityPatch<Id, Entity> {
+  id: Id;
+  changes: Partial<Entity>;
 }
 
 export interface EntityStoreOptions<Id, Entity> {
-  idKey: keyof Entity | ((entity: Entity) => Id);
+  idKey: EntityIdKey<Entity, Id> | ((entity: Entity) => Id);
   persistKey?: string;
-  storageOptions?: Omit<StorageSignalOptions, 'serializer'> & { serializer?: 'json' | 'toon' };
+  storageOptions?: Omit<StorageSignalOptions<Entity>, 'serializer'> & {
+    serializer?: 'json' | 'toon';
+  };
 }

@@ -18,11 +18,16 @@
     "rootDir": ".",
     "paths": {
       "@angular-helpers/core": ["./libs/core/src/index.ts"],
+      "@angular-helpers/core/state": ["./libs/core/state/src/index.ts"],
       "@angular-helpers/core/utils": ["./libs/core/utils/src/index.ts"],
       "@angular-helpers/storage": ["./libs/storage/src/index.ts"],
+      "@angular-helpers/storage/entity-store": ["./libs/storage/entity-store/src/index.ts"],
+      "@angular-helpers/storage/offline-sync": ["./libs/storage/offline-sync/src/index.ts"],
+      "@angular-helpers/storage/transports": ["./libs/storage/transports/src/index.ts"],
       "@angular-helpers/storage/worker": ["./libs/storage/worker/src/index.ts"],
       "@angular-helpers/testing": ["./libs/testing/src/public-api.ts"],
       "@angular-helpers/browser-web-apis": ["./libs/browser-web-apis/src/index.ts"],
+      "@angular-helpers/browser-web-apis/a11y": ["./libs/browser-web-apis/a11y/src/index.ts"],
       "@angular-helpers/browser-web-apis/experimental": [
         "./libs/browser-web-apis/experimental/src/index.ts"
       ],

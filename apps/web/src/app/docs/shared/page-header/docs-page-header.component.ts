@@ -40,7 +40,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
       <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
 
       @if (scope() || requiresSecureContext()) {
-        <div class="header-meta flex gap-3 mt-6">
+        <div class="header-meta flex flex-wrap gap-3 mt-6">
           @if (scope()) {
             <span class="badge badge-primary font-mono select-none">providedIn: {{ scope() }}</span>
           }

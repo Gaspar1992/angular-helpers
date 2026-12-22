@@ -80,6 +80,7 @@
   --ah-surface-inset: color-mix(in oklab, var(--ah-bg-main) 55%, transparent);
   --ah-border: color-mix(in oklab, white 15%, transparent);
   --ah-border-subtle: color-mix(in oklab, white 9%, transparent);
+  --ah-border-control: #73737c;
   --ah-border-hover: color-mix(in oklab, var(--ah-primary) 42%, transparent);
   --ah-highlight-top: color-mix(in oklab, white 7%, transparent);
 

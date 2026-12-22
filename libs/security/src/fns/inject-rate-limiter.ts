@@ -13,6 +13,7 @@ export interface RateLimiterRef {
   canExecute: (key: string) => Signal<boolean>;
   remaining: (key: string) => Signal<number>;
   reset: (key: string) => Promise<void>;
+  flush: (key?: string) => Promise<void>;
 }
 
 /**
@@ -45,5 +46,6 @@ export function injectRateLimiter(config?: RateLimiterConfig): RateLimiterRef {
     canExecute: (key) => service.canExecute(key),
     remaining: (key) => service.remaining(key),
     reset: (key) => service.reset(key),
+    flush: (key) => service.flush(key),
   };
 }

@@ -35,6 +35,7 @@ export class ServerSentEventsService extends ConnectionRegistryBaseService<Event
     this.ensureSupported();
   }
 
+  /** Opens an EventSource connection to the given URL and emits parsed SSEMessage<T> events. */
   connect<T = unknown>(url: string, config: SSEConfig = {}): Observable<SSEMessage<T>> {
     this.ensureSSESupported();
 
@@ -83,14 +84,17 @@ export class ServerSentEventsService extends ConnectionRegistryBaseService<Event
     });
   }
 
+  /** Closes the active EventSource connection for the specified URL. */
   disconnect(url: string): void {
     this.removeConnection(url);
   }
 
+  /** Closes all active EventSource connections managed by the service. */
   disconnectAll(): void {
     this.closeAllConnections();
   }
 
+  /** Returns the current SSEConnectionState for the specified URL. */
   getState(url: string): SSEConnectionState {
     const source = this.connections.get(url);
     if (!source) return 'closed';
@@ -98,6 +102,7 @@ export class ServerSentEventsService extends ConnectionRegistryBaseService<Event
     return states[source.readyState] ?? 'closed';
   }
 
+  /** Returns an array of URLs for all currently open EventSource connections. */
   getActiveConnections(): string[] {
     return this.getConnectionKeys();
   }

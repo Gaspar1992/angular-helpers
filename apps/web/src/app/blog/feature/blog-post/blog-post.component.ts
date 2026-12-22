@@ -2,6 +2,7 @@ import { Component, ViewEncapsulation, computed, inject, input } from '@angular/
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 
@@ -110,6 +111,7 @@ export class BlogPostComponent {
   readonly post = input<BlogPostData | null>(null);
 
   private readonly route = inject(ActivatedRoute);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
   private readonly routeDataPost = toSignal(
     this.route.data.pipe(map((d) => (d['post'] as BlogPostData | null) ?? null)),
@@ -127,6 +129,7 @@ export class BlogPostComponent {
       void navigator.clipboard.writeText(codeText).then(() => {
         const originalText = copyBtn.textContent ?? 'Copy';
         copyBtn.textContent = 'Copied!';
+        this.liveAnnouncer.announce('Code copied to clipboard');
         setTimeout(() => {
           copyBtn.textContent = originalText;
         }, 2000);

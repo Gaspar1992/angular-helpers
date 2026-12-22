@@ -116,7 +116,7 @@
   }
 
   /* Global override for bright DaisyUI borders to keep them premium and subtle */
-  .border-base-300 {
+  .border-base-300:not(input, select, textarea, .demo-input, .demo-select, .demo-textarea) {
     border-color: var(--ah-border-subtle) !important;
   }
 
@@ -191,9 +191,13 @@
   input[type='text'],
   input[type='password'],
   input[type='email'],
+  input[type='url'],
+  input[type='number'],
+  input[type='search'],
   select,
   textarea {
-    @apply bg-black/20 border border-white/10 rounded-xl px-4 py-2 transition-all duration-200;
+    @apply bg-black/20 border rounded-xl px-4 py-2 transition-all duration-200;
+    border-color: var(--ah-border-control);
     color: white;
 
     &:focus {
@@ -222,6 +226,12 @@
 }
 
 @layer components {
+  .input,
+  .select,
+  .textarea {
+    border-color: var(--ah-border-control);
+  }
+
   .badge,
   .tag {
     --_badge-accent: var(--ah-text-muted);
@@ -468,12 +478,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .demo-page {
-      animation: none;
-    }
-  }
-
   .demo-card {
     background: var(--ah-surface-glass);
     backdrop-filter: blur(16px);
@@ -509,19 +513,6 @@
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     border-block-end: 1px solid var(--ah-border-subtle);
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    .demo-card-interactive,
-    .surface-elevated,
-    .surface-bar {
-      transition: none;
-    }
-
-    .demo-card-interactive:hover {
-      transform: none;
-    }
-  }
-
   @media (forced-colors: active) {
     :where(
       a,
@@ -577,5 +568,27 @@
     max-width: 80rem;
     margin-inline: auto;
     padding-inline: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within,
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .demo-card-interactive:hover {
+    transform: none;
   }
 }

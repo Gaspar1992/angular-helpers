@@ -1,24 +1,37 @@
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID, ElementRef, signal } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  ElementRef,
+  EnvironmentInjector,
+  PLATFORM_ID,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectMutationObserver } from './inject-mutation-observer';
 
 describe('injectMutationObserver', () => {
   let moCallback: any;
+  let moDisconnect: ReturnType<typeof vi.fn>;
+  let moObserve: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    moDisconnect = vi.fn();
+    moObserve = vi.fn();
+
     class MockMutationObserver {
       constructor(cb: any) {
         moCallback = cb;
       }
-      observe = vi.fn();
-      disconnect = vi.fn();
+      observe = moObserve;
+      disconnect = moDisconnect;
     }
 
     vi.stubGlobal('MutationObserver', MockMutationObserver);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -60,5 +73,103 @@ describe('injectMutationObserver', () => {
       moCallback([{ type: 'childList' }]);
       expect(ref.mutationCount()).toBe(1);
     });
+  });
+
+  it('should reset mutations to a fresh empty array when element signal becomes null', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const elSignal = signal<HTMLElement | null>(null);
+      const ref = injectMutationObserver(elSignal);
+      const initialArray = ref.mutations();
+
+      const div = document.createElement('div');
+      elSignal.set(div);
+      TestBed.flushEffects();
+
+      moCallback([{ type: 'childList' }]);
+      expect(ref.mutationCount()).toBe(1);
+
+      elSignal.set(null);
+      TestBed.flushEffects();
+
+      expect(ref.mutations()).toEqual([]);
+      expect(ref.mutationCount()).toBe(0);
+      expect(ref.mutations()).not.toBe(initialArray);
+      expect(moDisconnect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should support debouncing mutations when debounceMs is specified', () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectMutationObserver(el, { debounceMs: 30 });
+
+      moCallback([{ type: 'childList' }]);
+      expect(ref.mutationCount()).toBe(0);
+
+      vi.advanceTimersByTime(30);
+      expect(ref.mutationCount()).toBe(1);
+    });
+  });
+
+  it('should support throttling mutations when throttleMs is specified', () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectMutationObserver(el, { throttleMs: 50 });
+
+      moCallback([{ type: 'childList' }]);
+      expect(ref.mutationCount()).toBe(1); // Leading
+
+      moCallback([{ type: 'childList' }, { type: 'attributes' }]);
+      expect(ref.mutationCount()).toBe(1); // Throttled
+
+      vi.advanceTimersByTime(50);
+      expect(ref.mutationCount()).toBe(2); // Trailing
+    });
+  });
+
+  it('should be a no-op during SSR', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectMutationObserver(el);
+
+      expect(ref.mutations()).toEqual([]);
+      expect(ref.mutationCount()).toBe(0);
+      expect(moObserve).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should disconnect observer on destroy', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const el = document.createElement('div');
+
+    runInInjectionContext(envInjector, () => {
+      injectMutationObserver(el);
+    });
+
+    expect(moObserve).toHaveBeenCalledWith(el, expect.any(Object));
+    envInjector.destroy();
+    expect(moDisconnect).toHaveBeenCalledTimes(1);
   });
 });
