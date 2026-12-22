@@ -4,7 +4,6 @@ import {
   ElementRef,
   inject,
   input,
-  type OnInit,
   PLATFORM_ID,
   Renderer2,
   untracked,
@@ -12,7 +11,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { NgControl } from '@angular/forms';
 import { injectSpeechRecognition } from '../fns/inject-speech-recognition';
-import { LiveAnnouncerService } from '../services/live-announcer.service';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Directive({
   selector: '[voiceInput]',
@@ -20,7 +19,7 @@ import { LiveAnnouncerService } from '../services/live-announcer.service';
     '(keydown)': 'handleKeyDown($event)',
   },
 })
-export class VoiceInputDirective implements OnInit {
+export class VoiceInputDirective {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly elementRef = inject(ElementRef);
   private readonly ngControl = inject(NgControl, { optional: true });
@@ -66,12 +65,6 @@ export class VoiceInputDirective implements OnInit {
           this.liveAnnouncer.announce(`Speech recognition error: ${err.message}`);
         }
       });
-    }
-  }
-
-  ngOnInit(): void {
-    if (this.isBrowser) {
-      this.renderer.setAttribute(this.elementRef.nativeElement, 'aria-autocomplete', 'list');
     }
   }
 

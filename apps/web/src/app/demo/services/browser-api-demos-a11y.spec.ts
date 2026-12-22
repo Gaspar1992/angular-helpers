@@ -1,0 +1,178 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import {
+  provideBrowserWebApis,
+  provideIntersectionObserver,
+  provideNetworkInformation,
+  providePageVisibility,
+  provideResizeObserver,
+  provideScreenOrientation,
+} from '@angular-helpers/browser-web-apis';
+import { WebTransportDemoComponent } from './web-transport/web-transport-demo.component';
+import { PageVisibilityDemoComponent } from './page-visibility/page-visibility-demo.component';
+import { ResizeObserverDemoComponent } from './resize-observer/resize-observer-demo.component';
+import { NetworkInformationDemoComponent } from './network-information/network-information-demo.component';
+import { IntersectionObserverDemoComponent } from './intersection-observer/intersection-observer-demo.component';
+import { ScreenOrientationDemoComponent } from './screen-orientation/screen-orientation-demo.component';
+
+const readDemoFile = (relativePath: string): string =>
+  readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
+
+describe('Demo views WCAG 2.2 Level A accessibility', () => {
+  it('links WebTransport URL label[for] to input[id] via DemoFieldComponent', async () => {
+    const fixture = TestBed.createComponent(WebTransportDemoComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const label = el.querySelector('app-demo-field label');
+    const input = el.querySelector<HTMLInputElement>('app-demo-field input');
+
+    expect(label?.getAttribute('for')).toBe('wt-server-url');
+    expect(label?.textContent?.trim()).toBe('WebTransport URL');
+    expect(input?.id).toBe('wt-server-url');
+
+    if (input) {
+      input.value = 'https://example.test/wt';
+      input.dispatchEvent(new Event('input'));
+    }
+    fixture.componentInstance.connect();
+    expect(fixture.componentInstance.activeUrl()).toBe('https://example.test/wt');
+    expect(fixture.componentInstance.decodedDatagram()).toBe('');
+    await fixture.componentInstance.sendTestDatagram();
+    fixture.componentInstance.disconnect();
+    expect(fixture.componentInstance.activeUrl()).toBe('');
+
+    fixture.componentInstance.inputUrl.set('');
+    fixture.componentInstance.connect();
+    expect(fixture.componentInstance.activeUrl()).toBe('');
+  });
+
+  const segmentedDemos = [
+    {
+      name: 'PageVisibilityDemoComponent',
+      component: PageVisibilityDemoComponent,
+      providers: [provideBrowserWebApis({ services: [providePageVisibility()] })],
+    },
+    {
+      name: 'ResizeObserverDemoComponent',
+      component: ResizeObserverDemoComponent,
+      providers: [provideBrowserWebApis({ services: [provideResizeObserver()] })],
+    },
+    {
+      name: 'NetworkInformationDemoComponent',
+      component: NetworkInformationDemoComponent,
+      providers: [provideBrowserWebApis({ services: [provideNetworkInformation()] })],
+    },
+    {
+      name: 'IntersectionObserverDemoComponent',
+      component: IntersectionObserverDemoComponent,
+      providers: [provideBrowserWebApis({ services: [provideIntersectionObserver()] })],
+    },
+    {
+      name: 'ScreenOrientationDemoComponent',
+      component: ScreenOrientationDemoComponent,
+      providers: [provideBrowserWebApis({ services: [provideScreenOrientation()] })],
+    },
+  ] as const;
+
+  for (const demo of segmentedDemos) {
+    it(`toggles aria-pressed and sets type="button" on API mode buttons in ${demo.name}`, () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [...demo.providers] });
+      const fixture = TestBed.createComponent(demo.component);
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const buttons = Array.from(
+        el.querySelectorAll<HTMLButtonElement>('.segmented[aria-label="API mode"] button'),
+      );
+
+      expect(buttons.length).toBe(2);
+      const [serviceBtn, signalFnBtn] = buttons;
+
+      expect(serviceBtn.getAttribute('type')).toBe('button');
+      expect(signalFnBtn.getAttribute('type')).toBe('button');
+      expect(serviceBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(signalFnBtn.getAttribute('aria-pressed')).toBe('false');
+
+      signalFnBtn.click();
+      fixture.detectChanges();
+
+      expect(serviceBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(signalFnBtn.getAttribute('aria-pressed')).toBe('true');
+
+      serviceBtn.click();
+      fixture.detectChanges();
+
+      expect(serviceBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(signalFnBtn.getAttribute('aria-pressed')).toBe('false');
+
+      fixture.destroy();
+    });
+  }
+
+  it('matches .segmented .btn[aria-pressed="true"] alongside .segmented .btn.active in demo.styles.css', () => {
+    const css = readDemoFile('./demo.styles.css');
+    expect(css).toContain(".segmented .btn.active,\n.segmented .btn[aria-pressed='true']");
+  });
+
+  it('wraps security-utilities JWT textarea and security password input in DemoFieldComponent with matching ids', () => {
+    const secUtilSrc = readDemoFile('../security-utilities/security-utilities-demo.component.ts');
+    expect(secUtilSrc).toContain('<app-demo-field fieldId="sec-util-jwt-input" label="JWT Token">');
+    expect(secUtilSrc).toContain('id="sec-util-jwt-input"');
+    expect(secUtilSrc).toContain('data-testid="jwt-input"');
+
+    const secSrc = readDemoFile('../security/security-demo.component.ts');
+    expect(secSrc).toContain('fieldId="sec-password-strength-input"');
+    expect(secSrc).toContain('label="Password to Analyze"');
+    expect(secSrc).toContain('id="sec-password-strength-input"');
+  });
+
+  it('exposes aria-pressed, aria-label, type="button", and aria-hidden SVGs on OpenLayers toolbar controls', () => {
+    const olHtml = readDemoFile('../openlayers/openlayers-demo.component.html');
+
+    // Primary toolbar toggles
+    for (const signalExpr of [
+      'selectActive()',
+      'drawActive()',
+      'modifyActive()',
+      'measureActive()',
+    ]) {
+      expect(olHtml).toContain(`[attr.aria-pressed]="${signalExpr}"`);
+    }
+
+    // Draw sub-mode icon-only buttons
+    const drawButtons = [
+      { type: 'Polygon', label: 'Draw polygon' },
+      { type: 'LineString', label: 'Draw line' },
+      { type: 'Point', label: 'Draw point' },
+      { type: 'Circle', label: 'Draw circle' },
+      { type: 'Ellipse', label: 'Draw ellipse' },
+      { type: 'Donut', label: 'Draw donut' },
+    ];
+    for (const btn of drawButtons) {
+      expect(olHtml).toContain(`[attr.aria-pressed]="drawType() === '${btn.type}'"`);
+      expect(olHtml).toContain(`aria-label="${btn.label}"`);
+    }
+
+    // Measure sub-mode toggles
+    expect(olHtml).toContain(`[attr.aria-pressed]="measureType() === 'Polygon'"`);
+    expect(olHtml).toContain(`[attr.aria-pressed]="measureType() === 'LineString'"`);
+
+    // Clear drawings button
+    expect(olHtml).toContain('title="Clear drawings"');
+    expect(olHtml).toContain('aria-label="Clear drawings"');
+
+    // Every toolbar/draw/measure/clear SVG is aria-hidden
+    const hiddenSvgCount = (olHtml.match(/<svg\s+aria-hidden="true"/g) ?? []).length;
+    expect(hiddenSvgCount).toBeGreaterThanOrEqual(13);
+  });
+
+  it('provides a dynamic aria-label and hides the raw ✕ glyph on the Yjs disconnect button', () => {
+    const yjsSrc = readDemoFile('../yjs/yjs-demo.component.ts');
+    expect(yjsSrc).toContain(`[attr.aria-label]="'Disconnect ' + user.state.name"`);
+    expect(yjsSrc).toContain('<span aria-hidden="true">✕</span>');
+  });
+});

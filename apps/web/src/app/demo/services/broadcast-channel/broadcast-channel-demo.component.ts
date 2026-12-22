@@ -72,7 +72,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
                 <div
                   class="flex items-center gap-3 p-3 rounded-xl bg-base-content/5 border border-base-content/5 animate-in slide-in-from-left-2 duration-300"
                 >
-                  <span class="text-[9px] font-mono opacity-20 whitespace-nowrap">{{
+                  <span class="text-[9px] font-mono text-text-muted whitespace-nowrap">{{
                     msg.time
                   }}</span>
                   <span class="font-bold text-primary italic flex-1 break-all">{{ msg.text }}</span>

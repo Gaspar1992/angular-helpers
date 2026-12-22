@@ -33,6 +33,18 @@ describe('BrowserCapabilityService', () => {
 
   it('should return false for unknown capability id', () => {
     expect(service.isSupported('nonExistentCapability' as BrowserCapabilityId)).toBe(false);
+    expect(service.requiresSecureContext('nonExistentCapability' as BrowserCapabilityId)).toBe(
+      false,
+    );
+  });
+
+  it('should report requiresSecureContext metadata from BROWSER_CAPABILITIES', () => {
+    expect(service.requiresSecureContext('webSerial')).toBe(true);
+    expect(service.requiresSecureContext('webHid')).toBe(true);
+    expect(service.requiresSecureContext('webBluetooth')).toBe(true);
+    expect(service.requiresSecureContext('fileSystemAccess')).toBe(true);
+    expect(service.requiresSecureContext('webSocket')).toBe(false);
+    expect(service.requiresSecureContext('permissions')).toBe(false);
   });
 
   it('should detect deviceOrientation and deviceMotion support', () => {

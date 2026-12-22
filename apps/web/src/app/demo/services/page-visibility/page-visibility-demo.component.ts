@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
@@ -17,7 +17,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
         icon="👁️"
         titleId="vis-title"
         description="Tracks whether this tab is visible or hidden. Switch to another tab and watch the state change in real-time."
-        [supported]="supported"
+        [supported]="supported()"
         mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API"
         [error]="error()"
         (retry)="startWatch()"
@@ -31,6 +31,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
               (click)="setMode('Service')"
             >
               Service
@@ -39,6 +40,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
               (click)="setMode('Signal Fn')"
             >
               Signal Fn
@@ -54,9 +56,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
                 @if (visibilityState() === 'visible') {
                   <span class="badge badge-success font-black">{{ visibilityState() }}</span>
                 } @else {
-                  <span class="badge badge-ghost font-black opacity-50">{{
-                    visibilityState()
-                  }}</span>
+                  <span class="badge badge-ghost font-black">{{ visibilityState() }}</span>
                 }
               </span>
             </div>
@@ -71,7 +71,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
                 @if (fnRef.state() === 'visible') {
                   <span class="badge badge-success font-black">{{ fnRef.state() }}</span>
                 } @else {
-                  <span class="badge badge-ghost font-black opacity-50">{{ fnRef.state() }}</span>
+                  <span class="badge badge-ghost font-black">{{ fnRef.state() }}</span>
                 }
               </span>
             </div>
@@ -133,7 +133,7 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly pageVisible = signal(true);
   readonly visibilityState = signal<string>('visible');
@@ -141,11 +141,17 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   readonly fnRef = injectPageVisibility();
 
   constructor() {
-    this.startWatch();
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (isSupported) {
+        this.startWatch();
+      }
+    });
   }
 
   startWatch(): void {
-    if (!this.supported) return;
+    if (!this.supported()) return;
     this.error.set(null);
     this.subs.forEach((s) => s.unsubscribe());
     this.subs.length = 0;

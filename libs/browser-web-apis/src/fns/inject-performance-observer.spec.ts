@@ -72,4 +72,113 @@ describe('injectPerformanceObserver', () => {
       ).not.toThrow();
     });
   });
+
+  it('should evict older entries when maxEntries is exceeded while preserving latestEntry', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectPerformanceObserver({ type: 'mark', maxEntries: 2 });
+
+      poCallback({ getEntries: () => [{ name: 'mark1' }, { name: 'mark2' }] as any });
+      expect(ref.entries().map((e) => e.name)).toEqual(['mark1', 'mark2']);
+      expect(ref.entryCount()).toBe(2);
+      expect(ref.latestEntry()?.name).toBe('mark2');
+
+      poCallback({ getEntries: () => [{ name: 'mark3' }] as any });
+      expect(ref.entries().map((e) => e.name)).toEqual(['mark2', 'mark3']);
+      expect(ref.entryCount()).toBe(2);
+      expect(ref.latestEntry()?.name).toBe('mark3');
+
+      // Single batch larger than maxEntries keeps only the most recent maxEntries items
+      poCallback({
+        getEntries: () => [{ name: 'mark4' }, { name: 'mark5' }, { name: 'mark6' }] as any,
+      });
+      expect(ref.entries().map((e) => e.name)).toEqual(['mark5', 'mark6']);
+      expect(ref.entryCount()).toBe(2);
+      expect(ref.latestEntry()?.name).toBe('mark6');
+    });
+  });
+
+  it('should skip retaining entries when maxEntries is 0 while updating latestEntry and invoking onEntries', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const batches: PerformanceEntryList[] = [];
+      const ref = injectPerformanceObserver({
+        type: 'event',
+        maxEntries: 0,
+        onEntries: (batch) => batches.push(batch),
+      });
+
+      const batch1 = [{ name: 'click-1' }, { name: 'click-2' }] as any;
+      const batch2 = [{ name: 'click-3' }] as any;
+      const emptyBatch = [] as any;
+
+      poCallback({ getEntries: () => batch1 });
+      poCallback({ getEntries: () => batch2 });
+      poCallback({ getEntries: () => emptyBatch });
+
+      expect(ref.entries()).toEqual([]);
+      expect(ref.entryCount()).toBe(0);
+      expect(ref.latestEntry()?.name).toBe('click-3');
+      expect(batches).toEqual([batch1, batch2, emptyBatch]);
+    });
+  });
+
+  it('should invoke onEntries synchronously for each raw batch', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const events: string[] = [];
+      const ref = injectPerformanceObserver({
+        type: 'mark',
+        maxEntries: 3,
+        onEntries: (batch) => {
+          events.push(`batch:${batch.map((e) => e.name).join(',')}`);
+        },
+      });
+
+      poCallback({ getEntries: () => [{ name: 'a' }, { name: 'b' }] as any });
+      events.push('after-first');
+      poCallback({ getEntries: () => [{ name: 'c' }] as any });
+      events.push('after-second');
+
+      expect(events).toEqual(['batch:a,b', 'after-first', 'batch:c', 'after-second']);
+      expect(ref.entryCount()).toBe(3);
+    });
+  });
+
+  it('should bound retained entries by default and handle edge maxEntries values', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const defaultRef = injectPerformanceObserver({ type: 'mark' });
+      const largeBatch = Array.from({ length: 600 }, (_, i) => ({ name: `m-${i}` })) as any;
+      poCallback({ getEntries: () => largeBatch });
+
+      expect(defaultRef.entryCount()).toBe(500);
+      expect(defaultRef.entries()[0]?.name).toBe('m-100');
+      expect(defaultRef.latestEntry()?.name).toBe('m-599');
+
+      const negativeRef = injectPerformanceObserver({ type: 'mark', maxEntries: -10 });
+      poCallback({ getEntries: () => [{ name: 'neg' }] as any });
+      expect(negativeRef.entryCount()).toBe(0);
+      expect(negativeRef.latestEntry()?.name).toBe('neg');
+
+      const unboundedRef = injectPerformanceObserver({
+        type: 'mark',
+        maxEntries: Number.POSITIVE_INFINITY,
+      });
+      poCallback({ getEntries: () => largeBatch });
+      expect(unboundedRef.entryCount()).toBe(600);
+    });
+  });
 });

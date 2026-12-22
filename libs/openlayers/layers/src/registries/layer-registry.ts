@@ -9,7 +9,6 @@ import ClusterSource from 'ol/source/Cluster';
 import type VectorSource from 'ol/source/Vector';
 import { getCenter } from 'ol/extent';
 import { Point } from 'ol/geom';
-import { featureToOlFeature } from '@angular-helpers/openlayers/core';
 import type {
   AnyLayerConfig,
   HeatmapLayerConfig,
@@ -24,6 +23,7 @@ import {
   buildVectorLayer,
 } from '../utils/layer-builders.util';
 import { buildImageSource, buildTileSource } from '../utils/source-builders.util';
+import { syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import type { SpiderficationManager } from '../utils/spiderfication.manager';
 
 const STYLE_PROP = '__angular_helpers_style__';
@@ -89,15 +89,11 @@ export const DEFAULT_LAYER_FACTORIES: LayerFactoryRegistry = {
     const sourceProj = vConfig.coordinateProjection ?? 'EPSG:4326';
 
     if (vConfig.features && vConfig.features.length > 0) {
-      const olFeatures = vConfig.features.map((f) => {
-        const olf = featureToOlFeature(f, {
-          sourceProjection: sourceProj,
-          targetProjection: targetProj,
-        });
-        if (f.style) olf.set(STYLE_PROP, f.style);
-        return olf;
+      syncVectorSourceFeatures(vectorSource, vConfig.features, {
+        sourceProjection: sourceProj,
+        targetProjection: targetProj,
+        styleProp: STYLE_PROP,
       });
-      vectorSource.addFeatures(olFeatures);
     }
 
     const clusterCfg = vConfig.cluster;

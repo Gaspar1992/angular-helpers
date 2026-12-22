@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   IntersectionObserverService,
@@ -20,7 +28,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
         icon="👁️‍🗨️"
         titleId="inter-title"
         description="Detect when elements enter or leave the viewport. Essential for lazy loading and scroll-triggered animations."
-        [supported]="supported"
+        [supported]="supported()"
         mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API"
         [error]="error()"
         (retry)="attach()"
@@ -34,6 +42,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
               (click)="setMode('Service')"
             >
               Service
@@ -42,6 +51,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
               (click)="setMode('Signal Fn')"
             >
               Signal Fn
@@ -52,7 +62,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-primary btn-sm font-black"
               (click)="attach()"
-              [disabled]="observing() || !supported"
+              [disabled]="observing() || !supported()"
             >
               {{ observing() ? 'Observing…' : 'Attach Observer' }}
             </button>
@@ -80,7 +90,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           <p
             class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
           >
-            <span class="animate-bounce">↓</span> Scroll down inside this box
+            <span aria-hidden="true">↓</span> Scroll down inside this box
           </p>
           <div class="h-48"></div>
           <div
@@ -134,7 +144,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly intersectBoxRef = viewChild<ElementRef>('intersectBox');
   readonly intersectScrollRef = viewChild<ElementRef>('intersectScroll');
   readonly isIntersecting = signal(false);
@@ -143,6 +153,12 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   readonly error = signal<NormalizedApiError | null>(null);
   readonly fnRef = injectIntersectionObserver(this.intersectBoxRef, { threshold: 0.1 });
 
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
+
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
   }
@@ -150,7 +166,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   attach(): void {
     const el = this.intersectBoxRef()?.nativeElement as Element | undefined;
     const root = this.intersectScrollRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.error.set(null);
     try {
       this.subs.push(

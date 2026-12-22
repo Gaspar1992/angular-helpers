@@ -36,6 +36,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
               (click)="setMode('Service')"
             >
               Service
@@ -44,6 +45,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
               (click)="setMode('Signal Fn')"
             >
               Signal Fn

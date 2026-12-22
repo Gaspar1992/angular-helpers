@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -26,7 +34,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
         icon="📏"
         titleId="resize-title"
         description="Track dimensions of any element. Useful for dynamic layouts that don't depend on the window size."
-        [supported]="supported"
+        [supported]="supported()"
         mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Resize_Observer_API"
         [error]="error()"
         (retry)="attach()"
@@ -40,6 +48,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
               (click)="setMode('Service')"
             >
               Service
@@ -48,6 +57,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
               (click)="setMode('Signal Fn')"
             >
               Signal Fn
@@ -58,7 +68,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-primary btn-sm font-black"
               (click)="attach()"
-              [disabled]="observing() || !supported"
+              [disabled]="observing() || !supported()"
             >
               {{ observing() ? 'Observing…' : 'Attach Observer' }}
             </button>
@@ -92,7 +102,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
                 max="100"
                 [ngModel]="boxWidth()"
                 (ngModelChange)="boxWidth.set($event)"
-                [disabled]="!supported"
+                [disabled]="!supported()"
                 class="range range-accent range-xs a11y-target-min w-32"
               />
             </app-demo-field>
@@ -161,7 +171,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly resizeBoxRef = viewChild<ElementRef>('resizeBox');
   readonly width = signal(0);
   readonly height = signal(0);
@@ -172,13 +182,19 @@ export class ResizeObserverDemoComponent implements OnDestroy {
 
   readonly fnRef = injectResizeObserver(this.resizeBoxRef);
 
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
+
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
   }
 
   attach(): void {
     const el = this.resizeBoxRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.error.set(null);
     try {
       this.subs.push(

@@ -1,7 +1,8 @@
-import { assertInInjectionContext, type Signal } from '@angular/core';
+import { type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { injectMediaQuery } from './inject-media-query';
 
-export interface ReducedMotionOptions {
+export interface ReducedMotionOptions extends InjectorOptions {
   defaultValue?: boolean;
 }
 
@@ -11,6 +12,7 @@ export interface ReducedMotionOptions {
  * Layers on top of `injectMediaQuery`.
  */
 export function injectReducedMotion(options?: ReducedMotionOptions): Signal<boolean> {
-  assertInInjectionContext(injectReducedMotion);
-  return injectMediaQuery('(prefers-reduced-motion: reduce)', options);
+  return assertInjector(injectReducedMotion, options?.injector, () =>
+    injectMediaQuery('(prefers-reduced-motion: reduce)', options),
+  );
 }

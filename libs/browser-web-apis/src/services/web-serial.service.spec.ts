@@ -46,6 +46,16 @@ describe('WebSerialService', () => {
       expect(service.isSupported()).toBe(false);
     });
 
+    it('should return false when context is not secure', () => {
+      vi.stubGlobal('isSecureContext', false);
+      expect(service.isSupported()).toBe(false);
+    });
+
+    it('should throw secure context error from requestPort when context is insecure', async () => {
+      vi.stubGlobal('isSecureContext', false);
+      await expect(service.requestPort()).rejects.toThrow(/secure context/);
+    });
+
     it('should return false on server platform', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({

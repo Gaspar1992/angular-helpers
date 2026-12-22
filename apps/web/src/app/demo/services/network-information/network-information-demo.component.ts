@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
@@ -21,7 +21,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
         icon="📶"
         titleId="net-title"
         description="Live connection quality tracking. Detect bandwidth changes, effective connection types, and offline/online transitions."
-        [supported]="supported"
+        [supported]="supported()"
         mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Network_Information_API"
         unsupportedMessage="Detailed connection metrics (navigator.connection) are only exposed in Chromium-based browsers; basic online/offline status still works."
         [error]="error()"
@@ -36,6 +36,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
               (click)="setMode('Service')"
             >
               Service
@@ -44,6 +45,7 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
               type="button"
               class="btn btn-sm font-black"
               [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
               (click)="setMode('Signal Fn')"
             >
               Signal Fn
@@ -144,23 +146,29 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly networkInfo = signal<NetworkInformation>({
-    online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+    online: true,
   });
   readonly error = signal<NormalizedApiError | null>(null);
   readonly fnRef = injectNetworkInformation();
 
   constructor() {
-    if (typeof navigator !== 'undefined') {
-      this.networkInfo.set(this.svc.getSnapshot());
-    }
-    this.startWatch();
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (typeof navigator !== 'undefined') {
+        this.networkInfo.set(this.svc.getSnapshot());
+      }
+      if (isSupported) {
+        this.startWatch();
+      }
+    });
   }
 
   startWatch(): void {
-    if (!this.supported) return;
+    if (!this.supported()) return;
     this.error.set(null);
     this.subs.forEach((s) => s.unsubscribe());
     this.subs.length = 0;

@@ -2,10 +2,11 @@ import { Component, computed, signal } from '@angular/core';
 import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-web-transport-demo',
-  imports: [ApiSupportBannerComponent],
+  imports: [ApiSupportBannerComponent, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="wt-title">
@@ -24,16 +25,26 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
           wt.status()
         }}</span>
 
-        <div apiControls class="svc-controls mb-6 flex flex-wrap gap-3">
-          <input
-            type="text"
-            class="input input-bordered flex-1 min-w-[220px]"
-            [value]="inputUrl()"
-            (input)="updateInput($event)"
-            placeholder="https://echo.webtransport.day"
-            [disabled]="!wt.isSupported()"
-            aria-label="WebTransport server URL"
-          />
+        <div
+          apiControls
+          class="svc-controls mb-6 flex flex-wrap gap-3"
+          [style.align-items]="'flex-end'"
+        >
+          <app-demo-field
+            fieldId="wt-server-url"
+            label="WebTransport URL"
+            class="flex-1 min-w-[220px]"
+          >
+            <input
+              id="wt-server-url"
+              type="text"
+              class="input input-bordered w-full"
+              [value]="inputUrl()"
+              (input)="updateInput($event)"
+              placeholder="https://echo.webtransport.day"
+              [disabled]="!wt.isSupported()"
+            />
+          </app-demo-field>
           <button
             type="button"
             class="btn btn-primary font-black"
@@ -121,7 +132,7 @@ export class WebTransportDemoComponent {
   }
 
   connect(): void {
-    if (!this.wt.isSupported() || !this.inputUrl()) return;
+    if (!this.inputUrl()) return;
     this.lastAction = () => this.connect();
     this.error.set(null);
     this.activeUrl.set(this.inputUrl());

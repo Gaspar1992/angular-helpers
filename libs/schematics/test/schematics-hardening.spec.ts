@@ -5,7 +5,7 @@ import { Tree } from '@angular-devkit/schematics';
 import * as path from 'node:path';
 
 describe('schematics hardening regressions', () => {
-  const collectionPath = path.join(__dirname, '../../../dist/libs/schematics/collection.json');
+  const collectionPath = path.join(__dirname, '../../../tools/generators/collection.json');
   const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
 
   it('does not collide on package name prefixes in tsconfig.json', async () => {

@@ -1,6 +1,7 @@
-import { assertInInjectionContext, signal, type Signal, type ResourceRef } from '@angular/core';
+import { inject, signal, type Signal, type ResourceRef } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
+import { assertInjector, type InjectorOptions, NAVIGATOR } from '@angular-helpers/core';
 import { createBrowserSignal, injectIsBrowser } from '../tokens/ssr.token';
 
 interface BatteryManagerLike extends EventTarget {
@@ -28,94 +29,92 @@ export interface BatteryResourceRef {
   refresh(): void;
 }
 
-export function injectBatteryResource(): BatteryResourceRef {
-  assertInInjectionContext(injectBatteryResource);
-  const isBrowser = injectIsBrowser();
-  const supported = createBrowserSignal(
-    () => typeof navigator !== 'undefined' && 'getBattery' in navigator,
-    false,
-  );
+export function injectBatteryResource(options?: InjectorOptions): BatteryResourceRef {
+  return assertInjector(injectBatteryResource, options?.injector, () => {
+    const isBrowser = injectIsBrowser();
+    const nav = inject(NAVIGATOR) as NavigatorWithBattery;
+    const supported = createBrowserSignal(() => Boolean(nav && 'getBattery' in nav), false);
 
-  const requestState = signal<{ trigger: number }>({ trigger: 0 });
+    const requestState = signal<{ trigger: number }>({ trigger: 0 });
 
-  const resource = rxResource<BatteryInfo | null, { trigger: number }>({
-    params: () => requestState(),
-    stream: ({ abortSignal }) => {
-      if (!isBrowser || !supported()) {
-        throw new Error('Battery API not supported');
-      }
+    const resource = rxResource<BatteryInfo | null, { trigger: number }>({
+      params: () => requestState(),
+      stream: ({ abortSignal }) => {
+        if (!isBrowser || !supported()) {
+          throw new Error('Battery API not supported');
+        }
 
-      return new Observable<BatteryInfo | null>((subscriber) => {
-        let manager: BatteryManagerLike | null = null;
-        let disposed = false;
+        return new Observable<BatteryInfo | null>((subscriber) => {
+          let manager: BatteryManagerLike | null = null;
+          let disposed = false;
 
-        const update = () => {
-          if (!disposed && manager) {
-            subscriber.next({
-              charging: manager.charging,
-              level: manager.level,
-              chargingTime: manager.chargingTime,
-              dischargingTime: manager.dischargingTime,
+          const update = () => {
+            if (!disposed && manager) {
+              subscriber.next({
+                charging: manager.charging,
+                level: manager.level,
+                chargingTime: manager.chargingTime,
+                dischargingTime: manager.dischargingTime,
+              });
+            }
+          };
+
+          const events = [
+            'chargingchange',
+            'levelchange',
+            'chargingtimechange',
+            'dischargingtimechange',
+          ];
+
+          nav.getBattery!()
+            .then((m) => {
+              if (disposed) return;
+              manager = m;
+              for (const ev of events) {
+                manager.addEventListener(ev, update);
+              }
+              update();
+            })
+            .catch((err) => {
+              if (!disposed) {
+                subscriber.error(err);
+              }
             });
-          }
-        };
 
-        const events = [
-          'chargingchange',
-          'levelchange',
-          'chargingtimechange',
-          'dischargingtimechange',
-        ];
-
-        const nav = navigator as NavigatorWithBattery;
-        nav.getBattery!()
-          .then((m) => {
-            if (disposed) return;
-            manager = m;
-            for (const ev of events) {
-              manager.addEventListener(ev, update);
+          const abortHandler = () => {
+            disposed = true;
+            if (manager) {
+              for (const ev of events) {
+                manager.removeEventListener(ev, update);
+              }
             }
-            update();
-          })
-          .catch((err) => {
-            if (!disposed) {
-              subscriber.error(err);
-            }
-          });
+            subscriber.complete();
+          };
 
-        const abortHandler = () => {
-          disposed = true;
-          if (manager) {
-            for (const ev of events) {
-              manager.removeEventListener(ev, update);
-            }
-          }
-          subscriber.complete();
-        };
+          abortSignal.addEventListener('abort', abortHandler);
 
-        abortSignal.addEventListener('abort', abortHandler);
-
-        return () => {
-          disposed = true;
-          if (manager) {
-            for (const ev of events) {
-              manager.removeEventListener(ev, update);
+          return () => {
+            disposed = true;
+            if (manager) {
+              for (const ev of events) {
+                manager.removeEventListener(ev, update);
+              }
             }
-          }
-          abortSignal.removeEventListener('abort', abortHandler);
-        };
-      });
-    },
+            abortSignal.removeEventListener('abort', abortHandler);
+          };
+        });
+      },
+    });
+
+    const refresh = () => {
+      requestState.update((prev) => ({ trigger: prev.trigger + 1 }));
+    };
+
+    return {
+      resource: resource as unknown as ResourceRef<BatteryInfo | null>,
+      info: resource.value,
+      isSupported: supported.asReadonly(),
+      refresh,
+    };
   });
-
-  const refresh = () => {
-    requestState.update((prev) => ({ trigger: prev.trigger + 1 }));
-  };
-
-  return {
-    resource: resource as unknown as ResourceRef<BatteryInfo | null>,
-    info: resource.value,
-    isSupported: supported.asReadonly(),
-    refresh,
-  };
 }

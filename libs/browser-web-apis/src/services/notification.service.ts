@@ -13,23 +13,27 @@ export class NotificationService extends BrowserApiBaseService {
   }
 
   get permission(): NotificationPermission {
-    if (!this.isBrowserEnvironment() || !('Notification' in window)) {
+    if (!this.isBrowserEnvironment() || !this.window || !('Notification' in this.window)) {
       return 'default';
     }
     return Notification.permission;
   }
 
+  /** Requests user permission to display desktop notifications and resolves with the resulting NotificationPermission. */
   async requestNotificationPermission(): Promise<NotificationPermission> {
     this.ensureSupported();
     return Notification.requestPermission();
   }
 
+  /** Displays a browser notification with the given title and optional NotificationOptions. */
   async showNotification(title: string, options?: NotificationOptions): Promise<Notification> {
     this.ensureSupported();
 
     if (Notification.permission !== 'granted') {
-      throw new Error(
+      throw this.createError(
         'Notification permission required. Please grant notification access and try again.',
+        undefined,
+        'PERMISSION_DENIED',
       );
     }
 

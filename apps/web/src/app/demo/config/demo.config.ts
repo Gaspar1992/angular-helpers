@@ -6,6 +6,26 @@ export interface DemoSection {
   packageName: string;
 }
 
+export interface DemoRouteMetadata {
+  readonly path: string;
+  readonly title: string;
+  readonly description: string;
+  readonly image: string;
+  readonly keywords: string;
+}
+
+export const DEFAULT_DEMO_OG_IMAGE = '/icon.png';
+
+export const DEMO_HOME_METADATA: DemoRouteMetadata = {
+  path: '/demo',
+  title: 'Interactive Demos',
+  description:
+    'Live interactive Angular demos for Browser Web APIs, Security, Reactive Storage, Worker HTTP, OpenLayers, and Yjs CRDT.',
+  image: DEFAULT_DEMO_OG_IMAGE,
+  keywords:
+    'Angular, demos, Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, Signals',
+};
+
 export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
   {
     path: '/demo/browser-apis',
@@ -79,3 +99,27 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     packageName: '@angular-helpers/yjs',
   },
 ];
+
+export const PUBLIC_DEMO_METADATA: readonly DemoRouteMetadata[] = [
+  DEMO_HOME_METADATA,
+  ...PUBLIC_DEMO_SECTIONS.map((section): DemoRouteMetadata => ({
+    path: section.path,
+    title: `${section.title} — Demo`,
+    description: section.description,
+    image: DEFAULT_DEMO_OG_IMAGE,
+    keywords: `Angular, ${section.title}, ${section.packageName}, interactive demo`,
+  })),
+];
+
+export const DEMO_ROUTE_METADATA: Readonly<Record<string, DemoRouteMetadata>> = Object.fromEntries(
+  PUBLIC_DEMO_METADATA.map((entry) => [entry.path, entry]),
+);
+
+export function getDemoRouteMetadata(path: string): DemoRouteMetadata | null {
+  return DEMO_ROUTE_METADATA[path] ?? null;
+}
+
+export function formatDemoDocumentTitle(path: string): string {
+  const meta = getDemoRouteMetadata(path);
+  return meta ? `${meta.title} — Angular Helpers` : 'Angular Helpers';
+}
