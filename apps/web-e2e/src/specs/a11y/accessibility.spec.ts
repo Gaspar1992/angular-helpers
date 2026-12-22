@@ -162,10 +162,11 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     const queryResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(queryResults.violations, 'Violations in populated Search Modal').toEqual([]);
 
-    // Escape closes dialog and removes inert from background
+    // Escape closes dialog, removes inert from background, and restores focus to Search trigger
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.locator('[data-app-shell]')).not.toHaveAttribute('inert', '');
+    await expect(searchBtn).toBeFocused();
   });
 
   test('tab bars across home, docs, and demos support roving tabindex, arrow keys, and pass axe', async ({
@@ -760,5 +761,72 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       .poll(async () => demoTableContainer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
       .toBe(true);
     await expect(demoTableContainer).not.toHaveAttribute('tabindex', '0');
+  });
+
+  test('mobile 320px navigation drawer prevents horizontal overflow, exposes 44px+ links, restores focus on Escape, and aligns demo header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    for (const route of ['/', '/docs', '/demo', '/blog']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(320);
+    }
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
+    await expect(menuBtn).toBeVisible();
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(menuBtn).toHaveAttribute('aria-controls', 'mobile-nav-panel');
+
+    await menuBtn.click();
+    await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const drawer = page.locator('#mobile-nav-panel');
+    await expect(drawer).toBeVisible();
+
+    for (const label of ['Docs', 'Demo', 'Blog']) {
+      const link = drawer.getByRole('link', { name: label });
+      await expect(link).toBeVisible();
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(44);
+    }
+
+    await waitForFiniteAnimations(page);
+    const drawerScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(drawerScan.violations, 'Violations with open mobile navigation drawer').toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeFocused();
+
+    // Verify BrandLinkComponent accessible names and sticky demo-header alignment across viewports
+    await page.goto('/demo');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    for (const width of [320, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const brandLinks = page.getByRole('link', { name: 'Angular Helpers home' });
+      await expect(brandLinks).toHaveCount(2);
+
+      if (width === 320 || width === 1280) {
+        const alignment = await page.evaluate(() => {
+          const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
+          const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();
+          return { navBottom: Math.round(navRect.bottom), demoTop: Math.round(demoRect.top) };
+        });
+        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.navBottom - 1);
+        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.navBottom + 1);
+      }
+    }
   });
 });
