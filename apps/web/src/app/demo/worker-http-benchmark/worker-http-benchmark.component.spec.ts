@@ -1,0 +1,227 @@
+import { Injectable } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BenchmarkMode, BenchmarkRunResult } from './services/benchmark-runner.service';
+import type { BenchmarkScenario } from './services/benchmark-scenarios';
+
+const runnerMocks = vi.hoisted(() => ({
+  run: vi.fn(),
+  dispose: vi.fn(),
+}));
+
+vi.mock('./services/benchmark-runner.service', () => {
+  @Injectable()
+  class MockBenchmarkRunnerService {
+    run = runnerMocks.run;
+    dispose = runnerMocks.dispose;
+  }
+  return {
+    BenchmarkRunnerService: MockBenchmarkRunnerService,
+    calculateStageAverages: vi.fn(() => ({})),
+  };
+});
+
+import { WorkerHttpBenchmarkComponent } from './worker-http-benchmark.component';
+
+function makeResult(scenarioId: string, mode: BenchmarkMode): BenchmarkRunResult {
+  return {
+    scenarioId,
+    mode,
+    metrics: {
+      totalMs: 42,
+      longTaskCount: 0,
+      longTaskTotalMs: 0,
+      longTaskSupported: true,
+      droppedFrames: 1,
+      totalFrames: 60,
+    },
+    successCount: 1,
+    failureCount: 0,
+    requestMetrics: [
+      {
+        requestId: 'req-1',
+        stages: [{ stage: 'worker-processing', durationMs: 10 }],
+        totalDurationMs: 10,
+        payloadSizeBytes: 128,
+      },
+    ],
+  };
+}
+
+describe('WorkerHttpBenchmarkComponent', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    runnerMocks.run.mockReset();
+    runnerMocks.dispose.mockReset();
+  });
+
+  function setup(
+    runImpl: (scenario: BenchmarkScenario, mode: BenchmarkMode) => Promise<BenchmarkRunResult>,
+  ) {
+    runnerMocks.run.mockImplementation(runImpl);
+
+    const fixture = TestBed.createComponent(WorkerHttpBenchmarkComponent);
+    fixture.detectChanges();
+    return { fixture };
+  }
+
+  it('catches worker errors, shows inline alert with retry, and allows runAll() to report partial completion', async () => {
+    vi.useFakeTimers();
+
+    const { fixture } = setup(async (scenario, mode) => {
+      if (mode === 'worker-pool-1') {
+        throw new Error('Simulated worker failure');
+      }
+      return makeResult(scenario.id, mode);
+    });
+
+    const el = fixture.nativeElement as HTMLElement;
+    const runAllBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Run all scenarios'),
+    ) as HTMLButtonElement;
+
+    runAllBtn.click();
+    fixture.detectChanges();
+
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    const banner = el.querySelector('[data-testid="benchmark-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('Benchmark completed with errors');
+    expect(banner?.textContent).toContain('Simulated worker failure');
+
+    const callCountBeforeRetry = runnerMocks.run.mock.calls.length;
+    expect(callCountBeforeRetry).toBeGreaterThan(3);
+
+    const retryBtn = Array.from(banner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+
+    runnerMocks.run.mockImplementation(async (scenario, mode) => makeResult(scenario.id, mode));
+    retryBtn.click();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    expect(runnerMocks.run.mock.calls.length).toBeGreaterThan(callCountBeforeRetry);
+    const successBanner = el.querySelector('[data-testid="benchmark-status-banner"]');
+    expect(successBanner?.getAttribute('role')).toBe('status');
+    expect(successBanner?.textContent).toContain('Benchmark complete');
+
+    const dismissBtn = successBanner?.querySelector(
+      'button[aria-label="Dismiss message"]',
+    ) as HTMLButtonElement;
+    dismissBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="benchmark-status-banner"]')).toBeNull();
+  });
+
+  it('displays live progress and cancels remaining modes and scenarios cleanly', async () => {
+    vi.useFakeTimers();
+
+    let resolveFirst!: (result: BenchmarkRunResult) => void;
+    const { fixture } = setup(
+      (scenario, mode) =>
+        new Promise<BenchmarkRunResult>((resolve) => {
+          if (runnerMocks.run.mock.calls.length === 1) {
+            resolveFirst = resolve;
+          } else {
+            resolve(makeResult(scenario.id, mode));
+          }
+        }),
+    );
+
+    const el = fixture.nativeElement as HTMLElement;
+    const runAllBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Run all scenarios'),
+    ) as HTMLButtonElement;
+    const cancelBtn = el.querySelector('[data-testid="benchmark-cancel-btn"]') as HTMLButtonElement;
+
+    expect(cancelBtn.disabled).toBe(true);
+
+    runAllBtn.click();
+    fixture.detectChanges();
+
+    expect(cancelBtn.disabled).toBe(false);
+    expect(runAllBtn.disabled).toBe(true);
+    const progress = el.querySelector('[data-testid="benchmark-progress"]');
+    expect(progress?.textContent).toContain('0 /');
+
+    cancelBtn.click();
+    fixture.detectChanges();
+
+    resolveFirst(makeResult('first', 'main-thread'));
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    expect(runnerMocks.run).toHaveBeenCalledTimes(1);
+    expect(runAllBtn.disabled).toBe(false);
+    expect(cancelBtn.disabled).toBe(true);
+
+    const banner = el.querySelector('[data-testid="benchmark-status-banner"]');
+    expect(banner?.textContent).toContain('Benchmark cancelled');
+  });
+
+  it('supports running a single scenario, retrying it, resetting results, and preserving window.__runBenchmark hooks', async () => {
+    vi.useFakeTimers();
+
+    const { fixture } = setup(async (scenario, mode) => {
+      if (mode === 'main-thread' && runnerMocks.run.mock.calls.length === 1) {
+        throw new Error('First run failed');
+      }
+      return makeResult(scenario.id, mode);
+    });
+
+    const el = fixture.nativeElement as HTMLElement;
+    const runScenarioBtn = Array.from(el.querySelectorAll('section button')).find((b) =>
+      b.textContent?.includes('Run'),
+    ) as HTMLButtonElement;
+
+    runScenarioBtn.click();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    expect(runnerMocks.run).toHaveBeenCalledTimes(3);
+    const retryBtn = Array.from(
+      el.querySelectorAll('[data-testid="benchmark-status-banner"] button'),
+    ).find((b) => b.textContent?.trim() === 'Retry') as HTMLButtonElement;
+    retryBtn.click();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    expect(runnerMocks.run).toHaveBeenCalledTimes(6);
+
+    // Verify Playwright window hooks
+    expect(typeof window.__runBenchmark).toBe('function');
+    const firstScenarioId = (
+      fixture.componentInstance as unknown as {
+        states(): Array<{ scenario: BenchmarkScenario }>;
+      }
+    ).states()[0].scenario.id;
+
+    const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await window.__runBenchmark?.('unknown-scenario', 'worker');
+    expect(consoleErrSpy).toHaveBeenCalled();
+
+    await window.__runBenchmark?.(firstScenarioId, 'worker');
+    expect(window.__benchmarkComplete).toBe(true);
+    expect(window.__benchmarkMetrics?.length).toBeGreaterThan(0);
+    expect(window.__droppedFramesWorker).toBe(1);
+    expect(window.__droppedFramesFetch).toBe(1);
+    expect(consoleLogSpy).toHaveBeenCalled();
+
+    const resetBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset results'),
+    ) as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="benchmark-status-banner"]')).toBeNull();
+    fixture.destroy();
+    expect(runnerMocks.dispose).toHaveBeenCalled();
+  });
+});

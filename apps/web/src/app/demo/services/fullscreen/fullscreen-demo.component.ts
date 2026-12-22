@@ -1,38 +1,45 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-fullscreen-demo',
   providers: [FullscreenService],
-  imports: [DemoCardComponent],
+  imports: [ApiSupportBannerComponent, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <app-demo-card [demo]="demo">
-      <ng-container demo-badges>
-        @if (supported) {
-          <span class="badge badge-success font-black">supported</span>
-        } @else {
-          <span class="badge badge-error font-black">unsupported</span>
-        }
-        <span class="badge font-black" [class.badge-primary]="isFullscreen()">
+      <app-api-support-banner
+        [hideHeading]="true"
+        apiName="Fullscreen API"
+        icon="🖥️"
+        titleId="fs-title"
+        description="Request or exit immersive fullscreen mode for the entire application."
+        [supported]="supported"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Fullscreen_API"
+        [error]="error()"
+        (retry)="toggle()"
+        (resetError)="resetError()"
+      >
+        <span apiHeaderBadges class="badge font-black" [class.badge-primary]="isFullscreen()">
           {{ isFullscreen() ? 'FULLSCREEN' : 'WINDOWED' }}
         </span>
-      </ng-container>
-      <p class="svc-desc">Request or exit immersive fullscreen mode for the entire application.</p>
 
-      <div class="svc-controls">
-        <button
-          type="button"
-          class="btn btn-primary font-black"
-          (click)="toggle()"
-          [disabled]="!supported"
-        >
-          {{ isFullscreen() ? '↙ Exit Fullscreen' : '↗ Enter Fullscreen' }}
-        </button>
-      </div>
+        <div apiControls class="svc-controls">
+          <button
+            type="button"
+            class="btn btn-primary font-black"
+            (click)="toggle()"
+            [disabled]="!supported"
+          >
+            {{ isFullscreen() ? '↙ Exit Fullscreen' : '↗ Enter Fullscreen' }}
+          </button>
+        </div>
+      </app-api-support-banner>
     </app-demo-card>
   `,
 })
@@ -43,19 +50,31 @@ export class FullscreenDemoComponent implements OnDestroy {
 
   readonly supported = this.svc.isSupported();
   readonly isFullscreen = signal(false);
+  readonly error = signal<NormalizedApiError | null>(null);
 
   constructor() {
     if (this.supported) {
-      this.subs.push(this.svc.watch().subscribe((f) => this.isFullscreen.set(f)));
+      this.subs.push(
+        this.svc.watch().subscribe({
+          next: (f) => this.isFullscreen.set(f),
+          error: (err: unknown) => this.error.set(normalizeApiError(err, 'Fullscreen')),
+        }),
+      );
     }
   }
 
   async toggle(): Promise<void> {
+    if (!this.supported) return;
+    this.error.set(null);
     try {
       await this.svc.toggle();
-    } catch {
-      // ignore
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Fullscreen'));
     }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 
   ngOnDestroy(): void {

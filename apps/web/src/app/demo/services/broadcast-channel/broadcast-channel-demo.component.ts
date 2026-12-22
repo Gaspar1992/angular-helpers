@@ -1,26 +1,31 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-broadcast-channel-demo',
   providers: [BroadcastChannelService],
-  imports: [FormsModule, DemoCardComponent],
+  imports: [FormsModule, ApiSupportBannerComponent, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
-    <app-demo-card [demo]="demo" cardClass="svc-card">
-      <ng-container demo-badges>
-        @if (supported) {
-          <span class="badge badge-success font-black">supported</span>
-        } @else {
-          <span class="badge badge-error font-black">unsupported</span>
-        }
-      </ng-container>
-
-      <div class="space-y-6">
-        <div class="space-y-2">
+    <app-demo-card [demo]="demo">
+      <app-api-support-banner
+        [hideHeading]="true"
+        apiName="Broadcast Channel"
+        icon="📡"
+        titleId="bc-title"
+        description="Communicate between different tabs or windows of the same origin in real-time."
+        [supported]="supported"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API"
+        [error]="error()"
+        (retry)="send()"
+        (resetError)="resetError()"
+      >
+        <div apiControls class="space-y-2 mb-6">
           <label for="broadcast-message-input">Broadcast Message</label>
           <div class="flex gap-3">
             <input
@@ -29,6 +34,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               [(ngModel)]="message"
               placeholder="Type to sync across tabs..."
               class="demo-input flex-1 font-bold"
+              [disabled]="!supported"
             />
             <button
               type="button"
@@ -41,7 +47,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
           </div>
         </div>
 
-        <div class="space-y-4 pt-4">
+        <div class="space-y-4 pt-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-base-content/70 m-0"
               >Inbound Stream</span
@@ -78,37 +84,51 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             </div>
           }
         </div>
-      </div>
+      </app-api-support-banner>
     </app-demo-card>
   `,
 })
 export class BroadcastChannelDemoComponent implements OnDestroy {
-  readonly demo = BROWSER_API_SNIPPETS['broadcast-channel'];
+  protected readonly demo = BROWSER_API_SNIPPETS['broadcast-channel'];
   private readonly svc = inject(BroadcastChannelService);
   private readonly channelName = 'demo-channel';
 
   readonly supported = this.svc.isSupported();
   readonly message = signal('');
   readonly messages = signal<{ id: number; text: string; time: string }[]>([]);
+  readonly error = signal<NormalizedApiError | null>(null);
 
   constructor() {
     if (this.supported) {
-      this.svc.open(this.channelName).subscribe((msg) => {
-        this.messages.update((prev) => [
-          { id: Date.now(), text: String(msg), time: new Date().toLocaleTimeString() },
-          ...prev.slice(0, 19),
-        ]);
+      this.svc.open(this.channelName).subscribe({
+        next: (msg) => {
+          this.messages.update((prev) => [
+            { id: Date.now(), text: String(msg), time: new Date().toLocaleTimeString() },
+            ...prev.slice(0, 19),
+          ]);
+        },
+        error: (err: unknown) => this.error.set(normalizeApiError(err, 'Broadcast Channel')),
       });
     }
   }
 
   send(): void {
-    this.svc.post(this.channelName, this.message());
-    this.message.set('');
+    if (!this.supported || !this.message().trim()) return;
+    this.error.set(null);
+    try {
+      this.svc.post(this.channelName, this.message());
+      this.message.set('');
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Broadcast Channel'));
+    }
   }
 
   clearMessages(): void {
     this.messages.set([]);
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 
   ngOnDestroy(): void {

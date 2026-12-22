@@ -1,56 +1,60 @@
 import { Component, signal } from '@angular/core';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-clipboard-demo',
-  imports: [DemoCardComponent],
+  imports: [ApiSupportBannerComponent, DemoCardComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <app-demo-card [demo]="demo">
-      <ng-container demo-badges>
-        @if (supported) {
-          <span class="badge badge-success font-black">supported</span>
-        } @else {
-          <span class="badge badge-error font-black">unsupported</span>
-        }
-        <span class="badge badge-info font-black">secure context</span>
-      </ng-container>
-      <p class="svc-desc">
-        Securely interact with the system clipboard using asynchronous operations.
-      </p>
-
-      <div class="svc-controls">
-        <button
-          type="button"
-          class="btn btn-primary font-black"
-          (click)="copy()"
-          [disabled]="!supported"
-        >
-          Copy Timestamp
-        </button>
-        <button
-          type="button"
-          class="btn btn-secondary font-black"
-          (click)="paste()"
-          [disabled]="!supported"
-        >
-          Read Clipboard
-        </button>
-      </div>
-
-      @if (clipboardText()) {
-        <div class="svc-result animate-in slide-in-from-bottom-2 duration-300">
-          <span
-            class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3 block"
+      <app-api-support-banner
+        [hideHeading]="true"
+        apiName="Clipboard API"
+        icon="📋"
+        titleId="clip-title"
+        description="Securely interact with the system clipboard using asynchronous operations."
+        [supported]="supported"
+        permissionName="clipboard-read"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API"
+        [error]="error()"
+        (retry)="retry()"
+        (resetError)="resetError()"
+      >
+        <div apiControls class="svc-controls">
+          <button
+            type="button"
+            class="btn btn-primary font-black"
+            (click)="copy()"
+            [disabled]="!supported"
           >
-            Buffer Content
-          </span>
-          <div class="mono-block font-black text-primary italic" aria-live="polite">
-            "{{ clipboardText() }}"
-          </div>
+            Copy Timestamp
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary font-black"
+            (click)="paste()"
+            [disabled]="!supported"
+          >
+            Read Clipboard
+          </button>
         </div>
-      }
+
+        @if (clipboardText()) {
+          <div class="svc-result animate-in slide-in-from-bottom-2 duration-300">
+            <span
+              class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3 block"
+            >
+              Buffer Content
+            </span>
+            <div class="mono-block font-black text-primary italic" aria-live="polite">
+              "{{ clipboardText() }}"
+            </div>
+          </div>
+        }
+      </app-api-support-banner>
     </app-demo-card>
   `,
 })
@@ -58,22 +62,42 @@ export class ClipboardDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['clipboard'];
   readonly supported = typeof navigator !== 'undefined' && 'clipboard' in navigator;
   readonly clipboardText = signal('');
+  readonly error = signal<NormalizedApiError | null>(null);
+  private lastAction: (() => void | Promise<void>) | null = null;
 
   async copy(): Promise<void> {
+    if (!this.supported) return;
+    this.lastAction = () => this.copy();
+    this.error.set(null);
     const text = `Angular Helpers — Copied at ${new Date().toLocaleTimeString()}`;
     try {
       await navigator.clipboard.writeText(text);
       this.clipboardText.set(text);
-    } catch {
-      // permission denied
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Clipboard'));
     }
   }
 
   async paste(): Promise<void> {
+    if (!this.supported) return;
+    this.lastAction = () => this.paste();
+    this.error.set(null);
     try {
       this.clipboardText.set(await navigator.clipboard.readText());
-    } catch {
-      // permission denied
+    } catch (err) {
+      this.error.set(normalizeApiError(err, 'Clipboard'));
     }
+  }
+
+  retry(): void {
+    if (this.lastAction) {
+      void this.lastAction();
+    } else {
+      void this.paste();
+    }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 }

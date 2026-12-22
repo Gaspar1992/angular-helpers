@@ -174,14 +174,17 @@ This document is the authoritative design contract for AI assistants, engineers,
 
 ### Error Boundaries & Resilience
 
-- When rendering risky or external widgets (e.g. OpenLayers map canvas, Web Workers, browser sensors), wrap with Angular's native `@boundary`:
+- When rendering risky or external widgets (e.g. OpenLayers map canvas, Web Workers, browser sensors), wrap each widget with Angular's native `@boundary` and render `<app-widget-error-fallback>` wired to `$reset()` so failures stay isolated, recover in place without full-page reloads, and show plain-language copy by default (with raw error details collapsed):
   ```html
   @boundary {
   <app-interactive-demo />
   } @error (let err) {
-  <div class="card p-6 bg-error/10 border border-error/20">
-    <span class="text-error font-bold">Failed to load demo: {{ err.message }}</span>
-  </div>
+  <app-widget-error-fallback
+    [error]="err"
+    widgetName="Interactive Demo"
+    [compact]="true"
+    (retry)="$reset()"
+  />
   }
   ```
 

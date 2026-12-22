@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { StackBlitzService } from './stackblitz.service';
@@ -90,28 +90,52 @@ let nextCardInstanceId = 0;
 
         <!-- Right: Compact Contextual Actions + StackBlitz -->
         <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/75">
-          @if (resolvedDocsRoute()) {
-            <a
-              [routerLink]="resolvedDocsRoute()"
-              class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-              [attr.aria-label]="'Docs for ' + resolvedTitle()"
-            >
-              <svg
-                class="h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+          @if (resolvedDocsRoute(); as docsRoute) {
+            @if (hasRouter) {
+              <a
+                [routerLink]="docsRoute"
+                class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
+                [attr.aria-label]="'Docs for ' + resolvedTitle()"
               >
-                <path
-                  d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span>Docs</span>
-            </a>
+                <svg
+                  class="h-3.5 w-3.5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>Docs</span>
+              </a>
+            } @else {
+              <a
+                [href]="docsRoute"
+                class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
+                [attr.aria-label]="'Docs for ' + resolvedTitle()"
+              >
+                <svg
+                  class="h-3.5 w-3.5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>Docs</span>
+              </a>
+            }
           }
           <a
             [href]="sourceUrl()"
@@ -254,6 +278,7 @@ let nextCardInstanceId = 0;
   ],
 })
 export class DemoCardComponent {
+  protected readonly hasRouter = Boolean(inject(ActivatedRoute, { optional: true }));
   readonly demo = input<DemoCardConfig | undefined>(undefined);
   readonly demoId = input<string>('');
   readonly title = input<string>('');

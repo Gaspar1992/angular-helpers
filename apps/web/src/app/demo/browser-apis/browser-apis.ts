@@ -23,6 +23,7 @@ import { NotificationDemoComponent } from '../services/notification/notification
 import { EyeDropperDemoComponent } from '../services/eye-dropper/eye-dropper-demo.component';
 import { IdleDetectorDemoComponent } from '../services/idle-detector/idle-detector-demo.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' | 'location';
@@ -53,6 +54,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
     EyeDropperDemoComponent,
     IdleDetectorDemoComponent,
     DemoHeroComponent,
+    WidgetErrorFallbackComponent,
     RovingFocusDirective,
   ],
   styleUrls: ['../services/demo.styles.css'],
@@ -111,10 +113,46 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-observers"
           >
-            <app-page-visibility-demo />
-            <app-network-information-demo />
-            <app-resize-observer-demo />
-            <app-intersection-observer-demo />
+            @boundary {
+              <app-page-visibility-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Page Visibility"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-network-information-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Network Information"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-resize-observer-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Resize Observer"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-intersection-observer-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Intersection Observer"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
         @if (activeTab() === 'media') {
@@ -124,10 +162,46 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-media"
           >
-            <app-camera-demo />
-            <app-media-devices-demo />
-            <app-media-recorder-demo />
-            <app-speech-synthesis-demo />
+            @boundary {
+              <app-camera-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Camera"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-media-devices-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Media Devices"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-media-recorder-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Media Recorder"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-speech-synthesis-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Speech Synthesis"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
         @if (activeTab() === 'system') {
@@ -137,12 +211,66 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-system"
           >
-            <app-screen-wake-lock-demo />
-            <app-screen-orientation-demo />
-            <app-fullscreen-demo />
-            <app-vibration-demo />
-            <app-eye-dropper-demo />
-            <app-idle-detector-demo />
+            @boundary {
+              <app-screen-wake-lock-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Screen Wake Lock"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-screen-orientation-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Screen Orientation"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-fullscreen-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Fullscreen"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-vibration-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Vibration"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-eye-dropper-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="EyeDropper"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-idle-detector-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Idle Detector"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
         @if (activeTab() === 'storage') {
@@ -152,8 +280,26 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-storage"
           >
-            <app-clipboard-demo />
-            <app-file-system-access-demo />
+            @boundary {
+              <app-clipboard-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Clipboard"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-file-system-access-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="File System Access"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
         @if (activeTab() === 'realtime') {
@@ -163,9 +309,36 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-realtime"
           >
-            <app-broadcast-channel-demo />
-            <app-server-sent-events-demo />
-            <app-web-transport-demo />
+            @boundary {
+              <app-broadcast-channel-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Broadcast Channel"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-server-sent-events-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Server-Sent Events"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-web-transport-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="WebTransport"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
         @if (activeTab() === 'location') {
@@ -175,8 +348,26 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-location"
           >
-            <app-geolocation-demo />
-            <app-notification-demo />
+            @boundary {
+              <app-geolocation-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Geolocation"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+            @boundary {
+              <app-notification-demo />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Notifications"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
           </div>
         }
       </div>
