@@ -190,4 +190,44 @@ describe('BlogPostComponent', () => {
     expect(() => fixture.componentInstance.copyPostLink()).not.toThrow();
     expect(fixture.componentInstance.copiedLink()).toBe(false);
   });
+
+  it('renders compact package install bar for package-tagged blog posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'angular', 'web-workers'],
+      },
+    });
+    fixture.detectChanges();
+
+    const switcher = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-package-manager-switcher',
+    );
+    expect(switcher).toBeTruthy();
+    expect(switcher?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/worker-http',
+    );
+  });
+
+  it('omits package install bar for articles that do not reference a published package', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'web-redesign-and-library-vision',
+        title: 'Redesigning the web & our vision',
+        publishedAt: '2026-04-12',
+        tags: ['meta', 'design', 'architecture', 'angular'],
+        excerpt: 'Why we rebuilt the website from scratch.',
+      },
+    });
+    fixture.detectChanges();
+
+    const switcher = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-package-manager-switcher',
+    );
+    expect(switcher).toBeNull();
+  });
 });

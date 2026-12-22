@@ -142,14 +142,23 @@ describe('HomeComponent', () => {
     tabButtons[1].click();
     fixture.detectChanges();
 
-    // Switch to npm
-    const npmBtn = pmButtons.find((b) => b.textContent?.trim() === 'npm') as HTMLButtonElement;
-    npmBtn.click();
+    // Switch to ng add
+    const ngAddBtn = pmButtons.find((b) => b.textContent?.trim() === 'ng add') as HTMLButtonElement;
+    ngAddBtn.click();
     fixture.detectChanges();
 
     const installCode = fixture.nativeElement.querySelector(
       '[data-testid="hero-install-command"]',
     ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('ng add @angular-helpers/security');
+    expect(pmService.current()).toBe('ng add');
+    expect(window.localStorage.getItem('ah-preferred-pm')).toBe('ng add');
+
+    // Switch to npm
+    const npmBtn = pmButtons.find((b) => b.textContent?.trim() === 'npm') as HTMLButtonElement;
+    npmBtn.click();
+    fixture.detectChanges();
+
     expect(installCode.textContent?.trim()).toBe('npm install @angular-helpers/security');
     expect(pmService.current()).toBe('npm');
     expect(window.localStorage.getItem('ah-preferred-pm')).toBe('npm');
@@ -184,12 +193,10 @@ describe('HomeComponent', () => {
       fixture.detectChanges();
 
       expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
-      expect(announceMock).toHaveBeenCalledWith(
-        'pnpm add @angular-helpers/browser-web-apis copied to clipboard',
-      );
-      expect(copyBtn.getAttribute('aria-label')).toBe('Install command copied to clipboard');
+      expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
+      expect(copyBtn.getAttribute('aria-label')).toBe('Copied install command');
 
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(1800);
       fixture.detectChanges();
       expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
     } finally {

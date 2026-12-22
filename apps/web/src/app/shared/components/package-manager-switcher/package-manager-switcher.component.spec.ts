@@ -1,0 +1,139 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  PackageManagerSwitcherComponent,
+  type PackageInstallOption,
+} from './package-manager-switcher.component';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { PackageManagerService } from '../../../core/services/package-manager.service';
+
+describe('PackageManagerSwitcherComponent', () => {
+  let announceMock: ReturnType<typeof vi.fn>;
+  const originalClipboard = navigator.clipboard;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    announceMock = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [PackageManagerSwitcherComponent],
+      providers: [
+        PackageManagerService,
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: originalClipboard,
+      configurable: true,
+    });
+    localStorage.clear();
+  });
+
+  it('renders all five managers (ng add, pnpm, npm, yarn, bun) and wires roving focus and ARIA attributes', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/storage');
+    fixture.detectChanges();
+
+    const tabs = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+    ) as HTMLButtonElement[];
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+      'ng add',
+      'pnpm',
+      'npm',
+      'yarn',
+      'bun',
+    ]);
+    // Default is pnpm (index 1)
+    expect(tabs[0].id).toMatch(/-tab-ng-add$/);
+    expect(tabs[1].getAttribute('tabindex')).toBe('0');
+    expect(tabs[0].getAttribute('tabindex')).toBe('-1');
+    expect(tabs[1].getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[1].id);
+
+    tabs[1].focus();
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('tabindex')).toBe('0');
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+    expect(panel.querySelector('code')?.textContent?.trim()).toBe(
+      'ng add @angular-helpers/storage',
+    );
+    expect(localStorage.getItem('ah-preferred-pm')).toBe('ng add');
+  });
+
+  it('supports compact layout and optional package selector', () => {
+    const options: PackageInstallOption[] = [
+      { label: 'Browser Web APIs', npmPackage: '@angular-helpers/browser-web-apis' },
+      { label: 'Security', npmPackage: '@angular-helpers/security' },
+    ];
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('packages', options);
+    fixture.detectChanges();
+
+    const emitted: string[] = [];
+    fixture.componentInstance.pkgChange.subscribe((v) => emitted.push(v));
+
+    const select = fixture.nativeElement.querySelector(
+      'select[aria-label="Select package"]',
+    ) as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    expect(select.options.length).toBe(2);
+
+    select.value = '@angular-helpers/security';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(emitted).toEqual(['@angular-helpers/security']);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/security');
+  });
+
+  it('copies the active ng add command and announces confirmation via LiveAnnouncerService', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/storage');
+    fixture.detectChanges();
+
+    const ngAddTab = fixture.nativeElement.querySelectorAll(
+      'button[role="tab"]',
+    )[0] as HTMLButtonElement;
+    ngAddTab.click();
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Copy install command"]',
+    ) as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith('ng add @angular-helpers/storage');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copied install command');
+    expect(announceMock).toHaveBeenCalledWith('ng add install command copied to clipboard');
+
+    vi.advanceTimersByTime(1800);
+    fixture.detectChanges();
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+  });
+});

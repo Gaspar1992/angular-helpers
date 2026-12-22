@@ -309,4 +309,16 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('[data-testid="browser-support-card"]')).toBeNull();
     expect(el.querySelector('[data-testid="usage-notes-card"]')).toBeNull();
   });
+
+  it('should render the compact package install bar mapped from config().section', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const switcher = el.querySelector('app-package-manager-switcher');
+    expect(switcher).toBeTruthy();
+    expect(switcher?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/browser-web-apis',
+    );
+  });
 });

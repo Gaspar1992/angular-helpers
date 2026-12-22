@@ -11,6 +11,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { PACKAGES } from '../../../core/config/packages.data';
+import {
+  PackageManagerSwitcherComponent,
+  type PackageInstallOption,
+} from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 
@@ -21,7 +26,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
 @Component({
   selector: 'app-blog-post',
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, SiteFooterComponent],
+  imports: [RouterLink, SiteFooterComponent, PackageManagerSwitcherComponent],
   styleUrl: './blog-post.component.css',
   host: {
     '(click)': 'onArticleClick($event)',
@@ -42,7 +47,10 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
             </a>
           </nav>
 
-          <header class="mb-20">
+          <header
+            [class.mb-10]="referencedPackages().length > 0"
+            [class.mb-20]="referencedPackages().length === 0"
+          >
             <div class="flex flex-wrap gap-2.5 mb-8">
               @for (tag of d.meta.tags; track tag) {
                 @if (tag && tag.trim() !== '') {
@@ -110,6 +118,18 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
               </div>
             </div>
           </header>
+
+          @if (referencedPackages(); as pkgs) {
+            @if (pkgs.length > 0) {
+              <div class="mb-12">
+                <app-package-manager-switcher
+                  [pkg]="pkgs[0].npmPackage"
+                  [packages]="pkgs.length > 1 ? pkgs : []"
+                  [compact]="true"
+                />
+              </div>
+            }
+          }
 
           @if (d.toc && d.toc.length > 1) {
             <nav
@@ -233,6 +253,38 @@ export class BlogPostComponent {
   );
 
   readonly data = computed(() => this.post() ?? this.routeDataPost() ?? null);
+
+  readonly referencedPackages = computed<readonly PackageInstallOption[]>(() => {
+    const meta = this.data()?.meta;
+    if (!meta) return [];
+
+    const matched: PackageInstallOption[] = [];
+    const seen = new Set<string>();
+
+    for (const rawTag of meta.tags ?? []) {
+      const normalized = rawTag.trim().toLowerCase();
+      if (!normalized) continue;
+      const pkg = PACKAGES.find(
+        (p) => p.name === normalized || p.npmPackage.toLowerCase() === normalized,
+      );
+      if (pkg && !seen.has(pkg.npmPackage)) {
+        seen.add(pkg.npmPackage);
+        matched.push({ label: pkg.title ?? pkg.name, npmPackage: pkg.npmPackage });
+      }
+    }
+
+    if (matched.length === 0) {
+      const text = `${meta.title ?? ''} ${meta.excerpt ?? ''}`.toLowerCase();
+      for (const pkg of PACKAGES) {
+        if (text.includes(pkg.npmPackage.toLowerCase()) && !seen.has(pkg.npmPackage)) {
+          seen.add(pkg.npmPackage);
+          matched.push({ label: pkg.title ?? pkg.name, npmPackage: pkg.npmPackage });
+        }
+      }
+    }
+
+    return matched;
+  });
 
   readonly canonicalUrl = computed(() => {
     const slug = this.data()?.meta.slug;

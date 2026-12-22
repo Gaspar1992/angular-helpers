@@ -16,6 +16,16 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
+
+const DEMO_ROUTE_PACKAGES: readonly { prefix: string; npmPackage: string }[] = [
+  { prefix: '/demo/browser-apis', npmPackage: '@angular-helpers/browser-web-apis' },
+  { prefix: '/demo/security', npmPackage: '@angular-helpers/security' },
+  { prefix: '/demo/worker-http', npmPackage: '@angular-helpers/worker-http' },
+  { prefix: '/demo/openlayers', npmPackage: '@angular-helpers/openlayers' },
+  { prefix: '/demo/storage', npmPackage: '@angular-helpers/storage' },
+  { prefix: '/demo/yjs', npmPackage: '@angular-helpers/yjs' },
+];
 
 interface DemoSubItem {
   path: string;
@@ -85,6 +95,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
+    PackageManagerSwitcherComponent,
   ],
   host: {
     '(document:keydown.escape)': 'onDocumentEscape()',
@@ -200,6 +211,11 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         tabindex="-1"
         class="flex-1 w-full pb-20 lg:pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pb-[calc(var(--ah-demo-bottom-nav-height)+1rem)]"
       >
+        @if (activeNpmPackage(); as npmPackage) {
+          <div class="max-width-container px-4 sm:px-6 pt-4 pb-1">
+            <app-package-manager-switcher [pkg]="npmPackage" [compact]="true" />
+          </div>
+        }
         @boundary {
           <router-outlet />
         } @error (let err) {
@@ -677,6 +693,17 @@ export class DemoLayoutComponent {
     ),
     { initialValue: this.router.url },
   );
+
+  protected readonly activeNpmPackage = computed<string | null>(() => {
+    const normalized = normalizePath(this.currentUrl());
+    const match = DEMO_ROUTE_PACKAGES.find(
+      (entry) =>
+        normalized === entry.prefix ||
+        normalized.startsWith(`${entry.prefix}/`) ||
+        normalized.startsWith(`${entry.prefix}-`),
+    );
+    return match?.npmPackage ?? null;
+  });
 
   protected readonly activeDemo = computed<{ label: string; iconId: string }>(() => {
     const url = this.currentUrl();
