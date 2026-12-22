@@ -24,6 +24,8 @@
     "generate:llms": "node scripts/generate-llms-txt.mjs",
     "verify:seo": "node scripts/verify-prerender-seo.mjs",
     "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",
+    "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages",
+    "test:social": "node --test scripts/validate-linkedin-content.test.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",
     "release:publish": "node scripts/publish-packages.mjs",
     "clean": "node scripts/clean.js",

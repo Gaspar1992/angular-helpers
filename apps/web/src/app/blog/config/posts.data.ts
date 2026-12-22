@@ -2,6 +2,47 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-signal-primitives-previous-signal-and-worker-pool',
+    title: 'Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core',
+    publishedAt: '2026-12-21',
+    tags: ['core', 'angular', 'signals', 'previousSignal', 'debouncedSignal', 'web-workers', 'ssr'],
+    excerpt:
+      'A practical tour of @angular-helpers/core: track previous signal emissions with previousSignal() without effect(), debounce user input with debouncedSignal(), guard SSR code with injectPlatform(), and offload heavy computation using injectWorkerPool().',
+  },
+  {
+    slug: 'yjs-collaborative-signals-and-multi-doc-di',
+    title: 'Collaborative Angular Apps with @angular-helpers/yjs: Signals and Multi-Doc DI',
+    publishedAt: '2026-12-19',
+    tags: ['yjs', 'crdt', 'angular', 'signals', 'collaboration', 'offline-first'],
+    excerpt:
+      'Learn how @angular-helpers/yjs bridges Yjs CRDT shared types directly to Angular Signals, manages multi-document rooms with YjsDocService and provideYjsDoc(), and wires WebSocket sync and IndexedDB persistence.',
+  },
+  {
+    slug: 'testing-zoneless-angular-components-with-render',
+    title: 'Zoneless Angular 22 Component Testing with @angular-helpers/testing',
+    publishedAt: '2026-12-16',
+    tags: ['testing', 'angular', 'zoneless', 'signals', 'vitest', 'a11y'],
+    excerpt:
+      'Write readable, accessibility-first tests for zoneless Angular 22 standalone components using render(), strongly typed ComponentOutputs<T>, semantic queries (getByRole, getByText, getByLabelText), and rerender().',
+  },
+  {
+    slug: 'angular-helpers-22-7-to-22-11-architecture-and-dx',
+    title:
+      'Angular Helpers 22.7 to 22.11: Tree-Shakable Security, Hardened Storage, and Open/Closed DI',
+    publishedAt: '2026-12-12',
+    tags: [
+      'release',
+      'security',
+      'storage',
+      'worker-http',
+      'openlayers',
+      'browser-web-apis',
+      'angular',
+    ],
+    excerpt:
+      'A deep dive into the November and December 2026 releases across @angular-helpers/*: provideSecurity(with*()), injectSessionIdle(), injectRateLimiter(), createStorageWorkerHandler, StorageLogger, EntityStore.entitySignal(id), OfflineQueueStore, OL_LAYER_FACTORIES, and new browser-web-apis signal primitives.',
+  },
+  {
     slug: 'worker-http-performance-boost',
     title: 'Boosting Angular Web Worker HTTP Performance: Zero-Copy and Smart Routing',
     publishedAt: '2026-06-30',
