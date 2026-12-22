@@ -120,4 +120,31 @@ describe('DemoCardComponent', () => {
     );
     openSpy.mockRestore();
   });
+
+  it('supports standalone individual inputs without a demo config object and guards tab index bounds', () => {
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demoId', 'standalone-demo');
+    fixture.componentRef.setInput('title', 'Standalone Demo');
+    fixture.componentRef.setInput('icon', '⚡');
+    fixture.componentRef.setInput('tsCode', 'export class StandaloneComponent {}');
+    fixture.componentRef.setInput('htmlCode', '<p>ok</p>');
+    fixture.componentRef.setInput('docsRoute', '/docs/core');
+    fixture.componentRef.setInput('sourcePath', 'apps/web/src/app/demo/standalone.ts');
+    fixture.componentRef.setInput('packageName', '@angular-helpers/core');
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      activeTab: () => string;
+      selectTabByIndex: (i: number) => void;
+    };
+    comp.selectTabByIndex(1);
+    expect(comp.activeTab()).toBe('ts');
+    comp.selectTabByIndex(99);
+    expect(comp.activeTab()).toBe('ts');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Standalone Demo');
+    expect(el.textContent).toContain('standalone-demo.component.ts');
+  });
 });

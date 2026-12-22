@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { YjsIndexeddbRef } from '@angular-helpers/yjs/indexeddb';
 import { YJS_HYDRATION_TIMEOUT_MS, YjsDemoComponent } from './yjs-demo.component';
@@ -20,6 +21,10 @@ vi.mock('@angular-helpers/yjs/indexeddb', () => ({
 
 describe('YjsDemoComponent', () => {
   const originalBroadcastChannel = globalThis.BroadcastChannel;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
 
   afterEach(() => {
     vi.useRealTimers();
@@ -193,7 +198,7 @@ describe('YjsDemoComponent', () => {
       createMockDbRef({ isSupported: true, initialHydrated: false }).ref;
 
     TestBed.configureTestingModule({
-      providers: [{ provide: YJS_HYDRATION_TIMEOUT_MS, useValue: 200 }],
+      providers: [provideRouter([]), { provide: YJS_HYDRATION_TIMEOUT_MS, useValue: 200 }],
     });
 
     const fixture = TestBed.createComponent(YjsDemoComponent);

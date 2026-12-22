@@ -1,10 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { StorageDemoComponent } from './storage-demo.component';
 
 describe('StorageDemoComponent', () => {
   const originalBroadcastChannel = globalThis.BroadcastChannel;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
 
   afterEach(() => {
     vi.useRealTimers();

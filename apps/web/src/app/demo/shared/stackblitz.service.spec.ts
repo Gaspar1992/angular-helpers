@@ -1,3 +1,4 @@
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { StackBlitzService } from './stackblitz.service';
@@ -72,6 +73,32 @@ export class ClipDemoComponent {}`,
 
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(document.querySelector('form[action="https://stackblitz.com/run"]')).toBeNull();
+    submitSpy.mockRestore();
+  });
+
+  it('is a no-op on server platforms and handles components without templateUrl/template', () => {
+    const payload = service.buildPayload({
+      title: 'Minimal',
+      packageName: '@angular-helpers/core',
+      tsCode: 'export class MinimalComponent {}',
+      htmlCode: '<p>minimal</p>',
+    });
+    expect(payload.files['src/app/app.component.ts']).toBe('export class MinimalComponent {}');
+    expect(payload.files['src/main.ts']).toContain('MinimalComponent');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+    const serverService = TestBed.inject(StackBlitzService);
+    const submitSpy = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    serverService.openDemo({
+      title: 'SSR',
+      packageName: '@angular-helpers/core',
+      tsCode: 'export class SsrComponent {}',
+      htmlCode: '',
+    });
+    expect(submitSpy).not.toHaveBeenCalled();
     submitSpy.mockRestore();
   });
 });
