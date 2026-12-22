@@ -40,12 +40,14 @@
   "peerDependencies": {
     "@angular/core": "^22.0.0",
     "@angular/common": "^22.0.0",
-    "@angular/platform-browser": "^22.0.0",
     "@toon-format/toon": "^2.0.0",
     "rxjs": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@toon-format/toon": {
+      "optional": true
+    },
+    "rxjs": {
       "optional": true
     }
   },

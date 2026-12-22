@@ -39,6 +39,7 @@
     "tslib": "catalog:"
   },
   "peerDependencies": {
+    "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "y-indexeddb": "^9.0.0",
     "y-protocols": "^1.0.5",
@@ -46,6 +47,9 @@
     "yjs": "^13.6.0"
   },
   "peerDependenciesMeta": {
+    "@angular/common": {
+      "optional": true
+    },
     "y-indexeddb": {
       "optional": true
     },
