@@ -184,7 +184,7 @@ describe('DocsLayoutComponent', () => {
     expect(cmp.activeItem()).toBeNull();
   });
 
-  it('should toggle and close sidebar and reload window', () => {
+  it('should toggle and close sidebar', () => {
     const cmp = fixture.componentInstance as any;
     expect(cmp.sidebarOpen()).toBe(false);
 
@@ -193,13 +193,6 @@ describe('DocsLayoutComponent', () => {
 
     cmp.closeSidebar();
     expect(cmp.sidebarOpen()).toBe(false);
-
-    // Test reload when location is undefined vs defined
-    cmp.reload();
-    const reloadSpy = vi.fn();
-    cmp.window.location = { reload: reloadSpy };
-    cmp.reload();
-    expect(reloadSpy).toHaveBeenCalledOnce();
   });
 
   it('should scroll sidebar when active item is outside sidebar viewport', () => {

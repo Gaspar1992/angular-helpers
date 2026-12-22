@@ -13,130 +13,130 @@ import {
   injectIntersectionObserver,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
+import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 
 @Component({
   selector: 'app-intersection-observer-demo',
   providers: [IntersectionObserverService],
-  imports: [CodeBlockComponent],
+  imports: [CodeBlockComponent, ApiSupportBannerComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="inter-title">
-      <div class="svc-card-head">
-        <h2 class="svc-card-title" id="inter-title">
-          <span class="text-primary text-2xl">👁️‍🗨️</span> Intersection Observer
-        </h2>
-        <div class="flex gap-2 flex-wrap">
-          @if (supported()) {
-            <span class="badge badge-success font-black">supported</span>
-          } @else {
-            <span class="badge badge-error font-black">unsupported</span>
-          }
-          <span class="badge badge-info font-black">{{ apiMode() }}</span>
-        </div>
-      </div>
-
-      <p class="svc-desc">
-        Detect when elements enter or leave the viewport. Essential for lazy loading and
-        scroll-triggered animations.
-      </p>
-
-      <div class="svc-controls mb-8">
-        <div class="segmented" role="group" aria-label="API mode">
-          <button
-            type="button"
-            class="btn btn-sm font-black"
-            [class.active]="apiMode() === 'Service'"
-            [attr.aria-pressed]="apiMode() === 'Service'"
-            (click)="setMode('Service')"
-          >
-            Service
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm font-black"
-            [class.active]="apiMode() === 'Signal Fn'"
-            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-            (click)="setMode('Signal Fn')"
-          >
-            Signal Fn
-          </button>
-        </div>
-        @if (apiMode() === 'Service') {
-          <button
-            class="btn btn-primary btn-sm font-black"
-            (click)="attach()"
-            [disabled]="observing() || !supported()"
-          >
-            {{ observing() ? 'Observing…' : 'Attach Observer' }}
-          </button>
-        }
-        <div
-          class="flex items-center gap-2 px-4 py-2 rounded-xl bg-base-content/5 border border-base-content/5 shadow-inner"
-        >
-          <span class="text-[10px] font-black uppercase tracking-widest text-text-muted"
-            >Viewport</span
-          >
-          @if (apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()) {
-            <span class="badge badge-success font-black">VISIBLE</span>
-          } @else {
-            <span class="badge badge-ghost font-black">HIDDEN</span>
-          }
-        </div>
-      </div>
-
-      <div
-        class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 mb-8 shadow-inner no-scrollbar"
-        #intersectScroll
-        tabindex="0"
-        aria-label="Scrollable area"
+      <app-api-support-banner
+        apiName="Intersection Observer"
+        icon="👁️‍🗨️"
+        titleId="inter-title"
+        description="Detect when elements enter or leave the viewport. Essential for lazy loading and scroll-triggered animations."
+        [supported]="supported()"
+        mdnUrl="https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API"
+        [error]="error()"
+        (retry)="attach()"
+        (resetError)="resetError()"
       >
-        <p
-          class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
-        >
-          <span aria-hidden="true">↓</span> Scroll down inside this box
-        </p>
-        <div class="h-48"></div>
-        <div
-          class="bg-primary/10 border-2 border-primary border-dashed rounded-2xl p-8 text-center text-primary font-black uppercase tracking-tighter transition-all duration-500"
-          [class.bg-primary/20]="
-            apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()
-          "
-          [class.scale-105]="apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()"
-          #intersectBox
-        >
-          Target Element
-        </div>
-        <div class="h-48"></div>
-      </div>
+        <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
-      <div class="svc-result">
-        @if (apiMode() === 'Signal Fn') {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Composition Utility
+        <div apiControls class="svc-controls mb-8">
+          <div class="segmented" role="group" aria-label="API mode">
+            <button
+              type="button"
+              class="btn btn-sm font-black"
+              [class.active]="apiMode() === 'Service'"
+              [attr.aria-pressed]="apiMode() === 'Service'"
+              (click)="setMode('Service')"
+            >
+              Service
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm font-black"
+              [class.active]="apiMode() === 'Signal Fn'"
+              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
+              (click)="setMode('Signal Fn')"
+            >
+              Signal Fn
+            </button>
+          </div>
+          @if (apiMode() === 'Service') {
+            <button
+              type="button"
+              class="btn btn-primary btn-sm font-black"
+              (click)="attach()"
+              [disabled]="observing() || !supported()"
+            >
+              {{ observing() ? 'Observing…' : 'Attach Observer' }}
+            </button>
+          }
+          <div
+            class="flex items-center gap-2 px-4 py-2 rounded-xl bg-base-content/5 border border-base-content/5 shadow-inner"
+          >
+            <span class="text-[10px] font-black uppercase tracking-widest text-text-muted"
+              >Viewport</span
+            >
+            @if (apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()) {
+              <span class="badge badge-success font-black">VISIBLE</span>
+            } @else {
+              <span class="badge badge-ghost font-black">HIDDEN</span>
+            }
+          </div>
+        </div>
+
+        <div
+          class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 mb-8 shadow-inner no-scrollbar"
+          #intersectScroll
+          tabindex="0"
+          aria-label="Scrollable area"
+        >
+          <p
+            class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
+          >
+            <span aria-hidden="true">↓</span> Scroll down inside this box
           </p>
-          <app-code-block
-            code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
+          <div class="h-48"></div>
+          <div
+            class="bg-primary/10 border-2 border-primary border-dashed rounded-2xl p-8 text-center text-primary font-black uppercase tracking-tighter transition-all duration-500"
+            [class.bg-primary/20]="
+              apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()
+            "
+            [class.scale-105]="
+              apiMode() === 'Signal Fn' ? fnRef.isIntersecting() : isIntersecting()
+            "
+            #intersectBox
+          >
+            Target Element
+          </div>
+          <div class="h-48"></div>
+        </div>
+
+        <div class="svc-result">
+          @if (apiMode() === 'Signal Fn') {
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
+              Composition Utility
+            </p>
+            <app-code-block
+              code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
 
 readonly targetRef = viewChild&lt;ElementRef&gt;('target');
 readonly inView = injectIntersectionObserver(this.targetRef);
 
 // Simple signal boolean:
 // inView.isIntersecting()"
-          />
-        } @else {
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-            Service Subscription
-          </p>
-          <app-code-block
-            code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
+            />
+          } @else {
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
+              Service Subscription
+            </p>
+            <app-code-block
+              code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(IntersectionObserverService);
 
 this.svc.observeVisibility(element, { threshold: 0.5 })
   .subscribe(isVisible => { ... });"
-          />
-        }
-      </div>
+            />
+          }
+        </div>
+      </app-api-support-banner>
     </section>
   `,
 })
@@ -150,6 +150,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   readonly isIntersecting = signal(false);
   readonly observing = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly error = signal<NormalizedApiError | null>(null);
   readonly fnRef = injectIntersectionObserver(this.intersectBoxRef, { threshold: 0.1 });
 
   constructor() {
@@ -166,12 +167,26 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
     const el = this.intersectBoxRef()?.nativeElement as Element | undefined;
     const root = this.intersectScrollRef()?.nativeElement as Element | undefined;
     if (!el || !this.supported()) return;
-    this.subs.push(
-      this.svc
-        .observeVisibility(el, { root: root ?? null, threshold: 0.1 })
-        .subscribe((v) => this.isIntersecting.set(v)),
-    );
-    this.observing.set(true);
+    this.error.set(null);
+    try {
+      this.subs.push(
+        this.svc.observeVisibility(el, { root: root ?? null, threshold: 0.1 }).subscribe({
+          next: (v) => this.isIntersecting.set(v),
+          error: (err: unknown) => {
+            this.observing.set(false);
+            this.error.set(normalizeApiError(err, 'Intersection Observer'));
+          },
+        }),
+      );
+      this.observing.set(true);
+    } catch (err) {
+      this.observing.set(false);
+      this.error.set(normalizeApiError(err, 'Intersection Observer'));
+    }
+  }
+
+  resetError(): void {
+    this.error.set(null);
   }
 
   ngOnDestroy(): void {

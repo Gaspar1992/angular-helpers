@@ -61,6 +61,7 @@ import { MapTelemetryComponent } from './components/map-telemetry.component';
 import { OPENLAYERS_DEMO_BASEMAPS } from './openlayers-demo.constants';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 
 @Component({
   encapsulation: ViewEncapsulation.None,
@@ -86,6 +87,7 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
     MapTelemetryComponent,
     DemoHeroComponent,
     DemoFieldComponent,
+    WidgetErrorFallbackComponent,
   ],
   styleUrl: './openlayers-demo.component.css',
   providers: [
@@ -108,7 +110,7 @@ export class OpenLayersDemoComponent {
   private mapServicePromise = injectAsync(() =>
     import('@angular-helpers/openlayers/core').then((m) => m.OlMapService),
   );
-  private mapService!: OlMapService;
+  private mapService: OlMapService | null = null;
   private popupService = inject(OlPopupService);
   private measurementService = inject(MeasurementInteractionService);
   readonly interactionService = inject(OlInteractionService);
@@ -327,7 +329,7 @@ export class OpenLayersDemoComponent {
     // If the user clicked on an empty area, clear the selection explicitly
     // This is necessary to clear manual selections (like spider legs) which are not
     // tracked by the internal OpenLayers SelectInteraction collection.
-    const map = this.mapService.getMap();
+    const map = this.mapService?.getMap();
     if (map) {
       let hit = false;
       try {
@@ -440,6 +442,7 @@ export class OpenLayersDemoComponent {
     ];
 
     // fitExtent now handles the deferral internally
+    if (!this.mapService) return;
     this.mapService.fitExtent(extent3857, { padding: [60, 60, 60, 60], maxZoom: 8, duration: 600 });
   }
 
@@ -684,6 +687,6 @@ export class OpenLayersDemoComponent {
     });
 
     // Center the view on the popup location (use projected coordinates)
-    this.mapService.animateView({ center: position, zoom: 12 });
+    this.mapService?.animateView({ center: position, zoom: 12 });
   }
 }
