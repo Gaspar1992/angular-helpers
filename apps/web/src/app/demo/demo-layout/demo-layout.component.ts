@@ -16,7 +16,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
-import { PackageManagerSwitcherComponent } from '../../docs/shared/package-manager-switcher/package-manager-switcher.component';
+import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 
 interface DemoSubItem {
@@ -379,7 +379,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             }
           </div>
         }
-
         @boundary {
           <router-outlet />
         } @error (let err) {

@@ -348,4 +348,22 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ).find((el) => el.textContent?.includes('Security'));
     expect(securityTrigger?.classList.contains('demo-nav-item--active')).toBe(true);
   });
+
+  it('omits package install bar on /demo home and displays the matching package on package demo routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-package-manager-switcher')).toBeNull();
+
+    await router.navigateByUrl('/demo/worker-http-benchmark');
+    fixture.detectChanges();
+    expect(
+      host
+        .querySelector('app-package-manager-switcher [data-testid="install-command"]')
+        ?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+  });
 });

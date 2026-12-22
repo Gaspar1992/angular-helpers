@@ -20,6 +20,10 @@ describe('PackageManagerService', () => {
       'pnpm add @angular-helpers/core',
     );
 
+    service.setPackageManager('ng add');
+    expect(service.getInstallCommand('@angular-helpers/core')).toBe('ng add @angular-helpers/core');
+    expect(window.localStorage.getItem('ah-preferred-pm')).toBe('ng add');
+
     service.setPackageManager('npm');
     expect(service.getInstallCommand('@angular-helpers/core')).toBe(
       'npm install @angular-helpers/core',
@@ -33,6 +37,19 @@ describe('PackageManagerService', () => {
     service.setPackageManager('bun');
     expect(service.getInstallCommand('@angular-helpers/core')).toBe(
       'bun add @angular-helpers/core',
+    );
+  });
+
+  it('restores persisted ng add preference from localStorage', () => {
+    window.localStorage.setItem('ah-preferred-pm', 'ng add');
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    const service = TestBed.inject(PackageManagerService);
+    expect(service.current()).toBe('ng add');
+    expect(service.getInstallCommand('@angular-helpers/browser-web-apis')).toBe(
+      'ng add @angular-helpers/browser-web-apis',
     );
   });
 });

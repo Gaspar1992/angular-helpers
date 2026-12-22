@@ -1,19 +1,17 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
-import {
-  PackageManagerService,
-  type PackageManager,
-} from '../core/services/package-manager.service';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
-import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
+import {
+  PackageManagerSwitcherComponent,
+  type PackageInstallOption,
+} from '../shared/components/package-manager-switcher/package-manager-switcher.component';
 
 @Component({
   selector: 'app-home',
@@ -25,7 +23,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
     StatsBarComponent,
     SiteFooterComponent,
     PackageIconComponent,
-    ScrollableRegionDirective,
+    PackageManagerSwitcherComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
@@ -93,82 +91,31 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
                 <span>Explore Demos</span>
               </a>
             </div>
-
             <!-- Synchronized Install Command Bar -->
             <div class="w-full max-w-md flex flex-col gap-2 pt-1">
-              <div
-                class="flex items-center justify-between gap-2 w-full min-w-0 px-3.5 py-2 rounded-xl bg-base-200/90 border border-base-content/10 shadow-inner"
-              >
-                <div
-                  class="flex items-center gap-2 min-w-0 flex-1 font-mono text-xs sm:text-[13px]"
-                >
-                  <span class="text-primary select-none shrink-0" aria-hidden="true">$</span>
-                  <code
-                    class="overflow-x-auto whitespace-nowrap no-scrollbar select-all text-base-content/90 focus-visible:outline-2 focus-visible:outline-primary"
-                    [appScrollableRegion]="'Install command'"
-                    data-testid="hero-install-command"
-                    >{{ installCommand() }}</code
+              <app-package-manager-switcher
+                [pkg]="activeNpmPackage()"
+                [packages]="packageOptions"
+                [compact]="true"
+                commandTestId="hero-install-command"
+                (pkgChange)="onPackageSelect($event)"
+              />
+              <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                @if (activeDocsLink(); as docsLink) {
+                  <a
+                    [routerLink]="docsLink"
+                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   >
-                </div>
-                <button
-                  type="button"
-                  class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-lg text-base-content/70 hover:text-primary hover:bg-base-content/5 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1 transition-colors shrink-0"
-                  [class.text-success]="copied()"
-                  [attr.aria-label]="
-                    copied() ? 'Install command copied to clipboard' : 'Copy install command'
-                  "
-                  [title]="copied() ? 'Copied!' : 'Copy install command'"
-                  (click)="copyInstallCommand()"
-                >
-                  @if (copied()) {
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      class="text-success"
-                    >
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  } @else {
-                    <svg
-                      aria-hidden="true"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    >
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                  }
-                </button>
-              </div>
-
-              <!-- Compact Package Manager Switcher -->
-              <div
-                role="group"
-                aria-label="Package manager"
-                class="inline-flex items-center self-start p-0.5 rounded-lg bg-base-200/70 border border-base-content/10"
-              >
-                @for (pm of packageManagers; track pm) {
-                  <button
-                    type="button"
-                    class="min-h-11 min-w-11 sm:min-h-7 sm:min-w-0 px-2.5 py-0.5 rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-                    [class.bg-primary]="pmService.current() === pm"
-                    [class.text-primary-content]="pmService.current() === pm"
-                    [class.text-base-content/70]="pmService.current() !== pm"
-                    [class.hover:text-base-content]="pmService.current() !== pm"
-                    [attr.aria-pressed]="pmService.current() === pm"
-                    (click)="selectPackageManager(pm)"
+                    Read Docs
+                  </a>
+                }
+                @if (activeDemoLink(); as demoLink) {
+                  <a
+                    [routerLink]="demoLink"
+                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   >
-                    {{ pm }}
-                  </button>
+                    Live Demo
+                  </a>
                 }
               </div>
             </div>
@@ -454,12 +401,7 @@ import { ScrollableRegionDirective } from '../shared/directives/scrollable-regio
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
-  protected readonly pmService = inject(PackageManagerService);
-
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly installBar = viewChild(PackageManagerSwitcherComponent);
 
   constructor() {
     this.seo.updateMetadata({
@@ -469,62 +411,48 @@ export class HomeComponent {
       keywords:
         'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
     });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-    });
   }
 
   protected readonly features = HOME_FEATURES;
   protected readonly stats = HOME_STATS;
   protected readonly packages = HOME_PACKAGES;
   protected readonly codeTabs = HOME_CODE_TABS;
-  protected readonly packageManagers: readonly PackageManager[] = ['pnpm', 'npm', 'yarn', 'bun'];
+  protected readonly packageOptions: readonly PackageInstallOption[] = HOME_PACKAGES.map((p) => ({
+    label: p.title ?? p.name,
+    npmPackage: p.npmPackage,
+  }));
 
   protected readonly activeTabIndex = signal(0);
   protected readonly activeTab = computed(
     () => this.codeTabs[this.activeTabIndex()] ?? this.codeTabs[0],
   );
-  protected readonly installCommand = computed(() =>
-    this.pmService.getInstallCommand(
-      this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
-    ),
+  protected readonly activeNpmPackage = linkedSignal(
+    () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
   );
-  protected readonly copied = signal(false);
+  protected readonly activePackageInfo = computed(() =>
+    this.packages.find((p) => p.npmPackage === this.activeNpmPackage()),
+  );
+  protected readonly activeDocsLink = computed(
+    () => this.activePackageInfo()?.docsLink ?? this.activeTab().docsLink ?? null,
+  );
+  protected readonly activeDemoLink = computed(
+    () => this.activePackageInfo()?.demoLink ?? this.activeTab().demoLink ?? null,
+  );
 
   protected onTabChange(index: number): void {
     this.activeTabIndex.set(index);
-    this.resetCopiedState();
   }
 
-  protected selectPackageManager(pm: PackageManager): void {
-    this.pmService.setPackageManager(pm);
-    this.resetCopiedState();
+  protected onPackageSelect(npmPackage: string): void {
+    const tabIdx = this.codeTabs.findIndex((t) => t.npmPackage === npmPackage);
+    if (tabIdx !== -1) {
+      this.activeTabIndex.set(tabIdx);
+    } else {
+      this.activeNpmPackage.set(npmPackage);
+    }
   }
 
   async copyInstallCommand(): Promise<void> {
-    const command = this.installCommand();
-    const ok = await this.clipboard.writeText(command);
-    if (ok) {
-      this.copied.set(true);
-      this.liveAnnouncer.announce(`${command} copied to clipboard`);
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copied.set(false);
-        this.copyResetTimer = null;
-      }, 2000);
-    }
-  }
-
-  private resetCopiedState(): void {
-    if (this.copyResetTimer) {
-      clearTimeout(this.copyResetTimer);
-      this.copyResetTimer = null;
-    }
-    this.copied.set(false);
+    await this.installBar()?.copy();
   }
 }

@@ -1,10 +1,11 @@
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 
-export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun';
+export type PackageManager = 'ng add' | 'pnpm' | 'npm' | 'yarn' | 'bun';
 
 const STORAGE_KEY = 'ah-preferred-pm';
-const VALID_PMS: readonly PackageManager[] = ['pnpm', 'npm', 'yarn', 'bun'];
+export const PACKAGE_MANAGERS: readonly PackageManager[] = ['ng add', 'pnpm', 'npm', 'yarn', 'bun'];
+const VALID_PMS: readonly PackageManager[] = PACKAGE_MANAGERS;
 
 @Injectable({
   providedIn: 'root',
@@ -38,6 +39,8 @@ export class PackageManagerService {
 
   getInstallCommand(npmPackage: string): string {
     switch (this.current()) {
+      case 'ng add':
+        return `ng add ${npmPackage}`;
       case 'npm':
         return `npm install ${npmPackage}`;
       case 'yarn':

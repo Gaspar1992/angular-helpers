@@ -12,6 +12,8 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
+import { PACKAGES } from '../../../core/config/packages.data';
+import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import {
   DocsMarkdownService,
   type ServiceDetailMarkdownData,
@@ -57,7 +59,13 @@ const INTERFACE_COLUMNS = [
 
 @Component({
   selector: 'app-unified-service-detail',
-  imports: [DocsPageHeaderComponent, DocsApiTableComponent, CodeBlockComponent, DocsTabsComponent],
+  imports: [
+    DocsPageHeaderComponent,
+    DocsApiTableComponent,
+    CodeBlockComponent,
+    DocsTabsComponent,
+    PackageManagerSwitcherComponent,
+  ],
   template: `
     <div class="max-width-container py-12 sm:py-16 max-w-[900px]">
       @if (service(); as s) {
@@ -67,6 +75,12 @@ const INTERFACE_COLUMNS = [
           [scope]="s.scope"
           [requiresSecureContext]="s.requiresSecureContext ?? false"
         />
+
+        @if (npmPackage(); as pkg) {
+          <div class="mb-6">
+            <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
+          </div>
+        }
 
         @if (hasBrowserSupport() || hasNotes()) {
           <section
@@ -400,6 +414,12 @@ export class UnifiedServiceDetailComponent {
   });
 
   protected service = computed(() => this.config()?.service);
+
+  protected readonly npmPackage = computed(() => {
+    const section = this.config()?.section;
+    if (!section) return null;
+    return PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
+  });
 
   protected readonly activeFiles = signal<Record<number, string>>({});
 

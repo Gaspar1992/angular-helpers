@@ -77,11 +77,39 @@ describe('DocsLandingComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith(PACKAGES[0].installCmd);
+    expect(writeTextMock).toHaveBeenCalledWith(`pnpm add ${PACKAGES[0].npmPackage}`);
     expect(firstCopyBtn?.textContent?.trim()).toBe('Copied!');
     expect(announceMock).toHaveBeenCalledWith(
       expect.stringContaining(PACKAGES[0].title ?? PACKAGES[0].name),
     );
+  });
+
+  it('updates package card commands when switching package manager to ng add', async () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const ngAddTab = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('app-package-manager-switcher button[role="tab"]'),
+    ).find((btn) => btn.textContent?.trim() === 'ng add');
+    expect(ngAddTab).toBeTruthy();
+
+    ngAddTab?.click();
+    fixture.detectChanges();
+
+    const firstCard = el.querySelector('article') as HTMLElement;
+    expect(firstCard.querySelector('code')?.textContent?.trim()).toBe(
+      `ng add ${PACKAGES[0].npmPackage}`,
+    );
+
+    const firstCopyBtn = firstCard.querySelector('button[type="button"]') as HTMLButtonElement;
+    firstCopyBtn.click();
+    await Promise.resolve();
+    expect(writeTextMock).toHaveBeenCalledWith(`ng add ${PACKAGES[0].npmPackage}`);
+
+    // Repeated copy while timer is active clears previous timer, and destroy cleans up pending timer
+    firstCopyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(firstCopyBtn.textContent?.trim()).toBe('Copied!');
+    expect(() => fixture.destroy()).not.toThrow();
   });
 
   it('registers structured landing page Markdown with DocsMarkdownService and clears on destroy', () => {
