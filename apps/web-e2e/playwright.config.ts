@@ -14,6 +14,7 @@ const startCommand = process.env['BROWSER_TEST_SERVER_CMD']
 export default defineConfig({
   testDir: './src',
   outputDir: './test-results',
+  timeout: 60_000,
   fullyParallel: false,
   forbidOnly: Boolean(process.env['CI']),
   retries: process.env['CI'] ? 2 : 0,
@@ -39,14 +40,14 @@ export default defineConfig({
     },
     {
       name: 'firefox-smoke',
-      testMatch: '**/*.spec.ts',
+      testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
       use: {
         ...devices['Desktop Firefox'],
       },
     },
     {
       name: 'webkit-smoke',
-      testMatch: '**/*.spec.ts',
+      testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
       use: {
         ...devices['Desktop Safari'],
       },

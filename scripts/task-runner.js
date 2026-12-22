@@ -7,12 +7,46 @@ const task = argv[2];
 
 function runCommand(commandLine, envVars = {}) {
   return new Promise((resolve, reject) => {
+    const isWindows = process.platform === 'win32';
     const proc = spawn(commandLine, {
       stdio: 'inherit',
       shell: true,
+      detached: !isWindows,
       env: { ...env, ...envVars },
     });
+
+    const terminateTree = (signal) => {
+      if (!proc.pid) return;
+      try {
+        if (isWindows) {
+          proc.kill(signal);
+        } else {
+          process.kill(-proc.pid, signal);
+        }
+      } catch (err) {
+        if (err?.code !== 'ESRCH') {
+          console.error(err);
+        }
+      }
+    };
+
+    const onSigint = () => terminateTree('SIGINT');
+    const onSigterm = () => terminateTree('SIGTERM');
+    process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
+
+    const cleanup = () => {
+      process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+    };
+
+    proc.on('error', (err) => {
+      cleanup();
+      reject(err);
+    });
+
     proc.on('close', (code) => {
+      cleanup();
       if (code === 0) resolve();
       else reject(new Error(`Command failed: "${commandLine}" (code ${code})`));
     });
