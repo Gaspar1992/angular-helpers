@@ -3675,4 +3675,50 @@ import { WebSerialService } from '@angular-helpers/browser-web-apis';
 const serial = inject(WebSerialService);
 const port = await serial.requestPort();`,
   },
+  {
+    id: 'live-announcer',
+    name: 'LiveAnnouncerService',
+    description:
+      'Shared ARIA live region announcer for browser directives and application components. Creates at most one visually-hidden live region per document and cleans it up automatically on destroy.',
+    scope: 'root',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers',
+    category: 'system',
+    notes: [
+      'Imported from the dedicated @angular-helpers/browser-web-apis/a11y entry point.',
+      'SSR-safe: skips DOM manipulation when running outside the browser platform.',
+      'Uses polite (role="status") or assertive (role="alert") live regions and cleans up automatically via DestroyRef.',
+      'Pairs cleanly with BrowserApiError for announcing structured error feedback across browser helpers.',
+    ],
+    methods: [
+      {
+        name: 'announce',
+        signature: "announce(message: string, politeness?: 'polite' | 'assertive'): void",
+        description:
+          'Announces a message to screen readers via a shared visually-hidden ARIA live region.',
+        returns: 'void',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description: 'Clears any pending announcement timer and empties the live region text.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, inject } from '@angular/core';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-save-status',
+  template: \`<button (click)="save()">Save changes</button>\`,
+})
+export class SaveStatusComponent {
+  private readonly announcer = inject(LiveAnnouncerService);
+
+  save(): void {
+    this.announcer.announce('Changes saved to local storage', 'polite');
+  }
+}`,
+  },
 ];

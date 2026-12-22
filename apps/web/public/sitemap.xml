@@ -288,6 +288,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/live-announcer</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/payment-request</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

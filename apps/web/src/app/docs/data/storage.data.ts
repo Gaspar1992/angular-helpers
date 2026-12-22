@@ -68,7 +68,8 @@ Optimistic UI updates are written directly to the main thread signal, immediatel
             name: 'offline-settings.component.ts',
             language: 'ts',
             content: `import { Component, inject } from '@angular/core';
-import { injectStorageSignal, OfflineSyncService } from '@angular-helpers/storage';
+import { injectStorageSignal } from '@angular-helpers/storage';
+import { OfflineSyncService } from '@angular-helpers/storage/offline-sync';
 
 interface UserPreferences {
   theme: 'light' | 'dark';
@@ -157,19 +158,20 @@ export class OfflineSettingsComponent {
     description:
       'Surgical, reactive entity management store with strict immutability (Freeze-on-Write) and optional L2 storage persistence. Now with batch write debouncing and easy patch/update API.',
     scope: 'provided',
-    importPath: '@angular-helpers/storage',
+    importPath: '@angular-helpers/storage/entity-store',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'storage-io',
     notes: [
       'Enforces immutability by applying Object.freeze on all stored entities (Freeze-on-Write).',
       'Exposes reactive derived signals: list(), ids(), size(), and entities().',
+      'Uses lazy versioned signals and WeakRef tracking to avoid retaining unused granular signals.',
       'Includes automatic persistence debouncing to microtasks to batch I/O operations.',
       'Automatically cleans up granular signals when entities are deleted to prevent memory leaks.',
     ],
     methods: [],
     example: `import { Component } from '@angular/core';
-import { injectEntityStore } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 
 interface User {
   id: number;
@@ -244,7 +246,7 @@ export interface ProductRepository {
             name: 'product-indexeddb.repository.ts',
             language: 'ts',
             content: `import { Injectable, computed } from '@angular/core';
-import { injectEntityStore } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 import { Product } from './product.model';
 import { ProductRepository } from './product-repository.interface';
 
@@ -368,15 +370,15 @@ export class ProductListComponent {
     description:
       'Strategy-based storage transport implementation. Supports LocalStorage, SessionStorage, CacheAPI, and IndexedDB with automatic worker delegation support.',
     scope: 'provided',
-    importPath: '@angular-helpers/storage',
+    importPath: '@angular-helpers/storage/transports',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'storage-io',
     notes: [
       'Implements the StorageTransport interface using a Strategy router pattern.',
-      'Automatically delegates to Web Workers if STORAGE_WORKER_FACTORY is provided.',
-      'Supports AES-GCM encryption (requires explicit passphrase via SECURE_STORAGE_PASSPHRASE / provideStorage({ passphrase }) or options.passphrase) and TOON serialization.',
-      'Diagnostics route through STORAGE_LOGGER (configurable via provideStorage({ logger }), silent no-op by default).',
+      'Use composable tree-shakable feature helpers with provideStorage(...): withWebStorage(), withIndexedDB(), withCacheApi(), withWorker(), withCrypto(), and withToon().',
+      'DefaultStorageTransport uses plain JSON Web Storage in browsers (InMemoryStorageTransport on SSR) without bundling unused transports, WebCrypto, or TOON.',
+      'Diagnostics route through STORAGE_LOGGER (silent no-op by default).',
     ],
     methods: [
       {
@@ -393,15 +395,26 @@ export class ProductListComponent {
       },
     ],
     example: `// app.config.ts
-import { provideStorage } from '@angular-helpers/storage';
+import {
+  provideStorage,
+  withWebStorage,
+  withIndexedDB,
+  withCacheApi,
+  withWorker,
+  withCrypto,
+  withToon,
+} from '@angular-helpers/storage';
 
 export const appConfig = {
   providers: [
-    provideStorage({
-      passphrase: 'app-secret-passphrase',
-      workerFactory: () => new Worker(new URL('./storage.worker', import.meta.url), { type: 'module' }),
-      logger: console,
-    }),
+    provideStorage(
+      withWebStorage(),
+      withIndexedDB(),
+      withCacheApi(),
+      withWorker(() => new Worker(new URL('./storage.worker', import.meta.url), { type: 'module' })),
+      withCrypto('app-secret-passphrase'),
+      withToon(),
+    ),
   ],
 };
 
@@ -417,7 +430,7 @@ attachStorageWorker();`,
     description:
       'A reactive main-thread service that bridges network status changes to the background Http Web Worker. Monitors navigator.onLine reactively using Angular Signals, counts pending queued offline mutations, and triggers background synchronization on network recovery.',
     scope: 'provided',
-    importPath: '@angular-helpers/storage',
+    importPath: '@angular-helpers/storage/offline-sync',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers supporting window.onLine and IndexedDB',
     category: 'storage-io',
@@ -441,7 +454,7 @@ attachStorageWorker();`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { OfflineSyncService } from '@angular-helpers/storage';
+import { OfflineSyncService } from '@angular-helpers/storage/offline-sync';
 
 @Component({
   selector: 'app-offline-status',
@@ -461,7 +474,7 @@ export class OfflineStatusComponent {
     description:
       'Web Worker based storage transport. Proxies storage operations to a dedicated worker thread for high performance and isolation.',
     scope: 'provided',
-    importPath: '@angular-helpers/storage',
+    importPath: '@angular-helpers/storage/transports',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
     category: 'storage-io',
