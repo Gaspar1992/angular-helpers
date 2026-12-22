@@ -57,7 +57,7 @@ export class MediaRecorderService extends BrowserApiBaseService {
       throw new Error('MediaRecorder API not supported in this browser');
     }
 
-    if (!window.isSecureContext) {
+    if (!this.window?.isSecureContext) {
       throw new Error('MediaRecorder requires a secure context (HTTPS)');
     }
 

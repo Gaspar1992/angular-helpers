@@ -7,6 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { WINDOW } from '@angular-helpers/core';
 import type { EyeDropperResult } from '../services/eye-dropper.service';
 
 export interface EyeDropperRef {
@@ -25,6 +26,7 @@ export function injectEyeDropper(): EyeDropperRef {
   assertInInjectionContext(injectEyeDropper);
   const platformId = inject(PLATFORM_ID);
   const destroyRef = inject(DestroyRef);
+  const win = inject(WINDOW);
   const isBrowser = isPlatformBrowser(platformId);
 
   const supported = signal<boolean>(false);
@@ -36,8 +38,8 @@ export function injectEyeDropper(): EyeDropperRef {
     let destroyed = false;
     queueMicrotask(() => {
       if (destroyed) return;
-      const hasDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
-      supported.set(hasDropper && window.isSecureContext);
+      const hasDropper = Boolean(win && 'EyeDropper' in win);
+      supported.set(hasDropper && Boolean(win.isSecureContext));
     });
 
     destroyRef.onDestroy(() => {
@@ -51,7 +53,7 @@ export function injectEyeDropper(): EyeDropperRef {
       return null;
     }
 
-    const EyeDropperClass = (window as unknown as WindowWithEyeDropper).EyeDropper;
+    const EyeDropperClass = (win as unknown as WindowWithEyeDropper).EyeDropper;
     const dropper = new EyeDropperClass();
 
     isOpening.set(true);

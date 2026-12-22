@@ -36,32 +36,34 @@ export class CredentialManagementService extends BrowserApiBaseService {
   }
 
   override isSupported(): boolean {
-    return this.isBrowserEnvironment() && 'credentials' in navigator;
+    return (
+      this.isBrowserEnvironment() && Boolean(this.navigator && 'credentials' in this.navigator)
+    );
   }
 
   isPublicKeySupported(): boolean {
-    return this.isSupported() && 'PublicKeyCredential' in window;
+    return this.isSupported() && Boolean(this.window && 'PublicKeyCredential' in this.window);
   }
 
   async get(options?: CredentialRequestOptions): Promise<Credential | null> {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    return navigator.credentials.get(options);
+    return this.navigator.credentials.get(options);
   }
 
   async store(credential: Credential): Promise<void> {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    await navigator.credentials.store(credential);
+    await this.navigator.credentials.store(credential);
   }
 
   async createPasswordCredential(data: PasswordCredentialData): Promise<Credential> {
     if (!this.isSupported()) {
       throw new Error('Credential Management API not supported');
     }
-    return navigator.credentials.create({
+    return this.navigator.credentials.create({
       password: data,
     } as CredentialCreationOptions) as Promise<Credential>;
   }
@@ -70,14 +72,14 @@ export class CredentialManagementService extends BrowserApiBaseService {
     if (!this.isPublicKeySupported()) {
       throw new Error('PublicKeyCredential API not supported');
     }
-    return navigator.credentials.create({
+    return this.navigator.credentials.create({
       publicKey: options as unknown as PublicKeyCredentialCreationOptions,
     });
   }
 
   async preventSilentAccess(): Promise<void> {
     if (!this.isSupported()) return;
-    await navigator.credentials.preventSilentAccess();
+    await this.navigator.credentials.preventSilentAccess();
   }
 
   async isConditionalMediationAvailable(): Promise<boolean> {

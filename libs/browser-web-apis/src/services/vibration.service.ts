@@ -30,7 +30,7 @@ export class VibrationService extends BrowserApiBaseService {
 
   vibrate(pattern: VibrationPattern = 200): boolean {
     if (!this.isSupported()) return false;
-    return navigator.vibrate(pattern);
+    return this.navigator.vibrate(pattern);
   }
 
   success(): boolean {

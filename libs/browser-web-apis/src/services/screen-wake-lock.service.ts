@@ -34,13 +34,13 @@ export class ScreenWakeLockService extends BrowserApiBaseService {
       throw new Error('Screen Wake Lock API not supported in this browser');
     }
 
-    if (!window.isSecureContext) {
+    if (!this.window?.isSecureContext) {
       throw new Error('Screen Wake Lock API requires a secure context (HTTPS)');
     }
 
     try {
       this.explicitlyReleased = false;
-      this.sentinel = await navigator.wakeLock.request(type);
+      this.sentinel = await this.navigator.wakeLock.request(type);
 
       this.sentinel.addEventListener('release', () => {
         this.sentinel = null;
