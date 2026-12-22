@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -15,7 +23,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   template: `
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
-        @if (supported) {
+        @if (supported()) {
           <span class="badge badge-success font-black">supported</span>
         } @else {
           <span class="badge badge-error font-black">unsupported</span>
@@ -34,6 +42,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
@@ -42,6 +51,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -52,7 +62,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
-            [disabled]="observing() || !supported"
+            [disabled]="observing() || !supported()"
           >
             {{ observing() ? 'Observing…' : 'Attach Observer' }}
           </button>
@@ -121,7 +131,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly resizeBoxRef = viewChild<ElementRef>('resizeBox');
   readonly width = signal(0);
   readonly height = signal(0);
@@ -131,13 +141,19 @@ export class ResizeObserverDemoComponent implements OnDestroy {
 
   readonly fnRef = injectResizeObserver(this.resizeBoxRef);
 
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
+
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
   }
 
   attach(): void {
     const el = this.resizeBoxRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.subs.push(
       this.svc.observe(el).subscribe((entry) => {
         if (entry[0]) {

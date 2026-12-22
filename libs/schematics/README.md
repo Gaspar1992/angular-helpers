@@ -1,35 +1,87 @@
 # 🛠️ @angular-helpers/schematics
 
-Angular CLI schematics and workspace generators for `@angular-helpers/*` — scaffold browser API services, security configurations, and zoneless signal components.
+Angular CLI schematics for **Angular 22+** applications — one-command onboarding with `ng add`, typed Browser Web API wrapper services, and zoneless signal stores.
 
 ---
 
-## Quick Path
+## Installation
 
-### 1. Installation
+Install with Angular CLI (recommended — installs `@angular-helpers/browser-web-apis` and wires `provideBrowserWebApis()` into `app.config.ts`):
+
+```bash
+ng add @angular-helpers/schematics
+```
+
+Or install as a dev dependency with pnpm / npm:
 
 ```bash
 pnpm add -D @angular-helpers/schematics
 ```
 
-### 2. Available Schematics
+---
 
-```bash
-# Add @angular-helpers/browser-web-apis to an Angular project
-ng add @angular-helpers/schematics
+## Available Schematics
 
-# Generate a browser-API-backed service
-ng generate @angular-helpers/schematics:api-service --name location --api geolocation
-```
+| Schematic      | Alias   | Purpose                                                                                                          |
+| :------------- | :------ | :--------------------------------------------------------------------------------------------------------------- |
+| `ng-add`       | —       | Installs `@angular-helpers/browser-web-apis` and idempotently adds `provideBrowserWebApis()` to `app.config.ts`. |
+| `api-service`  | `api`   | Generates a typed standalone Angular 22 Browser Web API wrapper service and unit test file.                      |
+| `signal-store` | `store` | Generates a zoneless Angular 22 signal-based store with `computed()` selectors and unit test file.               |
 
 ---
 
-## Schematics Reference
+## Usage Examples
 
-| Schematic     | Purpose                                                                                                |
-| :------------ | :----------------------------------------------------------------------------------------------------- |
-| `ng-add`      | Installs `@angular-helpers/browser-web-apis` and wires `provideBrowserWebApis()` into `app.config.ts`. |
-| `api-service` | Scaffolds a typed service wrapping a selected Browser Web API with unit tests.                         |
+### 1. `ng-add`
+
+```bash
+ng add @angular-helpers/schematics
+```
+
+Options:
+
+- `--project <name>` — Target Angular project name from `angular.json`.
+- `--skip-install` — Skip running the package manager install task.
+
+### 2. `api-service`
+
+Generate a custom SSR-safe Browser Web API wrapper service:
+
+```bash
+ng generate @angular-helpers/schematics:api-service device-info
+```
+
+Or wrap a `@angular-helpers/browser-web-apis` signal primitive (`geolocation`, `clipboard`, `battery`, `notifications`, `fullscreen`, `wake-lock`, `web-share`, `custom`):
+
+```bash
+ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
+```
+
+Options:
+
+- `name` (required) — Service name (e.g. `user-location`).
+- `--api <preset>` — Browser API preset (`custom`, `geolocation`, `clipboard`, `battery`, `notifications`, `fullscreen`, `wake-lock`, `web-share`). Defaults to `custom`.
+- `--path <dir>` — Custom directory path (defaults to `<sourceRoot>/app/services`).
+- `--project <name>` — Target Angular project name.
+- `--flat` — Create files directly in the target path without a subdirectory.
+- `--skip-tests` — Skip generating the `.spec.ts` unit test file.
+
+### 3. `signal-store`
+
+Generate a zoneless Angular 22 signal store with typed state, `computed()` selectors, and immutable updaters:
+
+```bash
+ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
+```
+
+Options:
+
+- `name` (required) — Store name (e.g. `todos`, `shopping-cart`).
+- `--entity <TypeName>` — Optional TypeScript interface name for store items (defaults to `<ClassifiedName>Item`).
+- `--path <dir>` — Custom directory path (defaults to `<sourceRoot>/app/stores`).
+- `--project <name>` — Target Angular project name.
+- `--flat` — Create files directly in the target path without a subdirectory.
+- `--skip-tests` — Skip generating the `.spec.ts` unit test file.
 
 ---
 

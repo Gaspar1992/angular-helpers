@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   IntersectionObserverService,
@@ -15,7 +23,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   template: `
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
-        @if (supported) {
+        @if (supported()) {
           <span class="badge badge-success font-black">supported</span>
         } @else {
           <span class="badge badge-error font-black">unsupported</span>
@@ -34,6 +42,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
@@ -42,6 +51,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -52,7 +62,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
-            [disabled]="observing() || !supported"
+            [disabled]="observing() || !supported()"
           >
             {{ observing() ? 'Observing…' : 'Attach Observer' }}
           </button>
@@ -80,7 +90,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <p
           class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
         >
-          <span class="animate-bounce">↓</span> Scroll down inside this box
+          <span aria-hidden="true">↓</span> Scroll down inside this box
         </p>
         <div class="h-48"></div>
         <div
@@ -103,13 +113,19 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly intersectBoxRef = viewChild<ElementRef>('intersectBox');
   readonly intersectScrollRef = viewChild<ElementRef>('intersectScroll');
   readonly isIntersecting = signal(false);
   readonly observing = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly fnRef = injectIntersectionObserver(this.intersectBoxRef, { threshold: 0.1 });
+
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
@@ -118,7 +134,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   attach(): void {
     const el = this.intersectBoxRef()?.nativeElement as Element | undefined;
     const root = this.intersectScrollRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.subs.push(
       this.svc
         .observeVisibility(el, { root: root ?? null, threshold: 0.1 })

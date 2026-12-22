@@ -33,6 +33,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
@@ -41,6 +42,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn

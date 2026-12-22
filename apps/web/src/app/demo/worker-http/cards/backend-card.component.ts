@@ -19,7 +19,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-4">
         <div class="flex flex-col">
-          <p class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60 mb-4">
+          <p class="text-[9px] font-black uppercase tracking-widest text-primary mb-4">
             Live HTTP Call via Worker
           </p>
           <div class="flex flex-wrap gap-3 mb-6">
@@ -59,7 +59,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
         </div>
 
         <div>
-          <p class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60 mb-4">
+          <p class="text-[9px] font-black uppercase tracking-widest text-primary mb-4">
             URL Routing Simulation
           </p>
           <p class="text-xs text-base-content/70 mb-4">
@@ -78,7 +78,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                 @if (entry.worker) {
                   <span class="badge badge-primary badge-sm font-black">{{ entry.worker }}</span>
                 } @else {
-                  <span class="badge badge-ghost badge-sm opacity-50 font-black">main-thread</span>
+                  <span class="badge badge-ghost badge-sm font-black">main-thread</span>
                 }
               </div>
             }

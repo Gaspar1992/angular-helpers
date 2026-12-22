@@ -1,15 +1,31 @@
-import { Injectable } from '@angular/core';
+import { Injectable, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideUniversalBrowserMocks } from '@angular-helpers/core';
 import { provideStorage } from './providers';
 import {
+  withCacheApi,
+  withCrypto,
+  withIndexedDB,
+  withToon,
+  withWebStorage,
+  withWorker,
+} from './features';
+import {
   SECURE_STORAGE_PASSPHRASE,
+  STORAGE_CRYPTO,
   STORAGE_LOGGER,
+  STORAGE_SERIALIZERS,
   STORAGE_TRANSPORT,
+  STORAGE_TRANSPORT_ENTRIES,
+  STORAGE_WORKER_TRANSPORT,
   type StorageLogger,
 } from './tokens/storage.tokens';
 import { STORAGE_WORKER_FACTORY } from './tokens/worker.tokens';
-import { InMemoryStorageTransport } from './services/transports/in-memory.transport';
+import {
+  DefaultStorageTransport,
+  InMemoryStorageTransport,
+} from '@angular-helpers/storage/transports';
 import type { StorageTransport } from './services/storage-transport';
 
 @Injectable()
@@ -20,6 +36,16 @@ class CustomClassTransport implements StorageTransport {
 }
 
 describe('provideStorage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
   it('provides empty environment providers when called without config', () => {
     TestBed.configureTestingModule({
       providers: [provideStorage()],
@@ -69,5 +95,318 @@ describe('provideStorage', () => {
     });
 
     expect(TestBed.inject(STORAGE_LOGGER)).toBe(customLogger);
+  });
+
+  describe('composable with*() features', () => {
+    it('registers withIndexedDB(), withWebStorage(), withCrypto(), and withToon()', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideStorage(
+            withIndexedDB(),
+            withWebStorage(),
+            withCrypto('strong-app-passphrase'),
+            withToon(),
+          ),
+        ],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+      expect(transport).toBeTruthy();
+      expect(TestBed.inject(STORAGE_CRYPTO)).toBeTruthy();
+      expect(TestBed.inject(STORAGE_SERIALIZERS).some((s) => s.name === 'toon')).toBe(true);
+      expect(TestBed.inject(STORAGE_TRANSPORT_ENTRIES).length).toBe(2);
+
+      // Plain Web Storage write & read
+      await transport.write('plain-key', { hello: 'world' }, { storageType: 'local' });
+      expect(await transport.read('plain-key', { storageType: 'local' })).toEqual({
+        hello: 'world',
+      });
+
+      // Encrypted Web Storage write & read
+      await transport.write(
+        'enc-key',
+        { secret: 'classified' },
+        { storageType: 'local', encrypt: true },
+      );
+      expect(localStorage.getItem('enc-key')).not.toContain('classified');
+      expect(await transport.read('enc-key', { storageType: 'local', encrypt: true })).toEqual({
+        secret: 'classified',
+      });
+
+      // TOON serialized Web Storage write & read
+      await transport.write(
+        'toon-key',
+        { items: [1, 2, 3] },
+        { storageType: 'local', serializer: 'toon' },
+      );
+      expect(
+        await transport.read('toon-key', { storageType: 'local', serializer: 'toon' }),
+      ).toEqual({ items: [1, 2, 3] });
+
+      // Delete
+      await transport.delete('plain-key', { storageType: 'local' });
+      expect(await transport.read('plain-key', { storageType: 'local' })).toBeUndefined();
+    });
+
+    it('registers withCacheApi() and delegates cacheapi operations', async () => {
+      const cacheStore = new Map<string, Response>();
+      const mockCache = {
+        match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+        put: vi.fn(async (url: string, res: Response) => {
+          cacheStore.set(url, res.clone());
+        }),
+        delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withCacheApi())],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+      await transport.write('cache-k', { v: 42 }, { storageType: 'cacheapi' });
+      expect(await transport.read('cache-k', { storageType: 'cacheapi' })).toEqual({ v: 42 });
+    });
+
+    it('registers withWorker() and delegates read, write, delete, and onChange to WorkerStorageTransport', async () => {
+      const mockWorker = {
+        postMessage: vi.fn(),
+        onmessage: null as any,
+        onerror: null as any,
+        terminate: vi.fn(),
+      };
+      const factory = () => mockWorker as unknown as Worker;
+
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withWorker(factory))],
+      });
+
+      expect(TestBed.inject(STORAGE_WORKER_FACTORY)).toBe(factory);
+      expect(TestBed.inject(STORAGE_WORKER_TRANSPORT)).toBeTruthy();
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      // Write via worker
+      const writePromise = transport.write('w-key', { ok: true });
+      expect(mockWorker.postMessage).toHaveBeenCalled();
+      const writeReqId = mockWorker.postMessage.mock.calls[0][0].requestId;
+      mockWorker.onmessage?.({ data: { type: 'response', requestId: writeReqId } });
+      await writePromise;
+
+      // Read via worker
+      const readPromise = transport.read<{ ok: boolean }>('w-key');
+      const readReqId = mockWorker.postMessage.mock.calls[1][0].requestId;
+      mockWorker.onmessage?.({
+        data: { type: 'response', requestId: readReqId, payload: { ok: true } },
+      });
+      expect(await readPromise).toEqual({ ok: true });
+
+      // Delete via worker
+      const deletePromise = transport.delete('w-key');
+      const deleteReqId = mockWorker.postMessage.mock.calls[2][0].requestId;
+      mockWorker.onmessage?.({ data: { type: 'response', requestId: deleteReqId } });
+      await deletePromise;
+
+      // onChange via worker
+      const cb = vi.fn();
+      const unsub = transport.onChange?.('w-key', cb);
+      expect(unsub).toBeTypeOf('function');
+      unsub?.();
+    });
+
+    it('handles memory storageType, BroadcastChannel sync, onChange, and placeholder passphrase errors', async () => {
+      const listeners = new Set<(event: MessageEvent) => void>();
+      const postMessage = vi.fn();
+      const close = vi.fn();
+      class MockBroadcastChannel {
+        postMessage = postMessage;
+        close = close;
+        addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+          listeners.add(fn);
+        }
+        removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+          listeners.delete(fn);
+        }
+      }
+      vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withWebStorage(), withCrypto())],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      // Placeholder passphrase error when withCrypto() has no custom passphrase
+      await expect(transport.write('k', 'v', { encrypt: true })).rejects.toThrow(
+        /no custom passphrase/,
+      );
+
+      // Memory storageType read/write/delete
+      await transport.write('mem-key', { m: 1 }, { storageType: 'memory' });
+      expect(await transport.read('mem-key', { storageType: 'memory' })).toEqual({ m: 1 });
+      await transport.delete('mem-key', { storageType: 'memory' });
+      expect(await transport.read('mem-key', { storageType: 'memory' })).toBeUndefined();
+
+      // onChange + BroadcastChannel write & delete events
+      await transport.write('sync-key', { count: 7 }, { storageType: 'local' });
+      const received: unknown[] = [];
+      const unsub = transport.onChange?.('sync-key', (val) => received.push(val), {
+        storageType: 'local',
+      });
+
+      for (const listener of listeners) {
+        listener({ data: { type: 'write', key: 'sync-key' } } as MessageEvent);
+      }
+      await new Promise((r) => setTimeout(r, 0));
+      expect(received).toContainEqual({ count: 7 });
+
+      for (const listener of listeners) {
+        listener({ data: { type: 'delete', key: 'sync-key' } } as MessageEvent);
+      }
+      expect(received).toContain(undefined);
+
+      unsub?.();
+      expect(listeners.size).toBe(0);
+
+      TestBed.resetTestingModule();
+      expect(close).toHaveBeenCalled();
+    });
+
+    it('throws clear runtime errors when encrypt, toon, or unregistered storageType is requested', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withWebStorage())],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      await expect(transport.write('k', { a: 1 }, { encrypt: true })).rejects.toThrow(
+        /withCrypto\(\)/,
+      );
+      await expect(transport.read('k', { encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+      await expect(transport.write('k', { a: 1 }, { serializer: 'toon' })).rejects.toThrow(
+        /withToon\(\)/,
+      );
+      await expect(transport.read('k', { serializer: 'toon' })).rejects.toThrow(/withToon\(\)/);
+      await expect(transport.write('k', { a: 1 }, { storageType: 'indexeddb' })).rejects.toThrow(
+        /withIndexedDB\(\)/,
+      );
+      await expect(transport.write('k', { a: 1 }, { storageType: 'cacheapi' })).rejects.toThrow(
+        /withCacheApi\(\)/,
+      );
+    });
+
+    it('falls back to in-memory storage during SSR without touching browser globals', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideUniversalBrowserMocks(),
+          provideStorage(withWebStorage()),
+        ],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+      await transport.write('ssr-key', { rendered: 'server' }, { storageType: 'local' });
+      expect(await transport.read('ssr-key', { storageType: 'local' })).toEqual({
+        rendered: 'server',
+      });
+    });
+
+    it('supports combining StorageConfig with with*() features', () => {
+      const customLogger: StorageLogger = { warn: vi.fn(), error: vi.fn() };
+      TestBed.configureTestingModule({
+        providers: [provideStorage({ logger: customLogger }, withWebStorage())],
+      });
+
+      expect(TestBed.inject(STORAGE_LOGGER)).toBe(customLogger);
+      expect(TestBed.inject(STORAGE_TRANSPORT)).toBeTruthy();
+    });
+  });
+
+  describe('DefaultStorageTransport', () => {
+    it('supports plain JSON local, session, and memory storage without extra features', async () => {
+      TestBed.configureTestingModule({});
+      const transport = TestBed.inject(DefaultStorageTransport);
+
+      await transport.write('def-local', { a: 1 }, { storageType: 'local' });
+      expect(await transport.read('def-local', { storageType: 'local' })).toEqual({ a: 1 });
+      await transport.delete('def-local', { storageType: 'local' });
+      expect(await transport.read('def-local', { storageType: 'local' })).toBeUndefined();
+
+      await transport.write('def-session', { b: 2 }, { storageType: 'session' });
+      expect(await transport.read('def-session', { storageType: 'session' })).toEqual({ b: 2 });
+
+      await transport.write('def-mem', { c: 3 }, { storageType: 'memory' });
+      expect(await transport.read('def-mem', { storageType: 'memory' })).toEqual({ c: 3 });
+    });
+
+    it('throws clear runtime errors for encrypt, toon, indexeddb, and cacheapi', async () => {
+      TestBed.configureTestingModule({});
+      const transport = TestBed.inject(DefaultStorageTransport);
+
+      await expect(transport.write('k', 'v', { encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+      await expect(transport.write('k', 'v', { serializer: 'toon' })).rejects.toThrow(
+        /withToon\(\)/,
+      );
+      await expect(transport.write('k', 'v', { storageType: 'indexeddb' })).rejects.toThrow(
+        /withIndexedDB\(\)/,
+      );
+      await expect(transport.write('k', 'v', { storageType: 'cacheapi' })).rejects.toThrow(
+        /withCacheApi\(\)/,
+      );
+    });
+
+    it('falls back to in-memory storage during SSR', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }, provideUniversalBrowserMocks()],
+      });
+
+      const transport = TestBed.inject(DefaultStorageTransport);
+      const ssrValues: unknown[] = [];
+      const unsub = transport.onChange('ssr-def', (v) => ssrValues.push(v));
+      await transport.write('ssr-def', { ok: true });
+      expect(await transport.read('ssr-def')).toEqual({ ok: true });
+      expect(ssrValues).toEqual([{ ok: true }]);
+      await transport.delete('ssr-def');
+      expect(await transport.read('ssr-def')).toBeUndefined();
+      unsub();
+    });
+
+    it('handles corrupted JSON, browser storage events, memory onChange, and outside-DI instantiation', async () => {
+      const customLogger: StorageLogger = { warn: vi.fn(), error: vi.fn() };
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_LOGGER, useValue: customLogger }],
+      });
+
+      const transport = TestBed.inject(DefaultStorageTransport);
+
+      // Corrupted JSON logs error and returns undefined
+      localStorage.setItem('bad-json', '{not valid json');
+      expect(await transport.read('bad-json')).toBeUndefined();
+      expect(customLogger.error).toHaveBeenCalled();
+
+      // Browser StorageEvent listener (valid + invalid JSON + unsubscribe)
+      const received: unknown[] = [];
+      const unsub = transport.onChange('evt-key', (v) => received.push(v));
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'evt-key', newValue: JSON.stringify({ n: 42 }) }),
+      );
+      window.dispatchEvent(new StorageEvent('storage', { key: 'evt-key', newValue: '{broken' }));
+      expect(received).toEqual([{ n: 42 }]);
+      unsub();
+
+      // Memory onChange
+      const memReceived: unknown[] = [];
+      const unsubMem = transport.onChange('mem-evt', (v) => memReceived.push(v), {
+        storageType: 'memory',
+      });
+      await transport.write('mem-evt', { m: 9 }, { storageType: 'memory' });
+      expect(memReceived).toEqual([{ m: 9 }]);
+      unsubMem();
+
+      // Direct instantiation outside Angular injection context
+      const standalone = new DefaultStorageTransport();
+      await standalone.write('standalone-k', 'ok');
+      expect(await standalone.read('standalone-k')).toBe('ok');
+    });
   });
 });

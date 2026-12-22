@@ -337,63 +337,71 @@ export class PatternComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the Web Crypto SubtleCrypto API is available in the current environment.',
         returns: 'boolean',
       },
       {
         name: 'hash',
         signature: 'hash(data: string | ArrayBuffer, algorithm: HashAlgorithm): Promise<string>',
-        description: 'Public method hash.',
+        description:
+          'Computes a hex-encoded cryptographic digest of a string or ArrayBuffer using the specified hash algorithm (default SHA-256).',
         returns: 'Promise<string>',
       },
       {
         name: 'generateAesKey',
         signature: 'generateAesKey(length: AesKeyLength): Promise<CryptoKey>',
-        description: 'Public method generateAesKey.',
+        description:
+          'Generates a new AES-GCM CryptoKey with the specified key length (default 256 bits).',
         returns: 'Promise<CryptoKey>',
       },
       {
         name: 'encryptAes',
         signature:
           'encryptAes(key: CryptoKey, data: string | ArrayBuffer): Promise<AesEncryptResult>',
-        description: 'Public method encryptAes.',
+        description:
+          'Encrypts a string or ArrayBuffer using AES-GCM with a freshly generated random IV.',
         returns: 'Promise<AesEncryptResult>',
       },
       {
         name: 'decryptAes',
         signature:
           'decryptAes(key: CryptoKey, ciphertext: ArrayBuffer, iv: Uint8Array<ArrayBuffer>): Promise<string>',
-        description: 'Public method decryptAes.',
+        description:
+          'Decrypts an AES-GCM ciphertext ArrayBuffer with the given key and IV back to a UTF-8 string.',
         returns: 'Promise<string>',
       },
       {
         name: 'exportKey',
         signature: 'exportKey(key: CryptoKey): Promise<JsonWebKey>',
-        description: 'Public method exportKey.',
+        description: 'Exports a CryptoKey in JSON Web Key (JWK) format.',
         returns: 'Promise<JsonWebKey>',
       },
       {
         name: 'importAesKey',
         signature: 'importAesKey(jwk: JsonWebKey): Promise<CryptoKey>',
-        description: 'Public method importAesKey.',
+        description:
+          'Imports a JSON Web Key (JWK) as an AES-GCM CryptoKey for encryption and decryption.',
         returns: 'Promise<CryptoKey>',
       },
       {
         name: 'generateRandomBytes',
         signature: 'generateRandomBytes(length: number): Uint8Array',
-        description: 'Public method generateRandomBytes.',
+        description:
+          'Fills and returns a cryptographically secure random Uint8Array of the requested byte length.',
         returns: 'Uint8Array',
       },
       {
         name: 'randomUUID',
         signature: 'randomUUID(): string',
-        description: 'Public method randomUUID.',
+        description: 'Generates a cryptographically strong RFC 4122 version 4 UUID string.',
         returns: 'string',
       },
       {
         name: 'generateHmacKey',
         signature: 'generateHmacKey(algorithm: HmacAlgorithm): Promise<CryptoKey>',
-        description: 'Public method generateHmacKey.',
+        description:
+          'Generates an HMAC CryptoKey for signing and verifying messages with the specified hash algorithm.',
         returns: 'Promise<CryptoKey>',
       },
       {
@@ -413,7 +421,8 @@ export class PatternComponent {
       {
         name: 'importHmacKey',
         signature: 'importHmacKey(jwk: JsonWebKey, algorithm: HmacAlgorithm): Promise<CryptoKey>',
-        description: 'Public method importHmacKey.',
+        description:
+          'Imports a JSON Web Key (JWK) as an HMAC CryptoKey for signing and verifying messages.',
         returns: 'Promise<CryptoKey>',
       },
     ],
@@ -465,7 +474,8 @@ export class CryptoComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when both Web Crypto and Web Storage APIs are available in the current environment.',
         returns: 'boolean',
       },
       {
@@ -554,7 +564,8 @@ export class UserSettingsComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when running in a browser environment where input sanitization can operate.',
         returns: 'boolean',
       },
       {
@@ -741,7 +752,8 @@ export class SessionGuard {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when Fetch and Web Crypto APIs required for k-anonymity password checks are available.',
         returns: 'boolean',
       },
       {
@@ -784,7 +796,8 @@ export class RegistrationComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when running in a browser environment with cookie and DOM access.',
         returns: 'boolean',
       },
       {
@@ -927,7 +940,8 @@ export class SearchComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description: 'Public method isSupported.',
+        description:
+          'Returns true when the Async Clipboard API is available in the current environment.',
         returns: 'boolean',
       },
       {

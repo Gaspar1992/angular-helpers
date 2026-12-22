@@ -27,10 +27,12 @@ export class PageVisibilityService extends BrowserApiBaseService {
     return document.visibilityState as VisibilityState;
   }
 
+  /** Emits the document's VisibilityState ('visible' or 'hidden') whenever page visibility changes. */
   watch(): Observable<VisibilityState> {
     return pageVisibilityStream();
   }
 
+  /** Emits true when the page is visible and false when hidden. */
   watchVisibility(): Observable<boolean> {
     return pageVisibilityStream().pipe(map((s) => s === 'visible'));
   }

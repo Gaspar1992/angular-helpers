@@ -37,7 +37,7 @@ interface StreamCapability {
             [class.border-yellow-500/20]="detectionResult()?.needsPolyfill"
           >
             <div class="flex items-center justify-between mb-2">
-              <span class="font-black text-xs uppercase tracking-widest opacity-60">
+              <span class="font-black text-xs uppercase tracking-widest text-text-muted">
                 Polyfill Required
               </span>
               <span
@@ -63,7 +63,7 @@ interface StreamCapability {
 
           <!-- User Agent -->
           <div class="mono-block">
-            <span class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60">
+            <span class="text-[9px] font-black uppercase tracking-widest text-primary">
               User Agent
             </span>
             <p

@@ -1,11 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-web-transport-demo',
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -18,14 +19,21 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <span class="badge badge-outline font-black uppercase">{{ wt.status() }}</span>
       </ng-container>
 
-      <div class="svc-controls mb-6 flex flex-wrap gap-3">
-        <input
-          type="text"
-          class="input input-bordered flex-1 min-w-[220px]"
-          [value]="inputUrl()"
-          (input)="updateInput($event)"
-          placeholder="https://echo.webtransport.day"
-        />
+      <div class="svc-controls mb-6 flex flex-wrap gap-3" [style.align-items]="'flex-end'">
+        <app-demo-field
+          fieldId="wt-server-url"
+          label="WebTransport URL"
+          class="flex-1 min-w-[220px]"
+        >
+          <input
+            id="wt-server-url"
+            type="text"
+            class="input input-bordered w-full"
+            [value]="inputUrl()"
+            (input)="updateInput($event)"
+            placeholder="https://echo.webtransport.day"
+          />
+        </app-demo-field>
         <button
           class="btn btn-primary font-black"
           (click)="connect()"

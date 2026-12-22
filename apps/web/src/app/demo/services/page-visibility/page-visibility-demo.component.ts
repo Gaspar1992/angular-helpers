@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -12,7 +12,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   template: `
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
-        @if (supported) {
+        @if (supported()) {
           <span class="badge badge-success font-black">supported</span>
         } @else {
           <span class="badge badge-error font-black">unsupported</span>
@@ -31,6 +31,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
@@ -39,6 +40,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -54,7 +56,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               @if (visibilityState() === 'visible') {
                 <span class="badge badge-success font-black">{{ visibilityState() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ visibilityState() }}</span>
+                <span class="badge badge-ghost font-black">{{ visibilityState() }}</span>
               }
             </span>
           </div>
@@ -69,7 +71,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               @if (fnRef.state() === 'visible') {
                 <span class="badge badge-success font-black">{{ fnRef.state() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ fnRef.state() }}</span>
+                <span class="badge badge-ghost font-black">{{ fnRef.state() }}</span>
               }
             </span>
           </div>
@@ -91,21 +93,25 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly pageVisible = signal(true);
   readonly visibilityState = signal<string>('visible');
   readonly fnRef = injectPageVisibility();
 
   constructor() {
-    if (this.supported) {
-      this.subs.push(
-        this.svc.watch().subscribe((s) => {
-          this.visibilityState.set(s);
-          this.pageVisible.set(s === 'visible');
-        }),
-      );
-    }
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (isSupported) {
+        this.subs.push(
+          this.svc.watch().subscribe((s) => {
+            this.visibilityState.set(s);
+            this.pageVisible.set(s === 'visible');
+          }),
+        );
+      }
+    });
   }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {

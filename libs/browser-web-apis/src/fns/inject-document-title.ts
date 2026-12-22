@@ -1,5 +1,4 @@
 import {
-  assertInInjectionContext,
   DestroyRef,
   DOCUMENT,
   effect,
@@ -9,8 +8,9 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-export interface DocumentTitleOptions {
+export interface DocumentTitleOptions extends InjectorOptions {
   restoreOnDestroy?: boolean;
 }
 
@@ -27,31 +27,32 @@ export function injectDocumentTitle(
   initialTitle?: string,
   options?: DocumentTitleOptions,
 ): DocumentTitleRef {
-  assertInInjectionContext(injectDocumentTitle);
-  const platformId = inject(PLATFORM_ID);
-  const doc = inject(DOCUMENT);
-  const isBrowser = isPlatformBrowser(platformId);
+  return assertInjector(injectDocumentTitle, options?.injector, () => {
+    const platformId = inject(PLATFORM_ID);
+    const doc = inject(DOCUMENT);
+    const isBrowser = isPlatformBrowser(platformId);
 
-  const initialVal = initialTitle ?? (isBrowser ? doc.title : '');
-  const titleSig = signal<string>(initialVal);
+    const initialVal = initialTitle ?? (isBrowser ? doc.title : '');
+    const titleSig = signal<string>(initialVal);
 
-  if (isBrowser) {
-    const originalTitle = doc.title;
+    if (isBrowser) {
+      const originalTitle = doc.title;
 
-    effect(() => {
-      const currentTitle = titleSig();
-      doc.title = currentTitle;
-    });
-
-    if (options?.restoreOnDestroy) {
-      const destroyRef = inject(DestroyRef);
-      destroyRef.onDestroy(() => {
-        doc.title = originalTitle;
+      effect(() => {
+        const currentTitle = titleSig();
+        doc.title = currentTitle;
       });
-    }
-  }
 
-  return {
-    title: titleSig,
-  };
+      if (options?.restoreOnDestroy) {
+        const destroyRef = inject(DestroyRef);
+        destroyRef.onDestroy(() => {
+          doc.title = originalTitle;
+        });
+      }
+    }
+
+    return {
+      title: titleSig,
+    };
+  });
 }

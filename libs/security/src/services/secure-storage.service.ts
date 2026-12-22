@@ -58,6 +58,7 @@ export class SecureStorageService {
     };
   }
 
+  /** Returns true when both Web Crypto and Web Storage APIs are available in the current environment. */
   isSupported(): boolean {
     const storageProp =
       this.storageConfig.storage === 'session' ? 'sessionStorage' : 'localStorage';

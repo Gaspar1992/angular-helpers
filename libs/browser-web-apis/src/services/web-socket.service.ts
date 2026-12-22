@@ -98,6 +98,7 @@ export class WebSocketService extends BrowserApiBaseService {
    * status signal, request/response, and proper reconnect. This wrapper will be removed
    * in v22.
    */
+  /** Opens a WebSocket connection using the provided WebSocketConfig and emits connection status updates. */
   connect(config: WebSocketConfig): Observable<WebSocketStatus> {
     this.ensureSupported();
     this.warnLegacyOnce();
@@ -125,6 +126,7 @@ export class WebSocketService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use {@link createClient} and call `client.close()`. */
+  /** Closes the active WebSocket connection and stops reconnection attempts. */
   disconnect(): void {
     if (this.legacyClient) {
       this.legacyClient.close();
@@ -133,22 +135,33 @@ export class WebSocketService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use the client returned by {@link createClient}. */
+  /** Serializes and sends a typed WebSocketMessage<T> over the active WebSocket connection. */
   send<T>(message: WebSocketMessage<T>): void {
     if (!this.legacyClient) {
-      throw new Error('No active legacy WebSocket. Call connect() first or use createClient().');
+      throw this.createError(
+        'No active legacy WebSocket. Call connect() first or use createClient().',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     this.legacyClient.send(message);
   }
 
   /** @deprecated Use the client returned by {@link createClient}. */
+  /** Sends a raw string payload directly over the active WebSocket connection. */
   sendRaw(data: string): void {
     if (!this.legacyClient) {
-      throw new Error('No active legacy WebSocket. Call connect() first or use createClient().');
+      throw this.createError(
+        'No active legacy WebSocket. Call connect() first or use createClient().',
+        undefined,
+        'NOT_INITIALIZED',
+      );
     }
     this.legacyClient.sendRaw(data);
   }
 
   /** @deprecated Use `client.status` from {@link createClient}. */
+  /** Returns an Observable emitting WebSocketStatus transitions for the connection. */
   getStatus(): Observable<WebSocketStatus> {
     return new Observable<WebSocketStatus>((observer) => {
       if (!this.legacyClient) {
@@ -168,6 +181,7 @@ export class WebSocketService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `client.messages$` from {@link createClient}. */
+  /** Returns an Observable of all incoming typed WebSocketMessage<T> messages. */
   getMessages<T = unknown>(): Observable<WebSocketMessage<T>> {
     if (!this.legacyClient) {
       return new Observable<WebSocketMessage<T>>(() => {
@@ -178,6 +192,7 @@ export class WebSocketService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use `client.messagesByType()` from {@link createClient}. */
+  /** Returns an Observable of incoming messages filtered by the given message type. */
   getMessagesByType<T = unknown>(type: string): Observable<WebSocketMessage<T>> {
     if (!this.legacyClient) {
       return new Observable<WebSocketMessage<T>>(() => {
@@ -188,16 +203,19 @@ export class WebSocketService extends BrowserApiBaseService {
   }
 
   /** @deprecated Use the client returned by {@link createClient}. */
+  /** Returns the underlying native WebSocket instance, or null if disconnected. */
   getNativeWebSocket(): WebSocket | null {
     return this.legacyClient?.getNativeSocket() ?? null;
   }
 
   /** @deprecated Use `client.status()` from {@link createClient}. */
+  /** Returns true when the WebSocket is currently open and ready to send data. */
   isConnected(): boolean {
     return this.legacyClient?.status().state === 'open';
   }
 
   /** @deprecated Use the native socket via `client.getNativeSocket()`. */
+  /** Returns the numeric WebSocket.readyState value (or WebSocket.CLOSED when disconnected). */
   getReadyState(): number {
     return this.legacyClient?.getNativeSocket()?.readyState ?? WebSocket.CLOSED;
   }

@@ -56,7 +56,15 @@ describe('OlVectorLayerComponent', () => {
   });
 
   const buildHarness = async (
-    inputs: { id: string; url?: string; features?: any[]; autoFit?: any } = { id: 'v-layer' },
+    inputs: {
+      id: string;
+      source?: any;
+      url?: string;
+      format?: any;
+      coordinateProjection?: string;
+      features?: any[];
+      autoFit?: any;
+    } = { id: 'v-layer' },
   ) => {
     const parent = await ensureRootInjector();
     const env = createEnvironmentInjector(
@@ -78,8 +86,17 @@ describe('OlVectorLayerComponent', () => {
     });
 
     componentRef.setInput('id', inputs.id);
+    if (inputs.source !== undefined) {
+      componentRef.setInput('source', inputs.source);
+    }
     if (inputs.url !== undefined) {
       componentRef.setInput('url', inputs.url);
+    }
+    if (inputs.format !== undefined) {
+      componentRef.setInput('format', inputs.format);
+    }
+    if (inputs.coordinateProjection !== undefined) {
+      componentRef.setInput('coordinateProjection', inputs.coordinateProjection);
     }
     if (inputs.features !== undefined) {
       componentRef.setInput('features', inputs.features);
@@ -92,7 +109,7 @@ describe('OlVectorLayerComponent', () => {
     componentRef.changeDetectorRef.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    return { componentRef, host };
+    return { componentRef, host, appRef };
   };
 
   it('does not call updateFeatures when features is undefined and url is configured', async () => {
@@ -162,5 +179,123 @@ describe('OlVectorLayerComponent', () => {
     // Flush microtasks
     await Promise.resolve();
     expect(layerServiceMock.fitToLayer).toHaveBeenCalledWith('v-layer', undefined);
+  });
+
+  it('calls updateFeatures once and does not call updateVectorLayerConfig when [source] Feature[] changes', async () => {
+    const initialFeatures = [{ id: 'f1', geometry: { type: 'Point', coordinates: [0, 0] } }];
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-reactive-array',
+      source: initialFeatures,
+    });
+
+    layerServiceMock.updateFeatures.mockClear();
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    const updatedFeatures = [
+      initialFeatures[0],
+      { id: 'f2', geometry: { type: 'Point', coordinates: [1, 1] } },
+    ];
+    componentRef.setInput('source', updatedFeatures);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledWith(
+      'v-reactive-array',
+      updatedFeatures,
+    );
+    expect(layerServiceMock.updateVectorLayerConfig).not.toHaveBeenCalled();
+
+    componentRef.destroy();
+  });
+
+  it('does not call updateVectorLayerConfig when [source] VectorSourceConfig keeps url, format, and coordinateProjection unchanged', async () => {
+    const f1 = { id: 'f1', geometry: { type: 'Point', coordinates: [0, 0] } };
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-reactive-cfg',
+      source: {
+        url: 'https://example.com/a.geojson',
+        format: 'geojson',
+        coordinateProjection: 'EPSG:4326',
+        features: [f1],
+      },
+    });
+
+    layerServiceMock.updateFeatures.mockClear();
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    const f2 = { id: 'f2', geometry: { type: 'Point', coordinates: [2, 2] } };
+    componentRef.setInput('source', {
+      url: 'https://example.com/a.geojson',
+      format: 'geojson',
+      coordinateProjection: 'EPSG:4326',
+      features: [f1, f2],
+    });
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledWith('v-reactive-cfg', [f1, f2]);
+    expect(layerServiceMock.updateVectorLayerConfig).not.toHaveBeenCalled();
+
+    componentRef.destroy();
+  });
+
+  it('calls updateVectorLayerConfig when url, format, or coordinateProjection changes', async () => {
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-config-change',
+      url: 'https://example.com/v1.geojson',
+      format: 'geojson',
+      coordinateProjection: 'EPSG:4326',
+    });
+
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    componentRef.setInput('url', 'https://example.com/v2.geojson');
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledWith('v-config-change', {
+      url: 'https://example.com/v2.geojson',
+      format: 'geojson',
+      coordinateProjection: 'EPSG:4326',
+      features: undefined,
+    });
+
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    componentRef.setInput('format', 'topojson');
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledWith('v-config-change', {
+      url: 'https://example.com/v2.geojson',
+      format: 'topojson',
+      coordinateProjection: 'EPSG:4326',
+      features: undefined,
+    });
+
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    componentRef.setInput('coordinateProjection', 'EPSG:3857');
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledWith('v-config-change', {
+      url: 'https://example.com/v2.geojson',
+      format: 'topojson',
+      coordinateProjection: 'EPSG:3857',
+      features: undefined,
+    });
+
+    componentRef.destroy();
   });
 });

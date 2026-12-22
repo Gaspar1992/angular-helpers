@@ -12,6 +12,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
 import { SECURITY_SNIPPETS } from '../security/security.snippets';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 interface SignupModel {
   email: string;
@@ -22,7 +23,14 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [JsonPipe, FormField, DemoHeroComponent, DemoFieldComponent, DemoCardComponent],
+  imports: [
+    JsonPipe,
+    FormField,
+    DemoHeroComponent,
+    DemoFieldComponent,
+    DemoCardComponent,
+    ScrollableRegionDirective,
+  ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -181,6 +189,7 @@ interface SignupModel {
             <pre
               class="text-[11px] font-mono overflow-auto text-primary leading-relaxed font-black"
               data-testid="sf-value"
+              [appScrollableRegion]="'Real-time Model State JSON'"
               >{{ currentValue() | json }}</pre>
           </div>
         </form>

@@ -132,4 +132,18 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(securityLink).toBeTruthy();
     expect(securityLink?.textContent).toContain('Security Docs');
   });
+
+  it('renders BrandLinkComponent with accessible name and aria-hidden icon', () => {
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+
+    const brandLink = fixture.nativeElement.querySelector('app-brand-link a') as HTMLAnchorElement;
+    expect(brandLink).toBeTruthy();
+    expect(brandLink.getAttribute('aria-label')).toBe('Angular Helpers home');
+    expect(brandLink.getAttribute('href')).toBe('/');
+
+    const icon = brandLink.querySelector('.demo-logo-icon') as HTMLElement;
+    expect(icon).toBeTruthy();
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+  });
 });

@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
@@ -16,7 +16,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   template: `
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
-        @if (supported) {
+        @if (supported()) {
           <span class="badge badge-success font-black">supported</span>
         } @else {
           <span class="badge badge-warning font-black">partial</span>
@@ -35,6 +35,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
@@ -43,6 +44,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -111,20 +113,24 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly networkInfo = signal<NetworkInformation>({
-    online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+    online: true,
   });
   readonly fnRef = injectNetworkInformation();
 
   constructor() {
-    if (typeof navigator !== 'undefined') {
-      this.networkInfo.set(this.svc.getSnapshot());
-    }
-    if (this.supported) {
-      this.subs.push(this.svc.watch().subscribe((n) => this.networkInfo.set(n)));
-    }
+    afterNextRender(() => {
+      const isSupported = this.svc.isSupported();
+      this.supported.set(isSupported);
+      if (typeof navigator !== 'undefined') {
+        this.networkInfo.set(this.svc.getSnapshot());
+      }
+      if (isSupported) {
+        this.subs.push(this.svc.watch().subscribe((n) => this.networkInfo.set(n)));
+      }
+    });
   }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {

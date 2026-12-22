@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 import { SECURITY_SNIPPETS } from './security.snippets';
 
 interface LogEntry {
@@ -27,7 +28,14 @@ interface LogEntry {
 
 @Component({
   selector: 'app-security-demo',
-  imports: [DecimalPipe, FormsModule, SafeHtmlDirective, DemoHeroComponent, DemoCardComponent],
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    SafeHtmlDirective,
+    DemoHeroComponent,
+    DemoCardComponent,
+    DemoFieldComponent,
+  ],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -301,13 +309,20 @@ interface LogEntry {
           </ng-container>
 
           <div class="space-y-8">
-            <div class="flex flex-col sm:flex-row gap-4">
-              <input
-                type="text"
-                [(ngModel)]="passwordInput"
-                placeholder="Enter password to analyze..."
-                class="demo-input flex-1 font-mono text-xl py-10 shadow-2xl border-base-content/10"
-              />
+            <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+              <app-demo-field
+                fieldId="sec-password-strength-input"
+                label="Password to Analyze"
+                class="flex-1"
+              >
+                <input
+                  id="sec-password-strength-input"
+                  type="text"
+                  [(ngModel)]="passwordInput"
+                  placeholder="Enter password to analyze..."
+                  class="demo-input w-full font-mono text-xl py-10 shadow-2xl"
+                />
+              </app-demo-field>
               <button (click)="checkPassword()" class="btn btn-primary px-12 text-sm">
                 Assess Strength
               </button>
@@ -382,14 +397,14 @@ interface LogEntry {
               class="flex items-center justify-between p-6 bg-base-content/5 rounded-2xl border border-base-content/5"
             >
               <div>
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Remaining Tokens</span
                 >
                 <span class="text-3xl font-black text-warning">{{ remainingTokens() }}</span>
                 <span class="text-sm text-text-muted font-medium"> / 10</span>
               </div>
               <div class="text-right">
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Storage</span
                 >
                 <span class="badge badge-secondary font-black">localStorage</span>
@@ -417,7 +432,7 @@ interface LogEntry {
               <div
                 class="p-4 bg-base-content/5 rounded-2xl border border-base-content/5 text-center"
               >
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Supported</span
                 >
                 <span
@@ -431,7 +446,7 @@ interface LogEntry {
               <div
                 class="p-4 bg-base-content/5 rounded-2xl border border-base-content/5 text-center"
               >
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Platform Auth</span
                 >
                 <span
@@ -550,12 +565,14 @@ export class SecurityDemoComponent {
       storage: 'local',
     });
 
-    this.webAuthnSupported.set(this.webAuthnService.isSupported());
-    if (this.webAuthnSupported()) {
-      this.webAuthnService.isPlatformAuthenticatorAvailable().then((avail) => {
-        this.webAuthnPlatformAvailable.set(avail);
-      });
-    }
+    afterNextRender(() => {
+      this.webAuthnSupported.set(this.webAuthnService.isSupported());
+      if (this.webAuthnSupported()) {
+        this.webAuthnService.isPlatformAuthenticatorAvailable().then((avail) => {
+          this.webAuthnPlatformAvailable.set(avail);
+        });
+      }
+    });
   }
 
   // Regex Signals
