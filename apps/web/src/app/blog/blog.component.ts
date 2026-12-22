@@ -127,6 +127,7 @@ export class BlogComponent {
       description:
         'Deep dives into Angular architecture, high-fidelity library design, and the latest advancements in the web platform.',
       keywords: 'Angular, Blog, Architecture, Web Development, Performance',
+      url: '/blog',
     });
   }
 

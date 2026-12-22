@@ -126,6 +126,7 @@ export class DocsLandingComponent {
       description:
         'Explore the libraries, utilities, and architectural patterns of Angular Helpers including Web Workers, Crypto, Storage, and Browser Web APIs.',
       keywords: 'Angular, Documentation, Web Workers, Browser APIs, Security',
+      url: '/docs',
     });
   }
 }
