@@ -15,125 +15,133 @@
   <div
     class="map-stage-container relative w-full h-[460px] sm:h-[560px] lg:h-[650px] rounded-3xl overflow-hidden shadow-2xl border border-base-content/5 bg-base-200"
   >
-    <ol-map
-      [center]="center()"
-      [zoom]="zoom()"
-      (viewChange)="center.set($event.center); zoom.set($event.zoom)"
-      (mapClick)="onMapClick($event)"
-      class="w-full h-full"
-    >
-      <!-- Controls -->
-      <ol-zoom-control [delta]="1"></ol-zoom-control>
-      <ol-rotate-control [autoHide]="true"></ol-rotate-control>
-      <ol-attribution-control [collapsible]="true"></ol-attribution-control>
-      <ol-scale-line-control unit="metric"></ol-scale-line-control>
-      <ol-fullscreen-control></ol-fullscreen-control>
-      <ol-geolocation-control position="top-right"></ol-geolocation-control>
-
-      <!-- Layer Switcher -->
-      <ol-layer-switcher
-        position="top-right"
-        [layers]="layerSwitcherItems()"
-        [collapsible]="true"
-        [showOpacity]="true"
-        (visibilityChange)="onLayerVisibilityChange($event)"
-        (opacityChange)="onLayerOpacityChange($event)"
+    @if (isBrowser()) {
+      <ol-map
+        [center]="center()"
+        [zoom]="zoom()"
+        (viewChange)="center.set($event.center); zoom.set($event.zoom)"
+        (mapClick)="onMapClick($event)"
+        class="w-full h-full"
       >
-      </ol-layer-switcher>
+        <!-- Controls -->
+        <ol-zoom-control [delta]="1"></ol-zoom-control>
+        <ol-rotate-control [autoHide]="true"></ol-rotate-control>
+        <ol-attribution-control [collapsible]="true"></ol-attribution-control>
+        <ol-scale-line-control unit="metric"></ol-scale-line-control>
+        <ol-fullscreen-control></ol-fullscreen-control>
+        <ol-geolocation-control position="top-right"></ol-geolocation-control>
 
-      <!-- Basemap Switcher -->
-      <ol-basemap-switcher
-        position="top-center"
-        [basemaps]="basemaps"
-        [activeBasemap]="activeBasemap()"
-        (basemapChange)="onBasemapChange($event)"
-      >
-      </ol-basemap-switcher>
-
-      <!-- Vector Layer: City pins (with hover tooltip showing the name property) -->
-      <ol-vector-layer
-        id="cities"
-        [features]="cityFeatures()"
-        [zIndex]="10"
-        [visible]="layerVisibility()['cities']"
-        [olTooltip]="'name'"
-        [olTooltipLayer]="'cities'"
-      >
-        <ol-cluster
-          [distance]="40"
-          [spiderfyOnSelect]="true"
-          (spiderfyClick)="onSpiderfyClick($event)"
-        ></ol-cluster>
-      </ol-vector-layer>
-
-      <ol-heatmap-layer
-        id="heatmap"
-        [features]="cityFeatures()"
-        [zIndex]="9"
-        [visible]="layerVisibility()['heatmap']"
-        [blur]="40000"
-        [radius]="20000"
-        radiusUnit="meters"
-        weight="population"
-      >
-      </ol-heatmap-layer>
-
-      <!-- Declarative popup bound to the selected city -->
-      <ol-popup
-        [position]="selectedCityCoord()"
-        [closeButton]="true"
-        [autoPan]="true"
-        (closed)="clearSelection()"
-      >
-        @if (selectedCityInfo(); as info) {
-          <div
-            class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-xl p-5 min-w-[220px]"
-          >
-            <div class="font-black text-lg text-base-content mb-1">{{ info.name }}</div>
-            <div class="divider my-2 opacity-10"></div>
-            <div class="flex justify-between items-center text-sm">
-              <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
-              <span class="font-mono font-bold text-primary">{{
-                info.population.toLocaleString()
-              }}</span>
-            </div>
-          </div>
-        }
-      </ol-popup>
-
-      <!-- Vector Layer: Drawn features — OL Draw manages this source directly -->
-      <ol-vector-layer
-        id="drawn-features"
-        [zIndex]="11"
-        [visible]="layerVisibility()['drawn-features']"
-      >
-      </ol-vector-layer>
-
-      <!-- WebGL Performance Layer vs Standard Vector Layer -->
-      @if (webglActive()) {
-        <ol-webgl-vector-layer
-          #webglLayer
-          id="webgl-perf"
-          [features]="webglFeatures()"
-          [zIndex]="15"
-          [flatStyle]="{
-            'circle-radius': [
-              '+',
-              ['var', 'baseRadius'],
-              ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
-            ],
-            'circle-fill-color': ['case', ['==', ['get', 'type'], 'alert'], '#ff5252', '#3b82f6'],
-            'circle-stroke-color': '#ffffff',
-            'circle-stroke-width': 1,
-          }"
-          [variables]="{ time: timeSvc.currentTime(), baseRadius: webglPointRadius() }"
+        <!-- Layer Switcher -->
+        <ol-layer-switcher
+          position="top-right"
+          [layers]="layerSwitcherItems()"
+          [collapsible]="true"
+          [showOpacity]="true"
+          (visibilityChange)="onLayerVisibilityChange($event)"
+          (opacityChange)="onLayerOpacityChange($event)"
         >
-        </ol-webgl-vector-layer>
-      } @else {
-        <ol-vector-layer id="webgl-perf-canvas" [features]="webglFeatures()" [zIndex]="15">
+        </ol-layer-switcher>
+
+        <!-- Basemap Switcher -->
+        <ol-basemap-switcher
+          position="top-center"
+          [basemaps]="basemaps"
+          [activeBasemap]="activeBasemap()"
+          (basemapChange)="onBasemapChange($event)"
+        >
+        </ol-basemap-switcher>
+
+        <!-- Vector Layer: City pins (with hover tooltip showing the name property) -->
+        <ol-vector-layer
+          id="cities"
+          [features]="cityFeatures()"
+          [zIndex]="10"
+          [visible]="layerVisibility()['cities']"
+          [olTooltip]="'name'"
+          [olTooltipLayer]="'cities'"
+        >
+          <ol-cluster
+            [distance]="40"
+            [spiderfyOnSelect]="true"
+            (spiderfyClick)="onSpiderfyClick($event)"
+          ></ol-cluster>
         </ol-vector-layer>
-      }
-    </ol-map>
+
+        <ol-heatmap-layer
+          id="heatmap"
+          [features]="cityFeatures()"
+          [zIndex]="9"
+          [visible]="layerVisibility()['heatmap']"
+          [blur]="40000"
+          [radius]="20000"
+          radiusUnit="meters"
+          weight="population"
+        >
+        </ol-heatmap-layer>
+
+        <!-- Declarative popup bound to the selected city -->
+        <ol-popup
+          [position]="selectedCityCoord()"
+          [closeButton]="true"
+          [autoPan]="true"
+          (closed)="clearSelection()"
+        >
+          @if (selectedCityInfo(); as info) {
+            <div
+              class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-xl p-5 min-w-[220px]"
+            >
+              <div class="font-black text-lg text-base-content mb-1">{{ info.name }}</div>
+              <div class="divider my-2 opacity-10"></div>
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
+                <span class="font-mono font-bold text-primary">{{
+                  info.population.toLocaleString()
+                }}</span>
+              </div>
+            </div>
+          }
+        </ol-popup>
+
+        <!-- Vector Layer: Drawn features — OL Draw manages this source directly -->
+        <ol-vector-layer
+          id="drawn-features"
+          [zIndex]="11"
+          [visible]="layerVisibility()['drawn-features']"
+        >
+        </ol-vector-layer>
+
+        <!-- WebGL Performance Layer vs Standard Vector Layer -->
+        @if (webglActive()) {
+          <ol-webgl-vector-layer
+            #webglLayer
+            id="webgl-perf"
+            [features]="webglFeatures()"
+            [zIndex]="15"
+            [flatStyle]="{
+              'circle-radius': [
+                '+',
+                ['var', 'baseRadius'],
+                ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
+              ],
+              'circle-fill-color': ['case', ['==', ['get', 'type'], 'alert'], '#ff5252', '#3b82f6'],
+              'circle-stroke-color': '#ffffff',
+              'circle-stroke-width': 1,
+            }"
+            [variables]="{ time: timeSvc.currentTime(), baseRadius: webglPointRadius() }"
+          >
+          </ol-webgl-vector-layer>
+        } @else {
+          <ol-vector-layer id="webgl-perf-canvas" [features]="webglFeatures()" [zIndex]="15">
+          </ol-vector-layer>
+        }
+      </ol-map>
+    } @else {
+      <div
+        class="w-full h-full flex items-center justify-center text-sm text-base-content/60 font-medium"
+      >
+        Loading interactive OpenLayers map…
+      </div>
+    }
 
     <!-- Premium Glassmorphic Toolbar (floating over map) -->
     <div class="ol-demo-toolbar absolute bottom-6 left-1/2 -translate-x-1/2">

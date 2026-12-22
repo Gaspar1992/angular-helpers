@@ -1,4 +1,12 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   IntersectionObserverService,
@@ -18,7 +26,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           <span class="text-primary text-2xl">👁️‍🗨️</span> Intersection Observer
         </h2>
         <div class="flex gap-2 flex-wrap">
-          @if (supported) {
+          @if (supported()) {
             <span class="badge badge-success font-black">supported</span>
           } @else {
             <span class="badge badge-error font-black">unsupported</span>
@@ -53,7 +61,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
           <button
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
-            [disabled]="observing() || !supported"
+            [disabled]="observing() || !supported()"
           >
             {{ observing() ? 'Observing…' : 'Attach Observer' }}
           </button>
@@ -132,13 +140,19 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly intersectBoxRef = viewChild<ElementRef>('intersectBox');
   readonly intersectScrollRef = viewChild<ElementRef>('intersectScroll');
   readonly isIntersecting = signal(false);
   readonly observing = signal(false);
   readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
   readonly fnRef = injectIntersectionObserver(this.intersectBoxRef, { threshold: 0.1 });
+
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
 
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
@@ -147,7 +161,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   attach(): void {
     const el = this.intersectBoxRef()?.nativeElement as Element | undefined;
     const root = this.intersectScrollRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.subs.push(
       this.svc
         .observeVisibility(el, { root: root ?? null, threshold: 0.1 })
