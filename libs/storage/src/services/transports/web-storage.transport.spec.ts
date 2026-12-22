@@ -1,10 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import {
+  LOCAL_STORAGE,
+  provideUniversalBrowserMocks,
+  SESSION_STORAGE,
+  WINDOW,
+} from '@angular-helpers/core';
 import { WebStorageTransport } from './web-storage.transport';
 
 describe('WebStorageTransport', () => {
   let mockLocalStorage: any;
   let mockSessionStorage: any;
+  let mockWindow: EventTarget;
   let localStore: Record<string, string>;
   let sessionStore: Record<string, string>;
   const passphrase = 'test-web-storage-secret-passphrase';
@@ -12,6 +20,7 @@ describe('WebStorageTransport', () => {
   beforeEach(() => {
     localStore = {};
     sessionStore = {};
+    mockWindow = new EventTarget();
 
     mockLocalStorage = {
       getItem: vi.fn((key: string) => localStore[key] ?? null),
@@ -39,15 +48,13 @@ describe('WebStorageTransport', () => {
       }),
     };
 
-    Object.defineProperty(window, 'localStorage', {
-      value: mockLocalStorage,
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(window, 'sessionStorage', {
-      value: mockSessionStorage,
-      writable: true,
-      configurable: true,
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WINDOW, useValue: mockWindow },
+        { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+        { provide: SESSION_STORAGE, useValue: mockSessionStorage },
+      ],
     });
   });
 
@@ -163,7 +170,7 @@ describe('WebStorageTransport', () => {
         key: 'synced_key',
         newValue: JSON.stringify({ synced: true }),
       });
-      window.dispatchEvent(event);
+      mockWindow.dispatchEvent(event);
 
       // Wait for async deserializeData to finish
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -174,7 +181,7 @@ describe('WebStorageTransport', () => {
         key: 'other_key',
         newValue: JSON.stringify({ synced: false }),
       });
-      window.dispatchEvent(otherEvent);
+      mockWindow.dispatchEvent(otherEvent);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(callback).toHaveBeenCalledTimes(1);
 
@@ -183,7 +190,7 @@ describe('WebStorageTransport', () => {
         key: 'synced_key',
         newValue: null,
       });
-      window.dispatchEvent(nullEvent);
+      mockWindow.dispatchEvent(nullEvent);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(callback).toHaveBeenCalledTimes(1);
 
@@ -192,23 +199,26 @@ describe('WebStorageTransport', () => {
         key: 'synced_key',
         newValue: '{corrupt',
       });
-      window.dispatchEvent(corruptEvent);
+      mockWindow.dispatchEvent(corruptEvent);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(callback).toHaveBeenCalledTimes(1);
 
       // Unsubscribe
       unsubscribe();
-      window.dispatchEvent(event);
+      mockWindow.dispatchEvent(event);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(callback).toHaveBeenCalledTimes(1);
     });
   });
 
   it('should handle SSR / non-browser environments gracefully', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }, provideUniversalBrowserMocks()],
+    });
+
     await TestBed.runInInjectionContext(async () => {
       const transport = new WebStorageTransport();
-      // Temporarily mock platform as non-browser
-      (transport as any).platform = { isBrowser: false, window: null };
 
       expect(await transport.read('key')).toBeUndefined();
       await transport.write('key', 'value');

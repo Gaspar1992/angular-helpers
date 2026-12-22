@@ -40,22 +40,11 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     return 'fileSystemAccess';
   }
 
-  /** Override to also assert secure context (required by the spec). */
-  override isSupported(): boolean {
-    return super.isSupported() && typeof window !== 'undefined' && window.isSecureContext;
-  }
-
   private get win(): WindowWithFileSystem {
-    return window as WindowWithFileSystem;
+    return this.window as WindowWithFileSystem;
   }
 
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (!window.isSecureContext) {
-      throw new Error('File System Access API requires a secure context (HTTPS)');
-    }
-  }
-
+  /** Opens a native file picker dialog and resolves with the selected File[] list. */
   async openFile(options: FileOpenOptions = {}): Promise<File[]> {
     this.ensureSupported();
     try {
@@ -70,6 +59,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Opens a native save-file picker dialog and writes the given string or Blob content to disk. */
   async saveFile(content: string | Blob, options: FileSaveOptions = {}): Promise<void> {
     this.ensureSupported();
     if (!this.win.showSaveFilePicker) {
@@ -89,6 +79,7 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Opens a native directory picker dialog and resolves with a FileSystemDirectoryHandle, or null if cancelled. */
   async openDirectory(
     options: {
       id?: string;
@@ -111,10 +102,12 @@ export class FileSystemAccessService extends BrowserApiBaseService {
     }
   }
 
+  /** Reads the contents of a File object and resolves with its UTF-8 text string. */
   async readFileAsText(file: File): Promise<string> {
     return file.text();
   }
 
+  /** Reads the contents of a File object and resolves with its raw ArrayBuffer. */
   async readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
     return file.arrayBuffer();
   }

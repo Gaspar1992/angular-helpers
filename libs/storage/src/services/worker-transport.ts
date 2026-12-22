@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
+import { generateId } from '@angular-helpers/core/utils';
 import type { StorageTransport } from './storage-transport';
 import { SECURE_STORAGE_PASSPHRASE } from '../tokens/storage.tokens';
 import { STORAGE_WORKER_FACTORY } from '../tokens/worker.tokens';
@@ -16,7 +17,6 @@ export class WorkerStorageTransport implements StorageTransport {
   private worker?: Worker;
   private workerFactory?: () => Worker;
   private secretPassphrase?: string;
-  private nextFallbackId = 0;
   private requestTimeoutMs = 10_000;
   private readonly pendingRequests = new Map<
     string,
@@ -188,26 +188,13 @@ export class WorkerStorageTransport implements StorageTransport {
     }
   }
 
-  private generateId(): string {
-    if (typeof crypto !== 'undefined') {
-      if (typeof crypto.randomUUID === 'function') {
-        return crypto.randomUUID();
-      }
-      if (typeof crypto.getRandomValues === 'function') {
-        const bytes = crypto.getRandomValues(new Uint8Array(16));
-        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-      }
-    }
-    return `req-${++this.nextFallbackId}-${Date.now()}`;
-  }
-
   private postRequest<T>(
     type: WorkerStorageAction,
     key?: string,
     payload?: any,
     options?: any,
   ): Promise<T> {
-    const requestId = this.generateId();
+    const requestId = generateId('req');
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRequests.delete(requestId);

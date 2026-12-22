@@ -13,7 +13,8 @@
         "vitest.config.ts",
         "scripts/*.js",
         "scripts/*.mjs",
-        "scripts/*.ts"
+        "scripts/*.ts",
+        "scripts/schematics/*.mjs"
       ],
       "project": ["scripts/**/*.js", "scripts/**/*.mjs", "scripts/**/*.ts"],
       "ignoreDependencies": [
@@ -38,23 +39,19 @@
         "**/src/index.ts",
         "**/src/public-api.ts",
         "src/create-package/index.ts",
+        "schematics/ng-add/index.ts",
+        "schematics/ng-add/ng-add.spec.ts",
         "src/workers/*.ts",
         "src/**/*.spec.ts",
         "src/**/*.bench.ts",
         "**/src/**/*.bench.ts",
         "test/**/*.spec.ts"
       ],
-      "project": ["src/**/*.ts", "**/src/**/*.ts", "test/**/*.ts"],
+      "project": ["src/**/*.ts", "**/src/**/*.ts", "schematics/**/*.ts", "test/**/*.ts"],
       "ignoreDependencies": ["@angular-helpers/testing"]
     },
     "apps/web": {
-      "entry": [
-        "src/main.ts",
-        "src/main.server.ts",
-        "src/server.ts",
-        "src/workers/*.ts",
-        "src/**/*.spec.ts"
-      ],
+      "entry": ["src/main.ts", "src/main.server.ts", "src/server.ts", "src/workers/*.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/web-e2e": {

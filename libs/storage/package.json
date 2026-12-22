@@ -2,6 +2,7 @@
   "name": "@angular-helpers/storage",
   "version": "22.7.0",
   "description": "Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "typescript",
@@ -29,8 +30,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs storage",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/storage",
     "lint": "eslint ."

@@ -38,11 +38,13 @@ export class SpeechSynthesisService extends BrowserApiBaseService {
     return this.isSupported() && speechSynthesis.pending;
   }
 
+  /** Returns the list of currently loaded SpeechSynthesisVoice options from the browser. */
   getVoices(): SpeechSynthesisVoice[] {
     if (!this.isSupported()) return [];
     return speechSynthesis.getVoices();
   }
 
+  /** Returns an Observable that emits updated SpeechSynthesisVoice[] lists as voices load or change. */
   watchVoices(): Observable<SpeechSynthesisVoice[]> {
     return new Observable<SpeechSynthesisVoice[]>((observer) => {
       if (!this.isSupported()) {
@@ -60,6 +62,7 @@ export class SpeechSynthesisService extends BrowserApiBaseService {
     });
   }
 
+  /** Speaks the provided text with optional SpeechOptions and emits SpeechState progress events. */
   speak(text: string, options: SpeechOptions = {}): Observable<SpeechState> {
     return new Observable<SpeechState>((observer) => {
       this.ensureSpeechSynthesisSupported();
@@ -103,14 +106,17 @@ export class SpeechSynthesisService extends BrowserApiBaseService {
     });
   }
 
+  /** Pauses the currently speaking utterance. */
   pause(): void {
     if (this.isSupported()) speechSynthesis.pause();
   }
 
+  /** Resumes a paused speech synthesis utterance. */
   resume(): void {
     if (this.isSupported()) speechSynthesis.resume();
   }
 
+  /** Stops speaking immediately and clears all queued utterances. */
   cancel(): void {
     if (this.isSupported()) speechSynthesis.cancel();
   }

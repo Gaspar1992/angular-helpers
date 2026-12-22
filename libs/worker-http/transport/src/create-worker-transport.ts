@@ -1,3 +1,4 @@
+import { generateId } from '@angular-helpers/core/utils';
 import { Observable, BehaviorSubject } from 'rxjs';
 
 import { detectTransferables } from './detect-transferables';
@@ -29,13 +30,6 @@ function getTextEncoder(): TextEncoder | undefined {
 function getTextDecoder(): TextDecoder | undefined {
   if (typeof TextDecoder === 'undefined') return undefined;
   return (sharedTextDecoder ??= new TextDecoder());
-}
-
-function generateRequestId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
 /**
@@ -196,7 +190,7 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
     const intervalHandle = setInterval(() => {
       if (heartbeatTimeouts.has(instance)) return;
 
-      const pingRequestId = generateRequestId();
+      const pingRequestId = generateId('req');
 
       const timeoutHandle = setTimeout(() => {
         handleInstanceCrash(
@@ -310,7 +304,7 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
       });
     }
 
-    const requestId = generateRequestId();
+    const requestId = generateId('req');
     const externalSignal = options?.signal;
     const effectiveTimeout = options?.timeout ?? requestTimeout;
 

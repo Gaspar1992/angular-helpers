@@ -33,7 +33,7 @@
   "scripts": {
     "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/worker-http && pnpm run build:schematics",
     "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/worker-http && pnpm run build:schematics",
-    "build:schematics": "tsc -p tsconfig.schematics.json && node scripts/rename-to-cjs.mjs",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs worker-http",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/worker-http",
     "lint": "eslint ."

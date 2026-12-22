@@ -1,8 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
 import { MediaRecorderService } from './media-recorder.service';
 import { BrowserCapabilityService } from './browser-capability.service';
 
@@ -37,10 +35,8 @@ describe('MediaRecorderService', () => {
       onstop: null as any,
     };
 
-    const MockMediaRecorder = vi.fn(function (this: any) {
-      Object.assign(this, mockRecorderInstance);
-      mockRecorderInstance = this;
-      return this;
+    const MockMediaRecorder = vi.fn(function () {
+      return mockRecorderInstance;
     }) as any;
     MockMediaRecorder.isTypeSupported = vi.fn().mockReturnValue(true);
 

@@ -1,5 +1,5 @@
 import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
-import { CommonModule, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
@@ -9,7 +9,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
-  imports: [CommonModule, CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
+  imports: [CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="resize-title">

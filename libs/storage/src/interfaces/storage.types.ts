@@ -24,6 +24,7 @@ export interface StorageResource<T> {
   resource: ResourceRef<T | undefined>;
   set: (value: T | undefined) => void;
   update: (updater: (current: T | undefined) => T | undefined) => void;
+  readonly writeError: Signal<Error | null>;
 }
 
 export interface EntityStoreOptions<Id, Entity> {

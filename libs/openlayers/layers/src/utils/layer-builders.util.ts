@@ -16,6 +16,7 @@ import type {
 } from '../models/layer.types';
 
 const STYLE_PROP = '__angular_helpers_style__';
+const MAX_ABSTRACT_STYLE_CACHE_SIZE = 256;
 
 const defaultStyle = new Style({
   image: new CircleStyle({
@@ -25,40 +26,102 @@ const defaultStyle = new Style({
   }),
 });
 
+interface CachedFeatureWrapper {
+  revision: number;
+  feature: {
+    id: string;
+    geometry: {
+      type: any;
+      coordinates: [];
+    };
+    properties: Record<string, any>;
+  };
+}
+
+function getAbstractStyleCacheKey(abstractStyle: any): string | null {
+  const { icon, fill, stroke } = abstractStyle;
+  const hasIcon = Boolean(icon?.src);
+  if (!hasIcon && !fill && !stroke) {
+    return null;
+  }
+
+  const iconKey = hasIcon
+    ? `1:${icon.src}:${icon.size ? `${icon.size[0]},${icon.size[1]}` : ''}:${icon.anchor ? `${icon.anchor[0]},${icon.anchor[1]}` : ''}`
+    : '0';
+  const fillKey = fill ? `1:${fill.color ?? ''}` : '0';
+  const strokeKey = stroke ? `1:${stroke.color ?? ''}:${stroke.width ?? ''}` : '0';
+  return `${iconKey}\0${fillKey}\0${strokeKey}`;
+}
+
 export function buildVectorLayer(config: VectorLayerConfig, source: VectorSource | ClusterSource) {
   const clusterCfg = config.cluster;
   const userStyle = config.style;
+  const abstractStyleRefCache = new WeakMap<object, Style | null>();
+  const abstractStyleCache = new Map<string, Style>();
+  const featureWrapperCache = new WeakMap<OLFeature, CachedFeatureWrapper>();
 
   const styleFn = (olFeature: any, resolution: number): any => {
     const abstractStyle = olFeature.get(STYLE_PROP);
-    if (abstractStyle) {
-      const style = new Style();
-      const { icon, fill, stroke } = abstractStyle;
-      if (icon?.src) {
-        style.setImage(
-          new Icon({
-            src: icon.src,
-            ...(icon.size ? { size: icon.size } : {}),
-            ...(icon.anchor ? { anchor: icon.anchor } : {}),
-          }),
-        );
+    if (abstractStyle && typeof abstractStyle === 'object') {
+      const refCached = abstractStyleRefCache.get(abstractStyle);
+      if (refCached !== undefined) {
+        if (refCached !== null) {
+          return refCached;
+        }
+      } else {
+        const cacheKey = getAbstractStyleCacheKey(abstractStyle);
+        if (cacheKey === null) {
+          abstractStyleRefCache.set(abstractStyle, null);
+        } else {
+          let style = abstractStyleCache.get(cacheKey);
+          if (!style) {
+            style = new Style();
+            const { icon, fill, stroke } = abstractStyle;
+            if (icon?.src) {
+              style.setImage(
+                new Icon({
+                  src: icon.src,
+                  ...(icon.size ? { size: icon.size } : {}),
+                  ...(icon.anchor ? { anchor: icon.anchor } : {}),
+                }),
+              );
+            }
+            if (fill) style.setFill(new Fill({ color: fill.color }));
+            if (stroke) style.setStroke(new Stroke({ color: stroke.color, width: stroke.width }));
+
+            if (abstractStyleCache.size >= MAX_ABSTRACT_STYLE_CACHE_SIZE) {
+              const oldestKey = abstractStyleCache.keys().next().value;
+              if (oldestKey !== undefined) {
+                abstractStyleCache.delete(oldestKey);
+              }
+            }
+            abstractStyleCache.set(cacheKey, style);
+          }
+          abstractStyleRefCache.set(abstractStyle, style);
+          return style;
+        }
       }
-      if (fill) style.setFill(new Fill({ color: fill.color }));
-      if (stroke) style.setStroke(new Stroke({ color: stroke.color, width: stroke.width }));
-      if (icon?.src || fill || stroke) return style;
     }
 
     if (userStyle) {
       if (typeof userStyle === 'function') {
-        const feature = {
-          id: String(olFeature.getId() ?? ''),
-          geometry: {
-            type: olFeature.getGeometry()?.getType() as any,
-            coordinates: [],
-          },
-          properties: olFeature.getProperties(),
-        };
-        return (userStyle as any)(feature, resolution);
+        const revision = olFeature.getRevision();
+        let cached = featureWrapperCache.get(olFeature);
+        if (!cached || cached.revision !== revision) {
+          cached = {
+            revision,
+            feature: {
+              id: String(olFeature.getId() ?? ''),
+              geometry: {
+                type: olFeature.getGeometry()?.getType() as any,
+                coordinates: [],
+              },
+              properties: olFeature.getProperties(),
+            },
+          };
+          featureWrapperCache.set(olFeature, cached);
+        }
+        return (userStyle as any)(cached.feature, resolution);
       }
       return userStyle;
     }

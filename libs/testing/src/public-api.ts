@@ -7,3 +7,4 @@ export * from './mock-http';
 export * from './signal-testing';
 export * from './mock-activated-route';
 export * from './environment-mocks';
+export * from './browser-api-mocks';

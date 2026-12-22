@@ -28,6 +28,7 @@ export class ResizeObserverService extends BrowserApiBaseService {
     return 'resizeObserver';
   }
 
+  /** Observes an element with ResizeObserver and emits ResizeObserverEntry[] on size changes. */
   observe(
     element: Element,
     options: ResizeObserverOptions = {},
@@ -38,6 +39,7 @@ export class ResizeObserverService extends BrowserApiBaseService {
     return resizeObserverEntriesStream(element, options);
   }
 
+  /** Observes an element and emits its updated width and height as an ElementSize object. */
   observeSize(element: Element, options: ResizeObserverOptions = {}): Observable<ElementSize> {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('ResizeObserver API not supported')));
