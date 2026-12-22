@@ -2,6 +2,7 @@
   "name": "@angular-helpers/openlayers",
   "version": "22.10.0",
   "description": "Modern Angular wrapper for OpenLayers with modular architecture, standalone components, and hybrid template/programmatic API",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "openlayers",
@@ -29,8 +30,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/openlayers",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/openlayers",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/openlayers && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/openlayers && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs openlayers",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/openlayers",
     "lint": "eslint ."
