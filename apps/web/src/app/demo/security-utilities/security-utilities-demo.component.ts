@@ -74,7 +74,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-password-weak"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Score {{ weak.score }} / required {{ weak.required }}
                 </p>
               }
@@ -94,7 +94,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-bio-unsafe"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Unsafe HTML detected
                 </p>
               }
@@ -114,7 +114,7 @@ interface DemoLog {
                   class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
                   data-testid="validators-homepage-unsafe"
                 >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
                   Scheme not allowed
                 </p>
               }
@@ -430,7 +430,7 @@ interface DemoLog {
           <div class="mt-8 svc-result flex items-center justify-between">
             <span class="kv-key">Status</span>
             <span
-              class="text-xs font-mono font-black text-success uppercase tracking-widest animate-pulse"
+              class="text-xs font-mono font-black text-success uppercase tracking-widest"
               data-testid="clipboard-status"
               >{{ clipboardStatus() }}</span
             >

@@ -34,9 +34,7 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
 
       <!-- Actions & Nav -->
       <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
-        @defer (on idle) {
-          <app-offline-badge />
-        }
+        <app-offline-badge />
 
         <!-- Search Trigger Button -->
         <button

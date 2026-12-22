@@ -37,6 +37,19 @@ describe('AppNavComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('mounts OfflineBadgeComponent and its persistent status live region immediately', () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    fixture.detectChanges();
+
+    const offlineBadge = fixture.nativeElement.querySelector('app-offline-badge');
+    const statusRegion = offlineBadge?.querySelector('[role="status"]');
+
+    expect(offlineBadge).not.toBeNull();
+    expect(statusRegion).not.toBeNull();
+    expect(statusRegion?.getAttribute('aria-live')).toBe('polite');
+    expect(statusRegion?.getAttribute('aria-atomic')).toBe('true');
+  });
+
   it('renders BrandLinkComponent with Angular Helpers home accessible name and desktop nav links', () => {
     const fixture = TestBed.createComponent(AppNavComponent);
     fixture.detectChanges();
