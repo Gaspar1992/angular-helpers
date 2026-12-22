@@ -1,7 +1,6 @@
-import {
-  Rule,
-  SchematicContext,
-  Tree,
+'use strict';
+
+const {
   apply,
   applyTemplates,
   chain,
@@ -9,21 +8,20 @@ import {
   move,
   url,
   SchematicsException,
-} from '@angular-devkit/schematics';
-import { NodePackageInstallTask } from '@angular-devkit/schematics/tasks';
-import { strings } from '@angular-devkit/core';
-import { Schema } from './schema';
+} = require('@angular-devkit/schematics');
+const { NodePackageInstallTask } = require('@angular-devkit/schematics/tasks');
+const { strings } = require('@angular-devkit/core');
 
-function updateTsConfig(options: Schema): Rule {
-  return (tree: Tree) => {
+function updateTsConfig(options) {
+  return (tree) => {
     const tsconfigPath = 'tsconfig.json';
     if (!tree.exists(tsconfigPath)) {
-      throw new SchematicsException(`Root tsconfig.json not found.`);
+      throw new SchematicsException('Root tsconfig.json not found.');
     }
 
     const contentBytes = tree.read(tsconfigPath);
     if (!contentBytes) {
-      throw new SchematicsException(`Could not read root tsconfig.json.`);
+      throw new SchematicsException('Could not read root tsconfig.json.');
     }
 
     const content = contentBytes.toString('utf-8');
@@ -38,7 +36,7 @@ function updateTsConfig(options: Schema): Rule {
       /([\t ]*)("@angular-helpers\/\*":\s*\[\s*"\.\/libs\/\*\/src\/index\.ts"\s*\])/;
     if (!wildcardPattern.test(content)) {
       throw new SchematicsException(
-        `Could not find wildcard mapping "@angular-helpers/*" in tsconfig.json paths.`,
+        'Could not find wildcard mapping "@angular-helpers/*" in tsconfig.json paths.',
       );
     }
 
@@ -53,9 +51,8 @@ function updateTsConfig(options: Schema): Rule {
   };
 }
 
-export function createPackage(options: Schema): Rule {
-  return (tree: Tree, context: SchematicContext) => {
-    // Validate package name using the pattern from schema.json
+function createPackage(options) {
+  return (tree, context) => {
     const nameRegex = /^[a-z][a-z0-9-]*$/;
     if (!nameRegex.test(options.name)) {
       throw new SchematicsException(
@@ -76,7 +73,6 @@ export function createPackage(options: Schema): Rule {
       move(`libs/${options.name}`),
     ]);
 
-    // Schedule post-install node package task
     context.addTask(
       new NodePackageInstallTask({
         packageManager: 'pnpm',
@@ -86,3 +82,5 @@ export function createPackage(options: Schema): Rule {
     return chain([mergeWith(templateSource), updateTsConfig(options)]);
   };
 }
+
+module.exports = { createPackage };

@@ -21,7 +21,7 @@
 | [`@angular-helpers/openlayers`](libs/openlayers/README.md)             | Modular standalone OpenLayers components (`core`, `layers`, `controls`, `interactions`, `overlays`)         | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
 | [`@angular-helpers/yjs`](libs/yjs/README.md)                           | Reactive Yjs CRDT signals, multi-doc `YjsDocService`, WebSocket & IndexedDB sync                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)              | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
 | [`@angular-helpers/testing`](libs/testing/README.md)                   | Zoneless `render()` with typed `ComponentOutputs<T>`, `getByRole`, `getByText`, `rerender()`                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)          | —                                                                      |
-| [`@angular-helpers/schematics`](libs/schematics/README.md)             | _Internal (private, contributor-only)_ monorepo scaffolding (`create-package`)                              | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)       | —                                                                      |
+| [`@angular-helpers/schematics`](libs/schematics/README.md)             | Angular CLI schematics (`ng-add`, `api-service`, `signal-store`)                                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)       | —                                                                      |
 
 ---
 

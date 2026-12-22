@@ -1,40 +1,87 @@
-# 🛠️ @angular-helpers/schematics (Internal / Contributor-Only)
+# 🛠️ @angular-helpers/schematics
 
-> **Note:** `@angular-helpers/schematics` is a **private** (`"private": true`) workspace package used exclusively by contributors to scaffold new libraries inside this monorepo. It is **not** published to npm.
+Angular CLI schematics for **Angular 22+** applications — one-command onboarding with `ng add`, typed Browser Web API wrapper services, and zoneless signal stores.
 
 ---
 
-## Installing `@angular-helpers/*` in Your Angular App
+## Installation
 
-Each publishable `@angular-helpers/*` library ships its own built-in Angular CLI `ng-add` schematic. Run `ng add` directly against the library you want to install:
+Install with Angular CLI (recommended — installs `@angular-helpers/browser-web-apis` and wires `provideBrowserWebApis()` into `app.config.ts`):
 
 ```bash
-ng add @angular-helpers/browser-web-apis
-ng add @angular-helpers/security
-ng add @angular-helpers/storage
-ng add @angular-helpers/worker-http
-ng add @angular-helpers/openlayers
-ng add @angular-helpers/yjs
-ng add @angular-helpers/core
-ng add @angular-helpers/testing
+ng add @angular-helpers/schematics
+```
+
+Or install as a dev dependency with pnpm / npm:
+
+```bash
+pnpm add -D @angular-helpers/schematics
 ```
 
 ---
 
-## Contributor Usage (Monorepo Scaffolding)
+## Available Schematics
 
-Inside this repository, build `@angular-helpers/schematics` and run the `create-package` generator to scaffold a new library under `libs/<name>`:
+| Schematic      | Alias   | Purpose                                                                                                          |
+| :------------- | :------ | :--------------------------------------------------------------------------------------------------------------- |
+| `ng-add`       | —       | Installs `@angular-helpers/browser-web-apis` and idempotently adds `provideBrowserWebApis()` to `app.config.ts`. |
+| `api-service`  | `api`   | Generates a typed standalone Angular 22 Browser Web API wrapper service and unit test file.                      |
+| `signal-store` | `store` | Generates a zoneless Angular 22 signal-based store with `computed()` selectors and unit test file.               |
+
+---
+
+## Usage Examples
+
+### 1. `ng-add`
 
 ```bash
-pnpm nx build @angular-helpers/schematics
-pnpm run generate:package -- --name=my-feature --description="My new Angular helper library"
+ng add @angular-helpers/schematics
 ```
 
-## Available Internal Schematics
+Options:
 
-| Schematic        | Purpose                                                                                                                                |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| `create-package` | Scaffolds a new `@angular-helpers/*` library with `ng-packagr`, `project.json`, `package.json`, and root `tsconfig.json` path mapping. |
+- `--project <name>` — Target Angular project name from `angular.json`.
+- `--skip-install` — Skip running the package manager install task.
+
+### 2. `api-service`
+
+Generate a custom SSR-safe Browser Web API wrapper service:
+
+```bash
+ng generate @angular-helpers/schematics:api-service device-info
+```
+
+Or wrap a `@angular-helpers/browser-web-apis` signal primitive (`geolocation`, `clipboard`, `battery`, `notifications`, `fullscreen`, `wake-lock`, `web-share`, `custom`):
+
+```bash
+ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
+```
+
+Options:
+
+- `name` (required) — Service name (e.g. `user-location`).
+- `--api <preset>` — Browser API preset (`custom`, `geolocation`, `clipboard`, `battery`, `notifications`, `fullscreen`, `wake-lock`, `web-share`). Defaults to `custom`.
+- `--path <dir>` — Custom directory path (defaults to `<sourceRoot>/app/services`).
+- `--project <name>` — Target Angular project name.
+- `--flat` — Create files directly in the target path without a subdirectory.
+- `--skip-tests` — Skip generating the `.spec.ts` unit test file.
+
+### 3. `signal-store`
+
+Generate a zoneless Angular 22 signal store with typed state, `computed()` selectors, and immutable updaters:
+
+```bash
+ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
+```
+
+Options:
+
+- `name` (required) — Store name (e.g. `todos`, `shopping-cart`).
+- `--entity <TypeName>` — Optional TypeScript interface name for store items (defaults to `<ClassifiedName>Item`).
+- `--path <dir>` — Custom directory path (defaults to `<sourceRoot>/app/stores`).
+- `--project <name>` — Target Angular project name.
+- `--flat` — Create files directly in the target path without a subdirectory.
+- `--skip-tests` — Skip generating the `.spec.ts` unit test file.
 
 ---
 
