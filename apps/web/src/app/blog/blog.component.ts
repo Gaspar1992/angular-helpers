@@ -40,11 +40,11 @@ function normalizeTopic(raw: string | null): BlogTopic {
       <!-- Decorative Background Glows -->
       <div
         aria-hidden="true"
-        class="absolute top-[-300px] left-[-300px] w-[600px] h-[600px] rounded-full bg-primary/5 blur-[150px] pointer-events-none"
+        class="blog-glow-primary absolute top-[-300px] left-[-300px] w-[600px] h-[600px] rounded-full pointer-events-none"
       ></div>
       <div
         aria-hidden="true"
-        class="absolute top-[400px] right-[-200px] w-[500px] h-[500px] rounded-full bg-secondary/5 blur-[130px] pointer-events-none"
+        class="blog-glow-secondary absolute top-[400px] right-[-200px] w-[500px] h-[500px] rounded-full pointer-events-none"
       ></div>
 
       <div class="max-width-container py-12 sm:py-16 max-w-6xl relative z-10">
@@ -219,6 +219,22 @@ function normalizeTopic(raw: string | null): BlogTopic {
     </main>
 
     <app-site-footer />
+  `,
+  styles: `
+    .blog-glow-primary {
+      background: radial-gradient(
+        circle at center,
+        color-mix(in oklab, var(--ah-primary) 10%, transparent) 0%,
+        transparent 70%
+      );
+    }
+    .blog-glow-secondary {
+      background: radial-gradient(
+        circle at center,
+        color-mix(in oklab, var(--ah-accent) 10%, transparent) 0%,
+        transparent 70%
+      );
+    }
   `,
 })
 export class BlogComponent {
