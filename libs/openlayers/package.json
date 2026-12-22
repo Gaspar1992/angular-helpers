@@ -42,9 +42,9 @@
   },
   "peerDependencies": {
     "@angular-helpers/testing": "workspace:*",
-    "@angular/common": "^22.0.0",
-    "@angular/core": "^22.0.0",
-    "ol": "^10.0.0"
+    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "ol": "^10.0.0",
+    "rxjs": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@angular-helpers/testing": {

@@ -12,6 +12,7 @@ const PACKAGES = [
   'openlayers',
   'testing',
   'yjs',
+  'schematics',
 ];
 
 const targetPkg = process.env.TARGET_PACKAGE || 'all';

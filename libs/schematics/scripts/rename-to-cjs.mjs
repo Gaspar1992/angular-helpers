@@ -5,8 +5,9 @@ import fs from 'node:fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const packageDir = join(__dirname, '..');
+const repoRoot = join(packageDir, '../..');
 const srcDir = join(packageDir, 'src');
-const distDir = join(packageDir, '../../dist/libs/schematics');
+const distDir = join(repoRoot, 'dist/schematics');
 
 function copyRecursiveSync(src, dest) {
   const exists = fs.existsSync(src);
@@ -45,9 +46,23 @@ function processDirectory(dir) {
   }
 }
 
-// 1. Copy collection.json
+// 1. Copy collection.json, README.md, LICENSE, and sanitized package.json
 fs.mkdirSync(distDir, { recursive: true });
 fs.copyFileSync(join(packageDir, 'collection.json'), join(distDir, 'collection.json'));
+fs.copyFileSync(join(packageDir, 'README.md'), join(distDir, 'README.md'));
+
+const rootLicensePath = join(repoRoot, 'LICENSE');
+if (fs.existsSync(rootLicensePath)) {
+  fs.copyFileSync(rootLicensePath, join(distDir, 'LICENSE'));
+}
+
+const rawPkg = JSON.parse(fs.readFileSync(join(packageDir, 'package.json'), 'utf8'));
+const { devDependencies: _devDeps, scripts: _scripts, ...publishablePkg } = rawPkg;
+fs.writeFileSync(
+  join(distDir, 'package.json'),
+  JSON.stringify(publishablePkg, null, 2) + '\n',
+  'utf8',
+);
 
 // 2. Process compiled JS files in dist
 processDirectory(distDir);

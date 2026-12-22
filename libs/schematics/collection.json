@@ -1,10 +1,22 @@
 {
-  "$schema": "../../node_modules/@angular-devkit/schematics/collection-schema.json",
+  "$schema": "./node_modules/@angular-devkit/schematics/collection-schema.json",
   "schematics": {
-    "create-package": {
-      "description": "Create a new Angular helper package in the monorepo",
-      "factory": "./create-package/index.cjs#createPackage",
-      "schema": "./create-package/schema.json"
+    "ng-add": {
+      "description": "Install @angular-helpers/browser-web-apis and configure provideBrowserWebApis() in app.config.ts",
+      "factory": "./ng-add/index.cjs#ngAdd",
+      "schema": "./ng-add/schema.json"
+    },
+    "api-service": {
+      "description": "Generate a typed standalone Angular 22 Browser Web API wrapper service with unit tests",
+      "factory": "./api-service/index.cjs#apiService",
+      "schema": "./api-service/schema.json",
+      "aliases": ["api"]
+    },
+    "signal-store": {
+      "description": "Generate a zoneless Angular 22 signal-based store with computed selectors and unit tests",
+      "factory": "./signal-store/index.cjs#signalStore",
+      "schema": "./signal-store/schema.json",
+      "aliases": ["store"]
     }
   }
 }

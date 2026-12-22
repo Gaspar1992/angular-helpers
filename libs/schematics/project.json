@@ -7,9 +7,17 @@
   "targets": {
     "build": {
       "executor": "nx:run-commands",
-      "outputs": ["{workspaceRoot}/dist/libs/schematics"],
+      "outputs": ["{workspaceRoot}/dist/schematics"],
       "options": {
-        "command": "tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
+        "command": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
+        "cwd": "libs/schematics"
+      }
+    },
+    "build:prod": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/schematics"],
+      "options": {
+        "command": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
         "cwd": "libs/schematics"
       }
     },

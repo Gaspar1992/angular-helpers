@@ -31,7 +31,8 @@ import { SessionIdleService } from './services/session-idle.service';
 import { SecureMessageService } from './services/secure-message.service';
 import { WebAuthnService } from './services/web-authn.service';
 import { CspService } from './services/csp.service';
-import type { SecurityFeature } from './features';
+
+export { provideSecurity } from './provide-security';
 
 export interface SecurityConfig {
   enableRegexSecurity?: boolean;
@@ -71,32 +72,12 @@ export const defaultSecurityConfig: SecurityConfig = {
   safeMode: false,
 };
 
-function isSecurityFeature(value: unknown): value is SecurityFeature {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'kind' in value &&
-    'providers' in value &&
-    Array.isArray((value as SecurityFeature).providers)
-  );
-}
-
 /**
- * Configures `@angular-helpers/security` using tree-shakable `with*()` feature functions.
- */
-export function provideSecurity(...features: SecurityFeature[]): EnvironmentProviders;
-/**
+ * Legacy configuration-object provider for `@angular-helpers/security`.
+ *
  * @deprecated Prefer `provideSecurity(withWebCrypto(), withRateLimiter(), ...)` for tree-shaking.
  */
-export function provideSecurity(config?: SecurityConfig): EnvironmentProviders;
-export function provideSecurity(
-  ...args: (SecurityFeature | SecurityConfig | undefined)[]
-): EnvironmentProviders {
-  if (args.length > 0 && args.every((arg) => isSecurityFeature(arg))) {
-    return makeEnvironmentProviders(args.flatMap((feature) => feature.providers));
-  }
-
-  const config = (args[0] as SecurityConfig | undefined) ?? {};
+export function provideSecurityConfig(config: SecurityConfig = {}): EnvironmentProviders {
   const mergedConfig = { ...defaultSecurityConfig, ...config };
   const services = new Set<Provider>();
   const extraProviders: Provider[] = [];
