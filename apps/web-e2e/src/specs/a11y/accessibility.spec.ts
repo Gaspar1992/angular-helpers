@@ -924,16 +924,16 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await expect(drawer).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeFocused();
 
-    // Verify BrandLinkComponent accessible names and sticky demo-header alignment across viewports
+    // Verify single BrandLinkComponent in app-nav and sticky desktop demo subnav alignment
     await page.goto('/demo');
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 
     for (const width of [320, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       const brandLinks = page.getByRole('link', { name: 'Angular Helpers home' });
-      await expect(brandLinks).toHaveCount(2);
+      await expect(brandLinks).toHaveCount(1);
 
-      if (width === 320 || width === 1280) {
+      if (width === 1280) {
         const alignment = await page.evaluate(() => {
           const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
           const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();

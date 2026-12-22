@@ -88,8 +88,8 @@
 
 :root {
   --ah-nav-height: 52px;
-  --ah-demo-header-height: 61px;
-  --ah-demo-bottom-nav-height: 72px;
+  --ah-demo-header-height: 0px;
+  --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
   --ah-scroll-padding-bottom: 1rem;
@@ -103,6 +103,7 @@
 
 @media (min-width: 1024px) {
   :root {
+    --ah-demo-header-height: 44px;
     --ah-demo-bottom-nav-height: 0px;
   }
 }
