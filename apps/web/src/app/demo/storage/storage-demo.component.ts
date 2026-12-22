@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   Component,
   signal,
   computed,
@@ -176,7 +177,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
 
   // Fluency Tracker Signals
   protected readonly fps = signal(60);
-  private lastTime = performance.now();
+  private lastTime = typeof performance !== 'undefined' ? performance.now() : 0;
   private frames = 0;
   private animFrameId: number | null = null;
 
@@ -192,22 +193,25 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
       this.calculateSerializationWeights(this.toonModel());
     });
 
-    // Handle incoming Multi-Tab Sync changes from the Web Worker BroadcastChannel
-    this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: any) => {
-      if (newValue) {
-        this.activeProfile.set(newValue);
-        this.profileModel.set(newValue);
-        this.triggerToast(`Profile for "${newValue.name}" synced in the background.`);
-      }
+    afterNextRender(() => {
+      // Handle incoming Multi-Tab Sync changes from the Web Worker BroadcastChannel
+      this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: any) => {
+        if (newValue) {
+          this.activeProfile.set(newValue);
+          this.profileModel.set(newValue);
+          this.triggerToast(`Profile for "${newValue.name}" synced in the background.`);
+        }
+      });
+
+      this.runFpsTracker();
+      this.loadInitialProfile();
+      this.generateNewTaskId();
+      this.readDirectEntries();
     });
   }
 
   ngOnInit(): void {
-    this.runFpsTracker();
     this.setupToonDefaults();
-    this.loadInitialProfile();
-    this.generateNewTaskId();
-    this.readDirectEntries();
   }
 
   ngOnDestroy(): void {
