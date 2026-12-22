@@ -1,8 +1,10 @@
-import { Component } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { PUBLIC_DEMO_SECTIONS, type DemoSection } from '../config/demo.config';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
+import { PackageManagerService } from '../../core/services/package-manager.service';
 
 @Component({
   selector: 'app-demo-home',
@@ -23,24 +25,22 @@ import { PackageIconComponent } from '../../shared/components/package-icon/packa
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         @for (section of sections; track section.path) {
-          <a
-            [routerLink]="section.path"
-            class="demo-card demo-card-interactive flex flex-col gap-5 p-7 no-underline text-base-content focus-visible:outline-2 focus-visible:outline-primary group"
+          <article
+            class="demo-card flex flex-col gap-4 p-6 text-base-content transition-colors hover:border-primary/40"
+            [attr.data-testid]="'demo-card-' + section.path.replace('/demo/', '')"
           >
             <div
-              class="p-3.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit group-hover:scale-110 transition-transform duration-300"
+              class="p-3 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit"
             >
-              <app-package-icon [pkg]="section.packageName" [size]="36" />
+              <app-package-icon [pkg]="section.packageName" [size]="32" />
             </div>
 
             <div>
-              <h2
-                class="text-xl font-black text-base-content m-0 mb-2 tracking-tight group-hover:text-primary transition-colors"
-              >
+              <h2 class="text-xl font-black text-base-content m-0 mb-2 tracking-tight">
                 {{ section.title }}
               </h2>
               <code
-                class="text-[10px] font-mono text-primary/90 bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg"
+                class="inline-block text-[11px] font-mono text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-lg"
               >
                 {{ section.packageName }}
               </code>
@@ -50,13 +50,50 @@ import { PackageIconComponent } from '../../shared/components/package-icon/packa
               {{ section.description }}
             </p>
 
-            <span
-              class="text-sm font-bold text-primary flex items-center gap-1.5 mt-6 group-hover:translate-x-1 transition-transform"
+            <!-- Quick-Install Strip -->
+            <div
+              class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-base-100/90 border border-base-content/10"
+              data-testid="demo-card-install-strip"
             >
-              <span>Open demo</span>
-              <span aria-hidden="true">→</span>
-            </span>
-          </a>
+              <code class="font-mono text-[11px] text-base-content/85 truncate select-all">
+                {{ pmService.getInstallCommand(section.npmPackage) }}
+              </code>
+              <button
+                type="button"
+                class="shrink-0 px-2.5 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-base-content/15 text-[11px] font-bold transition-colors cursor-pointer"
+                [class.text-success]="copiedPath() === section.path"
+                [class.border-success/40]="copiedPath() === section.path"
+                [class.text-base-content]="copiedPath() !== section.path"
+                [attr.aria-label]="
+                  copiedPath() === section.path
+                    ? 'Copied install command for ' + section.title
+                    : 'Copy install command for ' + section.title
+                "
+                (click)="copyInstallCommand(section)"
+              >
+                {{ copiedPath() === section.path ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+
+            <!-- Card Footer Action Row -->
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <a
+                [routerLink]="section.path"
+                class="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline no-underline focus-visible:outline-2 focus-visible:outline-primary rounded"
+              >
+                <span>Open demo</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <a
+                [routerLink]="section.docsLink"
+                class="inline-flex items-center gap-1 text-xs font-semibold text-base-content/75 hover:text-base-content no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary rounded"
+                [attr.aria-label]="'Docs for ' + section.title"
+              >
+                <span>Docs</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          </article>
         }
       </div>
     </div>
@@ -64,4 +101,28 @@ import { PackageIconComponent } from '../../shared/components/package-icon/packa
 })
 export class DemoHomeComponent {
   protected readonly sections = PUBLIC_DEMO_SECTIONS;
+  protected readonly pmService = inject(PackageManagerService);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  protected readonly copiedPath = signal<string | null>(null);
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected copyInstallCommand(section: DemoSection): void {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      return;
+    }
+    const command = this.pmService.getInstallCommand(section.npmPackage);
+    void navigator.clipboard.writeText(command).then(() => {
+      if (this.copiedTimer) {
+        clearTimeout(this.copiedTimer);
+      }
+      this.copiedPath.set(section.path);
+      this.liveAnnouncer.announce(
+        `${this.pmService.current()} install command for ${section.title} copied to clipboard`,
+      );
+      this.copiedTimer = setTimeout(() => {
+        this.copiedPath.set(null);
+        this.copiedTimer = null;
+      }, 1800);
+    });
+  }
 }
