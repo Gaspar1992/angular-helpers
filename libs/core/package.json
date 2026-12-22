@@ -2,6 +2,7 @@
   "name": "@angular-helpers/core",
   "version": "22.7.0",
   "description": "Shared internal utilities and core logic for Angular Helpers packages",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "typescript",
@@ -26,8 +27,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs core",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/core",
     "lint": "eslint ."

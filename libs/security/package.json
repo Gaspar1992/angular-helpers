@@ -2,6 +2,7 @@
   "name": "@angular-helpers/security",
   "version": "22.11.0",
   "description": "Angular security helpers for preventing ReDoS and other security vulnerabilities",
+  "schematics": "./schematics/collection.json",
   "keywords": [
     "angular",
     "security",
@@ -40,8 +41,9 @@
   },
   "scripts": {
     "prebuild": "node ../../scripts/inline-workers.js",
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security",
+    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
+    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs security",
     "clean": "node ../../scripts/clean.js",
     "lint": "eslint .",
     "test": "vitest run --root ../.. libs/security"

@@ -95,6 +95,17 @@ export default [
     },
   },
   {
+    files: ['libs/*/schematics/**/*.ts'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          allow: ['../../../../scripts/schematics/ng-add-utils'],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.ts'],
     processor: processInlineTemplates,
     languageOptions: {
