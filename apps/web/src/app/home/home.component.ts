@@ -13,6 +13,7 @@ import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
+import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-home',
@@ -24,6 +25,7 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
     StatsBarComponent,
     SiteFooterComponent,
     PackageIconComponent,
+    ScrollableRegionDirective,
   ],
   template: `
     <!-- MAIN WRAPPER -->
@@ -123,7 +125,8 @@ import { PackageIconComponent } from '../shared/components/package-icon/package-
                 class="flex items-center gap-2 max-w-full min-w-0 px-3 py-1 rounded-lg bg-base-100/90 border border-base-content/10 font-mono text-xs text-base-content/90"
               >
                 <code
-                  class="overflow-x-auto whitespace-nowrap no-scrollbar select-all"
+                  class="overflow-x-auto whitespace-nowrap no-scrollbar select-all focus-visible:outline-2 focus-visible:outline-primary"
+                  [appScrollableRegion]="'Install command'"
                   data-testid="hero-install-command"
                   >{{ installCommand() }}</code
                 >
