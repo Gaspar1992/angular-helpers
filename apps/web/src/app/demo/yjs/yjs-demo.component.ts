@@ -15,6 +15,7 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 interface UserPresence {
   name: string;
@@ -24,7 +25,7 @@ interface UserPresence {
 
 @Component({
   selector: 'app-yjs-demo',
-  imports: [YjsTextDirective, DemoHeroComponent],
+  imports: [YjsTextDirective, DemoHeroComponent, ScrollableRegionDirective],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -136,6 +137,7 @@ interface UserPresence {
               </div>
               <pre
                 class="text-xs font-mono bg-base-100/80 p-3 rounded-xl overflow-x-auto text-primary"
+                [appScrollableRegion]="'Live State Snapshot JSON'"
                 >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
               </pre>
             </div>
