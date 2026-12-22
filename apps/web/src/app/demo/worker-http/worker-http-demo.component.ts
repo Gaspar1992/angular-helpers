@@ -178,7 +178,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
                 [class.text-error]="entry.type === 'error'"
                 [class.text-base-content/85]="entry.type === 'info'"
               >
-                <span class="text-[10px] font-mono opacity-40 whitespace-nowrap">{{
+                <span class="text-[10px] font-mono text-text-muted whitespace-nowrap">{{
                   entry.time
                 }}</span>
                 <span

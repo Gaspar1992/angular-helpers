@@ -1,0 +1,85 @@
+<% if (injectFn) { %>import { Injectable, PLATFORM_ID, computed, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { <%= injectFn %> } from '@angular-helpers/browser-web-apis';
+
+/**
+ * <%= description %>.
+ */
+@Injectable({
+  providedIn: 'root',
+})
+export class <%= classify(name) %>Service {
+  private readonly platformId = inject(PLATFORM_ID);
+
+  readonly isBrowser = computed(() => isPlatformBrowser(this.platformId));
+  readonly <%= refPropName %> = <%= injectFn %>();
+}
+<% } else { %>import { DestroyRef, Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+
+export interface <%= classify(name) %>State<T = unknown> {
+  readonly data: T | null;
+  readonly loading: boolean;
+  readonly error: string | null;
+}
+
+/**
+ * <%= description %>.
+ */
+@Injectable({
+  providedIn: 'root',
+})
+export class <%= classify(name) %>Service {
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly _data = signal<unknown>(null);
+  private readonly _loading = signal(false);
+  private readonly _error = signal<string | null>(null);
+
+  readonly isBrowser = computed(() => isPlatformBrowser(this.platformId));
+  readonly isSupported = computed(() => this.isBrowser() && typeof window !== 'undefined');
+  readonly data = this._data.asReadonly();
+  readonly loading = this._loading.asReadonly();
+  readonly error = this._error.asReadonly();
+  readonly state = computed<<%= classify(name) %>State>(() => ({
+    data: this._data(),
+    loading: this._loading(),
+    error: this._error(),
+  }));
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.reset();
+    });
+  }
+
+  async execute<T>(operation: () => Promise<T> | T): Promise<T | null> {
+    if (!this.isSupported()) {
+      this._error.set('Browser API is not available in the current environment.');
+      return null;
+    }
+
+    this._loading.set(true);
+    this._error.set(null);
+
+    try {
+      const result = await operation();
+      this._data.set(result);
+      return result;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unexpected browser API error';
+      this._error.set(message);
+      return null;
+    } finally {
+      this._loading.set(false);
+    }
+  }
+
+  reset(): void {
+    this._data.set(null);
+    this._loading.set(false);
+    this._error.set(null);
+  }
+}
+<% } %>

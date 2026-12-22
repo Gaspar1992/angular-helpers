@@ -226,7 +226,7 @@
                 >
                   <div class="flex items-center justify-between font-black">
                     <span class="uppercase tracking-wider">[{{ log.type }}]</span>
-                    <span class="opacity-50 text-[10px]">{{ log.timestamp }}</span>
+                    <span class="text-text-muted text-[10px]">{{ log.timestamp }}</span>
                   </div>
                   <pre
                     appScrollableRegion="RPC log payload"
@@ -699,8 +699,9 @@
               <span>📦 Entity Store Management</span>
             </h2>
             <p class="text-xs text-text-muted mb-6">
-              Add individual entities reactively. <code>EntityStore</code> encapsulates a Map
-              signal, freeze-on-write integrity, and handles auto-persistence to IndexedDB.
+              Add individual entities reactively.
+              <code>EntityStore</code> encapsulates a Map signal, freeze-on-write integrity, and
+              handles auto-persistence to IndexedDB.
             </p>
 
             <form [formRoot]="taskForm" (submit)="addTask()" class="flex flex-col gap-4">

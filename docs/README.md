@@ -7,6 +7,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 | Document                                                        | Scope                                                                 |
 | :-------------------------------------------------------------- | :-------------------------------------------------------------------- |
 | [Root README](../README.md)                                     | Monorepo overview, 9-package matrix, quickstart, and scripts.         |
+| [Angular Version Compatibility](angular-compatibility.md)       | Supported Angular LTS versions (20, 21, 22) and entry point rules.    |
 | [CHANGELOG](../CHANGELOG.md)                                    | Workspace release history and modernization highlights.               |
 | [SSR & SSG Implementation](ssr-ssg-implementation.md)           | Angular SSR, prerendering, and hydration architecture for `apps/web`. |
 | [Worker Deployment Strategies](worker-deployment-strategies.md) | Bundling and deploying Web Workers across Angular CLI and Vite.       |

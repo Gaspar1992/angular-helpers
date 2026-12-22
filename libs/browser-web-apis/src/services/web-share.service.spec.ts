@@ -18,6 +18,7 @@ describe('WebShareService', () => {
       share: shareMock,
       canShare: canShareMock,
     });
+    vi.stubGlobal('isSecureContext', true);
 
     TestBed.configureTestingModule({
       providers: [WebShareService, BrowserCapabilityService],

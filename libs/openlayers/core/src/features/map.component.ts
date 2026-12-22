@@ -73,6 +73,7 @@ export class OlMapComponent {
   private map?: OLMap;
   private resizeObserver?: ResizeObserver;
   private resizeRafId: number | null = null;
+  private viewChangeRafId: number | null = null;
   private readonly listenerKeys: EventsKey[] = [];
 
   constructor() {
@@ -136,14 +137,14 @@ export class OlMapComponent {
 
       this.listenerKeys.push(
         view.on('change:center', () => {
-          this.zoneHelper.runInsideAngular(() => this.emitViewChange());
+          this.scheduleViewChange();
         }),
         view.on('change:resolution', () => {
           this.mapService.setResolution(view.getResolution() ?? 1);
-          this.zoneHelper.runInsideAngular(() => this.emitViewChange());
+          this.scheduleViewChange();
         }),
         view.on('change:rotation', () => {
-          this.zoneHelper.runInsideAngular(() => this.emitViewChange());
+          this.scheduleViewChange();
         }),
         this.map.on('click', (e) => {
           if (this.mapClick$.observed) {
@@ -174,6 +175,12 @@ export class OlMapComponent {
     if (this.resizeRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.resizeRafId);
       this.resizeRafId = null;
+    }
+    if (this.viewChangeRafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.viewChangeRafId);
+      }
+      this.viewChangeRafId = null;
     }
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
@@ -233,23 +240,41 @@ export class OlMapComponent {
     }
   }
 
+  private scheduleViewChange(): void {
+    if (this.viewChangeRafId !== null) return;
+
+    if (typeof requestAnimationFrame !== 'function') {
+      this.zoneHelper.runOutsideAngular(() => this.emitViewChange());
+      return;
+    }
+
+    this.zoneHelper.runOutsideAngular(() => {
+      this.viewChangeRafId = requestAnimationFrame(() => {
+        this.viewChangeRafId = null;
+        this.emitViewChange();
+      });
+    });
+  }
+
   private emitViewChange(): void {
     const view = this.map?.getView();
-    if (view) {
-      const projectedCenter = view.getCenter() ?? [0, 0];
-      const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
-      const zoom = view.getZoom() ?? 0;
-      const rotation = view.getRotation() ?? 0;
+    if (!view) return;
 
-      this.mapService.updateViewState(externalCenter, zoom, rotation);
+    const projectedCenter = view.getCenter() ?? [0, 0];
+    const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
+    const zoom = view.getZoom() ?? 0;
+    const rotation = view.getRotation() ?? 0;
 
-      if (this.viewChange$.observed) {
+    this.mapService.updateViewState(externalCenter, zoom, rotation);
+
+    if (this.viewChange$.observed) {
+      this.zoneHelper.runInsideAngular(() => {
         this.viewChange$.next({
           center: externalCenter,
           zoom,
           rotation,
         });
-      }
+      });
     }
   }
 }

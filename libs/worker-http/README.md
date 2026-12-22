@@ -55,30 +55,29 @@ createWorkerMessageLoop({
 });
 ```
 
-### 4. Targeting Workers with `httpResource`
+### 4. Targeting Workers with `workerHttpResource`
 
 ```typescript
-import { httpResource, HttpContext } from '@angular/common/http';
-import { WORKER_TARGET } from '@angular-helpers/worker-http/backend';
+import { workerHttpResource } from '@angular-helpers/worker-http/backend';
 
-readonly users = httpResource(() => ({
-  url: '/api/users',
-  context: new HttpContext().set(WORKER_TARGET, 'http'),
-}));
+readonly users = workerHttpResource<User[]>('/api/users', {
+  worker: 'http',
+  timeout: 5000,
+});
 ```
 
 ---
 
 ## Secondary Entry Points
 
-| Entry Point                                 | Description                                                                                                                                         |
-| :------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@angular-helpers/worker-http/backend`      | `provideWorkerHttpClient`, `withWorkerConfigs`, `withWorkerRoutes`, `WORKER_TARGET`, `createWorkerMessageLoop`.                                     |
-| `@angular-helpers/worker-http/transport`    | Low-level typed RPC bridge and worker pool primitives.                                                                                              |
-| `@angular-helpers/worker-http/interceptors` | Composable worker-side interceptors (`retry`, `cache`, `offlineCache`, `offlineSyncQueue` with pluggable `OfflineQueueStore` / `WorkerHttpLogger`). |
-| `@angular-helpers/worker-http/serializer`   | Zero-copy serializers (Structured Clone, TOON, auto-detect).                                                                                        |
-| `@angular-helpers/worker-http/crypto`       | Worker-isolated WebCrypto HMAC signing and SHA hashing.                                                                                             |
-| `@angular-helpers/worker-http/realtime`     | Off-main-thread WebSocket and SSE clients.                                                                                                          |
+| Entry Point                                 | Description                                                                                                                                               |
+| :------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@angular-helpers/worker-http/backend`      | `provideWorkerHttpClient`, `withWorkerConfigs`, `withWorkerRoutes`, `WorkerHttpClient`, `workerHttpResource`, `WORKER_TARGET`, `createWorkerMessageLoop`. |
+| `@angular-helpers/worker-http/transport`    | Low-level typed RPC bridge and worker pool primitives.                                                                                                    |
+| `@angular-helpers/worker-http/interceptors` | Composable worker-side interceptors (`retry`, `cache`, `offlineCache`, `offlineSyncQueue` with pluggable `OfflineQueueStore` / `WorkerHttpLogger`).       |
+| `@angular-helpers/worker-http/serializer`   | Zero-copy serializers (Structured Clone, TOON, auto-detect).                                                                                              |
+| `@angular-helpers/worker-http/crypto`       | Worker-isolated WebCrypto HMAC signing and SHA hashing.                                                                                                   |
+| `@angular-helpers/worker-http/realtime`     | Off-main-thread WebSocket and SSE clients.                                                                                                                |
 
 ---
 

@@ -64,6 +64,7 @@ describe('OpenLayersDemoComponent', () => {
     const clearSelectionSpy = vi.spyOn(interactionService, 'clearSelection');
 
     const mockMap = {
+      addLayer: vi.fn(),
       forEachFeatureAtPixel: vi.fn(),
     };
     const getMapSpy = vi.spyOn(mapService, 'getMap').mockReturnValue(mockMap as never);
@@ -80,6 +81,7 @@ describe('OpenLayersDemoComponent', () => {
     });
 
     await new Promise((resolve) => setTimeout(resolve, 25));
+    getMapSpy.mockClear();
 
     // Empty click clears selection
     component.onMapClick({

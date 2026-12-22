@@ -1,3 +1,4 @@
+import { generateId } from '@angular-helpers/core/utils';
 import { OFFLINE_SYNC_DEFAULTS } from './offline-sync-queue.constants';
 import type { QueuedRequest } from './offline-sync-queue.types';
 import type { SerializableRequest } from './worker-interceptor.types';
@@ -9,13 +10,6 @@ export interface OfflineQueueStore {
   enqueue(req: SerializableRequest): Promise<string>;
   getAll(): Promise<QueuedRequest[]>;
   dequeue(id: string): Promise<void>;
-}
-
-function generateQueueId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return Math.random().toString(36).substring(2) + Date.now().toString(36);
 }
 
 /**
@@ -60,7 +54,7 @@ export class IndexedDBQueueStore implements OfflineQueueStore {
 
   async enqueue(req: SerializableRequest): Promise<string> {
     const db = await this.getDB();
-    const id = generateQueueId();
+    const id = generateId('queue');
     const queued: QueuedRequest = {
       id,
       timestamp: Date.now(),
@@ -114,7 +108,7 @@ export class InMemoryQueueStore implements OfflineQueueStore {
   private readonly items: QueuedRequest[] = [];
 
   async enqueue(req: SerializableRequest): Promise<string> {
-    const id = generateQueueId();
+    const id = generateId('queue');
     this.items.push({
       id,
       timestamp: Date.now(),
