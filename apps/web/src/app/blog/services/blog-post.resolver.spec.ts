@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
-import { fetchBlogPost, sanitizeBlogHtml } from './blog-post.resolver';
+import { fetchBlogPost, parseFrontmatter, sanitizeBlogHtml } from './blog-post.resolver';
 import { SeoService } from '../../core/services/seo.service';
 
 describe('sanitizeBlogHtml', () => {
@@ -193,5 +193,43 @@ fn main() {}
     expect(htmlStr).toContain(
       '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 2">',
     );
+  });
+});
+
+describe('parseFrontmatter', () => {
+  it('trims whitespace before stripping quotes on inline tag arrays', () => {
+    const raw = `---
+title: 'Worker HTTP Performance'
+publishedAt: '2026-06-30'
+tags: ['worker-http', 'performance', 'angular']
+---
+
+Body content`;
+
+    const { meta } = parseFrontmatter(raw);
+    expect(meta.tags).toEqual(['worker-http', 'performance', 'angular']);
+    for (const tag of meta.tags ?? []) {
+      expect(tag.startsWith("'")).toBe(false);
+      expect(tag.endsWith("'")).toBe(false);
+      expect(tag.startsWith('"')).toBe(false);
+      expect(tag.endsWith('"')).toBe(false);
+    }
+  });
+
+  it('trims whitespace before stripping single and double quotes on multiline YAML tag arrays', () => {
+    const raw = `---
+title: Multiline Tags
+tags:
+  - 'worker-http'  
+  - "browser-web-apis"
+  -   'storage'  
+package: '@angular-helpers/worker-http'
+---
+
+Body content`;
+
+    const { meta } = parseFrontmatter(raw);
+    expect(meta.tags).toEqual(['worker-http', 'browser-web-apis', 'storage']);
+    expect(meta.package).toBe('@angular-helpers/worker-http');
   });
 });

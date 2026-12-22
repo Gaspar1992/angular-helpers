@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
-import { PackageManagerSwitcherComponent } from '../../../docs/shared/package-manager-switcher/package-manager-switcher.component';
+import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import {
   DocsMarkdownService,
   type OverviewMarkdownData,
