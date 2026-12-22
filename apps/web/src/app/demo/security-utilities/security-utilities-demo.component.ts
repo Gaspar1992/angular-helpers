@@ -10,6 +10,7 @@ import {
   SensitiveClipboardService,
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 
 interface DemoLog {
   id: number;
@@ -21,7 +22,7 @@ interface DemoLog {
 
 @Component({
   selector: 'app-security-utilities-demo',
-  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent],
+  imports: [DecimalPipe, FormsModule, ReactiveFormsModule, DemoHeroComponent, DemoFieldComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -155,13 +156,16 @@ interface DemoLog {
             >
           </p>
 
-          <textarea
-            [(ngModel)]="jwtInput"
-            placeholder="Paste a JWT here..."
-            class="demo-input w-full font-mono text-xs leading-relaxed"
-            rows="5"
-            data-testid="jwt-input"
-          ></textarea>
+          <app-demo-field fieldId="sec-util-jwt-input" label="JWT Token">
+            <textarea
+              id="sec-util-jwt-input"
+              [(ngModel)]="jwtInput"
+              placeholder="Paste a JWT here..."
+              class="demo-input w-full font-mono text-xs leading-relaxed"
+              rows="5"
+              data-testid="jwt-input"
+            ></textarea>
+          </app-demo-field>
           <button
             class="btn btn-primary w-full mt-6 font-black"
             (click)="inspectJwt()"

@@ -14,6 +14,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@angular-helpers/security';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoFieldComponent } from '../shared/demo-field.component';
 
 interface LogEntry {
   id: number;
@@ -25,7 +26,7 @@ interface LogEntry {
 
 @Component({
   selector: 'app-security-demo',
-  imports: [DecimalPipe, FormsModule, SafeHtmlDirective, DemoHeroComponent],
+  imports: [DecimalPipe, FormsModule, SafeHtmlDirective, DemoHeroComponent, DemoFieldComponent],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -330,13 +331,20 @@ interface LogEntry {
           </p>
 
           <div class="space-y-8">
-            <div class="flex flex-col sm:flex-row gap-4">
-              <input
-                type="text"
-                [(ngModel)]="passwordInput"
-                placeholder="Enter password to analyze..."
-                class="demo-input flex-1 font-mono text-xl py-10 shadow-2xl border-base-content/10"
-              />
+            <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+              <app-demo-field
+                fieldId="sec-password-strength-input"
+                label="Password to Analyze"
+                class="flex-1"
+              >
+                <input
+                  id="sec-password-strength-input"
+                  type="text"
+                  [(ngModel)]="passwordInput"
+                  placeholder="Enter password to analyze..."
+                  class="demo-input w-full font-mono text-xl py-10 shadow-2xl border-base-content/10"
+                />
+              </app-demo-field>
               <button (click)="checkPassword()" class="btn btn-primary px-12 text-sm">
                 Assess Strength
               </button>

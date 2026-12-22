@@ -284,11 +284,13 @@ interface UserPresence {
                     </div>
                     @if (!user.isLocal) {
                       <button
+                        type="button"
                         class="btn btn-ghost btn-xs text-error btn-circle"
                         (click)="removeSimulatedUser(user.clientID)"
                         title="Disconnect simulated user"
+                        [attr.aria-label]="'Disconnect ' + user.state.name"
                       >
-                        ✕
+                        <span aria-hidden="true">✕</span>
                       </button>
                     }
                   </div>
