@@ -57,10 +57,8 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
       const complementaryNames = await page
         .locator('aside')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') ?? ''));
-      expect(complementaryNames.length, `Expected 2 <aside> landmarks on ${route}`).toBe(2);
-      expect(complementaryNames[0]).toBe('Libraries');
-      expect(complementaryNames[1].trim().length).toBeGreaterThan(0);
-      expect(new Set(complementaryNames).size).toBe(complementaryNames.length);
+      expect(complementaryNames.length, `Expected 1 <aside> landmark on ${route}`).toBe(1);
+      expect(complementaryNames[0].trim().length).toBeGreaterThan(0);
 
       const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 
@@ -618,7 +616,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
 
     const asides = page.locator('app-docs-layout aside');
     const asideCount = await asides.count();
-    expect(asideCount).toBe(2);
+    expect(asideCount).toBe(1);
 
     for (let i = 0; i < asideCount; i++) {
       await expect(asides.nth(i)).toHaveAttribute('inert', '');

@@ -1,0 +1,196 @@
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { PackageSwitcherComponent } from './package-switcher.component';
+import { DOCS_NAV_LIBRARIES, type LibraryNav } from '../../config/docs-nav.data';
+
+describe('PackageSwitcherComponent', () => {
+  let fixture: ComponentFixture<PackageSwitcherComponent>;
+  let navigateMock: ReturnType<typeof vi.fn>;
+
+  function setup(activeLibrary: LibraryNav | null = DOCS_NAV_LIBRARIES[1]): void {
+    navigateMock = vi.fn().mockResolvedValue(true);
+
+    TestBed.configureTestingModule({
+      imports: [PackageSwitcherComponent],
+      providers: [{ provide: Router, useValue: { navigate: navigateMock } }],
+    });
+
+    fixture = TestBed.createComponent(PackageSwitcherComponent);
+    fixture.componentRef.setInput('libraries', DOCS_NAV_LIBRARIES);
+    fixture.componentRef.setInput('activeLibrary', activeLibrary);
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('should render combobox trigger with active library label and ARIA attributes', () => {
+    setup(DOCS_NAV_LIBRARIES[1]);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-controls')).toBeNull();
+    expect(trigger.getAttribute('aria-activedescendant')).toBeNull();
+    expect(trigger.textContent).toContain('Browser Web APIs');
+  });
+
+  it('should display All Packages when activeLibrary is null', () => {
+    setup(null);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    expect(trigger.textContent).toContain('All Packages');
+  });
+
+  it('should open listbox with All Packages and all nine libraries on click', () => {
+    setup(DOCS_NAV_LIBRARIES[1]);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe('package-switcher-listbox');
+
+    const options = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="option"]'),
+    ) as HTMLLIElement[];
+    expect(options.length).toBe(DOCS_NAV_LIBRARIES.length + 1);
+    expect(options[0].textContent).toContain('All Packages');
+    expect(options[2].getAttribute('aria-selected')).toBe('true');
+    expect(options[2].textContent).toContain('Browser Web APIs');
+  });
+
+  it('should navigate with queryParamsHandling merge and emit navigate on option click', () => {
+    setup(DOCS_NAV_LIBRARIES[1]);
+    const navigateSpy = vi.fn();
+    fixture.componentInstance.navigate.subscribe(navigateSpy);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    const securityOption = fixture.nativeElement.querySelector(
+      '#package-option-security',
+    ) as HTMLLIElement;
+    securityOption.click();
+    fixture.detectChanges();
+
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/security'], {
+      queryParamsHandling: 'merge',
+    });
+    expect(navigateSpy).toHaveBeenCalledOnce();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('should support full keyboard navigation (ArrowDown, ArrowUp, Home, End, Enter, Space, Escape)', () => {
+    setup(DOCS_NAV_LIBRARIES[1]);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    const focusSpy = vi.spyOn(trigger, 'focus');
+
+    // Open with ArrowDown -> highlights active option (browser-web-apis)
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-browser-web-apis');
+
+    // Home -> All Packages
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-all-packages');
+
+    // ArrowUp wraps to last library (schematics)
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-schematics');
+
+    // ArrowDown wraps back to All Packages
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-all-packages');
+
+    // End -> last library
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-schematics');
+
+    // Escape closes dropdown, stops propagation, and restores focus
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    const stopPropSpy = vi.spyOn(escEvent, 'stopPropagation');
+    trigger.dispatchEvent(escEvent);
+    fixture.detectChanges();
+    expect(escEvent.defaultPrevented).toBe(true);
+    expect(stopPropSpy).toHaveBeenCalledOnce();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(focusSpy).toHaveBeenCalled();
+
+    // Open with Space, jump Home, select /docs with Enter
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', cancelable: true }));
+    fixture.detectChanges();
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    fixture.detectChanges();
+    expect(navigateMock).toHaveBeenCalledWith(['/docs'], { queryParamsHandling: 'merge' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('should select option with Space key when open and ignore unrelated keys when closed', () => {
+    setup(null);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+
+    // Unrelated key when closed does nothing
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    // Open with Enter
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    // Move down to Core and select with Space
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
+    fixture.detectChanges();
+
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/core'], { queryParamsHandling: 'merge' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('should close dropdown on outside click', () => {
+    setup(DOCS_NAV_LIBRARIES[0]);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+});

@@ -255,6 +255,66 @@ describe('VitalsPanelComponent', () => {
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
       expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
+
+    it('should close on Escape and restore focus to the toggle button', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button[aria-controls="vitals-panel-content"]',
+      ) as HTMLButtonElement;
+      const focusSpy = vi.spyOn(toggleBtn, 'focus');
+
+      // Escape while collapsed is a no-op
+      const collapsedEsc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      document.dispatchEvent(collapsedEsc);
+      expect(collapsedEsc.defaultPrevented).toBe(false);
+
+      // Expand then press Escape
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      const expandedEsc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      document.dispatchEvent(expandedEsc);
+      fixture.detectChanges();
+
+      expect(expandedEsc.defaultPrevented).toBe(true);
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
+      expect(focusSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should close on click outside the component', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button[aria-controls="vitals-panel-content"]',
+      ) as HTMLButtonElement;
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      document.body.click();
+      fixture.detectChanges();
+
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
+    });
+
+    it('should apply inline host and panel classes when variant is inline', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+      fixture.componentRef.setInput('variant', 'inline');
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).classList.contains('vitals-inline')).toBe(true);
+
+      expandPanel();
+      const content = fixture.nativeElement.querySelector('#vitals-panel-content') as HTMLElement;
+      expect(content.classList.contains('vitals-content-inline')).toBe(true);
+    });
   });
 
   // ---------- Scenario 6: Text Rating Labels (WCAG 1.4.1 Use of Color) ----------
