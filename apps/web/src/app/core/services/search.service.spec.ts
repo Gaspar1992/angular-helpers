@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { SearchService } from './search.service';
+import { buildSearchIndex, searchIndex } from '../search/search-index';
 import { injectWorkerPool } from '@angular-helpers/core';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -249,6 +250,34 @@ describe('SearchService', () => {
     expect(apiDocResults.some((item: any) => item.url === '/docs/core/inject-platform')).toBe(true);
   });
 
+  it('produces identical ranked results between fallbackExecutor and the worker search engine', async () => {
+    let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
+    vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
+      capturedFallback = options?.fallbackExecutor;
+      return {
+        execute: vi.fn().mockResolvedValue([]),
+        terminate: vi.fn(),
+        warmUp: vi.fn(),
+      } as any;
+    });
+
+    TestBed.inject(SearchService);
+    expect(capturedFallback).toBeDefined();
+
+    const workerIndex = buildSearchIndex();
+    for (const q of [
+      'injectWorkerPool',
+      'injectBattery',
+      'watchBatteryInfo',
+      'battery',
+      'injectClipbord',
+    ]) {
+      const fallbackResults = await capturedFallback!('search', { q });
+      const workerResults = searchIndex(workerIndex, q);
+      expect(fallbackResults).toEqual(workerResults);
+    }
+  });
+
   it('should pass lazy: true to injectWorkerPool and not spawn a Web Worker during instantiation', async () => {
     const realInjectWorkerPool = await vi
       .importActual<typeof import('@angular-helpers/core')>('@angular-helpers/core')
@@ -292,7 +321,7 @@ describe('SearchService', () => {
     }
   });
 
-  it('should call pool.warmUp() on open() without invoking loadExtraIndex()', () => {
+  it('should call pool.warmUp() on open() without invoking loadSearchEngine()', () => {
     const warmUpMock = vi.fn();
     vi.mocked(injectWorkerPool).mockImplementation(
       () =>
@@ -304,15 +333,15 @@ describe('SearchService', () => {
     );
 
     const service = TestBed.inject(SearchService);
-    const loadExtraSpy = vi.spyOn(service as any, 'loadExtraIndex');
+    const loadEngineSpy = vi.spyOn(service as any, 'loadSearchEngine');
 
     service.open();
 
     expect(warmUpMock).toHaveBeenCalledTimes(1);
-    expect(loadExtraSpy).not.toHaveBeenCalled();
+    expect(loadEngineSpy).not.toHaveBeenCalled();
   });
 
-  it('should await loadExtraIndex() once in fallbackExecutor and return docs, blog, and demo items on the first query', async () => {
+  it('should await loadSearchEngine() once in fallbackExecutor and return docs, blog, and demo items on the first query', async () => {
     let capturedFallback: ((type: string, data: any) => Promise<any>) | undefined;
     vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
       capturedFallback = options?.fallbackExecutor;
@@ -326,7 +355,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     expect(capturedFallback).toBeDefined();
 
-    // Run concurrent fallback queries before any extra index has been loaded
+    // Run concurrent fallback queries before the search engine has been loaded
     const [docsResults, blogResults, demoResults] = await Promise.all([
       capturedFallback!('search', { q: 'injectPlatform' }),
       capturedFallback!('search', { q: 'blog' }),
@@ -346,8 +375,9 @@ describe('SearchService', () => {
     ).toBe(true);
     expect(demoResults.some((item: any) => item.type === 'demo')).toBe(true);
 
-    // Ensure extra index entries were pushed only once (no duplicate URLs)
-    const indexUrls = (service as any).index.map((item: any) => item.url);
-    expect(new Set(indexUrls).size).toBe(indexUrls.length);
+    // Ensure the search engine was initialized once and cached
+    const engine = await (service as any).enginePromise;
+    expect(engine).toBeDefined();
+    expect(await (service as any).loadSearchEngine()).toBe(engine);
   });
 });

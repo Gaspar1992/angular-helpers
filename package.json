@@ -16,7 +16,8 @@
     "test:watch": "nx run web:test --watch",
     "e2e": "nx e2e web-e2e",
     "e2e:smoke": "nx e2e web-e2e -c smoke",
-    "lint": "oxlint --deny-warnings . && nx run-many -t lint",
+    "lint": "oxlint --deny-warnings . && nx run-many -t lint && pnpm run lint:tokens",
+    "lint:tokens": "node scripts/lint-design-tokens.mjs",
     "lint:packages": "node scripts/lint-packages.mjs",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
@@ -36,7 +37,8 @@
   "lint-staged": {
     "*.{ts,mts,js,mjs,json,css,html,md,yml,yaml}": "oxfmt",
     "*.{ts,mts,js,mjs}": "oxlint --deny-warnings",
-    "*.{ts,mts,html}": "eslint"
+    "*.{ts,mts,html}": "eslint",
+    "apps/web/src/**/*.{ts,html,css}": "node scripts/lint-design-tokens.mjs"
   },
   "packageManager": "pnpm@11.28.4",
   "engines": {

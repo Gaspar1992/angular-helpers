@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, model, signal } from '@angular/core';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
@@ -6,13 +6,16 @@ export interface CodeTab {
   title: string;
   html: string;
   raw?: string;
+  npmPackage?: string;
+  docsLink?: string;
+  demoLink?: string;
 }
 
 @Component({
   selector: 'app-code-window',
   imports: [RovingFocusDirective],
   template: `
-    <div class="code-window-container group">
+    <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
       <!-- Glossy Top Highlight -->
       <div class="glossy-highlight" aria-hidden="true"></div>
 
@@ -67,7 +70,8 @@ export interface CodeTab {
               height="14"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#28ca41"
+              stroke="currentColor"
+              class="text-success"
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -115,8 +119,8 @@ export interface CodeTab {
     `
       .code-window-container {
         container-type: inline-size;
-        background-color: var(--c-bg-surface);
-        border: 1px solid var(--c-border);
+        background-color: var(--ah-bg-surface);
+        border: 1px solid var(--ah-border);
         border-radius: var(--radius-xl);
         overflow: hidden;
         display: flex;
@@ -124,10 +128,37 @@ export interface CodeTab {
         block-size: 100%;
         position: relative;
         box-shadow: 0 20px 50px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.4));
-        transition: transform var(--t-fast);
+        transition: transform var(--ah-t-fast);
 
         &:hover {
           box-shadow: 0 30px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6));
+        }
+
+        &.attached-footer {
+          border: none;
+          border-radius: 0;
+          box-shadow: none;
+
+          &:hover {
+            box-shadow: none;
+          }
+
+          header {
+            min-block-size: 2.5rem;
+          }
+
+          .code-content {
+            pre {
+              padding: 1rem 1.25rem;
+              max-block-size: 18rem;
+              overflow: auto;
+            }
+
+            code {
+              font-size: 0.78125rem;
+              line-height: 1.5;
+            }
+          }
         }
 
         .glossy-highlight {
@@ -149,8 +180,8 @@ export interface CodeTab {
           align-items: center;
           justify-content: space-between;
           padding-inline: var(--spacing-4);
-          background-color: color-mix(in oklab, var(--c-bg-surface), black 2%);
-          border-block-end: 1px solid var(--c-border-subtle);
+          background-color: color-mix(in oklab, var(--ah-bg-surface), black 2%);
+          border-block-end: 1px solid var(--ah-border-subtle);
           user-select: none;
           z-index: 10;
           min-block-size: var(--spacing-12);
@@ -159,26 +190,29 @@ export interface CodeTab {
             display: flex;
             align-items: center;
             gap: var(--spacing-4);
+            min-inline-size: 0;
+            flex: 1;
 
             .mac-buttons {
               display: flex;
               gap: var(--spacing-1-5);
+              flex-shrink: 0;
 
               .dot {
                 inline-size: 10px;
                 block-size: 10px;
                 border-radius: var(--radius-full);
-                background-color: var(--c-border);
-                transition: background-color var(--t-fast);
+                background-color: var(--ah-border);
+                transition: background-color var(--ah-t-fast);
 
                 &.close:hover {
-                  background-color: #ff5f57;
+                  background-color: var(--ah-error);
                 }
                 &.minimize:hover {
-                  background-color: #ffbd2e;
+                  background-color: var(--ah-warning);
                 }
                 &.maximize:hover {
-                  background-color: #28ca41;
+                  background-color: var(--ah-success);
                 }
               }
             }
@@ -186,34 +220,43 @@ export interface CodeTab {
             .tabs {
               display: flex;
               gap: var(--spacing-1);
+              overflow-x: auto;
+              scrollbar-width: none;
+              min-inline-size: 0;
+
+              &::-webkit-scrollbar {
+                display: none;
+              }
 
               .tab-btn {
                 padding-inline: var(--spacing-3);
                 padding-block: var(--spacing-2);
                 font-family: var(--font-mono);
                 font-size: 11px;
-                color: var(--c-text-secondary);
+                color: var(--ah-text-secondary);
                 background: transparent;
                 border: none;
                 border-block-end: 2px solid transparent;
                 cursor: pointer;
-                transition: all var(--t-fast);
+                transition: all var(--ah-t-fast);
+                white-space: nowrap;
+                flex-shrink: 0;
 
                 &:hover {
-                  color: var(--c-text-main);
-                  background-color: var(--c-border-subtle);
+                  color: var(--ah-text-main);
+                  background-color: var(--ah-border-subtle);
                 }
 
                 &.active {
-                  color: var(--c-text-main);
-                  border-block-end-color: var(--c-primary);
+                  color: var(--ah-text-main);
+                  border-block-end-color: var(--ah-primary);
                 }
               }
             }
           }
 
           .copy-btn {
-            color: var(--c-text-muted);
+            color: var(--ah-text-muted);
             padding: var(--spacing-1-5);
             min-inline-size: 24px;
             min-block-size: 24px;
@@ -221,15 +264,15 @@ export interface CodeTab {
             border: 1px solid transparent;
             background: transparent;
             cursor: pointer;
-            transition: all var(--t-fast);
+            transition: all var(--ah-t-fast);
             display: flex;
             align-items: center;
             justify-content: center;
 
             &:hover {
-              color: var(--c-text-main);
-              background-color: var(--c-border-subtle);
-              border-color: var(--c-border);
+              color: var(--ah-text-main);
+              background-color: var(--ah-border-subtle);
+              border-color: var(--ah-border);
             }
 
             &:active {
@@ -241,7 +284,7 @@ export interface CodeTab {
         .code-content {
           position: relative;
           flex: 1;
-          background-color: var(--c-bg-main);
+          background-color: var(--ah-bg-main);
 
           .noise-overlay {
             position: absolute;
@@ -261,9 +304,9 @@ export interface CodeTab {
 
           code {
             font-family: var(--font-mono);
-            font-size: var(--fs-sm);
+            font-size: var(--ah-fs-sm);
             line-height: 1.7;
-            color: var(--c-text-main);
+            color: var(--ah-text-main);
           }
         }
 
@@ -284,9 +327,10 @@ export class CodeWindowComponent {
   private static nextId = 0;
   protected readonly uid = `code-window-${++CodeWindowComponent.nextId}`;
 
-  readonly tabs = input.required<CodeTab[]>();
+  readonly tabs = input.required<readonly CodeTab[]>();
+  readonly attachedFooter = input(false);
 
-  activeTab = signal(0);
+  readonly activeTab = model(0);
   copied = signal(false);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);

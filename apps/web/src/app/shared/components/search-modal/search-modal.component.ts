@@ -1,10 +1,43 @@
-import { Component, inject, ElementRef, viewChild, effect, linkedSignal } from '@angular/core';
+import {
+  Component,
+  inject,
+  ElementRef,
+  viewChild,
+  effect,
+  linkedSignal,
+  computed,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
-import { SearchService, type SearchResult } from '../../../core/services/search.service';
+import {
+  SearchService,
+  type SearchFilterCategory,
+  type SearchResult,
+  type SearchResultKind,
+} from '../../../core/services/search.service';
+import {
+  splitHighlightSegments,
+  SUGGESTED_SEARCH_QUERIES,
+  type HighlightSegment,
+} from '../../../core/search/search-utils';
+import { PACKAGES } from '../../../core/config/packages.data';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
+
+interface CategoryFilterChip {
+  id: SearchFilterCategory;
+  label: string;
+}
+
+const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
+  { id: 'all', label: 'All' },
+  { id: 'functions', label: 'Functions' },
+  { id: 'services', label: 'Services' },
+  { id: 'methods', label: 'Methods' },
+  { id: 'guides', label: 'Guides & Blog' },
+  { id: 'demos', label: 'Demos' },
+];
 
 @Component({
   selector: 'app-search-modal',
@@ -14,9 +47,10 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
   },
   template: `
     @if (search.isOpen()) {
-      @let results = search.results();
+      @let results = filteredResults();
+      @let hasQuery = search.query().trim().length > 0;
       <div
-        class="fixed inset-0 z-[200] flex items-start justify-center pt-[15vh] px-4"
+        class="fixed inset-0 z-[200] flex items-start justify-center pt-[10vh] px-4"
         (click)="onBackdropClick($event)"
         (keydown.escape)="close()"
         tabindex="-1"
@@ -33,53 +67,111 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
         <div
           #modalContainer
           [appDialogFocusTrap]="search.isOpen()"
-          class="relative w-full max-w-[650px] bg-base-200 border border-base-content/10 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+          class="surface-elevated relative w-full max-w-[648px] rounded-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
         >
           <h2 id="search-modal-title" class="sr-only">Search Ecosystem</h2>
 
-          <!-- Search Input -->
-          <div
-            class="flex items-center gap-4 px-5 py-5 border-b border-base-content/10 bg-base-100"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="text-primary"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              #searchInput
-              type="text"
-              class="flex-1 bg-transparent border-none focus-visible:outline-2 focus-visible:outline-primary rounded text-base-content text-lg font-bold placeholder:text-base-content/60"
-              placeholder="Search documentation, blog, demos..."
-              [value]="search.query()"
-              (input)="onQueryInput($event)"
-              (keydown.esc)="close()"
-              (keydown.enter)="selectActiveResult()"
-              (keydown.arrowDown)="$event.preventDefault(); navigateResults(1)"
-              (keydown.arrowUp)="$event.preventDefault(); navigateResults(-1)"
-              aria-label="Search documentation, blog, and demos"
-              role="combobox"
-              [attr.aria-expanded]="results.length > 0 ? 'true' : 'false'"
-              aria-autocomplete="list"
-              [attr.aria-controls]="results.length > 0 ? 'search-results-list' : null"
-              [attr.aria-activedescendant]="results.length > 0 ? 'result-' + activeIndex() : null"
-            />
-            <div
-              class="flex items-center gap-2 px-2 py-1 rounded bg-base-content/5 border border-base-content/10 text-[10px] font-black uppercase text-base-content/70 tracking-widest"
-            >
-              ESC
+          <!-- Search Input Header -->
+          <div class="p-3.5 pb-3 border-b border-base-content/10 bg-base-100 space-y-3">
+            <div class="flex items-center gap-3">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="text-primary shrink-0 ml-1"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <div
+                class="flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:border-primary transition-colors"
+              >
+                <input
+                  #searchInput
+                  type="text"
+                  class="w-full bg-transparent border-none p-0 text-[15px] text-base-content font-medium placeholder:text-base-content/55 focus:outline-none"
+                  placeholder="Search functions, services, methods, demos..."
+                  [value]="search.query()"
+                  (input)="onQueryInput($event)"
+                  (keydown.esc)="close()"
+                  (keydown.enter)="selectActiveResult()"
+                  (keydown.arrowDown)="$event.preventDefault(); navigateResults(1)"
+                  (keydown.arrowUp)="$event.preventDefault(); navigateResults(-1)"
+                  aria-label="Search documentation, blog, and demos"
+                  role="combobox"
+                  [attr.aria-expanded]="results.length > 0 ? 'true' : 'false'"
+                  aria-autocomplete="list"
+                  [attr.aria-controls]="results.length > 0 ? 'search-results-list' : null"
+                  [attr.aria-activedescendant]="
+                    results.length > 0 ? 'result-' + activeIndex() : null
+                  "
+                />
+                @if (search.query().length > 0) {
+                  <button
+                    type="button"
+                    aria-label="Clear search query"
+                    class="ml-2 p-1 rounded-md text-base-content/65 hover:text-base-content hover:bg-base-content/10 transition-colors cursor-pointer bg-transparent border-none"
+                    (click)="clearQuery()"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                }
+              </div>
+              <kbd
+                class="px-2 py-1 text-[11px] font-semibold tracking-wider text-base-content/75 bg-base-200 border border-base-content/15 rounded-md shrink-0"
+              >
+                ESC
+              </kbd>
             </div>
+
+            <!-- Category Filter Chips -->
+            @if (hasQuery) {
+              <div
+                class="flex items-center gap-1.5 flex-wrap pl-1"
+                role="group"
+                aria-label="Filter search results by category"
+              >
+                @for (chip of filterChips; track chip.id) {
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border"
+                    [class.bg-primary/20]="selectedCategory() === chip.id"
+                    [class.text-primary]="selectedCategory() === chip.id"
+                    [class.border-primary/50]="selectedCategory() === chip.id"
+                    [class.bg-base-200/80]="selectedCategory() !== chip.id"
+                    [class.text-base-content/75]="selectedCategory() !== chip.id"
+                    [class.border-base-content/15]="selectedCategory() !== chip.id"
+                    [class.hover:text-base-content]="selectedCategory() !== chip.id"
+                    [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
+                    [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
+                    (click)="selectCategory(chip.id)"
+                  >
+                    {{ chip.label }}
+                  </button>
+                }
+              </div>
+            }
           </div>
 
           @if (search.searching()) {
@@ -87,143 +179,248 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
           }
 
           <!-- Results List -->
-          <div class="max-h-[450px] overflow-y-auto no-scrollbar py-2">
+          <div class="max-h-[430px] overflow-y-auto no-scrollbar p-3.5 pt-3">
             @if (results.length > 0) {
-              <div
-                class="px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70"
-              >
-                Found {{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}
+              <div class="px-1.5 pb-2 flex items-center justify-between">
+                <span
+                  class="text-[11px] font-semibold tracking-[0.08em] uppercase text-base-content/70"
+                >
+                  Found {{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}
+                </span>
               </div>
-              <div id="search-results-list" role="listbox" aria-label="Search results">
-                @for (res of results; track res.url; let i = $index) {
+              <div
+                id="search-results-list"
+                role="listbox"
+                aria-label="Search results"
+                class="space-y-1.5"
+              >
+                @for (res of results; track res.id ?? res.url + ':' + res.title; let i = $index) {
                   <a
                     [routerLink]="res.url"
-                    class="flex items-start gap-4 px-4 py-4 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20 focus:bg-primary/10 focus:border-primary/20"
+                    class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
-                    [class.bg-base-content/10]="i === activeIndex()"
-                    [class.border-base-content/10]="i === activeIndex()"
+                    [class.bg-primary/10]="i === activeIndex()"
+                    [class.border-primary/40]="i === activeIndex()"
+                    [class.border-transparent]="i !== activeIndex()"
+                    [class.hover:bg-base-content/5]="i !== activeIndex()"
+                    [class.hover:border-base-content/15]="i !== activeIndex()"
                     role="option"
                     [id]="'result-' + i"
                     [attr.aria-selected]="i === activeIndex() ? 'true' : 'false'"
                   >
-                    <div
-                      class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 group-hover:border-primary/30 transition-colors shadow-inner shrink-0"
-                      aria-hidden="true"
-                    >
-                      <span class="text-2xl leading-none">{{ res.icon }}</span>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                      <div class="flex items-center gap-3 mb-1">
+                    <div class="space-y-1 min-w-0 flex-1">
+                      <div class="flex items-center gap-2 flex-wrap">
                         <span
-                          class="text-sm font-black text-base-content group-hover:text-primary transition-colors truncate"
-                          >{{ res.title }}</span
+                          class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate"
+                          [class.font-mono]="isCodeKind(res.kind)"
                         >
-                        <span
-                          class="badge font-black px-3 py-1 scale-90 origin-left"
-                          [class]="getTypeClass(res.type)"
-                        >
-                          {{ res.type }}
+                          @for (
+                            seg of getHighlightSegments(res.title, search.query());
+                            track $index
+                          ) {
+                            @if (seg.highlighted) {
+                              <mark
+                                class="bg-transparent text-primary font-semibold p-0"
+                                [textContent]="seg.text"
+                              ></mark>
+                            } @else {
+                              <span [textContent]="seg.text"></span>
+                            }
+                          }
                         </span>
+                        <span
+                          class="px-1.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase rounded border shrink-0"
+                          [class]="getKindBadgeClass(res)"
+                        >
+                          {{ getKindLabel(res) }}
+                        </span>
+                        @if (res.subtitle) {
+                          <span class="text-xs text-base-content/65 truncate">{{
+                            res.subtitle
+                          }}</span>
+                        }
                       </div>
-                      <p
-                        class="text-xs text-text-muted font-medium m-0 leading-relaxed line-clamp-1 group-hover:text-base-content/60"
-                      >
-                        {{ res.description }}
+                      <p class="text-[13px] text-base-content/75 leading-snug m-0 line-clamp-2">
+                        @for (
+                          seg of getHighlightSegments(
+                            res.snippet ?? res.description,
+                            search.query()
+                          );
+                          track $index
+                        ) {
+                          @if (seg.highlighted) {
+                            <mark
+                              class="bg-transparent text-primary font-medium p-0"
+                              [textContent]="seg.text"
+                            ></mark>
+                          } @else {
+                            <span [textContent]="seg.text"></span>
+                          }
+                        }
                       </p>
                     </div>
                     <span
-                      class="text-text-muted group-hover:text-primary transition-colors text-xl font-bold"
+                      class="text-sm shrink-0 mt-1 transition-colors"
+                      [class.text-primary]="i === activeIndex()"
+                      [class.text-base-content/45]="i !== activeIndex()"
+                      [class.group-hover:text-base-content/80]="i !== activeIndex()"
                       aria-hidden="true"
                       >→</span
                     >
                   </a>
                 }
               </div>
-            } @else if (search.query()) {
-              <div class="py-12 text-center flex flex-col items-center gap-4">
-                <div
-                  class="w-16 h-16 rounded-full bg-base-content/5 flex items-center justify-center text-2xl opacity-20 border border-base-content/10"
-                  aria-hidden="true"
-                >
-                  🔍
+            } @else if (hasQuery) {
+              <div class="py-6 px-2 space-y-6">
+                <div class="text-center space-y-2">
+                  <p class="text-sm font-semibold text-base-content m-0">
+                    No results for "{{ search.query() }}"
+                  </p>
+                  @if (selectedCategory() !== 'all' && search.results().length > 0) {
+                    <p class="text-xs text-base-content/70 m-0">
+                      {{ search.results().length }}
+                      {{ search.results().length === 1 ? 'result exists' : 'results exist' }} in
+                      other categories.
+                    </p>
+                    <button
+                      type="button"
+                      class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer"
+                      (click)="selectCategory('all')"
+                    >
+                      Show all results
+                    </button>
+                  } @else {
+                    <p class="text-xs text-base-content/70 m-0">
+                      Try a popular API symbol or jump directly to a package overview.
+                    </p>
+                  }
                 </div>
-                <p class="text-sm text-text-muted font-black uppercase tracking-widest italic">
-                  No results for "{{ search.query() }}"
-                </p>
+
+                <!-- Suggested Searches -->
+                <div class="space-y-2">
+                  <div
+                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
+                  >
+                    Suggested searches
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    @for (suggestion of suggestedQueries; track suggestion) {
+                      <button
+                        type="button"
+                        class="px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-base-100 text-base-content/85 border border-base-content/15 hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                        (click)="applySuggestion(suggestion)"
+                      >
+                        {{ suggestion }}
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <!-- Quick-Jump Package Links -->
+                <div class="space-y-2">
+                  <div
+                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
+                  >
+                    Browse packages
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    @for (pkg of packages; track pkg.name) {
+                      <a
+                        [routerLink]="pkg.docsLink"
+                        class="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100/80 border border-base-content/10 hover:border-primary/40 hover:bg-primary/10 transition-colors no-underline group"
+                        (click)="close()"
+                      >
+                        <span class="text-base leading-none shrink-0" aria-hidden="true">{{
+                          pkg.icon
+                        }}</span>
+                        <span
+                          class="text-xs font-semibold text-base-content group-hover:text-primary truncate"
+                        >
+                          {{ pkg.title ?? pkg.name }}
+                        </span>
+                      </a>
+                    }
+                  </div>
+                </div>
               </div>
             } @else {
               @if (historyService.historyItems().length > 0) {
                 <div
-                  class="px-5 py-2.5 flex items-center justify-between border-b border-base-content/10 bg-base-content/5"
+                  class="px-2 py-2 flex items-center justify-between border-b border-base-content/10 mb-2"
                 >
                   <span
-                    class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted flex items-center gap-1.5"
+                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70 flex items-center gap-1.5"
                   >
-                    <span>🕒</span> Recent History
+                    <span aria-hidden="true">🕒</span> Recent History
                   </span>
                   <button
                     type="button"
-                    class="text-[10px] font-bold text-text-muted hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
+                    class="text-[11px] font-semibold text-base-content/70 hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
                     (click)="historyService.clearHistory()"
                   >
                     Clear history
                   </button>
                 </div>
-                <div class="py-2">
+                <div class="space-y-1">
                   @for (item of historyService.historyItems(); track item.route) {
                     <a
                       [routerLink]="item.route"
-                      class="flex items-center gap-4 px-4 py-3 mx-2 rounded-xl transition-all duration-200 no-underline hover:bg-primary/10 group relative border border-transparent hover:border-primary/20"
+                      class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors no-underline hover:bg-primary/10 group border border-transparent hover:border-primary/25"
                       (click)="close()"
                     >
                       <div
-                        class="p-2.5 bg-base-content/5 rounded-lg text-text-muted group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
+                        class="p-2 bg-base-content/5 rounded-lg text-base-content/70 group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
+                        aria-hidden="true"
                       >
                         🕒
                       </div>
                       <div class="flex-1 min-w-0">
                         <span
-                          class="text-sm font-bold text-base-content group-hover:text-primary transition-colors truncate block"
+                          class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate block"
                         >
                           {{ item.label }}
                         </span>
-                        <span class="text-xs text-text-muted font-mono truncate block">
+                        <span class="text-xs text-base-content/65 font-mono truncate block">
                           {{ item.route }}
                         </span>
                       </div>
                       <span
-                        class="text-text-muted group-hover:text-primary transition-colors text-sm font-bold"
+                        class="text-base-content/50 group-hover:text-primary transition-colors text-sm font-bold"
+                        aria-hidden="true"
                         >→</span
                       >
                     </a>
                   }
                 </div>
               } @else {
-                <div class="py-12 text-center flex flex-col items-center gap-4">
+                <div class="py-10 text-center flex flex-col items-center gap-4">
                   <div
-                    class="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-2xl text-primary animate-pulse border border-primary/20"
+                    class="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-2xl text-primary border border-primary/20"
+                    aria-hidden="true"
                   >
                     ⌨️
                   </div>
-                  <p class="text-sm text-text-muted font-black uppercase tracking-widest">
-                    Type to search the ecosystem
+                  <p class="text-sm text-base-content/75 font-semibold tracking-wide m-0">
+                    Type to search functions, services, methods, and guides
                   </p>
-                  <div class="flex gap-4 mt-2">
+                  <div class="flex gap-4 mt-1">
                     <div class="flex flex-col items-center gap-1">
-                      <span class="text-[9px] font-black text-text-muted uppercase tracking-widest"
+                      <span
+                        class="text-[10px] font-semibold text-base-content/65 uppercase tracking-wider"
                         >Select</span
                       >
                       <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-text-muted"
+                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/15 text-[10px] text-base-content/75"
                         >ENTER</kbd
                       >
                     </div>
                     <div class="flex flex-col items-center gap-1">
-                      <span class="text-[9px] font-black text-text-muted uppercase tracking-widest"
+                      <span
+                        class="text-[10px] font-semibold text-base-content/65 uppercase tracking-wider"
                         >Navigate</span
                       >
                       <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/5 text-[10px] text-text-muted"
+                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/15 text-[10px] text-base-content/75"
                         >↑↓</kbd
                       >
                     </div>
@@ -235,18 +432,21 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
 
           <!-- Footer -->
           <div
-            class="px-5 py-3 border-t border-base-content/5 bg-base-content/5 flex justify-between items-center"
+            class="px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center text-[11px]"
           >
-            <div class="flex items-center gap-2.5">
-              <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-30" />
-              <span class="text-[10px] font-black text-text-muted uppercase tracking-widest"
+            <div class="flex items-center gap-2">
+              <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-60" />
+              <span class="font-semibold text-base-content/70 uppercase tracking-[0.06em]"
                 >Angular Helpers Search</span
               >
+            </div>
+            <div class="text-base-content/65 font-medium tracking-wide hidden sm:block">
+              ↑↓ Navigate · ↵ Open
             </div>
             <div class="flex gap-4">
               <a
                 routerLink="/docs"
-                class="text-[10px] font-black text-primary hover:underline no-underline uppercase tracking-widest"
+                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em]"
                 (click)="close()"
                 >Full Documentation</a
               >
@@ -282,12 +482,31 @@ import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.dir
 export class SearchModalComponent {
   protected readonly search = inject(SearchService);
   protected readonly historyService = inject(DocsHistoryService);
+  protected readonly filterChips = CATEGORY_FILTER_CHIPS;
+  protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
+  protected readonly packages = PACKAGES;
+
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+
+  readonly selectedCategory = linkedSignal({
+    source: () => this.search.isOpen(),
+    computation: (): SearchFilterCategory => 'all',
+  });
+
+  readonly filteredResults = computed<SearchResult[]>(() => {
+    const allResults = this.search.results();
+    const category = this.selectedCategory();
+    if (category === 'all') {
+      return allResults;
+    }
+    return allResults.filter((res) => this.resolveCategory(res) === category);
+  });
+
   activeIndex = linkedSignal({
-    source: () => [this.search.query(), this.search.isOpen()] as const,
+    source: () => [this.search.query(), this.search.isOpen(), this.selectedCategory()] as const,
     computation: () => 0,
   });
 
@@ -309,7 +528,7 @@ export class SearchModalComponent {
       if (!query) {
         return;
       }
-      const results = this.search.results();
+      const results = this.filteredResults();
       if (results.length > 0) {
         const noun = results.length === 1 ? 'result' : 'results';
         this.liveAnnouncer.announce(`Found ${results.length} ${noun} for ${query}`);
@@ -322,6 +541,22 @@ export class SearchModalComponent {
   protected onQueryInput(event: Event): void {
     const value = (event.target as HTMLInputElement | null)?.value ?? '';
     this.search.query.set(value);
+  }
+
+  clearQuery(): void {
+    this.search.query.set('');
+    this.selectedCategory.set('all');
+    this.inputEl()?.nativeElement.focus();
+  }
+
+  selectCategory(category: SearchFilterCategory): void {
+    this.selectedCategory.set(category);
+  }
+
+  applySuggestion(suggestion: string): void {
+    this.selectedCategory.set('all');
+    this.search.query.set(suggestion);
+    this.inputEl()?.nativeElement.focus();
   }
 
   protected onBackdropClick(event: MouseEvent): void {
@@ -343,7 +578,7 @@ export class SearchModalComponent {
   }
 
   navigateResults(delta: number) {
-    const results = this.search.results();
+    const results = this.filteredResults();
     if (results.length === 0) return;
 
     let nextIndex = this.activeIndex() + delta;
@@ -354,11 +589,46 @@ export class SearchModalComponent {
   }
 
   selectActiveResult() {
-    const results = this.search.results();
+    const results = this.filteredResults();
     const index = this.activeIndex();
     if (results.length > 0 && index >= 0 && index < results.length) {
       this.router.navigateByUrl(results[index].url);
       this.close();
+    }
+  }
+
+  getHighlightSegments(text: string, query: string): HighlightSegment[] {
+    return splitHighlightSegments(text, query);
+  }
+
+  isCodeKind(kind?: SearchResultKind): boolean {
+    return kind === 'function' || kind === 'method' || kind === 'input' || kind === 'output';
+  }
+
+  getKindLabel(res: SearchResult): string {
+    if (res.kind) {
+      return res.kind.toUpperCase();
+    }
+    return res.type.toUpperCase();
+  }
+
+  getKindBadgeClass(res: SearchResult): string {
+    switch (res.kind) {
+      case 'function':
+        return 'bg-sky-500/20 text-sky-300 border-sky-500/35';
+      case 'service':
+        return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/35';
+      case 'method':
+      case 'input':
+      case 'output':
+        return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35';
+      case 'demo':
+        return 'bg-amber-500/20 text-amber-300 border-amber-500/35';
+      case 'guide':
+      case 'blog':
+        return 'bg-purple-500/20 text-purple-300 border-purple-500/35';
+      default:
+        return this.getTypeClass(res.type);
     }
   }
 
@@ -373,5 +643,18 @@ export class SearchModalComponent {
       default:
         return '';
     }
+  }
+
+  private resolveCategory(res: SearchResult): Exclude<SearchFilterCategory, 'all'> {
+    if (res.category) {
+      return res.category;
+    }
+    if (res.type === 'demo') {
+      return 'demos';
+    }
+    if (res.type === 'blog') {
+      return 'guides';
+    }
+    return 'services';
   }
 }

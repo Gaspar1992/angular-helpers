@@ -24,11 +24,11 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { getNavLibrariesForVersion } from '../config/docs-nav.data';
 import { PACKAGES } from '../../core/config/packages.data';
-import { WINDOW } from '@angular-helpers/browser-web-apis';
+import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import { VersionDropdownComponent } from '../shared/version-dropdown.component';
 import { DocsHistoryService } from '../services/docs-history.service';
-import { VitalsPanelComponent } from './vitals-panel.component';
+import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 
@@ -42,7 +42,6 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     RouterLink,
     RouterLinkActive,
     VersionDropdownComponent,
-    VitalsPanelComponent,
     PackageIconComponent,
     ResetBoundaryOnNavDirective,
   ],
@@ -237,12 +236,12 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
         <div
           role="region"
           aria-label="Documentation controls"
-          class="flex-none flex items-center gap-3 px-5 h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle sticky top-0 z-20"
+          class="flex-none flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle sticky top-0 z-20"
         >
           <button
             #sidebarToggleBtn
             type="button"
-            class="p-1.5 rounded-md text-base-content/60 hover:text-base-content hover:bg-base-content/10 transition-colors lg:hidden"
+            class="p-1.5 rounded-md text-base-content/60 hover:text-base-content hover:bg-base-content/10 transition-colors lg:hidden shrink-0"
             (click)="toggleSidebar()"
             aria-label="Toggle sidebar"
             [attr.aria-expanded]="sidebarOpen()"
@@ -263,34 +262,38 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
           </button>
-          <nav class="flex items-center gap-2 text-sm font-bold flex-1" aria-label="Breadcrumb">
+          <nav
+            class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold flex-1 min-w-0 overflow-hidden"
+            aria-label="Breadcrumb"
+          >
             <a
               routerLink="/docs"
               queryParamsHandling="merge"
-              class="text-base-content/65 hover:text-base-content transition-colors no-underline"
+              class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
               >docs</a
             >
             @if (activeLibrary(); as lib) {
-              <span class="text-text-muted">/</span>
+              <span class="text-text-muted shrink-0">/</span>
               <a
                 [routerLink]="lib.overviewRoute"
                 queryParamsHandling="merge"
-                class="text-base-content/60 hover:text-base-content transition-colors truncate max-w-[150px] no-underline"
+                class="text-base-content/60 hover:text-base-content transition-colors truncate min-w-0 max-w-[120px] sm:max-w-[160px] no-underline"
                 >{{ lib.label }}</a
               >
               @if (activeItem(); as item) {
-                <span class="text-text-muted">/</span>
-                <span class="text-base-content truncate max-w-[150px] drop-shadow-sm">{{
-                  item.label
-                }}</span>
+                <span class="text-text-muted shrink-0">/</span>
+                <span
+                  class="text-base-content truncate min-w-0 max-w-[100px] sm:max-w-[160px] drop-shadow-sm"
+                  >{{ item.label }}</span
+                >
               }
             }
           </nav>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
             @if (activeDemoLink(); as demoUrl) {
               <a
                 [routerLink]="demoUrl"
-                class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors"
+                class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors whitespace-nowrap"
               >
                 <span>▶</span>
                 <span>Live Demo</span>
@@ -298,17 +301,43 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             }
             <button
               type="button"
-              class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-base-content/70 hover:text-base-content hover:bg-base-content/5 border border-border-subtle transition-colors cursor-pointer"
+              class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.text-success]="copiedMd()"
+              [class.border-success/40]="copiedMd()"
+              [class.bg-success/10]="copiedMd()"
               (click)="copyPageMarkdown()"
               title="Copy page as Markdown"
             >
-              <span>{{ copiedMd() ? '✓ Copied MD' : 'Copy MD' }}</span>
+              <svg
+                aria-hidden="true"
+                class="w-3.5 h-3.5 shrink-0 opacity-75"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                @if (copiedMd()) {
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M5 13l4 4L19 7"
+                  ></path>
+                } @else {
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.8"
+                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                  ></path>
+                }
+              </svg>
+              <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
             </button>
             <a
               href="llms.txt"
               target="_blank"
               rel="noopener noreferrer"
-              class="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-base-content/60 hover:text-primary hover:bg-base-content/5 no-underline transition-colors"
+              class="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-base-content/60 hover:text-primary hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
               title="LLM-friendly full documentation index"
             >
               llms.txt
@@ -414,7 +443,6 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           </div>
         </main>
       </div>
-      <app-vitals-panel />
     </div>
   `,
 })
@@ -425,6 +453,10 @@ export class DocsLayoutComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly docsMarkdown = inject(DocsMarkdownService);
+  private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   private readonly versionService = inject(DocsVersionService);
   private readonly historyService = inject(DocsHistoryService);
@@ -497,19 +529,34 @@ export class DocsLayoutComponent {
     return `${base}/apps/web/src/app/docs/data/${lib.id}.data.ts`;
   });
 
-  protected copyPageMarkdown(): void {
-    const lib = this.activeLibrary();
-    const item = this.activeItem();
-    const title = item ? `${lib?.label ?? ''} — ${item.label}` : (lib?.label ?? 'Documentation');
+  protected async copyPageMarkdown(): Promise<void> {
     const url = this.window?.location?.href ?? this.currentUrl();
-    const pkgName = lib ? `@angular-helpers/${lib.id}` : '@angular-helpers/core';
-    const md = `# ${title}\n\n- Package: \`${pkgName}\`\n- URL: ${url}\n\n\`\`\`bash\npnpm add ${pkgName}\n\`\`\`\n`;
+    const registered = this.docsMarkdown.toMarkdown(url);
+    let md: string;
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(md).then(() => {
-        this.copiedMd.set(true);
-        setTimeout(() => this.copiedMd.set(false), 1800);
-      });
+    if (registered) {
+      md = registered;
+    } else {
+      const lib = this.activeLibrary();
+      const item = this.activeItem();
+      const title = item ? `${lib?.label ?? ''} — ${item.label}` : (lib?.label ?? 'Documentation');
+      const lines = [`# ${title}`, '', `- URL: ${url}`];
+      if (lib) {
+        const pkgName = `@angular-helpers/${lib.id}`;
+        lines.splice(2, 0, `- Package: \`${pkgName}\``);
+        lines.push('', '```bash', `pnpm add ${pkgName}`, '```');
+      }
+      md = `${lines.join('\n')}\n`;
+    }
+
+    const success = await this.clipboard.writeText(md);
+    if (success) {
+      this.copiedMd.set(true);
+      this.liveAnnouncer.announce('Page documentation copied as Markdown');
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => this.copiedMd.set(false), 1800);
     }
   }
 
@@ -533,6 +580,12 @@ export class DocsLayoutComponent {
         this.versionService.setVersion(AngularVersion.v21);
       } else if (v === '22') {
         this.versionService.setVersion(AngularVersion.v22);
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
       }
     });
 

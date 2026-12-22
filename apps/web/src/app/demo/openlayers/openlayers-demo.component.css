@@ -41,8 +41,8 @@
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
 
-  background-color: color-mix(in oklab, var(--c-bg-surface), transparent 20%);
-  border: 1px solid var(--c-border);
+  background-color: color-mix(in oklab, var(--ah-bg-surface), transparent 20%);
+  border: 1px solid var(--ah-border);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
   z-index: 50;
 
@@ -67,21 +67,21 @@
     min-block-size: 40px;
     padding-inline: var(--spacing-4);
     background-color: transparent;
-    color: var(--c-text-secondary);
+    color: var(--ah-text-secondary);
     border: 1px solid transparent;
     border-radius: var(--radius-xl);
     font-weight: 700;
-    font-size: var(--fs-sm);
+    font-size: var(--ah-fs-sm);
     cursor: pointer;
-    transition: all var(--t-fast);
+    transition: all var(--ah-t-fast);
 
     &:hover {
-      background-color: var(--c-border-subtle);
+      background-color: var(--ah-border-subtle);
       color: white;
     }
 
     &:focus-visible {
-      outline: 2px solid var(--c-primary);
+      outline: 2px solid var(--ah-primary);
       outline-offset: 2px;
     }
 
@@ -91,22 +91,22 @@
     }
 
     &.ol-demo-toolbar__btn--active {
-      background-color: var(--c-primary);
+      background-color: var(--ah-primary);
       color: white;
-      box-shadow: 0 4px 20px color-mix(in oklab, var(--c-primary), transparent 60%);
+      box-shadow: 0 4px 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
 
       &:hover {
-        background-color: var(--c-primary-active);
+        background-color: var(--ah-primary-active);
       }
     }
 
     &.ol-demo-toolbar__btn--active-secondary {
-      background-color: var(--c-primary-dim);
-      color: var(--c-primary);
-      border-color: color-mix(in oklab, var(--c-primary), transparent 70%);
+      background-color: var(--ah-primary-dim);
+      color: var(--ah-primary);
+      border-color: color-mix(in oklab, var(--ah-primary), transparent 70%);
 
       &:hover {
-        background-color: color-mix(in oklab, var(--c-primary), transparent 75%);
+        background-color: color-mix(in oklab, var(--ah-primary), transparent 75%);
       }
     }
   }
@@ -115,6 +115,6 @@
     inline-size: 1px;
     margin-inline: var(--spacing-1);
     margin-block: var(--spacing-2);
-    background-color: var(--c-border);
+    background-color: var(--ah-border);
   }
 }

@@ -1,7 +1,56 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { resolve } from 'path';
+import ts from 'typescript';
+
+function stripDocCodeExamplesPlugin(): Plugin {
+  return {
+    name: 'strip-doc-code-examples',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.replace(/\\/g, '/').includes('/apps/web/src/app/docs/data/')) {
+        return null;
+      }
+      const sourceFile = ts.createSourceFile(
+        id,
+        code,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TS,
+      );
+      const result = ts.transform(sourceFile, [
+        (context) => {
+          const visit: ts.Visitor = (node) => {
+            if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
+              if (node.name.text === 'example') {
+                return context.factory.updatePropertyAssignment(
+                  node,
+                  node.name,
+                  context.factory.createStringLiteral(''),
+                );
+              }
+              if (node.name.text === 'guides') {
+                return context.factory.updatePropertyAssignment(
+                  node,
+                  node.name,
+                  context.factory.createArrayLiteralExpression([]),
+                );
+              }
+            }
+            return ts.visitEachChild(node, visit, context);
+          };
+          return (rootNode) => ts.visitNode(rootNode, visit) as ts.SourceFile;
+        },
+      ]);
+      const printer = ts.createPrinter();
+      const transformed = printer.printFile(result.transformed[0]);
+      result.dispose();
+      return { code: transformed, map: null };
+    },
+  };
+}
 
 export default defineConfig({
+  plugins: [stripDocCodeExamplesPlugin()],
   resolve: {
     tsconfigPaths: true,
     alias: [

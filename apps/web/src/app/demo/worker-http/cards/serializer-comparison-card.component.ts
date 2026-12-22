@@ -50,7 +50,7 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
 
       @if (selectedSample(); as s) {
         <p
-          class="text-xs text-base-content/60 mb-6 italic px-4 py-2 border-l-2 border-warning/50 bg-slate-950/20 rounded-r-xl"
+          class="text-xs text-base-content/60 mb-6 italic px-4 py-2 border-l-2 border-warning/50 bg-base-100/40 rounded-r-xl"
         >
           {{ s.description }}
         </p>
@@ -59,12 +59,12 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
       @if (results().length > 0) {
         <div
           appScrollableRegion="Serializer comparison results table"
-          class="overflow-x-auto bg-slate-950/35 rounded-2xl border border-white/5 shadow-inner"
+          class="overflow-x-auto bg-base-100/55 rounded-2xl border border-border-subtle shadow-inner"
         >
           <table class="table w-full border-collapse text-left">
             <thead>
               <tr
-                class="border-b border-white/10 text-base-content/60 text-xs font-black uppercase tracking-wider bg-slate-950/45"
+                class="border-b border-border text-base-content/60 text-xs font-black uppercase tracking-wider bg-base-100/70"
               >
                 <th class="p-4">Serializer</th>
                 <th class="p-4">Format</th>
