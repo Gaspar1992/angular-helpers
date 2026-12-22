@@ -41,20 +41,6 @@ export class IdleDetectorService extends BrowserApiBaseService {
     return 'idleDetector';
   }
 
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      Boolean(this.window && 'IdleDetector' in this.window && this.window.isSecureContext)
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (!this.window?.isSecureContext) {
-      throw new Error('IdleDetector API requires a secure context (HTTPS)');
-    }
-  }
-
   async requestPermission(): Promise<PermissionState> {
     this.ensureSupported();
     const IdleDetectorClass = (this.window as unknown as WindowWithIdleDetector).IdleDetector!;

@@ -100,6 +100,10 @@ const BROWSER_CAPABILITIES = [
   requiresSecureContext: boolean;
 }>;
 
+const SECURE_CONTEXT_REQUIREMENTS: ReadonlyMap<BrowserCapabilityId, boolean> = new Map(
+  BROWSER_CAPABILITIES.map((capability) => [capability.id, capability.requiresSecureContext]),
+);
+
 @Injectable({ providedIn: 'root' })
 export class BrowserCapabilityService {
   private readonly window = inject(WINDOW);
@@ -116,6 +120,10 @@ export class BrowserCapabilityService {
 
   getCapabilities() {
     return BROWSER_CAPABILITIES;
+  }
+
+  requiresSecureContext(capability: BrowserCapabilityId): boolean {
+    return SECURE_CONTEXT_REQUIREMENTS.get(capability) ?? false;
   }
 
   isSecureContext(): boolean {

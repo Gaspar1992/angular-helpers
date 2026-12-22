@@ -151,21 +151,6 @@ export class WebBluetoothService extends BrowserApiBaseService {
     return 'webBluetooth';
   }
 
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      Boolean(this.navigator && 'bluetooth' in this.navigator) &&
-      (!this.window || this.window.isSecureContext)
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (this.window && !this.window.isSecureContext) {
-      throw new Error('Web Bluetooth API requires a secure context (HTTPS)');
-    }
-  }
-
   private get bluetoothApi(): BluetoothNavigator['bluetooth'] | undefined {
     return this.navigator ? (this.navigator as BluetoothNavigator).bluetooth : undefined;
   }

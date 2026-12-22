@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
+import { createDeviceConnectionStream } from '../utils/device-connection-stream.util';
 
 export interface SerialPortFilter {
   usbVendorId?: number;
@@ -82,21 +83,6 @@ export class WebSerialService extends BrowserApiBaseService {
 
   protected override getCapabilityId(): BrowserCapabilityId {
     return 'webSerial';
-  }
-
-  override isSupported(): boolean {
-    return (
-      super.isSupported() &&
-      Boolean(this.navigator && 'serial' in this.navigator) &&
-      (!this.window || this.window.isSecureContext)
-    );
-  }
-
-  protected override ensureSupported(): void {
-    super.ensureSupported();
-    if (this.window && !this.window.isSecureContext) {
-      throw new Error('Web Serial API requires a secure context (HTTPS)');
-    }
   }
 
   private get serialApi(): SerialNavigator['serial'] | undefined {
@@ -235,35 +221,14 @@ export class WebSerialService extends BrowserApiBaseService {
    * Observes serial port connection and disconnection events.
    */
   watchPorts(): Observable<SerialConnectionEvent> {
-    if (!this.isSupported()) {
-      return throwError(() => this.createError('Web Serial API not supported'));
-    }
-
-    const api = this.serialApi;
-    if (!api || typeof api.addEventListener !== 'function') {
-      return throwError(() => this.createError('Web Serial event listening is not supported'));
-    }
-
-    return new Observable<SerialConnectionEvent>((subscriber) => {
-      const connectHandler = (event: Event) => {
-        const port =
-          (event as Event & { port?: SerialPort }).port ?? (event.target as unknown as SerialPort);
-        subscriber.next({ type: 'connect', port });
-      };
-
-      const disconnectHandler = (event: Event) => {
-        const port =
-          (event as Event & { port?: SerialPort }).port ?? (event.target as unknown as SerialPort);
-        subscriber.next({ type: 'disconnect', port });
-      };
-
-      api.addEventListener?.('connect', connectHandler);
-      api.addEventListener?.('disconnect', disconnectHandler);
-
-      return () => {
-        api.removeEventListener?.('connect', connectHandler);
-        api.removeEventListener?.('disconnect', disconnectHandler);
-      };
+    return createDeviceConnectionStream<SerialPort, SerialConnectionEvent>({
+      isSupported: () => this.isSupported(),
+      target: this.serialApi,
+      unsupportedMessage: 'Web Serial API not supported',
+      listenerUnsupportedMessage: 'Web Serial event listening is not supported',
+      extractDevice: (event) => (event as Event & { port?: SerialPort }).port,
+      mapEvent: (type, port) => ({ type, port }),
+      createError: (message) => this.createError(message),
     });
   }
 }
