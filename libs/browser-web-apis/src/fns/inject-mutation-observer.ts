@@ -1,4 +1,5 @@
-import { assertInInjectionContext, computed, type Signal } from '@angular/core';
+import { computed, type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
 import { type MutationObserverOptions } from '../services/mutation-observer.service';
 import {
@@ -15,20 +16,23 @@ export interface MutationRef {
 
 export function injectMutationObserver(
   elementOrRef: ElementInput,
-  options?: MutationObserverOptions,
+  options?: MutationObserverOptions & InjectorOptions,
 ): MutationRef {
-  assertInInjectionContext(injectMutationObserver);
+  const { injector, ...observerOptions } = options ?? {};
+  const streamOpts = options ? observerOptions : undefined;
 
-  const mutations = observeElementSignal<MutationRecord[]>(elementOrRef, {
-    initialValue: () => [],
-    isSupported: isMutationObserverSupported,
-    createStream: (el) => mutationObserverStream(el, options),
-    debounceMs: options?.debounceMs,
-    throttleMs: options?.throttleMs,
+  return assertInjector(injectMutationObserver, injector, () => {
+    const mutations = observeElementSignal<MutationRecord[]>(elementOrRef, {
+      initialValue: () => [],
+      isSupported: isMutationObserverSupported,
+      createStream: (el) => mutationObserverStream(el, streamOpts),
+      debounceMs: observerOptions.debounceMs,
+      throttleMs: observerOptions.throttleMs,
+    });
+
+    return {
+      mutations,
+      mutationCount: computed(() => mutations().length),
+    };
   });
-
-  return {
-    mutations,
-    mutationCount: computed(() => mutations().length),
-  };
 }
