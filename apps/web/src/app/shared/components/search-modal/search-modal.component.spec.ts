@@ -4,7 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SearchModalComponent } from './search-modal.component';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 
 describe('SearchModalComponent', () => {
@@ -257,5 +257,128 @@ describe('SearchModalComponent', () => {
     expect(clearBtn.textContent?.trim()).toBe('Clear history');
     clearBtn.click();
     expect(clearHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters results by category chip, resets activeIndex to 0, and supports clearing query', () => {
+    results.set([
+      {
+        id: 'fn:battery',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        title: 'injectBattery()',
+        subtitle: '@angular-helpers/browser-web-apis',
+        description: 'Reactive battery signal',
+        snippet: 'Reactive battery signal',
+        url: '/docs/browser-web-apis/battery',
+        icon: '🌐',
+      },
+      {
+        id: 'svc:battery',
+        type: 'docs',
+        kind: 'service',
+        category: 'services',
+        title: 'BatteryService',
+        subtitle: '@angular-helpers/browser-web-apis',
+        description: 'Battery Status API service',
+        snippet: 'Battery Status API service',
+        url: '/docs/browser-web-apis/battery',
+        icon: '🌐',
+      },
+      {
+        id: 'method:battery',
+        type: 'docs',
+        kind: 'method',
+        category: 'methods',
+        title: 'watchBatteryInfo()',
+        subtitle: 'BatteryService · browser-web-apis',
+        description: 'Returns Observable<BatteryInfo>',
+        snippet: 'Returns Observable<BatteryInfo>',
+        url: '/docs/browser-web-apis/battery',
+        icon: '🌐',
+      },
+      {
+        id: 'demo:battery',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        title: 'Battery Status Demo',
+        subtitle: 'Interactive Playground · System',
+        description: 'Live demo of battery events',
+        snippet: 'Live demo of battery events',
+        url: '/demo/browser-apis',
+        icon: '🌐',
+      },
+    ]);
+    query.set('battery');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    // Highlighted mark elements rendered safely via template loop
+    const marks = fixture.nativeElement.querySelectorAll('mark');
+    expect(marks.length).toBeGreaterThan(0);
+
+    // Move activeIndex to 2, then click Methods chip -> activeIndex resets to 0
+    comp.navigateResults(2);
+    expect(comp.activeIndex()).toBe(2);
+
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const methodsChip = buttons.find((b) => b.textContent?.trim() === 'Methods');
+    expect(methodsChip).toBeTruthy();
+    methodsChip?.click();
+    fixture.detectChanges();
+
+    expect(comp.selectedCategory()).toBe('methods');
+    expect(comp.activeIndex()).toBe(0);
+    expect(comp.filteredResults().length).toBe(1);
+    expect(comp.filteredResults()[0].title).toBe('watchBatteryInfo()');
+
+    // Selecting Guides & Blog shows zero-result filter recovery with "Show all results"
+    const guidesChip = buttons.find((b) => b.textContent?.trim() === 'Guides & Blog');
+    guidesChip?.click();
+    fixture.detectChanges();
+    expect(comp.filteredResults().length).toBe(0);
+    expect(fixture.nativeElement.textContent).toContain('Show all results');
+
+    // Clear query button resets query and category
+    const clearQueryBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Clear search query"]',
+    ) as HTMLButtonElement;
+    expect(clearQueryBtn).toBeTruthy();
+    clearQueryBtn.click();
+    fixture.detectChanges();
+    expect(query()).toBe('');
+    expect(comp.selectedCategory()).toBe('all');
+  });
+
+  it('renders suggested searches and 9 package quick-jump links on zero-result queries', () => {
+    results.set([]);
+    query.set('zzzz-unmatched-symbol');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('No results for "zzzz-unmatched-symbol"');
+    expect(text).toContain('Suggested searches');
+    expect(text).toContain('Browse packages');
+
+    // Clicking a suggested query chip updates query
+    const suggestionBtn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (b: any) => b.textContent?.trim() === 'injectBattery',
+    ) as HTMLButtonElement | undefined;
+    expect(suggestionBtn).toBeTruthy();
+    suggestionBtn?.click();
+    expect(query()).toBe('injectBattery');
+
+    // Reset back to unmatched to check package links
+    query.set('zzzz-unmatched-symbol');
+    fixture.detectChanges();
+    const packageLinks = fixture.nativeElement.querySelectorAll('a[href^="/docs/"]');
+    expect(packageLinks.length).toBe(9);
   });
 });

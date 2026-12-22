@@ -111,11 +111,16 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@angular-helpers/core/state': here('./libs/core/state/src/index.ts'),
       '@angular-helpers/core/utils': here('./libs/core/utils/src/index.ts'),
       '@angular-helpers/core': here('./libs/core/src/index.ts'),
       '@angular-helpers/testing': here('./libs/testing/src/public-api.ts'),
+      '@angular-helpers/storage/entity-store': here('./libs/storage/entity-store/src/index.ts'),
+      '@angular-helpers/storage/offline-sync': here('./libs/storage/offline-sync/src/index.ts'),
+      '@angular-helpers/storage/transports': here('./libs/storage/transports/src/index.ts'),
       '@angular-helpers/storage/worker': here('./libs/storage/worker/src/index.ts'),
       '@angular-helpers/storage': here('./libs/storage/src/index.ts'),
+      '@angular-helpers/browser-web-apis/a11y': here('./libs/browser-web-apis/a11y/src/index.ts'),
       '@angular-helpers/browser-web-apis/experimental': here(
         './libs/browser-web-apis/experimental/src/index.ts',
       ),

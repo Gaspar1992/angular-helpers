@@ -10,56 +10,71 @@ interface EventTimingEntry extends PerformanceEntry {
   readonly interactionId: number;
 }
 
+interface ClsAccumulator {
+  hasEntries: boolean;
+  maxScore: number;
+  windowScore: number;
+  windowStart: number;
+  lastEntryTime: number;
+}
+
 /**
- * Computes CLS using session windows.
+ * Incrementally updates CLS session-window state for a batch of layout-shift entries.
  * Session window rules: gap < 1s between shifts, total duration <= 5s.
  * Excludes entries where hadRecentInput is true.
  */
-function computeCls(entries: PerformanceEntryList): number {
-  const validEntries = (entries as LayoutShiftEntry[]).filter((e) => !e.hadRecentInput);
+function accumulateCls(state: ClsAccumulator, entries: PerformanceEntryList): number | null {
+  if (entries.length === 0) {
+    return state.hasEntries ? Math.max(state.maxScore, state.windowScore) : null;
+  }
 
-  if (validEntries.length === 0) return 0;
+  state.hasEntries = true;
 
-  let maxScore = 0;
-  let windowScore = 0;
-  let windowStart = -1;
-  let lastEntryTime = -1;
+  for (const raw of entries) {
+    const entry = raw as LayoutShiftEntry;
+    if (entry.hadRecentInput) {
+      continue;
+    }
 
-  for (const entry of validEntries) {
     const entryTime = entry.startTime;
 
-    if (windowStart === -1) {
-      windowStart = entryTime;
-      windowScore = entry.value;
-      lastEntryTime = entryTime;
+    if (state.windowStart === -1) {
+      state.windowStart = entryTime;
+      state.windowScore = entry.value;
+      state.lastEntryTime = entryTime;
     } else {
-      const gapFromLast = entryTime - lastEntryTime;
-      const durationFromStart = entryTime - windowStart;
+      const gapFromLast = entryTime - state.lastEntryTime;
+      const durationFromStart = entryTime - state.windowStart;
 
       if (gapFromLast < 1000 && durationFromStart <= 5000) {
-        windowScore += entry.value;
-        lastEntryTime = entryTime;
+        state.windowScore += entry.value;
+        state.lastEntryTime = entryTime;
       } else {
-        maxScore = Math.max(maxScore, windowScore);
-        windowStart = entryTime;
-        windowScore = entry.value;
-        lastEntryTime = entryTime;
+        state.maxScore = Math.max(state.maxScore, state.windowScore);
+        state.windowStart = entryTime;
+        state.windowScore = entry.value;
+        state.lastEntryTime = entryTime;
       }
     }
   }
 
-  return Math.max(maxScore, windowScore);
+  return Math.max(state.maxScore, state.windowScore);
 }
 
 /**
- * Computes INP as the maximum duration of event entries with interactionId > 0.
+ * Incrementally updates INP as the running maximum duration of event entries with interactionId > 0.
  */
-function computeInp(entries: PerformanceEntryList): number | null {
-  const interactions = (entries as EventTimingEntry[]).filter((e) => e.interactionId > 0);
+function accumulateInp(currentMax: number | null, entries: PerformanceEntryList): number | null {
+  let maxDuration = currentMax;
 
-  if (interactions.length === 0) return null;
+  for (const raw of entries) {
+    const entry = raw as EventTimingEntry;
+    if (entry.interactionId > 0 && (maxDuration === null || entry.duration > maxDuration)) {
+      maxDuration = entry.duration;
+    }
+  }
 
-  return Math.max(...interactions.map((e) => e.duration));
+  return maxDuration;
 }
 
 @Component({
@@ -74,47 +89,48 @@ function computeInp(entries: PerformanceEntryList): number | null {
       ⚡ Vitals
     </button>
 
-    <div
-      id="vitals-panel-content"
-      class="vitals-content"
-      [class.expanded]="expanded()"
-      role="region"
-      aria-label="Core Web Vitals"
-    >
-      <div class="vitals-metric">
-        <span class="vitals-label">LCP</span>
-        <span class="vitals-value" [class]="lcpStatusClass()">
-          @if (lcpMs() !== null) {
-            {{ lcpFormatted() }}s
-            <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
+    @if (expanded()) {
+      <div
+        id="vitals-panel-content"
+        class="vitals-content"
+        role="region"
+        aria-label="Core Web Vitals"
+      >
+        <div class="vitals-metric">
+          <span class="vitals-label">LCP</span>
+          <span class="vitals-value" [class]="lcpStatusClass()">
+            @if (lcpMs() !== null) {
+              {{ lcpFormatted() }}s
+              <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
+        <div class="vitals-metric">
+          <span class="vitals-label">CLS</span>
+          <span class="vitals-value" [class]="clsStatusClass()">
+            @if (clsScore() !== null) {
+              {{ clsFormatted() }}
+              <span class="vitals-rating">({{ clsRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
+        <div class="vitals-metric">
+          <span class="vitals-label">INP</span>
+          <span class="vitals-value" [class]="inpStatusClass()">
+            @if (inpMs() !== null) {
+              {{ inpMs() }}ms
+              <span class="vitals-rating">({{ inpRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
       </div>
-      <div class="vitals-metric">
-        <span class="vitals-label">CLS</span>
-        <span class="vitals-value" [class]="clsStatusClass()">
-          @if (clsScore() !== null) {
-            {{ clsFormatted() }}
-            <span class="vitals-rating">({{ clsRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
-      </div>
-      <div class="vitals-metric">
-        <span class="vitals-label">INP</span>
-        <span class="vitals-value" [class]="inpStatusClass()">
-          @if (inpMs() !== null) {
-            {{ inpMs() }}ms
-            <span class="vitals-rating">({{ inpRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
-      </div>
-    </div>
+    }
   `,
   styles: `
     :host {
@@ -124,6 +140,9 @@ function computeInp(entries: PerformanceEntryList): number | null {
       z-index: 9999;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
     }
 
     .vitals-toggle {
@@ -131,12 +150,12 @@ function computeInp(entries: PerformanceEntryList): number | null {
       align-items: center;
       gap: 4px;
       padding: 6px 12px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-lg);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 88%, transparent);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       cursor: pointer;
       font-size: 11px;
       font-weight: 600;
@@ -145,38 +164,24 @@ function computeInp(entries: PerformanceEntryList): number | null {
     }
 
     .vitals-toggle:hover {
-      background: rgba(15, 23, 42, 0.9);
-      border-color: rgba(255, 255, 255, 0.25);
+      background: var(--ah-bg-elevated);
+      border-color: var(--ah-border-hover);
     }
 
     .vitals-content {
       margin-top: 8px;
       padding: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 12px;
-      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-xl);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 94%, transparent);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      box-shadow: var(--ah-shadow-elevated);
       min-width: 140px;
-      opacity: 0;
-      visibility: hidden;
-      transform: scale(0.95) translateY(4px);
       transform-origin: bottom right;
-      transition:
-        opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-        transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-        visibility 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      will-change: transform, opacity;
-    }
-
-    .vitals-content.expanded {
-      opacity: 1;
-      visibility: visible;
-      transform: scale(1) translateY(0);
     }
 
     .vitals-metric {
@@ -187,7 +192,7 @@ function computeInp(entries: PerformanceEntryList): number | null {
     }
 
     .vitals-label {
-      color: #94a3b8;
+      color: var(--ah-text-muted);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -200,7 +205,7 @@ function computeInp(entries: PerformanceEntryList): number | null {
       gap: 4px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       white-space: nowrap;
     }
 
@@ -211,43 +216,35 @@ function computeInp(entries: PerformanceEntryList): number | null {
     }
 
     .vitals-good {
-      color: #4ade80;
+      color: var(--ah-success);
     }
 
     .vitals-needs-improvement {
-      color: #fbbf24;
+      color: var(--ah-warning);
     }
 
     .vitals-poor {
-      color: #f87171;
+      color: var(--ah-error);
     }
   `,
 })
 export class VitalsPanelComponent {
   protected readonly expanded = signal(false);
 
-  private readonly lcpObserver = injectPerformanceObserver({
-    type: 'largest-contentful-paint',
-    buffered: true,
-  });
+  private readonly lcpState = signal<number | null>(null);
+  private readonly clsState = signal<number | null>(null);
+  private readonly inpState = signal<number | null>(null);
 
-  private readonly clsObserver = injectPerformanceObserver({
-    type: 'layout-shift',
-    buffered: true,
-  });
-
-  private readonly inpObserver = injectPerformanceObserver({
-    type: 'event',
-    buffered: true,
-    durationThreshold: 16,
-  });
+  private readonly clsAccumulator: ClsAccumulator = {
+    hasEntries: false,
+    maxScore: 0,
+    windowScore: 0,
+    windowStart: -1,
+    lastEntryTime: -1,
+  };
 
   /** LCP: latest entry startTime in ms, null if no data */
-  readonly lcpMs = computed<number | null>(() => {
-    const entries = this.lcpObserver.entries();
-    if (entries.length === 0) return null;
-    return entries[entries.length - 1].startTime;
-  });
+  readonly lcpMs = this.lcpState.asReadonly();
 
   /** LCP formatted as seconds with 2 decimal places */
   readonly lcpFormatted = computed(() => {
@@ -257,11 +254,7 @@ export class VitalsPanelComponent {
   });
 
   /** CLS: max session-window score, null if no valid entries */
-  readonly clsScore = computed<number | null>(() => {
-    const entries = this.clsObserver.entries();
-    if (entries.length === 0) return null;
-    return computeCls(entries);
-  });
+  readonly clsScore = this.clsState.asReadonly();
 
   /** CLS formatted to 2 decimal places */
   readonly clsFormatted = computed(() => {
@@ -271,11 +264,39 @@ export class VitalsPanelComponent {
   });
 
   /** INP: max duration of interactions with interactionId > 0 */
-  readonly inpMs = computed<number | null>(() => {
-    const entries = this.inpObserver.entries();
-    if (entries.length === 0) return null;
-    return computeInp(entries);
-  });
+  readonly inpMs = this.inpState.asReadonly();
+
+  constructor() {
+    injectPerformanceObserver({
+      type: 'largest-contentful-paint',
+      buffered: true,
+      maxEntries: 0,
+      onEntries: (entries) => {
+        if (entries.length > 0) {
+          this.lcpState.set(entries[entries.length - 1].startTime);
+        }
+      },
+    });
+
+    injectPerformanceObserver({
+      type: 'layout-shift',
+      buffered: true,
+      maxEntries: 0,
+      onEntries: (entries) => {
+        this.clsState.set(accumulateCls(this.clsAccumulator, entries));
+      },
+    });
+
+    injectPerformanceObserver({
+      type: 'event',
+      buffered: true,
+      durationThreshold: 16,
+      maxEntries: 0,
+      onEntries: (entries) => {
+        this.inpState.set(accumulateInp(this.inpState(), entries));
+      },
+    });
+  }
 
   /** LCP status thresholds: good <= 2500ms, poor > 4000ms */
   readonly lcpStatusClass = computed(() => {

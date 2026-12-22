@@ -168,7 +168,7 @@ function parseClassMethods(node: ts.ClassDeclaration): MethodDoc[] {
       methods.push({
         name,
         signature,
-        description: description || `Public method ${name}.`,
+        description,
         returns: returnType,
       });
     }
@@ -405,13 +405,30 @@ async function run() {
     const mergedServices: ServiceDoc[] = [];
 
     // 1. Keep existing services, updating methods, inputs, and outputs if parsed
+    const missingMethodDocs: string[] = [];
+    const stubPattern = /^Public method \w+\.$/;
+
     for (const existing of existingServices) {
       const parsed = parsedServicesMap.get(existing.id);
       if (parsed) {
+        const existingMethodMap = new Map(existing.methods.map((m) => [m.name, m]));
+        const mergedMethods = (parsed.methods || existing.methods || []).map((m) => {
+          const existingDesc = existingMethodMap.get(m.name)?.description?.trim() ?? '';
+          const resolvedDesc =
+            m.description.trim() || (!stubPattern.test(existingDesc) ? existingDesc : '');
+          if (!resolvedDesc) {
+            missingMethodDocs.push(`${existing.name}.${m.name}`);
+          }
+          return {
+            ...m,
+            description: resolvedDesc,
+          };
+        });
+
         // Merge! We overwrite ONLY structural parsed fields: methods, inputs, outputs
         const merged: ServiceDoc = {
           ...existing,
-          methods: parsed.methods || existing.methods || [],
+          methods: mergedMethods,
         };
         if (parsed.inputs !== undefined) merged.inputs = parsed.inputs;
         if (parsed.outputs !== undefined) merged.outputs = parsed.outputs;
@@ -421,6 +438,12 @@ async function run() {
         // Conceptual doc or concept not matching a class — preserve as-is!
         mergedServices.push(existing);
       }
+    }
+
+    if (missingMethodDocs.length > 0) {
+      throw new Error(
+        `Missing JSDoc descriptions for public methods in @angular-helpers/${pkg.name}: ${missingMethodDocs.join(', ')}`,
+      );
     }
 
     // 2. Add any newly found services/components ONLY if explicitly marked with @docs or @service JSDoc tags

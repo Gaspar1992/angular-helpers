@@ -11,19 +11,23 @@ import {
   tap,
 } from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
-import { PACKAGES } from '../config/packages.data';
+import type {
+  SearchFilterCategory,
+  SearchIndexEntry,
+  SearchResult,
+  SearchResultKind,
+} from '../search/search-index';
 
-export interface SearchResult {
-  type: 'docs' | 'blog' | 'demo';
-  title: string;
-  description: string;
-  url: string;
-  icon: string;
-  tags?: string[];
+export type { SearchFilterCategory, SearchResult, SearchResultKind };
+
+interface LoadedSearchEngine {
+  index: SearchIndexEntry[];
+  search: (
+    entries: readonly SearchIndexEntry[],
+    rawQuery: string,
+    options?: { limit?: number; category?: SearchFilterCategory },
+  ) => SearchResult[];
 }
-
-const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
-const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
 
 @Injectable({
   providedIn: 'root',
@@ -33,68 +37,16 @@ export class SearchService {
   readonly query = signal('');
   readonly searching = signal(false);
 
-  // Packages / Docs available synchronously
-  private readonly index: SearchResult[] = PACKAGES.map((p) => ({
-    type: 'docs' as const,
-    title: p.name,
-    description: p.tagline,
-    url: p.docsLink,
-    icon: p.icon,
-    tags: p.highlights,
-  }));
+  private enginePromise: Promise<LoadedSearchEngine> | null = null;
 
-  private loadedExtra = false;
-
-  private async loadExtraIndex(): Promise<void> {
-    if (this.loadedExtra) return;
-    this.loadedExtra = true;
-    try {
-      const [{ DOCS_NAV_LIBRARIES }, { BLOG_POSTS }, { PUBLIC_DEMO_SECTIONS }] = await Promise.all([
-        import('../../docs/config/docs-nav.data'),
-        import('../../blog/config/posts.data'),
-        import('../../demo/config/demo.config'),
-      ]);
-      this.index.push(
-        ...DOCS_NAV_LIBRARIES.flatMap((lib) =>
-          lib.sections.flatMap((section) =>
-            section.items
-              .filter((item) => !packageUrls.has(item.route))
-              .map((item) => ({
-                type: 'docs' as const,
-                title: item.label,
-                description: `${lib.label} — ${section.title}`,
-                url: item.route,
-                icon: packageIcons.get(lib.id) ?? '📘',
-                tags: [
-                  lib.id,
-                  lib.label,
-                  section.title,
-                  ...(item.hasFn ? ['inject', 'function'] : []),
-                  ...(item.experimental ? ['experimental'] : []),
-                ],
-              })),
-          ),
-        ),
-        ...BLOG_POSTS.map((post) => ({
-          type: 'blog' as const,
-          title: post.title,
-          description: post.excerpt,
-          url: `/blog/${post.slug}`,
-          icon: '📄',
-          tags: post.tags,
-        })),
-        ...PUBLIC_DEMO_SECTIONS.map((demo) => ({
-          type: 'demo' as const,
-          title: demo.title,
-          description: demo.description,
-          url: demo.path,
-          icon: demo.icon,
-          tags: [demo.packageName],
-        })),
-      );
-    } catch {
-      // Ignore background load error
+  private loadSearchEngine(): Promise<LoadedSearchEngine> {
+    if (!this.enginePromise) {
+      this.enginePromise = import('../search/search-index').then((mod) => ({
+        index: mod.buildSearchIndex(),
+        search: mod.searchIndex,
+      }));
     }
+    return this.enginePromise;
   }
 
   private readonly pool = (() => {
@@ -105,39 +57,21 @@ export class SearchService {
 
     return injectWorkerPool(workerUrl, {
       defaultTimeout: 5000,
+      lazy: true,
       fallbackExecutor: async (type, data) => {
         if (type !== 'search') {
           throw new Error(`Unknown task type: ${type}`);
         }
-        const { q } = (data ?? {}) as { q?: string };
-        const query = (q || '').toLowerCase().trim();
+        const { q, category, limit } = (data ?? {}) as {
+          q?: string;
+          category?: SearchFilterCategory;
+          limit?: number;
+        };
+        const query = (q || '').trim();
         if (!query) return [];
 
-        void this.loadExtraIndex();
-        return this.index
-          .map((item) => {
-            const title = item.title.toLowerCase();
-            const desc = item.description.toLowerCase();
-            const tags = (item.tags ?? []).map((t) => t.toLowerCase());
-            let score = 0;
-
-            if (title === query) score += 100;
-            else if (title.startsWith(query)) score += 60;
-            else if (title.includes(query)) score += 40;
-
-            if (tags.some((t) => t === query)) score += 30;
-            else if (tags.some((t) => t.includes(query))) score += 20;
-
-            if (desc.includes(query)) score += 10;
-
-            if (score > 0 && item.type === 'docs') score += 5;
-
-            return { item, score };
-          })
-          .filter((entry) => entry.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .map((entry) => entry.item)
-          .slice(0, 10);
+        const engine = await this.loadSearchEngine();
+        return engine.search(engine.index, query, { category, limit });
       },
     });
   })();
@@ -167,7 +101,7 @@ export class SearchService {
   );
 
   open(): void {
-    void this.loadExtraIndex();
+    this.pool.warmUp();
     this.isOpen.set(true);
     this.query.set('');
   }

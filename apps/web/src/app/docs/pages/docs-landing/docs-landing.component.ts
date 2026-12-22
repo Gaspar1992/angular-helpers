@@ -1,12 +1,27 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
-import { PACKAGES } from '../../../core/config/packages.data';
+import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
+import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
+import {
+  DocsMarkdownService,
+  type LandingMarkdownData,
+} from '../../services/docs-markdown.service';
+
+const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
+  providers: [
+    provideBrowserWebApis(),
+    provideWorkerHttpClient({
+      workerUrl: '/assets/workers/http-api.worker.js',
+    }),
+  ],
+});`;
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink, PackageIconComponent],
+  imports: [RouterLink, PackageIconComponent, CodeBlockComponent],
   template: `
     <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
@@ -30,46 +45,65 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
         <h2 id="packages-title" class="sr-only">Available Packages</h2>
 
         @for (pkg of packages; track pkg.npmPackage) {
-          <a
-            [routerLink]="pkg.docsLink"
-            queryParamsHandling="merge"
-            class="bg-base-200 border border-base-content/5 rounded-3xl p-6 sm:p-10 flex flex-col gap-6 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group no-underline"
+          <article
+            class="bg-base-200 border border-base-content/5 rounded-3xl p-6 sm:p-10 flex flex-col gap-6 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group"
           >
-            <div class="flex flex-col gap-4 items-start">
-              <div
-                class="p-3.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner group-hover:scale-110 transition-transform"
-              >
-                <app-package-icon [pkg]="pkg.name" [size]="36" />
-              </div>
-              <div class="flex flex-wrap gap-2">
-                @if (pkg.badge) {
-                  <span class="badge badge-primary font-bold">{{ pkg.badge }}</span>
-                }
-                @for (tag of pkg.tags; track tag) {
-                  <span class="badge font-bold" [class.badge-primary]="$first && !pkg.badge">{{
-                    tag
-                  }}</span>
-                }
-              </div>
-            </div>
-            <div>
-              <h3
-                class="text-2xl font-black text-base-content m-0 mb-3 tracking-tight group-hover:text-primary transition-colors"
-              >
-                {{ pkg.title ?? pkg.name }}
-              </h3>
-              <p class="text-base text-base-content/70 leading-relaxed font-medium">
-                {{ pkg.description }}
-              </p>
-            </div>
-            <div
-              class="bg-base-content/5 border border-base-content/5 rounded-xl px-4 py-3 mt-auto"
+            <a
+              [routerLink]="pkg.docsLink"
+              queryParamsHandling="merge"
+              class="flex flex-col gap-6 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
             >
-              <code class="text-xs text-base-content/80 font-mono">
+              <div class="flex flex-col gap-4 items-start">
+                <div
+                  class="p-3.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner group-hover:scale-110 transition-transform"
+                >
+                  <app-package-icon [pkg]="pkg.name" [size]="36" />
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  @if (pkg.badge) {
+                    <span class="badge badge-primary font-bold">{{ pkg.badge }}</span>
+                  }
+                  @for (tag of pkg.tags; track tag) {
+                    <span class="badge font-bold" [class.badge-primary]="$first && !pkg.badge">{{
+                      tag
+                    }}</span>
+                  }
+                </div>
+              </div>
+              <div>
+                <h3
+                  class="text-2xl font-black text-base-content m-0 mb-3 tracking-tight group-hover:text-primary transition-colors"
+                >
+                  {{ pkg.title ?? pkg.name }}
+                </h3>
+                <p class="text-base text-base-content/70 leading-relaxed font-medium">
+                  {{ pkg.description }}
+                </p>
+              </div>
+            </a>
+            <div
+              class="bg-base-content/5 border border-base-content/10 rounded-xl px-3.5 py-2.5 mt-auto flex items-center justify-between gap-2 min-w-0"
+            >
+              <code class="text-xs text-base-content/80 font-mono truncate select-all">
                 {{ pkg.installCmd }}
               </code>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.text-success]="copiedPkg() === pkg.npmPackage"
+                [class.border-success/40]="copiedPkg() === pkg.npmPackage"
+                [class.bg-success/10]="copiedPkg() === pkg.npmPackage"
+                (click)="copyInstallCommand(pkg)"
+                [attr.aria-label]="
+                  copiedPkg() === pkg.npmPackage
+                    ? 'Copied install command for ' + (pkg.title ?? pkg.name)
+                    : 'Copy install command for ' + (pkg.title ?? pkg.name)
+                "
+              >
+                {{ copiedPkg() === pkg.npmPackage ? 'Copied!' : 'Copy' }}
+              </button>
             </div>
-          </a>
+          </article>
         }
       </section>
 
@@ -88,37 +122,22 @@ import { PackageIconComponent } from '../../../shared/components/package-icon/pa
           </p>
         </div>
 
-        <div
-          class="bg-base-200 border border-base-content/5 rounded-[2rem] overflow-hidden shadow-2xl relative"
-        >
-          <div
-            class="flex items-center px-6 py-4 border-b border-base-content/10 bg-base-content/5"
-          >
-            <div class="flex gap-2">
-              <div class="w-3 h-3 rounded-full bg-red-500/20 border border-red-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-yellow-500/20 border border-yellow-500/30"></div>
-              <div class="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/30"></div>
-            </div>
-            <span class="text-xs font-mono text-base-content/70 ml-6">app.config.ts</span>
-          </div>
-          <pre
-            class="m-0 p-10 overflow-x-auto"
-          ><code class="font-mono text-sm leading-relaxed text-base-content/90">bootstrapApplication(AppComponent, &#123;
-  providers: [
-    provideBrowserWebApis(),
-    provideWorkerHttpClient(&#123;
-      workerUrl: <span class="text-green-400">'/assets/workers/http-api.worker.js'</span>,
-    &#125;),
-  ],
-&#125;);</code></pre>
-        </div>
+        <app-code-block language="ts" filename="app.config.ts" [code]="integrationCode" />
       </section>
     </div>
   `,
 })
 export class DocsLandingComponent {
   private readonly seo = inject(SeoService);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly destroyRef = inject(DestroyRef);
+
   protected readonly packages = PACKAGES;
+  protected readonly integrationCode = INTEGRATION_CODE;
+  protected readonly copiedPkg = signal<string | null>(null);
+  private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     this.seo.updateMetadata({
@@ -126,6 +145,44 @@ export class DocsLandingComponent {
       description:
         'Explore the libraries, utilities, and architectural patterns of Angular Helpers including Web Workers, Crypto, Storage, and Browser Web APIs.',
       keywords: 'Angular, Documentation, Web Workers, Browser APIs, Security',
+      url: '/docs',
     });
+
+    const pageData: LandingMarkdownData = {
+      kind: 'landing',
+      title: 'Documentation',
+      description:
+        'Explore the libraries, utilities, and architectural patterns that make Angular Helpers the premier choice for modern, high-performance web applications.',
+      packages: this.packages,
+      integrationTitle: 'Modular by design.',
+      integrationDescription:
+        'Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring your bundle stays small.',
+      integrationFilename: 'app.config.ts',
+      integrationCode: this.integrationCode,
+    };
+    this.docsMarkdown.register(pageData);
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.docsMarkdown.clear(pageData);
+    });
+  }
+
+  protected async copyInstallCommand(pkg: PackageInfo): Promise<void> {
+    const success = await this.clipboard.writeText(pkg.installCmd);
+    if (success) {
+      this.copiedPkg.set(pkg.npmPackage);
+      this.liveAnnouncer.announce(
+        `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
+      );
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => {
+        this.copiedPkg.set(null);
+      }, 2000);
+    }
   }
 }

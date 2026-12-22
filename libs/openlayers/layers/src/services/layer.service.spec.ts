@@ -5,11 +5,21 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { Feature as OLFeature } from 'ol';
 import { Point } from 'ol/geom';
 import type VectorLayer from 'ol/layer/Vector';
+import type VectorSource from 'ol/source/Vector';
 import { Icon, Style } from 'ol/style';
 import GeoJSON from 'ol/format/GeoJSON';
 import type OLMap from 'ol/Map';
 import type BaseLayer from 'ol/layer/Base';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+
+vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+  return {
+    ...actual,
+    featureToOlFeature: vi.fn(actual.featureToOlFeature),
+  };
+});
+
+import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from './layer.service';
 import type { ImageLayerConfig, TileLayerConfig, VectorLayerConfig } from '../models/layer.types';
 
@@ -584,6 +594,141 @@ describe('OlLayerService', () => {
       expect(layer).toBeDefined();
       const source = layer.getSource();
       expect(source?.getFormat()).toBeInstanceOf(GeoJSON);
+    });
+  });
+
+  describe('Keyed incremental feature diffing', () => {
+    const projectSpy = vi.mocked(featureToOlFeature);
+
+    beforeEach(() => {
+      projectSpy.mockClear();
+    });
+
+    it('projects only added or modified features on incremental updateFeatures and preserves STYLE_PROP', () => {
+      const f1 = {
+        id: 'f1',
+        geometry: { type: 'Point' as const, coordinates: [0, 0] as [number, number] },
+        properties: { label: 'one' },
+      };
+      const f2 = {
+        id: 'f2',
+        geometry: { type: 'Point' as const, coordinates: [1, 1] as [number, number] },
+        properties: { label: 'two' },
+      };
+      const f3 = {
+        id: 'f3',
+        geometry: { type: 'Point' as const, coordinates: [2, 2] as [number, number] },
+        properties: { label: 'three' },
+      };
+      const f4 = {
+        id: 'f4',
+        geometry: { type: 'Point' as const, coordinates: [3, 3] as [number, number] },
+        properties: { label: 'four' },
+      };
+
+      svc.addLayer({
+        id: 'v-diff',
+        type: 'vector',
+        features: [f1, f2, f3, f4],
+      } as VectorLayerConfig);
+
+      const layer = svc.getLayer('v-diff') as VectorLayer<VectorSource>;
+      const source = layer.getSource()!;
+      const clearSpy = vi.spyOn(source, 'clear');
+      projectSpy.mockClear();
+
+      const f2Modified = {
+        id: 'f2',
+        geometry: { type: 'Point' as const, coordinates: [10, 10] as [number, number] },
+        properties: { label: 'two-updated' },
+        style: { fill: { color: '#ef4444' } },
+      };
+      const f5Added = {
+        id: 'f5',
+        geometry: { type: 'Point' as const, coordinates: [5, 5] as [number, number] },
+        properties: { label: 'five' },
+      };
+
+      svc.updateFeatures('v-diff', [f1, f2Modified, f3, f5Added]);
+
+      expect(clearSpy).not.toHaveBeenCalled();
+      expect(projectSpy).toHaveBeenCalledTimes(2);
+      expect(source.getFeatures()).toHaveLength(4);
+      expect(source.getFeatureById('f4')).toBeNull();
+      expect(source.getFeatureById('f2')?.get('label')).toBe('two-updated');
+      expect(source.getFeatureById('f2')?.get('__angular_helpers_style__')).toEqual({
+        fill: { color: '#ef4444' },
+      });
+    });
+
+    it('falls back to clear(true) and single addFeatures on full dataset replacement', () => {
+      const initial = Array.from({ length: 6 }, (_, i) => ({
+        id: `old-${i}`,
+        geometry: { type: 'Point' as const, coordinates: [i, i] as [number, number] },
+      }));
+
+      svc.addLayer({
+        id: 'v-bulk-swap',
+        type: 'vector',
+        features: initial,
+      } as VectorLayerConfig);
+
+      const layer = svc.getLayer('v-bulk-swap') as VectorLayer<VectorSource>;
+      const source = layer.getSource()!;
+      const clearSpy = vi.spyOn(source, 'clear');
+      const addSpy = vi.spyOn(source, 'addFeatures');
+      projectSpy.mockClear();
+
+      const replacement = Array.from({ length: 6 }, (_, i) => ({
+        id: `new-${i}`,
+        geometry: { type: 'Point' as const, coordinates: [i + 10, i + 10] as [number, number] },
+      }));
+
+      svc.updateFeatures('v-bulk-swap', replacement);
+
+      expect(clearSpy).toHaveBeenCalledWith(true);
+      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(projectSpy).toHaveBeenCalledTimes(6);
+      expect(source.getFeatures()).toHaveLength(6);
+    });
+
+    it('unwraps ClusterSource for incremental updates and clears cache on clearFeatures', () => {
+      const f1 = {
+        id: 'c1',
+        geometry: { type: 'Point' as const, coordinates: [0, 0] as [number, number] },
+      };
+      const f2 = {
+        id: 'c2',
+        geometry: { type: 'Point' as const, coordinates: [1, 1] as [number, number] },
+      };
+
+      svc.addLayer({
+        id: 'v-cluster-diff',
+        type: 'vector',
+        features: [f1, f2],
+        cluster: { enabled: true },
+      } as VectorLayerConfig);
+
+      const layer = svc.getLayer('v-cluster-diff') as any;
+      const underlyingSource: VectorSource = layer.getSource().getSource();
+      projectSpy.mockClear();
+
+      const f3 = {
+        id: 'c3',
+        geometry: { type: 'Point' as const, coordinates: [2, 2] as [number, number] },
+      };
+      svc.updateFeatures('v-cluster-diff', [f1, f2, f3]);
+
+      expect(projectSpy).toHaveBeenCalledTimes(1);
+      expect(underlyingSource.getFeatures()).toHaveLength(3);
+
+      // clearFeatures clears both source and diff cache
+      svc.clearFeatures('v-cluster-diff');
+      projectSpy.mockClear();
+
+      svc.updateFeatures('v-cluster-diff', [f1]);
+      expect(projectSpy).toHaveBeenCalledTimes(1);
+      expect(underlyingSource.getFeatures()).toHaveLength(1);
     });
   });
 });

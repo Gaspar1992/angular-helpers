@@ -67,17 +67,34 @@ export class LoginGuardComponent {
 
 ## Core Primitives
 
-| Primitive / Entry Point                  | Domain                | Description                                                                                        |
-| :--------------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------- |
-| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities.                                           |
-| `injectRateLimiter()`                    | **Throttling**        | Signal-first sliding-window / token-bucket rate limiter (`tryConsume`, `remaining`, `canExecute`). |
-| `injectSessionIdle()`                    | **Session**           | Zoneless idle & warning signal monitor with automatic `DestroyRef` cleanup.                        |
-| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                        |
-| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                      |
-| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                   |
-| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                    |
-| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                    |
-| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks.                                |
+| Primitive / Entry Point                  | Domain                | Description                                                                                          |
+| :--------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------- |
+| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities (zero static references to unused services). |
+| `provideSecurityConfig(config?)`         | **Legacy DI**         | Deprecated config-object provider for migrating from legacy `provideSecurity(config)`.               |
+| `injectRateLimiter()`                    | **Throttling**        | Signal-first sliding-window / token-bucket rate limiter (`tryConsume`, `remaining`, `canExecute`).   |
+| `injectSessionIdle()`                    | **Session**           | Zoneless idle & warning signal monitor with automatic `DestroyRef` cleanup.                          |
+| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                          |
+| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                        |
+| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                     |
+| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                      |
+| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                      |
+| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks.                                  |
+
+### Migrating from legacy `provideSecurity(config)`
+
+To guarantee tree-shaking, `provideSecurity(...)` now only accepts `with*()` feature functions and no longer statically references unchosen services or `RegexWorkerPoolService`. If your app still passes a legacy `SecurityConfig` object, switch to the deprecated `provideSecurityConfig(config)` helper until you migrate to `with*()` features:
+
+```typescript
+// Temporary migration path (deprecated)
+import { provideSecurityConfig } from '@angular-helpers/security';
+
+provideSecurityConfig({ enableWebCrypto: true, enableRateLimiter: true });
+
+// Recommended tree-shakable setup
+import { provideSecurity, withWebCrypto, withRateLimiter } from '@angular-helpers/security';
+
+provideSecurity(withWebCrypto(), withRateLimiter());
+```
 
 ---
 

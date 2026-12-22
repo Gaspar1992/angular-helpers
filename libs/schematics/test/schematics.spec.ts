@@ -4,7 +4,7 @@ import { HostTree } from '@angular-devkit/schematics';
 import * as path from 'node:path';
 import { describe, it, expect } from 'vitest';
 
-const collectionPath = path.join(__dirname, '../../../dist/libs/schematics/collection.json');
+const collectionPath = path.join(__dirname, '../../../tools/generators/collection.json');
 
 describe('create-package schematic', () => {
   it('should generate all template files and update tsconfig.json mappings', async () => {

@@ -1,0 +1,177 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildSearchIndex,
+  DEFAULT_SEARCH_LIMIT,
+  searchIndex,
+  splitHighlightSegments,
+  SUGGESTED_SEARCH_QUERIES,
+} from './search-index';
+
+describe('search-index', () => {
+  const index = buildSearchIndex();
+
+  it('builds a comprehensive index across all 9 packages, blog posts, and demos without code examples', () => {
+    expect(index.length).toBeGreaterThan(250);
+
+    const urls = new Set(index.map((e) => e.result.url));
+    const expectedPackages = [
+      '/docs/core',
+      '/docs/browser-web-apis',
+      '/docs/security',
+      '/docs/worker-http',
+      '/docs/storage',
+      '/docs/openlayers',
+      '/docs/yjs',
+      '/docs/testing',
+      '/docs/schematics',
+    ];
+    for (const pkgUrl of expectedPackages) {
+      expect(urls.has(pkgUrl)).toBe(true);
+    }
+
+    // Individual Browser Web API demos are indexed
+    expect(
+      index.some(
+        (e) =>
+          e.result.kind === 'demo' &&
+          e.result.url === '/demo/browser-apis' &&
+          e.result.title === 'Battery Status Demo',
+      ),
+    ).toBe(true);
+
+    // Code examples should be stripped from descriptions
+    expect(index.every((e) => !e.result.description.includes('@Component({'))).toBe(true);
+    expect(SUGGESTED_SEARCH_QUERIES.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('returns the owning doc page at rank 1 for inject* function names', () => {
+    const workerPoolResults = searchIndex(index, 'injectWorkerPool');
+    expect(workerPoolResults.length).toBeGreaterThan(0);
+    expect(workerPoolResults[0].url).toBe('/docs/core/worker-pool');
+    expect(workerPoolResults[0].kind).toBe('function');
+
+    const batteryResults = searchIndex(index, 'injectBattery');
+    expect(batteryResults.length).toBeGreaterThan(0);
+    expect(batteryResults[0].url).toBe('/docs/browser-web-apis/battery');
+    expect(batteryResults[0].kind).toBe('function');
+
+    // Trailing parentheses should also match at rank 1
+    const withParens = searchIndex(index, 'injectBattery()');
+    expect(withParens[0].url).toBe('/docs/browser-web-apis/battery');
+  });
+
+  it('returns the owning doc page with a snippet for service methods, component inputs, and outputs', () => {
+    const methodResults = searchIndex(index, 'watchBatteryInfo');
+    expect(methodResults.length).toBeGreaterThan(0);
+    expect(methodResults[0].url).toBe('/docs/browser-web-apis/battery');
+    expect(methodResults[0].kind).toBe('method');
+    expect(methodResults[0].snippet).toContain('BatteryInfo');
+
+    const inputResults = searchIndex(index, 'center');
+    const mapInput = inputResults.find(
+      (r) => r.url === '/docs/openlayers/map' && r.kind === 'input',
+    );
+    expect(mapInput).toBeDefined();
+    expect(mapInput?.title).toBe('[center]');
+    expect(mapInput?.snippet).toBeTruthy();
+
+    const outputResults = searchIndex(index, 'mapClick');
+    expect(outputResults.length).toBeGreaterThan(0);
+    expect(outputResults[0].url).toBe('/docs/openlayers/map');
+    expect(outputResults[0].kind).toBe('output');
+    expect(outputResults[0].title).toBe('(mapClick)');
+  });
+
+  it('ranks exact symbol matches above prefix, substring, and description matches', () => {
+    const batteryResults = searchIndex(index, 'battery');
+    expect(batteryResults.length).toBeGreaterThan(3);
+
+    // Top results should include BatteryService and injectBattery() ahead of description-only matches
+    const topUrls = batteryResults.slice(0, 3).map((r) => r.url);
+    expect(topUrls).toContain('/docs/browser-web-apis/battery');
+
+    // Exact match for a method ranks above description-only mentions
+    const exactResults = searchIndex(index, 'injectClipboard');
+    expect(exactResults[0].symbolName).toBe('injectClipboard');
+    expect(exactResults[0].url).toBe('/docs/browser-web-apis/clipboard');
+  });
+
+  it('supports typo-tolerant fuzzy matching for minor symbol misspellings', () => {
+    const typoClipboard = searchIndex(index, 'injectClipbord');
+    expect(typoClipboard.length).toBeGreaterThan(0);
+    expect(typoClipboard[0].url).toBe('/docs/browser-web-apis/clipboard');
+    expect(typoClipboard[0].symbolName).toBe('injectClipboard');
+
+    const typoBattery = searchIndex(index, 'injectBatery');
+    expect(typoBattery.length).toBeGreaterThan(0);
+    expect(typoBattery.some((r) => r.symbolName === 'injectBattery')).toBe(true);
+  });
+
+  it('raises the default result cap to 20 and supports category filtering', () => {
+    expect(DEFAULT_SEARCH_LIMIT).toBe(20);
+
+    const broadResults = searchIndex(index, 'storage');
+    expect(broadResults.length).toBeGreaterThan(8);
+    expect(broadResults.length).toBeLessThanOrEqual(20);
+
+    const fnOnly = searchIndex(index, 'battery', { category: 'functions' });
+    expect(fnOnly.length).toBeGreaterThan(0);
+    expect(fnOnly.every((r) => r.category === 'functions')).toBe(true);
+
+    const methodsOnly = searchIndex(index, 'battery', { category: 'methods' });
+    expect(methodsOnly.length).toBeGreaterThan(0);
+    expect(methodsOnly.every((r) => r.category === 'methods')).toBe(true);
+
+    const demosOnly = searchIndex(index, 'battery', { category: 'demos' });
+    expect(demosOnly.length).toBeGreaterThan(0);
+    expect(demosOnly.every((r) => r.category === 'demos')).toBe(true);
+  });
+
+  it('handles empty queries, multi-token queries, notes matches, and stays under 50ms', () => {
+    expect(searchIndex(index, '')).toEqual([]);
+    expect(searchIndex(index, '   ')).toEqual([]);
+    expect(searchIndex(index, '()')).toEqual([]);
+
+    const multiToken = searchIndex(index, 'battery level');
+    expect(multiToken.length).toBeGreaterThan(0);
+    expect(multiToken.some((r) => r.url === '/docs/browser-web-apis/battery')).toBe(true);
+
+    // Matches notes field (Battery API is not available in Safari)
+    const noteMatch = searchIndex(index, 'Safari');
+    expect(noteMatch.length).toBeGreaterThan(0);
+
+    // Performance budget: < 50 ms per keystroke
+    const start = performance.now();
+    searchIndex(index, 'battery');
+    searchIndex(index, 'injectClipbord');
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(50);
+  });
+
+  it('splits plain text into safe highlight segments without HTML injection', () => {
+    expect(splitHighlightSegments('', 'battery')).toEqual([]);
+    expect(splitHighlightSegments('Battery level', '')).toEqual([
+      { text: 'Battery level', highlighted: false },
+    ]);
+    expect(splitHighlightSegments('Battery level', 'a')).toEqual([
+      { text: 'Battery level', highlighted: false },
+    ]);
+
+    const segments = splitHighlightSegments(
+      'Monitor device battery level and BatteryInfo',
+      'battery',
+    );
+    expect(segments).toEqual([
+      { text: 'Monitor device ', highlighted: false },
+      { text: 'battery', highlighted: true },
+      { text: ' level and ', highlighted: false },
+      { text: 'Battery', highlighted: true },
+      { text: 'Info', highlighted: false },
+    ]);
+
+    // Multi-token highlighting merges adjacent/overlapping matches safely
+    const multiSegs = splitHighlightSegments('<script>battery level</script>', 'battery level');
+    expect(multiSegs.filter((s) => s.highlighted).map((s) => s.text)).toEqual(['battery', 'level']);
+    expect(multiSegs.map((s) => s.text).join('')).toBe('<script>battery level</script>');
+  });
+});

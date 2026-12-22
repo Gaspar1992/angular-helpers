@@ -1,8 +1,21 @@
-import { Component, input, computed, linkedSignal, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
+import {
+  DocsMarkdownService,
+  type ServiceDetailMarkdownData,
+} from '../../services/docs-markdown.service';
 import {
   type ServiceDoc,
   type ApiRow,
@@ -48,7 +61,65 @@ const INTERFACE_COLUMNS = [
   template: `
     <div class="max-width-container py-12 sm:py-16 max-w-[900px]">
       @if (service(); as s) {
-        <app-docs-page-header [title]="s.name" [lead]="s.description" />
+        <app-docs-page-header
+          [title]="s.name"
+          [lead]="s.description"
+          [scope]="s.scope"
+          [requiresSecureContext]="s.requiresSecureContext ?? false"
+        />
+
+        @if (hasBrowserSupport() || hasNotes()) {
+          <section
+            aria-label="Service metadata"
+            class="grid grid-cols-1 gap-4 mb-8"
+            [class.md:grid-cols-2]="hasBrowserSupport() && hasNotes()"
+          >
+            @if (hasBrowserSupport()) {
+              <div
+                class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
+                data-testid="browser-support-card"
+              >
+                <h2
+                  class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
+                >
+                  Browser Support
+                </h2>
+                <p class="text-sm text-base-content/85 font-medium leading-relaxed break-words">
+                  {{ s.browserSupport }}
+                </p>
+              </div>
+            }
+
+            @if (hasNotes()) {
+              <div
+                class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
+                data-testid="usage-notes-card"
+              >
+                <h2
+                  class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
+                >
+                  Usage Notes
+                </h2>
+                <ul class="text-sm text-base-content/85 space-y-1.5 leading-relaxed">
+                  @for (note of s.notes; track note) {
+                    <li class="flex items-start gap-2">
+                      <span class="text-primary/70 select-none" aria-hidden="true">•</span>
+                      <span class="min-w-0 break-words">
+                        @for (seg of parseNoteSegments(note); track $index) {
+                          @if (seg.isCode) {
+                            <code class="docs-inline-code">{{ seg.text }}</code>
+                          } @else {
+                            {{ seg.text }}
+                          }
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </section>
+        }
 
         @if (s.fnVersion && s.methods.length > 0) {
           <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
@@ -279,6 +350,29 @@ const INTERFACE_COLUMNS = [
 export class UnifiedServiceDetailComponent {
   /** Config provided by router resolver via withComponentInputBinding */
   readonly config = input<ServiceDetailConfig | undefined>(undefined);
+  private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly destroyRef = inject(DestroyRef);
+  private registeredPage?: ServiceDetailMarkdownData;
+
+  constructor() {
+    effect(() => {
+      const cfg = this.config();
+      if (cfg) {
+        const entry: ServiceDetailMarkdownData = { kind: 'service-detail', config: cfg };
+        this.registeredPage = entry;
+        this.docsMarkdown.register(entry);
+      } else if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+        this.registeredPage = undefined;
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+      }
+    });
+  }
 
   protected readonly contentTabs = computed<DocTab[]>(() => {
     const s = this.service();
@@ -326,6 +420,37 @@ export class UnifiedServiceDetailComponent {
   // Expose column constants to template
   protected readonly INPUTS_COLUMNS = INPUTS_COLUMNS;
   protected readonly OUTPUTS_COLUMNS = OUTPUTS_COLUMNS;
+
+  protected hasBrowserSupport = computed(() => {
+    const s = this.service();
+    return Boolean(s?.browserSupport?.trim());
+  });
+
+  protected hasNotes = computed(() => {
+    const s = this.service();
+    return Boolean(s?.notes && s.notes.length > 0);
+  });
+
+  protected parseNoteSegments(note: string): { text: string; isCode: boolean }[] {
+    const segments: { text: string; isCode: boolean }[] = [];
+    const regex = /`([^`]+)`/g;
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = regex.exec(note)) !== null) {
+      if (match.index > lastIndex) {
+        segments.push({ text: note.slice(lastIndex, match.index), isCode: false });
+      }
+      segments.push({ text: match[1], isCode: true });
+      lastIndex = regex.lastIndex;
+    }
+
+    if (lastIndex < note.length) {
+      segments.push({ text: note.slice(lastIndex), isCode: false });
+    }
+
+    return segments;
+  }
 
   protected hasInputs = computed(() => {
     const s = this.service();

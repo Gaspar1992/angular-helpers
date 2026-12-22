@@ -75,12 +75,15 @@ function getExperimentalServices(): string[] {
 
 function generateMetadata(): PackageMetadata {
   const browserWebApisDir = 'libs/browser-web-apis/src';
+  const a11yDir = 'libs/browser-web-apis/a11y/src';
   const experimentalDir = 'libs/browser-web-apis/experimental/src';
 
-  // Count services (main + experimental)
+  // Count services (main + a11y + experimental)
   const mainServices = countServicesInDirectory(`${browserWebApisDir}/services`);
+  const a11yServices = countServicesInDirectory(a11yDir);
+  const primaryServices = [...new Set([...mainServices.services, ...a11yServices.services])].sort();
   const experimentalServices = getExperimentalServices();
-  const allServices = [...new Set([...mainServices.services, ...experimentalServices])];
+  const allServices = [...new Set([...primaryServices, ...experimentalServices])];
 
   // Count inject functions (main + experimental)
   const mainInjectFns = countInjectFunctionsInDirectory(`${browserWebApisDir}/fns`);
@@ -96,7 +99,7 @@ function generateMetadata(): PackageMetadata {
     serviceCount: allServices.length,
     injectFnCount: allInjectFns.length,
     experimentalServiceCount: experimentalServices.length,
-    services: mainServices.services,
+    services: primaryServices,
     injectFunctions: allInjectFns,
     experimentalServices,
     version: packageJson.version || 'unknown',

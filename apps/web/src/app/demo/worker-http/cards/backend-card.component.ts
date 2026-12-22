@@ -30,7 +30,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-4">
         <div class="flex flex-col">
-          <p class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60 mb-4">
+          <p class="text-[9px] font-black uppercase tracking-widest text-primary mb-4">
             Live HTTP Call via Worker
           </p>
           <div class="flex flex-wrap gap-3 mb-6">
@@ -70,7 +70,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
         </div>
 
         <div>
-          <p class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60 mb-4">
+          <p class="text-[9px] font-black uppercase tracking-widest text-primary mb-4">
             URL Routing Simulation
           </p>
           <p class="text-xs text-base-content/70 mb-4">
@@ -80,7 +80,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
           <div class="space-y-2">
             @for (entry of routingResults; track entry.url) {
               <div
-                class="flex items-center gap-3 text-xs font-mono p-3 bg-slate-950/35 border border-white/5 rounded-xl hover:bg-white/5 transition-colors"
+                class="flex items-center gap-3 text-xs font-mono p-3 bg-base-100/55 border border-border-subtle rounded-xl hover:bg-white/5 transition-colors"
               >
                 <span class="text-base-content/80 flex-1 truncate font-semibold">{{
                   entry.url
@@ -89,7 +89,7 @@ import { WorkerHttpDemoLogService } from '../shared/log.service';
                 @if (entry.worker) {
                   <span class="badge badge-primary badge-sm font-black">{{ entry.worker }}</span>
                 } @else {
-                  <span class="badge badge-ghost badge-sm opacity-50 font-black">main-thread</span>
+                  <span class="badge badge-ghost badge-sm font-black">main-thread</span>
                 }
               </div>
             }

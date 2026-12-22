@@ -232,4 +232,81 @@ describe('UnifiedServiceDetailComponent', () => {
     cmp.selectFile(0, 'non-existent.ts');
     expect(cmp.getActiveFile(0, files).name).toBe('comp.ts');
   });
+
+  it('registers service detail config with DocsMarkdownService and clears on destroy', async () => {
+    const { DocsMarkdownService } = await import('../../services/docs-markdown.service');
+    const markdownService = TestBed.inject(DocsMarkdownService);
+
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const md = markdownService.toMarkdown();
+    expect(md).toContain('# ClipboardService');
+    expect(md).toContain('## Methods');
+    expect(md).toContain('ClipboardConfig');
+
+    fixture.destroy();
+    expect(markdownService.currentPage()).toBeNull();
+  });
+
+  it('should render scope, requiresSecureContext, browserSupport, and notes when populated', () => {
+    const metadataConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        scope: 'provided',
+        requiresSecureContext: true,
+        browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+        notes: [
+          'Requires permission.',
+          'Use `watchPosition()` with `DestroyRef` for automatic cleanup.',
+        ],
+      },
+    };
+
+    fixture.componentRef.setInput('config', metadataConfig);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const headerMeta = el.querySelector('.header-meta');
+    expect(headerMeta?.textContent).toContain('providedIn: provided');
+    expect(headerMeta?.textContent).toContain('Requires HTTPS');
+
+    const browserSupportCard = el.querySelector('[data-testid="browser-support-card"]');
+    expect(browserSupportCard).toBeTruthy();
+    expect(browserSupportCard?.textContent).toContain('Browser Support');
+    expect(browserSupportCard?.textContent).toContain('Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓');
+
+    const usageNotesCard = el.querySelector('[data-testid="usage-notes-card"]');
+    expect(usageNotesCard).toBeTruthy();
+    expect(usageNotesCard?.textContent).toContain('Usage Notes');
+    expect(usageNotesCard?.textContent).toContain('Requires permission.');
+    const inlineCodes = usageNotesCard?.querySelectorAll('code.docs-inline-code');
+    expect(inlineCodes?.length).toBe(2);
+    expect(inlineCodes?.[0].textContent).toBe('watchPosition()');
+    expect(inlineCodes?.[1].textContent).toBe('DestroyRef');
+  });
+
+  it('should hide HTTPS badge, browserSupport card, and notes card when false or empty', () => {
+    const minimalMetadataConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        scope: 'root',
+        requiresSecureContext: false,
+        browserSupport: '   ',
+        notes: [],
+      },
+    };
+
+    fixture.componentRef.setInput('config', minimalMetadataConfig);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const headerMeta = el.querySelector('.header-meta');
+    expect(headerMeta?.textContent).toContain('providedIn: root');
+    expect(headerMeta?.textContent).not.toContain('Requires HTTPS');
+    expect(el.querySelector('[data-testid="browser-support-card"]')).toBeNull();
+    expect(el.querySelector('[data-testid="usage-notes-card"]')).toBeNull();
+  });
 });

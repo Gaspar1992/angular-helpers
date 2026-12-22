@@ -63,7 +63,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
         <app-worker-http-vs-httpclient-card />
       </div>
 
-      <section class="mt-16 svc-card bg-slate-950/35 backdrop-blur-md" aria-label="Activity log">
+      <section class="mt-16 demo-card p-6 sm:p-7" aria-label="Activity log">
         <div class="flex items-center justify-between mb-8">
           <h2 class="svc-card-title text-xl font-black">Activity Log</h2>
           <button
@@ -86,7 +86,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
           </div>
         } @else {
           <div
-            class="p-6 bg-slate-950/35 border border-white/5 rounded-2xl shadow-inner space-y-3 max-h-80 overflow-y-auto"
+            class="p-6 bg-base-100/55 border border-border-subtle rounded-2xl shadow-inner space-y-3 max-h-80 overflow-y-auto"
           >
             @for (entry of logs(); track entry.id) {
               <div
@@ -95,7 +95,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
                 [class.text-error]="entry.type === 'error'"
                 [class.text-base-content/85]="entry.type === 'info'"
               >
-                <span class="text-[10px] font-mono opacity-40 whitespace-nowrap">{{
+                <span class="text-[10px] font-mono text-text-muted whitespace-nowrap">{{
                   entry.time
                 }}</span>
                 <span

@@ -201,4 +201,102 @@ describe('SelectInteractionService', () => {
     interaction?.cleanup();
     expect(mapMock.removeInteraction).toHaveBeenCalled();
   });
+
+  it('reuses prebuilt fallback and highlight overlay Style instances across repeated calls', () => {
+    service.createSelectInteraction('cache-static', {}, mapMock);
+
+    const selectInteraction = mapMock.addInteraction.mock.calls[0][0];
+    const styleFn = selectInteraction.getStyle();
+
+    const pointA = new OLFeature(new Point([0, 0]));
+    const pointB = new OLFeature(new Point([5, 5]));
+    const polygon = new OLFeature(
+      new Polygon([
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 0],
+        ],
+      ]),
+    );
+    const line = new OLFeature(
+      new LineString([
+        [0, 0],
+        [10, 10],
+      ]),
+    );
+
+    const pointStylesA = (styleFn as any)(pointA, 1);
+    const pointStylesB = (styleFn as any)(pointB, 1);
+    expect(pointStylesA[0]).toBe(pointStylesB[0]);
+    expect(pointStylesA[1]).toBe(pointStylesB[1]);
+
+    const polyStyles1 = (styleFn as any)(polygon, 1);
+    const polyStyles2 = (styleFn as any)(polygon, 1);
+    const lineStyles = (styleFn as any)(line, 1);
+    expect(polyStyles1[0]).toBe(pointStylesA[0]);
+    expect(polyStyles1[0]).toBe(polyStyles2[0]);
+    expect(polyStyles1[1]).toBe(polyStyles2[1]);
+    expect(lineStyles[1]).toBe(polyStyles1[1]);
+    expect(pointStylesA[1]).not.toBe(polyStyles1[1]);
+  });
+
+  it('caches custom __angular_helpers_style__ conversions and invalidates when style changes', () => {
+    service.createSelectInteraction('cache-custom', {}, mapMock);
+
+    const selectInteraction = mapMock.addInteraction.mock.calls[0][0];
+    const styleFn = selectInteraction.getStyle();
+
+    const feat = new OLFeature(new Point([1, 2]));
+    feat.set('__angular_helpers_style__', {
+      fill: { color: '#112233' },
+      stroke: { color: '#445566', width: 2 },
+    });
+
+    const first = (styleFn as any)(feat, 1);
+    const second = (styleFn as any)(feat, 1);
+    expect(first[0]).toBe(second[0]);
+    expect(first[1]).toBe(second[1]);
+
+    // Updating __angular_helpers_style__ produces a fresh Style reflecting the change
+    feat.set('__angular_helpers_style__', {
+      fill: { color: '#abcdef' },
+      stroke: { color: '#445566', width: 4 },
+    });
+    const updated = (styleFn as any)(feat, 1);
+    expect(updated[0]).not.toBe(first[0]);
+    expect(updated[0].getFill()?.getColor()).toBe('#abcdef');
+    expect(updated[0].getStroke()?.getWidth()).toBe(4);
+    expect(updated[1]).toBe(first[1]);
+
+    // Empty abstract style falls back to static default style; geometry-less feature returns 1 style
+    const noGeomFeat = new OLFeature();
+    noGeomFeat.set('__angular_helpers_style__', {});
+    const noGeomStyles = (styleFn as any)(noGeomFeat, 1);
+    expect(noGeomStyles).toHaveLength(1);
+    expect(noGeomStyles[0].getFill()?.getColor()).toBe('rgba(25, 118, 210, 0.3)');
+  });
+
+  it('bounds the custom style cache to evict oldest entries when capacity is exceeded', () => {
+    service.createSelectInteraction('cache-bounded', {}, mapMock);
+
+    const selectInteraction = mapMock.addInteraction.mock.calls[0][0];
+    const styleFn = selectInteraction.getStyle();
+
+    const feat = new OLFeature(new Point([0, 0]));
+    feat.set('__angular_helpers_style__', { fill: { color: '#000000' } });
+    const initialStyle = (styleFn as any)(feat, 1)[0];
+
+    for (let i = 1; i <= 260; i++) {
+      feat.set('__angular_helpers_style__', {
+        fill: { color: `#${i.toString(16).padStart(6, '0')}` },
+      });
+      (styleFn as any)(feat, 1);
+    }
+
+    feat.set('__angular_helpers_style__', { fill: { color: '#000000' } });
+    const recreatedStyle = (styleFn as any)(feat, 1)[0];
+    expect(recreatedStyle).not.toBe(initialStyle);
+  });
 });

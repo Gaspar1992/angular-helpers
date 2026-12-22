@@ -10,31 +10,33 @@
 @source "../src/**/*.{html,ts}";
 
 /* ─── TAILWIND v4 THEME ───────────────────── */
-@theme {
-  --color-primary: oklch(69% 0.18 254);
-  --color-primary-active: color-mix(in oklab, var(--color-primary) 90%, black);
-  --color-primary-dim: color-mix(in oklab, var(--color-primary) 10%, transparent);
+@theme inline {
+  --color-primary: var(--ah-primary);
+  --color-primary-active: var(--ah-primary-active);
+  --color-primary-dim: var(--ah-primary-dim);
 
-  --color-secondary: oklch(65% 0.2 285);
-  --color-accent: oklch(75% 0.18 200);
+  --color-secondary: var(--ah-secondary);
+  --color-accent: var(--ah-accent);
 
   /* Status Colors */
-  --color-info: oklch(70% 0.15 230);
-  --color-success: oklch(72% 0.15 150);
-  --color-warning: oklch(80% 0.15 85);
-  --color-error: oklch(65% 0.18 25);
+  --color-info: var(--ah-info);
+  --color-success: var(--ah-success);
+  --color-warning: var(--ah-warning);
+  --color-error: var(--ah-error);
 
-  --color-bg-main: #09090b;
-  --color-bg-surface: #18181b;
-  --color-bg-elevated: #1e1e2e;
+  --color-bg-main: var(--ah-bg-main);
+  --color-bg-surface: var(--ah-bg-surface);
+  --color-bg-elevated: var(--ah-bg-elevated);
 
-  --color-text-main: rgba(255, 255, 255, 0.9);
-  --color-text-secondary: rgba(255, 255, 255, 0.6);
-  --color-text-muted: #a1a1aa;
+  --color-text-main: var(--ah-text-main);
+  --color-text-secondary: var(--ah-text-secondary);
+  --color-text-muted: var(--ah-text-muted);
 
-  --color-border: color-mix(in oklab, white 15%, transparent);
-  --color-border-subtle: color-mix(in oklab, white 8%, transparent);
+  --color-border: var(--ah-border);
+  --color-border-subtle: var(--ah-border-subtle);
+}
 
+@theme {
   /* Radius Scale */
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
@@ -86,8 +88,8 @@
 
 :root {
   --ah-nav-height: 52px;
-  --ah-demo-header-height: 61px;
-  --ah-demo-bottom-nav-height: 72px;
+  --ah-demo-header-height: 0px;
+  --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
   --ah-scroll-padding-bottom: 1rem;
@@ -101,6 +103,7 @@
 
 @media (min-width: 1024px) {
   :root {
+    --ah-demo-header-height: 44px;
     --ah-demo-bottom-nav-height: 0px;
   }
 }
@@ -110,12 +113,12 @@
   *::before,
   *::after {
     box-sizing: border-box;
-    border-color: var(--c-border-subtle);
+    border-color: var(--ah-border-subtle);
   }
 
   /* Global override for bright DaisyUI borders to keep them premium and subtle */
-  .border-base-300 {
-    border-color: var(--c-border-subtle) !important;
+  .border-base-300:not(input, select, textarea, .demo-input, .demo-select, .demo-textarea) {
+    border-color: var(--ah-border-subtle) !important;
   }
 
   html {
@@ -134,10 +137,10 @@
   }
 
   body {
-    background-color: var(--c-bg-main);
-    color: var(--c-text-main);
+    background-color: var(--ah-bg-main);
+    color: var(--ah-text-main);
     font-family: 'Inter', system-ui, sans-serif;
-    font-size: var(--fs-base);
+    font-size: var(--ah-fs-base);
     line-height: 1.6;
     margin: 0;
     -webkit-font-smoothing: antialiased;
@@ -189,9 +192,13 @@
   input[type='text'],
   input[type='password'],
   input[type='email'],
+  input[type='url'],
+  input[type='number'],
+  input[type='search'],
   select,
   textarea {
-    @apply bg-black/20 border border-white/10 rounded-xl px-4 py-2 transition-all duration-200;
+    @apply bg-black/20 border rounded-xl px-4 py-2 transition-all duration-200;
+    border-color: var(--ah-border-control);
     color: white;
 
     &:focus {
@@ -220,9 +227,15 @@
 }
 
 @layer components {
+  .input,
+  .select,
+  .textarea {
+    border-color: var(--ah-border-control);
+  }
+
   .badge,
   .tag {
-    --_badge-accent: var(--c-text-muted);
+    --_badge-accent: var(--ah-text-muted);
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -243,7 +256,7 @@
       rgba(255, 255, 255, 0.03) 0%,
       rgba(255, 255, 255, 0.01) 100%
     );
-    color: var(--c-text-secondary);
+    color: var(--ah-text-secondary);
     backdrop-filter: blur(12px);
     transition: all 300ms cubic-bezier(0.16, 1, 0.3, 1);
     cursor: default;
@@ -266,7 +279,7 @@
         rgba(255, 255, 255, 0.02) 100%
       );
       border-color: rgba(255, 255, 255, 0.15);
-      color: var(--c-text-main);
+      color: var(--ah-text-main);
       box-shadow: 0 0 12px rgba(255, 255, 255, 0.04);
       transform: translateY(-0.5px);
 
@@ -343,14 +356,14 @@
     &.badge-ghost {
       background: transparent;
       border: 1px solid transparent;
-      color: var(--c-text-muted);
+      color: var(--ah-text-muted);
       &::before {
         display: none;
       }
       &:hover {
         background: rgba(255, 255, 255, 0.04);
         border-color: rgba(255, 255, 255, 0.06);
-        color: var(--c-text-secondary);
+        color: var(--ah-text-secondary);
       }
     }
   }
@@ -466,12 +479,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .demo-page {
-      animation: none;
-    }
-  }
-
   .demo-card {
     background: var(--ah-surface-glass);
     backdrop-filter: blur(16px);
@@ -495,16 +502,18 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .demo-card-interactive {
-      transition: none;
-
-      &:hover {
-        transform: none;
-      }
-    }
+  .surface-elevated {
+    background-color: var(--ah-bg-elevated);
+    border: 1px solid var(--ah-border);
+    box-shadow: var(--ah-shadow-elevated);
   }
 
+  .surface-bar {
+    background: color-mix(in oklch, var(--ah-bg-main), transparent 15%);
+    backdrop-filter: blur(20px) saturate(1.4);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    border-block-end: 1px solid var(--ah-border-subtle);
+  }
   @media (forced-colors: active) {
     :where(
       a,
@@ -533,6 +542,19 @@
       border-color: Highlight;
       box-shadow: none;
     }
+
+    .surface-elevated {
+      background-color: Canvas;
+      border: 1px solid CanvasText;
+      box-shadow: none;
+    }
+
+    .surface-bar {
+      background: Canvas;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border-block-end: 1px solid CanvasText;
+    }
   }
 }
 
@@ -547,5 +569,27 @@
     max-width: 80rem;
     margin-inline: auto;
     padding-inline: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within,
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .demo-card-interactive:hover {
+    transform: none;
   }
 }

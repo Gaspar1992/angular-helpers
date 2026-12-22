@@ -1,0 +1,220 @@
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { HomeComponent } from './home.component';
+import { PackageManagerService } from '../core/services/package-manager.service';
+
+vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
+  return {
+    ...actual,
+    injectClipboard: vi.fn(),
+  };
+});
+
+describe('HomeComponent', () => {
+  let writeTextMock: ReturnType<typeof vi.fn>;
+  let announceMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.localStorage.clear();
+    writeTextMock = vi.fn().mockResolvedValue(true);
+    announceMock = vi.fn();
+    vi.mocked(injectClipboard).mockReturnValue({
+      writeText: writeTextMock,
+    } as never);
+
+    TestBed.configureTestingModule({
+      imports: [HomeComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    TestBed.resetTestingModule();
+    window.localStorage.clear();
+  });
+
+  it('renders zero package pills in the hero header and displays Get started and Explore Demos CTAs', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const heroHeader = fixture.nativeElement.querySelector(
+      '.hero-section > div > header',
+    ) as HTMLElement;
+    const links = Array.from(heroHeader.querySelectorAll('a')) as HTMLAnchorElement[];
+
+    expect(links).toHaveLength(2);
+    expect(links[0].textContent?.trim()).toBe('Get started');
+    expect(links[0].getAttribute('href')).toBe('/docs');
+    expect(links[1].textContent?.trim()).toBe('Explore Demos');
+    expect(links[1].getAttribute('href')).toBe('/demo');
+    expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
+  });
+
+  it('synchronizes install command, Read Docs link, and Live Demo link across all five code tabs', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('app-code-window button[role="tab"]'),
+    ) as HTMLButtonElement[];
+    expect(tabButtons).toHaveLength(5);
+
+    const expected = [
+      {
+        title: 'geolocation.ts',
+        cmd: 'pnpm add @angular-helpers/browser-web-apis',
+        docs: '/docs/browser-web-apis',
+        demo: '/demo/browser-apis',
+      },
+      {
+        title: 'security.ts',
+        cmd: 'pnpm add @angular-helpers/security',
+        docs: '/docs/security',
+        demo: '/demo/security',
+      },
+      {
+        title: 'storage.ts',
+        cmd: 'pnpm add @angular-helpers/storage',
+        docs: '/docs/storage',
+        demo: '/demo/storage',
+      },
+      {
+        title: 'openlayers.ts',
+        cmd: 'pnpm add @angular-helpers/openlayers',
+        docs: '/docs/openlayers',
+        demo: '/demo/openlayers',
+      },
+      {
+        title: 'yjs.ts',
+        cmd: 'pnpm add @angular-helpers/yjs',
+        docs: '/docs/yjs',
+        demo: '/demo/yjs',
+      },
+    ];
+
+    for (const [index, entry] of expected.entries()) {
+      tabButtons[index].click();
+      fixture.detectChanges();
+
+      const installCode = fixture.nativeElement.querySelector(
+        '[data-testid="hero-install-command"]',
+      ) as HTMLElement;
+      const actionBarLinks = Array.from(
+        fixture.nativeElement.querySelectorAll('.hero-section .demo-card a'),
+      ) as HTMLAnchorElement[];
+      const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
+      const demoLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Live Demo');
+
+      expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
+      expect(installCode.textContent?.trim()).toBe(entry.cmd);
+      expect(docsLink?.getAttribute('href')).toBe(entry.docs);
+      expect(demoLink?.getAttribute('href')).toBe(entry.demo);
+    }
+  });
+
+  it('updates install command when switching package managers and persists via PackageManagerService', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const pmService = TestBed.inject(PackageManagerService);
+    const pmButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('[aria-label="Package manager"] button'),
+    ) as HTMLButtonElement[];
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('app-code-window button[role="tab"]'),
+    ) as HTMLButtonElement[];
+
+    // Switch to security.ts tab
+    tabButtons[1].click();
+    fixture.detectChanges();
+
+    // Switch to npm
+    const npmBtn = pmButtons.find((b) => b.textContent?.trim() === 'npm') as HTMLButtonElement;
+    npmBtn.click();
+    fixture.detectChanges();
+
+    const installCode = fixture.nativeElement.querySelector(
+      '[data-testid="hero-install-command"]',
+    ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('npm install @angular-helpers/security');
+    expect(pmService.current()).toBe('npm');
+    expect(window.localStorage.getItem('ah-preferred-pm')).toBe('npm');
+
+    // Switch to bun
+    const bunBtn = pmButtons.find((b) => b.textContent?.trim() === 'bun') as HTMLButtonElement;
+    bunBtn.click();
+    fixture.detectChanges();
+
+    expect(installCode.textContent?.trim()).toBe('bun add @angular-helpers/security');
+    expect(pmService.current()).toBe('bun');
+    expect(window.localStorage.getItem('ah-preferred-pm')).toBe('bun');
+  });
+
+  it('delegates copyInstallCommand to injectClipboard(), awaits result, and announces success without browser clipboard globals', async () => {
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(HomeComponent);
+      fixture.detectChanges();
+
+      const copyBtn = fixture.nativeElement.querySelector(
+        'button[aria-label="Copy install command"]',
+      ) as HTMLButtonElement;
+      expect(copyBtn).toBeTruthy();
+
+      await fixture.componentInstance.copyInstallCommand();
+      fixture.detectChanges();
+
+      expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
+      expect(announceMock).toHaveBeenCalledWith(
+        'pnpm add @angular-helpers/browser-web-apis copied to clipboard',
+      );
+      expect(copyBtn.getAttribute('aria-label')).toBe('Install command copied to clipboard');
+
+      vi.advanceTimersByTime(2000);
+      fixture.detectChanges();
+      expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
+  });
+
+  it('does not set copied state or announce when injectClipboard().writeText() fails', async () => {
+    writeTextMock.mockResolvedValue(false);
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Copy install command"]',
+    ) as HTMLButtonElement;
+
+    await fixture.componentInstance.copyInstallCommand();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
+    expect(announceMock).not.toHaveBeenCalled();
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+  });
+});

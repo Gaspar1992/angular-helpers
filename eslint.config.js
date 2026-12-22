@@ -47,7 +47,7 @@ export default [
             },
             {
               sourceTag: 'scope:testing',
-              onlyDependOnLibsWithTags: ['scope:testing'],
+              onlyDependOnLibsWithTags: ['scope:testing', 'scope:core'],
             },
             {
               sourceTag: 'scope:schematics',
@@ -92,6 +92,17 @@ export default [
     files: ['**/vitest.setup.ts', '**/vitest.config.ts', '**/test-setup.ts'],
     rules: {
       '@nx/enforce-module-boundaries': 'off',
+    },
+  },
+  {
+    files: ['libs/*/schematics/**/*.ts'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          allow: ['../../../../scripts/schematics/ng-add-utils'],
+        },
+      ],
     },
   },
   {

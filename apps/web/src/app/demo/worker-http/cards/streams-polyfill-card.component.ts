@@ -33,12 +33,12 @@ interface StreamCapability {
         <div class="space-y-4 mt-auto">
           <!-- Polyfill Needed -->
           <div
-            class="p-5 rounded-2xl border bg-slate-950/35"
+            class="p-5 rounded-2xl border bg-base-100/55"
             [class.border-green-500/20]="!detectionResult()?.needsPolyfill"
             [class.border-yellow-500/20]="detectionResult()?.needsPolyfill"
           >
             <div class="flex items-center justify-between mb-2">
-              <span class="font-black text-xs uppercase tracking-widest opacity-60">
+              <span class="font-black text-xs uppercase tracking-widest text-text-muted">
                 Polyfill Required
               </span>
               <span
@@ -64,7 +64,7 @@ interface StreamCapability {
 
           <!-- User Agent -->
           <div class="mono-block">
-            <span class="text-[9px] font-black uppercase tracking-widest text-primary opacity-60">
+            <span class="text-[9px] font-black uppercase tracking-widest text-primary">
               User Agent
             </span>
             <p
@@ -78,7 +78,7 @@ interface StreamCapability {
           <div class="grid grid-cols-2 gap-2">
             @for (cap of detectionResult()?.capabilities; track cap.name) {
               <div
-                class="p-3 rounded-xl text-xs flex items-center justify-between bg-slate-950/35 border border-white/5"
+                class="p-3 rounded-xl text-xs flex items-center justify-between bg-base-100/55 border border-border-subtle"
               >
                 <span class="font-bold opacity-80">{{ cap.name }}</span>
                 <span

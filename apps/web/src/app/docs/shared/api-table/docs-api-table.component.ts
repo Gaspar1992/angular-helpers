@@ -41,43 +41,43 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
     `
       .api-table-container {
         overflow-x: auto;
-        border: 1px solid var(--c-border);
-        border-radius: var(--r-xl);
-        background-color: var(--c-bg-surface);
+        border: 1px solid var(--ah-border);
+        border-radius: var(--ah-radius-xl);
+        background-color: var(--ah-bg-surface);
 
         table {
           inline-size: 100%;
           border-collapse: collapse;
-          font-size: var(--fs-base);
+          font-size: var(--ah-fs-base);
 
           thead {
-            background-color: color-mix(in oklab, var(--c-bg-surface), white 3%);
+            background-color: color-mix(in oklab, var(--ah-bg-surface), white 3%);
 
             th {
               padding-inline: var(--spacing-4);
               padding-block: var(--spacing-3);
               text-align: start;
-              font-size: var(--fs-xs);
+              font-size: var(--ah-fs-xs);
               font-weight: 700;
               text-transform: uppercase;
               letter-spacing: 0.1em;
-              color: var(--c-text-muted);
-              border-block-end: 1px solid var(--c-border);
+              color: var(--ah-text-muted);
+              border-block-end: 1px solid var(--ah-border);
             }
           }
 
           tbody td {
             padding: var(--spacing-4);
-            border-block-end: 1px solid var(--c-border-subtle);
+            border-block-end: 1px solid var(--ah-border-subtle);
             vertical-align: top;
 
             code {
               background-color: rgba(255, 255, 255, 0.04);
-              color: var(--c-primary);
+              color: var(--ah-primary);
               border: 1px solid rgba(255, 255, 255, 0.06);
               padding-inline: 0.5rem;
               padding-block: 0.2rem;
-              border-radius: var(--r-md);
+              border-radius: var(--ah-radius-md);
               font-size: 0.8rem;
               font-family: var(--font-mono);
               font-weight: 600;
@@ -85,8 +85,8 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
             }
 
             .docs-cell-desc {
-              font-size: var(--fs-sm);
-              color: var(--c-text-secondary);
+              font-size: var(--ah-fs-sm);
+              color: var(--ah-text-secondary);
               line-height: 1.6;
             }
           }
@@ -95,7 +95,7 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
             border-block-end: none;
           }
           tr:hover td {
-            background-color: color-mix(in oklab, var(--c-text-main), transparent 97%);
+            background-color: color-mix(in oklab, var(--ah-text-main), transparent 97%);
           }
         }
       }
