@@ -190,6 +190,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           },
           { label: 'Web Share', route: '/docs/browser-web-apis/web-share' },
           {
+            label: 'LiveAnnouncerService',
+            route: '/docs/browser-web-apis/live-announcer',
+            since: AngularVersion.v22,
+          },
+          {
             label: 'Payment Request',
             route: '/docs/browser-web-apis/payment-request',
             experimental: true,
