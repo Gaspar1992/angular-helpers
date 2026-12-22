@@ -1,3 +1,8 @@
+import {
+  WebSocketHeartbeatScheduler,
+  WebSocketReconnectController,
+} from '@angular-helpers/core/utils';
+
 /**
  * Worker-side message handler that attaches listeners to manage WebSocket and SSE connections.
  * Call this inside your web worker file.
@@ -10,8 +15,6 @@ export function attachRealtimeWorker(
   const wsConnections = new Map<string, WebSocket>();
   const sseConnections = new Map<string, EventSource>();
 
-  const wsReconnectTimers = new Map<string, any>();
-  const wsHeartbeatTimers = new Map<string, any>();
   const wsCleanups = new Map<string, () => void>();
 
   globalScope.addEventListener('message', (event: MessageEvent) => {
@@ -54,8 +57,45 @@ export function attachRealtimeWorker(
       heartbeatMessage,
     } = config;
 
-    let reconnectAttempts = 0;
     let disposed = false;
+
+    const reconnectController = new WebSocketReconnectController({
+      reconnectInterval,
+      maxReconnectAttempts,
+      maxReconnectDelay,
+      onAttempt: (reconnectAttempts) => {
+        postToMain({
+          type: 'ws-status',
+          connectionId,
+          state: 'reconnecting',
+          reconnectAttempts,
+        });
+      },
+      onReconnect: () => openSocket(),
+      onMaxAttemptsReached: (error) => {
+        postToMain({
+          type: 'ws-status',
+          connectionId,
+          state: 'closed',
+          error,
+        });
+      },
+    });
+
+    const heartbeat = new WebSocketHeartbeatScheduler({
+      interval: heartbeatInterval,
+      message: heartbeatMessage,
+      onSend: (message) => {
+        const socket = wsConnections.get(connectionId);
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            typeof message === 'string'
+              ? message
+              : JSON.stringify({ type: 'heartbeat', data: message }),
+          );
+        }
+      },
+    });
 
     function openSocket() {
       if (disposed) return;
@@ -66,7 +106,7 @@ export function attachRealtimeWorker(
         wsConnections.set(connectionId, socket);
 
         socket.onopen = () => {
-          reconnectAttempts = 0;
+          reconnectController.reset();
           postToMain({
             type: 'ws-status',
             connectionId,
@@ -74,11 +114,11 @@ export function attachRealtimeWorker(
             error: null,
             reconnectAttempts: 0,
           });
-          startHeartbeat();
+          heartbeat.start();
         };
 
         socket.onclose = (e) => {
-          stopHeartbeat();
+          heartbeat.stop();
           if (disposed) return;
           postToMain({
             type: 'ws-status',
@@ -87,7 +127,7 @@ export function attachRealtimeWorker(
             error: e.wasClean ? null : `closed: ${e.code} ${e.reason}`,
           });
           if (!e.wasClean) {
-            scheduleReconnect();
+            reconnectController.schedule();
           }
         };
 
@@ -98,34 +138,6 @@ export function attachRealtimeWorker(
         socket.onmessage = (e) => {
           postToMain({ type: 'ws-message', connectionId, data: e.data });
         };
-
-        let heartbeatTimer: any = null;
-        function startHeartbeat() {
-          if (!heartbeatInterval || heartbeatMessage === undefined) return;
-          stopHeartbeat();
-          heartbeatTimer = setInterval(() => {
-            if (socket.readyState === WebSocket.OPEN) {
-              try {
-                socket.send(
-                  typeof heartbeatMessage === 'string'
-                    ? heartbeatMessage
-                    : JSON.stringify({ type: 'heartbeat', data: heartbeatMessage }),
-                );
-              } catch {
-                /* ignore */
-              }
-            }
-          }, heartbeatInterval);
-          wsHeartbeatTimers.set(connectionId, heartbeatTimer);
-        }
-
-        function stopHeartbeat() {
-          if (heartbeatTimer) {
-            clearInterval(heartbeatTimer);
-            wsHeartbeatTimers.delete(connectionId);
-            heartbeatTimer = null;
-          }
-        }
       } catch (error: any) {
         postToMain({
           type: 'ws-status',
@@ -133,60 +145,17 @@ export function attachRealtimeWorker(
           state: 'closed',
           error: error.message || 'WebSocket open failed',
         });
-        scheduleReconnect();
+        reconnectController.schedule();
       }
-    }
-
-    function scheduleReconnect() {
-      if (disposed) return;
-      if (reconnectInterval <= 0 || maxReconnectAttempts <= 0) return;
-      if (reconnectAttempts >= maxReconnectAttempts) {
-        postToMain({
-          type: 'ws-status',
-          connectionId,
-          state: 'closed',
-          error: `Max reconnect attempts (${maxReconnectAttempts}) reached`,
-        });
-        return;
-      }
-
-      reconnectAttempts += 1;
-      const delay = computeBackoffDelay(reconnectAttempts, reconnectInterval, maxReconnectDelay);
-
-      postToMain({
-        type: 'ws-status',
-        connectionId,
-        state: 'reconnecting',
-        reconnectAttempts,
-      });
-
-      const timer = setTimeout(() => {
-        wsReconnectTimers.delete(connectionId);
-        openSocket();
-      }, delay);
-      wsReconnectTimers.set(connectionId, timer);
     }
 
     openSocket();
 
     wsCleanups.set(connectionId, () => {
       disposed = true;
-      const timer = wsReconnectTimers.get(connectionId);
-      if (timer) {
-        clearTimeout(timer);
-        wsReconnectTimers.delete(connectionId);
-      }
-      const hb = wsHeartbeatTimers.get(connectionId);
-      if (hb) {
-        clearInterval(hb);
-        wsHeartbeatTimers.delete(connectionId);
-      }
+      reconnectController.dispose();
+      heartbeat.dispose();
     });
-  }
-
-  function computeBackoffDelay(attempt: number, interval: number, maxDelay: number): number {
-    const exp = Math.min(maxDelay, interval * Math.pow(2, attempt - 1));
-    return Math.floor(Math.random() * exp);
   }
 
   function closeWebSocket(connectionId: string) {

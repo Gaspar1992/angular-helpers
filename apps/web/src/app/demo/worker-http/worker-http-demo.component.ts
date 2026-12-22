@@ -1,5 +1,4 @@
 import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { TransportCardComponent } from './cards/transport-card.component';
 import { HmacCardComponent } from './cards/hmac-card.component';
 import { HashCardComponent } from './cards/hash-card.component';
@@ -16,7 +15,6 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
   selector: 'app-worker-http-demo',
   providers: [WorkerHttpDemoLogService],
   imports: [
-    CommonModule,
     TransportCardComponent,
     HmacCardComponent,
     HashCardComponent,
@@ -97,7 +95,7 @@ import { DemoHeroComponent } from '../shared/demo-hero.component';
                 [class.text-error]="entry.type === 'error'"
                 [class.text-base-content/85]="entry.type === 'info'"
               >
-                <span class="text-[10px] font-mono opacity-40 whitespace-nowrap">{{
+                <span class="text-[10px] font-mono text-text-muted whitespace-nowrap">{{
                   entry.time
                 }}</span>
                 <span

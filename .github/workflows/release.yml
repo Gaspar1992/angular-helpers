@@ -21,6 +21,7 @@ on:
           - openlayers
           - testing
           - yjs
+          - schematics
       dry_run:
         description: 'Dry run (simulate without publishing)'
         required: false
@@ -39,23 +40,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build & Publish Packages
+  build:
+    name: Build & Validate Packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      id-token: write
+      contents: read
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         uses: ./.github/actions/setup
-        with:
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Check formatting and lint
         run: pnpm run format:check && pnpm run lint
@@ -68,6 +64,42 @@ jobs:
 
       - name: Validate built packages with publint and attw
         run: pnpm run lint:packages
+
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish Packages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+    environment:
+      name: npm-release
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Download built packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-packages
+          path: dist
 
       - name: Publish new versions to npm with Provenance & Create GitHub Releases
         run: node scripts/publish-packages.mjs

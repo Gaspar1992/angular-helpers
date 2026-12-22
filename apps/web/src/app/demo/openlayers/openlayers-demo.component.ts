@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
@@ -10,7 +11,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import {
   OlMapComponent,
   OlMapService,
@@ -65,7 +66,7 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
   encapsulation: ViewEncapsulation.None,
   selector: 'app-openlayers-demo',
   imports: [
-    CommonModule,
+    DecimalPipe,
     OlMapComponent,
     OlVectorLayerComponent,
     OlClusterComponent,
@@ -113,6 +114,7 @@ export class OpenLayersDemoComponent {
   readonly interactionService = inject(OlInteractionService);
   private stateService = inject(InteractionStateService);
 
+  protected readonly isBrowser = signal(false);
   protected basemaps = OPENLAYERS_DEMO_BASEMAPS;
 
   center = signal<[number, number]>([2.17, 41.38]);
@@ -186,15 +188,20 @@ export class OpenLayersDemoComponent {
   });
 
   constructor() {
-    this.mapServicePromise().then((service) => {
-      this.mapService = service;
-    });
+    afterNextRender(() => {
+      this.isBrowser.set(true);
 
-    // Initialize default basemap on component creation
-    this.createBasemapLayer('osm');
+      this.mapServicePromise().then((service) => {
+        this.mapService = service;
+      });
+
+      // Initialize default basemap on browser mount
+      this.createBasemapLayer('osm');
+    });
 
     // Track selection changes for tactical logging
     effect(() => {
+      if (!this.isBrowser()) return;
       const selected = this.interactionService.selectedFeatures();
       if (selected.length > 0) {
         const first = selected[0];
@@ -210,6 +217,7 @@ export class OpenLayersDemoComponent {
 
     // Time effect for WebGL animation
     effect(() => {
+      if (!this.isBrowser()) return;
       const layer = this.webglLayer();
       if (layer) {
         layer.updateVariables({
@@ -221,6 +229,7 @@ export class OpenLayersDemoComponent {
 
     // Start/Stop animation
     effect(() => {
+      if (!this.isBrowser()) return;
       if (this.timeAnimationActive() && this.webglActive()) {
         this.timeSvc.play();
       } else {
@@ -326,7 +335,7 @@ export class OpenLayersDemoComponent {
           hit = true;
           return true;
         });
-      } catch (error) {
+      } catch {
         // Suppress errors from layers with disabled hit detection (e.g., WebGL layers)
       }
       if (!hit) {

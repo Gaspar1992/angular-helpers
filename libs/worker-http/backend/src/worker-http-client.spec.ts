@@ -126,4 +126,25 @@ describe('WorkerHttpClient', () => {
     expect(body).toEqual({ q: 'angular' });
     expect(options.context.get(WORKER_TARGET)).toBe('api');
   });
+
+  it('throws a descriptive error when HttpClient.query is unavailable (Angular 20/21)', () => {
+    TestBed.resetTestingModule();
+    const legacyHttpClient = {
+      get: mockHttpClient.get,
+      post: mockHttpClient.post,
+      put: mockHttpClient.put,
+      patch: mockHttpClient.patch,
+      delete: mockHttpClient.delete,
+      head: mockHttpClient.head,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [WorkerHttpClient, { provide: HttpClient, useValue: legacyHttpClient }],
+    });
+
+    const legacyClient = TestBed.inject(WorkerHttpClient);
+    expect(() => legacyClient.query('/api/search', { q: 'angular' })).toThrow(
+      /WorkerHttpClient\.query\(\) requires Angular 22 or newer/,
+    );
+  });
 });

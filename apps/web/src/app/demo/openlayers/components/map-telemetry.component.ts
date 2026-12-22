@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 
 @Component({
   selector: 'app-map-telemetry',
-  imports: [CommonModule],
+  imports: [DecimalPipe],
   template: `
     <div
       class="bg-base-200 rounded-3xl overflow-hidden shadow-2xl border border-base-content/5 flex-grow"
@@ -33,7 +33,7 @@ import { CommonModule } from '@angular/common';
               Center Coordinates
             </div>
             <div class="text-xl font-mono tracking-tighter text-base-content font-black">
-              {{ center()[0].toFixed(4) }}<span class="mx-1 opacity-20">,</span
+              {{ center()[0].toFixed(4) }}<span class="mx-1 text-text-muted">,</span
               >{{ center()[1].toFixed(4) }}
             </div>
           </div>
@@ -58,14 +58,15 @@ import { CommonModule } from '@angular/common';
               <div class="flex justify-between items-center pb-4 border-b border-base-content/5">
                 <span class="text-[10px] font-bold uppercase text-text-muted">Coord</span>
                 <span class="font-bold text-success"
-                  >{{ click.coordinate?.[0]?.toFixed(4) }}<span class="mx-1 opacity-40">,</span
+                  >{{ click.coordinate?.[0]?.toFixed(4) }}<span class="mx-1 text-text-muted">,</span
                   >{{ click.coordinate?.[1]?.toFixed(4) }}</span
                 >
               </div>
               <div class="flex justify-between items-center">
                 <span class="text-[10px] font-bold uppercase text-text-muted">Viewport</span>
                 <span class="font-bold text-base-content/80"
-                  >{{ click.pixel?.[0] | number: '1.0-0' }}px<span class="mx-1 opacity-40">,</span
+                  >{{ click.pixel?.[0] | number: '1.0-0' }}px<span class="mx-1 text-text-muted"
+                    >,</span
                   >{{ click.pixel?.[1] | number: '1.0-0' }}px</span
                 >
               </div>

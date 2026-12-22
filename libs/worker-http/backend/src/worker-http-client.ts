@@ -75,7 +75,21 @@ export class WorkerHttpClient {
   }
 
   query<T>(url: string, body: unknown, options?: WorkerRequestOptions): Observable<T> {
-    return this.http.query<T>(url, body, this.withWorker(options));
+    const httpWithQuery = this.http as unknown as {
+      query?: (
+        url: string,
+        body: unknown,
+        options?: Omit<WorkerRequestOptions, 'worker' | 'signal' | 'timeout'> & {
+          context: HttpContext;
+        },
+      ) => Observable<T>;
+    };
+    if (typeof httpWithQuery.query !== 'function') {
+      throw new Error(
+        'WorkerHttpClient.query() requires Angular 22 or newer (HttpClient.query is not available in the installed @angular/common runtime).',
+      );
+    }
+    return httpWithQuery.query(url, body, this.withWorker(options));
   }
 
   put<T>(url: string, body: unknown, options?: WorkerRequestOptions): Observable<T> {

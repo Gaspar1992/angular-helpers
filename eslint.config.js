@@ -3,6 +3,11 @@ import tsparser from '@typescript-eslint/parser';
 import nxEslintPlugin from '@nx/eslint-plugin';
 import { configs, processInlineTemplates } from 'angular-eslint';
 
+const RESTRICTED_RXJS_OPERATORS_IMPORT = {
+  name: 'rxjs/operators',
+  message: "Import pipeable operators directly from 'rxjs' instead of 'rxjs/operators'.",
+};
+
 export default [
   {
     ignores: ['**/coverage/**', '**/dist/**', '**/node_modules/**'],
@@ -42,7 +47,7 @@ export default [
             },
             {
               sourceTag: 'scope:testing',
-              onlyDependOnLibsWithTags: ['scope:testing'],
+              onlyDependOnLibsWithTags: ['scope:testing', 'scope:core'],
             },
             {
               sourceTag: 'scope:schematics',
@@ -75,12 +80,29 @@ export default [
           ],
         },
       ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [RESTRICTED_RXJS_OPERATORS_IMPORT],
+        },
+      ],
     },
   },
   {
     files: ['**/vitest.setup.ts', '**/vitest.config.ts', '**/test-setup.ts'],
     rules: {
       '@nx/enforce-module-boundaries': 'off',
+    },
+  },
+  {
+    files: ['libs/*/schematics/**/*.ts'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          allow: ['../../../../scripts/schematics/ng-add-utils'],
+        },
+      ],
     },
   },
   {
@@ -169,6 +191,7 @@ export default [
               name: '@angular/ssr',
               message: 'Web Workers must not import @angular/ssr.',
             },
+            RESTRICTED_RXJS_OPERATORS_IMPORT,
           ],
           patterns: [
             {

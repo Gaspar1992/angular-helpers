@@ -1,8 +1,7 @@
 import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
-import { of, type Observable } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { catchError, map, of, type Observable } from 'rxjs';
 import { marked } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -36,24 +35,24 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// Configure marked to use highlight.js for syntax highlighting
-const renderer = new marked.Renderer();
-renderer.code = ({ text, lang }: { text: string; lang?: string }) => {
-  const rawLang = (lang || 'plaintext').trim();
-  const language = /^[a-z0-9_-]+$/i.test(rawLang) ? rawLang : 'plaintext';
-  const highlighted = hljs.getLanguage(language)
-    ? hljs.highlight(text, { language }).value
-    : escapeHtml(text);
-  const displayLang = language === 'plaintext' ? 'text' : language;
-
-  return `<div class="code-block-wrapper">
-  <div class="code-header">
-    <span class="lang-badge">${displayLang}</span>
-    <button type="button" class="copy-btn">Copy</button>
-  </div>
-  <pre><code class="hljs language-${language}">${highlighted}</code></pre>
-</div>`;
+const CODE_LANGUAGE_LABELS: Record<string, string> = {
+  typescript: 'TypeScript',
+  ts: 'TypeScript',
+  javascript: 'JavaScript',
+  js: 'JavaScript',
+  xml: 'XML',
+  html: 'HTML',
+  css: 'CSS',
+  bash: 'Bash',
+  sh: 'Shell',
+  json: 'JSON',
+  plaintext: 'Code',
 };
+
+function formatCodeRegionLabel(language: string, index: number): string {
+  const label = CODE_LANGUAGE_LABELS[language.toLowerCase()] ?? language;
+  return `${label} code example ${index}`;
+}
 
 function slugifyHeading(text: string): string {
   return text
@@ -84,8 +83,27 @@ function renderMarkedWithEnhancements(markdown: string): {
 } {
   const toc: BlogTocItem[] = [];
   const localRenderer = new marked.Renderer();
+  let codeBlockCount = 0;
+  let tableCount = 0;
 
-  localRenderer.code = renderer.code;
+  localRenderer.code = ({ text, lang }: { text: string; lang?: string }) => {
+    const rawLang = (lang || 'plaintext').trim();
+    const language = /^[a-z0-9_-]+$/i.test(rawLang) ? rawLang : 'plaintext';
+    const highlighted = hljs.getLanguage(language)
+      ? hljs.highlight(text, { language }).value
+      : escapeHtml(text);
+    const displayLang = language === 'plaintext' ? 'text' : language;
+    codeBlockCount += 1;
+    const regionLabel = escapeHtml(formatCodeRegionLabel(language, codeBlockCount));
+
+    return `<div class="code-block-wrapper">
+  <div class="code-header">
+    <span class="lang-badge">${displayLang}</span>
+    <button type="button" class="copy-btn">Copy</button>
+  </div>
+  <pre tabindex="0" role="region" aria-label="${regionLabel}"><code class="hljs language-${language}">${highlighted}</code></pre>
+</div>`;
+  };
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
     const plainText = htmlContent.replace(/<[^>]+>/g, '').trim();
@@ -115,7 +133,8 @@ function renderMarkedWithEnhancements(markdown: string): {
 
   localRenderer.table = function (token) {
     const tableHtml = marked.Renderer.prototype.table.call(this, token);
-    return `<div class="table-scroll-wrapper">${tableHtml}</div>\n`;
+    tableCount += 1;
+    return `<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table ${tableCount}">${tableHtml}</div>\n`;
   };
 
   const html = marked.parse(markdown, { async: false, renderer: localRenderer }) as string;
@@ -166,7 +185,9 @@ const GLOBAL_ALLOWED_ATTRS = new Set(['class', 'id', 'title', 'role', 'aria-labe
 const TAG_ALLOWED_ATTRS: Record<string, Set<string>> = {
   a: new Set(['href', 'target', 'rel']),
   button: new Set(['type']),
+  div: new Set(['tabindex']),
   img: new Set(['src', 'alt', 'width', 'height', 'loading']),
+  pre: new Set(['tabindex']),
   td: new Set(['colspan', 'rowspan']),
   th: new Set(['colspan', 'rowspan', 'scope']),
 };
@@ -181,6 +202,7 @@ const BLOCKED_CONTENT_TAGS = new Set([
 ]);
 
 function isSafeUrl(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex -- strip ASCII control characters to prevent obfuscated javascript: URLs
   const normalized = value.replace(/[\u0000-\u0020\u007f]+/g, '').toLowerCase();
   if (!normalized || normalized.startsWith('#') || normalized.startsWith('/')) {
     return true;
@@ -281,7 +303,10 @@ export function sanitizeBlogHtml(html: string): string {
       if (!GLOBAL_ALLOWED_ATTRS.has(attrName) && !allowedForTag?.has(attrName)) continue;
 
       const attrVal = match[2] ?? match[3] ?? match[4] ?? '';
-      if ((attrName === 'href' || attrName === 'src') && !isSafeUrl(attrVal)) {
+      if (attrName === 'tabindex') {
+        if (attrVal.trim() !== '0') continue;
+        safeAttrs.push('tabindex="0"');
+      } else if ((attrName === 'href' || attrName === 'src') && !isSafeUrl(attrVal)) {
         safeAttrs.push(`${attrName}="#"`);
       } else {
         safeAttrs.push(`${attrName}="${escapeHtml(attrVal)}"`);

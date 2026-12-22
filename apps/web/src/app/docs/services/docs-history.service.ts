@@ -1,6 +1,6 @@
 import { Injectable, inject, computed } from '@angular/core';
 import { Router, NavigationEnd } from '@angular/router';
-import { filter } from 'rxjs/operators';
+import { filter } from 'rxjs';
 import { injectStorageSignal } from '@angular-helpers/storage';
 import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 

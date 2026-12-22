@@ -16,11 +16,16 @@ export class CameraService extends BrowserApiBaseService {
 
   protected override ensureSupported(): void {
     super.ensureSupported();
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera API not supported — getUserMedia missing or HTTPS required');
+    if (!this.navigator?.mediaDevices?.getUserMedia) {
+      throw this.createError(
+        'Camera API not supported — getUserMedia missing or HTTPS required',
+        undefined,
+        this.window && !this.window.isSecureContext ? 'INSECURE_CONTEXT' : 'NOT_SUPPORTED',
+      );
     }
   }
 
+  /** Requests camera access via getUserMedia with the given constraints and starts the active video stream. */
   async startCamera(constraints?: MediaStreamConstraints): Promise<MediaStream> {
     this.ensureSupported();
 
@@ -37,7 +42,7 @@ export class CameraService extends BrowserApiBaseService {
         },
       };
 
-      this.currentStream = await navigator.mediaDevices.getUserMedia(streamConstraints);
+      this.currentStream = await this.navigator.mediaDevices.getUserMedia(streamConstraints);
       return this.currentStream;
     } catch (error: unknown) {
       this.logError('Error starting camera:', error);
@@ -69,6 +74,7 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Stops all tracks on the active camera MediaStream and releases the camera hardware. */
   stopCamera(): void {
     if (this.currentStream) {
       this.currentStream.getTracks().forEach((track: MediaStreamTrack) => {
@@ -78,6 +84,7 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Switches the active camera stream to the specified video input deviceId using the provided constraints. */
   async switchCamera(
     deviceId: string,
     constraints: MediaStreamConstraints = {
@@ -99,6 +106,7 @@ export class CameraService extends BrowserApiBaseService {
     return this.startCamera(finalConstraints);
   }
 
+  /** Returns the MediaTrackCapabilities for the given video device, or null if unavailable. */
   async getCameraCapabilities(deviceId: string): Promise<MediaTrackCapabilities | null> {
     this.ensureSupported();
 
@@ -111,7 +119,7 @@ export class CameraService extends BrowserApiBaseService {
         return activeTrack.getCapabilities() ?? null;
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await this.navigator.mediaDevices.getUserMedia({
         video: { deviceId: { exact: deviceId } },
       });
 
@@ -126,19 +134,22 @@ export class CameraService extends BrowserApiBaseService {
     }
   }
 
+  /** Returns the currently active camera MediaStream, or null if no stream is running. */
   getCurrentStream(): MediaStream | null {
     return this.currentStream;
   }
 
+  /** Returns true when a camera MediaStream is currently active. */
   isStreaming(): boolean {
     return this.currentStream !== null;
   }
 
+  /** Lists all available video input (videoinput) media devices. */
   async getVideoInputDevices(): Promise<MediaDeviceInfo[]> {
     this.ensureSupported();
 
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
+      const devices = await this.navigator.mediaDevices.enumerateDevices();
       return devices.filter((device) => device.kind === 'videoinput');
     } catch (error) {
       this.logError('Error enumerating video devices:', error);
@@ -147,8 +158,9 @@ export class CameraService extends BrowserApiBaseService {
   }
 
   // Direct access to native camera API
+  /** Returns the underlying native navigator.mediaDevices object. */
   getNativeMediaDevices(): MediaDevices {
     this.ensureSupported();
-    return navigator.mediaDevices;
+    return this.navigator.mediaDevices;
   }
 }

@@ -37,15 +37,17 @@ export class NetworkInformationService extends BrowserApiBaseService {
     return 'networkInformation';
   }
 
+  /** Returns a point-in-time NetworkInformation snapshot of connection type, downlink, RTT, and save-data status. */
   getSnapshot(): NetworkInformation {
     return this.isBrowserEnvironment() ? getNetworkSnapshot() : { online: true };
   }
 
+  /** Emits updated NetworkInformation snapshots whenever the browser's network connection properties change. */
   watch(): Observable<NetworkInformation> {
     return networkInformationStream();
   }
 
   get isOnline(): boolean {
-    return this.isBrowserEnvironment() ? navigator.onLine : true;
+    return this.isBrowserEnvironment() ? (this.navigator?.onLine ?? true) : true;
   }
 }

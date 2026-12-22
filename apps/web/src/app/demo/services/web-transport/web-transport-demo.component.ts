@@ -1,8 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-web-transport-demo',
+  imports: [DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="wt-title">
@@ -24,14 +26,21 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
         Resource (<code class="font-mono text-xs text-primary">rxResource</code>).
       </p>
 
-      <div class="svc-controls mb-6 flex flex-wrap gap-3">
-        <input
-          type="text"
-          class="input input-bordered flex-1 min-w-[220px]"
-          [value]="inputUrl()"
-          (input)="updateInput($event)"
-          placeholder="https://echo.webtransport.day"
-        />
+      <div class="svc-controls mb-6 flex flex-wrap gap-3" [style.align-items]="'flex-end'">
+        <app-demo-field
+          fieldId="wt-server-url"
+          label="WebTransport URL"
+          class="flex-1 min-w-[220px]"
+        >
+          <input
+            id="wt-server-url"
+            type="text"
+            class="input input-bordered w-full"
+            [value]="inputUrl()"
+            (input)="updateInput($event)"
+            placeholder="https://echo.webtransport.day"
+          />
+        </app-demo-field>
         <button
           class="btn btn-primary font-black"
           (click)="connect()"

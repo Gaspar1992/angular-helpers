@@ -1,5 +1,5 @@
 import { Component, computed, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { JsonPipe } from '@angular/common';
 import { FormField, form, required } from '@angular/forms/signals';
 import {
   hibpPassword,
@@ -10,6 +10,7 @@ import {
 } from '@angular-helpers/security/signal-forms';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 interface SignupModel {
   email: string;
@@ -20,7 +21,7 @@ interface SignupModel {
 
 @Component({
   selector: 'app-security-signal-forms-demo',
-  imports: [CommonModule, FormField, DemoHeroComponent, DemoFieldComponent],
+  imports: [JsonPipe, FormField, DemoHeroComponent, DemoFieldComponent, ScrollableRegionDirective],
   styleUrls: ['../services/demo.styles.css'],
   template: `
     <div class="demo-page">
@@ -173,6 +174,7 @@ interface SignupModel {
             <pre
               class="text-[11px] font-mono overflow-auto text-primary leading-relaxed font-black"
               data-testid="sf-value"
+              [appScrollableRegion]="'Real-time Model State JSON'"
               >{{ currentValue() | json }}</pre>
           </div>
         </form>

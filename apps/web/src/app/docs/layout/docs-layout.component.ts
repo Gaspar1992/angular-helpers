@@ -21,7 +21,7 @@ import {
   NavigationEnd,
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { map, filter } from 'rxjs/operators';
+import { filter, map } from 'rxjs';
 import { getNavLibrariesForVersion } from '../config/docs-nav.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { WINDOW } from '@angular-helpers/browser-web-apis';
@@ -583,21 +583,6 @@ export class DocsLayoutComponent {
         }
       }
     }
-  }
-
-  protected getLibraryIcon(id: string): string {
-    const icons: Record<string, string> = {
-      core: '⚡',
-      'browser-web-apis': '🌐',
-      security: '🛡️',
-      'worker-http': '🚀',
-      openlayers: '🗺️',
-      storage: '💾',
-      yjs: '🤝',
-      testing: '🧪',
-      schematics: '🛠️',
-    };
-    return icons[id] ?? '📦';
   }
 
   protected reload(): void {

@@ -46,7 +46,7 @@ import { RovingFocusDirective } from '../shared/directives/roving-focus.directiv
             <div
               class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
             >
-              <span class="w-2 h-2 rounded-full bg-primary animate-pulse" aria-hidden="true"></span>
+              <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
               <span class="text-[11px] font-bold uppercase tracking-widest">Angular v22 Ready</span>
             </div>
 

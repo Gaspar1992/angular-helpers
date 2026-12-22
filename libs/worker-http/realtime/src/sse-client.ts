@@ -1,4 +1,5 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
+import { generateId } from '@angular-helpers/core/utils';
 import { Observable, Subject } from 'rxjs';
 
 export interface SseClientConfig {
@@ -37,7 +38,7 @@ export class WorkerSseClient {
     private readonly config: SseClientConfig,
     destroyRef?: DestroyRef,
   ) {
-    this.connectionId = `sse-${this.generateId()}`;
+    this.connectionId = `sse-${generateId('sse')}`;
 
     this._status = signal<SseStatus>({
       state: 'idle',
@@ -117,13 +118,5 @@ export class WorkerSseClient {
 
   private updateStatus(partial: Partial<SseStatus>): void {
     this._status.update((current) => ({ ...current, ...partial }));
-  }
-
-  private generateId(): string {
-    if (typeof globalThis.crypto?.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 }

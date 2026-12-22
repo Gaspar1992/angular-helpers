@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "AngularHelpersSchematicsApiService",
+  "title": "@angular-helpers/schematics api-service options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the API service to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the API service?"
+    },
+    "api": {
+      "type": "string",
+      "description": "The @angular-helpers/browser-web-apis primitive to wrap.",
+      "enum": [
+        "custom",
+        "geolocation",
+        "clipboard",
+        "battery",
+        "notifications",
+        "fullscreen",
+        "wake-lock",
+        "web-share"
+      ],
+      "default": "custom"
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The directory path where the service should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "The name of the Angular project.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

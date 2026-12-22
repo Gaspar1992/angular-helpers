@@ -34,15 +34,19 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -160,8 +164,8 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
   async lock(mode: any): Promise<void> {
     try {
       await this.svc.lock(mode);
-    } catch (err) {
-      console.error('Lock failed:', err);
+    } catch {
+      // Orientation lock may fail when unsupported or not in fullscreen
     }
   }
 

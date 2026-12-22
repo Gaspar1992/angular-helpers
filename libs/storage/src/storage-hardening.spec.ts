@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EntityStore, injectStorageSignal, storageResource, STORAGE_TRANSPORT } from './public-api';
+import { injectStorageSignal, storageResource, STORAGE_TRANSPORT } from './public-api';
+import { EntityStore } from '@angular-helpers/storage/entity-store';
 import { PBKDF2_ITERATIONS, encrypt, decrypt } from '../worker/src/utils/crypto.utils';
 import type { StorageTransport } from './services/storage-transport';
 
@@ -66,6 +67,39 @@ describe('storage hardening regressions', () => {
     await Promise.resolve();
 
     expect(sig()).toBe('newer-user-value');
+  });
+
+  it('prevents slow initial async read from overwriting when set() is called with the default value', async () => {
+    let resolveRead!: (val: { theme: string }) => void;
+    const slowTransport: StorageTransport = {
+      read: vi.fn(
+        () =>
+          new Promise<{ theme: string }>((resolve) => {
+            resolveRead = resolve;
+          }),
+      ),
+      write: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: STORAGE_TRANSPORT, useValue: slowTransport }],
+    });
+
+    const sig = TestBed.runInInjectionContext(() =>
+      injectStorageSignal('race-default-key', { theme: 'light' }, { storageType: 'indexeddb' }),
+    );
+
+    // Explicit no-op set with a structurally equal default value
+    sig.set({ theme: 'light' });
+    expect(slowTransport.write).not.toHaveBeenCalled();
+
+    resolveRead({ theme: 'stale-dark' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sig()).toEqual({ theme: 'light' });
+    expect(sig.loading()).toBe(false);
   });
 
   it('keeps EntityStore.entitySignal(id) reactive across deleteOne and re-add', () => {

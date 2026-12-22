@@ -1,5 +1,13 @@
-import { Component, type OnDestroy, inject, signal, viewChild, ElementRef } from '@angular/core';
-import { CommonModule, DecimalPipe } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+} from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
@@ -9,7 +17,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
 @Component({
   selector: 'app-resize-observer-demo',
   providers: [ResizeObserverService],
-  imports: [CommonModule, CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
+  imports: [CodeBlockComponent, FormsModule, DecimalPipe, DemoFieldComponent],
   styleUrls: ['../demo.styles.css'],
   template: `
     <section class="svc-card" aria-labelledby="resize-title">
@@ -18,7 +26,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
           <span class="text-accent text-2xl">📏</span> Resize Observer
         </h2>
         <div class="flex gap-2 flex-wrap">
-          @if (supported) {
+          @if (supported()) {
             <span class="badge badge-success font-black">supported</span>
           } @else {
             <span class="badge badge-error font-black">unsupported</span>
@@ -35,15 +43,19 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
       <div class="svc-controls mb-8">
         <div class="segmented" role="group" aria-label="API mode">
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Service'"
+            [attr.aria-pressed]="apiMode() === 'Service'"
             (click)="setMode('Service')"
           >
             Service
           </button>
           <button
+            type="button"
             class="btn btn-sm font-black"
             [class.active]="apiMode() === 'Signal Fn'"
+            [attr.aria-pressed]="apiMode() === 'Signal Fn'"
             (click)="setMode('Signal Fn')"
           >
             Signal Fn
@@ -53,7 +65,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
           <button
             class="btn btn-primary btn-sm font-black"
             (click)="attach()"
-            [disabled]="observing() || !supported"
+            [disabled]="observing() || !supported()"
           >
             {{ observing() ? 'Observing…' : 'Attach Observer' }}
           </button>
@@ -154,7 +166,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = this.svc.isSupported();
+  readonly supported = signal(false);
   readonly resizeBoxRef = viewChild<ElementRef>('resizeBox');
   readonly width = signal(0);
   readonly height = signal(0);
@@ -164,13 +176,19 @@ export class ResizeObserverDemoComponent implements OnDestroy {
 
   readonly fnRef = injectResizeObserver(this.resizeBoxRef);
 
+  constructor() {
+    afterNextRender(() => {
+      this.supported.set(this.svc.isSupported());
+    });
+  }
+
   setMode(mode: 'Service' | 'Signal Fn'): void {
     this.apiMode.set(mode);
   }
 
   attach(): void {
     const el = this.resizeBoxRef()?.nativeElement as Element | undefined;
-    if (!el || !this.supported) return;
+    if (!el || !this.supported()) return;
     this.subs.push(
       this.svc.observe(el).subscribe((entry) => {
         if (entry[0]) {

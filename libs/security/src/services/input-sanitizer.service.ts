@@ -150,6 +150,7 @@ export class InputSanitizerService {
     }
   }
 
+  /** Returns true when running in a browser environment where input sanitization can operate. */
   isSupported(): boolean {
     return isPlatformBrowser(this.platformId) && typeof DOMParser !== 'undefined';
   }

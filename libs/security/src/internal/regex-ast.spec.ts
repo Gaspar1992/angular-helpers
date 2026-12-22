@@ -221,6 +221,45 @@ describe('regex-ast', () => {
       expect(nestedLookaround.maxGroupDepth).toBe(2);
     });
 
+    it('detects grouped, nested-group, and separator-split overlapping quantifiers', () => {
+      const unsafePatterns = [
+        'KFx3KykoXHcrKQ==', // (\w+)(\w+)
+        'KChcdyspKSgoXHcrKSk=', // ((\w+))((\w+))
+        'KD86XHcrKSg/Olx3Kyk=', // (?:\w+)(?:\w+)
+        'KGZvb1x3KykoXHcrYmFyKQ==', // (foo\w+)(\w+bar)
+        'XHcrYVx3Kw==', // \w+a\w+
+        'XHcrKGEpXHcr', // \w+(a)\w+
+        'XHcrW2FiXVx3Kw==', // \w+[ab]\w+
+        'XHcrXHdcdys=', // \w+\w\w+
+        'XHcrLlx3Kw==', // \w+.\w+
+        'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
+      ].map(decodePattern);
+
+      for (const pattern of unsafePatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.adjacentAmbiguousQuantifiers,
+          `expected "${pattern}" to flag adjacentAmbiguousQuantifiers`,
+        ).toBeGreaterThan(0);
+      }
+
+      const safePatterns = [
+        '^[a-z]+[0-9]+$',
+        '^[a-z]+-[a-z]+$',
+        '^\\w+\\.\\w+$',
+        '^(\\d+)-(\\d+)$',
+        '^(\\w+)(-)(\\w+)$',
+        '^([a-z]+)([0-9]+)$',
+      ];
+      for (const pattern of safePatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.adjacentAmbiguousQuantifiers,
+          `expected "${pattern}" not to flag adjacentAmbiguousQuantifiers`,
+        ).toBe(0);
+      }
+    });
+
     it('handles unicode property escape without closing brace and empty alternation', () => {
       const ast = parseRegexAst('\\p{unclosed');
       expect(ast.alternatives[0].elements[0].type).toBe('CharClass');

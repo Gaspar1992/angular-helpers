@@ -6,6 +6,7 @@ import { PACKAGES } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import { PackageManagerSwitcherComponent } from '../../shared/package-manager-switcher/package-manager-switcher.component';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 interface CompatibilityRow {
   angular: string;
@@ -16,7 +17,13 @@ interface CompatibilityRow {
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [RouterLink, PackageIconComponent, PackageManagerSwitcherComponent, CodeBlockComponent],
+  imports: [
+    RouterLink,
+    PackageIconComponent,
+    PackageManagerSwitcherComponent,
+    CodeBlockComponent,
+    ScrollableRegionDirective,
+  ],
   template: `
     <div class="max-width-container py-10 sm:py-16 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
@@ -43,6 +50,7 @@ interface CompatibilityRow {
 
         <div
           class="bg-base-200 border border-border-subtle rounded-2xl px-4 py-3 shrink-0 flex flex-col justify-center overflow-x-auto"
+          [appScrollableRegion]="'Compatibility matrix'"
         >
           <h2
             class="text-[11px] font-bold uppercase tracking-wider text-base-content/60 m-0 mb-1.5"
@@ -172,6 +180,7 @@ export class DocsLandingComponent {
       description:
         'Explore the libraries, utilities, and architectural patterns of Angular Helpers including Web Workers, Crypto, Storage, and Browser Web APIs.',
       keywords: 'Angular, Documentation, Web Workers, Browser APIs, Security',
+      url: '/docs',
     });
   }
 }

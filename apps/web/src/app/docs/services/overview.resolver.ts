@@ -1,5 +1,5 @@
-import type { ResolveFn, ResourceContext } from '@angular/router';
-import { inject, resource } from '@angular/core';
+import type { ResolveFn } from '@angular/router';
+import { inject } from '@angular/core';
 import { DocsVersionService } from '../services/docs-version.service';
 import type { OverviewConfig } from '../feature/unified-overview/unified-overview.component';
 import { generateServiceGroups } from './overview.utils';
@@ -213,8 +213,8 @@ const { getByText } = await render(MyComponent, {
       return {
         packageName: 'schematics',
         npmPackage: '@angular-helpers/schematics',
-        lead: 'CLI generators for scaffolding new @angular-helpers packages with strict TypeScript and ng-packagr config.',
-        providerExample: `pnpm exec schematics @angular-helpers/schematics:create-package --name=my-feature`,
+        lead: 'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless signal stores.',
+        providerExample: `ng add @angular-helpers/schematics`,
         serviceGroups: [
           {
             label: 'Generators',
@@ -241,16 +241,3 @@ export const overviewResolver: ResolveFn<OverviewConfig> = (route) => {
   const section = route.url[0]?.path ?? 'browser-web-apis';
   return getOverviewConfig(section, version);
 };
-
-export function overviewResource(ctx: ResourceContext, defaultSection = 'browser-web-apis') {
-  const versionService = inject(DocsVersionService);
-  return resource({
-    params: () => ({
-      section: defaultSection,
-      version: versionService.version(),
-    }),
-    loader: async ({ params }) => {
-      return getOverviewConfig(params.section, params.version);
-    },
-  });
-}

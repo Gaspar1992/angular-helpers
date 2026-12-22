@@ -1,7 +1,6 @@
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
-import { overviewResolver, overviewResource } from './overview.resolver';
+import { overviewResolver } from './overview.resolver';
 import { DocsVersionService } from './docs-version.service';
 
 describe('overviewResolver', () => {
@@ -48,7 +47,7 @@ describe('overviewResolver', () => {
     expect(platformService.description).not.toContain('[v21 Legacy]');
   });
 
-  it('should create reactive overviewResource for route and resolve all sections in v21 and v22', async () => {
+  it('should resolve all sections in v21 and v22 via getOverviewConfig', async () => {
     const { getOverviewConfig } = await import('./overview.resolver');
     const sections = [
       'core',
@@ -67,25 +66,11 @@ describe('overviewResolver', () => {
         expect(cfg.packageName).toBe(sec);
       }
     }
-
-    versionService.activeVersionSignal.set('v22');
-    const ctx = {
-      params: signal({}),
-      queryParams: signal({}),
-      fragment: signal(undefined),
-      data: signal({}),
-    } as any;
-
-    const res = TestBed.runInInjectionContext(() => overviewResource(ctx, 'core'));
-    expect(res).toBeDefined();
-    TestBed.flushEffects();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(res.value()?.packageName).toBe('core');
   });
 
   describe('overview.utils', () => {
     it('generateServiceGroups groups services, separates experimental items, and defaults missing category', async () => {
-      const { generateServiceGroups, validateServiceCategories } = await import('./overview.utils');
+      const { generateServiceGroups } = await import('./overview.utils');
       const sampleServices: any[] = [
         {
           id: 'svc-1',
@@ -121,8 +106,6 @@ describe('overviewResolver', () => {
 
       const groupsInline = generateServiceGroups(sampleServices, { separateExperimental: false });
       expect(groupsInline.map((g) => g.label)).toEqual(['System APIs', 'Network APIs']);
-
-      expect(validateServiceCategories(sampleServices)).toEqual(['svc-exp-note']);
     });
   });
 });

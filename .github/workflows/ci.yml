@@ -13,10 +13,10 @@ on:
     branches:
       - main
 
-# Cancel in-progress runs for the same ref (PR branch or main) on new pushes.
+# Cancel in-progress runs only on non-main refs (PR branches); allow main runs to finish.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions: {}
 
@@ -29,13 +29,13 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         uses: ./.github/actions/setup
 
       - name: Cache Nx
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .nx/cache
           key: ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
@@ -64,7 +64,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
           path: coverage/
@@ -76,6 +76,38 @@ jobs:
       - name: Validate package metadata and APF exports
         run: pnpm run lint:packages
 
+  angular-lts-compat:
+    name: Angular ${{ matrix.angular }} LTS compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        angular: [20, 21, 22]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Cache Nx
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-
+
+      - name: Build publishable packages
+        run: pnpm nx run-many -t build:prod
+
+      - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
+        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+
   docs-consistency:
     name: Documentation consistency
     runs-on: ubuntu-latest
@@ -84,7 +116,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         uses: ./.github/actions/setup
@@ -100,13 +132,14 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         id: setup
         uses: ./.github/actions/setup
         with:
           playwright-cache: 'true'
+          playwright-cache-key: 'chromium'
 
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
@@ -124,7 +157,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-chromium
           path: apps/web-e2e/playwright-report/
@@ -140,13 +173,14 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         id: setup
         uses: ./.github/actions/setup
         with:
           playwright-cache: 'true'
+          playwright-cache-key: 'firefox-webkit'
 
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
@@ -164,7 +198,7 @@ jobs:
 
       - name: Upload cross-browser Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-cross-browser
           path: apps/web-e2e/playwright-report/

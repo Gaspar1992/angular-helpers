@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   Component,
   signal,
   computed,
@@ -9,12 +10,9 @@ import {
 } from '@angular/core';
 import { form, required, disabled, FormRoot, FormField } from '@angular/forms/signals';
 import { JsonPipe } from '@angular/common';
-import {
-  STORAGE_WORKER_FACTORY,
-  WorkerStorageTransport,
-  injectEntityStore,
-  LocalStorageTransport,
-} from '@angular-helpers/storage';
+import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
+import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -179,7 +177,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
 
   // Fluency Tracker Signals
   protected readonly fps = signal(60);
-  private lastTime = performance.now();
+  private lastTime = typeof performance !== 'undefined' ? performance.now() : 0;
   private frames = 0;
   private animFrameId: number | null = null;
 
@@ -195,22 +193,25 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
       this.calculateSerializationWeights(this.toonModel());
     });
 
-    // Handle incoming Multi-Tab Sync changes from the Web Worker BroadcastChannel
-    this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: any) => {
-      if (newValue) {
-        this.activeProfile.set(newValue);
-        this.profileModel.set(newValue);
-        this.triggerToast(`Profile for "${newValue.name}" synced in the background.`);
-      }
+    afterNextRender(() => {
+      // Handle incoming Multi-Tab Sync changes from the Web Worker BroadcastChannel
+      this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: any) => {
+        if (newValue) {
+          this.activeProfile.set(newValue);
+          this.profileModel.set(newValue);
+          this.triggerToast(`Profile for "${newValue.name}" synced in the background.`);
+        }
+      });
+
+      this.runFpsTracker();
+      this.loadInitialProfile();
+      this.generateNewTaskId();
+      this.readDirectEntries();
     });
   }
 
   ngOnInit(): void {
-    this.runFpsTracker();
     this.setupToonDefaults();
-    this.loadInitialProfile();
-    this.generateNewTaskId();
-    this.readDirectEntries();
   }
 
   ngOnDestroy(): void {
@@ -600,8 +601,7 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
 
       this.triggerToast('Successfully wrote 5 individual entries directly to IndexedDB!');
       await this.readDirectEntries();
-    } catch (e) {
-      console.error(e);
+    } catch {
       this.triggerToast('Error writing directly to IndexedDB.');
     } finally {
       this.isDirectLoading.set(false);
@@ -622,8 +622,8 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
         if (val) {
           list.push({ key, value: val });
         }
-      } catch (e) {
-        console.error(e);
+      } catch {
+        // Ignore individual IndexedDB read errors in demo
       }
     }
     this.directEntries.set(list);
@@ -643,8 +643,8 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
       }
       this.triggerToast('Cleared independent entries from IndexedDB.');
       await this.readDirectEntries();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      this.triggerToast('Error clearing entries from IndexedDB.');
     } finally {
       this.isDirectLoading.set(false);
     }

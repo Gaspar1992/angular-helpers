@@ -51,6 +51,7 @@ export class CsrfService {
     this.storageTarget = config.storage ?? 'session';
   }
 
+  /** Returns true when running in a browser environment with cookie and DOM access. */
   isSupported(): boolean {
     return isPlatformBrowser(this.platformId) && typeof window !== 'undefined';
   }

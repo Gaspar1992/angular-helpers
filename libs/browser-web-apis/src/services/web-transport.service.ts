@@ -1,6 +1,7 @@
 import { Injectable, DestroyRef, inject, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { WEB_TRANSPORT_SUPPORTED, WEB_TRANSPORT_TOKEN } from '../providers/web-transport';
+import { BrowserApiError } from '../interfaces/common.types';
 
 export type WebTransportState = 'connecting' | 'connected' | 'closed' | 'error';
 
@@ -55,13 +56,19 @@ export class WebTransportService {
     });
   }
 
+  /** Returns true when the browser supports the WebTransport API. */
   isSupported(): boolean {
     return this.isSupportedToken;
   }
 
+  /** Establishes a WebTransport session to the given URL and resolves once the connection is ready. */
   async connect(url: string | URL, options?: WebTransportOptions): Promise<void> {
     if (!this.isSupported()) {
-      const err = new Error('WebTransport is not supported in this environment');
+      const err = new BrowserApiError(
+        'NOT_SUPPORTED',
+        'web-transport',
+        'WebTransport is not supported in this environment',
+      );
       this.error.set(err);
       this.status.set('error');
       throw err;
@@ -77,7 +84,11 @@ export class WebTransportService {
     try {
       const WebTransportCtor = this.webTransportToken || (globalThis as any).WebTransport;
       if (!WebTransportCtor) {
-        throw new Error('WebTransport constructor is not available');
+        throw new BrowserApiError(
+          'NOT_SUPPORTED',
+          'web-transport',
+          'WebTransport constructor is not available',
+        );
       }
 
       const transportInstance = new WebTransportCtor(url, options);
@@ -114,9 +125,14 @@ export class WebTransportService {
     }
   }
 
+  /** Sends an unreliable, low-latency datagram payload over the active WebTransport session. */
   async sendDatagram(data: Uint8Array | ArrayBuffer): Promise<void> {
     if (!this.transport || this.status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
+      throw new BrowserApiError(
+        'NOT_INITIALIZED',
+        'web-transport',
+        'WebTransport is not connected',
+      );
     }
 
     const payload = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -128,22 +144,33 @@ export class WebTransportService {
     }
   }
 
+  /** Opens a new client-initiated unidirectional WritableStream<Uint8Array> on the active session. */
   async createUnidirectionalStream(): Promise<WritableStream<Uint8Array>> {
     if (!this.transport || this.status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
+      throw new BrowserApiError(
+        'NOT_INITIALIZED',
+        'web-transport',
+        'WebTransport is not connected',
+      );
     }
 
     return await this.transport.createUnidirectionalStream();
   }
 
+  /** Opens a new client-initiated WebTransportBidirectionalStream on the active session. */
   async createBidirectionalStream(): Promise<WebTransportBidirectionalStream> {
     if (!this.transport || this.status() !== 'connected') {
-      throw new Error('WebTransport is not connected');
+      throw new BrowserApiError(
+        'NOT_INITIALIZED',
+        'web-transport',
+        'WebTransport is not connected',
+      );
     }
 
     return await this.transport.createBidirectionalStream();
   }
 
+  /** Closes the active WebTransport session with optional close code and reason metadata. */
   close(closeInfo?: WebTransportCloseInfo): void {
     if (this.transport) {
       const transportToClose = this.transport;

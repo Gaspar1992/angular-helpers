@@ -1,0 +1,53 @@
+import { TestBed } from '@angular/core/testing';
+import { <%= classify(name) %>Store } from './<%= dasherize(name) %>.store';
+
+describe('<%= classify(name) %>Store', () => {
+  let store: <%= classify(name) %>Store;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    store = TestBed.inject(<%= classify(name) %>Store);
+  });
+
+  it('should be created with initial empty state', () => {
+    expect(store).toBeTruthy();
+    expect(store.items()).toEqual([]);
+    expect(store.count()).toBe(0);
+    expect(store.isEmpty()).toBe(true);
+    expect(store.selectedItem()).toBeNull();
+    expect(store.loading()).toBe(false);
+    expect(store.hasError()).toBe(false);
+  });
+
+  it('should add, update, select, and remove items immutably', () => {
+    store.addItem({ id: '1', label: 'First' });
+    store.addItem({ id: '2', label: 'Second' });
+
+    expect(store.count()).toBe(2);
+    expect(store.isEmpty()).toBe(false);
+
+    store.select('1');
+    expect(store.selectedItem()).toEqual({ id: '1', label: 'First' });
+
+    store.updateItem('1', { label: 'Updated First' });
+    expect(store.selectedItem()).toEqual({ id: '1', label: 'Updated First' });
+
+    store.removeItem('1');
+    expect(store.count()).toBe(1);
+    expect(store.selectedItem()).toBeNull();
+  });
+
+  it('should reset store state', () => {
+    store.setItems([{ id: '1', label: 'Item' }]);
+    store.select('1');
+    store.setLoading(true);
+    store.setError('Something went wrong');
+
+    store.reset();
+
+    expect(store.items()).toEqual([]);
+    expect(store.selectedId()).toBeNull();
+    expect(store.loading()).toBe(false);
+    expect(store.error()).toBeNull();
+  });
+});
