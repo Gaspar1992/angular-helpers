@@ -346,7 +346,8 @@ label {
   background-color: color-mix(in oklab, white 5%, transparent);
 }
 
-.segmented .btn.active {
+.segmented .btn.active,
+.segmented .btn[aria-pressed='true'] {
   background-color: var(--svc-primary);
   color: var(--color-primary-content, #09090b);
   box-shadow: 0 4px 12px color-mix(in oklab, var(--svc-primary) 30%, transparent);

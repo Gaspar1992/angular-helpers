@@ -450,6 +450,112 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     const densityBox = await densitySlider.boundingBox();
     expect(densityBox?.height ?? 0).toBeGreaterThanOrEqual(24);
   });
+
+  test('demo fields, segmented mode toggles, OpenLayers toolbar, and Yjs disconnect expose WCAG 2.2 A names and states', async ({
+    page,
+  }) => {
+    // 1. Security Utilities: JWT textarea wrapped in DemoFieldComponent
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const jwtField = page.getByLabel('JWT Token');
+    await expect(jwtField).toBeVisible();
+    await expect(jwtField).toHaveAttribute('id', 'sec-util-jwt-input');
+    await expect(jwtField).toHaveAttribute('data-testid', 'jwt-input');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag21a']).analyze()).violations,
+      'WCAG Level A violations on /demo/security-utilities',
+    ).toEqual([]);
+
+    // 2. Security: Password Strength input wrapped in DemoFieldComponent
+    await page.goto('/demo/security');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const passwordField = page.getByLabel('Password to Analyze');
+    await expect(passwordField).toBeVisible();
+    await expect(passwordField).toHaveAttribute('id', 'sec-password-strength-input');
+
+    // 3. Browser APIs: Segmented API mode switches + WebTransport URL DemoField
+    await page.goto('/demo/browser-apis');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const observerGroups = page.locator('.segmented[aria-label="API mode"]');
+    await expect(observerGroups).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const group = observerGroups.nth(i);
+      const serviceBtn = group.getByRole('button', { name: 'Service' });
+      const signalBtn = group.getByRole('button', { name: 'Signal Fn' });
+      await expect(serviceBtn).toHaveAttribute('aria-pressed', 'true');
+      await expect(signalBtn).toHaveAttribute('aria-pressed', 'false');
+      await signalBtn.click();
+      await expect(serviceBtn).toHaveAttribute('aria-pressed', 'false');
+      await expect(signalBtn).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    // System tab -> Screen Orientation segmented switch
+    await page.getByRole('tab', { name: /system/i }).click();
+    const orientGroup = page.locator(
+      'app-screen-orientation-demo .segmented[aria-label="API mode"]',
+    );
+    await expect(orientGroup.getByRole('button', { name: 'Service' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await orientGroup.getByRole('button', { name: 'Signal Fn' }).click();
+    await expect(orientGroup.getByRole('button', { name: 'Signal Fn' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Realtime tab -> WebTransport URL DemoField
+    await page.getByRole('tab', { name: /realtime/i }).click();
+    const wtInput = page.getByLabel('WebTransport URL');
+    await expect(wtInput).toBeVisible();
+    await expect(wtInput).toHaveAttribute('id', 'wt-server-url');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/browser-apis Realtime tab',
+    ).toEqual([]);
+
+    // 4. OpenLayers: Primary toolbar toggles + draw/measure sub-mode buttons
+    await page.goto('/demo/openlayers');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const drawToolBtn = page.getByRole('button', { name: 'Draw tool' });
+    await expect(drawToolBtn).toHaveAttribute('aria-pressed', 'false');
+    await drawToolBtn.click();
+    await expect(drawToolBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const drawPolygonBtn = page.getByRole('button', { name: 'Draw polygon' });
+    const drawCircleBtn = page.getByRole('button', { name: 'Draw circle' });
+    await expect(drawPolygonBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawCircleBtn).toHaveAttribute('aria-pressed', 'false');
+    await drawCircleBtn.click();
+    await expect(drawPolygonBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(drawCircleBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const measureToolBtn = page.getByRole('button', { name: 'Measure tool' });
+    await measureToolBtn.click();
+    await expect(measureToolBtn).toHaveAttribute('aria-pressed', 'true');
+    const areaBtn = page.getByRole('button', { name: 'Area' });
+    const distBtn = page.getByRole('button', { name: 'Dist' });
+    await expect(distBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'false');
+    await areaBtn.click();
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(distBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // 5. Yjs: Simulate Join + Disconnect button accessible name
+    await page.goto('/demo/yjs');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.getByRole('button', { name: /simulate join/i }).click();
+    const disconnectBtn = page.getByRole('button', { name: /^Disconnect / }).first();
+    await expect(disconnectBtn).toBeVisible();
+    await expect(disconnectBtn.locator('span[aria-hidden="true"]')).toHaveText('✕');
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/yjs with simulated user',
+    ).toEqual([]);
+  });
 });
 
 test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
