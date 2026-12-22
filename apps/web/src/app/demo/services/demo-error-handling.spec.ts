@@ -198,4 +198,89 @@ describe('Browser Web API demo error recovery', () => {
       'Clipboard permission denied',
     );
   });
+
+  it('NotificationDemoComponent handles permission grant, show success/error, retry, and resetError', async () => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true });
+    const mockSvc = {
+      isSupported: () => true,
+      permission: 'default' as NotificationPermission,
+      requestNotificationPermission: vi.fn(),
+      showNotification: vi
+        .fn()
+        .mockImplementationOnce(() => {
+          throw new Error('Show failed');
+        })
+        .mockImplementationOnce(() => undefined),
+    };
+    mockSvc.requestNotificationPermission
+      .mockRejectedValueOnce(new Error('Prompt failed'))
+      .mockImplementationOnce(async () => {
+        mockSvc.permission = 'granted';
+        return 'granted';
+      });
+    const showNotification = mockSvc.showNotification;
+
+    TestBed.overrideComponent(NotificationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: NotificationService,
+            useValue: mockSvc,
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(NotificationDemoComponent);
+    fixture.detectChanges();
+
+    // show() while not granted is a no-op
+    fixture.componentInstance.show();
+    expect(showNotification).not.toHaveBeenCalled();
+
+    // retry() without prior error clears error cleanly
+    fixture.componentInstance.retry();
+    expect(fixture.componentInstance.error()).toBeNull();
+
+    // requestPermission() error -> retry() succeeds and grants
+    await fixture.componentInstance.requestPermission();
+    expect(fixture.componentInstance.error()).not.toBeNull();
+    fixture.componentInstance.retry();
+    await Promise.resolve();
+    expect(fixture.componentInstance.permission()).toBe('granted');
+
+    // show() error -> retry() succeeds -> resetError()
+    fixture.componentInstance.show();
+    expect(fixture.componentInstance.error()).not.toBeNull();
+    fixture.componentInstance.retry();
+    expect(showNotification).toHaveBeenCalledTimes(2);
+    fixture.componentInstance.resetError();
+    expect(fixture.componentInstance.error()).toBeNull();
+  });
+
+  it('ClipboardDemoComponent retries last action and succeeds when clipboard is granted', async () => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const readText = vi.fn().mockResolvedValue('hello');
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText, readText },
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(ClipboardDemoComponent);
+    fixture.detectChanges();
+
+    // retry() with no lastAction falls back to paste()
+    fixture.componentInstance.retry();
+    await Promise.resolve();
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.clipboardText()).toBe('hello');
+
+    // copy() sets lastAction and retry() invokes writeText again
+    await fixture.componentInstance.copy();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    fixture.componentInstance.retry();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledTimes(2);
+  });
 });
