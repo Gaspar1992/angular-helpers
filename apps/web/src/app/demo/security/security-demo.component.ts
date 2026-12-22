@@ -342,7 +342,7 @@ interface LogEntry {
                   type="text"
                   [(ngModel)]="passwordInput"
                   placeholder="Enter password to analyze..."
-                  class="demo-input w-full font-mono text-xl py-10 shadow-2xl border-base-content/10"
+                  class="demo-input w-full font-mono text-xl py-10 shadow-2xl"
                 />
               </app-demo-field>
               <button (click)="checkPassword()" class="btn btn-primary px-12 text-sm">
@@ -426,14 +426,14 @@ interface LogEntry {
               class="flex items-center justify-between p-6 bg-base-content/5 rounded-2xl border border-base-content/5"
             >
               <div>
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Remaining Tokens</span
                 >
                 <span class="text-3xl font-black text-warning">{{ remainingTokens() }}</span>
                 <span class="text-sm text-text-muted font-medium"> / 10</span>
               </div>
               <div class="text-right">
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Storage</span
                 >
                 <span class="badge badge-secondary font-black">localStorage</span>
@@ -468,7 +468,7 @@ interface LogEntry {
               <div
                 class="p-4 bg-base-content/5 rounded-2xl border border-base-content/5 text-center"
               >
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Supported</span
                 >
                 <span
@@ -482,7 +482,7 @@ interface LogEntry {
               <div
                 class="p-4 bg-base-content/5 rounded-2xl border border-base-content/5 text-center"
               >
-                <span class="block text-xs opacity-55 font-bold uppercase tracking-wider"
+                <span class="block text-xs text-text-muted font-bold uppercase tracking-wider"
                   >Platform Auth</span
                 >
                 <span

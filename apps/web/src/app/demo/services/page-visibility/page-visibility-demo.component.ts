@@ -60,7 +60,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
               @if (visibilityState() === 'visible') {
                 <span class="badge badge-success font-black">{{ visibilityState() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ visibilityState() }}</span>
+                <span class="badge badge-ghost font-black">{{ visibilityState() }}</span>
               }
             </span>
           </div>
@@ -75,7 +75,7 @@ import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.c
               @if (fnRef.state() === 'visible') {
                 <span class="badge badge-success font-black">{{ fnRef.state() }}</span>
               } @else {
-                <span class="badge badge-ghost font-black opacity-50">{{ fnRef.state() }}</span>
+                <span class="badge badge-ghost font-black">{{ fnRef.state() }}</span>
               }
             </span>
           </div>
