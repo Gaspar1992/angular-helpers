@@ -59,7 +59,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <video
               [src]="videoUrl()"
               controls
-              class="w-full rounded-2xl border border-base-content/10 shadow-2xl bg-black"
+              class="w-full rounded-2xl border border-base-content/10 shadow-2xl bg-base-100"
             ></video>
             <div class="flex justify-end">
               <a

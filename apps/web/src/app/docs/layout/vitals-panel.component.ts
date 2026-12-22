@@ -89,47 +89,48 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       ⚡ Vitals
     </button>
 
-    <div
-      id="vitals-panel-content"
-      class="vitals-content"
-      [class.expanded]="expanded()"
-      role="region"
-      aria-label="Core Web Vitals"
-    >
-      <div class="vitals-metric">
-        <span class="vitals-label">LCP</span>
-        <span class="vitals-value" [class]="lcpStatusClass()">
-          @if (lcpMs() !== null) {
-            {{ lcpFormatted() }}s
-            <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
+    @if (expanded()) {
+      <div
+        id="vitals-panel-content"
+        class="vitals-content"
+        role="region"
+        aria-label="Core Web Vitals"
+      >
+        <div class="vitals-metric">
+          <span class="vitals-label">LCP</span>
+          <span class="vitals-value" [class]="lcpStatusClass()">
+            @if (lcpMs() !== null) {
+              {{ lcpFormatted() }}s
+              <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
+        <div class="vitals-metric">
+          <span class="vitals-label">CLS</span>
+          <span class="vitals-value" [class]="clsStatusClass()">
+            @if (clsScore() !== null) {
+              {{ clsFormatted() }}
+              <span class="vitals-rating">({{ clsRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
+        <div class="vitals-metric">
+          <span class="vitals-label">INP</span>
+          <span class="vitals-value" [class]="inpStatusClass()">
+            @if (inpMs() !== null) {
+              {{ inpMs() }}ms
+              <span class="vitals-rating">({{ inpRatingLabel() }})</span>
+            } @else {
+              N/A
+            }
+          </span>
+        </div>
       </div>
-      <div class="vitals-metric">
-        <span class="vitals-label">CLS</span>
-        <span class="vitals-value" [class]="clsStatusClass()">
-          @if (clsScore() !== null) {
-            {{ clsFormatted() }}
-            <span class="vitals-rating">({{ clsRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
-      </div>
-      <div class="vitals-metric">
-        <span class="vitals-label">INP</span>
-        <span class="vitals-value" [class]="inpStatusClass()">
-          @if (inpMs() !== null) {
-            {{ inpMs() }}ms
-            <span class="vitals-rating">({{ inpRatingLabel() }})</span>
-          } @else {
-            N/A
-          }
-        </span>
-      </div>
-    </div>
+    }
   `,
   styles: `
     :host {
@@ -139,6 +140,9 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       z-index: 9999;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
     }
 
     .vitals-toggle {
@@ -146,12 +150,12 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       align-items: center;
       gap: 4px;
       padding: 6px 12px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-lg);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 88%, transparent);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       cursor: pointer;
       font-size: 11px;
       font-weight: 600;
@@ -160,38 +164,24 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-toggle:hover {
-      background: rgba(15, 23, 42, 0.9);
-      border-color: rgba(255, 255, 255, 0.25);
+      background: var(--ah-bg-elevated);
+      border-color: var(--ah-border-hover);
     }
 
     .vitals-content {
       margin-top: 8px;
       padding: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 12px;
-      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--ah-border);
+      border-radius: var(--ah-radius-xl);
+      background: color-mix(in oklab, var(--ah-bg-elevated) 94%, transparent);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      box-shadow: var(--ah-shadow-elevated);
       min-width: 140px;
-      opacity: 0;
-      visibility: hidden;
-      transform: scale(0.95) translateY(4px);
       transform-origin: bottom right;
-      transition:
-        opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-        transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-        visibility 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      will-change: transform, opacity;
-    }
-
-    .vitals-content.expanded {
-      opacity: 1;
-      visibility: visible;
-      transform: scale(1) translateY(0);
     }
 
     .vitals-metric {
@@ -202,7 +192,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-label {
-      color: #94a3b8;
+      color: var(--ah-text-muted);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
@@ -215,7 +205,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       gap: 4px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #e2e8f0;
+      color: var(--ah-text-main);
       white-space: nowrap;
     }
 
@@ -226,15 +216,15 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     .vitals-good {
-      color: #4ade80;
+      color: var(--ah-success);
     }
 
     .vitals-needs-improvement {
-      color: #fbbf24;
+      color: var(--ah-warning);
     }
 
     .vitals-poor {
-      color: #f87171;
+      color: var(--ah-error);
     }
   `,
 })

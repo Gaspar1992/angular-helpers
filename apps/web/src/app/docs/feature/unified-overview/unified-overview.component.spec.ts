@@ -76,4 +76,26 @@ describe('UnifiedOverviewComponent', () => {
     expect(code).not.toBeNull();
     expect(code?.textContent).toBe('signal()');
   });
+
+  it('registers overview config with DocsMarkdownService and clears on destroy', async () => {
+    const { DocsMarkdownService } = await import('../../services/docs-markdown.service');
+    const markdownService = TestBed.inject(DocsMarkdownService);
+
+    const config: OverviewConfig = {
+      packageName: 'core',
+      npmPackage: '@angular-helpers/core',
+      lead: 'Core utilities.',
+      providerExample: 'const x = 1;',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    expect(markdownService.toMarkdown()).toContain('# core');
+    expect(markdownService.toMarkdown()).toContain('Core utilities.');
+
+    fixture.destroy();
+    expect(markdownService.currentPage()).toBeNull();
+  });
 });

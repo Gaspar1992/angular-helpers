@@ -86,4 +86,29 @@ describe('CodeWindowComponent', () => {
     fixture.detectChanges();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy code');
   });
+
+  it('emits activeTab model updates on tab click and arrow-key navigation without requiring optional metadata', () => {
+    const fixture = TestBed.createComponent(CodeWindowComponent);
+    fixture.componentRef.setInput('tabs', tabs);
+    fixture.detectChanges();
+
+    const emitted: number[] = [];
+    const sub = fixture.componentInstance.activeTab.subscribe((index) => emitted.push(index));
+
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+    ) as HTMLButtonElement[];
+
+    tabButtons[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeTab()).toBe(1);
+
+    tabButtons[1].focus();
+    tabButtons[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeTab()).toBe(0);
+    expect(emitted).toEqual([1, 0]);
+
+    sub.unsubscribe();
+  });
 });

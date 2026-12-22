@@ -1,18 +1,21 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Router, ActivatedRoute } from '@angular/router';
 import { of, Subject } from 'rxjs';
-import { Component, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { DocsLayoutComponent } from './docs-layout.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsVersionService } from '../services/docs-version.service';
-import { WINDOW } from '@angular-helpers/browser-web-apis';
-import { VitalsPanelComponent } from './vitals-panel.component';
+import { DocsMarkdownService } from '../services/docs-markdown.service';
 
-@Component({
-  selector: 'app-vitals-panel',
-  template: '',
-})
-class VitalsPanelStubComponent {}
+vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
+  return {
+    ...actual,
+    injectClipboard: vi.fn(),
+  };
+});
+
+import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 
 describe('DocsLayoutComponent', () => {
   let fixture: ComponentFixture<DocsLayoutComponent>;
@@ -21,9 +24,23 @@ describe('DocsLayoutComponent', () => {
   let mockRouter: any;
   let mockActivatedRoute: any;
   let routerEvents$: Subject<any>;
+  let writeTextMock: ReturnType<typeof vi.fn>;
+  let announceMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     routerEvents$ = new Subject<any>();
+    writeTextMock = vi.fn().mockResolvedValue(true);
+    announceMock = vi.fn();
+
+    vi.mocked(injectClipboard).mockReturnValue({
+      text: signal<string | null>(null).asReadonly(),
+      error: signal<string | null>(null).asReadonly(),
+      busy: signal(false).asReadonly(),
+      isSupported: signal(true).asReadonly(),
+      writeText: writeTextMock,
+      readText: vi.fn().mockResolvedValue(null),
+    });
+
     mockRouter = {
       events: routerEvents$,
       url: '/docs/core',
@@ -57,11 +74,9 @@ describe('DocsLayoutComponent', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: DocsHistoryService, useValue: mockHistoryService },
         { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
         { provide: WINDOW, useValue: mockWindow },
       ],
-    }).overrideComponent(DocsLayoutComponent, {
-      remove: { imports: [VitalsPanelComponent] },
-      add: { imports: [VitalsPanelStubComponent] },
     });
 
     fixture = TestBed.createComponent(DocsLayoutComponent);
@@ -92,10 +107,44 @@ describe('DocsLayoutComponent', () => {
     expect(bookmarksSec.textContent).toContain('WorkerPool');
   });
 
-  it('should render the vitals panel stub', () => {
+  it('should not render app-vitals-panel on docs routes', () => {
     fixture.detectChanges();
     const vitalsPanel = fixture.nativeElement.querySelector('app-vitals-panel');
-    expect(vitalsPanel).toBeTruthy();
+    expect(vitalsPanel).toBeNull();
+  });
+
+  it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
+    const markdownService = TestBed.inject(DocsMarkdownService);
+    markdownService.register({
+      kind: 'overview',
+      config: {
+        packageName: 'browser-web-apis',
+        npmPackage: '@angular-helpers/browser-web-apis',
+        lead: 'Browser Web APIs lead.',
+        providerExample: 'provideBrowserWebApis();',
+        serviceGroups: [],
+      },
+    });
+
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      'button[title="Copy page as Markdown"]',
+    ) as HTMLButtonElement | null;
+    expect(copyBtn).toBeTruthy();
+    expect(copyBtn?.className).not.toContain('hidden');
+    expect(copyBtn?.className).toContain('inline-flex');
+
+    copyBtn?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledOnce();
+    const written = writeTextMock.mock.calls[0][0] as string;
+    expect(written).toContain('# browser-web-apis');
+    expect(written).toContain('Browser Web APIs lead.');
+    expect(written).toContain('provideBrowserWebApis();');
+    expect(announceMock).toHaveBeenCalledWith('Page documentation copied as Markdown');
   });
 
   it('should update version when queryParams emit v=21 or v=22', () => {
@@ -205,11 +254,9 @@ describe('DocsLayoutComponent', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: DocsHistoryService, useValue: mockHistoryService },
         { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
         { provide: WINDOW, useValue: mobileWindow },
       ],
-    }).overrideComponent(DocsLayoutComponent, {
-      remove: { imports: [VitalsPanelComponent] },
-      add: { imports: [VitalsPanelStubComponent] },
     });
 
     const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
@@ -273,11 +320,9 @@ describe('DocsLayoutComponent', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: DocsHistoryService, useValue: mockHistoryService },
         { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
         { provide: WINDOW, useValue: mobileWindow },
       ],
-    }).overrideComponent(DocsLayoutComponent, {
-      remove: { imports: [VitalsPanelComponent] },
-      add: { imports: [VitalsPanelStubComponent] },
     });
 
     const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
