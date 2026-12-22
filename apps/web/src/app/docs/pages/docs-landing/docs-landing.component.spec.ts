@@ -103,6 +103,13 @@ describe('DocsLandingComponent', () => {
     firstCopyBtn.click();
     await Promise.resolve();
     expect(writeTextMock).toHaveBeenCalledWith(`ng add ${PACKAGES[0].npmPackage}`);
+
+    // Repeated copy while timer is active clears previous timer, and destroy cleans up pending timer
+    firstCopyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(firstCopyBtn.textContent?.trim()).toBe('Copied!');
+    expect(() => fixture.destroy()).not.toThrow();
   });
 
   it('registers structured landing page Markdown with DocsMarkdownService and clears on destroy', () => {

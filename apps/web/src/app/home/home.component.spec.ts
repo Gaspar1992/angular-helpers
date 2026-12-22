@@ -224,4 +224,42 @@ describe('HomeComponent', () => {
     expect(announceMock).not.toHaveBeenCalled();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
   });
+
+  it('synchronizes package selector changes for both code-tabbed and non-tabbed packages', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector(
+      'app-package-manager-switcher select[aria-label="Select package"]',
+    ) as HTMLSelectElement;
+    expect(select).toBeTruthy();
+
+    // Selecting a package that has a hero code tab switches the active tab
+    select.value = '@angular-helpers/security';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const installCode = fixture.nativeElement.querySelector(
+      '[data-testid="hero-install-command"]',
+    ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/security');
+    const securityTab = Array.from(
+      fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
+        'app-code-window button[role="tab"]',
+      ),
+    ).find((b) => b.textContent?.trim() === 'security.ts');
+    expect(securityTab?.getAttribute('aria-selected')).toBe('true');
+
+    // Selecting a package without a hero code tab updates the install command and docs link directly
+    select.value = '@angular-helpers/core';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/core');
+    const actionBarLinks = Array.from(
+      fixture.nativeElement.querySelectorAll('.hero-section .demo-card a'),
+    ) as HTMLAnchorElement[];
+    const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
+    expect(docsLink?.getAttribute('href')).toBe('/docs/core');
+  });
 });

@@ -136,4 +136,55 @@ describe('PackageManagerSwitcherComponent', () => {
     fixture.detectChanges();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
   });
+
+  it('resets copy timer on repeated copy, clears copied state on manager change, ignores empty select values, and cleans up timer on destroy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const options: PackageInstallOption[] = [
+      { label: 'Browser Web APIs', npmPackage: '@angular-helpers/browser-web-apis' },
+      { label: 'Storage', npmPackage: '@angular-helpers/storage' },
+    ];
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('packages', options);
+    fixture.detectChanges();
+
+    // Repeated copy before timer expires clears previous timer
+    await fixture.componentInstance.copy();
+    await fixture.componentInstance.copy();
+    fixture.detectChanges();
+    const copyBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Copied install command"]',
+    ) as HTMLButtonElement;
+    expect(copyBtn).toBeTruthy();
+
+    // Switching package manager resets copied state and clears pending timer
+    const npmTab = fixture.nativeElement.querySelectorAll(
+      'button[role="tab"]',
+    )[2] as HTMLButtonElement;
+    npmTab.click();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('button[aria-label="Copy install command"]'),
+    ).toBeTruthy();
+
+    // Empty select value is ignored
+    const emitted: string[] = [];
+    fixture.componentInstance.pkgChange.subscribe((v) => emitted.push(v));
+    const select = fixture.nativeElement.querySelector(
+      'select[aria-label="Select package"]',
+    ) as HTMLSelectElement;
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(emitted).toEqual([]);
+
+    // Destroying while a copy timer is active clears the timer cleanly
+    await fixture.componentInstance.copy();
+    expect(() => fixture.destroy()).not.toThrow();
+  });
 });

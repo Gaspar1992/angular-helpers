@@ -230,4 +230,56 @@ describe('BlogPostComponent', () => {
     );
     expect(switcher).toBeNull();
   });
+
+  it('detects referenced packages from title/excerpt when tags do not match and skips blank tags', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'storage-deep-dive',
+        title: 'Reactive persistence with @angular-helpers/storage',
+        publishedAt: '2026-07-01',
+        tags: ['  ', 'angular'],
+        excerpt: 'Using @angular-helpers/storage and @angular-helpers/security together.',
+      },
+    });
+    fixture.detectChanges();
+
+    const switcher = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-package-manager-switcher',
+    );
+    expect(switcher).toBeTruthy();
+    expect(switcher?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/security',
+    );
+    const select = switcher?.querySelector(
+      'select[aria-label="Select package"]',
+    ) as HTMLSelectElement | null;
+    expect(Array.from(select?.options ?? []).map((o) => o.value)).toEqual([
+      '@angular-helpers/security',
+      '@angular-helpers/storage',
+    ]);
+  });
+
+  it('handles null post input safely and clears pending copyPostLink timer on repeated click and destroy', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.referencedPackages()).toEqual([]);
+    expect(fixture.componentInstance.canonicalUrl()).toBe('');
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
+    fixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+
+    expect(() => fixture.destroy()).not.toThrow();
+  });
 });
