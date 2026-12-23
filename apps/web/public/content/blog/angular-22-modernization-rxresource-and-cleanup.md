@@ -2,6 +2,8 @@
 title: 'Angular 22 Modernization: rxResource and Cleanup'
 date: '2026-06-05'
 author: 'Gaspar'
+tags: ['angular', 'v22', 'rxResource', 'openlayers', 'browser-web-apis', 'storage', 'release']
+package: 'browser-web-apis'
 ---
 
 # Angular 22 Modernization: rxResource and Cleanup

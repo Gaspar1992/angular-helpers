@@ -1,6 +1,6 @@
 # Angular Version Compatibility
 
-All eight publishable `@angular-helpers/*` libraries ship from a single release line on `main` and support Angular's active and Long-Term Support (LTS) major releases: **Angular 20 LTS**, **Angular 21 LTS**, and **Angular 22**.
+All nine publishable `@angular-helpers/*` packages ship from a single release line on `main` and support Angular's active and Long-Term Support (LTS) major releases: **Angular 20 LTS**, **Angular 21 LTS**, and **Angular 22**.
 
 ## Peer Dependency Policy
 
@@ -27,6 +27,7 @@ This allows teams running Angular 20 LTS, Angular 21 LTS, or Angular 22 to insta
 | `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | All modular entry points (`core`, `layers`, `controls`, `interactions`, `overlays`) |
 | `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Includes `/websocket`, `/indexeddb`, and `/awareness` secondary entry points        |
 | `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Zoneless `render()`, queries, and headless browser mocks                            |
+| `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` & `@angular-devkit/schematics` `20–22`)     |
 
 ## Entry Point & Runtime Exceptions
 
@@ -53,10 +54,11 @@ The `@angular-helpers/security/signal-forms` secondary entry point integrates wi
 
 The `.github/workflows/ci.yml` workflow runs the `angular-lts-compat` matrix job against Angular **20**, **21**, and **22** via `scripts/verify-angular-lts.mjs`:
 
-1. Builds all eight publishable packages in production mode (`pnpm nx run-many -t build:prod`) and packs them into `.tgz` tarballs.
-2. Installs all eight tarballs into an isolated consumer workspace per Angular major version with `strict-peer-dependencies=true` and verifies zero peer dependency warnings or overrides.
-3. Executes runtime compatibility tests against the installed Angular 20, 21, or 22 runtime, verifying:
-   - Clean imports and runtime execution across all eight packages.
+1. Builds all nine publishable packages in production mode (`pnpm nx run-many -t build:prod`) and packs them into `.tgz` tarballs.
+2. Installs all nine tarballs (plus `@angular-devkit/core` and `@angular-devkit/schematics` matching the target Angular major) into an isolated consumer workspace per Angular major version with `strict-peer-dependencies=true` and verifies zero peer dependency warnings or overrides.
+3. Executes runtime and schematic compatibility tests against the installed Angular 20, 21, or 22 runtime, verifying:
+   - Clean imports and runtime execution across all eight runtime packages.
+   - Zero-warning `ng-add` execution for all nine packages and `signal-store` generation on Angular DevKit 20, 21, and 22.
    - `@angular-helpers/security` runs on Angular 20 without loading `@angular/forms/signals`.
    - `@angular-helpers/security/signal-forms` runs on Angular 21 and 22.
    - `WorkerHttpClient.query()` throws its descriptive error on Angular 20 and 21 and delegates to `HttpClient.query()` on Angular 22.

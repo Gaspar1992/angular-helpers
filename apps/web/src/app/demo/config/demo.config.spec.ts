@@ -12,19 +12,47 @@ import {
 } from './demo.config';
 
 describe('demo.config metadata catalog', () => {
-  it('covers /demo and all 9 PUBLIC_DEMO_SECTIONS', () => {
-    expect(PUBLIC_DEMO_SECTIONS).toHaveLength(9);
-    expect(PUBLIC_DEMO_METADATA).toHaveLength(10);
-    expect(Object.keys(DEMO_ROUTE_METADATA)).toHaveLength(10);
+  it('covers /demo, all 9 unique package sections in PACKAGES, and all 3 sub-demo routes with /og-card.png', () => {
+    expect(DEFAULT_DEMO_OG_IMAGE).toBe('/og-card.png');
+    expect(PUBLIC_DEMO_SECTIONS).toHaveLength(PACKAGES.length);
+    expect(PUBLIC_DEMO_METADATA).toHaveLength(13);
+    expect(Object.keys(DEMO_ROUTE_METADATA)).toHaveLength(13);
+
+    const sectionPackages = new Set(PUBLIC_DEMO_SECTIONS.map((section) => section.npmPackage));
+    const expectedPackages = new Set(PACKAGES.map((pkg) => pkg.npmPackage));
+    expect(sectionPackages).toEqual(expectedPackages);
 
     expect(getDemoRouteMetadata('/demo')).toEqual(DEMO_HOME_METADATA);
+    expect(DEMO_HOME_METADATA.image).toBe('/og-card.png');
     for (const section of PUBLIC_DEMO_SECTIONS) {
       const meta = getDemoRouteMetadata(section.path);
       expect(meta).not.toBeNull();
       expect(meta?.path).toBe(section.path);
       expect(meta?.description).toBe(section.description);
-      expect(meta?.image).toBe(DEFAULT_DEMO_OG_IMAGE);
+      expect(meta?.image).toBe('/og-card.png');
+
+      for (const sub of section.subDemos ?? []) {
+        const subMeta = getDemoRouteMetadata(sub.path);
+        expect(subMeta).not.toBeNull();
+        expect(subMeta?.path).toBe(sub.path);
+        expect(subMeta?.image).toBe('/og-card.png');
+      }
     }
+  });
+
+  it('attaches Security and Worker HTTP sub-demos to their parent package sections', () => {
+    const security = PUBLIC_DEMO_SECTIONS.find((s) => s.path === '/demo/security');
+    expect(security?.subDemos?.map((s) => s.path)).toEqual([
+      '/demo/security',
+      '/demo/security-utilities',
+      '/demo/security-signal-forms',
+    ]);
+
+    const workerHttp = PUBLIC_DEMO_SECTIONS.find((s) => s.path === '/demo/worker-http');
+    expect(workerHttp?.subDemos?.map((s) => s.path)).toEqual([
+      '/demo/worker-http',
+      '/demo/worker-http-benchmark',
+    ]);
   });
 
   it('derives Browser Web APIs service count from generated SERVICE_COUNT', () => {
@@ -101,6 +129,27 @@ describe('demo.config metadata catalog', () => {
     expect(getDemoPackageContext('/demo/yjs')).toMatchObject({
       docsLink: '/docs/yjs',
       npmPackage: '@angular-helpers/yjs',
+      isPackageDemo: true,
+    });
+
+    expect(getDemoPackageContext('/demo/core')).toMatchObject({
+      docsLink: '/docs/core',
+      npmPackage: '@angular-helpers/core',
+      packageTitle: 'Core Foundation',
+      isPackageDemo: true,
+    });
+
+    expect(getDemoPackageContext('/demo/testing')).toMatchObject({
+      docsLink: '/docs/testing',
+      npmPackage: '@angular-helpers/testing',
+      packageTitle: 'Testing Utilities',
+      isPackageDemo: true,
+    });
+
+    expect(getDemoPackageContext('/demo/schematics')).toMatchObject({
+      docsLink: '/docs/schematics',
+      npmPackage: '@angular-helpers/schematics',
+      packageTitle: 'Angular CLI Schematics',
       isPackageDemo: true,
     });
   });

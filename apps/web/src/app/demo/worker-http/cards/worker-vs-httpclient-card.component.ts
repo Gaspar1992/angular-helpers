@@ -17,10 +17,6 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
   imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">
-      <ng-container demo-badges>
-        <span class="badge badge-warning font-black">v21.2.0</span>
-      </ng-container>
-
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button
           type="button"
@@ -98,7 +94,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       }
     </app-demo-card>
   `,
-  styleUrl: '../../services/demo.styles.css',
+  host: { class: 'demo-surface' },
 })
 export class WorkerVsHttpClientCardComponent implements OnDestroy {
   protected readonly demo = WORKER_HTTP_SNIPPETS.workerVsHttpClient;

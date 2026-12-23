@@ -1,6 +1,14 @@
 // OlLayerSwitcherComponent - UI control for managing layer visibility
 
-import { Component, input, type OnInit, output, signal } from '@angular/core';
+import {
+  Component,
+  type ElementRef,
+  input,
+  type OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { LayerSwitcherItem } from '../models/layer-switcher.types';
 
 /**
@@ -21,6 +29,9 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
  */
 @Component({
   selector: 'ol-layer-switcher',
+  host: {
+    '(keydown.escape)': 'onEscape($event)',
+  },
   template: `
     <div
       class="ol-layer-switcher"
@@ -31,14 +42,16 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
       [class.ol-layer-switcher--bottom-right]="position() === 'bottom-right'"
     >
       <button
+        #toggleButton
         type="button"
         class="ol-layer-switcher__toggle"
         (click)="toggleCollapsed()"
         [attr.aria-expanded]="!isCollapsed()"
-        aria-label="Toggle layer switcher"
+        aria-label="Layers"
       >
         <span class="ol-layer-switcher__icon"
           ><svg
+            aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             width="14"
             height="14"
@@ -92,7 +105,7 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
                         [value]="layer.opacity"
                         (input)="setOpacity(layer.id, $event)"
                         class="ol-layer-switcher__opacity"
-                        aria-label="Layer opacity"
+                        [attr.aria-label]="layer.id + ' opacity'"
                       />
                     }
                   </li>
@@ -175,6 +188,14 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
 
       .ol-layer-switcher__toggle:hover {
         background: rgba(0, 0, 0, 0.05);
+      }
+
+      .ol-layer-switcher__toggle:focus-visible,
+      .ol-layer-switcher__checkbox:focus-visible,
+      .ol-layer-switcher__opacity:focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px #ffffff;
       }
 
       .ol-layer-switcher__icon {
@@ -293,10 +314,20 @@ export class OlLayerSwitcherComponent implements OnInit {
   visibilityChange = output<{ id: string; visible: boolean }>();
   opacityChange = output<{ id: string; opacity: number }>();
 
+  private toggleButton = viewChild<ElementRef<HTMLButtonElement>>('toggleButton');
+
   protected isCollapsed = signal(true);
 
   ngOnInit(): void {
     this.isCollapsed.set(this.startCollapsed());
+  }
+
+  onEscape(event: Event): void {
+    if (!this.isCollapsed() && this.collapsible()) {
+      event.stopPropagation();
+      this.isCollapsed.set(true);
+      this.toggleButton()?.nativeElement.focus();
+    }
   }
 
   toggleCollapsed(): void {

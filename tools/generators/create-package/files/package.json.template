@@ -14,12 +14,15 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/<%= name %>",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/<%= name %>",
+    "build": "nx run @angular-helpers/<%= name %>:build",
+    "build:prod": "nx run @angular-helpers/<%= name %>:build:prod",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/<%= name %>",
     "lint": "oxlint src"

@@ -117,7 +117,7 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
 
   it('matches .segmented .btn[aria-pressed="true"] alongside .segmented .btn.active in demo.styles.css', () => {
     const css = readDemoFile('./demo.styles.css');
-    expect(css).toContain(".segmented .btn.active,\n.segmented .btn[aria-pressed='true']");
+    expect(css).toMatch(/\.segmented \.btn\.active,\s+\.segmented \.btn\[aria-pressed='true'\]/);
   });
 
   it('wraps security-utilities JWT textarea and security password input in DemoFieldComponent with matching ids', () => {

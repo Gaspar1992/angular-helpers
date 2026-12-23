@@ -5,10 +5,27 @@
   "sourceRoot": "libs/testing/src",
   "prefix": "lib",
   "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/testing"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/testing",
+        "allowedNonPeerDependencies": ["tslib", "@angular-helpers/core"]
+      }
+    },
     "build": {
-      "outputs": ["{workspaceRoot}/dist/testing"]
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/testing"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/testing && pnpm run build:schematics",
+        "cwd": "libs/testing"
+      }
     },
     "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/testing"]
     }
   },

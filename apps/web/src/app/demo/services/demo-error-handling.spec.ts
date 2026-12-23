@@ -6,6 +6,7 @@ import {
   IntersectionObserverService,
   NetworkInformationService,
   NotificationService,
+  PageVisibilityService,
   ResizeObserverService,
   ScreenOrientationService,
 } from '@angular-helpers/browser-web-apis';
@@ -14,6 +15,7 @@ import { NotificationDemoComponent } from './notification/notification-demo.comp
 import { CameraDemoComponent } from './camera/camera-demo.component';
 import { MediaRecorderDemoComponent } from './media-recorder/media-recorder-demo.component';
 import { ClipboardDemoComponent } from './clipboard/clipboard-demo.component';
+import { PageVisibilityDemoComponent } from './page-visibility/page-visibility-demo.component';
 import { ScreenOrientationDemoComponent } from './screen-orientation/screen-orientation-demo.component';
 import { NetworkInformationDemoComponent } from './network-information/network-information-demo.component';
 import { IntersectionObserverDemoComponent } from './intersection-observer/intersection-observer-demo.component';
@@ -471,5 +473,102 @@ describe('Browser Web API demo error recovery', () => {
     expect(comp.observing()).toBe(false);
     expect(comp.error()).not.toBeNull();
     fixture.destroy();
+  });
+
+  it('observer and screen orientation demos return early when browser APIs are unsupported', async () => {
+    const pvWatch = vi.fn();
+    const netWatch = vi.fn();
+    const orientLock = vi.fn();
+    const orientUnlock = vi.fn();
+    const ioObserve = vi.fn();
+    const roObserve = vi.fn();
+
+    TestBed.overrideComponent(PageVisibilityDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: PageVisibilityService,
+            useValue: { isSupported: () => false, watch: pvWatch },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(NetworkInformationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: NetworkInformationService,
+            useValue: { isSupported: () => false, watch: netWatch },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(ScreenOrientationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ScreenOrientationService,
+            useValue: {
+              isSupported: () => false,
+              lock: orientLock,
+              unlock: orientUnlock,
+              watch: vi.fn(),
+            },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(IntersectionObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: IntersectionObserverService,
+            useValue: { isSupported: () => false, observeVisibility: ioObserve },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(ResizeObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ResizeObserverService,
+            useValue: { isSupported: () => false, observe: roObserve },
+          },
+        ],
+      },
+    });
+
+    const pvFixture = TestBed.createComponent(PageVisibilityDemoComponent);
+    pvFixture.detectChanges();
+    pvFixture.componentInstance.startWatch();
+    expect(pvWatch).not.toHaveBeenCalled();
+    pvFixture.destroy();
+
+    const netFixture = TestBed.createComponent(NetworkInformationDemoComponent);
+    netFixture.detectChanges();
+    netFixture.componentInstance.startWatch();
+    expect(netWatch).not.toHaveBeenCalled();
+    netFixture.destroy();
+
+    const orientFixture = TestBed.createComponent(ScreenOrientationDemoComponent);
+    orientFixture.detectChanges();
+    await orientFixture.componentInstance.lock('portrait');
+    orientFixture.componentInstance.unlock();
+    expect(orientLock).not.toHaveBeenCalled();
+    expect(orientUnlock).not.toHaveBeenCalled();
+    orientFixture.destroy();
+
+    const ioFixture = TestBed.createComponent(IntersectionObserverDemoComponent);
+    ioFixture.detectChanges();
+    ioFixture.componentInstance.attach();
+    expect(ioObserve).not.toHaveBeenCalled();
+    ioFixture.destroy();
+
+    const roFixture = TestBed.createComponent(ResizeObserverDemoComponent);
+    roFixture.detectChanges();
+    roFixture.componentInstance.attach();
+    expect(roObserve).not.toHaveBeenCalled();
+    roFixture.destroy();
   });
 });

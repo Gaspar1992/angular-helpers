@@ -50,5 +50,18 @@ export function signalState<T extends object>(initialState: T): SignalState<T> {
       }
       return Reflect.has(target, prop);
     },
+    ownKeys(target) {
+      return Reflect.ownKeys(target);
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      if (prop === STATE_SOURCE) {
+        return {
+          value: internalSignal,
+          enumerable: false,
+          configurable: true,
+        };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, prop);
+    },
   }) as SignalState<T>;
 }

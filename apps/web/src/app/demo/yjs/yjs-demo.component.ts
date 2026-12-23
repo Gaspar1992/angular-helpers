@@ -61,9 +61,8 @@ interface UserPresence {
       <app-demo-hero
         icon="🔄"
         eyebrow="@angular-helpers/yjs"
-        badge="v22.0.0"
         title="Real-Time CRDT Collaboration & Signals"
-        subtitle="Seamlessly synchronize Angular Signals with Yjs shared types, direct textarea directives with cursor preservation, UndoManager stack, presence awareness, and offline IndexedDB persistence."
+        subtitle="Synchronize Angular Signals with Yjs shared types, UndoManager, awareness, and IndexedDB."
         [tags]="[
           { label: 'Y.Doc & Signals', tone: 'primary' },
           { label: 'UndoManager', tone: 'secondary' },
@@ -73,51 +72,45 @@ interface UserPresence {
       />
 
       <!-- Main Interactive Panel Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <!-- Column 1 & 2: Collaborative Document & Signals -->
-        <div class="lg:col-span-2 space-y-6">
+        <div class="lg:col-span-2 space-y-5">
           <!-- Collaborative Editor Card -->
           @boundary {
-            <app-demo-card [demo]="snippets.collaborativeDocument" cardClass="demo-card p-6">
+            <app-demo-card [demo]="snippets.collaborativeDocument">
               <ng-container demo-badges>
                 <span class="badge badge-sm badge-accent font-mono">Y.Map &amp; Y.Text</span>
               </ng-container>
-              <div class="space-y-6">
+              <div class="space-y-4">
+                <!-- Undo/Redo Toolbar -->
                 <div
-                  class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-base-300"
+                  class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-300"
                 >
-                  <div class="flex items-center gap-3">
-                    <span class="text-3xl">📝</span>
-                    <div>
-                      <h2 class="text-xl font-bold">Collaborative Document</h2>
-                      <p class="text-xs text-base-content/60">
-                        Y.Map & Y.Text bound to WritableSignal and [yjsText]
-                      </p>
-                    </div>
-                  </div>
-
-                  <!-- Undo/Redo Toolbar -->
-                  <div
-                    class="flex items-center gap-2 bg-base-300/50 p-1.5 rounded-2xl border border-base-300"
-                  >
+                  <span class="text-xs font-semibold uppercase tracking-wider text-base-content/65">
+                    History Stack
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <button
-                      class="btn btn-sm btn-ghost gap-1 font-mono"
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border border-base-content/25 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
                       [disabled]="!undoRef.canUndo()"
                       (click)="undoRef.undo()"
                       title="Undo last CRDT mutation"
                     >
-                      <span>↺</span> Undo
+                      <span aria-hidden="true">↺</span> Undo
                     </button>
                     <button
-                      class="btn btn-sm btn-ghost gap-1 font-mono"
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border border-base-content/25 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
                       [disabled]="!undoRef.canRedo()"
                       (click)="undoRef.redo()"
                       title="Redo CRDT mutation"
                     >
-                      <span>↻</span> Redo
+                      <span aria-hidden="true">↻</span> Redo
                     </button>
                     <button
-                      class="btn btn-sm btn-ghost text-error font-mono text-xs"
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border border-error/35 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-error hover:bg-error/10 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
                       [disabled]="!undoRef.canUndo() && !undoRef.canRedo()"
                       (click)="undoRef.clear()"
                     >
@@ -191,7 +184,7 @@ interface UserPresence {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Offline Persistence Card -->
             @boundary {
-              <app-demo-card [demo]="snippets.indexeddbPersistence" cardClass="demo-card p-5">
+              <app-demo-card [demo]="snippets.indexeddbPersistence">
                 <div class="space-y-3">
                   <div class="flex items-center justify-between text-xs pt-2">
                     <span class="text-base-content/70">Hydration Status:</span>
@@ -315,29 +308,17 @@ interface UserPresence {
         </div>
 
         <!-- Column 3: Presence & Active Collaborators -->
-        <div class="space-y-6">
+        <div class="space-y-5">
           @boundary {
-            <app-demo-card [demo]="snippets.awarenessPresence" cardClass="demo-card p-6">
+            <app-demo-card [demo]="snippets.awarenessPresence">
               <ng-container demo-badges>
                 <span class="badge badge-sm badge-primary font-mono font-bold">
                   {{ presence.users().length }} online
                 </span>
               </ng-container>
-              <div class="space-y-6">
-                <div class="flex items-center justify-between pb-4 border-b border-base-300">
-                  <div class="flex items-center gap-3">
-                    <span class="text-sm font-semibold text-base-content/80"
-                      >injectYjsAwareness</span
-                    >
-                  </div>
-                </div>
-                <span class="badge badge-sm badge-primary font-mono font-bold">
-                  {{ presence.users().length }} online
-                </span>
-              </div>
 
               <!-- Local User Info -->
-              <div class="bg-base-300/40 p-4 rounded-2xl space-y-3 border border-base-300">
+              <div class="bg-base-300/40 p-4 rounded-2xl space-y-3 border border-base-300 mb-4">
                 <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
                   Local Presence
                 </span>

@@ -268,4 +268,33 @@ describe('WorkerStorageTransport', () => {
 
     await expect(writePromise).resolves.toBeUndefined();
   });
+
+  it('should strip non-cloneable function hooks from options before calling worker.postMessage', async () => {
+    const inlineSerializer = {
+      read: (raw: string) => raw,
+      write: (val: string) => val,
+    };
+    const validator = (d: unknown): d is string => typeof d === 'string';
+    const mergeDefaults = (s: string, _d: string) => s;
+
+    const writePromise = transport.write('fn_key', 'payload', {
+      serializer: inlineSerializer,
+      validator,
+      mergeDefaults,
+      prefix: 'app',
+      removeOnNull: true,
+    });
+
+    expect(() => structuredClone(lastMessageSent)).not.toThrow();
+    expect(lastMessageSent.options.serializer).toBe('json');
+    expect('validator' in lastMessageSent.options).toBe(false);
+    expect('mergeDefaults' in lastMessageSent.options).toBe(false);
+    expect('prefix' in lastMessageSent.options).toBe(false);
+    expect('removeOnNull' in lastMessageSent.options).toBe(false);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await expect(writePromise).resolves.toBeUndefined();
+  });
 });

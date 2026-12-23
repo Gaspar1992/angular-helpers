@@ -2,7 +2,7 @@
 // Do not edit manually - run: npx tsx scripts/generate-package-metadata.ts
 
 export const GENERATED_METADATA = {
-  version: '22.11.0',
+  version: '22.12.0',
   browserWebApis: {
     serviceCount: 47,
     injectFnCount: 38,

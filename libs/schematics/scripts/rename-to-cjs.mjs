@@ -46,9 +46,13 @@ function processDirectory(dir) {
   }
 }
 
-// 1. Copy collection.json, README.md, LICENSE, and sanitized package.json
+// 1. Copy collection.json, migrations.json, README.md, LICENSE, and sanitized package.json
 fs.mkdirSync(distDir, { recursive: true });
 fs.copyFileSync(join(packageDir, 'collection.json'), join(distDir, 'collection.json'));
+const migrationsJsonPath = join(packageDir, 'migrations.json');
+if (fs.existsSync(migrationsJsonPath)) {
+  fs.copyFileSync(migrationsJsonPath, join(distDir, 'migrations.json'));
+}
 fs.copyFileSync(join(packageDir, 'README.md'), join(distDir, 'README.md'));
 
 const rootLicensePath = join(repoRoot, 'LICENSE');
