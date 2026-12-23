@@ -303,7 +303,11 @@ export { CopyButtonDirective } from './directives/copy-button.directive';
 export { injectIdleBatterySaver, type IdleBatterySaverRef } from './fns/inject-idle-battery-saver';
 
 // Providers
-export { injectMediaQuery, type MediaQueryOptions } from './fns/inject-media-query';
+export {
+  injectMediaQuery,
+  type MediaQueryOptions,
+  type MediaQueryRef,
+} from './fns/inject-media-query';
 export { injectBreakpoints, type BreakpointsOptions } from './fns/inject-breakpoints';
 export {
   injectPreferredColorScheme,
@@ -315,8 +319,18 @@ export {
   type DocumentTitleOptions,
   type DocumentTitleRef,
 } from './fns/inject-document-title';
-export { injectMousePosition, type MousePosition } from './fns/inject-mouse-position';
-export { injectWindowScroll, type ScrollPosition } from './fns/inject-window-scroll';
+export {
+  injectMousePosition,
+  type MousePosition,
+  type MousePositionOptions,
+  type MousePositionRef,
+} from './fns/inject-mouse-position';
+export {
+  injectWindowScroll,
+  type ScrollPosition,
+  type WindowScrollOptions,
+  type WindowScrollRef,
+} from './fns/inject-window-scroll';
 export {
   injectEventListener,
   type InjectEventListenerOptions,
@@ -339,7 +353,11 @@ export {
   type ElementBoundingRef,
 } from './fns/inject-element-bounding';
 export { injectActiveElement, type ActiveElementOptions } from './fns/inject-active-element';
-export { injectPermissionState, type PermissionStateRef } from './fns/inject-permission-state';
+export {
+  injectPermissionState,
+  type PermissionStateOptions,
+  type PermissionStateRef,
+} from './fns/inject-permission-state';
 export { injectFullscreen, type FullscreenRef } from './fns/inject-fullscreen';
 export { injectNotifications, type NotificationsRef } from './fns/inject-notifications';
 export { injectWebShare, type WebShareRef, type WebShareResult } from './fns/inject-web-share';

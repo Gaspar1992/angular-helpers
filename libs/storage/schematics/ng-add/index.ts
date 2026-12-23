@@ -2,7 +2,7 @@ import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
   addPackageJsonDependency,
   addProviderToAppConfig,
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema } from './schema';
@@ -18,12 +18,7 @@ const TOON_VERSION = '^2.0.0';
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
     addProviderToAppConfig(tree, context, {
       project: options.project,
