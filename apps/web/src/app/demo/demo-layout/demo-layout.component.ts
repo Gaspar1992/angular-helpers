@@ -28,6 +28,7 @@ interface DemoGroup {
   path?: string;
   label: string;
   icon: string;
+  iconId?: string;
   items?: DemoSubItem[];
 }
 
@@ -60,6 +61,16 @@ const DEMO_GROUPS: DemoGroup[] = [
   { path: '/demo/openlayers', label: 'OpenLayers', icon: '🗺️' },
   { path: '/demo/storage', label: 'Storage', icon: '💾' },
   { path: '/demo/yjs', label: 'Yjs', icon: '🔄' },
+  {
+    label: 'Tooling',
+    icon: '🛠️',
+    iconId: 'schematics',
+    items: [
+      { path: '/demo/core', label: 'Core' },
+      { path: '/demo/testing', label: 'Testing' },
+      { path: '/demo/schematics', label: 'Schematics' },
+    ],
+  },
 ];
 
 function normalizePath(url: string): string {
@@ -573,8 +584,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       .demo-nav-item {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.28rem 0.55rem;
+        gap: 0.3rem;
+        padding: 0.28rem 0.45rem;
         border-radius: 99px;
         font-size: 0.75rem;
         font-weight: 600;
@@ -589,8 +600,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       @media (min-width: 1280px) {
         .demo-nav-item {
-          gap: 0.45rem;
-          padding: 0.32rem 0.75rem;
+          gap: 0.4rem;
+          padding: 0.32rem 0.65rem;
           font-size: 0.8125rem;
         }
       }
@@ -955,7 +966,10 @@ export class DemoLayoutComponent {
       if (group.items) {
         const matchedItem = group.items.find((item) => matchesRoute(url, item.path));
         if (matchedItem) {
-          return { label: matchedItem.label, iconId: this.groupIconId(group) };
+          const itemIconId = group.path
+            ? this.groupIconId(group)
+            : matchedItem.path.replace(/^\/demo\//, '');
+          return { label: matchedItem.label, iconId: itemIconId };
         }
       } else if (group.path && matchesRoute(url, group.path, group.path === '/demo')) {
         return { label: group.label, iconId: this.groupIconId(group) };
@@ -979,7 +993,12 @@ export class DemoLayoutComponent {
       });
   }
 
-  protected groupIconId(group: { path?: string; items?: readonly { path: string }[] }): string {
+  protected groupIconId(group: {
+    path?: string;
+    iconId?: string;
+    items?: readonly { path: string }[];
+  }): string {
+    if (group.iconId) return group.iconId;
     const raw = group.path ?? group.items?.[0]?.path ?? '/demo';
     if (raw === '/demo') return 'home';
     return raw.replace(/^\/demo\//, '');

@@ -85,6 +85,26 @@ export const DEMO_ROUTES: Routes = [
         resolve: { seo: demoSeoResolver },
         title: formatDemoDocumentTitle('/demo/yjs'),
       },
+      {
+        path: 'core',
+        loadComponent: () => import('./core/core-demo.component').then((m) => m.CoreDemoComponent),
+        resolve: { seo: demoSeoResolver },
+        title: formatDemoDocumentTitle('/demo/core'),
+      },
+      {
+        path: 'testing',
+        loadComponent: () =>
+          import('./testing/testing-demo.component').then((m) => m.TestingDemoComponent),
+        resolve: { seo: demoSeoResolver },
+        title: formatDemoDocumentTitle('/demo/testing'),
+      },
+      {
+        path: 'schematics',
+        loadComponent: () =>
+          import('./schematics/schematics-demo.component').then((m) => m.SchematicsDemoComponent),
+        resolve: { seo: demoSeoResolver },
+        title: formatDemoDocumentTitle('/demo/schematics'),
+      },
     ],
   },
 ];

@@ -574,7 +574,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
     );
   }
 
-  // 5. Top-level Public Demo Sections
+  // 5. Top-level Public Demo Sections and Sub-Demos
   for (const demo of PUBLIC_DEMO_SECTIONS) {
     entries.push(
       createEntry(
@@ -594,6 +594,31 @@ export function buildSearchIndex(): SearchIndexEntry[] {
         [demo.packageName],
       ),
     );
+
+    for (const sub of demo.subDemos ?? []) {
+      if (sub.path === demo.path) {
+        continue;
+      }
+      const subPkg = sub.packageName ?? demo.packageName;
+      entries.push(
+        createEntry(
+          {
+            id: `demo:section:${sub.path}`,
+            type: 'demo',
+            kind: 'demo',
+            category: 'demos',
+            subtitle: subPkg,
+            title: sub.title,
+            description: sub.description,
+            url: sub.path,
+            icon: sub.icon ?? demo.icon,
+            tags: [subPkg, 'demo', 'playground'],
+          },
+          sub.title,
+          [subPkg],
+        ),
+      );
+    }
   }
 
   // 6. Individual Browser Web API Demos
