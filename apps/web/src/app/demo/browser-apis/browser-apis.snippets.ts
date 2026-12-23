@@ -1,12 +1,11 @@
-export interface BrowserApiDemoSnippet {
-  readonly id: string;
-  readonly title: string;
+import type { DemoCardConfig } from '../shared/demo-card.component';
+
+const PKG = '@angular-helpers/browser-web-apis';
+
+export interface BrowserApiDemoSnippet extends DemoCardConfig {
   readonly icon: string;
   readonly docsRoute: string;
-  readonly sourcePath: string;
   readonly packageName: '@angular-helpers/browser-web-apis';
-  readonly tsCode: string;
-  readonly htmlCode: string;
 }
 
 export const BROWSER_API_SNIPPETS: Record<string, BrowserApiDemoSnippet> = {
@@ -124,6 +123,13 @@ export class IntersectionObserverDemoComponent {
     docsRoute: '/docs/browser-web-apis/camera',
     sourcePath: 'apps/web/src/app/demo/services/camera/camera-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideCamera'],
+        expression: 'provideCamera()',
+      },
+    ],
     tsCode: `import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { CameraService } from '@angular-helpers/browser-web-apis';
 
@@ -164,6 +170,13 @@ export class CameraDemoComponent {
     docsRoute: '/docs/browser-web-apis/media-devices',
     sourcePath: 'apps/web/src/app/demo/services/media-devices/media-devices-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideMediaDevices'],
+        expression: 'provideMediaDevices()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { MediaDevicesService } from '@angular-helpers/browser-web-apis';
 
@@ -198,6 +211,13 @@ export class MediaDevicesDemoComponent {
     docsRoute: '/docs/browser-web-apis/media-recorder',
     sourcePath: 'apps/web/src/app/demo/services/media-recorder/media-recorder-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideMediaRecorder'],
+        expression: 'provideMediaRecorder()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
 
@@ -238,6 +258,13 @@ export class MediaRecorderDemoComponent {
     sourcePath:
       'apps/web/src/app/demo/services/speech-synthesis/speech-synthesis-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSpeechSynthesis'],
+        expression: 'provideSpeechSynthesis()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
 
@@ -274,6 +301,13 @@ export class SpeechSynthesisDemoComponent {
     sourcePath:
       'apps/web/src/app/demo/services/screen-wake-lock/screen-wake-lock-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideScreenWakeLock'],
+        expression: 'provideScreenWakeLock()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
 
@@ -337,6 +371,13 @@ export class ScreenOrientationDemoComponent {
     docsRoute: '/docs/browser-web-apis/fullscreen',
     sourcePath: 'apps/web/src/app/demo/services/fullscreen/fullscreen-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideFullscreen'],
+        expression: 'provideFullscreen()',
+      },
+    ],
     tsCode: `import { Component, ElementRef, inject, viewChild } from '@angular/core';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
 
@@ -369,6 +410,13 @@ export class FullscreenDemoComponent {
     docsRoute: '/docs/browser-web-apis/vibration',
     sourcePath: 'apps/web/src/app/demo/services/vibration/vibration-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideVibration'],
+        expression: 'provideVibration()',
+      },
+    ],
     tsCode: `import { Component, inject } from '@angular/core';
 import { VibrationService } from '@angular-helpers/browser-web-apis';
 
@@ -435,6 +483,13 @@ export class EyeDropperDemoComponent {
     docsRoute: '/docs/browser-web-apis/idle-detector',
     sourcePath: 'apps/web/src/app/demo/services/idle-detector/idle-detector-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideIdleDetector'],
+        expression: 'provideIdleDetector()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
 
@@ -499,6 +554,13 @@ export class ClipboardDemoComponent {
     sourcePath:
       'apps/web/src/app/demo/services/file-system-access/file-system-access-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideFileSystemAccess'],
+        expression: 'provideFileSystemAccess()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { FileSystemAccessService } from '@angular-helpers/browser-web-apis';
 
@@ -534,6 +596,13 @@ export class FileSystemAccessDemoComponent {
     sourcePath:
       'apps/web/src/app/demo/services/broadcast-channel/broadcast-channel-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideBroadcastChannel'],
+        expression: 'provideBroadcastChannel()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
 
@@ -575,6 +644,13 @@ export class BroadcastChannelDemoComponent {
     sourcePath:
       'apps/web/src/app/demo/services/server-sent-events/server-sent-events-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideServerSentEvents'],
+        expression: 'provideServerSentEvents()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
 
@@ -648,13 +724,13 @@ import { injectGeolocation } from '@angular-helpers/browser-web-apis';
   templateUrl: './geolocation.component.html',
 })
 export class GeolocationDemoComponent {
-  readonly geo = injectGeolocation();
+  readonly geo = injectGeolocation({ watch: true });
 }`,
     htmlCode: `<section>
   <h2>Geolocation</h2>
-  <p>Latitude: {{ geo.coords()?.latitude ?? '—' }}</p>
-  <p>Longitude: {{ geo.coords()?.longitude ?? '—' }}</p>
-  <p>Accuracy: {{ geo.coords()?.accuracy ?? '—' }} m</p>
+  <p>Latitude: {{ geo.position()?.coords.latitude ?? '—' }}</p>
+  <p>Longitude: {{ geo.position()?.coords.longitude ?? '—' }}</p>
+  <p>Accuracy: {{ geo.position()?.coords.accuracy ?? '—' }} m</p>
 </section>`,
   },
 
@@ -665,6 +741,13 @@ export class GeolocationDemoComponent {
     docsRoute: '/docs/browser-web-apis/notification',
     sourcePath: 'apps/web/src/app/demo/services/notification/notification-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideNotifications'],
+        expression: 'provideNotifications()',
+      },
+    ],
     tsCode: `import { Component, inject } from '@angular/core';
 import { NotificationService } from '@angular-helpers/browser-web-apis';
 

@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DemoCardComponent } from './demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK, DemoCardComponent } from './demo-card.component';
 import { StackBlitzService } from './stackblitz.service';
 
 @Component({
@@ -48,6 +48,9 @@ describe('DemoCardComponent', () => {
     const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TypeScript', 'HTML']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('aria-controls')).toMatch(/-panel-preview$/);
+    expect(tabs[1].getAttribute('aria-controls')).toBeNull();
+    expect(tabs[2].getAttribute('aria-controls')).toBeNull();
     expect(el.querySelector('app-code-block')).toBeNull();
 
     // Mutate live demo state in Preview
@@ -62,6 +65,8 @@ describe('DemoCardComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('aria-controls')).toMatch(/-panel-ts$/);
+    expect(tabs[2].getAttribute('aria-controls')).toBeNull();
     expect(el.querySelector('app-code-block')).toBeTruthy();
     expect(el.textContent).toContain('PageVisibilityDemoComponent');
 
@@ -71,6 +76,8 @@ describe('DemoCardComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[2].getAttribute('aria-controls')).toMatch(/-panel-html$/);
+    expect(tabs[1].getAttribute('aria-controls')).toBeNull();
     expect(el.querySelector('app-code-block')).toBeTruthy();
     expect(el.textContent).toContain('<p>Visible</p>');
 
@@ -188,6 +195,93 @@ describe('DemoCardComponent', () => {
     expect(el.textContent).toContain('standalone-demo.component.ts');
   });
 
+  it('forwards providers and extraFiles from DemoCardConfig to StackBlitzService', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demo', {
+      id: 'configured-demo',
+      title: 'Configured Demo',
+      sourcePath: 'libs/security/src/services/web-crypto.service.ts',
+      packageName: '@angular-helpers/security',
+      providers: [
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withWebCrypto'],
+          expression: 'provideSecurity(withWebCrypto())',
+        },
+      ],
+      extraFiles: {
+        'src/app/echo.worker.ts': "addEventListener('message', () => {});",
+      },
+      tsCode: `import { Component } from '@angular/core';
+@Component({ selector: 'app-demo', templateUrl: './app.component.html' })
+export class AppComponent {}`,
+      htmlCode: '<p>ok</p>',
+    });
+    fixture.detectChanges();
+
+    const sbBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label^="Open in StackBlitz:"]',
+    );
+    sbBtn?.click();
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Configured Demo',
+        providers: [
+          {
+            importFrom: '@angular-helpers/security',
+            imports: ['provideSecurity', 'withWebCrypto'],
+            expression: 'provideSecurity(withWebCrypto())',
+          },
+        ],
+        extraFiles: {
+          'src/app/echo.worker.ts': "addEventListener('message', () => {});",
+        },
+      }),
+    );
+    openSpy.mockRestore();
+  });
+
+  it('hides the Docs link when hideDocsLink input is true while preserving Source, Report Issue, and StackBlitz', () => {
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demoId', 'clipboard');
+    fixture.componentRef.setInput('title', 'Clipboard API');
+    fixture.componentRef.setInput('docsRoute', '/docs/browser-web-apis/clipboard');
+    fixture.componentRef.setInput(
+      'sourcePath',
+      'apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts',
+    );
+    fixture.componentRef.setInput('packageName', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('tsCode', 'export class ClipboardDemoComponent {}');
+    fixture.componentRef.setInput('htmlCode', '<p>ok</p>');
+    fixture.componentRef.setInput('hideDocsLink', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
+    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
+  });
+
+  it('hides the Docs link when DEMO_CARD_HIDE_DOCS_LINK token is provided as true', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [provideRouter([]), { provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true }],
+    });
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
+  });
   it('resolves metadata and code from a DemoCardConfig object and falls back cleanly when inputs are omitted', async () => {
     const stackBlitz = TestBed.inject(StackBlitzService);
     const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});

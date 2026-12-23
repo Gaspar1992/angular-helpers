@@ -2,18 +2,23 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
+import VectorSource from 'ol/source/Vector';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import { OlInteractionService } from './interaction.service';
 import { InteractionStateService } from './interaction-state.service';
 import { SelectInteractionService } from './select-interaction.service';
-import { DrawInteractionService } from './draw-interaction.service';
-import { ModifyInteractionService } from './modify-interaction.service';
 import type { ManagedInteraction } from './types';
 
 const createMapServiceStub = () => {
   let onReadyCb: ((m: unknown) => void) | null = null;
+  const mapStub = {
+    id: 'fake-map',
+    addInteraction: vi.fn(),
+    removeInteraction: vi.fn(),
+  };
   return {
-    map: { id: 'fake-map' },
+    map: mapStub,
     getMap() {
       return this.map;
     },
@@ -34,10 +39,15 @@ const passthroughZone = {
 
 const buildService = () => {
   const mapService = createMapServiceStub();
-
   const stateService = new InteractionStateService();
+  const vectorSource = new VectorSource();
+  const layerService = {
+    getLayer: vi.fn((layerId: string) =>
+      layerId === 'draw-layer' ? { getSource: () => vectorSource } : undefined,
+    ),
+  };
 
-  // Sub-services as spies that simulate adding the managed interaction to state
+  // Select is injected eagerly; Draw and Modify are loaded lazily on demand
   const selectService = {
     createSelectInteraction: vi.fn((id: string, config: Record<string, unknown> = {}) => {
       const cleanup = vi.fn();
@@ -53,31 +63,6 @@ const buildService = () => {
       stateService.addInteraction(managed);
     }),
   };
-  const drawService = {
-    createDrawInteraction: vi.fn((id: string, config: Record<string, unknown> = {}) => {
-      const managed: ManagedInteraction = {
-        id,
-        type: 'draw',
-        olInteraction: {} as never,
-        config: { active: true, ...config },
-        cleanup: vi.fn(),
-      };
-      stateService.addInteraction(managed);
-      return true;
-    }),
-  };
-  const modifyService = {
-    createModifyInteraction: vi.fn((id: string, config: Record<string, unknown> = {}) => {
-      const managed: ManagedInteraction = {
-        id,
-        type: 'modify',
-        olInteraction: {} as never,
-        config: { active: true, ...config },
-        cleanup: vi.fn(),
-      };
-      stateService.addInteraction(managed);
-    }),
-  };
 
   const injector = Injector.create({
     providers: [
@@ -85,13 +70,12 @@ const buildService = () => {
       { provide: OlZoneHelper, useValue: passthroughZone },
       { provide: InteractionStateService, useValue: stateService },
       { provide: SelectInteractionService, useValue: selectService },
-      { provide: DrawInteractionService, useValue: drawService },
-      { provide: ModifyInteractionService, useValue: modifyService },
+      { provide: OlLayerService, useValue: layerService },
     ],
   });
 
   const svc = runInInjectionContext(injector, () => new OlInteractionService());
-  return { svc, mapService, stateService, selectService, drawService, modifyService };
+  return { svc, mapService, stateService, selectService, layerService };
 };
 
 describe('OlInteractionService', () => {
@@ -132,43 +116,121 @@ describe('OlInteractionService', () => {
     expect(ctx.svc.isActive('s1')).toBe(false);
   });
 
-  it('enableDraw delegates to DrawInteractionService and exposes isActive and cleanup', () => {
+  it('enableDraw lazily loads draw implementation and exposes isActive and cleanup', async () => {
     const handle = ctx.svc.enableDraw('d1', { type: 'Point' });
 
-    expect(ctx.drawService.createDrawInteraction).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('d1')).toBe(true);
+    });
     expect(handle.isActive()).toBe(true);
-    expect(ctx.svc.isActive('d1')).toBe(true);
+    expect(ctx.mapService.map.addInteraction).toHaveBeenCalledTimes(2);
 
     handle.cleanup();
     expect(ctx.svc.isActive('d1')).toBe(false);
+    expect(ctx.mapService.map.removeInteraction).toHaveBeenCalledTimes(2);
   });
 
-  it('enableDraw is idempotent for the same id and isActive() is false on re-call', () => {
+  it('enableDraw is idempotent for the same id while in-flight and after activation', async () => {
     ctx.svc.enableDraw('d1', { type: 'Point' });
-    const handle = ctx.svc.enableDraw('d1', { type: 'Point' });
-    expect(handle.isActive()).toBe(false);
-    expect(ctx.drawService.createDrawInteraction).toHaveBeenCalledOnce();
+    const inFlightDuplicate = ctx.svc.enableDraw('d1', { type: 'Point' });
+    expect(inFlightDuplicate.isActive()).toBe(false);
 
-    handle.cleanup();
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('d1')).toBe(true);
+    });
+    const callsAfterFirst = ctx.mapService.map.addInteraction.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThan(0);
+
+    const activeDuplicate = ctx.svc.enableDraw('d1', { type: 'Point' });
+    expect(activeDuplicate.isActive()).toBe(false);
+    expect(ctx.mapService.map.addInteraction).toHaveBeenCalledTimes(callsAfterFirst);
+
+    activeDuplicate.cleanup();
     expect(ctx.svc.isActive('d1')).toBe(false);
   });
 
-  it('enableModify delegates to ModifyInteractionService and tracks state', () => {
-    const handle = ctx.svc.enableModify('m1', {});
-    expect(ctx.modifyService.createModifyInteraction).toHaveBeenCalledOnce();
-    expect(ctx.svc.isActive('m1')).toBe(true);
+  it('disableInteraction cancels an in-flight enableDraw before attachment', async () => {
+    ctx.svc.enableDraw('d-cancel', { type: 'Point' });
+    ctx.svc.disableInteraction('d-cancel');
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ctx.mapService.map.addInteraction).not.toHaveBeenCalled();
+    expect(ctx.svc.isActive('d-cancel')).toBe(false);
+  });
+
+  it('enableModify lazily loads modify implementation and tracks state', async () => {
+    const handle = ctx.svc.enableModify('m1', { source: 'draw-layer' });
+
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('m1')).toBe(true);
+    });
+    expect(ctx.mapService.map.addInteraction).toHaveBeenCalledTimes(2);
 
     handle.cleanup();
     expect(ctx.svc.isActive('m1')).toBe(false);
+    expect(ctx.mapService.map.removeInteraction).toHaveBeenCalledTimes(2);
   });
 
-  it('enableModify is idempotent for the same id and its cleanup disables the interaction', () => {
-    ctx.svc.enableModify('m1');
-    const duplicateHandle = ctx.svc.enableModify('m1');
-    expect(ctx.modifyService.createModifyInteraction).toHaveBeenCalledOnce();
+  it('enableModify is idempotent for the same id while in-flight and after activation', async () => {
+    ctx.svc.enableModify('m1', { source: 'draw-layer' });
+    const inFlightDuplicate = ctx.svc.enableModify('m1', { source: 'draw-layer' });
 
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('m1')).toBe(true);
+    });
+    const callsAfterFirst = ctx.mapService.map.addInteraction.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThan(0);
+
+    const duplicateHandle = ctx.svc.enableModify('m1', { source: 'draw-layer' });
+    expect(ctx.mapService.map.addInteraction).toHaveBeenCalledTimes(callsAfterFirst);
+
+    inFlightDuplicate.cleanup();
     duplicateHandle.cleanup();
     expect(ctx.svc.isActive('m1')).toBe(false);
+  });
+
+  it('disableInteraction cancels an in-flight enableModify before attachment', async () => {
+    ctx.svc.enableModify('m-cancel', { source: 'draw-layer' });
+    ctx.svc.disableInteraction('m-cancel');
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ctx.mapService.map.addInteraction).not.toHaveBeenCalled();
+    expect(ctx.svc.isActive('m-cancel')).toBe(false);
+  });
+
+  it('instantiates DrawInteractionService and ModifyInteractionService lazily when not pre-provided', async () => {
+    const mapStub = {
+      addInteraction: vi.fn(),
+      removeInteraction: vi.fn(),
+    };
+    const mapService = {
+      getMap: () => mapStub,
+      onReady: (cb: (m: unknown) => void) => cb(mapStub),
+    };
+    const stateService = new InteractionStateService();
+    const layerService = { getLayer: vi.fn().mockReturnValue(undefined) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: OlMapService, useValue: mapService },
+        { provide: OlZoneHelper, useValue: passthroughZone },
+        { provide: InteractionStateService, useValue: stateService },
+        { provide: SelectInteractionService, useValue: { createSelectInteraction: vi.fn() } },
+        { provide: OlLayerService, useValue: layerService },
+      ],
+    });
+
+    const svc = runInInjectionContext(injector, () => new OlInteractionService());
+    svc.enableDraw('lazy-draw', { type: 'Point' });
+
+    await vi.waitFor(() => {
+      expect(svc.isActive('lazy-draw')).toBe(true);
+    });
+    expect(mapStub.addInteraction).toHaveBeenCalled();
+
+    svc.disableInteraction('lazy-draw');
+    expect(svc.isActive('lazy-draw')).toBe(false);
+    expect(mapStub.removeInteraction).toHaveBeenCalled();
   });
 
   it('disableInteraction calls cleanup, removes from state, and clears selection if it was a select', () => {
@@ -190,8 +252,11 @@ describe('OlInteractionService', () => {
     expect(() => ctx.svc.disableInteraction('missing')).not.toThrow();
   });
 
-  it('disableInteraction does NOT clear selection when removing a non-select interaction', () => {
+  it('disableInteraction does NOT clear selection when removing a non-select interaction', async () => {
     ctx.svc.enableDraw('d1', { type: 'Point' });
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('d1')).toBe(true);
+    });
     ctx.stateService.setSelectedFeatures([
       { id: '1', geometry: { type: 'Point', coordinates: [0, 0] } },
     ]);
@@ -200,10 +265,14 @@ describe('OlInteractionService', () => {
     expect(ctx.svc.hasSelection()).toBe(true);
   });
 
-  it('disableAll removes every tracked interaction', () => {
-    ctx.svc.enableSelect('s1');
-    ctx.svc.enableDraw('d1', { type: 'Point' });
-    ctx.svc.enableModify('m1');
+  it('disableAll removes every tracked and pending interaction', async () => {
+    ctx.svc.enableSelect('s1', { exclusive: false });
+    ctx.svc.enableDraw('d1', { type: 'Point', exclusive: false });
+    ctx.svc.enableModify('m1', { source: 'draw-layer', exclusive: false });
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('d1')).toBe(true);
+      expect(ctx.svc.isActive('m1')).toBe(true);
+    });
 
     ctx.svc.disableAll();
 
@@ -240,9 +309,12 @@ describe('OlInteractionService', () => {
     expect(ctx.svc.hasSelection()).toBe(false);
   });
 
-  it('getInteractionState mirrors stateService.getInteractionState', () => {
+  it('getInteractionState mirrors stateService.getInteractionState', async () => {
     ctx.svc.enableSelect('s1', { exclusive: false });
     ctx.svc.enableDraw('d1', { type: 'Point', exclusive: false });
+    await vi.waitFor(() => {
+      expect(ctx.svc.isActive('d1')).toBe(true);
+    });
 
     expect(ctx.svc.getInteractionState()).toEqual([
       { id: 's1', type: 'select', active: true },

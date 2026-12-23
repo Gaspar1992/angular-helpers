@@ -144,4 +144,227 @@ describe('InMemoryStorageTransport', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(cb1).toHaveBeenCalledWith(undefined);
   });
+
+  it.each([1, 3, 5])(
+    'should encrypt once and skip decrypt and read on encrypted write with %i listener(s)',
+    async (listenerCount) => {
+      const encryptSpy = vi.fn(encrypt);
+      const decryptSpy = vi.fn(decrypt);
+      const spiedTransport = new InMemoryStorageTransport(passphrase, undefined, {
+        crypto: { encrypt: encryptSpy, decrypt: decryptSpy },
+      });
+      const readSpy = vi.spyOn(spiedTransport, 'read');
+
+      const received: Array<{ secret: string; nested: { count: number } }> = [];
+      for (let i = 0; i < listenerCount; i++) {
+        spiedTransport.onChange<{ secret: string; nested: { count: number } }>('encFanOut', (v) => {
+          received.push(v);
+        });
+      }
+
+      const payload = { secret: 'top-secret', nested: { count: 1 } };
+      await spiedTransport.write('encFanOut', payload, { encrypt: true });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(encryptSpy).toHaveBeenCalledTimes(1);
+      expect(decryptSpy).not.toHaveBeenCalled();
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(received).toHaveLength(listenerCount);
+      for (const item of received) {
+        expect(item).toEqual(payload);
+        expect(item).not.toBe(payload);
+      }
+    },
+  );
+
+  it('should deserialize plaintext only once for 10 listeners with JSON and custom serializer', async () => {
+    const jsonParseSpy = vi.spyOn(JSON, 'parse');
+    const jsonReceived: Array<{ items: number[] }> = [];
+    for (let i = 0; i < 10; i++) {
+      transport.onChange<{ items: number[] }>('tenListenersJson', (val) => {
+        jsonReceived.push(val);
+      });
+    }
+
+    await transport.write('tenListenersJson', { items: [1, 2, 3] });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(jsonParseSpy).toHaveBeenCalledTimes(1);
+    expect(jsonReceived).toHaveLength(10);
+    jsonParseSpy.mockRestore();
+
+    const toonDeserialize = vi.fn((text: string) => JSON.parse(text));
+    const toonSerialize = vi.fn((data: unknown) => JSON.stringify(data));
+    const toonTransport = new InMemoryStorageTransport(passphrase, undefined, {
+      serializers: [{ name: 'toon', serialize: toonSerialize, deserialize: toonDeserialize }],
+    });
+    const toonReceived: Array<{ items: number[] }> = [];
+    for (let i = 0; i < 10; i++) {
+      toonTransport.onChange<{ items: number[] }>('tenListenersToon', (val) => {
+        toonReceived.push(val);
+      });
+    }
+
+    await toonTransport.write('tenListenersToon', { items: [4, 5, 6] }, { serializer: 'toon' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(toonSerialize).toHaveBeenCalledTimes(1);
+    expect(toonDeserialize).toHaveBeenCalledTimes(1);
+    expect(toonReceived).toHaveLength(10);
+  });
+
+  it('should not perform an extra structuredClone when only one listener is registered', async () => {
+    const cloneSpy = vi.spyOn(globalThis, 'structuredClone');
+    const received: Array<{ a: number }> = [];
+
+    transport.onChange<{ a: number }>('singleListenerKey', (val) => {
+      received.push(val);
+    });
+
+    const original = { a: 42 };
+    await transport.write('singleListenerKey', original);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(cloneSpy).not.toHaveBeenCalled();
+    expect(received).toEqual([{ a: 42 }]);
+    expect(received[0]).not.toBe(original);
+    cloneSpy.mockRestore();
+  });
+
+  it('should deeply isolate objects across multiple listeners, caller input, and later reads', async () => {
+    const original = { nested: { items: [1, 2] } };
+    const received1: Array<{ nested: { items: number[] } }> = [];
+    const received2: Array<{ nested: { items: number[] } }> = [];
+    const received3: Array<{ nested: { items: number[] } }> = [];
+
+    transport.onChange<{ nested: { items: number[] } }>('isolatedKey', (val) => {
+      val.nested.items.push(99);
+      received1.push(val);
+    });
+    transport.onChange<{ nested: { items: number[] } }>('isolatedKey', (val) => {
+      val.nested.items.push(100);
+      received2.push(val);
+    });
+    transport.onChange<{ nested: { items: number[] } }>('isolatedKey', (val) => {
+      received3.push(val);
+    });
+
+    await transport.write('isolatedKey', original);
+    // Mutating caller object immediately after write must not affect listeners or store
+    original.nested.items.push(777);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(received1[0].nested.items).toEqual([1, 2, 99]);
+    expect(received2[0].nested.items).toEqual([1, 2, 100]);
+    expect(received3[0].nested.items).toEqual([1, 2]);
+
+    const stored = await transport.read<{ nested: { items: number[] } }>('isolatedKey');
+    expect(stored).toEqual({ nested: { items: [1, 2] } });
+  });
+
+  it('should preserve __proto__ own properties safely across multiple listeners', async () => {
+    const received: Array<Record<string, unknown>> = [];
+    transport.onChange<Record<string, unknown>>('protoKey', (val) => received.push(val));
+    transport.onChange<Record<string, unknown>>('protoKey', (val) => received.push(val));
+
+    const payload = JSON.parse('{"__proto__":{"polluted":true},"safe":1}') as Record<
+      string,
+      unknown
+    >;
+    await transport.write('protoKey', payload);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(received).toHaveLength(2);
+    expect(Object.prototype.hasOwnProperty.call(received[0], '__proto__')).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(received[1], '__proto__')).toBe(true);
+    expect((received[0] as { polluted?: boolean }).polluted).toBeUndefined();
+    expect(received[0]['safe']).toBe(1);
+    expect(received[0]).not.toBe(received[1]);
+  });
+
+  it('should not invoke listeners when deserialized value or serialized plaintext is undefined', async () => {
+    const jsonCallback = vi.fn();
+    transport.onChange('undefJsonKey', jsonCallback);
+
+    await transport.write('undefJsonKey', undefined);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(jsonCallback).not.toHaveBeenCalled();
+
+    const customTransport = new InMemoryStorageTransport(passphrase, undefined, {
+      serializers: [
+        {
+          name: 'toon',
+          serialize: () => 'serialized-undef',
+          deserialize: () => undefined as never,
+        },
+      ],
+    });
+    const toonCallback = vi.fn();
+    customTransport.onChange('undefToonKey', toonCallback);
+
+    await customTransport.write('undefToonKey', { value: 1 }, { serializer: 'toon' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(toonCallback).not.toHaveBeenCalled();
+  });
+
+  it('should fall back to deserializeWithStrategies when structuredClone fails on custom serializer output', async () => {
+    const deserialize = vi.fn((text: string) => {
+      const parsed = JSON.parse(text) as { count: number };
+      return {
+        count: parsed.count,
+        // Functions cannot be cloned by structuredClone
+        compute: () => parsed.count * 2,
+      };
+    });
+    const customTransport = new InMemoryStorageTransport(passphrase, undefined, {
+      serializers: [
+        {
+          name: 'toon',
+          serialize: (data) => JSON.stringify(data),
+          deserialize,
+        },
+      ],
+    });
+
+    const received: Array<{ count: number; compute: () => number }> = [];
+    customTransport.onChange<{ count: number; compute: () => number }>('fallbackKey', (val) => {
+      val.count += 10;
+      received.push(val);
+    });
+    customTransport.onChange<{ count: number; compute: () => number }>('fallbackKey', (val) => {
+      received.push(val);
+    });
+
+    await customTransport.write('fallbackKey', { count: 5 }, { serializer: 'toon' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(received).toHaveLength(2);
+    expect(received[0]).not.toBe(received[1]);
+    expect(received[0].count).toBe(15);
+    expect(received[1].count).toBe(5);
+    expect(received[1].compute()).toBe(10);
+    // 1 initial deserialize + 1 fallback deserialize for the first listener
+    expect(deserialize).toHaveBeenCalledTimes(2);
+  });
+
+  it('should not reject write or block subsequent listeners when a listener throws synchronously or asynchronously', async () => {
+    const syncThrow = vi.fn(() => {
+      throw new Error('Sync failure');
+    });
+    const asyncThrow = vi.fn(async () => {
+      throw new Error('Async failure');
+    });
+    const healthy = vi.fn();
+
+    transport.onChange('errorIsolationKey', syncThrow);
+    transport.onChange('errorIsolationKey', asyncThrow);
+    transport.onChange('errorIsolationKey', healthy);
+
+    await expect(transport.write('errorIsolationKey', { ok: true })).resolves.toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(syncThrow).toHaveBeenCalledWith({ ok: true });
+    expect(asyncThrow).toHaveBeenCalledWith({ ok: true });
+    expect(healthy).toHaveBeenCalledWith({ ok: true });
+  });
 });

@@ -115,4 +115,38 @@ describe('CodeBlockComponent', () => {
     const codeEl: HTMLElement = fixture.nativeElement.querySelector('code');
     expect(codeEl.textContent).toBe('const x: number = 42;');
   });
+
+  it('should return cleanly without copying when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const fixture = createFixture('browser');
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance as any;
+    await cmp.copy();
+    expect(cmp.copied()).toBe(false);
+  });
+
+  it('should return cleanly when navigator is undefined', async () => {
+    const originalNav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      const fixture = createFixture('browser');
+      fixture.detectChanges();
+
+      const cmp = fixture.componentInstance as any;
+      await cmp.copy();
+      expect(cmp.copied()).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: originalNav,
+        configurable: true,
+      });
+    }
+  });
 });

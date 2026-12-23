@@ -2,6 +2,8 @@
 title: 'Angular v22: Injection Context Assertions and Hybrid Workers'
 date: '2026-06-24'
 author: 'Gaspar'
+tags: ['angular', 'v22', 'injection-context', 'web-workers', 'vitals', 'animations', 'ux']
+package: 'none'
 ---
 
 # Angular v22: Injection Context Assertions and Hybrid Workers

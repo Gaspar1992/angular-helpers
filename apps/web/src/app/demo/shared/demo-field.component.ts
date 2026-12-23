@@ -44,10 +44,7 @@ import { Component, computed, input } from '@angular/core';
               class="text-[11px] text-error font-black uppercase tracking-widest mt-1 flex items-center gap-2 m-0"
               [attr.data-testid]="errorTestId() || null"
             >
-              <span
-                class="w-1.5 h-1.5 rounded-full bg-error animate-pulse shrink-0"
-                aria-hidden="true"
-              ></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-error shrink-0" aria-hidden="true"></span>
               {{ err }}
             </p>
           }

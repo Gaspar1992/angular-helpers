@@ -4,11 +4,16 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { PUBLIC_DEMO_SECTIONS, type DemoSection } from '../config/demo.config';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
-import { PackageManagerService } from '../../core/services/package-manager.service';
+import {
+  PACKAGE_MANAGERS,
+  PackageManagerService,
+  type PackageManager,
+} from '../../core/services/package-manager.service';
+import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 @Component({
   selector: 'app-demo-home',
-  imports: [RouterLink, DemoHeroComponent, PackageIconComponent],
+  imports: [RouterLink, DemoHeroComponent, PackageIconComponent, RovingFocusDirective],
   template: `
     <div class="demo-page">
       <app-demo-hero
@@ -23,24 +28,56 @@ import { PackageManagerService } from '../../core/services/package-manager.servi
         ]"
       />
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <!-- Shared Package Manager Switcher -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-base-200/75 border border-base-content/10"
+        data-testid="demo-home-pm-switcher"
+      >
+        <span class="text-xs font-semibold text-base-content/75">Install with</span>
+        <div
+          class="flex flex-wrap items-center gap-1"
+          role="tablist"
+          aria-label="Package manager"
+          appRovingFocus="horizontal"
+          (activeIndexChange)="selectManager(managers[$event])"
+        >
+          @for (pm of managers; track pm) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="pmService.current() === pm"
+              [attr.tabindex]="pmService.current() === pm ? 0 : -1"
+              class="rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+              [class.bg-primary]="pmService.current() === pm"
+              [class.text-primary-content]="pmService.current() === pm"
+              [class.text-base-content/70]="pmService.current() !== pm"
+              [class.hover:text-base-content]="pmService.current() !== pm"
+              (click)="selectManager(pm)"
+            >
+              {{ pm }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         @for (section of sections; track section.path) {
           <article
-            class="demo-card flex flex-col gap-4 p-6 text-base-content transition-colors hover:border-primary/40"
+            class="demo-card flex flex-col gap-3.5 p-5 text-base-content transition-colors hover:border-primary/40"
             [attr.data-testid]="'demo-card-' + section.path.replace('/demo/', '')"
           >
             <div
-              class="p-3 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit"
+              class="p-2.5 bg-base-content/5 rounded-2xl border border-base-content/10 shadow-inner w-fit"
             >
-              <app-package-icon [pkg]="section.packageName" [size]="32" />
+              <app-package-icon [pkg]="section.packageName" [size]="28" />
             </div>
 
             <div>
-              <h2 class="text-xl font-black text-base-content m-0 mb-2 tracking-tight">
+              <h2 class="text-lg font-black text-base-content m-0 mb-1.5 tracking-tight">
                 {{ section.title }}
               </h2>
               <code
-                class="inline-block text-[11px] font-mono text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-lg"
+                class="inline-block text-[11px] font-mono text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg"
               >
                 {{ section.packageName }}
               </code>
@@ -50,12 +87,32 @@ import { PackageManagerService } from '../../core/services/package-manager.servi
               {{ section.description }}
             </p>
 
+            @if (section.subDemos?.length) {
+              <div
+                class="flex flex-wrap items-center gap-1.5"
+                data-testid="demo-card-subdemos"
+                role="group"
+                [attr.aria-label]="section.title + ' sub-demos'"
+              >
+                @for (sub of section.subDemos; track sub.path) {
+                  <a
+                    [routerLink]="sub.path"
+                    class="inline-flex items-center min-h-[26px] px-2.5 py-0.5 rounded-full bg-base-200/80 hover:bg-primary/15 border border-base-content/10 hover:border-primary/35 text-xs font-semibold text-base-content/85 hover:text-primary no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {{ sub.label }}
+                  </a>
+                }
+              </div>
+            }
+
             <!-- Quick-Install Strip -->
             <div
               class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-base-100/90 border border-base-content/10"
               data-testid="demo-card-install-strip"
             >
-              <code class="font-mono text-[11px] text-base-content/85 truncate select-all">
+              <code
+                class="font-mono text-[11px] text-base-content/85 whitespace-normal break-words leading-snug min-w-0 flex-1 select-all"
+              >
                 {{ pmService.getInstallCommand(section.npmPackage) }}
               </code>
               <button
@@ -101,10 +158,15 @@ import { PackageManagerService } from '../../core/services/package-manager.servi
 })
 export class DemoHomeComponent {
   protected readonly sections = PUBLIC_DEMO_SECTIONS;
+  protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
   protected readonly pmService = inject(PackageManagerService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   protected readonly copiedPath = signal<string | null>(null);
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected selectManager(pm: PackageManager): void {
+    this.pmService.setPackageManager(pm);
+  }
 
   protected copyInstallCommand(section: DemoSection): void {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {

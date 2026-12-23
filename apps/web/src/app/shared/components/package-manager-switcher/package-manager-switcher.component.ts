@@ -16,7 +16,6 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
-import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
 export interface PackageInstallOption {
   label: string;
@@ -25,25 +24,30 @@ export interface PackageInstallOption {
 
 @Component({
   selector: 'app-package-manager-switcher',
-  imports: [RovingFocusDirective, ScrollableRegionDirective],
+  imports: [RovingFocusDirective],
   template: `
     <div
       class="flex flex-col gap-2.5 bg-base-200 border border-border-subtle min-w-0 max-w-full"
-      [class.p-2.5]="compact()"
+      [class.p-3]="stackedCompact()"
+      [class.p-2.5]="compact() && !stackedCompact()"
       [class.rounded-xl]="compact()"
-      [class.lg:flex-row]="compact()"
-      [class.lg:items-center]="compact()"
-      [class.lg:justify-between]="compact()"
+      [class.lg:flex-row]="compact() && !stackedCompact()"
+      [class.lg:items-center]="compact() && !stackedCompact()"
+      [class.lg:justify-between]="compact() && !stackedCompact()"
       [class.p-4]="!compact()"
       [class.rounded-2xl]="!compact()"
       [class.sm:flex-row]="!compact()"
       [class.sm:items-center]="!compact()"
       [class.sm:justify-between]="!compact()"
     >
-      <div class="flex flex-wrap items-center gap-2 min-w-0 shrink-0">
+      <div
+        class="flex flex-wrap items-center gap-2 min-w-0 max-w-full shrink-0"
+        [class.w-full]="stackedCompact()"
+        [class.justify-between]="stackedCompact()"
+      >
         <div
-          class="flex items-center shrink-0"
-          [class.gap-0.5]="compact()"
+          class="flex flex-wrap items-center min-w-0 max-w-full"
+          [class.gap-1]="compact()"
           [class.gap-1.5]="!compact()"
           role="tablist"
           aria-label="Package manager"
@@ -58,11 +62,9 @@ export interface PackageInstallOption {
               [attr.aria-selected]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               [attr.aria-controls]="uid + '-panel'"
-              class="rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+              class="inline-flex items-center justify-center min-h-6 min-w-6 py-1 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
               [class.px-2]="compact()"
-              [class.py-1]="compact()"
               [class.px-3]="!compact()"
-              [class.py-1]="!compact()"
               [class.font-bold]="pmService.current() === pm || !compact()"
               [class.font-medium]="pmService.current() !== pm && compact()"
               [class.bg-primary]="pmService.current() === pm"
@@ -78,7 +80,7 @@ export interface PackageInstallOption {
 
         @if (packages().length > 1) {
           <select
-            class="select select-xs bg-base-100 border border-base-300 rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[180px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+            class="select select-xs bg-base-100 border border-base-300 rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
             aria-label="Select package"
             [value]="selectedPkg()"
             (change)="onPackageChange($event)"
@@ -96,22 +98,19 @@ export interface PackageInstallOption {
         role="tabpanel"
         [id]="uid + '-panel'"
         [attr.aria-labelledby]="tabId(pmService.current())"
-        class="flex items-center justify-between gap-2.5 bg-base-100 border border-base-300 font-mono min-w-0 max-w-full"
+        class="flex items-center justify-between gap-2.5 bg-base-100 border border-base-300 font-mono text-xs min-w-0 max-w-full"
+        [class.w-full]="stackedCompact()"
         [class.px-3]="compact()"
         [class.py-1.5]="compact()"
         [class.rounded-lg]="compact()"
-        [class.text-xs]="compact()"
-        [class.lg:flex-1]="compact()"
-        [class.lg:max-w-[420px]]="compact()"
+        [class.lg:flex-1]="compact() && !stackedCompact()"
         [class.px-3.5]="!compact()"
         [class.py-2]="!compact()"
         [class.rounded-xl]="!compact()"
-        [class.text-xs]="!compact()"
         [class.sm:text-sm]="!compact()"
       >
         <code
-          class="text-base-content/90 select-all overflow-x-auto whitespace-nowrap no-scrollbar min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
-          [appScrollableRegion]="'Install command'"
+          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >
@@ -144,6 +143,7 @@ export class PackageManagerSwitcherComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
+  protected readonly stackedCompact = computed(() => this.compact() && this.packages().length > 1);
   protected readonly selectedPkg = linkedSignal(() => this.pkg());
   protected readonly copied = signal(false);
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.selectedPkg()));

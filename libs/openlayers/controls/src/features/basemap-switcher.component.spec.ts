@@ -74,4 +74,45 @@ describe('OlBasemapSwitcherComponent', () => {
 
     expect(result.query('.ol-basemap-switcher--top-center')).toBeTruthy();
   });
+
+  it('exposes aria-pressed on items, hides decorative icons, and closes on Escape restoring focus', async () => {
+    const result = await render(OlBasemapSwitcherComponent, {
+      inputs: {
+        basemaps: sampleBasemaps,
+        activeBasemap: 'satellite',
+      },
+    });
+
+    const toggleBtn = result.query('.ol-basemap-switcher__toggle') as HTMLButtonElement;
+    expect(toggleBtn.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    result.click('.ol-basemap-switcher__toggle');
+
+    const items = Array.from(
+      result.fixture.nativeElement.querySelectorAll(
+        '.ol-basemap-switcher__item',
+      ) as NodeListOf<HTMLButtonElement>,
+    );
+    expect(items.map((item) => item.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+    ]);
+
+    const icons = Array.from(
+      result.fixture.nativeElement.querySelectorAll(
+        '.ol-basemap-switcher__icon',
+      ) as NodeListOf<HTMLElement>,
+    );
+    expect(icons.every((icon) => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
+
+    // Escape closes the expanded panel and returns focus to toggle button
+    items[0].focus();
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    result.fixture.detectChanges();
+
+    expect(result.query('.ol-basemap-switcher__panel')).toBeNull();
+    expect(document.activeElement).toBe(toggleBtn);
+  });
 });

@@ -13,6 +13,7 @@ import {
   injectIntersectionObserver,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -21,8 +22,13 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 @Component({
   selector: 'app-intersection-observer-demo',
   providers: [IntersectionObserverService],
-  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  imports: [
+    DemoCardComponent,
+    CodeBlockComponent,
+    ApiSupportBannerComponent,
+    ApiModeToggleComponent,
+  ],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner
@@ -40,26 +46,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
         <div apiControls class="svc-controls mb-8">
-          <div class="segmented" role="group" aria-label="API mode">
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Service'"
-              [attr.aria-pressed]="apiMode() === 'Service'"
-              (click)="setMode('Service')"
-            >
-              Service
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Signal Fn'"
-              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-              (click)="setMode('Signal Fn')"
-            >
-              Signal Fn
-            </button>
-          </div>
+          <app-api-mode-toggle [mode]="apiMode()" (modeChange)="setMode($event)" />
           @if (apiMode() === 'Service') {
             <button
               type="button"
@@ -169,7 +156,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   readonly intersectScrollRef = viewChild<ElementRef>('intersectScroll');
   readonly isIntersecting = signal(false);
   readonly observing = signal(false);
-  readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly apiMode = signal<DemoApiMode>('Service');
   readonly error = signal<NormalizedApiError | null>(null);
   readonly fnRef = injectIntersectionObserver(this.intersectBoxRef, { threshold: 0.1 });
 
@@ -179,7 +166,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
     });
   }
 
-  setMode(mode: 'Service' | 'Signal Fn'): void {
+  setMode(mode: DemoApiMode): void {
     this.apiMode.set(mode);
   }
 

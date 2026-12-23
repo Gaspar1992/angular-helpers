@@ -60,14 +60,27 @@ export class MapViewComponent {}
 
 ## Secondary Entry Points
 
-| Entry Point                                | Description                                                                                                                |
-| :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| `@angular-helpers/openlayers/core`         | `provideOpenLayers`, `OlMapComponent`, `OlMapService`, `OlTimeService`, generic `Feature<P>`.                              |
-| `@angular-helpers/openlayers/layers`       | `withLayers`, `provideLayerFactories`, `provideFormatFactories`, vector, cluster, heatmap, and WebGL layer components.     |
-| `@angular-helpers/openlayers/controls`     | `withControls`, zoom, attribution, scale-line, fullscreen, rotate, basemap switcher, `<ol-timeline>`.                      |
-| `@angular-helpers/openlayers/interactions` | `withInteractions`, `withSelectInteraction`, `withDrawInteraction`, `withModifyInteraction`, `withMeasurementInteraction`. |
-| `@angular-helpers/openlayers/overlays`     | `withOverlays`, `OlPopupComponent`, `OlTooltipDirective`.                                                                  |
-| `@angular-helpers/openlayers/testing`      | Test harnesses and mocks for OpenLayers specs.                                                                             |
+| Entry Point                                | Description                                                                                                                                                   |
+| :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@angular-helpers/openlayers/core`         | `provideOpenLayers`, `OlMapComponent`, `OlMapService`, `OlTimeService`, generic `Feature<P>`.                                                                 |
+| `@angular-helpers/openlayers/layers`       | `withLayers`, `withKmlFormat`, `withTopoJsonFormat`, `provideLayerFactories`, `provideFormatFactories`, vector, cluster, heatmap, and WebGL layer components. |
+| `@angular-helpers/openlayers/controls`     | `withControls`, zoom, attribution, scale-line, fullscreen, rotate, basemap switcher, `<ol-timeline>`.                                                         |
+| `@angular-helpers/openlayers/interactions` | `withInteractions`, `withSelectInteraction`, `withDrawInteraction`, `withModifyInteraction`, `withMeasurementInteraction`.                                    |
+| `@angular-helpers/openlayers/overlays`     | `withOverlays`, `OlPopupComponent`, `OlTooltipDirective`.                                                                                                     |
+| `@angular-helpers/openlayers/testing`      | Test harnesses and mocks for OpenLayers specs.                                                                                                                |
+
+### Optional Vector Formats (`KML` & `TopoJSON`)
+
+To keep default bundles lean, `withLayers()` registers only `GeoJSON` by default. If your application loads `kml` or `topojson` vector sources, opt in explicitly:
+
+```typescript
+import { provideOpenLayers } from '@angular-helpers/openlayers/core';
+import { withLayers, withKmlFormat, withTopoJsonFormat } from '@angular-helpers/openlayers/layers';
+
+provideOpenLayers(withLayers(), withKmlFormat(), withTopoJsonFormat());
+```
+
+Standalone provider helpers `provideKmlFormat()`, `provideTopoJsonFormat()`, and `provideFormatFactories(...)` are also exported for component or route `providers` arrays.
 
 ---
 

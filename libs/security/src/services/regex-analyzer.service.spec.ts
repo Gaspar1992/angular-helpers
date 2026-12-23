@@ -66,6 +66,34 @@ describe('RegexAnalyzerService', () => {
       }
     });
 
+    it('detects overlapping optional quantifiers inside repeating groups while allowing disjoint optional tokens', async () => {
+      const unsafePatterns = [
+        'KGFhPykrYg==', // (aa?)+b
+        'KGE/YSkrYg==', // (a?a)+b
+        'KGFhP2E/KSti', // (aa?a?)+b
+        'KFthLXpdYT8pK2I=', // ([a-z]a?)+b
+        'KGFbYWJdPykrYg==', // (a[ab]?)+b
+        'KGFiP2E/KStj', // (ab?a?)+c
+        'KGE/YmE/KStj', // (a?ba?)+c
+        'KGFiKGFiKT8pK2M=', // (ab(ab)?)+c
+      ].map(decodePattern);
+
+      for (const pattern of unsafePatterns) {
+        const result = await service.analyzePatternSecurity(pattern);
+        expect(result.safe, `expected "${pattern}" to be unsafe`).toBe(false);
+        expect(result.risk, `expected "${pattern}" to be high risk`).toBe('high');
+        expect(result.warnings).toContain('Nested quantifiers (catastrophic backtracking)');
+      }
+
+      const safePatterns = ['(ab?)+c', '([a-z]-?)+$', '(a?b)+c', '([a-z](-[a-z])?)+$'];
+      for (const pattern of safePatterns) {
+        const result = await service.analyzePatternSecurity(pattern);
+        expect(result.safe, `expected "${pattern}" to be safe`).toBe(true);
+        expect(result.risk, `expected "${pattern}" to be low risk`).toBe('low');
+        expect(result.warnings, `expected "${pattern}" to have no warnings`).toHaveLength(0);
+      }
+    });
+
     it('detects overlapping alternations under repetition such as (a|aa)+$', async () => {
       const patterns = [
         'KGF8YWEpKyQ=', // (a|aa)+$

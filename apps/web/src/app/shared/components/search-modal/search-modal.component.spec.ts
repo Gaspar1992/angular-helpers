@@ -381,4 +381,37 @@ describe('SearchModalComponent', () => {
     const packageLinks = fixture.nativeElement.querySelectorAll('a[href^="/docs/"]');
     expect(packageLinks.length).toBe(9);
   });
+
+  it('passes queryParams on result links and when selecting an active function result', () => {
+    results.set([
+      {
+        id: 'fn:browser-web-apis:clipboard:injectClipboard',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        title: 'injectClipboard()',
+        subtitle: '@angular-helpers/browser-web-apis',
+        description: 'Reactive clipboard function',
+        url: '/docs/browser-web-apis/clipboard',
+        queryParams: { variant: 'fn' },
+        icon: '🌐',
+      },
+    ]);
+    query.set('injectClipboard');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a[role="option"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/docs/browser-web-apis/clipboard?variant=fn');
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenCalledWith(['/docs/browser-web-apis/clipboard'], {
+      queryParams: { variant: 'fn' },
+    });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
 });

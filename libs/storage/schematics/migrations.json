@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../node_modules/@angular-devkit/schematics/collection-schema.json",
+  "schematics": {
+    "migration-v22-8-0": {
+      "version": "22.8.0",
+      "description": "Relocate EntityStore, injectEntityStore, OfflineSyncService, and storage transport imports to secondary entry points.",
+      "factory": "./migrations/v22-8-0/index.js#migrate"
+    }
+  }
+}

@@ -138,11 +138,23 @@ export interface WorkerResponse<TResult = unknown> {
 }
 
 /**
+ * Non-terminal event message from worker to main thread (e.g. Sent, ResponseHeader, DownloadProgress).
+ * Emits on the active request's Observable without settling or completing it.
+ */
+export interface WorkerEventResponse<TEvent = unknown> {
+  type: 'event';
+  requestId: string;
+  event: TEvent;
+}
+
+/**
  * Batched responses from worker to main thread.
  */
 export interface WorkerBatchResponse {
   type: 'batch-response';
-  responses: Array<Omit<WorkerResponse, 'transferables'> | WorkerErrorResponse>;
+  responses: Array<
+    Omit<WorkerResponse, 'transferables'> | WorkerEventResponse | WorkerErrorResponse
+  >;
 }
 
 /**

@@ -12,6 +12,8 @@ import {
   OlInteractionService,
 } from '@angular-helpers/openlayers/interactions';
 import { OlPopupService } from '@angular-helpers/openlayers/overlays';
+import { FeatureInspectorComponent } from './components/feature-inspector.component';
+import { MapTelemetryComponent } from './components/map-telemetry.component';
 import { OpenLayersDemoComponent } from './openlayers-demo.component';
 
 describe('OpenLayersDemoComponent', () => {
@@ -125,27 +127,36 @@ describe('OpenLayersDemoComponent', () => {
     expect(animateViewSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('manages view, layers, interactions, measurement, WebGL points, and feature styling', () => {
+  it('manages view, layers, interactions, measurement, WebGL points, and feature styling', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
 
     const layerService = fixture.debugElement.injector.get(OlLayerService);
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
     const stateService = fixture.debugElement.injector.get(InteractionStateService);
-    const measurementService = fixture.debugElement.injector.get(MeasurementInteractionService);
 
-    vi.spyOn(measurementService, 'startMeasuring').mockImplementation(() => undefined);
-    vi.spyOn(measurementService, 'stopMeasuring').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableModify').mockImplementation(() => undefined);
+    const measurementProto = Object.getPrototypeOf(
+      MeasurementInteractionService.prototype,
+    ) as MeasurementInteractionService;
+    const startMeasuringSpy = vi
+      .spyOn(measurementProto, 'startMeasuring')
+      .mockImplementation(() => undefined);
+    const stopMeasuringSpy = vi
+      .spyOn(measurementProto, 'stopMeasuring')
+      .mockImplementation(() => undefined);
+    vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
+    vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => ({
+      cleanup: vi.fn(),
+      isActive: () => true,
+    }));
+    vi.spyOn(interactionService, 'enableModify').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
     vi.spyOn(interactionService, 'disableInteraction').mockImplementation(() => undefined);
 
     // View & navigation
-    component.onViewChange({ center: [-3.7, 40.42], zoom: 10 });
-    expect(component.center()).toEqual([-3.7, 40.42]);
-    expect(component.zoom()).toBe(10);
-
     component.jumpTo([2.17, 41.38], 12);
     expect(component.center()).toEqual([2.17, 41.38]);
 
@@ -170,16 +181,21 @@ describe('OpenLayersDemoComponent', () => {
     expect(component.selectedCityInfo()?.name).toBe('Barcelona Centro');
     component.clearSelection();
 
-    // Interactions & measurement toggles
+    // Interactions & lazy measurement toggles
     component.toggleSelect();
     component.toggleDraw();
     component.toggleModify();
     component.toggleMeasure();
     expect(component.measureActive()).toBe(true);
+    await vi.waitFor(() => {
+      expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
+    });
     component.onMeasureTypeClick('Polygon');
     expect(component.measureType()).toBe('Polygon');
+    expect(startMeasuringSpy).toHaveBeenCalledWith('Polygon');
     component.toggleMeasure();
     expect(component.measureActive()).toBe(false);
+    expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
     component.onMeasureTypeClick('LineString');
 
     // Toggle when already active
@@ -235,5 +251,215 @@ describe('OpenLayersDemoComponent', () => {
     component.updateSelectedFeatureStyle('f1', { fillColor: 'invalid-color' });
     component.updateSelectedFeatureStyle('f1', {});
     expect(olFeature.changed).toHaveBeenCalledTimes(4);
+
+    startMeasuringSpy.mockRestore();
+    stopMeasuringSpy.mockRestore();
+  });
+
+  it('cancels in-flight lazy MeasurementInteractionService start when toggled off rapidly', async () => {
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+
+    const startMeasuringSpy = vi
+      .spyOn(MeasurementInteractionService.prototype, 'startMeasuring')
+      .mockImplementation(() => undefined);
+
+    // Rapidly toggle on then off before dynamic import resolves
+    component.toggleMeasure();
+    expect(component.measureActive()).toBe(true);
+    component.toggleMeasure();
+    expect(component.measureActive()).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(startMeasuringSpy).not.toHaveBeenCalled();
+
+    startMeasuringSpy.mockRestore();
+  });
+
+  it('defaults activeLayerId to cities and webglActive to true', () => {
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+
+    expect(component.activeLayerId()).toBe('cities');
+    expect(component.webglActive()).toBe(true);
+    expect(component.activeTool()).toBe('none');
+    expect(component.activeToolHint()).toBeNull();
+  });
+
+  it('enforces exclusive tool modes and allows Select alongside Modify only in modify mode', async () => {
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+
+    const interactionService = fixture.debugElement.injector.get(OlInteractionService);
+    const measurementProto = Object.getPrototypeOf(
+      MeasurementInteractionService.prototype,
+    ) as MeasurementInteractionService;
+
+    const startMeasuringSpy = vi
+      .spyOn(measurementProto, 'startMeasuring')
+      .mockImplementation(() => undefined);
+    const stopMeasuringSpy = vi
+      .spyOn(measurementProto, 'stopMeasuring')
+      .mockImplementation(() => undefined);
+    const enableSelectSpy = vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
+    const enableDrawSpy = vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => ({
+      cleanup: vi.fn(),
+      isActive: () => true,
+    }));
+    const enableModifySpy = vi.spyOn(interactionService, 'enableModify').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
+    const disableInteractionSpy = vi
+      .spyOn(interactionService, 'disableInteraction')
+      .mockImplementation(() => undefined);
+
+    // Select -> Draw disables Select
+    component.toggleSelect();
+    expect(component.activeTool()).toBe('select');
+    expect(component.selectActive()).toBe(true);
+    expect(enableSelectSpy).toHaveBeenCalledTimes(1);
+
+    component.toggleDraw();
+    expect(component.activeTool()).toBe('draw');
+    expect(component.selectActive()).toBe(false);
+    expect(component.drawActive()).toBe(true);
+    expect(disableInteractionSpy).toHaveBeenCalledWith('demo-select');
+    expect(enableDrawSpy).toHaveBeenCalledTimes(1);
+    expect(component.activeToolHint()).toBe('Click to add points, double-click to finish');
+
+    // Changing draw shape updates hint
+    component.onDrawTypeClick('Point');
+    expect(component.activeToolHint()).toBe('Click on the map to place a point');
+    component.onDrawTypeClick('Circle');
+    expect(component.activeToolHint()).toBe('Click center, drag to size, click to finish');
+
+    // Draw -> Modify disables Draw and enables Select + Modify
+    component.toggleModify();
+    expect(component.activeTool()).toBe('modify');
+    expect(component.drawActive()).toBe(false);
+    expect(component.modifyActive()).toBe(true);
+    expect(disableInteractionSpy).toHaveBeenCalledWith('demo-draw');
+    expect(enableSelectSpy).toHaveBeenCalledTimes(2);
+    expect(enableModifySpy).toHaveBeenCalledTimes(1);
+
+    // Modify -> Measure disables Modify and Select, starts Measure lazily
+    component.toggleMeasure();
+    expect(component.activeTool()).toBe('measure');
+    expect(component.modifyActive()).toBe(false);
+    expect(component.measureActive()).toBe(true);
+    expect(disableInteractionSpy).toHaveBeenCalledWith('demo-modify');
+    expect(disableInteractionSpy).toHaveBeenCalledWith('demo-select');
+    await vi.waitFor(() => {
+      expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
+    });
+    expect(component.activeToolHint()).toBe(
+      'Click points to measure distance, double-click to finish',
+    );
+
+    component.onMeasureTypeClick('Polygon');
+    expect(component.activeToolHint()).toBe(
+      'Click corners to measure area, double-click to finish',
+    );
+
+    // Cancel exits active tool cleanly
+    component.cancelActiveTool();
+    expect(component.activeTool()).toBe('none');
+    expect(component.measureActive()).toBe(false);
+    expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
+    expect(component.activeToolHint()).toBeNull();
+
+    startMeasuringSpy.mockRestore();
+    stopMeasuringSpy.mockRestore();
+  });
+
+  it('tracks generation time, FPS loop lifecycle, caution state, and clears benchmark points', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+
+    expect(component.canvasCautionActive()).toBe(false);
+    component.webglActive.set(false);
+    component.webglPointCount.set(15000);
+    expect(component.canvasCautionActive()).toBe(true);
+
+    component.webglActive.set(true);
+    expect(component.canvasCautionActive()).toBe(false);
+
+    rafSpy.mockClear();
+    rafCallbacks.length = 0;
+
+    component.webglPointCount.set(100);
+    component.generateWebGLPoints();
+    expect(component.webglFeatures().length).toBe(100);
+    expect(component.lastGenerationTimeMs()).toBeGreaterThanOrEqual(1);
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate frames across a >500ms window to compute FPS
+    const firstTick = rafCallbacks.shift()!;
+    firstTick(performance.now() + 600);
+    expect(component.benchmarkFps()).not.toBeNull();
+
+    // Clear Data empties features, resets metrics, and cancels RAF
+    component.clearWebGLPoints();
+    expect(component.webglFeatures().length).toBe(0);
+    expect(component.lastGenerationTimeMs()).toBeNull();
+    expect(component.benchmarkFps()).toBeNull();
+    expect(cafSpy).toHaveBeenCalled();
+
+    // Generating again and destroying stops RAF cleanly
+    component.generateWebGLPoints();
+    fixture.destroy();
+    expect(cafSpy).toHaveBeenCalledTimes(2);
+
+    rafSpy.mockRestore();
+    cafSpy.mockRestore();
+  });
+
+  it('hides decorative SVGs and uses accessible input borders in FeatureInspectorComponent and MapTelemetryComponent', () => {
+    const inspectorFixture = TestBed.createComponent(FeatureInspectorComponent);
+    inspectorFixture.componentRef.setInput('selectedFeatures', [
+      { id: 'drawn-1', properties: { name: 'Zone A' } },
+    ]);
+    inspectorFixture.detectChanges();
+
+    const inspectorEl = inspectorFixture.nativeElement as HTMLElement;
+    const inspectorSvgs = Array.from(inspectorEl.querySelectorAll('svg'));
+    expect(inspectorSvgs.length).toBeGreaterThan(0);
+    for (const svg of inspectorSvgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const labelInput = inspectorEl.querySelector('#fi-label');
+    const strokeInput = inspectorEl.querySelector('#fi-stroke');
+    const fillInput = inspectorEl.querySelector('#fi-fill');
+
+    expect(labelInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(labelInput?.classList.contains('input-bordered')).toBe(true);
+    expect(strokeInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(strokeInput?.classList.contains('border-base-content/40')).toBe(true);
+    expect(fillInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(fillInput?.classList.contains('border-base-content/40')).toBe(true);
+    inspectorFixture.destroy();
+
+    const telemetryFixture = TestBed.createComponent(MapTelemetryComponent);
+    telemetryFixture.componentRef.setInput('center', [2.17, 41.38]);
+    telemetryFixture.componentRef.setInput('zoom', 10);
+    telemetryFixture.detectChanges();
+
+    const telemetryEl = telemetryFixture.nativeElement as HTMLElement;
+    const telemetrySvgs = Array.from(telemetryEl.querySelectorAll('svg'));
+    expect(telemetrySvgs.length).toBe(2);
+    for (const svg of telemetrySvgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    }
+    telemetryFixture.destroy();
   });
 });
