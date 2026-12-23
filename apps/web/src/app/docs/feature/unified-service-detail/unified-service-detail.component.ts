@@ -507,7 +507,7 @@ export class UnifiedServiceDetailComponent {
   protected service = computed(() => this.resolvedConfig()?.service);
 
   protected readonly shareUrl = computed(() => {
-    const cfg = this.config();
+    const cfg = this.resolvedConfig();
     return cfg ? `${cfg.backRoute}/${cfg.service.id}` : '';
   });
 
