@@ -329,4 +329,20 @@ describe('StorageDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('does not apply infinite animate-pulse to static status dots across telemetry cards and sync profile badge', () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
+
+    expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
+
+    component.setTab('sync');
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
+    fixture.destroy();
+  });
 });

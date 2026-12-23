@@ -12,6 +12,8 @@ import {
   OlInteractionService,
 } from '@angular-helpers/openlayers/interactions';
 import { OlPopupService } from '@angular-helpers/openlayers/overlays';
+import { FeatureInspectorComponent } from './components/feature-inspector.component';
+import { MapTelemetryComponent } from './components/map-telemetry.component';
 import { OpenLayersDemoComponent } from './openlayers-demo.component';
 
 describe('OpenLayersDemoComponent', () => {
@@ -235,5 +237,45 @@ describe('OpenLayersDemoComponent', () => {
     component.updateSelectedFeatureStyle('f1', { fillColor: 'invalid-color' });
     component.updateSelectedFeatureStyle('f1', {});
     expect(olFeature.changed).toHaveBeenCalledTimes(4);
+  });
+
+  it('hides decorative SVGs and uses accessible input borders in FeatureInspectorComponent and MapTelemetryComponent', () => {
+    const inspectorFixture = TestBed.createComponent(FeatureInspectorComponent);
+    inspectorFixture.componentRef.setInput('selectedFeatures', [
+      { id: 'drawn-1', properties: { name: 'Zone A' } },
+    ]);
+    inspectorFixture.detectChanges();
+
+    const inspectorEl = inspectorFixture.nativeElement as HTMLElement;
+    const inspectorSvgs = Array.from(inspectorEl.querySelectorAll('svg'));
+    expect(inspectorSvgs.length).toBeGreaterThan(0);
+    for (const svg of inspectorSvgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const labelInput = inspectorEl.querySelector('#fi-label');
+    const strokeInput = inspectorEl.querySelector('#fi-stroke');
+    const fillInput = inspectorEl.querySelector('#fi-fill');
+
+    expect(labelInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(labelInput?.classList.contains('input-bordered')).toBe(true);
+    expect(strokeInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(strokeInput?.classList.contains('border-base-content/40')).toBe(true);
+    expect(fillInput?.classList.contains('border-base-content/10')).toBe(false);
+    expect(fillInput?.classList.contains('border-base-content/40')).toBe(true);
+    inspectorFixture.destroy();
+
+    const telemetryFixture = TestBed.createComponent(MapTelemetryComponent);
+    telemetryFixture.componentRef.setInput('center', [2.17, 41.38]);
+    telemetryFixture.componentRef.setInput('zoom', 10);
+    telemetryFixture.detectChanges();
+
+    const telemetryEl = telemetryFixture.nativeElement as HTMLElement;
+    const telemetrySvgs = Array.from(telemetryEl.querySelectorAll('svg'));
+    expect(telemetrySvgs.length).toBe(2);
+    for (const svg of telemetrySvgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    }
+    telemetryFixture.destroy();
   });
 });
