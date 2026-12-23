@@ -62,6 +62,11 @@ describe('AppNavComponent', () => {
       fixture.nativeElement.querySelectorAll('nav[aria-label="Main navigation"] a'),
     ) as HTMLAnchorElement[];
     expect(desktopLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+
+    const desktopThemeTrigger = fixture.nativeElement.querySelector(
+      'header app-theme-switcher button[aria-haspopup="menu"]',
+    ) as HTMLButtonElement;
+    expect(desktopThemeTrigger).toBeTruthy();
   });
 
   it('toggles mobile navigation drawer with proper ARIA attributes and restores focus on Escape', () => {
@@ -95,6 +100,15 @@ describe('AppNavComponent', () => {
 
     const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
     expect(mobileLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+
+    const mobileThemeRadios = Array.from(
+      panel.querySelectorAll('[role="radiogroup"] [role="radio"]'),
+    ) as HTMLButtonElement[];
+    expect(mobileThemeRadios.map((radio) => radio.textContent?.trim())).toEqual([
+      'System',
+      'Light',
+      'Dark',
+    ]);
 
     // Focus a link inside drawer and press Escape -> closes and restores focus to menu button
     mobileLinks[0].focus();
@@ -130,7 +144,9 @@ describe('AppNavComponent', () => {
           media: query,
           onchange: null,
           addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
-            mediaChangeListener = cb as (e: MediaQueryListEvent) => void;
+            if (query.includes('min-width')) {
+              mediaChangeListener = cb as (e: MediaQueryListEvent) => void;
+            }
           },
           removeEventListener: vi.fn(),
           addListener: vi.fn(),

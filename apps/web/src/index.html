@@ -5,12 +5,35 @@
     <title>Angular Helpers — Browser APIs, Security, Storage &amp; Worker HTTP for Angular</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta
       name="description"
       content="Nine focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, Core signals, Testing, and Schematics."
     />
     <meta name="theme-color" content="#09090b" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('ah-theme-preference');
+          var pref =
+            stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+          var isDark =
+            pref === 'dark' ||
+            (pref === 'system' &&
+              (typeof matchMedia !== 'function' ||
+                matchMedia('(prefers-color-scheme: dark)').matches));
+          document.documentElement.dataset.theme = isDark
+            ? 'angular-helpers'
+            : 'angular-helpers-light';
+          var cs = document.querySelector('meta[name="color-scheme"]');
+          if (cs) cs.setAttribute('content', isDark ? 'dark' : 'light');
+          var tc = document.querySelector('meta[name="theme-color"]');
+          if (tc) tc.setAttribute('content', isDark ? '#09090b' : '#f9f9ff');
+        } catch {
+          // Ignore storage or matchMedia access errors
+        }
+      })();
+    </script>
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />

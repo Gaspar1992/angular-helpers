@@ -15,12 +15,19 @@ import { filter } from 'rxjs';
 import { SearchService } from '../../core/services/search.service';
 import { BrandLinkComponent } from '../components/brand-link/brand-link.component';
 import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge.component';
+import { ThemeSwitcherComponent } from '../components/theme-switcher/theme-switcher.component';
 
 const DESKTOP_NAV_BREAKPOINT_PX = 640;
 
 @Component({
   selector: 'app-nav',
-  imports: [RouterLink, RouterLinkActive, BrandLinkComponent, OfflineBadgeComponent],
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    BrandLinkComponent,
+    OfflineBadgeComponent,
+    ThemeSwitcherComponent,
+  ],
   host: {
     '(document:keydown.escape)': 'onEscapeKey()',
     '(window:resize)': 'onWindowResize()',
@@ -39,7 +46,7 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
         <!-- Search Trigger Button -->
         <button
           type="button"
-          class="group flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-white/[0.04] hover:bg-white/[0.1] border border-white/15 sm:border-white/[0.08] hover:border-white/25 sm:hover:border-white/[0.15] rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          class="group flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-base-content/[0.04] hover:bg-base-content/[0.08] border border-border sm:border-border-subtle hover:border-border rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           (click)="openSearch()"
           aria-keyshortcuts="Control+K"
         >
@@ -62,12 +69,15 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
           <span class="font-bold tracking-tight sr-only sm:not-sr-only">Search...</span>
           <kbd
             aria-hidden="true"
-            class="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/5 text-[9px] font-black text-base-content/70"
+            class="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/10 text-[9px] font-black text-base-content/70"
           >
             <span>{{ isMac ? '⌘' : 'Ctrl' }}</span
             ><span>K</span>
           </kbd>
         </button>
+
+        <!-- Desktop Theme Switcher (>= sm / 640px) -->
+        <app-theme-switcher #desktopThemeSwitcher class="hidden sm:block" variant="popover" />
 
         <!-- Desktop Navigation (>= sm / 640px) -->
         <nav class="hidden sm:block" aria-label="Main navigation">
@@ -78,7 +88,7 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
                   [routerLink]="item.path"
                   routerLinkActive="bg-primary/10 text-base-content"
                   [routerLinkActiveOptions]="{ exact: false }"
-                  class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/60 no-underline rounded-md transition-colors hover:text-base-content hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+                  class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content hover:bg-base-content/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {{ item.label }}
                 </a>
@@ -91,8 +101,8 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
         <button
           #mobileMenuTrigger
           type="button"
-          class="sm:hidden w-9 h-9 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-          [class.bg-white/10]="mobileMenuOpen()"
+          class="sm:hidden w-9 h-9 rounded-lg border border-border bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          [class.bg-base-content/10]="mobileMenuOpen()"
           [attr.aria-expanded]="mobileMenuOpen()"
           aria-controls="mobile-nav-panel"
           [attr.aria-label]="mobileMenuOpen() ? 'Close navigation menu' : 'Open navigation menu'"
@@ -144,16 +154,16 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
       <nav
         id="mobile-nav-panel"
         aria-label="Mobile navigation"
-        class="sm:hidden fixed top-[52px] left-0 right-0 z-[110] bg-[rgba(13,17,26,0.95)] backdrop-blur-xl border-b border-white/10 shadow-2xl"
+        class="sm:hidden fixed top-[52px] left-0 right-0 z-[110] bg-bg-elevated/95 backdrop-blur-xl border-b border-border shadow-2xl"
       >
-        <ul role="list" class="list-none m-0 p-0 divide-y divide-white/[0.06]">
+        <ul role="list" class="list-none m-0 p-0 divide-y divide-border-subtle">
           @for (item of navItems; track item.path) {
             <li>
               <a
                 [routerLink]="item.path"
                 routerLinkActive="bg-primary/10 text-base-content"
                 [routerLinkActiveOptions]="{ exact: false }"
-                class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-white/[0.05] active:bg-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 (click)="closeMobileMenu()"
               >
                 <span>{{ item.label }}</span>
@@ -176,6 +186,8 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
             </li>
           }
         </ul>
+
+        <app-theme-switcher variant="segmented" />
       </nav>
     }
   `,
@@ -188,6 +200,7 @@ export class AppNavComponent {
   protected readonly mobileMenuOpen = signal(false);
   private readonly mobileMenuTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileMenuTrigger');
+  private readonly desktopThemeSwitcher = viewChild<ThemeSwitcherComponent>('desktopThemeSwitcher');
 
   protected readonly isMac =
     isPlatformBrowser(this.platformId) && /mac/i.test(navigator.platform ?? '');
@@ -205,11 +218,13 @@ export class AppNavComponent {
       )
       .subscribe(() => {
         this.mobileMenuOpen.set(false);
+        this.desktopThemeSwitcher()?.closeMenu(false);
       });
 
     effect(() => {
       if (this.search.isOpen()) {
         this.mobileMenuOpen.set(false);
+        this.desktopThemeSwitcher()?.closeMenu(false);
       }
     });
 
