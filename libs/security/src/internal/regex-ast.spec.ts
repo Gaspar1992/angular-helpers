@@ -277,6 +277,47 @@ describe('regex-ast', () => {
       }
     });
 
+    it('detects overlapping optional quantifiers inside repeating groups without flagging disjoint ones', () => {
+      const unsafePatterns = [
+        'KGFhPykrYg==', // (aa?)+b
+        'KGE/YSkrYg==', // (a?a)+b
+        'KGFhP2E/KSti', // (aa?a?)+b
+        'KFthLXpdYT8pK2I=', // ([a-z]a?)+b
+        'KGFbYWJdPykrYg==', // (a[ab]?)+b
+        'KGFiP2E/KStj', // (ab?a?)+c
+        'KGE/YmE/KStj', // (a?ba?)+c
+        'KGFiKGFiKT8pK2M=', // (ab(ab)?)+c
+        'KGFhezAsMX0pK2I=', // (aa{0,1})+b
+        'KGEoYj8pPykrYw==', // (a(b?)?)+c
+        'KGFhPz8pK2I=', // (aa??)+b
+      ].map(decodePattern);
+
+      for (const pattern of unsafePatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.nestedQuantifiers,
+          `expected "${pattern}" to flag nestedQuantifiers`,
+        ).toBeGreaterThan(0);
+      }
+
+      const safePatterns = [
+        '(ab?)+c',
+        '([a-z]-?)+$',
+        '(a?b)+c',
+        '([a-z](-[a-z])?)+$',
+        '(ab?c)+$',
+        '(b(ab?)y)+$',
+      ];
+
+      for (const pattern of safePatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.nestedQuantifiers,
+          `expected "${pattern}" not to flag nestedQuantifiers`,
+        ).toBe(0);
+      }
+    });
+
     it('handles unicode property escape without closing brace and empty alternation', () => {
       const ast = parseRegexAst('\\p{unclosed');
       expect(ast.alternatives[0].elements[0].type).toBe('CharClass');
