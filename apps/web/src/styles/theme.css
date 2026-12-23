@@ -90,7 +90,7 @@
   --ah-fs-sm: clamp(0.8rem, 0.1vw + 0.75rem, 0.875rem);
   --ah-fs-base: clamp(0.875rem, 0.15vw + 0.85rem, 1rem);
   --ah-fs-lg: clamp(1rem, 0.3vw + 1rem, 1.25rem);
-  --ah-fs-h1: clamp(2rem, 4vw + 1rem, 3.5rem);
+  --ah-fs-h1: clamp(1.5rem, 3.5vw + 0.85rem, 3.5rem);
 
   --ah-radius-sm: 0.25rem;
   --ah-radius-md: 0.375rem;

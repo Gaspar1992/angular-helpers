@@ -2,7 +2,7 @@ import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
   addPackageJsonDependency,
   addProviderToAppConfig,
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../utils/workspace.js';
 import type { Schema } from './schema.js';
@@ -18,18 +18,8 @@ const BROWSER_WEB_APIS_VERSION = '^22.10.0';
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/common',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/common', required: true });
 
     const addedDep = addPackageJsonDependency(tree, {
       name: BROWSER_WEB_APIS_PKG,

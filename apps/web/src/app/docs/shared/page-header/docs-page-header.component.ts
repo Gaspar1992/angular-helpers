@@ -1,40 +1,54 @@
 import { Component, input, inject, computed } from '@angular/core';
 import { Router } from '@angular/router';
+import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
 
 @Component({
   selector: 'app-docs-page-header',
-  imports: [],
+  imports: [ShareActionsComponent],
   template: `
     <header class="docs-page-header">
       <div class="header-top">
-        <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
-          {{ title() }}
-        </h1>
+        <div class="header-title-group">
+          <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
+            {{ title() }}
+          </h1>
 
-        @if (badge()) {
-          <span class="badge badge-primary font-mono ml-3 select-none">
-            {{ badge() }}
-          </span>
-        }
+          @if (badge()) {
+            <span class="badge badge-primary font-mono select-none">
+              {{ badge() }}
+            </span>
+          }
+        </div>
 
-        <button
-          class="btn btn-ghost btn-circle bookmark-btn"
-          (click)="toggleBookmark()"
-          [attr.aria-label]="isBookmarked() ? 'Remove from bookmarks' : 'Add to bookmarks'"
-          id="bookmark-toggle"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            [class.filled]="isBookmarked()"
-            class="star-icon"
-          >
-            <path
-              d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
+        <div class="header-actions">
+          @if (showShareActions()) {
+            <app-share-actions
+              [title]="title()"
+              [url]="shareUrl() ?? ''"
+              subject="documentation page"
+              [compact]="true"
             />
-          </svg>
-        </button>
+          }
+
+          <button
+            class="btn btn-ghost btn-circle bookmark-btn"
+            (click)="toggleBookmark()"
+            [attr.aria-label]="isBookmarked() ? 'Remove from bookmarks' : 'Add to bookmarks'"
+            id="bookmark-toggle"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              [class.filled]="isBookmarked()"
+              class="star-icon"
+            >
+              <path
+                d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
@@ -62,14 +76,27 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
         .header-top {
           display: flex;
-          align-items: center;
-          gap: var(--spacing-4);
-          flex-wrap: wrap;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: var(--spacing-3);
           width: 100%;
+        }
+
+        .header-title-group {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: var(--spacing-3);
+          flex: 1 1 0%;
+          min-width: 0;
         }
 
         .docs-page-title {
           margin-block-end: 0;
+          min-width: 0;
+          max-width: 100%;
+          overflow-wrap: anywhere;
+          line-height: 1.2;
           font-size: var(--ah-fs-h1);
           background: linear-gradient(
             to right,
@@ -94,8 +121,16 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           }
         }
 
-        .bookmark-btn {
+        .header-actions {
           margin-inline-start: auto;
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: var(--spacing-2);
+          flex-shrink: 0;
+        }
+
+        .bookmark-btn {
           color: var(--ah-warning);
           cursor: pointer;
           display: flex;
@@ -148,6 +183,8 @@ export class DocsPageHeaderComponent {
   readonly lead = input.required<string>();
   readonly scope = input<string>();
   readonly requiresSecureContext = input(false);
+  readonly showShareActions = input(false);
+  readonly shareUrl = input<string>();
 
   private readonly router = inject(Router);
   private readonly historyService = inject(DocsHistoryService);

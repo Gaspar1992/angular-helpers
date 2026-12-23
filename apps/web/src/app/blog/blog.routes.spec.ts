@@ -24,15 +24,31 @@ describe('blogPostTitleResolver', () => {
     );
   });
 
-  it('falls back to the generic article title when the slug is unknown or missing', () => {
+  it('falls back to Article not found title when the slug is unknown or missing', () => {
     expect(blogPostTitleResolver(makeRoute('does-not-exist'), state)).toBe(
-      'Article — Angular Helpers',
+      'Article not found — Angular Helpers',
     );
-    expect(blogPostTitleResolver(makeRoute(), state)).toBe('Article — Angular Helpers');
+    expect(blogPostTitleResolver(makeRoute(), state)).toBe('Article not found — Angular Helpers');
   });
 
-  it('wires blogPostTitleResolver as the :slug route title', () => {
+  it('wires blogPostTitleResolver and always reload on the :slug route', () => {
     const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
     expect(slugRoute?.title).toBe(blogPostTitleResolver);
+    expect(slugRoute?.runGuardsAndResolvers).toBe('always');
+  });
+
+  it('isolates :slug article resolution behind a lazy loadChildren boundary', async () => {
+    const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
+    expect(slugRoute?.resolve).toBeUndefined();
+    expect(typeof slugRoute?.loadChildren).toBe('function');
+
+    const childRoutes = await slugRoute?.loadChildren?.();
+    expect(Array.isArray(childRoutes)).toBe(true);
+    expect((childRoutes as { path?: string; resolve?: Record<string, unknown> }[])[0]?.path).toBe(
+      '',
+    );
+    expect(
+      (childRoutes as { resolve?: Record<string, unknown> }[])[0]?.resolve?.['post'],
+    ).toBeDefined();
   });
 });

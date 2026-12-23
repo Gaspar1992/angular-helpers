@@ -53,7 +53,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
   ],
   template: `
     <div
-      class="flex h-[calc(100dvh-52px)] sm:h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="flex min-h-[calc(100dvh-56px)] lg:h-[calc(100dvh-56px)] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- Unified Documentation Sidebar -->
       <aside
@@ -61,7 +61,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed lg:sticky lg:top-0 h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[52px] sm:top-[56px] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
@@ -249,128 +249,141 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       }
 
       <!-- Main Content -->
-      <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-base-100">
+      <div class="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden bg-base-100">
         <!-- Topbar -->
         <div
           role="region"
           aria-label="Documentation controls"
-          class="flex-none flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle sticky top-0 z-20"
+          class="flex-none flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 px-4 py-3 lg:px-5 lg:py-0 lg:h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle lg:sticky lg:top-0 z-20"
         >
-          <button
-            #sidebarToggleBtn
-            type="button"
-            class="p-1.5 rounded-md text-base-content/60 hover:text-base-content hover:bg-base-content/10 transition-colors lg:hidden shrink-0"
-            (click)="toggleSidebar()"
-            aria-label="Toggle sidebar"
-            [attr.aria-expanded]="sidebarOpen()"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-          </button>
-          <nav
-            class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold flex-1 min-w-0 overflow-hidden"
-            aria-label="Breadcrumb"
-          >
-            <a
-              routerLink="/docs"
-              queryParamsHandling="merge"
-              class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
-              >docs</a
-            >
-            @if (activeLibrary(); as lib) {
-              <span class="text-text-muted shrink-0">/</span>
-              <a
-                [routerLink]="lib.overviewRoute"
-                queryParamsHandling="merge"
-                class="text-base-content/60 hover:text-base-content transition-colors truncate min-w-0 max-w-[120px] sm:max-w-[160px] no-underline"
-                >{{ lib.label }}</a
-              >
-              @if (activeItem(); as item) {
-                <span class="text-text-muted shrink-0">/</span>
-                <span
-                  class="text-base-content truncate min-w-0 max-w-[100px] sm:max-w-[160px] drop-shadow-sm"
-                  >{{ item.label }}</span
-                >
-              }
-            }
-          </nav>
-          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            @if (activeDemoLink(); as demoUrl) {
-              <a
-                [routerLink]="demoUrl"
-                class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors whitespace-nowrap"
-              >
-                <span>▶</span>
-                <span>Live Demo</span>
-              </a>
-            }
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 lg:flex-1">
             <button
+              #sidebarToggleBtn
               type="button"
-              class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.text-success]="copiedMd()"
-              [class.border-success/40]="copiedMd()"
-              [class.bg-success/10]="copiedMd()"
-              (click)="copyPageMarkdown()"
-              title="Copy page as Markdown"
+              class="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-full border border-border-subtle bg-base-200/70 text-xs font-semibold text-base-content/85 hover:text-base-content hover:bg-base-content/10 hover:border-border transition-colors cursor-pointer lg:hidden shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              (click)="toggleSidebar()"
+              [attr.aria-expanded]="sidebarOpen()"
             >
               <svg
                 aria-hidden="true"
-                class="w-3.5 h-3.5 shrink-0 opacity-75"
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                viewBox="0 0 24 24"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-3.5 h-3.5 text-text-muted shrink-0"
               >
-                @if (copiedMd()) {
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5 13l4 4L19 7"
-                  ></path>
-                } @else {
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.8"
-                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                  ></path>
-                }
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <path d="M9 4v16"></path>
               </svg>
-              <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
+              <span>Pages</span>
             </button>
-            @if (!isMobileViewport()) {
-              <app-vitals-panel variant="popover" />
-            }
-            <a
-              href="llms.txt"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-base-content/60 hover:text-primary hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
-              title="LLM-friendly full documentation index"
+            <nav
+              class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold flex-1 min-w-0 overflow-hidden"
+              aria-label="Breadcrumb"
             >
-              llms.txt
-            </a>
-            <app-version-dropdown />
+              <a
+                routerLink="/docs"
+                queryParamsHandling="merge"
+                class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
+                >docs</a
+              >
+              @if (activeLibrary(); as lib) {
+                <span class="text-text-muted shrink-0">/</span>
+                <a
+                  [routerLink]="lib.overviewRoute"
+                  queryParamsHandling="merge"
+                  class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
+                  >{{ lib.label }}</a
+                >
+                @if (activeItem(); as item) {
+                  <span class="text-text-muted shrink-0">/</span>
+                  <span
+                    class="text-base-content truncate min-w-[60px] flex-1 lg:flex-initial lg:max-w-[160px] drop-shadow-sm"
+                    >{{ item.label }}</span
+                  >
+                }
+              }
+            </nav>
+          </div>
+          <div
+            class="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 shrink-0"
+          >
+            @if (activeDemoLink(); as demoUrl) {
+              <a
+                [routerLink]="demoUrl"
+                [queryParams]="activeDemoQueryParams()"
+                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
+              >
+                <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
+                  <path
+                    d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                  ></path>
+                </svg>
+                <span>Live Demo</span>
+              </a>
+            }
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.text-success]="copiedMd()"
+                [class.border-success/40]="copiedMd()"
+                [class.bg-success/10]="copiedMd()"
+                (click)="copyPageMarkdown()"
+                title="Copy page as Markdown"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 shrink-0 opacity-75"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  @if (copiedMd()) {
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M5 13l4 4L19 7"
+                    ></path>
+                  } @else {
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.8"
+                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                    ></path>
+                  }
+                </svg>
+                <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
+              </button>
+              @if (!isMobileViewport()) {
+                <app-vitals-panel variant="popover" />
+              }
+              <a
+                href="llms.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-base-content/60 hover:text-primary hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
+                title="LLM-friendly full documentation index"
+              >
+                llms.txt
+              </a>
+              <app-version-dropdown />
+            </div>
           </div>
         </div>
 
         <!-- Page Content -->
         <main
+          #mainContent
           id="main-content"
-          class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
+          class="flex-1 lg:overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
         >
           <div class="w-full">
@@ -511,6 +524,8 @@ export class DocsLayoutComponent {
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
+  private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
+  private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
@@ -698,12 +713,73 @@ export class DocsLayoutComponent {
     });
 
     effect(() => {
-      this.currentUrl();
+      const url = this.currentUrl();
+      const hashIdx = url.indexOf('#');
+      const pathWithQuery = hashIdx === -1 ? url : url.slice(0, hashIdx);
+      const path = pathWithQuery.split('?')[0];
+      const rawFragment = hashIdx === -1 ? null : url.slice(hashIdx + 1);
+      const fragment = rawFragment ? this.decodeFragment(rawFragment) : null;
+      const pathChanged = this.lastUrlPath !== null && this.lastUrlPath !== path;
+      this.lastUrlPath = path;
+
       // Wait for DOM update after navigation
       queueMicrotask(() => {
         this.scrollToActiveItem();
+        this.syncMainContentScroll(fragment, pathChanged);
       });
     });
+  }
+
+  private decodeFragment(rawFragment: string): string {
+    try {
+      return decodeURIComponent(rawFragment);
+    } catch {
+      return rawFragment;
+    }
+  }
+
+  private syncMainContentScroll(fragment: string | null, pathChanged: boolean): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    const container = this.mainContent()?.nativeElement;
+    if (!container) return;
+
+    if (fragment) {
+      if (!this.scrollToFragmentInContainer(container, fragment)) {
+        if (typeof this.window?.requestAnimationFrame === 'function') {
+          this.window.requestAnimationFrame(() => {
+            this.scrollToFragmentInContainer(container, fragment);
+          });
+        }
+      }
+      return;
+    }
+
+    if (pathChanged) {
+      container.scrollTop = 0;
+    }
+  }
+
+  private scrollToFragmentInContainer(container: HTMLElement, fragment: string): boolean {
+    const byId =
+      typeof this.window?.document?.getElementById === 'function'
+        ? this.window.document.getElementById(fragment)
+        : null;
+    const target =
+      byId && container.contains(byId)
+        ? byId
+        : (Array.from(container.querySelectorAll<HTMLElement>('[id]')).find(
+            (el) => el.id === fragment,
+          ) ?? null);
+    if (!target) return false;
+
+    const prefersReducedMotion =
+      typeof this.window?.matchMedia === 'function' &&
+      this.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    return true;
   }
 
   private scrollToActiveItem(): void {

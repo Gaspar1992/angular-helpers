@@ -1,6 +1,13 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
-import { injectPreferredColorScheme } from '@angular-helpers/browser-web-apis';
+import {
+  DestroyRef,
+  Injectable,
+  PLATFORM_ID,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
@@ -20,8 +27,10 @@ const THEME_COLORS: Record<ResolvedTheme, string> = {
 export class ThemeService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly systemPrefersDark = injectPreferredColorScheme({ defaultValue: true });
+  private readonly _systemPrefersDark = signal<boolean>(this.readSystemPrefersDark());
+  readonly systemPrefersDark = this._systemPrefersDark.asReadonly();
 
   private readonly _preference = signal<ThemePreference>(this.loadInitialPreference());
   readonly preference = this._preference.asReadonly();
@@ -39,6 +48,19 @@ export class ThemeService {
   );
 
   constructor() {
+    if (isPlatformBrowser(this.platformId) && typeof window.matchMedia === 'function') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      this._systemPrefersDark.set(mediaQuery.matches);
+
+      const handleMediaChange = (event: MediaQueryListEvent) => {
+        this._systemPrefersDark.set(event.matches);
+      };
+      mediaQuery.addEventListener('change', handleMediaChange);
+      this.destroyRef.onDestroy(() => {
+        mediaQuery.removeEventListener('change', handleMediaChange);
+      });
+    }
+
     effect(() => {
       const resolved = this.resolvedTheme();
       const daisy = this.daisyTheme();
@@ -47,6 +69,13 @@ export class ThemeService {
       }
       this.applyThemeToDocument(daisy, resolved);
     });
+  }
+
+  private readSystemPrefersDark(): boolean {
+    if (!isPlatformBrowser(this.platformId) || typeof window.matchMedia !== 'function') {
+      return true;
+    }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
   setPreference(preference: ThemePreference): void {

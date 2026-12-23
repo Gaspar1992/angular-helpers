@@ -197,6 +197,7 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
                 @for (res of results; track res.id ?? res.url + ':' + res.title; let i = $index) {
                   <a
                     [routerLink]="res.url"
+                    [queryParams]="res.queryParams"
                     class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
                     [class.bg-primary/10]="i === activeIndex()"
@@ -592,7 +593,12 @@ export class SearchModalComponent {
     const results = this.filteredResults();
     const index = this.activeIndex();
     if (results.length > 0 && index >= 0 && index < results.length) {
-      this.router.navigateByUrl(results[index].url);
+      const selected = results[index];
+      if (selected.queryParams) {
+        void this.router.navigate([selected.url], { queryParams: selected.queryParams });
+      } else {
+        void this.router.navigateByUrl(selected.url);
+      }
       this.close();
     }
   }
