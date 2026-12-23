@@ -368,7 +368,11 @@ describe('LocalStorageTransport', () => {
 
     await transport.write('idb-sync', { idbValue: 99 }, { storageType: 'indexeddb' });
     expect(idbWriteSpy).toHaveBeenCalledTimes(1);
-    expect(postMessage).toHaveBeenCalledWith({ type: 'write', key: 'idb-sync' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'write',
+      key: 'idb-sync',
+      storageType: 'indexeddb',
+    });
 
     const unsubs: (() => void)[] = [];
     const callbacks: ReturnType<typeof vi.fn>[] = [];
@@ -394,7 +398,11 @@ describe('LocalStorageTransport', () => {
 
     await transport.delete('idb-sync', { storageType: 'indexeddb' });
     expect(idbDeleteSpy).toHaveBeenCalledTimes(1);
-    expect(postMessage).toHaveBeenCalledWith({ type: 'delete', key: 'idb-sync' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'delete',
+      key: 'idb-sync',
+      storageType: 'indexeddb',
+    });
 
     for (const listener of channelListeners) {
       listener({ data: { type: 'delete', key: 'idb-sync' } } as MessageEvent);

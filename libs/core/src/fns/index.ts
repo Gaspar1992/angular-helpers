@@ -1,5 +1,6 @@
 export * from './assert-injector';
 export * from './create-injection-token';
+export * from './pausable';
 export * from './debounced-signal';
 export * from './throttled-signal';
 export * from './timer-signal';

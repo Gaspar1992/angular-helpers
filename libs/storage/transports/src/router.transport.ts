@@ -6,8 +6,8 @@ import {
   findSerializer,
   isPlaceholderPassphrase,
   missingCryptoError,
+  missingSerializerError,
   missingStorageTypeError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
   SECURE_STORAGE_PASSPHRASE,
   STORAGE_CRYPTO,
@@ -46,7 +46,10 @@ export class StorageTransportRouter implements StorageTransport {
   private readonly isBrowser: boolean;
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
-    const data = event.data as { type?: string; key?: string } | null | undefined;
+    const data = event.data as
+      | { type?: string; key?: string; storageType?: string }
+      | null
+      | undefined;
     const key = data?.key;
     if (typeof key !== 'string') {
       return;
@@ -57,11 +60,15 @@ export class StorageTransportRouter implements StorageTransport {
       return;
     }
 
+    const matching = Array.from(entries).filter(
+      (entry) => !data?.storageType || (entry.options?.storageType ?? 'local') === data.storageType,
+    );
+    if (matching.length === 0) {
+      return;
+    }
+
     if (data?.type === 'write') {
-      const firstEntry = entries.values().next().value;
-      if (!firstEntry) {
-        return;
-      }
+      const firstEntry = matching[0];
       this.read<unknown>(key, firstEntry.options)
         .then((val) => {
           if (val === undefined) {
@@ -71,7 +78,7 @@ export class StorageTransportRouter implements StorageTransport {
           if (!activeEntries) {
             return;
           }
-          for (const entry of Array.from(activeEntries)) {
+          for (const entry of matching) {
             if (activeEntries.has(entry)) {
               try {
                 entry.callback(val);
@@ -83,7 +90,7 @@ export class StorageTransportRouter implements StorageTransport {
         })
         .catch(() => {});
     } else if (data?.type === 'delete') {
-      for (const entry of Array.from(entries)) {
+      for (const entry of matching) {
         if (entries.has(entry)) {
           try {
             entry.callback(undefined);
@@ -197,8 +204,12 @@ export class StorageTransportRouter implements StorageTransport {
       }
     }
 
-    if (options?.serializer === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('Storage');
+    if (
+      typeof options?.serializer === 'string' &&
+      options.serializer !== 'json' &&
+      !findSerializer(this.serializers, options.serializer)
+    ) {
+      throw missingSerializerError(options.serializer, 'Storage');
     }
   }
 
@@ -229,6 +240,7 @@ export class StorageTransportRouter implements StorageTransport {
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.assertCapabilities(options);
+    const storageType = options?.storageType ?? 'local';
 
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.write<T>(key, data, options);
@@ -238,11 +250,13 @@ export class StorageTransportRouter implements StorageTransport {
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
     if (this.shouldUseBroadcastSync(options?.storageType)) {
-      this.broadcastChannel?.postMessage({ type: 'write', key });
+      this.broadcastChannel?.postMessage({ type: 'write', key, storageType });
     }
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
+    const storageType = options?.storageType ?? 'local';
+
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.delete(key, options);
       return;
@@ -251,25 +265,25 @@ export class StorageTransportRouter implements StorageTransport {
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
     if (this.shouldUseBroadcastSync(options?.storageType)) {
-      this.broadcastChannel?.postMessage({ type: 'delete', key });
+      this.broadcastChannel?.postMessage({ type: 'delete', key, storageType });
     }
   }
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const unsubs: (() => void)[] = [];
 
     if (this.workerTransport && this.isBrowser) {
       if (this.workerTransport.onChange) {
-        unsubs.push(this.workerTransport.onChange(key, callback));
+        unsubs.push(this.workerTransport.onChange(key, callback, options));
       }
     } else {
       const transport = this.resolveTransport(options?.storageType);
       if (transport.onChange) {
-        unsubs.push(transport.onChange(key, callback));
+        unsubs.push(transport.onChange(key, callback, options));
       }
       if (this.shouldUseBroadcastSync(options?.storageType)) {
         unsubs.push(this.subscribeBroadcast(key, callback, options));

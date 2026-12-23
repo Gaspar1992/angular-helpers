@@ -61,7 +61,10 @@ export class LocalStorageTransport implements StorageTransport {
   private readonly isBrowser: boolean;
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
-    const data = event.data as { type?: string; key?: string } | null | undefined;
+    const data = event.data as
+      | { type?: string; key?: string; storageType?: string }
+      | null
+      | undefined;
     const key = data?.key;
     if (typeof key !== 'string') {
       return;
@@ -72,11 +75,16 @@ export class LocalStorageTransport implements StorageTransport {
       return;
     }
 
+    const matching = Array.from(entries).filter(
+      (entry) =>
+        !data?.storageType || (entry.options?.storageType ?? this.storageType) === data.storageType,
+    );
+    if (matching.length === 0) {
+      return;
+    }
+
     if (data?.type === 'write') {
-      const firstEntry = entries.values().next().value;
-      if (!firstEntry) {
-        return;
-      }
+      const firstEntry = matching[0];
       this.read<unknown>(key, firstEntry.options)
         .then((val) => {
           if (val === undefined) {
@@ -86,7 +94,7 @@ export class LocalStorageTransport implements StorageTransport {
           if (!activeEntries) {
             return;
           }
-          for (const entry of Array.from(activeEntries)) {
+          for (const entry of matching) {
             if (activeEntries.has(entry)) {
               try {
                 entry.callback(val);
@@ -98,7 +106,7 @@ export class LocalStorageTransport implements StorageTransport {
         })
         .catch(() => {});
     } else if (data?.type === 'delete') {
-      for (const entry of Array.from(entries)) {
+      for (const entry of matching) {
         if (entries.has(entry)) {
           try {
             entry.callback(undefined);
@@ -260,7 +268,11 @@ export class LocalStorageTransport implements StorageTransport {
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.write<T>(key, data, mergedOptions);
     if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
-      this.broadcastChannel?.postMessage({ type: 'write', key });
+      this.broadcastChannel?.postMessage({
+        type: 'write',
+        key,
+        storageType: mergedOptions.storageType,
+      });
     }
   }
 
@@ -274,27 +286,32 @@ export class LocalStorageTransport implements StorageTransport {
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.delete(key, mergedOptions);
     if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
-      this.broadcastChannel?.postMessage({ type: 'delete', key });
+      this.broadcastChannel?.postMessage({
+        type: 'delete',
+        key,
+        storageType: mergedOptions.storageType,
+      });
     }
   }
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
+    const mergedOptions = this.mergeOptions(options);
     const unsubs: (() => void)[] = [];
 
     if (this.workerTransport) {
-      unsubs.push(this.workerTransport.onChange(key, callback));
+      unsubs.push(this.workerTransport.onChange(key, callback, mergedOptions));
     } else {
-      const storageType = options?.storageType ?? this.storageType;
+      const storageType = mergedOptions.storageType;
       const transport = this.resolveTransport(storageType);
       if (transport.onChange) {
-        unsubs.push(transport.onChange(key, callback));
+        unsubs.push(transport.onChange(key, callback, mergedOptions));
       }
       if (this.shouldUseBroadcastSync(storageType)) {
-        unsubs.push(this.subscribeBroadcast(key, callback, options));
+        unsubs.push(this.subscribeBroadcast(key, callback, mergedOptions));
       }
     }
 

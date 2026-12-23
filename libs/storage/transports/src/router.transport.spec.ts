@@ -203,7 +203,11 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
     await transport.write('cache-hot', { cached: true }, { storageType: 'cacheapi' });
-    expect(postMessage).toHaveBeenCalledWith({ type: 'write', key: 'cache-hot' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'write',
+      key: 'cache-hot',
+      storageType: 'cacheapi',
+    });
 
     const unsubs: (() => void)[] = [];
     const callbacks: ReturnType<typeof vi.fn>[] = [];
@@ -232,7 +236,11 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     // Delete broadcasts and notifies all K subscribers with undefined and 0 reads
     mockCache.match.mockClear();
     await transport.delete('cache-hot', { storageType: 'cacheapi' });
-    expect(postMessage).toHaveBeenCalledWith({ type: 'delete', key: 'cache-hot' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'delete',
+      key: 'cache-hot',
+      storageType: 'cacheapi',
+    });
 
     for (const listener of channelListeners) {
       listener({ data: { type: 'delete', key: 'cache-hot' } } as MessageEvent);
@@ -273,7 +281,11 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
     await transport.write('idb-hot', { idbSynced: true }, { storageType: 'indexeddb' });
     expect(idbWriteSpy).toHaveBeenCalledTimes(1);
-    expect(postMessage).toHaveBeenCalledWith({ type: 'write', key: 'idb-hot' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'write',
+      key: 'idb-hot',
+      storageType: 'indexeddb',
+    });
 
     const unsubs: (() => void)[] = [];
     const callbacks: ReturnType<typeof vi.fn>[] = [];
@@ -300,7 +312,11 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     await transport.delete('idb-hot', { storageType: 'indexeddb' });
     expect(idbDeleteSpy).toHaveBeenCalledTimes(1);
-    expect(postMessage).toHaveBeenCalledWith({ type: 'delete', key: 'idb-hot' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'delete',
+      key: 'idb-hot',
+      storageType: 'indexeddb',
+    });
 
     // Destroying injector detaches listener and closes BroadcastChannel
     TestBed.resetTestingModule();
@@ -309,5 +325,51 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     // Calling unsubs after destroy is safe
     unsubs.forEach((u) => u());
+  });
+
+  it('isolates BroadcastChannel updates by storageType when indexeddb and cacheapi share a key', async () => {
+    const idbReadSpy = vi
+      .spyOn(IndexedDBTransport.prototype, 'read')
+      .mockResolvedValue({ source: 'idb' });
+    const mockCache = {
+      put: vi.fn(async () => undefined),
+      match: vi.fn(async () => new Response(JSON.stringify({ source: 'cache' }))),
+      delete: vi.fn(async () => true),
+    };
+    vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB(), withCacheApi())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const idbCb = vi.fn();
+    const cacheCb = vi.fn();
+
+    const unsubIdb = transport.onChange('shared-key', idbCb, { storageType: 'indexeddb' });
+    const unsubCache = transport.onChange('shared-key', cacheCb, { storageType: 'cacheapi' });
+
+    for (const listener of channelListeners) {
+      listener({
+        data: { type: 'write', key: 'shared-key', storageType: 'cacheapi' },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(idbReadSpy).not.toHaveBeenCalled();
+    expect(idbCb).not.toHaveBeenCalled();
+    expect(mockCache.match).toHaveBeenCalledTimes(1);
+    expect(cacheCb).toHaveBeenCalledWith({ source: 'cache' });
+
+    for (const listener of channelListeners) {
+      listener({
+        data: { type: 'delete', key: 'shared-key', storageType: 'indexeddb' },
+      } as MessageEvent);
+    }
+    expect(idbCb).toHaveBeenCalledWith(undefined);
+    expect(cacheCb).toHaveBeenCalledTimes(1);
+
+    unsubIdb();
+    unsubCache();
   });
 });

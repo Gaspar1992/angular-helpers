@@ -269,7 +269,11 @@ describe('provideStorage', () => {
 
       // CacheAPI onChange + BroadcastChannel write & delete events
       await transport.write('sync-key', { count: 7 }, { storageType: 'cacheapi' });
-      expect(postMessage).toHaveBeenCalledWith({ type: 'write', key: 'sync-key' });
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'write',
+        key: 'sync-key',
+        storageType: 'cacheapi',
+      });
       const received: unknown[] = [];
       const unsub = transport.onChange?.('sync-key', (val) => received.push(val), {
         storageType: 'cacheapi',

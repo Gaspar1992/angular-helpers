@@ -13,6 +13,11 @@ import { injectPlatform } from '../utils/platform';
 
 export type MutationStatus = 'idle' | 'pending' | 'success' | 'error';
 
+export interface MutationContext {
+  /** AbortSignal aborted when the request is superseded, `reset()` runs, or `DestroyRef` tears down. */
+  readonly signal: AbortSignal;
+}
+
 export interface MutationSignalOptions<TResult, TError = unknown> {
   /** Optional injector used when called outside an injection context. */
   injector?: Injector;
@@ -49,11 +54,12 @@ export interface MutationSignal<TInput, TResult, TError = unknown> {
  * Wraps an imperative async `Promise` workflow with reactive Angular signals (`status`,
  * `isPending`, `value`, `error`) and automatic race-condition protection.
  *
- * Superseded in-flight requests and requests settling after `DestroyRef` teardown or `reset()`
- * are ignored so stale results never overwrite newer state.
+ * Each `mutate()` invocation receives an optional `{ signal }` (`AbortSignal`) as its second
+ * argument. Superseded in-flight requests and requests settling after `DestroyRef` teardown
+ * or `reset()` are aborted and ignored so stale results or abort errors never overwrite newer state.
  */
 export function mutationSignal<TInput, TResult, TError = unknown>(
-  mutationFn: (input: TInput) => Promise<TResult>,
+  mutationFn: (input: TInput, context: MutationContext) => Promise<TResult>,
   options?: MutationSignalOptions<TResult, TError>,
 ): MutationSignal<TInput, TResult, TError> {
   const injector = options?.injector;
@@ -81,10 +87,19 @@ export function mutationSignal<TInput, TResult, TError = unknown>(
 
   let currentRequestId = 0;
   let isDestroyed = false;
+  let activeController: AbortController | null = null;
+
+  const abortActive = (): void => {
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+  };
 
   destroyRef.onDestroy(() => {
     isDestroyed = true;
     currentRequestId += 1;
+    abortActive();
   });
 
   const mutate = async (input?: TInput): Promise<TResult | undefined> => {
@@ -92,13 +107,19 @@ export function mutationSignal<TInput, TResult, TError = unknown>(
       return undefined;
     }
 
+    abortActive();
     const requestId = ++currentRequestId;
+    const controller = new AbortController();
+    activeController = controller;
     statusSig.set('pending');
     errorSig.set(undefined);
 
     try {
-      const result = await mutationFn(input as TInput);
-      if (isDestroyed || requestId !== currentRequestId) {
+      const result = await mutationFn(input as TInput, { signal: controller.signal });
+      if (activeController === controller) {
+        activeController = null;
+      }
+      if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
         return undefined;
       }
 
@@ -108,7 +129,10 @@ export function mutationSignal<TInput, TResult, TError = unknown>(
       options?.onSettled?.(result, undefined);
       return result;
     } catch (err) {
-      if (isDestroyed || requestId !== currentRequestId) {
+      if (activeController === controller) {
+        activeController = null;
+      }
+      if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
         return undefined;
       }
 
@@ -123,6 +147,7 @@ export function mutationSignal<TInput, TResult, TError = unknown>(
 
   const reset = (): void => {
     currentRequestId += 1;
+    abortActive();
     statusSig.set('idle');
     valueSig.set(options?.initialValue);
     errorSig.set(undefined);
