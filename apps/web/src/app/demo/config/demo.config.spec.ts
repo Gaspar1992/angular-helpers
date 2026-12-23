@@ -12,7 +12,8 @@ import {
 } from './demo.config';
 
 describe('demo.config metadata catalog', () => {
-  it('covers /demo, all 9 unique package sections in PACKAGES, and all 3 sub-demo routes', () => {
+  it('covers /demo, all 9 unique package sections in PACKAGES, and all 3 sub-demo routes with /og-card.png', () => {
+    expect(DEFAULT_DEMO_OG_IMAGE).toBe('/og-card.png');
     expect(PUBLIC_DEMO_SECTIONS).toHaveLength(PACKAGES.length);
     expect(PUBLIC_DEMO_METADATA).toHaveLength(13);
     expect(Object.keys(DEMO_ROUTE_METADATA)).toHaveLength(13);
@@ -22,18 +23,19 @@ describe('demo.config metadata catalog', () => {
     expect(sectionPackages).toEqual(expectedPackages);
 
     expect(getDemoRouteMetadata('/demo')).toEqual(DEMO_HOME_METADATA);
+    expect(DEMO_HOME_METADATA.image).toBe('/og-card.png');
     for (const section of PUBLIC_DEMO_SECTIONS) {
       const meta = getDemoRouteMetadata(section.path);
       expect(meta).not.toBeNull();
       expect(meta?.path).toBe(section.path);
       expect(meta?.description).toBe(section.description);
-      expect(meta?.image).toBe(DEFAULT_DEMO_OG_IMAGE);
+      expect(meta?.image).toBe('/og-card.png');
 
       for (const sub of section.subDemos ?? []) {
         const subMeta = getDemoRouteMetadata(sub.path);
         expect(subMeta).not.toBeNull();
         expect(subMeta?.path).toBe(sub.path);
-        expect(subMeta?.image).toBe(DEFAULT_DEMO_OG_IMAGE);
+        expect(subMeta?.image).toBe('/og-card.png');
       }
     }
   });

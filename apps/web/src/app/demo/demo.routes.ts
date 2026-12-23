@@ -23,6 +23,11 @@ export const DEMO_ROUTES: Routes = [
         title: formatDemoDocumentTitle('/demo/browser-apis'),
       },
       {
+        path: 'browser-web-apis',
+        redirectTo: 'browser-apis',
+        pathMatch: 'full',
+      },
+      {
         path: 'security',
         loadChildren: () =>
           import('./security/security.routes').then((m) => m.SECURITY_DEMO_ROUTES),
@@ -104,6 +109,15 @@ export const DEMO_ROUTES: Routes = [
           import('./schematics/schematics-demo.component').then((m) => m.SchematicsDemoComponent),
         resolve: { seo: demoSeoResolver },
         title: formatDemoDocumentTitle('/demo/schematics'),
+      },
+      {
+        path: '**',
+        loadComponent: () =>
+          import('../shared/components/not-found/not-found.component').then(
+            (m) => m.NotFoundComponent,
+          ),
+        title: 'Not Found — Angular Helpers',
+        data: { scoped: true },
       },
     ],
   },

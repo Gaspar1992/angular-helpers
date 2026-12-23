@@ -181,4 +181,63 @@ describe('injectPerformanceObserver', () => {
       expect(unboundedRef.entryCount()).toBe(600);
     });
   });
+
+  it('should support immediate: false, pause/resume, stop, and isSupported', () => {
+    const observeSpy = vi.fn();
+    const disconnectSpy = vi.fn();
+    class SpyPerformanceObserver {
+      constructor(cb: any) {
+        poCallback = cb;
+      }
+      observe = observeSpy;
+      disconnect = disconnectSpy;
+    }
+    vi.stubGlobal('PerformanceObserver', SpyPerformanceObserver);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectPerformanceObserver({ type: 'mark', immediate: false });
+
+      expect(ref.isSupported()).toBe(true);
+      expect(ref.isActive()).toBe(false);
+      expect(observeSpy).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(observeSpy).toHaveBeenCalledTimes(1);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(disconnectSpy).toHaveBeenCalledTimes(1);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(observeSpy).toHaveBeenCalledTimes(2);
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      expect(disconnectSpy).toHaveBeenCalledTimes(2);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(observeSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should be a no-op during SSR with isActive false', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectPerformanceObserver({ type: 'mark' });
+      expect(ref.isSupported()).toBe(false);
+      expect(ref.isActive()).toBe(false);
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+    });
+  });
 });

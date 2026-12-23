@@ -1,7 +1,7 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
   addPackageJsonDependency,
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema, YjsOptionalPeer } from './schema';
@@ -23,12 +23,7 @@ const OPTIONAL_PEER_VERSIONS: Record<YjsOptionalPeer, string> = {
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
     const addedYjs = addPackageJsonDependency(tree, {
       name: 'yjs',

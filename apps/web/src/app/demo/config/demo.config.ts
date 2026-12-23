@@ -59,7 +59,7 @@ const SCHEMATICS_PKG = requirePackage('schematics');
 
 const BROWSER_WEB_APIS_NAMED_SERVICES = 4;
 
-export const DEFAULT_DEMO_OG_IMAGE = '/icon.png';
+export const DEFAULT_DEMO_OG_IMAGE = '/og-card.png';
 
 export const DEMO_HOME_METADATA: DemoRouteMetadata = {
   path: '/demo',

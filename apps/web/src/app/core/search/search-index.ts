@@ -242,6 +242,20 @@ const FUNCTION_NAME_PREFIXES = [
   'render',
   'flush',
   'setup',
+  'assert',
+  'debounced',
+  'throttled',
+  'timer',
+  'previous',
+  'signal',
+  'mutation',
+  'history',
+  'select',
+  'patch',
+  'with',
+  'worker',
+  'storage',
+  'rx',
 ];
 
 function isFunctionSymbolName(name: string): boolean {

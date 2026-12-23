@@ -6,6 +6,13 @@ export type {
   WorkerFallbackStrategy,
   SerializableRequest,
   SerializableResponse,
+  SerializableProgressEvent,
+  SerializableSentEvent,
+  SerializableHeaderEvent,
+  SerializableDownloadProgressEvent,
+  SerializedFormDataBody,
+  SerializedFormDataEntry,
+  SerializedUrlSearchParamsBody,
 } from './worker-http-backend.types';
 
 export {
