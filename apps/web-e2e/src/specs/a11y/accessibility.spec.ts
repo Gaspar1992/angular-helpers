@@ -633,7 +633,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       await expect(asides.nth(i)).toHaveAttribute('inert', '');
     }
 
-    const toggleBtn = page.getByRole('button', { name: 'Toggle sidebar' });
+    const toggleBtn = page.getByRole('button', { name: 'Pages' });
     await expect(toggleBtn).toBeVisible();
     await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
 
