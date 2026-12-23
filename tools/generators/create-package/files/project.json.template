@@ -4,6 +4,30 @@
   "projectType": "library",
   "sourceRoot": "libs/<%= name %>/src",
   "prefix": "lib",
-  "targets": {},
+  "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/<%= name %>"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/<%= name %>",
+        "allowedNonPeerDependencies": ["tslib"]
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/<%= name %>"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/<%= name %>",
+        "cwd": "libs/<%= name %>"
+      }
+    },
+    "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
+      "outputs": ["{workspaceRoot}/dist/<%= name %>"]
+    }
+  },
   "tags": ["type:lib", "scope:<%= name %>"]
 }

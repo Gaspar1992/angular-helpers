@@ -135,7 +135,101 @@ function validatePackageDependencies(pkg, distDir) {
   return ok;
 }
 
-console.log('🔎 Starting package exports, types, and peer dependency validation...');
+function resolveBuiltFactoryPath(migrationsDir, factorySpec) {
+  const [rawPath] = factorySpec.split('#');
+  const basePath = path.resolve(migrationsDir, rawPath);
+  const candidates = [
+    basePath,
+    `${basePath}.cjs`,
+    `${basePath}.js`,
+    path.join(basePath, 'index.cjs'),
+    path.join(basePath, 'index.js'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function validateNgUpdate(pkg, distDir) {
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`);
+    return false;
+  }
+
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  const migrationsRelPath = pkgJson['ng-update']?.migrations;
+  if (typeof migrationsRelPath !== 'string' || migrationsRelPath.trim().length === 0) {
+    console.error(
+      `❌ Missing "ng-update.migrations" declaration in ${pkgJson.name} (${pkgJsonPath}).`,
+    );
+    return false;
+  }
+
+  const resolvedDistDir = path.resolve(distDir);
+  const migrationsJsonPath = path.resolve(resolvedDistDir, migrationsRelPath);
+  if (!migrationsJsonPath.startsWith(`${resolvedDistDir}${path.sep}`)) {
+    console.error(
+      `❌ "ng-update.migrations" path "${migrationsRelPath}" escapes dist directory in ${pkgJson.name}.`,
+    );
+    return false;
+  }
+
+  if (!fs.existsSync(migrationsJsonPath)) {
+    console.error(
+      `❌ Referenced ng-update migrations file not found for ${pkgJson.name}: ${migrationsJsonPath}.`,
+    );
+    return false;
+  }
+
+  let migrationsJson;
+  try {
+    migrationsJson = JSON.parse(fs.readFileSync(migrationsJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${migrationsJsonPath} for ${pkgJson.name}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  if (!migrationsJson.schematics || typeof migrationsJson.schematics !== 'object') {
+    console.error(`❌ Invalid migrations.json (missing "schematics" object) in ${pkgJson.name}.`);
+    return false;
+  }
+
+  let ok = true;
+  const migrationsDir = path.dirname(migrationsJsonPath);
+  for (const [name, def] of Object.entries(migrationsJson.schematics)) {
+    if (!def || typeof def !== 'object') {
+      console.error(`❌ Invalid migration entry "${name}" in ${pkgJson.name}.`);
+      ok = false;
+      continue;
+    }
+    if (typeof def.version !== 'string' || def.version.trim().length === 0) {
+      console.error(`❌ Migration "${name}" in ${pkgJson.name} is missing a valid "version".`);
+      ok = false;
+    }
+    if (typeof def.factory !== 'string' || def.factory.trim().length === 0) {
+      console.error(`❌ Migration "${name}" in ${pkgJson.name} is missing a valid "factory".`);
+      ok = false;
+      continue;
+    }
+    const factoryFile = resolveBuiltFactoryPath(migrationsDir, def.factory);
+    if (!factoryFile || !factoryFile.startsWith(`${resolvedDistDir}${path.sep}`)) {
+      console.error(
+        `❌ Migration "${name}" factory "${def.factory}" does not exist in ${distDir} for ${pkgJson.name}.`,
+      );
+      ok = false;
+    }
+  }
+
+  return ok;
+}
+
+console.log('🔎 Starting package exports, types, peer dependency, and ng-update validation...');
 
 const results = [];
 let hasError = false;
@@ -146,7 +240,13 @@ for (const pkg of PACKAGES) {
     console.error(
       `❌ Dist folder missing for @angular-helpers/${pkg} at ${distDir}. Run build first.`,
     );
-    results.push({ pkg, publint: 'MISSING', attw: 'MISSING', peers: 'MISSING' });
+    results.push({
+      pkg,
+      publint: 'MISSING',
+      attw: 'MISSING',
+      peers: 'MISSING',
+      ngUpdate: 'MISSING',
+    });
     hasError = true;
     continue;
   }
@@ -182,7 +282,10 @@ for (const pkg of PACKAGES) {
   // 3. Validate declared dependencies and peerDependencies against compiled imports
   const peersOk = validatePackageDependencies(pkg, distDir);
 
-  if (!publintOk || !attwOk || !peersOk) {
+  // 4. Validate ng-update migrations manifest and referenced factory files
+  const ngUpdateOk = validateNgUpdate(pkg, distDir);
+
+  if (!publintOk || !attwOk || !peersOk || !ngUpdateOk) {
     hasError = true;
   }
 
@@ -191,6 +294,36 @@ for (const pkg of PACKAGES) {
     publint: publintOk ? 'PASS' : 'FAIL',
     attw: attwOk ? 'PASS' : 'FAIL',
     peers: peersOk ? 'PASS' : 'FAIL',
+    ngUpdate: ngUpdateOk ? 'PASS' : 'FAIL',
+  });
+}
+
+// Also validate @angular-helpers/schematics ng-update manifest & migrations
+const schematicsDistDir = path.resolve('dist/schematics');
+if (!fs.existsSync(schematicsDistDir)) {
+  console.error(
+    `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
+  );
+  results.push({
+    pkg: 'schematics',
+    publint: 'N/A',
+    attw: 'N/A',
+    peers: 'N/A',
+    ngUpdate: 'MISSING',
+  });
+  hasError = true;
+} else {
+  console.log('\n📦 Validating @angular-helpers/schematics ng-update manifest...');
+  const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
+  if (!schematicsNgUpdateOk) {
+    hasError = true;
+  }
+  results.push({
+    pkg: 'schematics',
+    publint: 'N/A',
+    attw: 'N/A',
+    peers: 'N/A',
+    ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
   });
 }
 
@@ -198,9 +331,14 @@ console.log('\n========================================');
 console.log('📋 Summary of Package Verification:');
 console.log('========================================');
 for (const r of results) {
-  const status = r.publint === 'PASS' && r.attw === 'PASS' && r.peers === 'PASS' ? '✅' : '❌';
+  const isOk =
+    (r.publint === 'PASS' || r.publint === 'N/A') &&
+    (r.attw === 'PASS' || r.attw === 'N/A') &&
+    (r.peers === 'PASS' || r.peers === 'N/A') &&
+    r.ngUpdate === 'PASS';
+  const status = isOk ? '✅' : '❌';
   console.log(
-    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint} | attw: ${r.attw} | peers: ${r.peers}`,
+    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate}`,
   );
 }
 console.log('========================================');
@@ -209,5 +347,7 @@ if (hasError) {
   console.error('\n❌ Package validation failed.');
   process.exit(1);
 } else {
-  console.log('\n✅ All packages passed publint, attw, and peer dependency checks successfully.');
+  console.log(
+    '\n✅ All packages passed publint, attw, peer dependency, and ng-update checks successfully.',
+  );
 }

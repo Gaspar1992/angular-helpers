@@ -369,6 +369,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 
         <!-- Page Content -->
         <main
+          #mainContent
           id="main-content"
           class="flex-1 overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
@@ -511,6 +512,8 @@ export class DocsLayoutComponent {
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
+  private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
+  private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
@@ -698,12 +701,73 @@ export class DocsLayoutComponent {
     });
 
     effect(() => {
-      this.currentUrl();
+      const url = this.currentUrl();
+      const hashIdx = url.indexOf('#');
+      const pathWithQuery = hashIdx === -1 ? url : url.slice(0, hashIdx);
+      const path = pathWithQuery.split('?')[0];
+      const rawFragment = hashIdx === -1 ? null : url.slice(hashIdx + 1);
+      const fragment = rawFragment ? this.decodeFragment(rawFragment) : null;
+      const pathChanged = this.lastUrlPath !== null && this.lastUrlPath !== path;
+      this.lastUrlPath = path;
+
       // Wait for DOM update after navigation
       queueMicrotask(() => {
         this.scrollToActiveItem();
+        this.syncMainContentScroll(fragment, pathChanged);
       });
     });
+  }
+
+  private decodeFragment(rawFragment: string): string {
+    try {
+      return decodeURIComponent(rawFragment);
+    } catch {
+      return rawFragment;
+    }
+  }
+
+  private syncMainContentScroll(fragment: string | null, pathChanged: boolean): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    const container = this.mainContent()?.nativeElement;
+    if (!container) return;
+
+    if (fragment) {
+      if (!this.scrollToFragmentInContainer(container, fragment)) {
+        if (typeof this.window?.requestAnimationFrame === 'function') {
+          this.window.requestAnimationFrame(() => {
+            this.scrollToFragmentInContainer(container, fragment);
+          });
+        }
+      }
+      return;
+    }
+
+    if (pathChanged) {
+      container.scrollTop = 0;
+    }
+  }
+
+  private scrollToFragmentInContainer(container: HTMLElement, fragment: string): boolean {
+    const byId =
+      typeof this.window?.document?.getElementById === 'function'
+        ? this.window.document.getElementById(fragment)
+        : null;
+    const target =
+      byId && container.contains(byId)
+        ? byId
+        : (Array.from(container.querySelectorAll<HTMLElement>('[id]')).find(
+            (el) => el.id === fragment,
+          ) ?? null);
+    if (!target) return false;
+
+    const prefersReducedMotion =
+      typeof this.window?.matchMedia === 'function' &&
+      this.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    return true;
   }
 
   private scrollToActiveItem(): void {

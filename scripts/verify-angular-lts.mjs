@@ -13,6 +13,7 @@ const PACKAGES = [
   'openlayers',
   'testing',
   'yjs',
+  'schematics',
 ];
 
 const SUPPORTED_MAJORS = new Set([20, 21, 22]);
@@ -62,10 +63,16 @@ import { VERSION, signal, Component, provideZonelessChangeDetection } from '@ang
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { HttpClient, provideHttpClient } from '@angular/common/http';
-import { of } from 'rxjs';
+import { of, pipe, tap } from 'rxjs';
 import * as Y from 'yjs';
 
-import { debouncedSignal, previousSignal, injectPlatform } from '@angular-helpers/core';
+import {
+  debouncedSignal,
+  previousSignal,
+  injectPlatform,
+  mutationSignal,
+} from '@angular-helpers/core';
+import { rxMethod, rxMutationSignal } from '@angular-helpers/core/rxjs-interop';
 import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';
 import {
   provideSecurity,
@@ -114,10 +121,28 @@ describe('Angular ${major} LTS compatibility', () => {
       const prev = previousSignal(source);
       const debounced = debouncedSignal(source, 50);
       const platform = injectPlatform();
+      const mutation = mutationSignal(async (v: string, { signal: abortSignal }) =>
+        abortSignal.aborted ? '' : v,
+      );
       expect(prev()).toBeUndefined();
       expect(debounced()).toBe('initial');
       expect(typeof platform.isBrowser).toBe('boolean');
+      expect(mutation.status()).toBe('idle');
     });
+  });
+
+  it('supports @angular-helpers/core/rxjs-interop primitives', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const seen: string[] = [];
+    const { run, rxMutation } = TestBed.runInInjectionContext(() => ({
+      run: rxMethod<string>(pipe(tap((v) => seen.push(v)))),
+      rxMutation: rxMutationSignal((v: string) => of(\`ok:\${v}\`)),
+    }));
+    run('hello');
+    expect(seen).toEqual(['hello']);
+    expect(await rxMutation.mutate('world')).toBe('ok:world');
+    expect(rxMutation.value()).toBe('ok:world');
+    run.destroy();
   });
 
   it('supports @angular-helpers/browser-web-apis providers', () => {
@@ -239,6 +264,114 @@ describe('Angular ${major} LTS compatibility', () => {
 `;
 }
 
+function buildSchematicsCompatSpec(major) {
+  return `// @vitest-environment node
+import { describe, it, expect } from 'vitest';
+import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
+import { Tree } from '@angular-devkit/schematics';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PACKAGES = [
+  '@angular-helpers/core',
+  '@angular-helpers/browser-web-apis',
+  '@angular-helpers/storage',
+  '@angular-helpers/security',
+  '@angular-helpers/worker-http',
+  '@angular-helpers/openlayers',
+  '@angular-helpers/testing',
+  '@angular-helpers/yjs',
+  '@angular-helpers/schematics',
+];
+
+function resolveCollectionPath(pkgName: string): string {
+  const pkgDir = path.resolve(process.cwd(), 'node_modules', ...pkgName.split('/'));
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+  if (!pkgJson.schematics) {
+    throw new Error(\`Package \${pkgName} does not declare a "schematics" entry in package.json\`);
+  }
+  return path.resolve(pkgDir, pkgJson.schematics);
+}
+
+function createWorkspaceTree(): Tree {
+  const tree = Tree.empty();
+  tree.create(
+    'package.json',
+    JSON.stringify(
+      {
+        name: 'angular-${major}-lts-consumer',
+        dependencies: {
+          '@angular/core': '^${major}.0.0',
+          '@angular/common': '^${major}.0.0',
+        },
+        devDependencies: {
+          vitest: '^4.0.0',
+        },
+      },
+      null,
+      2,
+    ) + '\\n',
+  );
+  tree.create(
+    'angular.json',
+    JSON.stringify(
+      {
+        defaultProject: 'app',
+        projects: {
+          app: {
+            sourceRoot: 'src',
+            architect: {
+              build: {
+                options: {
+                  styles: ['src/styles.css'],
+                },
+              },
+            },
+          },
+        },
+      },
+      null,
+      2,
+    ) + '\\n',
+  );
+  tree.create('tsconfig.json', JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }));
+  tree.create(
+    'src/app/app.config.ts',
+    \`import { ApplicationConfig } from '@angular/core';\\nimport { provideRouter } from '@angular/router';\\n\\nexport const appConfig: ApplicationConfig = {\\n  providers: [\\n    provideRouter([]),\\n  ],\\n};\\n\`,
+  );
+  return tree;
+}
+
+describe('Angular ${major} schematics & ng-add smoke tests', () => {
+  it.each(PACKAGES)('runs ng-add for %s with zero warnings on Angular ${major}', async (pkgName) => {
+    const collectionPath = resolveCollectionPath(pkgName);
+    const runner = new SchematicTestRunner(pkgName, collectionPath);
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(\`\${entry.level}:\${entry.message}\`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, createWorkspaceTree());
+
+    const warnings = logs.filter((line) => line.startsWith('warn:'));
+    expect(warnings).toEqual([]);
+  });
+
+  it('runs @angular-helpers/schematics:signal-store on Angular ${major} DevKit', async () => {
+    const collectionPath = resolveCollectionPath('@angular-helpers/schematics');
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const result = await runner.runSchematic('signal-store', { name: 'todos' }, createWorkspaceTree());
+
+    const storePath = '/src/app/stores/todos/todos.store.ts';
+    expect(result.files).toContain(storePath);
+    const storeContent = result.readContent(storePath);
+    expect(storeContent).toContain('@angular-helpers/core/state');
+    expect(storeContent).toContain('signalState');
+    expect(storeContent).toContain('patchState');
+    expect(storeContent).not.toContain('Angular 22');
+  });
+});
+`;
+}
+
 function main() {
   const major = parseAngularMajor();
   const rootDir = path.resolve(import.meta.dirname, '..');
@@ -297,6 +430,8 @@ function main() {
         ...packageTarballs,
       },
       devDependencies: {
+        '@angular-devkit/core': `^${major}.0.0`,
+        '@angular-devkit/schematics': `^${major}.0.0`,
         jsdom: '^29.1.1',
         typescript: getTypeScriptRange(major),
         vitest: '^4.1.12',
@@ -322,8 +457,15 @@ function main() {
       'utf8',
     );
     fs.writeFileSync(path.join(tempDir, 'compat.spec.ts'), buildCompatSpec(major), 'utf8');
+    fs.writeFileSync(
+      path.join(tempDir, 'schematics-compat.spec.ts'),
+      buildSchematicsCompatSpec(major),
+      'utf8',
+    );
 
-    console.log(`📦 Installing all 8 packages with Angular ^${major}.0.0 (strict peer deps)...`);
+    console.log(
+      `📦 Installing all ${PACKAGES.length} packages with Angular ^${major}.0.0 (strict peer deps)...`,
+    );
     const installRes = run('pnpm', ['install', '--no-frozen-lockfile'], {
       cwd: tempDir,
       capture: true,

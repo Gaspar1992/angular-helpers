@@ -207,4 +207,124 @@ describe('attachPortLoop', () => {
       cleanup();
     }
   });
+
+  it('streams non-terminal event frames when reportProgress is true and sends zero extra frames when false', async () => {
+    const postMessageSpy = vi.fn();
+    const mockPort = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: postMessageSpy,
+    };
+
+    const mockChain = vi.fn(async (req, _signal, onEvent) => {
+      onEvent?.({ kind: 'sent' });
+      onEvent?.({
+        kind: 'response-header',
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        url: req.url,
+      });
+      onEvent?.({ kind: 'download-progress', loaded: 5, total: 10 });
+      return { body: { ok: true }, status: 200, statusText: 'OK', headers: {}, url: req.url };
+    });
+
+    const cleanup = attachPortLoop(mockPort as any, mockChain);
+    try {
+      const messageHandler = mockPort.addEventListener.mock.calls[0][1];
+
+      // 1. reportProgress: false -> no onEvent passed, single batch-response postMessage
+      messageHandler({
+        data: {
+          type: 'request',
+          requestId: 'req-no-progress',
+          payload: { url: '/api/fast', reportProgress: false },
+        },
+      } as MessageEvent);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      expect(postMessageSpy.mock.calls[0][0].type).toBe('batch-response');
+      expect(mockChain.mock.calls[0][2]).toBeUndefined();
+
+      postMessageSpy.mockClear();
+
+      // 2. reportProgress: true -> 3 event messages followed by 1 batch-response
+      messageHandler({
+        data: {
+          type: 'request',
+          requestId: 'req-with-progress',
+          payload: { url: '/api/stream', reportProgress: true },
+        },
+      } as MessageEvent);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+      expect(postMessageSpy).toHaveBeenCalledTimes(4);
+      expect(postMessageSpy.mock.calls[0][0]).toEqual({
+        type: 'event',
+        requestId: 'req-with-progress',
+        event: { kind: 'sent' },
+      });
+      expect(postMessageSpy.mock.calls[1][0]).toEqual({
+        type: 'event',
+        requestId: 'req-with-progress',
+        event: {
+          kind: 'response-header',
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          url: '/api/stream',
+        },
+      });
+      expect(postMessageSpy.mock.calls[2][0]).toEqual({
+        type: 'event',
+        requestId: 'req-with-progress',
+        event: { kind: 'download-progress', loaded: 5, total: 10 },
+      });
+      expect(postMessageSpy.mock.calls[3][0].type).toBe('batch-response');
+      expect(postMessageSpy.mock.calls[3][0].responses[0].type).toBe('response');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('preserves optional status and statusText on thrown errors (e.g. retryInterceptor)', async () => {
+    const postMessageSpy = vi.fn();
+    const mockPort = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: postMessageSpy,
+    };
+
+    const mockChain = vi.fn(async () => {
+      throw Object.assign(new Error('Max retries exceeded (status: 503)'), {
+        status: 503,
+        statusText: 'Service Unavailable',
+      });
+    });
+
+    const cleanup = attachPortLoop(mockPort as any, mockChain);
+    try {
+      const messageHandler = mockPort.addEventListener.mock.calls[0][1];
+
+      messageHandler({
+        data: {
+          type: 'request',
+          requestId: 'req-retry-err',
+          payload: { url: '/api/flaky' },
+        },
+      } as MessageEvent);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      const errMsg = postMessageSpy.mock.calls[0][0].responses[0];
+      expect(errMsg.type).toBe('error');
+      expect(errMsg.error.status).toBe(503);
+      expect(errMsg.error.statusText).toBe('Service Unavailable');
+      expect(errMsg.error.message).toContain('503');
+    } finally {
+      cleanup();
+    }
+  });
 });

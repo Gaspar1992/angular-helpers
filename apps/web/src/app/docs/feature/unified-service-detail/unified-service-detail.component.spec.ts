@@ -9,16 +9,24 @@ import {
   FN_FIELDS_COLUMNS,
   type ServiceDoc,
 } from '../../../docs/models/doc-meta.model';
-import { ActivatedRoute, Router, convertToParamMap, type ParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  convertToParamMap,
+  provideRouter,
+  type ParamMap,
+} from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { DocsHistoryService } from '../../services/docs-history.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
+import { SearchService } from '../../../core/services/search.service';
 import { signal } from '@angular/core';
 
 describe('UnifiedServiceDetailComponent', () => {
   let fixture: ComponentFixture<UnifiedServiceDetailComponent>;
   let component: UnifiedServiceDetailComponent;
   let queryParamMap$: BehaviorSubject<ParamMap>;
-  let navigateSpy: ReturnType<typeof vi.fn>;
+  let navigateSpy: ReturnType<typeof vi.spyOn>;
   let activatedRouteMock: {
     queryParamMap: BehaviorSubject<ParamMap>;
     readonly snapshot: { readonly queryParamMap: ParamMap };
@@ -102,8 +110,11 @@ describe('UnifiedServiceDetailComponent', () => {
     ],
   };
 
+  let setVersionSpy: ReturnType<typeof vi.fn>;
+
   beforeEach(async () => {
     window.localStorage.clear();
+    setVersionSpy = vi.fn();
     queryParamMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({}));
     activatedRouteMock = {
       queryParamMap: queryParamMap$,
@@ -111,37 +122,26 @@ describe('UnifiedServiceDetailComponent', () => {
         return { queryParamMap: queryParamMap$.value };
       },
     };
-    navigateSpy = vi.fn(
-      (_commands: unknown[], extras?: { queryParams?: Record<string, string | null> }) => {
-        const current: Record<string, string> = {};
-        for (const key of queryParamMap$.value.keys) {
-          const val = queryParamMap$.value.get(key);
-          if (val !== null) {
-            current[key] = val;
-          }
-        }
-        if (extras?.queryParams) {
-          for (const [key, val] of Object.entries(extras.queryParams)) {
-            if (val === null || val === undefined) {
-              delete current[key];
-            } else {
-              current[key] = val;
-            }
-          }
-        }
-        queryParamMap$.next(convertToParamMap(current));
-        return Promise.resolve(true);
-      },
-    );
 
     await TestBed.configureTestingModule({
       imports: [UnifiedServiceDetailComponent],
       providers: [
-        {
-          provide: Router,
-          useValue: { url: '/docs/browser-web-apis/clipboard', navigate: navigateSpy },
-        },
+        provideRouter([]),
         { provide: ActivatedRoute, useValue: activatedRouteMock },
+        {
+          provide: DocsVersionService,
+          useValue: {
+            version: signal(AngularVersion.v21),
+            setVersion: setVersionSpy,
+          },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: vi.fn(),
+            searchSuggestions: vi.fn().mockResolvedValue([]),
+          },
+        },
         {
           provide: DocsHistoryService,
           useValue: {
@@ -153,6 +153,32 @@ describe('UnifiedServiceDetailComponent', () => {
         },
       ],
     }).compileComponents();
+
+    const router = TestBed.inject(Router);
+    navigateSpy = vi
+      .spyOn(router, 'navigate')
+      .mockImplementation(
+        (_commands: readonly unknown[], extras?: { queryParams?: Record<string, unknown> }) => {
+          const current: Record<string, string> = {};
+          for (const key of queryParamMap$.value.keys) {
+            const val = queryParamMap$.value.get(key);
+            if (val !== null) {
+              current[key] = val;
+            }
+          }
+          if (extras?.queryParams) {
+            for (const [key, val] of Object.entries(extras.queryParams)) {
+              if (val === null || val === undefined) {
+                delete current[key];
+              } else {
+                current[key] = String(val);
+              }
+            }
+          }
+          queryParamMap$.next(convertToParamMap(current));
+          return Promise.resolve(true);
+        },
+      );
 
     fixture = TestBed.createComponent(UnifiedServiceDetailComponent);
     component = fixture.componentInstance;
@@ -473,5 +499,54 @@ describe('UnifiedServiceDetailComponent', () => {
     fixture.componentRef.setInput('config', fnOnlyConfig);
     fixture.detectChanges();
     expect(cmp.apiVariant()).toBe('fn');
+  });
+
+  it('renders inline version-unavailable panel and switches version in one click', () => {
+    fixture.componentRef.setInput('config', {
+      status: 'version-unavailable',
+      section: 'core',
+      itemId: 'inject-error-boundary-reporter',
+      itemName: 'injectErrorBoundaryReporter',
+      currentVersion: AngularVersion.v21,
+      availableVersion: AngularVersion.v22,
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      sectionLabel: 'Core',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const panel = el.querySelector('[data-testid="version-unavailable-panel"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('injectErrorBoundaryReporter');
+    expect(panel?.textContent).toContain('Angular v22');
+
+    const switchBtn = el.querySelector<HTMLButtonElement>('[data-testid="switch-version-btn"]');
+    expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
+    switchBtn?.click();
+    expect(setVersionSpy).toHaveBeenCalledWith(AngularVersion.v22);
+
+    const overviewLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="version-unavailable-overview-link"]',
+    );
+    expect(overviewLink?.getAttribute('href')).toContain('/docs/core');
+  });
+
+  it('renders scoped NotFoundComponent when resolution status is not-found', () => {
+    fixture.componentRef.setInput('config', {
+      status: 'not-found',
+      section: 'core',
+      itemId: 'missing-api',
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      requestedPath: '/docs/core/missing-api',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-not-found')).not.toBeNull();
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/docs/core/missing-api',
+    );
   });
 });

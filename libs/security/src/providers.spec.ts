@@ -17,6 +17,7 @@ import {
   provideSessionIdle,
   provideSecureMessage,
   provideWebAuthn,
+  provideCsp,
 } from './providers';
 import { withWebCrypto, withRegexSecurity, withRateLimiter } from './features';
 import { RegexSecurityService, REGEX_SECURITY_DEFAULTS } from './services/regex-security.service';
@@ -34,6 +35,7 @@ import { CsrfService, CSRF_CONFIG } from './services/csrf.service';
 import { SessionIdleService } from './services/session-idle.service';
 import { SecureMessageService } from './services/secure-message.service';
 import { WebAuthnService } from './services/web-authn.service';
+import { CspService } from './services/csp.service';
 
 describe('Security Providers', () => {
   describe('provideSecurity', () => {
@@ -150,6 +152,7 @@ describe('Security Providers', () => {
             enableSessionIdle: true,
             enableSecureMessage: true,
             enableWebAuthn: true,
+            enableCsp: true,
           }),
         ],
       });
@@ -165,6 +168,31 @@ describe('Security Providers', () => {
       expect(TestBed.inject(SessionIdleService)).toBeTruthy();
       expect(TestBed.inject(SecureMessageService)).toBeTruthy();
       expect(TestBed.inject(WebAuthnService)).toBeTruthy();
+      expect(TestBed.inject(CspService)).toBeTruthy();
+    });
+
+    it('deduplicates WebCryptoService across overlapping config flags', () => {
+      const envProviders = provideSecurityConfig({
+        enableRegexSecurity: false,
+        enableWebCrypto: true,
+        enableHibp: true,
+        enableCsrf: true,
+        enableSecureMessage: true,
+      });
+
+      const registeredProviders = (envProviders as unknown as { ɵproviders: unknown[] }).ɵproviders;
+      expect(registeredProviders.filter((provider) => provider === WebCryptoService)).toHaveLength(
+        1,
+      );
+
+      TestBed.configureTestingModule({
+        providers: [envProviders],
+      });
+
+      expect(TestBed.inject(WebCryptoService)).toBeTruthy();
+      expect(TestBed.inject(HibpService)).toBeTruthy();
+      expect(TestBed.inject(CsrfService)).toBeTruthy();
+      expect(TestBed.inject(SecureMessageService)).toBeTruthy();
     });
   });
 
@@ -298,6 +326,11 @@ describe('Security Providers', () => {
     it('provideWebAuthn', () => {
       TestBed.configureTestingModule({ providers: [provideWebAuthn()] });
       expect(TestBed.inject(WebAuthnService)).toBeTruthy();
+    });
+
+    it('provideCsp', () => {
+      TestBed.configureTestingModule({ providers: [provideCsp()] });
+      expect(TestBed.inject(CspService)).toBeTruthy();
     });
   });
 });
