@@ -21,10 +21,20 @@ export {
   type FeatureFormatFactory,
   type FormatFactoryRegistry,
 } from './registries/layer-registry';
+export {
+  withKmlFormat,
+  withTopoJsonFormat,
+  provideKmlFormat,
+  provideTopoJsonFormat,
+} from './registries/optional-formats';
 export { withLayers, provideLayers } from './config/providers';
+export { clearFeatureSyncCache, syncVectorSourceFeatures } from './utils/feature-sync.util';
+export { resolveVectorSourceConfig } from './utils/source-builders.util';
 export type {
+  AutoFitOptions,
   LayerConfig,
   VectorLayerConfig,
+  VectorSourceConfig,
   TileLayerConfig,
   ImageLayerConfig,
   HeatmapLayerConfig,

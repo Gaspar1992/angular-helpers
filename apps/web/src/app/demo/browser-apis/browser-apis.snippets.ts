@@ -724,13 +724,13 @@ import { injectGeolocation } from '@angular-helpers/browser-web-apis';
   templateUrl: './geolocation.component.html',
 })
 export class GeolocationDemoComponent {
-  readonly geo = injectGeolocation();
+  readonly geo = injectGeolocation({ watch: true });
 }`,
     htmlCode: `<section>
   <h2>Geolocation</h2>
-  <p>Latitude: {{ geo.coords()?.latitude ?? '—' }}</p>
-  <p>Longitude: {{ geo.coords()?.longitude ?? '—' }}</p>
-  <p>Accuracy: {{ geo.coords()?.accuracy ?? '—' }} m</p>
+  <p>Latitude: {{ geo.position()?.coords.latitude ?? '—' }}</p>
+  <p>Longitude: {{ geo.position()?.coords.longitude ?? '—' }}</p>
+  <p>Accuracy: {{ geo.position()?.coords.accuracy ?? '—' }} m</p>
 </section>`,
   },
 

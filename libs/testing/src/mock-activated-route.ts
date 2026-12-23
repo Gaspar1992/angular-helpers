@@ -52,23 +52,27 @@ export class MockActivatedRoute {
     };
   }
 
+  /** Updates route params and emits the new params snapshot. */
   setParams(params: Record<string, any>) {
     this.snapshot.params = params;
     this.snapshot.paramMap = convertToParamMap(params);
     this.paramsSubject.next(params);
   }
 
+  /** Updates query params and emits the new queryParams snapshot. */
   setQueryParams(queryParams: Record<string, any>) {
     this.snapshot.queryParams = queryParams;
     this.snapshot.queryParamMap = convertToParamMap(queryParams);
     this.queryParamsSubject.next(queryParams);
   }
 
+  /** Updates static route data and emits the new data object. */
   setData(data: Record<string, any>) {
     this.snapshot.data = data;
     this.dataSubject.next(data);
   }
 
+  /** Updates the route URL fragment and emits the new value. */
   setFragment(fragment: string) {
     this.snapshot.fragment = fragment;
     this.fragmentSubject.next(fragment);

@@ -3,6 +3,9 @@
   "version": "22.11.0",
   "description": "Modern Angular wrapper for OpenLayers with modular architecture, standalone components, and hybrid template/programmatic API",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "openlayers",
@@ -33,7 +36,8 @@
     "./interactions": "./interactions/src/index.ts",
     "./layers": "./layers/src/index.ts",
     "./overlays": "./overlays/src/index.ts",
-    "./testing": "./testing/src/public-api.ts"
+    "./testing": "./testing/src/public-api.ts",
+    "./webgl": "./webgl/src/index.ts"
   },
   "publishConfig": {
     "access": "public"

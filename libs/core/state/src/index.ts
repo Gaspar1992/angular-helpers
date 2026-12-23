@@ -8,7 +8,11 @@ export {
 export { patchState, type PartialStateUpdater, type StateUpdater } from './patch-state';
 export {
   withStorageSync,
+  type AsyncStateStorageAdapter,
+  type AsyncStorageSyncOptions,
+  type AsyncStorageSyncRef,
   type StateStorageAdapter,
+  type StateStorageTransport,
   type StorageSyncOptions,
   type StorageSyncRef,
 } from './with-storage-sync';

@@ -70,7 +70,9 @@ export class SessionIdleService {
     const runOutside = (fn: () => void) => (this.ngZone ? this.ngZone.runOutsideAngular(fn) : fn());
 
     runOutside(() => {
-      const observables = eventsToTrack.map((ev) => fromEvent(this.document, ev));
+      const observables = eventsToTrack.map((ev) =>
+        fromEvent(this.document, ev, { passive: true }),
+      );
       this.eventSubscription = merge(...observables)
         .pipe(throttleTime(500))
         .subscribe(() => {
@@ -115,14 +117,19 @@ export class SessionIdleService {
     } else {
       const warningThreshold = this.config.warningThresholdMs || 0;
       const shouldBeWarning = remaining <= warningThreshold;
+      const warningChanged = this._isWarning() !== shouldBeWarning;
 
-      const runIn = (fn: () => void) => (this.ngZone ? this.ngZone.run(fn) : fn());
-      runIn(() => {
+      if (warningChanged || shouldBeWarning) {
+        const runIn = (fn: () => void) => (this.ngZone ? this.ngZone.run(fn) : fn());
+        runIn(() => {
+          this._timeRemaining.set(remaining);
+          if (warningChanged) {
+            this._isWarning.set(shouldBeWarning);
+          }
+        });
+      } else {
         this._timeRemaining.set(remaining);
-        if (this._isWarning() !== shouldBeWarning) {
-          this._isWarning.set(shouldBeWarning);
-        }
-      });
+      }
     }
   }
 
