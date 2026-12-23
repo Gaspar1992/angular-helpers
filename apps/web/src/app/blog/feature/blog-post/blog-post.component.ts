@@ -1,7 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
-  DestroyRef,
   Injector,
   PLATFORM_ID,
   ViewEncapsulation,
@@ -10,13 +9,14 @@ import {
   effect,
   inject,
   input,
-  signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 import { resolveRelatedPackage } from '../../utils/resolve-related-package';
@@ -28,7 +28,12 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
 @Component({
   selector: 'app-blog-post',
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, SiteFooterComponent, PackageManagerSwitcherComponent],
+  imports: [
+    RouterLink,
+    SiteFooterComponent,
+    PackageManagerSwitcherComponent,
+    ShareActionsComponent,
+  ],
   styleUrl: './blog-post.component.css',
   host: {
     '(click)': 'onArticleClick($event)',
@@ -91,30 +96,12 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                 </span>
               </div>
 
-              <div class="flex flex-wrap items-center gap-2">
-                <a
-                  [href]="linkedInShareUrl()"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5"
-                  [attr.aria-label]="'Share on LinkedIn: ' + d.meta.title"
-                >
-                  <span>Share on LinkedIn</span>
-                  <span aria-hidden="true" class="text-xs opacity-75">↗</span>
-                </a>
-                <button
-                  type="button"
-                  (click)="copyPostLink()"
-                  class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold"
-                  [attr.aria-label]="
-                    copiedLink()
-                      ? 'Link copied! Article URL copied to clipboard'
-                      : 'Copy link to this article'
-                  "
-                >
-                  {{ copiedLink() ? 'Link copied!' : 'Copy link' }}
-                </button>
-              </div>
+              <app-share-actions
+                [title]="d.meta.title"
+                [url]="canonicalUrl()"
+                subject="article"
+                utmCampaign="blog-share"
+              />
             </div>
           </header>
 
@@ -239,28 +226,13 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
             </div>
 
             <div class="flex flex-wrap items-center gap-3">
-              <a
-                [href]="linkedInShareUrl()"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn btn-primary btn-sm font-bold no-underline gap-1.5"
-                [attr.aria-label]="'Share on LinkedIn: ' + d.meta.title"
-              >
-                <span>Share on LinkedIn</span>
-                <span aria-hidden="true" class="text-xs">↗</span>
-              </a>
-              <button
-                type="button"
-                (click)="copyPostLink()"
-                class="btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold"
-                [attr.aria-label]="
-                  copiedLink()
-                    ? 'Link copied! Article URL copied to clipboard'
-                    : 'Copy link to this article'
-                "
-              >
-                {{ copiedLink() ? 'Link copied!' : 'Copy link' }}
-              </button>
+              <app-share-actions
+                [title]="d.meta.title"
+                [url]="canonicalUrl()"
+                subject="article"
+                linkedInVariant="primary"
+                utmCampaign="blog-share"
+              />
               <a
                 [href]="authorLinkedInUrl"
                 target="_blank"
@@ -302,15 +274,15 @@ export class BlogPostComponent {
   readonly post = input<BlogPostData | null>(null);
   readonly authorName = AUTHOR_NAME;
   readonly authorLinkedInUrl = AUTHOR_LINKEDIN_URL;
-  readonly copiedLink = signal(false);
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly shareActions = viewChild(ShareActionsComponent);
+
+  readonly copiedLink = computed(() => this.shareActions()?.copied() ?? false);
 
   private readonly routeDataPost = toSignal(
     this.route.data.pipe(map((d) => (d['post'] as BlogPostData | null) ?? null)),
@@ -329,16 +301,6 @@ export class BlogPostComponent {
     return slug ? `${SITE_BASE_URL}/blog/${encodeURIComponent(slug)}` : '';
   });
 
-  readonly linkedInShareUrl = computed(() => {
-    const url = this.canonicalUrl();
-    if (!url) return '';
-    const shareTarget = new URL(url);
-    shareTarget.searchParams.set('utm_source', 'linkedin');
-    shareTarget.searchParams.set('utm_medium', 'social');
-    shareTarget.searchParams.set('utm_campaign', 'blog-share');
-    return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareTarget.toString())}`;
-  });
-
   constructor() {
     effect(() => {
       const postData = this.data();
@@ -351,30 +313,19 @@ export class BlogPostComponent {
         { injector: this.injector },
       );
     });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
-    });
   }
 
-  copyPostLink(): void {
+  readonly linkedInShareUrl = computed(() => {
     const url = this.canonicalUrl();
-    if (!url) return;
-
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(url).then(() => {
-        this.copiedLink.set(true);
-        if (this.copyResetTimer !== null) {
-          clearTimeout(this.copyResetTimer);
-        }
-        this.copyResetTimer = setTimeout(() => {
-          this.copiedLink.set(false);
-          this.copyResetTimer = null;
-        }, 2000);
-      });
-    }
+    if (!url) return '';
+    const shareTarget = new URL(url);
+    shareTarget.searchParams.set('utm_source', 'linkedin');
+    shareTarget.searchParams.set('utm_medium', 'social');
+    shareTarget.searchParams.set('utm_campaign', 'blog-share');
+    return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareTarget.toString())}`;
+  });
+  copyPostLink(): void {
+    this.shareActions()?.copyLink();
   }
 
   onArticleClick(event: Event): void {

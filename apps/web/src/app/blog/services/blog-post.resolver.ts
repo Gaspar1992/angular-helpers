@@ -308,12 +308,43 @@ export function createBlogPostStateKey(slug: string) {
 }
 
 function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void {
+  const canonicalUrl = `https://gaspar1992.github.io/angular-helpers/blog/${encodeURIComponent(slug)}`;
+  const authorName = 'Gaspar Rodriguez';
   seo.updateMetadata({
     title: meta.title,
     description: meta.excerpt,
     keywords: meta.tags.join(', '),
     url: `/blog/${slug}`,
     type: 'article',
+    imageAlt: `${meta.title} — Angular Helpers`,
+    publishedTime: meta.publishedAt || undefined,
+    author: authorName,
+    tags: meta.tags,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: meta.title,
+      description: meta.excerpt,
+      ...(meta.publishedAt ? { datePublished: meta.publishedAt } : {}),
+      url: canonicalUrl,
+      mainEntityOfPage: {
+        '@type': 'WebPage',
+        '@id': canonicalUrl,
+      },
+      image: 'https://gaspar1992.github.io/angular-helpers/og-card.png',
+      author: {
+        '@type': 'Person',
+        name: authorName,
+        url: 'https://github.com/Gaspar1992',
+        sameAs: ['https://github.com/Gaspar1992', 'https://www.linkedin.com/in/grodriguez1992'],
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Angular Helpers',
+        url: 'https://gaspar1992.github.io/angular-helpers',
+      },
+      keywords: meta.tags,
+    },
   });
 }
 

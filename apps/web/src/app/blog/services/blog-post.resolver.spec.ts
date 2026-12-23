@@ -201,6 +201,48 @@ fn main() {}
       '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 2">',
     );
   });
+
+  it('passes publishedTime, author, tags, imageAlt, and BlogPosting JSON-LD to SeoService', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: Signal Primitives
+publishedAt: 2026-12-21
+tags: [core, angular, signals]
+excerpt: Practical tour of core signal primitives.
+---
+
+Body content.`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    await firstValueFrom(fetchBlogPost('signal-primitives', http, sanitizer, seo));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Signal Primitives',
+        description: 'Practical tour of core signal primitives.',
+        url: '/blog/signal-primitives',
+        type: 'article',
+        publishedTime: '2026-12-21',
+        author: 'Gaspar Rodriguez',
+        tags: ['core', 'angular', 'signals'],
+        imageAlt: 'Signal Primitives — Angular Helpers',
+        jsonLd: expect.objectContaining({
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: 'Signal Primitives',
+          description: 'Practical tour of core signal primitives.',
+          datePublished: '2026-12-21',
+          url: 'https://gaspar1992.github.io/angular-helpers/blog/signal-primitives',
+          keywords: ['core', 'angular', 'signals'],
+        }),
+      }),
+    );
+  });
 });
 
 describe('parseFrontmatter', () => {

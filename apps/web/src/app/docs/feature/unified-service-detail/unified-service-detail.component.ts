@@ -74,6 +74,8 @@ const INTERFACE_COLUMNS = [
           [lead]="s.description"
           [scope]="s.scope"
           [requiresSecureContext]="s.requiresSecureContext ?? false"
+          [showShareActions]="true"
+          [shareUrl]="shareUrl()"
         />
 
         @if (npmPackage(); as pkg) {
@@ -414,6 +416,11 @@ export class UnifiedServiceDetailComponent {
   });
 
   protected service = computed(() => this.config()?.service);
+
+  protected readonly shareUrl = computed(() => {
+    const cfg = this.config();
+    return cfg ? `${cfg.backRoute}/${cfg.service.id}` : '';
+  });
 
   protected readonly npmPackage = computed(() => {
     const section = this.config()?.section;
