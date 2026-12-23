@@ -3,6 +3,7 @@ import { assertInjector } from '@angular-helpers/core';
 import {
   createSharedWindowSignal,
   type SharedWindowEventOptions,
+  type SharedWindowEventRef,
 } from './shared-window-signal.internal';
 
 export interface MousePosition {
@@ -17,6 +18,8 @@ export interface MousePosition {
 }
 
 export type MousePositionOptions = SharedWindowEventOptions;
+
+export type MousePositionRef = SharedWindowEventRef<MousePosition>;
 
 const INITIAL_MOUSE_POSITION: MousePosition = {
   x: 0,
@@ -36,63 +39,77 @@ const INITIAL_MOUSE_POSITION: MousePosition = {
  * and coalesce rapid pointer bursts to at most one signal update per display frame (re-entering
  * `NgZone` once per flushed frame when `NgZone` is present). Callers that require synchronous
  * updates inside each raw event tick can opt out via `{ coalesce: false }` or `{ runOutsideAngular: false }`.
+ * Pass `{ controls: true }` to receive a `MousePositionRef` with `Pausable` lifecycle controls.
  *
  * SSR-safe: returns zeros for all coordinates on the server without accessing `window`.
  */
-export function injectMousePosition(options?: MousePositionOptions): Signal<MousePosition> {
-  return assertInjector(injectMousePosition, options?.injector, () =>
-    createSharedWindowSignal<MouseEvent, MousePosition>(
-      {
-        eventName: 'mousemove',
-        getServerInitialValue: () => ({ ...INITIAL_MOUSE_POSITION }),
-        getBrowserInitialValue: () => ({ ...INITIAL_MOUSE_POSITION }),
-        createSnapshotter: () => {
-          let clientX = 0;
-          let clientY = 0;
-          let pageX = 0;
-          let pageY = 0;
-          let screenX = 0;
-          let screenY = 0;
-          let hasEvent = false;
+export function injectMousePosition(
+  options: MousePositionOptions & { controls: true },
+): MousePositionRef;
+export function injectMousePosition(
+  options?: MousePositionOptions & { controls?: false },
+): Signal<MousePosition>;
+export function injectMousePosition(
+  options?: MousePositionOptions,
+): Signal<MousePosition> | MousePositionRef {
+  return assertInjector(injectMousePosition, options?.injector, () => {
+    const config = {
+      eventName: 'mousemove' as const,
+      getServerInitialValue: () => ({ ...INITIAL_MOUSE_POSITION }),
+      getBrowserInitialValue: () => ({ ...INITIAL_MOUSE_POSITION }),
+      createSnapshotter: () => {
+        let clientX = 0;
+        let clientY = 0;
+        let pageX = 0;
+        let pageY = 0;
+        let screenX = 0;
+        let screenY = 0;
+        let hasEvent = false;
 
-          return {
-            captureEvent: (event: MouseEvent) => {
-              clientX = event.clientX;
-              clientY = event.clientY;
-              pageX = event.pageX;
-              pageY = event.pageY;
-              screenX = event.screenX;
-              screenY = event.screenY;
-              hasEvent = true;
-            },
-            resolveIfChanged: (previous: MousePosition): MousePosition | null => {
-              if (
-                !hasEvent ||
-                (clientX === previous.clientX &&
-                  clientY === previous.clientY &&
-                  pageX === previous.pageX &&
-                  pageY === previous.pageY &&
-                  screenX === previous.screenX &&
-                  screenY === previous.screenY)
-              ) {
-                return null;
-              }
+        return {
+          captureEvent: (event: MouseEvent) => {
+            clientX = event.clientX;
+            clientY = event.clientY;
+            pageX = event.pageX;
+            pageY = event.pageY;
+            screenX = event.screenX;
+            screenY = event.screenY;
+            hasEvent = true;
+          },
+          resolveIfChanged: (previous: MousePosition): MousePosition | null => {
+            if (
+              !hasEvent ||
+              (clientX === previous.clientX &&
+                clientY === previous.clientY &&
+                pageX === previous.pageX &&
+                pageY === previous.pageY &&
+                screenX === previous.screenX &&
+                screenY === previous.screenY)
+            ) {
+              return null;
+            }
 
-              return {
-                x: clientX,
-                y: clientY,
-                clientX,
-                clientY,
-                pageX,
-                pageY,
-                screenX,
-                screenY,
-              };
-            },
-          };
-        },
+            return {
+              x: clientX,
+              y: clientY,
+              clientX,
+              clientY,
+              pageX,
+              pageY,
+              screenX,
+              screenY,
+            };
+          },
+        };
       },
-      options,
-    ),
-  );
+    };
+
+    if (options?.controls) {
+      return createSharedWindowSignal(config, { ...options, controls: true });
+    }
+    return createSharedWindowSignal(
+      config,
+      options as (SharedWindowEventOptions & { controls?: false }) | undefined,
+    );
+  });
 }
