@@ -22,6 +22,9 @@ const TEST_ROUTES = [
       { path: 'openlayers', component: DummyDemoComponent },
       { path: 'storage', component: DummyDemoComponent },
       { path: 'yjs', component: DummyDemoComponent },
+      { path: 'core', component: DummyDemoComponent },
+      { path: 'testing', component: DummyDemoComponent },
+      { path: 'schematics', component: DummyDemoComponent },
     ],
   },
 ];
@@ -137,7 +140,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const desktopItems = demoHeader.querySelectorAll(
       'nav[aria-label="Demo sections"] .demo-nav-item',
     );
-    expect(desktopItems.length).toBe(7);
+    expect(desktopItems.length).toBe(8);
 
     const docsLink = demoHeader.querySelector(
       '[data-testid="demo-contextual-docs"]',
@@ -194,6 +197,21 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
         route: '/demo/yjs',
         docsHref: '/docs/yjs',
         pkg: '@angular-helpers/yjs',
+      },
+      {
+        route: '/demo/core',
+        docsHref: '/docs/core',
+        pkg: '@angular-helpers/core',
+      },
+      {
+        route: '/demo/testing',
+        docsHref: '/docs/testing',
+        pkg: '@angular-helpers/testing',
+      },
+      {
+        route: '/demo/schematics',
+        docsHref: '/docs/schematics',
+        pkg: '@angular-helpers/schematics',
       },
     ];
 
@@ -260,7 +278,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ) as HTMLElement;
     expect(mobilePopover).toBeTruthy();
     expect(mobileInstall.getAttribute('aria-controls')).toBe('mobile-install-popover');
-    expect(mobilePopover.textContent).toContain('@angular-helpers/yjs');
+    expect(mobilePopover.textContent).toContain('@angular-helpers/schematics');
     expect(document.activeElement).toBe(
       mobilePopover.querySelector('button[aria-label="Close install popover"]'),
     );
@@ -320,6 +338,9 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       '/demo/openlayers',
       '/demo/storage',
       '/demo/yjs',
+      '/demo/core',
+      '/demo/testing',
+      '/demo/schematics',
     ]);
 
     // Close via Close button restores focus
@@ -361,6 +382,17 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       host.querySelectorAll('.demo-header button[aria-haspopup="menu"]'),
     ).find((el) => el.textContent?.includes('Security'));
     expect(securityTrigger?.classList.contains('demo-nav-item--active')).toBe(true);
+
+    // Tooling desktop dropdown trigger should be active for Core, Testing, and Schematics routes
+    await router.navigateByUrl('/demo/core');
+    fixture.detectChanges();
+    const toolingTrigger = Array.from(
+      host.querySelectorAll('.demo-header button[aria-haspopup="menu"]'),
+    ).find((el) => el.textContent?.includes('Tooling'));
+    expect(toolingTrigger?.classList.contains('demo-nav-item--active')).toBe(true);
+    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')?.textContent).toContain(
+      'Core',
+    );
   });
 
   it('omits package install bar on /demo home and displays the matching package on package demo routes', async () => {
