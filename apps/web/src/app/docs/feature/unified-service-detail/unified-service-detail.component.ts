@@ -1,6 +1,21 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { NgComponentOutlet, isPlatformBrowser } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  EnvironmentInjector,
+  PLATFORM_ID,
+  type Type,
+  computed,
+  createEnvironmentInjector,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { DemoStylesComponent } from '../../../demo/services/demo-styles.component';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
@@ -11,7 +26,10 @@ import {
   type ApiVariant,
 } from '../../../core/services/api-variant-preference.service';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../services/docs-demo-registry';
 import {
   DocsMarkdownService,
   type ServiceDetailMarkdownData,
@@ -60,12 +78,15 @@ const INTERFACE_COLUMNS = [
 @Component({
   selector: 'app-unified-service-detail',
   imports: [
+    NgComponentOutlet,
+    DemoStylesComponent,
     RouterLink,
     DocsPageHeaderComponent,
     DocsApiTableComponent,
     CodeBlockComponent,
     DocsTabsComponent,
     PackageManagerSwitcherComponent,
+    WidgetErrorFallbackComponent,
     NotFoundComponent,
   ],
   template: `
@@ -141,7 +162,6 @@ const INTERFACE_COLUMNS = [
               <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
             </div>
           }
-
           @if (hasBrowserSupport() || hasNotes()) {
             <section
               aria-label="Service metadata"
@@ -299,6 +319,59 @@ const INTERFACE_COLUMNS = [
                 }
               </div>
             }
+            @case ('demo') {
+              <div
+                id="panel-demo"
+                role="tabpanel"
+                aria-labelledby="tab-demo"
+                class="demo-surface mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+              >
+                <app-demo-styles />
+                @if (!isBrowser) {
+                  <div
+                    class="p-6 rounded-2xl bg-base-200/50 border border-border-subtle text-sm text-base-content/75"
+                    data-testid="demo-ssr-placeholder"
+                  >
+                    Interactive live demo is available in the browser.
+                  </div>
+                } @else if (demoState() === 'loading') {
+                  <div
+                    class="p-8 rounded-2xl bg-base-200/50 border border-border-subtle flex items-center gap-3 text-sm text-base-content/75"
+                    role="status"
+                    aria-live="polite"
+                    data-testid="demo-loading"
+                  >
+                    <span
+                      class="loading loading-spinner loading-sm text-primary"
+                      aria-hidden="true"
+                    ></span>
+                    <span>Loading interactive demo…</span>
+                  </div>
+                } @else if (demoState() === 'error') {
+                  <app-widget-error-fallback
+                    [error]="demoLoadError()"
+                    [widgetName]="s.name"
+                    fallbackTitle="Unable to load live demo"
+                    [compact]="true"
+                    (retry)="retryDemoLoad()"
+                  />
+                } @else if (loadedDemoComponent(); as demoComp) {
+                  @boundary {
+                    <ng-container
+                      *ngComponentOutlet="demoComp; injector: loadedDemoInjector() ?? undefined"
+                    />
+                  } @error (let err) {
+                    <app-widget-error-fallback
+                      [error]="err"
+                      [widgetName]="s.name"
+                      fallbackTitle="Live demo encountered an error"
+                      [compact]="true"
+                      (retry)="$reset()"
+                    />
+                  }
+                }
+              </div>
+            }
             @case ('example') {
               <div
                 id="panel-example"
@@ -443,7 +516,23 @@ export class UnifiedServiceDetailComponent {
   private readonly queryParamMap = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly environmentInjector = inject(EnvironmentInjector);
+  private readonly demoResolver = inject(DOCS_DEMO_RESOLVER);
   private registeredPage?: ServiceDetailMarkdownData;
+  private activeDemoInjector: EnvironmentInjector | null = null;
+  private loadedDemoKey: string | null = null;
+  private demoLoadToken = 0;
+
+  protected readonly isBrowser = isPlatformBrowser(this.platformId);
+  protected readonly demoEntry = computed<DocsDemoEntry | null>(() => {
+    const cfg = this.resolvedConfig();
+    return this.demoResolver(cfg?.section, cfg?.service.id);
+  });
+  protected readonly demoState = signal<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  protected readonly loadedDemoComponent = signal<Type<unknown> | null>(null);
+  protected readonly loadedDemoInjector = signal<EnvironmentInjector | null>(null);
+  protected readonly demoLoadError = signal<unknown>(null);
 
   protected readonly resolvedConfig = computed<ServiceDetailConfig | undefined>(() => {
     const val = this.config();
@@ -477,10 +566,26 @@ export class UnifiedServiceDetailComponent {
       }
     });
 
+    effect(() => {
+      const entry = this.demoEntry();
+      const key = entry ? `${entry.section}:${entry.id}` : null;
+
+      if (key !== this.loadedDemoKey) {
+        untracked(() => this.resetLoadedDemo());
+      }
+
+      if (this.activeTab() === 'demo' && entry && this.isBrowser && this.loadedDemoKey !== key) {
+        untracked(() => {
+          void this.loadDemo(entry);
+        });
+      }
+    });
+
     this.destroyRef.onDestroy(() => {
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
+      this.resetLoadedDemo();
     });
   }
 
@@ -490,15 +595,72 @@ export class UnifiedServiceDetailComponent {
 
   protected readonly contentTabs = computed<DocTab[]>(() => {
     const s = this.service();
-    const tabs: DocTab[] = [
-      { id: 'api', label: 'API Reference' },
-      { id: 'example', label: 'Example' },
-    ];
+    const tabs: DocTab[] = [{ id: 'api', label: 'API Reference' }];
+    if (this.demoEntry()) {
+      tabs.push({ id: 'demo', label: 'Live Demo' });
+    }
+    tabs.push({ id: 'example', label: 'Example' });
     if (s?.guides && s.guides.length > 0) {
       tabs.push({ id: 'guides', label: 'Guides & Patterns' });
     }
     return tabs;
   });
+
+  protected retryDemoLoad(): void {
+    const entry = this.demoEntry();
+    if (!entry || !this.isBrowser) {
+      return;
+    }
+    this.resetLoadedDemo();
+    void this.loadDemo(entry);
+  }
+
+  private resetLoadedDemo(): void {
+    this.demoLoadToken++;
+    this.loadedDemoKey = null;
+    this.loadedDemoComponent.set(null);
+    this.loadedDemoInjector.set(null);
+    this.demoLoadError.set(null);
+    this.demoState.set('idle');
+    if (this.activeDemoInjector) {
+      this.activeDemoInjector.destroy();
+      this.activeDemoInjector = null;
+    }
+  }
+
+  private async loadDemo(entry: DocsDemoEntry): Promise<void> {
+    const token = ++this.demoLoadToken;
+    const key = `${entry.section}:${entry.id}`;
+    this.loadedDemoKey = key;
+    this.demoLoadError.set(null);
+    this.demoState.set('loading');
+
+    try {
+      const loaded = await entry.load();
+      if (token !== this.demoLoadToken) {
+        return;
+      }
+
+      const childInjector = createEnvironmentInjector(
+        [{ provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true }, ...(loaded.providers ?? [])],
+        this.environmentInjector,
+      );
+
+      if (this.activeDemoInjector) {
+        this.activeDemoInjector.destroy();
+      }
+      this.activeDemoInjector = childInjector;
+      this.loadedDemoInjector.set(childInjector);
+      this.loadedDemoComponent.set(loaded.component);
+      this.demoState.set('loaded');
+    } catch (err) {
+      if (token !== this.demoLoadToken) {
+        return;
+      }
+      this.demoLoadError.set(err);
+      this.demoState.set('error');
+    }
+  }
 
   /** Active tab derived from ?tab query param, validated against available tabs */
   protected readonly activeTab = computed<string>(() => {

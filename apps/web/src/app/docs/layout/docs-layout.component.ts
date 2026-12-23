@@ -329,6 +329,8 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
               <a
                 [routerLink]="demoUrl"
                 [queryParams]="activeDemoQueryParams()"
+                [fragment]="activeDemoFragment()"
+                data-testid="topbar-live-demo-link"
                 class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
               >
                 <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
@@ -478,6 +480,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                       <a
                         [routerLink]="demoLink"
                         [queryParams]="activeDemoQueryParams()"
+                        [fragment]="activeDemoFragment()"
                         class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
                       >
                         Try Live Demo →
@@ -584,46 +587,61 @@ export class DocsLayoutComponent {
     return pkg?.demoLink ?? null;
   });
 
-  readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
-    const lib = this.activeLibrary();
+  readonly activeDemoQueryParams = computed<Record<string, string> | null>(
+    (): Record<string, string> | null => {
+      const lib = this.activeLibrary();
+      const item = this.activeItem();
+      if (!lib || !item) return null;
+      const slug = item.route.split('/').pop() ?? '';
+      if (!slug) return null;
+
+      if (lib.id !== 'browser-web-apis') {
+        return this.activeDemoLink() ? { service: slug } : null;
+      }
+
+      if (
+        [
+          'page-visibility',
+          'network-information',
+          'resize-observer',
+          'intersection-observer',
+        ].includes(slug)
+      ) {
+        return { tab: 'observers', service: slug };
+      }
+      if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
+        return { tab: 'media', service: slug };
+      }
+      if (
+        [
+          'screen-wake-lock',
+          'screen-orientation',
+          'fullscreen',
+          'vibration',
+          'eye-dropper',
+          'idle-detector',
+        ].includes(slug)
+      ) {
+        return { tab: 'system', service: slug };
+      }
+      if (['clipboard', 'file-system-access'].includes(slug)) {
+        return { tab: 'storage', service: slug };
+      }
+      if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
+        return { tab: 'realtime', service: slug };
+      }
+      if (['geolocation', 'notification'].includes(slug)) {
+        return { tab: 'location', service: slug };
+      }
+      return null;
+    },
+  );
+
+  readonly activeDemoFragment = computed<string | undefined>(() => {
     const item = this.activeItem();
-    if (!lib || lib.id !== 'browser-web-apis' || !item) return null;
-    const slug = item.route.split('/').pop() ?? '';
-    if (
-      [
-        'page-visibility',
-        'network-information',
-        'resize-observer',
-        'intersection-observer',
-      ].includes(slug)
-    ) {
-      return { tab: 'observers' };
-    }
-    if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
-      return { tab: 'media' };
-    }
-    if (
-      [
-        'screen-wake-lock',
-        'screen-orientation',
-        'fullscreen',
-        'vibration',
-        'eye-dropper',
-        'idle-detector',
-      ].includes(slug)
-    ) {
-      return { tab: 'system' };
-    }
-    if (['clipboard', 'file-system-access'].includes(slug)) {
-      return { tab: 'storage' };
-    }
-    if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
-      return { tab: 'realtime' };
-    }
-    if (['geolocation', 'notification'].includes(slug)) {
-      return { tab: 'location' };
-    }
-    return null;
+    if (!item || !this.activeDemoLink()) return undefined;
+    const slug = item.route.split('/').pop();
+    return slug || undefined;
   });
 
   readonly librarySourceUrl = computed(() => {
