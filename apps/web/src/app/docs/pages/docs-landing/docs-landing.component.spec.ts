@@ -77,11 +77,9 @@ describe('DocsLandingComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith(`pnpm add ${PACKAGES[0].npmPackage}`);
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/core');
     expect(firstCopyBtn?.textContent?.trim()).toBe('Copied!');
-    expect(announceMock).toHaveBeenCalledWith(
-      expect.stringContaining(PACKAGES[0].title ?? PACKAGES[0].name),
-    );
+    expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('Core Foundation'));
   });
 
   it('updates package card commands when switching package manager to ng add', async () => {
@@ -96,13 +94,13 @@ describe('DocsLandingComponent', () => {
 
     const firstCard = el.querySelector('article') as HTMLElement;
     expect(firstCard.querySelector('code')?.textContent?.trim()).toBe(
-      `ng add ${PACKAGES[0].npmPackage}`,
+      'ng add @angular-helpers/core',
     );
 
     const firstCopyBtn = firstCard.querySelector('button[type="button"]') as HTMLButtonElement;
     firstCopyBtn.click();
     await Promise.resolve();
-    expect(writeTextMock).toHaveBeenCalledWith(`ng add ${PACKAGES[0].npmPackage}`);
+    expect(writeTextMock).toHaveBeenCalledWith('ng add @angular-helpers/core');
 
     // Repeated copy while timer is active clears previous timer, and destroy cleans up pending timer
     firstCopyBtn.click();

@@ -105,7 +105,6 @@ export interface PackageInstallOption {
         [class.py-1.5]="compact()"
         [class.rounded-lg]="compact()"
         [class.lg:flex-1]="compact() && !stackedCompact()"
-        [class.lg:max-w-[420px]]="compact() && !stackedCompact()"
         [class.px-3.5]="!compact()"
         [class.py-2]="!compact()"
         [class.rounded-xl]="!compact()"

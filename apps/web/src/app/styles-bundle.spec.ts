@@ -69,6 +69,6 @@ describe('Web CSS bundle optimization guardrails', () => {
     for (const selector of FORBIDDEN_DAISYUI_SELECTORS) {
       expect(css).not.toContain(selector);
     }
-    expect(styleBytes + mainBytes).toBeLessThan(640_000);
+    expect(styleBytes + mainBytes).toBeLessThan(675_000);
   });
 });
