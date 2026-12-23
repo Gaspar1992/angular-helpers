@@ -148,7 +148,7 @@ function formatReleaseTag(version: string): string {
           class="sm:hidden min-w-11 min-h-11 w-11 h-11 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           [class.bg-white/10]="mobileMenuOpen()"
           [attr.aria-expanded]="mobileMenuOpen()"
-          aria-controls="mobile-nav-panel"
+          [attr.aria-controls]="mobileMenuOpen() ? 'mobile-nav-panel' : null"
           [attr.aria-label]="mobileMenuOpen() ? 'Close navigation menu' : 'Open navigation menu'"
           (click)="toggleMobileMenu()"
         >

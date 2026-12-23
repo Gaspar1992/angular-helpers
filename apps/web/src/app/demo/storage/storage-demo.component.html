@@ -106,7 +106,7 @@
         [id]="'storage-tab-' + tab.id"
         [attr.aria-selected]="activeTab() === tab.id"
         [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-        [attr.aria-controls]="'storage-panel-' + tab.id"
+        [attr.aria-controls]="activeTab() === tab.id ? 'storage-panel-' + tab.id : null"
         class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer"
         [class.text-primary-content]="activeTab() === tab.id"
         [class.bg-primary]="activeTab() === tab.id"

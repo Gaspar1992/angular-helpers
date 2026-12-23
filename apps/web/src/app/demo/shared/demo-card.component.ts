@@ -73,7 +73,7 @@ let nextCardInstanceId = 0;
               [id]="tabId(tab.id)"
               [attr.aria-selected]="activeTab() === tab.id"
               [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-              [attr.aria-controls]="panelId(tab.id)"
+              [attr.aria-controls]="activeTab() === tab.id ? panelId(tab.id) : null"
               class="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer border-0"
               [class.bg-primary]="activeTab() === tab.id"
               [class.text-primary-content]="activeTab() === tab.id"
