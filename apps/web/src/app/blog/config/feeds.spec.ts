@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { PUBLIC_DEMO_SECTIONS } from '../../demo/config/demo.config';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { BLOG_POSTS } from './posts.data';
 
@@ -11,9 +12,11 @@ interface FeedsModule {
   generateSitemapXml: (
     posts: readonly unknown[],
     docsRoutes: { overviewRoutes: string[]; detailRoutes: string[] },
+    demoRoutes?: readonly string[],
     baseUrl?: string,
   ) => string;
   parseBlogPosts: (sourceCode: string) => unknown[];
+  parseDemoRoutes: (sourceCode: string) => string[];
   parseDocsRoutes: (sourceCode: string) => { overviewRoutes: string[]; detailRoutes: string[] };
 }
 
@@ -31,13 +34,17 @@ describe('generate-feeds.mjs', () => {
     );
   });
 
-  it('parses all BLOG_POSTS and DOCS_NAV_LIBRARIES routes accurately', () => {
+  it('parses all BLOG_POSTS, DOCS_NAV_LIBRARIES, and PUBLIC_DEMO_SECTIONS routes accurately', () => {
     const postsSource = readFileSync(
       resolve(process.cwd(), 'apps/web/src/app/blog/config/posts.data.ts'),
       'utf8',
     );
     const docsNavSource = readFileSync(
       resolve(process.cwd(), 'apps/web/src/app/docs/config/docs-nav.data.ts'),
+      'utf8',
+    );
+    const demoConfigSource = readFileSync(
+      resolve(process.cwd(), 'apps/web/src/app/demo/config/demo.config.ts'),
       'utf8',
     );
 
@@ -58,9 +65,15 @@ describe('generate-feeds.mjs', () => {
       ),
     );
     expect(parsedDocs.detailRoutes.length).toBe(expectedDetailRoutes.size);
+
+    const parsedDemoRoutes = feeds.parseDemoRoutes(demoConfigSource);
+    expect(parsedDemoRoutes).toEqual(PUBLIC_DEMO_SECTIONS.map((section) => section.path));
+    expect(parsedDemoRoutes).toHaveLength(9);
+    expect(parsedDemoRoutes).not.toContain('/demo/browser-web-apis');
+    expect(parsedDemoRoutes).not.toContain('/demo/library-services');
   });
 
-  it('generates sitemap.xml with all top-level pages, doc routes, and blog posts', () => {
+  it('generates sitemap.xml with all top-level pages, doc routes, blog posts, and public demo routes', () => {
     const docsRoutes = {
       overviewRoutes: DOCS_NAV_LIBRARIES.map((lib) => lib.overviewRoute),
       detailRoutes: DOCS_NAV_LIBRARIES.flatMap((lib) =>
@@ -71,8 +84,9 @@ describe('generate-feeds.mjs', () => {
         ),
       ),
     };
+    const demoRoutes = PUBLIC_DEMO_SECTIONS.map((section) => section.path);
 
-    const xml = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes);
+    const xml = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes, demoRoutes);
 
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/</loc>');
@@ -89,6 +103,18 @@ describe('generate-feeds.mjs', () => {
     for (const route of docsRoutes.detailRoutes) {
       expect(xml).toContain(`<loc>https://gaspar1992.github.io/angular-helpers${route}</loc>`);
     }
+
+    for (const route of demoRoutes) {
+      expect(xml).toContain(`<loc>https://gaspar1992.github.io/angular-helpers${route}</loc>`);
+    }
+
+    expect(xml).not.toContain('/demo/browser-web-apis');
+    expect(xml).not.toContain('/demo/library-services');
+
+    const xmlWithoutDemoRoutes = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes);
+    expect(xmlWithoutDemoRoutes).toContain(
+      '<loc>https://gaspar1992.github.io/angular-helpers/demo</loc>',
+    );
   });
 
   it('generates valid RSS 2.0 ordered by publishedAt descending with escaped fields', () => {

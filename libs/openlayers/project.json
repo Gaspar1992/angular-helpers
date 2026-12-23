@@ -5,10 +5,27 @@
   "sourceRoot": "libs/openlayers/src",
   "prefix": "lib",
   "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/openlayers"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/openlayers",
+        "allowedNonPeerDependencies": ["tslib"]
+      }
+    },
     "build": {
-      "outputs": ["{workspaceRoot}/dist/openlayers"]
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/openlayers"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/openlayers && pnpm run build:schematics",
+        "cwd": "libs/openlayers"
+      }
     },
     "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/openlayers"]
     }
   },

@@ -37,10 +37,20 @@ export class PageVisibilityDemoComponent {
     const pkgJson = JSON.parse(payload.files['package.json']) as {
       devDependencies: Record<string, string>;
     };
+    expect(Object.keys(pkgJson.devDependencies).sort()).toEqual([
+      '@angular/build',
+      '@angular/cli',
+      '@angular/compiler-cli',
+      'typescript',
+    ]);
     expect(pkgJson.devDependencies['@angular/cli']).toBe('^22.3.1');
-    expect(pkgJson.devDependencies['@angular-devkit/build-angular']).toBe('^22.3.1');
+    expect(pkgJson.devDependencies['@angular/build']).toBe('^22.3.1');
     expect(pkgJson.devDependencies['@angular/compiler-cli']).toBe('^22.3.3');
     expect(pkgJson.devDependencies['typescript']).toBe('~6.0.3');
+    const angularJson = JSON.parse(payload.files['angular.json']) as {
+      projects: { demo: { architect: { build: { builder: string } } } };
+    };
+    expect(angularJson.projects.demo.architect.build.builder).toBe('@angular/build:application');
     expect(payload.files['src/app/app.component.ts']).toContain(
       "templateUrl: './app.component.html'",
     );

@@ -2,6 +2,8 @@
 title: 'Angular v22 Upgrade and Roadmap'
 date: '2026-06-05'
 author: 'Gaspar'
+tags: ['angular', 'v22', 'signals', 'rxResource', 'signal-forms', 'modernization', 'roadmap']
+package: 'none'
 ---
 
 # Angular v22 Upgrade and Roadmap
