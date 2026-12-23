@@ -17,6 +17,7 @@ export const BLOG_ROUTES: Routes = [
     path: ':slug',
     loadChildren: () =>
       import('./feature/blog-post/blog-post.routes').then((m) => m.BLOG_POST_ROUTES),
+    runGuardsAndResolvers: 'always',
     title: blogPostTitleResolver,
   },
 ];

@@ -118,7 +118,7 @@ describe('BlogPostComponent', () => {
     fixture.detectChanges();
 
     const expectedCanonical =
-      'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
+      'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share';
     const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedCanonical)}`;
 
     const el = fixture.nativeElement as HTMLElement;
