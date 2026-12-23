@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../node_modules/@angular-devkit/schematics/collection-schema.json",
+  "schematics": {
+    "migration-v22-11-0": {
+      "version": "22.11.0",
+      "description": "Migrate removed WebStorageService wrapper calls to storage.local/session namespaces and flag removed WebSocketService legacy APIs.",
+      "factory": "./migrations/v22-11-0/index.js#migrate"
+    }
+  }
+}

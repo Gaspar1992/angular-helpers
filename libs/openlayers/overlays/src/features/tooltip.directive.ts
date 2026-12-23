@@ -18,10 +18,14 @@ type EventfulMap = OLMap & {
   un(name: string, listener: (event: PointerMoveEvent) => void): void;
 };
 
+let nextTooltipId = 0;
+const HOVER_GRACE_MS = 150;
+
 /**
  * Shows a floating tooltip whose text is read from a feature property when the
- * pointer hovers over it. The tooltip element is appended to the map viewport
- * and styled minimally; consumers can override via the `.ol-tooltip` CSS hook.
+ * pointer hovers over it or when the map viewport receives keyboard focus.
+ * The tooltip element is appended to the map viewport and styled minimally;
+ * consumers can override via the `.ol-tooltip` CSS hook.
  *
  * @example
  * ```html
@@ -50,15 +54,62 @@ export class OlTooltipDirective {
   /** Optional layer id; when set, only features on that layer trigger the tooltip. */
   readonly olTooltipLayer = input<string | null>(null);
 
+  /**
+   * Optional formatter or template for clustered feature counts.
+   * Defaults to `${count} items`.
+   */
+  readonly olTooltipClusterLabel = input<((count: number) => string) | string>(
+    (count) => `${count} items`,
+  );
+
   private element: HTMLDivElement | null = null;
+  private viewport: HTMLElement | null = null;
   private listener: ((event: PointerMoveEvent) => void) | null = null;
   private currentMap: OLMap | null = null;
+  private isPointerOverTooltip = false;
+  private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private rafId: number | null = null;
   private pendingPixel: [number, number] | null = null;
   private isVisible = false;
   private lastText: string | null = null;
   private lastX: number | null = null;
   private lastY: number | null = null;
+
+  private readonly onTooltipMouseEnter = (): void => {
+    this.isPointerOverTooltip = true;
+    this.clearHideTimer();
+  };
+
+  private readonly onTooltipMouseLeave = (): void => {
+    this.isPointerOverTooltip = false;
+    this.scheduleHide();
+  };
+
+  private readonly onDocumentKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && this.isVisible) {
+      this.hideTooltip();
+    }
+  };
+
+  private readonly onViewportFocus = (): void => {
+    const map = this.currentMap;
+    const viewport = this.viewport;
+    if (!map || !viewport) return;
+
+    const size = typeof map.getSize === 'function' ? map.getSize() : undefined;
+    const pixel: [number, number] = size
+      ? [size[0] / 2, size[1] / 2]
+      : [viewport.clientWidth / 2, viewport.clientHeight / 2];
+
+    const value = this.resolveTooltipValue(pixel, map);
+    if (value !== null) {
+      this.showTooltip(value, pixel, true);
+    }
+  };
+
+  private readonly onViewportBlur = (): void => {
+    this.hideTooltip();
+  };
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.dispose());
@@ -68,7 +119,14 @@ export class OlTooltipDirective {
       this.zoneHelper.runOutsideAngular(() => {
         const viewport = map.getViewport();
         if (!viewport) return;
+        this.viewport = viewport;
+
+        if (!viewport.hasAttribute('tabindex')) {
+          viewport.setAttribute('tabindex', '0');
+        }
+
         const tooltip = this.document.createElement('div');
+        tooltip.id = `ol-tooltip-${++nextTooltipId}`;
         tooltip.setAttribute('role', 'tooltip');
         tooltip.className = 'ol-tooltip';
         Object.assign(tooltip.style, {
@@ -76,7 +134,7 @@ export class OlTooltipDirective {
           left: '0',
           top: '0',
           willChange: 'transform',
-          pointerEvents: 'none',
+          pointerEvents: 'auto',
           padding: '4px 8px',
           background: 'rgba(0, 0, 0, 0.75)',
           color: '#fff',
@@ -86,8 +144,14 @@ export class OlTooltipDirective {
           whiteSpace: 'nowrap',
           zIndex: '1000',
         });
+        tooltip.addEventListener('mouseenter', this.onTooltipMouseEnter);
+        tooltip.addEventListener('mouseleave', this.onTooltipMouseLeave);
         viewport.appendChild(tooltip);
         this.element = tooltip;
+
+        viewport.addEventListener('focus', this.onViewportFocus);
+        viewport.addEventListener('blur', this.onViewportBlur);
+        this.document.addEventListener('keydown', this.onDocumentKeydown);
 
         const handler = (event: PointerMoveEvent): void => {
           this.handlePointerMove(event, map);
@@ -134,9 +198,21 @@ export class OlTooltipDirective {
   }
 
   private processPointerMove(pixel: [number, number], map: OLMap): void {
-    const tooltip = this.element;
-    if (!tooltip) return;
+    if (!this.element) return;
 
+    const value = this.resolveTooltipValue(pixel, map);
+    if (value === null) {
+      if (this.isVisible && !this.isPointerOverTooltip) {
+        this.scheduleHide();
+      }
+      return;
+    }
+
+    this.clearHideTimer();
+    this.showTooltip(value, pixel, false);
+  }
+
+  private resolveTooltipValue(pixel: [number, number], map: OLMap): string | null {
     const layerId = this.olTooltipLayer();
     const propKey = this.olTooltip();
 
@@ -159,11 +235,10 @@ export class OlTooltipDirective {
     }
 
     if (!matched) {
-      this.hideTooltip();
-      return;
+      return null;
     }
 
-    let value = (matched as OLFeature).get(propKey);
+    let value: unknown = (matched as OLFeature).get(propKey);
 
     if (value === undefined || value === null) {
       // 1. Check if it's a clustered feature
@@ -172,7 +247,7 @@ export class OlTooltipDirective {
         if (features.length === 1) {
           value = features[0].get(propKey);
         } else {
-          value = `${features.length} elementos`;
+          value = this.formatClusterLabel(features.length);
         }
       } else {
         // 2. Check if it's a spider feature
@@ -184,11 +259,27 @@ export class OlTooltipDirective {
     }
 
     if (value === undefined || value === null) {
-      this.hideTooltip();
-      return;
+      return null;
     }
 
-    const text = String(value);
+    return String(value);
+  }
+
+  private formatClusterLabel(count: number): string {
+    const formatter = this.olTooltipClusterLabel();
+    if (typeof formatter === 'function') {
+      return formatter(count);
+    }
+    if (formatter.includes('{count}') || formatter.includes('${count}')) {
+      return formatter.replace(/\$\{count\}|\{count\}/g, String(count));
+    }
+    return `${count} ${formatter}`;
+  }
+
+  private showTooltip(text: string, pixel: [number, number], linkDescribedBy: boolean): void {
+    const tooltip = this.element;
+    if (!tooltip) return;
+
     if (text !== this.lastText) {
       tooltip.textContent = text;
       this.lastText = text;
@@ -205,12 +296,43 @@ export class OlTooltipDirective {
       this.lastX = x;
       this.lastY = y;
     }
+
+    if (linkDescribedBy && this.viewport) {
+      this.viewport.setAttribute('aria-describedby', tooltip.id);
+    }
+  }
+
+  private scheduleHide(): void {
+    if (this.hideTimer !== null) return;
+    this.hideTimer = setTimeout(() => {
+      this.hideTimer = null;
+      if (!this.isPointerOverTooltip) {
+        this.hideTooltip();
+      }
+    }, HOVER_GRACE_MS);
+  }
+
+  private clearHideTimer(): void {
+    if (this.hideTimer !== null) {
+      clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
   }
 
   private hideTooltip(): void {
-    if (!this.isVisible || !this.element) return;
-    this.element.style.display = 'none';
-    this.isVisible = false;
+    this.clearHideTimer();
+    this.isPointerOverTooltip = false;
+    if (this.isVisible && this.element) {
+      this.element.style.display = 'none';
+      this.isVisible = false;
+    }
+    if (
+      this.viewport &&
+      this.element &&
+      this.viewport.getAttribute('aria-describedby') === this.element.id
+    ) {
+      this.viewport.removeAttribute('aria-describedby');
+    }
   }
 
   private cancelPendingFrame(): void {
@@ -224,18 +346,32 @@ export class OlTooltipDirective {
   }
 
   private dispose(): void {
+    this.clearHideTimer();
     this.cancelPendingFrame();
     const map = this.currentMap;
     const listener = this.listener;
-    if (map && listener) {
-      this.zoneHelper.runOutsideAngular(() =>
-        (map as unknown as EventfulMap).un('pointermove', listener),
-      );
-    }
+    this.zoneHelper.runOutsideAngular(() => {
+      if (map && listener) {
+        (map as unknown as EventfulMap).un('pointermove', listener);
+      }
+      if (this.viewport) {
+        this.viewport.removeEventListener('focus', this.onViewportFocus);
+        this.viewport.removeEventListener('blur', this.onViewportBlur);
+        if (this.element && this.viewport.getAttribute('aria-describedby') === this.element.id) {
+          this.viewport.removeAttribute('aria-describedby');
+        }
+      }
+      this.document.removeEventListener('keydown', this.onDocumentKeydown);
+      if (this.element) {
+        this.element.removeEventListener('mouseenter', this.onTooltipMouseEnter);
+        this.element.removeEventListener('mouseleave', this.onTooltipMouseLeave);
+      }
+    });
     if (this.element?.parentNode) {
       this.element.parentNode.removeChild(this.element);
     }
     this.element = null;
+    this.viewport = null;
     this.listener = null;
     this.currentMap = null;
     this.isVisible = false;

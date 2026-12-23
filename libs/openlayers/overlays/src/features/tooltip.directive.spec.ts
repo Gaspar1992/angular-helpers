@@ -24,7 +24,7 @@ class RootComponent {}
   hostDirectives: [
     {
       directive: OlTooltipDirective,
-      inputs: ['olTooltip', 'olTooltipLayer'],
+      inputs: ['olTooltip', 'olTooltipLayer', 'olTooltipClusterLabel'],
     },
   ],
   template: '',
@@ -247,7 +247,7 @@ describe('OlTooltipDirective', () => {
     );
     harness.stub.map.fire('pointermove', { pixel: [10, 10] });
     flushAnimationFrame();
-    expect(tooltipEl.textContent).toBe('3 elementos');
+    expect(tooltipEl.textContent).toBe('3 items');
 
     // Single-item cluster
     const singleChild = new OLFeature();
@@ -428,5 +428,104 @@ describe('OlTooltipDirective', () => {
     expect(harness.stub.map.un).toHaveBeenCalledWith('pointermove', expect.any(Function));
     expect(harness.stub.viewport.querySelector('[role="tooltip"]')).toBeNull();
     expect(harness.stub.map.forEachFeatureAtPixel).not.toHaveBeenCalled();
+  });
+
+  it('supports custom olTooltipClusterLabel formatter and string template', () => {
+    const tooltipEl = harness.stub.viewport.querySelector('[role="tooltip"]') as HTMLElement;
+    const clusterFeat = new OLFeature();
+    clusterFeat.set('features', [
+      new OLFeature(),
+      new OLFeature(),
+      new OLFeature(),
+      new OLFeature(),
+    ]);
+
+    (harness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+      (_pixel: any, cb: Function) => {
+        cb(clusterFeat);
+      },
+    );
+
+    harness.componentRef.setInput('olTooltipClusterLabel', (count: number) => `${count} markers`);
+    harness.componentRef.changeDetectorRef.detectChanges();
+    harness.stub.map.fire('pointermove', { pixel: [10, 10] });
+    flushAnimationFrame();
+    expect(tooltipEl.textContent).toBe('4 markers');
+
+    harness.componentRef.setInput('olTooltipClusterLabel', '{count} puntos');
+    harness.componentRef.changeDetectorRef.detectChanges();
+    harness.stub.map.fire('pointermove', { pixel: [10, 10] });
+    flushAnimationFrame();
+    expect(tooltipEl.textContent).toBe('4 puntos');
+  });
+
+  it('keeps tooltip hoverable with pointerEvents auto and grace timer, and dismisses on Escape', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const tooltipEl = harness.stub.viewport.querySelector('[role="tooltip"]') as HTMLElement;
+      expect(tooltipEl.style.pointerEvents).toBe('auto');
+
+      const feature = new OLFeature(new Point([0, 0]));
+      feature.set('name', 'Córdoba');
+
+      (harness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+        (_pixel: any, cb: Function) => {
+          cb(feature);
+        },
+      );
+      harness.stub.map.fire('pointermove', { pixel: [100, 100] });
+      flushAnimationFrame();
+      expect(tooltipEl.style.display).toBe('block');
+
+      // Pointer moves off feature onto the tooltip within grace period -> stays visible
+      (harness.stub.map.forEachFeatureAtPixel as any).mockImplementation(() => {});
+      harness.stub.map.fire('pointermove', { pixel: [105, 105] });
+      flushAnimationFrame();
+      tooltipEl.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(300);
+      expect(tooltipEl.style.display).toBe('block');
+
+      // Escape dismisses immediately without moving pointer
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(tooltipEl.style.display).toBe('none');
+
+      // Show again and leave tooltip -> hides after grace timer
+      (harness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+        (_pixel: any, cb: Function) => {
+          cb(feature);
+        },
+      );
+      harness.stub.map.fire('pointermove', { pixel: [100, 100] });
+      flushAnimationFrame();
+      tooltipEl.dispatchEvent(new MouseEvent('mouseenter'));
+      tooltipEl.dispatchEvent(new MouseEvent('mouseleave'));
+      vi.advanceTimersByTime(200);
+      expect(tooltipEl.style.display).toBe('none');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows and clears tooltip on map viewport keyboard focus and blur', () => {
+    const tooltipEl = harness.stub.viewport.querySelector('[role="tooltip"]') as HTMLElement;
+    expect(harness.stub.viewport.getAttribute('tabindex')).toBe('0');
+
+    const feature = new OLFeature(new Point([0, 0]));
+    feature.set('name', 'Rosario');
+
+    (harness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+      (_pixel: any, cb: Function) => {
+        cb(feature);
+      },
+    );
+
+    harness.stub.viewport.dispatchEvent(new FocusEvent('focus'));
+    expect(tooltipEl.style.display).toBe('block');
+    expect(tooltipEl.textContent).toBe('Rosario');
+    expect(harness.stub.viewport.getAttribute('aria-describedby')).toBe(tooltipEl.id);
+
+    harness.stub.viewport.dispatchEvent(new FocusEvent('blur'));
+    expect(tooltipEl.style.display).toBe('none');
+    expect(harness.stub.viewport.getAttribute('aria-describedby')).toBeNull();
   });
 });

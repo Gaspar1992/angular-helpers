@@ -3,6 +3,9 @@
   "version": "22.8.0",
   "description": "Angular HTTP over Web Workers — off-main-thread HTTP pipelines with configurable interceptors, WebCrypto security, and pluggable serialization",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "web-worker",
@@ -27,12 +30,23 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./backend": "./backend/src/index.ts",
+    "./crypto": "./crypto/src/index.ts",
+    "./esbuild-plugin": "./esbuild-plugin/src/index.ts",
+    "./interceptors": "./interceptors/src/index.ts",
+    "./realtime": "./realtime/src/index.ts",
+    "./serializer": "./serializer/src/index.ts",
+    "./streams-polyfill": "./streams-polyfill/src/index.ts",
+    "./transport": "./transport/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/worker-http && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/worker-http && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/worker-http:build",
+    "build:prod": "nx run @angular-helpers/worker-http:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs worker-http",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/worker-http",

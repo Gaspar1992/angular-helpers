@@ -65,7 +65,7 @@ export function retryInterceptor(config?: RetryConfig): WorkerInterceptorFn {
             new Error(
               `Max retries exceeded after ${maxRetries} attempt(s) (status: ${response.status})`,
             ),
-            { status: response.status },
+            { status: response.status, statusText: response.statusText },
           );
         }
 

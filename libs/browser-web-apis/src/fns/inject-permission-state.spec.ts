@@ -4,6 +4,7 @@ import {
   EnvironmentInjector,
   createEnvironmentInjector,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
 import { injectPermissionState } from './inject-permission-state';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -126,5 +127,85 @@ describe('injectPermissionState', () => {
 
     childInjector.destroy();
     expect(mockStatus.removeEventListener).toHaveBeenCalled();
+  });
+
+  it('should react to Signal<PermissionName> changes and remove previous listener', async () => {
+    const micListeners: Function[] = [];
+    const micStatus = {
+      state: 'prompt',
+      addEventListener: vi.fn((_event: string, listener: Function) => {
+        micListeners.push(listener);
+      }),
+      removeEventListener: vi.fn(),
+    };
+
+    mockPermissions.query = vi.fn().mockImplementation(({ name }: { name: string }) => {
+      if (name === 'microphone') {
+        return Promise.resolve(micStatus);
+      }
+      return Promise.resolve(mockStatus);
+    });
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const nameSig = signal<PermissionName>('camera' as PermissionName);
+      const ref = injectPermissionState(nameSig);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+      expect(ref.state()).toBe('granted');
+      expect(mockStatus.addEventListener).toHaveBeenCalledTimes(1);
+
+      nameSig.set('microphone' as PermissionName);
+      TestBed.flushEffects();
+      await new Promise((resolve) => queueMicrotask(resolve));
+
+      expect(mockStatus.removeEventListener).toHaveBeenCalledTimes(1);
+      expect(micStatus.addEventListener).toHaveBeenCalledTimes(1);
+      expect(ref.state()).toBe('prompt');
+
+      micStatus.state = 'granted';
+      micListeners.forEach((l) => l());
+      expect(ref.state()).toBe('granted');
+    });
+  });
+
+  it('should support immediate: false, pause/resume, and permanent stop', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const ref = injectPermissionState('camera' as PermissionName, { immediate: false });
+
+      expect(ref.isSupported()).toBe(true);
+      expect(ref.isActive()).toBe(false);
+      expect(mockPermissions.query).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      await new Promise((resolve) => queueMicrotask(resolve));
+      expect(ref.state()).toBe('granted');
+      expect(mockStatus.addEventListener).toHaveBeenCalledTimes(1);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(mockStatus.removeEventListener).toHaveBeenCalledTimes(1);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      await new Promise((resolve) => queueMicrotask(resolve));
+      expect(mockPermissions.query).toHaveBeenCalledTimes(2);
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      expect(mockStatus.removeEventListener).toHaveBeenCalledTimes(2);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(mockPermissions.query).toHaveBeenCalledTimes(2);
+    });
   });
 });

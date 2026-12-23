@@ -18,6 +18,8 @@
     "rootDir": ".",
     "paths": {
       "@angular-helpers/core": ["./libs/core/src/index.ts"],
+      "@angular-helpers/core/router": ["./libs/core/router/src/index.ts"],
+      "@angular-helpers/core/rxjs-interop": ["./libs/core/rxjs-interop/src/index.ts"],
       "@angular-helpers/core/state": ["./libs/core/state/src/index.ts"],
       "@angular-helpers/core/utils": ["./libs/core/utils/src/index.ts"],
       "@angular-helpers/storage": ["./libs/storage/src/index.ts"],
@@ -50,6 +52,7 @@
       "@angular-helpers/openlayers": ["./libs/openlayers/src/public-api.ts"],
       "@angular-helpers/openlayers/core": ["./libs/openlayers/core/src/index.ts"],
       "@angular-helpers/openlayers/layers": ["./libs/openlayers/layers/src/index.ts"],
+      "@angular-helpers/openlayers/webgl": ["./libs/openlayers/webgl/src/index.ts"],
       "@angular-helpers/openlayers/controls": ["./libs/openlayers/controls/src/index.ts"],
       "@angular-helpers/openlayers/interactions": ["./libs/openlayers/interactions/src/index.ts"],
       "@angular-helpers/openlayers/overlays": ["./libs/openlayers/overlays/src/index.ts"],
