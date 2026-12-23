@@ -11,6 +11,10 @@ import {
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import {
+  type DemoBannerTone,
+  DemoStatusBannerComponent,
+} from '../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security/security.snippets';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
@@ -21,6 +25,73 @@ interface SignupModel {
   homepage: string;
 }
 
+interface SubmitBannerState {
+  tone: DemoBannerTone;
+  title: string;
+  message: string;
+}
+
+interface SignupPreset {
+  id: string;
+  label: string;
+  testId: string;
+  value: SignupModel;
+}
+
+const INITIAL_SIGNUP_MODEL: SignupModel = {
+  email: '',
+  password: '',
+  bio: '',
+  homepage: '',
+};
+
+const SIGNUP_PRESETS: readonly SignupPreset[] = [
+  {
+    id: 'valid',
+    label: 'Valid Signup',
+    testId: 'sf-preset-valid',
+    value: {
+      email: 'ada@angular-helpers.dev',
+      password: 'Tr0ub4dor&3!Maple#92',
+      bio: 'Building secure Angular apps with Signal Forms.',
+      homepage: 'https://angular-helpers.dev',
+    },
+  },
+  {
+    id: 'weak-password',
+    label: 'Weak Password',
+    testId: 'sf-preset-weak-password',
+    value: {
+      email: 'ada@angular-helpers.dev',
+      password: 'password123',
+      bio: 'Testing weak password detection.',
+      homepage: 'https://angular-helpers.dev',
+    },
+  },
+  {
+    id: 'xss-bio',
+    label: 'XSS Bio',
+    testId: 'sf-preset-xss-bio',
+    value: {
+      email: 'ada@angular-helpers.dev',
+      password: 'Tr0ub4dor&3!Maple#92',
+      bio: '<p>Hello <script>alert("xss")</script></p>',
+      homepage: 'https://angular-helpers.dev',
+    },
+  },
+  {
+    id: 'unsafe-url',
+    label: 'Unsafe URL',
+    testId: 'sf-preset-unsafe-url',
+    value: {
+      email: 'ada@angular-helpers.dev',
+      password: 'Tr0ub4dor&3!Maple#92',
+      bio: 'Testing URL scheme validation.',
+      homepage: 'javascript:alert(1)',
+    },
+  },
+];
+
 @Component({
   selector: 'app-security-signal-forms-demo',
   imports: [
@@ -29,6 +100,7 @@ interface SignupModel {
     DemoHeroComponent,
     DemoFieldComponent,
     DemoCardComponent,
+    DemoStatusBannerComponent,
     ScrollableRegionDirective,
   ],
   styleUrls: ['../services/demo.styles.css'],
@@ -69,7 +141,25 @@ interface SignupModel {
           >
         </ng-container>
 
-        <form class="space-y-8">
+        <form class="space-y-8" (submit)="onSubmit($event)" novalidate>
+          <div class="space-y-2">
+            <span class="text-[10px] text-text-muted uppercase font-black tracking-widest block">
+              Quick Presets
+            </span>
+            <div class="flex flex-wrap gap-2" data-testid="sf-presets">
+              @for (preset of presets; track preset.id) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline font-bold"
+                  [attr.data-testid]="preset.testId"
+                  (click)="applyPreset(preset)"
+                >
+                  {{ preset.label }}
+                </button>
+              }
+            </div>
+          </div>
+
           <app-demo-field
             #emailField
             fieldId="sf-email"
@@ -148,8 +238,19 @@ interface SignupModel {
             />
           </app-demo-field>
 
+          @if (submitBanner(); as banner) {
+            <app-demo-status-banner
+              [tone]="banner.tone"
+              [title]="banner.title"
+              [message]="banner.message"
+              [dismissible]="true"
+              testId="sf-submit-banner"
+              (dismiss)="submitBanner.set(null)"
+            />
+          }
+
           <div
-            class="mt-12 pt-8 border-t border-base-content/5 flex items-center justify-between"
+            class="mt-12 pt-8 border-t border-base-content/5 flex flex-wrap items-center justify-between gap-4"
             data-testid="sf-status"
           >
             <div class="flex gap-6">
@@ -174,9 +275,24 @@ interface SignupModel {
               </div>
             </div>
 
-            <button class="btn btn-primary font-black px-10 shadow-2xl" [disabled]="!f().valid()">
-              Submit Registration
-            </button>
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                class="btn btn-outline font-bold"
+                (click)="resetForm()"
+                data-testid="sf-reset"
+              >
+                Reset
+              </button>
+              <button
+                type="submit"
+                class="btn btn-primary font-black px-8 shadow-2xl"
+                [disabled]="!f().valid()"
+                data-testid="sf-submit"
+              >
+                Submit Registration
+              </button>
+            </div>
           </div>
 
           <div
@@ -190,7 +306,7 @@ interface SignupModel {
               class="text-[11px] font-mono overflow-auto text-primary leading-relaxed font-black"
               data-testid="sf-value"
               [appScrollableRegion]="'Real-time Model State JSON'"
-              >{{ currentValue() | json }}</pre>
+              >{{ maskedValue() | json }}</pre>
           </div>
         </form>
       </app-demo-card>
@@ -217,12 +333,9 @@ interface SignupModel {
 })
 export class SecuritySignalFormsDemoComponent {
   readonly demo = SECURITY_SNIPPETS.signalForms;
-  readonly model = signal<SignupModel>({
-    email: '',
-    password: '',
-    bio: '',
-    homepage: '',
-  });
+  readonly presets = SIGNUP_PRESETS;
+  readonly model = signal<SignupModel>({ ...INITIAL_SIGNUP_MODEL });
+  readonly submitBanner = signal<SubmitBannerState | null>(null);
 
   readonly f = form(this.model, (p) => {
     required(p.email, { message: 'Email is required' });
@@ -238,7 +351,13 @@ export class SecuritySignalFormsDemoComponent {
     safeUrl(p.homepage, { schemes: ['https:'] });
   });
 
-  readonly currentValue = computed(() => this.model());
+  readonly maskedValue = computed<SignupModel>(() => {
+    const value = this.model();
+    return {
+      ...value,
+      password: value.password ? '•'.repeat(value.password.length) : '',
+    };
+  });
 
   readonly emailErrors = computed(() =>
     this.f.email().touched() && this.f.email().invalid()
@@ -275,4 +394,57 @@ export class SecuritySignalFormsDemoComponent {
           .map((err) => err.message ?? err.kind)
       : [],
   );
+
+  onSubmit(event: SubmitEvent): void {
+    event.preventDefault();
+    this.markAllTouched();
+
+    if (this.f().pending()) {
+      this.submitBanner.set({
+        tone: 'info',
+        title: 'Validation in progress',
+        message: 'Waiting for breach verification to finish before submitting.',
+      });
+      return;
+    }
+
+    if (this.f().valid()) {
+      this.submitBanner.set({
+        tone: 'success',
+        title: 'Registration submitted',
+        message: `All security validators passed for ${this.model().email}. Form state preserved without reloading.`,
+      });
+      return;
+    }
+
+    const errorCount =
+      this.emailErrors().length +
+      this.passwordErrors().length +
+      this.bioErrors().length +
+      this.homepageErrors().length;
+
+    this.submitBanner.set({
+      tone: 'error',
+      title: 'Fix validation errors',
+      message: `${errorCount} validation ${errorCount === 1 ? 'issue' : 'issues'} must be resolved before submitting.`,
+    });
+  }
+
+  applyPreset(preset: SignupPreset): void {
+    this.model.set({ ...preset.value });
+    this.markAllTouched();
+    this.submitBanner.set(null);
+  }
+
+  resetForm(): void {
+    this.f().reset({ ...INITIAL_SIGNUP_MODEL });
+    this.submitBanner.set(null);
+  }
+
+  private markAllTouched(): void {
+    this.f.email().markAsTouched();
+    this.f.password().markAsTouched();
+    this.f.bio().markAsTouched();
+    this.f.homepage().markAsTouched();
+  }
 }
