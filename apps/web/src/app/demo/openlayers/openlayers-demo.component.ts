@@ -322,11 +322,6 @@ export class OpenLayersDemoComponent {
     },
   ]);
 
-  onViewChange(viewState: { center: [number, number]; zoom: number; rotation?: number }): void {
-    this.center.set(viewState.center);
-    this.zoom.set(viewState.zoom);
-  }
-
   onMapClick(event: MapClickEvent): void {
     this.lastClick.set(event);
 

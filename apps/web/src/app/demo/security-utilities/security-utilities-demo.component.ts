@@ -486,7 +486,6 @@ export class SecurityUtilitiesDemoComponent {
   readonly hibpStatus = signal<'idle' | 'checking' | 'done'>('idle');
   readonly hibpResult = signal<{ leaked: boolean; count: number; error?: string } | null>(null);
 
-  readonly rateCanExecute = this.rateLimiter.canExecute('demo');
   readonly rateRemaining = this.rateLimiter.remaining('demo');
   readonly rateAttempts = signal<{ id: number; time: string; ok: boolean; message: string }[]>([]);
 

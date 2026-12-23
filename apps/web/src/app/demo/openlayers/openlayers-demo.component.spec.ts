@@ -142,10 +142,6 @@ describe('OpenLayersDemoComponent', () => {
     vi.spyOn(interactionService, 'disableInteraction').mockImplementation(() => undefined);
 
     // View & navigation
-    component.onViewChange({ center: [-3.7, 40.42], zoom: 10 });
-    expect(component.center()).toEqual([-3.7, 40.42]);
-    expect(component.zoom()).toBe(10);
-
     component.jumpTo([2.17, 41.38], 12);
     expect(component.center()).toEqual([2.17, 41.38]);
 
