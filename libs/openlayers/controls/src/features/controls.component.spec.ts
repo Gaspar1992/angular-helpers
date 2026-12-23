@@ -286,4 +286,48 @@ describe('Map Control Components', () => {
     expect(() => componentRef.instance.toggleTracking()).not.toThrow();
     expect(() => componentRef.destroy()).not.toThrow();
   });
+
+  it('OlGeolocationControlComponent exposes accessible label, aria-pressed state, decorative SVG aria-hidden, and >=24px target size', async () => {
+    const parent = await ensureRootInjector();
+    const env = createEnvironmentInjector(
+      [
+        { provide: OlMapService, useValue: mapServiceMock },
+        { provide: OlZoneHelper, useValue: passthroughZone },
+      ],
+      parent,
+    );
+
+    const appRef = parent.get(ApplicationRef);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const componentRef = createComponent(OlGeolocationControlComponent, {
+      environmentInjector: env,
+      hostElement: host,
+    });
+
+    appRef.attachView(componentRef.hostView);
+    componentRef.changeDetectorRef.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const button = host.querySelector('button') as HTMLButtonElement;
+    const svg = host.querySelector('svg.geolocation-icon');
+
+    expect(button.getAttribute('aria-label')).toBe('Track location');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+
+    const styles = ((OlGeolocationControlComponent as any).ɵcmp?.styles ?? []).join('\n');
+    expect(styles).toContain('min-width: 24px');
+    expect(styles).toContain('min-height: 24px');
+    expect(styles).toContain(':focus-visible');
+
+    componentRef.instance.toggleTracking();
+    componentRef.changeDetectorRef.detectChanges();
+
+    expect(button.getAttribute('aria-label')).toBe('Stop tracking location');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+
+    componentRef.destroy();
+  });
 });
