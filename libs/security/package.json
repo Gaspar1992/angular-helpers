@@ -36,13 +36,17 @@
   },
   "homepage": "https://gaspar1992.github.io/angular-helpers/docs/security",
   "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./forms": "./forms/src/index.ts",
+    "./signal-forms": "./signal-forms/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "prebuild": "node ../../scripts/inline-workers.js",
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/security:build",
+    "build:prod": "nx run @angular-helpers/security:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs security",
     "clean": "node ../../scripts/clean.js",
     "lint": "eslint .",
