@@ -36,6 +36,146 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'assertInjector',
+            route: '/docs/core/assert-injector',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'createInjectionToken',
+            route: '/docs/core/create-injection-token',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'Signals',
+        items: [
+          {
+            label: 'debouncedSignal',
+            route: '/docs/core/debounced-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'throttledSignal',
+            route: '/docs/core/throttled-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'timerSignal',
+            route: '/docs/core/timer-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'previousSignal',
+            route: '/docs/core/previous-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'signalMethod',
+            route: '/docs/core/signal-method',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'mutationSignal',
+            route: '/docs/core/mutation-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'historySignal',
+            route: '/docs/core/history-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'selectSignal',
+            route: '/docs/core/select-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'State',
+        items: [
+          {
+            label: 'signalState',
+            route: '/docs/core/signal-state',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'patchState',
+            route: '/docs/core/patch-state',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'withStorageSync',
+            route: '/docs/core/with-storage-sync',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'Router',
+        items: [
+          {
+            label: 'injectParams',
+            route: '/docs/core/inject-params',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectQueryParams',
+            route: '/docs/core/inject-query-params',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectRouteData',
+            route: '/docs/core/inject-route-data',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectFragment',
+            route: '/docs/core/inject-fragment',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectNavigationEnd',
+            route: '/docs/core/inject-navigation-end',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'RxJS Interop',
+        items: [
+          {
+            label: 'rxMethod',
+            route: '/docs/core/rx-method',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'rxMutationSignal',
+            route: '/docs/core/rx-mutation-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -272,6 +412,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         items: [
           { label: 'createWorkerTransport', route: '/docs/worker-http/transport' },
           { label: 'provideWorkerHttpClient', route: '/docs/worker-http/backend' },
+          {
+            label: 'workerHttpResource',
+            route: '/docs/worker-http/worker-http-resource',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -279,8 +425,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         items: [{ label: 'createWorkerPipeline', route: '/docs/worker-http/interceptors' }],
       },
       {
-        title: 'Serialization',
-        items: [{ label: 'Serializers', route: '/docs/worker-http/serializer' }],
+        title: 'Serialization & Tooling',
+        items: [
+          { label: 'Serializers', route: '/docs/worker-http/serializer' },
+          { label: 'Streams Polyfill', route: '/docs/worker-http/streams-polyfill' },
+          { label: 'esbuild Plugin', route: '/docs/worker-http/esbuild-plugin' },
+        ],
       },
       {
         title: 'Cryptography',
@@ -314,6 +464,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'injectEntityStore', route: '/docs/storage/inject-entity-store', hasFn: true },
           { label: 'OfflineSyncService', route: '/docs/storage/offline-sync' },
           {
+            label: 'storageResource',
+            route: '/docs/storage/storage-resource',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'injectStorageResource',
             route: '/docs/storage/inject-storage-resource',
             hasFn: true,
@@ -338,7 +494,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
     sections: [
       {
         title: 'Core',
-        items: [{ label: 'Map', route: '/docs/openlayers/map' }],
+        items: [
+          { label: 'Map', route: '/docs/openlayers/map' },
+          { label: 'Geometry Service', route: '/docs/openlayers/geometry' },
+          { label: 'Time Service', route: '/docs/openlayers/time-service' },
+        ],
       },
       {
         title: 'Layers',
@@ -367,6 +527,7 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'Fullscreen', route: '/docs/openlayers/fullscreen-control' },
           { label: 'Layer Switcher', route: '/docs/openlayers/layer-switcher' },
           { label: 'Basemap Switcher', route: '/docs/openlayers/basemap-switcher' },
+          { label: 'Timeline Control', route: '/docs/openlayers/timeline-control' },
         ],
       },
       {

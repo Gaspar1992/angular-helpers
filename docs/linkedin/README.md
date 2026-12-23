@@ -23,7 +23,7 @@ Before automated publishing and organization analytics can succeed, the reposito
 
 - **Documented APIs only**: Use only official LinkedIn REST APIs and OAuth scopes.
 - **No paid advertising**: Keep paid ad endpoints (`GET_AD_TARGETING_FACETS`, `SEARCH_AD_TARGETING_ENTITIES`) and promotional spam strictly out of scope.
-- **Public packages only**: Publish only documented, public `@angular-helpers/*` packages (`browser-web-apis`, `core`, `openlayers`, `security`, `storage`, `testing`, `worker-http`, `yjs`). Private `@angular-helpers/schematics` and undocumented APIs are excluded and rejected by the registry validator.
+- **Public packages only**: Publish only documented, public `@angular-helpers/*` packages (`browser-web-apis`, `core`, `openlayers`, `schematics`, `security`, `storage`, `testing`, `worker-http`, `yjs`). Undocumented or unpublished packages and experimental entry points are excluded and rejected by the validators.
 - **No committed secrets**: Never commit OAuth tokens, client secrets, or personal credentials to the repository. Pass `LINKEDIN_ACCESS_TOKEN` exclusively via environment variables when running live checks.
 - **Human approval required**: Require explicit maintainer approval before publishing any external post on LinkedIn.
 

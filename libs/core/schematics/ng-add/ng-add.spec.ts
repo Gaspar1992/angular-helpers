@@ -33,18 +33,23 @@ describe('core ng-add schematic', () => {
     return tree;
   }
 
-  it('verifies Angular 22 peers and schedules install on a fresh workspace', async () => {
-    const runner = new SchematicTestRunner('@angular-helpers/core', collectionPath);
-    const tree = createWorkspaceTree('^22.0.0');
-    const logs: string[] = [];
-    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'verifies Angular %s peers with zero warnings and schedules install',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/core', collectionPath);
+      const tree = createWorkspaceTree(angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
 
-    await runner.runSchematic('ng-add', {}, tree);
+      await runner.runSchematic('ng-add', {}, tree);
 
-    expect(logs.some((line) => line.includes('Verified Angular 22 peer compatibility'))).toBe(true);
-    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
-    expect(runner.tasks.some((t) => t.name === 'node-package')).toBe(true);
-  });
+      expect(logs.some((line) => line.includes('Verified Angular 20-22 peer compatibility'))).toBe(
+        true,
+      );
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      expect(runner.tasks.some((t) => t.name === 'node-package')).toBe(true);
+    },
+  );
 
   it('warns when Angular peer versions are incompatible', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/core', collectionPath);
