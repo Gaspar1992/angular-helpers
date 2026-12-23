@@ -1,18 +1,15 @@
-import {
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  input,
-  linkedSignal,
-  signal,
-} from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { PACKAGES } from '../../../core/config/packages.data';
+import {
+  ApiVariantPreferenceService,
+  type ApiVariant,
+} from '../../../core/services/api-variant-preference.service';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import {
   DocsMarkdownService,
@@ -136,11 +133,16 @@ const INTERFACE_COLUMNS = [
         }
 
         @if (s.fnVersion && s.methods.length > 0) {
-          <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
-            <span class="text-xs font-black uppercase tracking-widest text-base-content/70 ml-2"
-              >API Variant</span
-            >
+          <div class="demo-card flex flex-wrap items-center justify-between gap-4 p-3.5 px-5 mb-8">
+            <div class="flex flex-col gap-0.5 ml-2">
+              <span class="text-xs font-black uppercase tracking-widest text-base-content/70"
+                >API Variant</span
+              >
+              <span class="text-xs text-base-content/70 font-medium">Saved across docs</span>
+            </div>
             <div
+              role="group"
+              aria-label="API Variant"
               class="flex gap-1.5 p-1 bg-base-content/5 rounded-2xl border border-border-subtle shadow-inner"
             >
               <button
@@ -152,7 +154,7 @@ const INTERFACE_COLUMNS = [
                 [class.text-base-content/70]="apiVariant() !== 'service'"
                 [class.hover:text-base-content]="apiVariant() !== 'service'"
                 [attr.aria-pressed]="apiVariant() === 'service'"
-                (click)="apiVariant.set('service')"
+                (click)="selectApiVariant('service')"
               >
                 Service
               </button>
@@ -165,7 +167,7 @@ const INTERFACE_COLUMNS = [
                 [class.text-base-content/70]="apiVariant() !== 'fn'"
                 [class.hover:text-base-content]="apiVariant() !== 'fn'"
                 [attr.aria-pressed]="apiVariant() === 'fn'"
-                (click)="apiVariant.set('fn')"
+                (click)="selectApiVariant('fn')"
               >
                 Function
               </button>
@@ -176,7 +178,7 @@ const INTERFACE_COLUMNS = [
         <app-docs-tabs
           [tabs]="contentTabs()"
           [activeTab]="activeTab()"
-          (tabChange)="activeTab.set($event)"
+          (tabChange)="selectTab($event)"
         />
 
         @switch (activeTab()) {
@@ -364,8 +366,14 @@ const INTERFACE_COLUMNS = [
 export class UnifiedServiceDetailComponent {
   /** Config provided by router resolver via withComponentInputBinding */
   readonly config = input<ServiceDetailConfig | undefined>(undefined);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly apiVariantPreference = inject(ApiVariantPreferenceService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly queryParamMap = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
   private registeredPage?: ServiceDetailMarkdownData;
 
   constructor() {
@@ -400,18 +408,49 @@ export class UnifiedServiceDetailComponent {
     return tabs;
   });
 
-  /** First tab selected by default */
-  protected activeTab = linkedSignal({
-    source: () => this.config(),
-    computation: () => 'api',
+  /** Active tab derived from ?tab query param, validated against available tabs */
+  protected readonly activeTab = computed<string>(() => {
+    const tabParam = this.queryParamMap().get('tab');
+    if (tabParam && this.contentTabs().some((t) => t.id === tabParam)) {
+      return tabParam;
+    }
+    return 'api';
   });
-  protected apiVariant = linkedSignal<ServiceDetailConfig | undefined, 'service' | 'fn'>({
-    source: () => this.config(),
-    computation: (cfg) => {
-      const s = cfg?.service;
-      return s?.fnVersion && s.methods.length === 0 ? 'fn' : 'service';
-    },
+
+  /** Active API variant derived from ?variant query param, saved preference, or service default */
+  protected readonly apiVariant = computed<ApiVariant>(() => {
+    const s = this.service();
+    if (!s || !s.fnVersion) {
+      return 'service';
+    }
+    if (s.methods.length === 0) {
+      return 'fn';
+    }
+    const variantParam = this.queryParamMap().get('variant');
+    if (variantParam === 'service' || variantParam === 'fn') {
+      return variantParam;
+    }
+    return this.apiVariantPreference.preferred() ?? 'service';
   });
+
+  protected selectTab(tab: string): void {
+    const isValid = this.contentTabs().some((t) => t.id === tab);
+    const nextTab = !isValid || tab === 'api' ? null : tab;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: nextTab },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  protected selectApiVariant(variant: ApiVariant): void {
+    this.apiVariantPreference.setVariant(variant);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { variant },
+      queryParamsHandling: 'merge',
+    });
+  }
 
   protected service = computed(() => this.config()?.service);
 

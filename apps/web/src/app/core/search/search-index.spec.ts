@@ -54,10 +54,18 @@ describe('search-index', () => {
     expect(batteryResults.length).toBeGreaterThan(0);
     expect(batteryResults[0].url).toBe('/docs/browser-web-apis/battery');
     expect(batteryResults[0].kind).toBe('function');
+    expect(batteryResults[0].queryParams).toEqual({ variant: 'fn' });
+
+    const clipboardResults = searchIndex(index, 'injectClipboard');
+    expect(clipboardResults.length).toBeGreaterThan(0);
+    expect(clipboardResults[0].url).toBe('/docs/browser-web-apis/clipboard');
+    expect(clipboardResults[0].kind).toBe('function');
+    expect(clipboardResults[0].queryParams).toEqual({ variant: 'fn' });
 
     // Trailing parentheses should also match at rank 1
     const withParens = searchIndex(index, 'injectBattery()');
     expect(withParens[0].url).toBe('/docs/browser-web-apis/battery');
+    expect(withParens[0].queryParams).toEqual({ variant: 'fn' });
   });
 
   it('returns the owning doc page with a snippet for service methods, component inputs, and outputs', () => {
