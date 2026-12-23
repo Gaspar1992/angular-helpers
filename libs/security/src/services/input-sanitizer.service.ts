@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, PLATFORM_ID, inject } from '@angular/core';
+import { DOCUMENT, Injectable, InjectionToken, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
   DEFAULT_ALLOWED_ATTRIBUTES,
@@ -94,6 +94,7 @@ export const SANITIZER_CONFIG = new InjectionToken<SanitizerConfig>('SANITIZER_C
 @Injectable()
 export class InputSanitizerService {
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly document = inject(DOCUMENT, { optional: true });
 
   private readonly allowedTags: readonly string[];
   private readonly allowedAttributes: Readonly<Record<string, readonly string[]>>;
@@ -126,6 +127,7 @@ export class InputSanitizerService {
               return sanitizeHtmlString(input, {
                 allowedTags: this.allowedTags,
                 allowedAttributes: this.allowedAttributes,
+                document: this.document ?? undefined,
               });
             },
           };
@@ -150,57 +152,71 @@ export class InputSanitizerService {
     }
   }
 
-  /** Returns true when running in a browser environment where input sanitization can operate. */
+  /**
+   * Returns true when HTML sanitization can operate via browser DOMParser
+   * or an injected Angular DOCUMENT (including SSR).
+   */
   isSupported(): boolean {
-    return isPlatformBrowser(this.platformId) && typeof DOMParser !== 'undefined';
+    const hasBrowserDomParser =
+      isPlatformBrowser(this.platformId) && typeof DOMParser !== 'undefined';
+    const hasInjectedDocument =
+      typeof this.document?.implementation?.createHTMLDocument === 'function';
+    return hasBrowserDomParser || hasInjectedDocument;
   }
 
   /**
    * Parses and sanitizes an HTML string, keeping only allowed tags and attributes.
    * Leverages the native browser Sanitizer API (e.g. Element.prototype.setHTML) if available
-   * for high-performance execution, falling back to a custom DOMParser implementation on
-   * unsupported environments (such as older browsers or SSR).
+   * on browser platforms, falling back to a DOMParser or injected Document allowlist sanitizer
+   * on unsupported browsers and SSR.
    *
-   * @throws {Error} When called in a non-browser environment.
+   * @throws {Error} When neither browser DOMParser nor a usable injected Document is available.
    */
   sanitizeHtml(input: string): string {
     if (!this.isSupported()) {
-      throw new Error('sanitizeHtml requires a browser environment (DOMParser unavailable)');
+      throw new Error(
+        'sanitizeHtml requires a browser environment or an injected Document (DOMParser unavailable)',
+      );
     }
 
-    // 1. Try native Element.prototype.setHTML (modern W3C Sanitizer API)
-    if (typeof Element !== 'undefined' && 'setHTML' in Element.prototype) {
-      try {
-        const tempDiv = document.createElement('div') as unknown as ElementWithSetHTML;
-        const config = this.buildNativeSanitizerConfig();
-        tempDiv.setHTML(input, { sanitizer: config });
-        return tempDiv.innerHTML;
-      } catch {
-        // Fallback on error
-      }
-    }
-
-    // 2. Try older Sanitizer API spec draft (implemented in some legacy Chrome versions)
-    const win =
-      typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
-    if (win?.Sanitizer !== undefined) {
-      try {
-        const config = this.buildLegacySanitizerConfig();
-        const sanitizer = new win.Sanitizer(config);
-        if (typeof sanitizer.sanitizeToString === 'function') {
-          const tempDiv = document.createElement('div');
-          tempDiv.innerHTML = sanitizer.sanitizeToString(input);
+    if (isPlatformBrowser(this.platformId)) {
+      // 1. Try native Element.prototype.setHTML (modern W3C Sanitizer API)
+      if (typeof Element !== 'undefined' && 'setHTML' in Element.prototype) {
+        try {
+          const doc = this.document ?? document;
+          const tempDiv = doc.createElement('div') as unknown as ElementWithSetHTML;
+          const config = this.buildNativeSanitizerConfig();
+          tempDiv.setHTML(input, { sanitizer: config });
           return tempDiv.innerHTML;
+        } catch {
+          // Fallback on error
         }
-      } catch {
-        // Fallback on error
+      }
+
+      // 2. Try older Sanitizer API spec draft (implemented in some legacy Chrome versions)
+      const win =
+        typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
+      if (win?.Sanitizer !== undefined) {
+        try {
+          const config = this.buildLegacySanitizerConfig();
+          const sanitizer = new win.Sanitizer(config);
+          if (typeof sanitizer.sanitizeToString === 'function') {
+            const doc = this.document ?? document;
+            const tempDiv = doc.createElement('div');
+            tempDiv.innerHTML = sanitizer.sanitizeToString(input);
+            return tempDiv.innerHTML;
+          }
+        } catch {
+          // Fallback on error
+        }
       }
     }
 
-    // 3. Fallback to DOMParser-based allowlist sanitizer
+    // 3. Fallback to DOMParser or injected Document allowlist sanitizer
     return sanitizeHtmlString(input, {
       allowedTags: this.allowedTags,
       allowedAttributes: this.allowedAttributes,
+      document: this.document ?? undefined,
     });
   }
 
