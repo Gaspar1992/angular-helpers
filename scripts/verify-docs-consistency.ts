@@ -38,6 +38,12 @@ import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/v22/openlayer
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/v22/yjs.data';
 import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/v22/testing.data';
 import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/v22/schematics.data';
+import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
+import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
+import {
+  isPackageOptOut,
+  resolveRelatedPackage,
+} from '../apps/web/src/app/blog/utils/resolve-related-package';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -615,6 +621,149 @@ for (const ep of entryPoints) {
 console.log(
   `✅ Verified ${checkedRuntimeExports} public runtime exports across ${entryPoints.length} entry points\n`,
 );
+
+// 7. Check blog post frontmatter tags and package CTA resolution
+console.log('📝 Checking blog post frontmatter and package CTAs...');
+const blogContentDir = path.resolve(
+  import.meta.dirname,
+  '..',
+  'apps',
+  'web',
+  'public',
+  'content',
+  'blog',
+);
+
+function parseBlogFrontmatter(raw: string): {
+  hasFrontmatter: boolean;
+  tags: string[];
+  package?: string;
+} {
+  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    return { hasFrontmatter: false, tags: [] };
+  }
+
+  const lines = match[1].split(/\r?\n/);
+  let tags: string[] = [];
+  let pkg: string | undefined;
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+
+    const key = line.slice(0, colonIdx).trim();
+    const value = line.slice(colonIdx + 1).trim();
+
+    if (key === 'tags') {
+      if (value === '') {
+        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
+          const bracketLines: string[] = [];
+          while (idx + 1 < lines.length) {
+            idx++;
+            bracketLines.push(lines[idx].trim());
+            if (lines[idx].includes(']')) break;
+          }
+          tags = bracketLines
+            .join(' ')
+            .replace(/^\[|\]$/g, '')
+            .split(',')
+            .map((t) =>
+              t
+                .trim()
+                .replace(/^['"]|['"]$/g, '')
+                .trim(),
+            )
+            .filter(Boolean);
+        } else {
+          const listTags: string[] = [];
+          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
+            idx++;
+            const tag = lines[idx]
+              .replace(/^\s*-\s+/, '')
+              .trim()
+              .replace(/^['"]|['"]$/g, '')
+              .trim();
+            if (tag) listTags.push(tag);
+          }
+          tags = listTags;
+        }
+      } else {
+        tags = value
+          .replace(/^\[|\]$/g, '')
+          .split(',')
+          .map((t) =>
+            t
+              .trim()
+              .replace(/^['"]|['"]$/g, '')
+              .trim(),
+          )
+          .filter(Boolean);
+      }
+    } else if (key === 'package') {
+      pkg = value.replace(/^['"]|['"]$/g, '').trim();
+    }
+  }
+
+  return { hasFrontmatter: true, tags, package: pkg };
+}
+
+const validPackageNames = new Set(PACKAGES.map((p) => p.name.toLowerCase()));
+
+for (const post of BLOG_POSTS) {
+  const relPath = `apps/web/public/content/blog/${post.slug}.md`;
+  const mdPath = path.join(blogContentDir, `${post.slug}.md`);
+  assert(
+    fs.existsSync(mdPath),
+    `BLOG_POSTS entry "${post.slug}" is missing markdown file`,
+    relPath,
+  );
+  assert(
+    post.tags.length > 0,
+    `BLOG_POSTS entry "${post.slug}" must declare non-empty tags`,
+    'apps/web/src/app/blog/config/posts.data.ts',
+  );
+}
+
+const blogFiles = fs
+  .readdirSync(blogContentDir)
+  .filter((name) => name.endsWith('.md'))
+  .sort();
+
+for (const fileName of blogFiles) {
+  const relPath = `apps/web/public/content/blog/${fileName}`;
+  const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
+  const fm = parseBlogFrontmatter(raw);
+
+  assert(fm.hasFrontmatter, `Blog post "${fileName}" is missing YAML frontmatter`, relPath);
+  assert(
+    fm.tags.length > 0,
+    `Blog post "${fileName}" must declare non-empty frontmatter tags`,
+    relPath,
+  );
+
+  if (fm.package && !isPackageOptOut(fm.package)) {
+    const normalizedPkg = fm.package
+      .trim()
+      .toLowerCase()
+      .replace(/^@angular-helpers\//, '');
+    assert(
+      validPackageNames.has(normalizedPkg),
+      `Blog post "${fileName}" has unknown frontmatter package "${fm.package}" (expected a valid package name or "${BLOG_POST_PACKAGE_OPT_OUT}")`,
+      relPath,
+    );
+  }
+
+  const resolvedPkg = resolveRelatedPackage({ package: fm.package, tags: fm.tags });
+  assert(
+    resolvedPkg !== null || isPackageOptOut(fm.package),
+    `Blog post "${fileName}" resolves neither a valid package CTA nor explicit opt-out (package: ${BLOG_POST_PACKAGE_OPT_OUT})`,
+    relPath,
+  );
+}
+
+console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
 
 // Summary
 console.log('='.repeat(50));

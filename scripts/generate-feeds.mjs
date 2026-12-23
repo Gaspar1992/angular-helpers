@@ -11,6 +11,7 @@ const ROOT_DIR = process.cwd();
 const PUBLIC_DIR = path.resolve(ROOT_DIR, 'apps/web/public');
 const POSTS_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/blog/config/posts.data.ts');
 const DOCS_NAV_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/docs/config/docs-nav.data.ts');
+const DEMO_CONFIG_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/demo/config/demo.config.ts');
 
 /**
  * Escapes XML special characters so generated sitemap.xml and rss.xml remain well-formed.
@@ -157,6 +158,36 @@ export function parseDocsRoutes(sourceCode) {
 }
 
 /**
+ * Extracts all public demo sub-routes from apps/web/src/app/demo/config/demo.config.ts.
+ */
+export function parseDemoRoutes(sourceCode) {
+  const sourceFile = ts.createSourceFile(
+    'demo.config.ts',
+    sourceCode,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const arrayLiteral = findExportedArrayLiteral(sourceFile, 'PUBLIC_DEMO_SECTIONS');
+  if (!arrayLiteral) {
+    throw new Error('Could not find PUBLIC_DEMO_SECTIONS array in demo.config.ts');
+  }
+
+  const demoRoutes = [];
+  const seen = new Set();
+
+  for (const sectionEl of arrayLiteral.elements) {
+    if (!ts.isObjectLiteralExpression(sectionEl)) continue;
+    const route = getStringLiteral(getPropertyInitializer(sectionEl, 'path'));
+    if (route && route.startsWith('/demo/') && !seen.has(route)) {
+      seen.add(route);
+      demoRoutes.push(route);
+    }
+  }
+
+  return demoRoutes;
+}
+
+/**
  * Sorts blog posts by publishedAt descending while preserving original order on date ties.
  */
 export function sortPostsDescending(posts) {
@@ -197,9 +228,9 @@ function buildUrlEntry({ loc, lastmod, changefreq, priority }) {
 
 /**
  * Generates sitemap.xml covering top-level pages, all prerendered documentation routes,
- * and all blog posts.
+ * all blog posts, and all public demo routes.
  */
-export function generateSitemapXml(posts, docsRoutes, baseUrl = SITE_BASE_URL) {
+export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl = SITE_BASE_URL) {
   const sortedPosts = sortPostsDescending(posts);
   const latestDate = sortedPosts[0]?.publishedAt;
 
@@ -250,6 +281,14 @@ export function generateSitemapXml(posts, docsRoutes, baseUrl = SITE_BASE_URL) {
       changefreq: 'monthly',
       priority: '0.7',
     }),
+    ...demoRoutes.map((route) =>
+      buildUrlEntry({
+        loc: `${baseUrl}${route}`,
+        lastmod: latestDate,
+        changefreq: 'monthly',
+        priority: '0.7',
+      }),
+    ),
   ];
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
@@ -308,11 +347,13 @@ export function generateFeeds() {
 
   const postsSource = fs.readFileSync(POSTS_DATA_PATH, 'utf8');
   const docsNavSource = fs.readFileSync(DOCS_NAV_DATA_PATH, 'utf8');
+  const demoConfigSource = fs.readFileSync(DEMO_CONFIG_PATH, 'utf8');
 
   const posts = parseBlogPosts(postsSource);
   const docsRoutes = parseDocsRoutes(docsNavSource);
+  const demoRoutes = parseDemoRoutes(demoConfigSource);
 
-  const sitemapXml = generateSitemapXml(posts, docsRoutes);
+  const sitemapXml = generateSitemapXml(posts, docsRoutes, demoRoutes);
   const rssXml = generateRssXml(posts);
 
   const sitemapPath = path.resolve(PUBLIC_DIR, 'sitemap.xml');
@@ -321,7 +362,7 @@ export function generateFeeds() {
   console.log('🗺️  Generating sitemap.xml and rss.xml...');
   fs.writeFileSync(sitemapPath, sitemapXml, 'utf8');
   console.log(
-    `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages)`,
+    `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
   );
 
   fs.writeFileSync(rssPath, rssXml, 'utf8');
