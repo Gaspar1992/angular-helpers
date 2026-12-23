@@ -72,11 +72,11 @@
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "catalog:",
     "@analogjs/vitest-angular": "catalog:",
-    "@angular-devkit/build-angular": "catalog:",
     "@angular-devkit/core": "catalog:",
     "@angular-devkit/schematics": "catalog:",
     "@angular-eslint/builder": "catalog:",
     "@angular-eslint/eslint-plugin": "catalog:",
+    "@angular/build": "catalog:",
     "@angular/cli": "catalog:",
     "@angular/compiler-cli": "catalog:",
     "@arethetypeswrong/cli": "catalog:",
