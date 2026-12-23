@@ -2,7 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
-import { StackBlitzService } from './stackblitz.service';
+import { StackBlitzService, type DemoProviderConfig } from './stackblitz.service';
 
 export type DemoCardTab = 'preview' | 'ts' | 'html';
 
@@ -15,6 +15,8 @@ export interface DemoCardConfig {
   readonly sourcePath: string;
   readonly packageName: string;
   readonly extraDependencies?: Readonly<Record<string, string>>;
+  readonly providers?: readonly DemoProviderConfig[];
+  readonly extraFiles?: Readonly<Record<string, string>>;
   readonly tsCode: string;
   readonly htmlCode: string;
 }
@@ -264,6 +266,8 @@ export class DemoCardComponent {
   readonly sourcePath = input<string>('');
   readonly packageName = input<string>('');
   readonly extraDependencies = input<Readonly<Record<string, string>>>({});
+  readonly providers = input<readonly DemoProviderConfig[]>([]);
+  readonly extraFiles = input<Readonly<Record<string, string>>>({});
   readonly cardClass = input<string>('');
 
   protected readonly resolvedDemoId = computed(() => this.demoId() || this.demo()?.id || '');
@@ -285,6 +289,10 @@ export class DemoCardComponent {
   );
   protected readonly resolvedExtraDependencies = computed(
     () => this.demo()?.extraDependencies ?? this.extraDependencies(),
+  );
+  protected readonly resolvedProviders = computed(() => this.demo()?.providers ?? this.providers());
+  protected readonly resolvedExtraFiles = computed(
+    () => this.demo()?.extraFiles ?? this.extraFiles(),
   );
 
   protected readonly activeTab = signal<DemoCardTab>('preview');
@@ -342,12 +350,16 @@ export class DemoCardComponent {
   }
 
   protected openInStackBlitz(): void {
+    const providers = this.resolvedProviders();
+    const extraFiles = this.resolvedExtraFiles();
     this.stackBlitz.openDemo({
       title: this.resolvedTitle(),
       packageName: this.resolvedPackageName(),
       tsCode: this.resolvedTsCode(),
       htmlCode: this.resolvedHtmlCode(),
       extraDependencies: this.resolvedExtraDependencies(),
+      ...(providers.length > 0 ? { providers } : {}),
+      ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
     });
   }
 }

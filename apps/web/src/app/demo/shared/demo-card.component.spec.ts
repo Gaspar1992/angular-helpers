@@ -154,4 +154,54 @@ describe('DemoCardComponent', () => {
     expect(el.textContent).toContain('Standalone Demo');
     expect(el.textContent).toContain('standalone-demo.component.ts');
   });
+
+  it('forwards providers and extraFiles from DemoCardConfig to StackBlitzService', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demo', {
+      id: 'configured-demo',
+      title: 'Configured Demo',
+      sourcePath: 'libs/security/src/services/web-crypto.service.ts',
+      packageName: '@angular-helpers/security',
+      providers: [
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withWebCrypto'],
+          expression: 'provideSecurity(withWebCrypto())',
+        },
+      ],
+      extraFiles: {
+        'src/app/echo.worker.ts': "addEventListener('message', () => {});",
+      },
+      tsCode: `import { Component } from '@angular/core';
+@Component({ selector: 'app-demo', templateUrl: './app.component.html' })
+export class AppComponent {}`,
+      htmlCode: '<p>ok</p>',
+    });
+    fixture.detectChanges();
+
+    const sbBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label^="Open in StackBlitz:"]',
+    );
+    sbBtn?.click();
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Configured Demo',
+        providers: [
+          {
+            importFrom: '@angular-helpers/security',
+            imports: ['provideSecurity', 'withWebCrypto'],
+            expression: 'provideSecurity(withWebCrypto())',
+          },
+        ],
+        extraFiles: {
+          'src/app/echo.worker.ts': "addEventListener('message', () => {});",
+        },
+      }),
+    );
+    openSpy.mockRestore();
+  });
 });

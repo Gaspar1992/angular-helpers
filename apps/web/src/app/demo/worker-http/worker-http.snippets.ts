@@ -2,6 +2,36 @@ import type { DemoCardConfig } from '../shared/demo-card.component';
 
 const PKG = '@angular-helpers/worker-http';
 
+const WORKER_HTTP_PEER_DEPENDENCIES: Readonly<Record<string, string>> = {
+  seroval: '^1.7.6',
+  '@toon-format/toon': '^2.3.1',
+  'web-streams-polyfill': '^4.3.0',
+};
+
+const ECHO_WORKER_SOURCE = `/// <reference lib="webworker" />
+
+addEventListener('message', async ({ data }) => {
+  const { type, requestId, payload } = data ?? {};
+  if (type === 'cancel') return;
+  const delay = payload?.delay ?? 0;
+  if (delay > 0) {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  postMessage({
+    type: 'response',
+    requestId,
+    result: { echo: payload, timestamp: Date.now(), thread: 'worker' },
+  });
+});
+`;
+
+const HTTP_API_WORKER_SOURCE = `/// <reference lib="webworker" />
+
+import { createConfigurableWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
+
+createConfigurableWorkerPipeline();
+`;
+
 export const WORKER_HTTP_SNIPPETS = {
   transport: {
     id: 'worker-http-transport',
@@ -11,11 +41,17 @@ export const WORKER_HTTP_SNIPPETS = {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/transport/src/index.ts',
-    tsCode: `import { Component, type OnDestroy, signal } from '@angular/core';
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
+    extraFiles: {
+      'src/app/echo.worker.ts': ECHO_WORKER_SOURCE,
+    },
+    tsCode: `import { JsonPipe } from '@angular/common';
+import { Component, type OnDestroy, signal } from '@angular/core';
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 
 @Component({
   selector: 'app-demo',
+  imports: [JsonPipe],
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnDestroy {
@@ -47,23 +83,46 @@ export class AppComponent implements OnDestroy {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/backend/src/index.ts',
-    tsCode: `import { ApplicationConfig } from '@angular/core';
-import { provideWorkerHttpClient } from '@angular-helpers/worker-http/backend';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideWorkerHttpClient({
-      routes: [
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
+    providers: [
+      {
+        importFrom: '@angular-helpers/worker-http/backend',
+        imports: ['provideWorkerHttpClient', 'withWorkerConfigs', 'withWorkerRoutes'],
+        expression: `provideWorkerHttpClient(
+      withWorkerConfigs([
+        { id: 'api', workerUrl: new URL('./app/http-api.worker', import.meta.url), maxInstances: 2 },
+      ]),
+      withWorkerRoutes([
         { pattern: /^https:\\/\\/jsonplaceholder\\.typicode\\.com/, worker: 'api' },
-      ],
-      workers: {
-        api: { url: '/workers/http-api.worker.js', maxInstances: 2 },
+      ]),
+    )`,
       },
-    }),
-  ],
-};`,
+    ],
+    extraFiles: {
+      'src/app/http-api.worker.ts': HTTP_API_WORKER_SOURCE,
+    },
+    tsCode: `import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+@Component({
+  selector: 'app-demo',
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  private readonly http = inject(HttpClient);
+  readonly todoTitle = signal('');
+
+  loadTodo() {
+    this.http
+      .get<{ title: string }>('https://jsonplaceholder.typicode.com/todos/1')
+      .subscribe((todo) => this.todoTitle.set(todo.title));
+  }
+}`,
     htmlCode: `<!-- Standard Angular HttpClient automatically routes matching URLs through the WorkerHttpBackend -->
-<button (click)="loadTodo()">GET /todos/1</button>`,
+<button (click)="loadTodo()">GET /todos/1</button>
+@if (todoTitle()) {
+  <p>{{ todoTitle() }}</p>
+}`,
   },
   cancellation: {
     id: 'worker-http-cancellation',
@@ -74,6 +133,10 @@ export const appConfig: ApplicationConfig = {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/transport/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
+    extraFiles: {
+      'src/app/echo.worker.ts': ECHO_WORKER_SOURCE,
+    },
     tsCode: `import { Component, signal } from '@angular/core';
 import {
   createWorkerTransport,
@@ -87,7 +150,9 @@ import {
 })
 export class AppComponent {
   readonly status = signal('idle');
-  private readonly transport = createWorkerTransport({ workerUrl: '/workers/echo.worker.js' });
+  private readonly transport = createWorkerTransport({
+    workerUrl: new URL('./echo.worker', import.meta.url),
+  });
 
   runWithTimeout() {
     this.transport.execute({ delay: 5000 }, { timeout: 500 }).subscribe({
@@ -109,6 +174,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/crypto/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
 import { createContentHasher } from '@angular-helpers/worker-http/crypto';
 
@@ -135,6 +201,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/crypto/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
 import { createHmacSigner } from '@angular-helpers/worker-http/crypto';
 
@@ -162,6 +229,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/crypto/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
 import { createAesEncryptor } from '@angular-helpers/worker-http/crypto';
 
@@ -192,6 +260,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/serializer/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
 import { createAutoSerializer } from '@angular-helpers/worker-http/serializer';
 
@@ -220,6 +289,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/streams-polyfill/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
 import { needsPolyfill } from '@angular-helpers/worker-http/streams-polyfill';
 
@@ -241,6 +311,14 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/worker-http',
     sourcePath: 'libs/worker-http/backend/src/index.ts',
+    extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
+    providers: [
+      {
+        importFrom: '@angular/common/http',
+        imports: ['provideHttpClient'],
+        expression: 'provideHttpClient()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
