@@ -1,20 +1,21 @@
 ---
 package: yjs
-release: 22.3.0
+release: 22.4.0
 lang: es
 title: 'Estado colaborativo multi-documento en Angular 22 con YjsDocService y Signals'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0'
+image: 'apps/web/public/assets/social/spotlights/yjs.png'
 tags: ['Angular', 'Yjs', 'CRDT', 'Signals', 'LocalFirst']
 ---
 
 La colaboración en tiempo real con CRDTs de Yjs es potente, pero gestionar a mano los observadores de `Y.Map`, el ciclo de vida de múltiples `Y.Doc` por sala y la detección de cambios en Angular se complica rápido.
 
-`@angular-helpers/yjs` conecta los tipos compartidos de Yjs directamente a Angular Signals y aísla salas multi-documento mediante `YjsDocService` y `provideYjsDoc()`:
+`@angular-helpers/yjs@22.4.0` conecta los tipos compartidos de Yjs directamente a Angular Signals y aísla salas multi-documento mediante `YjsDocService`, `provideYjsDoc()` y soporte DI alineado para Angular 20–22:
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { YJS_DOC, provideYjsDoc, yjsMapSignal } from '@angular-helpers/yjs';
+import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
 
 interface NoteMeta {
   title: string;
@@ -31,7 +32,7 @@ interface NoteMeta {
 })
 export class CollabNoteComponent {
   private readonly doc = inject(YJS_DOC);
-  readonly meta = yjsMapSignal<NoteMeta>(this.doc.getMap('meta'), {
+  readonly meta = yjsSignal<NoteMeta>(this.doc.getMap('meta'), {
     initialValue: { title: 'Sin título', updatedBy: 'anónimo' },
     batching: 'microtask',
   });
@@ -49,6 +50,6 @@ Claves de arquitectura:
 - Sub-entry points independientes (`@angular-helpers/yjs/websocket`, `/indexeddb`, `/awareness`) para cargar solo lo necesario.
 
 Guía completa y demo colaborativa:
-https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di
+https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0
 
 #Angular #Yjs #CRDT #Signals #LocalFirst

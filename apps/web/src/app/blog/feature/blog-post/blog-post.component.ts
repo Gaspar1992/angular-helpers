@@ -317,9 +317,12 @@ export class BlogPostComponent {
 
   readonly linkedInShareUrl = computed(() => {
     const url = this.canonicalUrl();
-    return url
-      ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`
-      : '';
+    if (!url) return '';
+    const shareTarget = new URL(url);
+    shareTarget.searchParams.set('utm_source', 'linkedin');
+    shareTarget.searchParams.set('utm_medium', 'social');
+    shareTarget.searchParams.set('utm_campaign', 'blog-share');
+    return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareTarget.toString())}`;
   });
 
   constructor() {
