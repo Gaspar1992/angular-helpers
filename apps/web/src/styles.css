@@ -390,10 +390,18 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
   [data-theme='angular-helpers-light'] .badge,
   [data-theme='angular-helpers-light'] .tag {
     border-color: var(--ah-border-subtle);
-    background: color-mix(in oklab, var(--ah-bg-surface) 85%, white);
+    background: linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--ah-text-main) 5%, transparent) 0%,
+      color-mix(in oklab, var(--ah-text-main) 2%, transparent) 100%
+    );
 
     &:hover {
-      background: color-mix(in oklab, var(--ah-bg-surface) 95%, var(--ah-primary) 5%);
+      background: linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--ah-text-main) 8%, transparent) 0%,
+        color-mix(in oklab, var(--ah-text-main) 3%, transparent) 100%
+      );
       border-color: var(--ah-border);
       color: var(--ah-text-main);
       box-shadow: 0 2px 8px rgba(20, 27, 43, 0.06);
@@ -408,11 +416,19 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       .badge-warning,
       .badge-error
     ) {
-      background: color-mix(in oklab, var(--_badge-accent) 10%, white);
+      background: linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--_badge-accent) 12%, transparent) 0%,
+        color-mix(in oklab, var(--_badge-accent) 4%, transparent) 100%
+      );
       border-color: color-mix(in oklab, var(--_badge-accent) 24%, transparent);
 
       &:hover {
-        background: color-mix(in oklab, var(--_badge-accent) 16%, white);
+        background: linear-gradient(
+          135deg,
+          color-mix(in oklab, var(--_badge-accent) 18%, transparent) 0%,
+          color-mix(in oklab, var(--_badge-accent) 7%, transparent) 100%
+        );
         border-color: color-mix(in oklab, var(--_badge-accent) 42%, transparent);
         color: var(--_badge-accent);
       }
