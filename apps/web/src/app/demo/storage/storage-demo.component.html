@@ -467,10 +467,10 @@
               <!-- JSON size -->
               <div class="flex flex-col gap-1.5">
                 <div
-                  class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-400"
+                  class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-text-muted"
                 >
                   <span>Standard JSON</span>
-                  <span class="font-mono text-slate-300" data-testid="toon-json-bytes">
+                  <span class="font-mono text-base-content" data-testid="toon-json-bytes">
                     {{ toonParseError() ? '--' : jsonBytes() + ' bytes' }}
                   </span>
                 </div>
@@ -663,7 +663,7 @@
                   class="flex justify-between text-xs font-black uppercase tracking-wider text-amber-500"
                 >
                   <span>LocalStorage (Simulated)</span>
-                  <span class="font-mono text-amber-400 font-bold">{{
+                  <span class="font-mono text-warning font-bold">{{
                     benchmarkResults()?.local
                       ? benchmarkResults()?.local + 'ms'
                       : 'Awaiting test...'
@@ -822,7 +822,7 @@
                 </button>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm font-bold text-xs text-red-400 hover:bg-red-500/10"
+                  class="btn btn-ghost btn-sm font-bold text-xs text-error hover:bg-error/10"
                   (click)="taskStore.clear()"
                 >
                   🗑️ Clear Store
@@ -898,12 +898,12 @@
                     </span>
                     <span
                       class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded"
-                      [class.bg-red-500\/10]="task.priority === 'high'"
-                      [class.text-red-400]="task.priority === 'high'"
-                      [class.bg-amber-500\/10]="task.priority === 'medium'"
-                      [class.text-amber-400]="task.priority === 'medium'"
-                      [class.bg-blue-500\/10]="task.priority === 'low'"
-                      [class.text-blue-400]="task.priority === 'low'"
+                      [class.bg-error\/10]="task.priority === 'high'"
+                      [class.text-error]="task.priority === 'high'"
+                      [class.bg-warning\/10]="task.priority === 'medium'"
+                      [class.text-warning]="task.priority === 'medium'"
+                      [class.bg-info\/10]="task.priority === 'low'"
+                      [class.text-info]="task.priority === 'low'"
                     >
                       {{ task.priority }}
                     </span>
@@ -912,7 +912,7 @@
 
                 <button
                   type="button"
-                  class="btn btn-ghost btn-xs btn-circle a11y-target-min text-text-muted hover:text-red-400 shrink-0"
+                  class="btn btn-ghost btn-xs btn-circle a11y-target-min text-text-muted hover:text-error shrink-0"
                   [attr.aria-label]="'Delete task ' + task.title"
                   (click)="deleteTask(task.id)"
                 >
@@ -943,7 +943,7 @@
               </div>
               <pre
                 appScrollableRegion="Selected entity telemetry JSON"
-                class="text-[11px] font-mono text-purple-200 bg-black/40 p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
+                class="text-[11px] font-mono text-base-content bg-base-200 border border-border-subtle p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
                 >{{ selectedTaskSignal() | json }}</pre>
               <p class="text-[10px] text-purple-300/60 mt-2 leading-tight">
                 Only this specific signal fires when you mutate this task! The parent list signal is
@@ -976,7 +976,7 @@
             </p>
 
             <!-- Instructions Block -->
-            <div class="p-4 rounded-2xl bg-slate-900/60 border border-white/5 mb-6">
+            <div class="p-4 rounded-2xl bg-base-200 border border-border-subtle mb-6">
               <span class="text-xs font-black uppercase text-accent tracking-wide block mb-1"
                 >How to inspect:</span
               >
@@ -1002,17 +1002,17 @@
               >
                 @for (entry of directEntries(); track entry.key) {
                   <div
-                    class="p-3 rounded-xl bg-cyan-500/5 border border-cyan-500/25 flex flex-col gap-1.5 animate-fade-in"
+                    class="p-3 rounded-xl bg-base-200 border border-accent/30 flex flex-col gap-1.5 animate-fade-in"
                   >
                     <div
-                      class="flex items-center justify-between font-black text-cyan-300 text-[10px]"
+                      class="flex items-center justify-between font-black text-accent text-[10px]"
                     >
                       <span class="uppercase">KEY: {{ entry.key }}</span>
                       <span class="opacity-80">IndexedDB</span>
                     </div>
                     <pre
                       appScrollableRegion="IndexedDB entry value JSON"
-                      class="overflow-x-auto p-2 rounded bg-black/40 text-[10px] leading-snug no-scrollbar select-all text-cyan-200"
+                      class="overflow-x-auto p-2 rounded bg-base-100 border border-border-subtle text-[10px] leading-snug no-scrollbar select-all text-base-content"
                       >{{ entry.value | json }}</pre>
                   </div>
                 } @empty {

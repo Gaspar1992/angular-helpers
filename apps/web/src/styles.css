@@ -408,7 +408,11 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       .badge-warning,
       .badge-error
     ) {
-      background: color-mix(in oklab, var(--_badge-accent) 10%, white);
+      background: linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--_badge-accent) 12%, white),
+        color-mix(in oklab, var(--_badge-accent) 6%, white)
+      );
       border-color: color-mix(in oklab, var(--_badge-accent) 24%, transparent);
 
       &:hover {
