@@ -18,11 +18,6 @@ export interface OutputDoc {
   description: string;
 }
 
-export interface BreadcrumbItem {
-  label: string;
-  route?: string;
-}
-
 export interface ApiColumn {
   key: string;
   header: string;
@@ -129,13 +124,3 @@ export type ServiceCategory =
   | 'ol-military'
   | 'realtime-crdt'
   | 'testing';
-
-export interface PackageDoc {
-  id: string;
-  name: string;
-  npmPackage: string;
-  description: string;
-  installCommand: string;
-  providerExample: string;
-  services: ServiceDoc[];
-}
