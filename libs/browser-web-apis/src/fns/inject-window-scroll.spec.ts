@@ -100,4 +100,62 @@ describe('injectWindowScroll', () => {
     childInjector.destroy();
     expect(removeEventListenerSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
   });
+
+  it('should support controls: true with immediate: false, pause, resume, and stop', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectWindowScroll({ controls: true, immediate: false });
+
+      expect(ref.isActive()).toBe(false);
+      expect(ref.value()).toEqual({ x: 0, y: 0 });
+      expect(addEventListenerSpy).not.toHaveBeenCalled();
+
+      vi.stubGlobal('scrollX', 10);
+      vi.stubGlobal('scrollY', 20);
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(ref.value()).toEqual({ x: 10, y: 20 });
+      expect(addEventListenerSpy).toHaveBeenCalledTimes(1);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(removeEventListenerSpy).toHaveBeenCalledTimes(1);
+
+      vi.stubGlobal('scrollX', 100);
+      vi.stubGlobal('scrollY', 200);
+      eventListeners['scroll']?.forEach((l) => l());
+      expect(ref.value()).toEqual({ x: 10, y: 20 });
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(ref.value()).toEqual({ x: 100, y: 200 });
+      expect(addEventListenerSpy).toHaveBeenCalledTimes(2);
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      expect(removeEventListenerSpy).toHaveBeenCalledTimes(2);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(addEventListenerSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should keep isActive false during SSR with controls: true', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectWindowScroll({ controls: true });
+      expect(ref.value()).toEqual({ x: 0, y: 0 });
+      expect(ref.isActive()).toBe(false);
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(addEventListenerSpy).not.toHaveBeenCalled();
+    });
+  });
 });
