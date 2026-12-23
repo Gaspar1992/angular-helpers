@@ -3,6 +3,7 @@ import {
   provideRouter,
   withComponentInputBinding,
   withErrorBoundaries,
+  withInMemoryScrolling,
   withRouterResources,
   withViewTransitions,
 } from '@angular/router';
@@ -23,6 +24,10 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withErrorBoundaries({ defaultErrorComponent: RouteErrorFallbackComponent }),
+      withInMemoryScrolling({
+        scrollPositionRestoration: 'enabled',
+        anchorScrolling: 'enabled',
+      }),
       withRouterResources(),
       withViewTransitions(),
     ),

@@ -5,6 +5,7 @@ import {
   EnvironmentInjector,
   createEnvironmentInjector,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
 import { injectDocumentTitle } from './inject-document-title';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -103,5 +104,72 @@ describe('injectDocumentTitle', () => {
 
     childInjector.destroy();
     expect(mockDocument.title).toBe('Temporary Title');
+  });
+
+  it('should react to Signal<string> input and support immediate: false, pause, resume, and stop', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: DOCUMENT, useValue: mockDocument },
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const titleSource = signal('Dynamic 1');
+      const ref = injectDocumentTitle(titleSource, { immediate: false });
+
+      expect(ref.title()).toBe('Dynamic 1');
+      expect(ref.isActive()).toBe(false);
+      TestBed.flushEffects();
+      expect(mockDocument.title).toBe('Original Title');
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      TestBed.flushEffects();
+      expect(mockDocument.title).toBe('Dynamic 1');
+
+      titleSource.set('Dynamic 2');
+      TestBed.flushEffects();
+      expect(ref.title()).toBe('Dynamic 2');
+      expect(mockDocument.title).toBe('Dynamic 2');
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      titleSource.set('Paused Title');
+      TestBed.flushEffects();
+      expect(mockDocument.title).toBe('Dynamic 2');
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      TestBed.flushEffects();
+      expect(mockDocument.title).toBe('Paused Title');
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+
+      ref.title.set('After Stop');
+      TestBed.flushEffects();
+      expect(mockDocument.title).toBe('Paused Title');
+    });
+  });
+
+  it('should keep isActive false during SSR', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: DOCUMENT, useValue: mockDocument },
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectDocumentTitle(signal('SSR Title'));
+      expect(ref.title()).toBe('SSR Title');
+      expect(ref.isActive()).toBe(false);
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(mockDocument.title).toBe('Original Title');
+    });
   });
 });

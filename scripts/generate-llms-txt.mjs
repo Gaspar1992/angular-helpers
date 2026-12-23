@@ -12,23 +12,26 @@ const PACKAGES = [
     name: '@angular-helpers/core',
     title: 'Core',
     summary:
-      'Essential reactive signal primitives, timing operators, SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.',
+      'Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/core',
     readmePath: 'libs/core/README.md',
     canonicalCode: `import { Component, signal } from '@angular/core';
 import {
   debouncedSignal,
   timerSignal,
+  mutationSignal,
   injectPlatform,
   injectErrorBoundaryReporter,
   injectWorkerPool,
 } from '@angular-helpers/core';
+import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
 
 @Component({
   selector: 'app-search-box',
   template: \`
     <input (input)="onInput($event)" placeholder="Search..." />
     <p>Debounced query: {{ debouncedQuery() }}</p>
+    <p>Persisted filter: {{ filters.query() }}</p>
     <p>Timer count: {{ timer() }}</p>
   \`,
 })
@@ -42,9 +45,14 @@ export class SearchBoxComponent {
   readonly query = signal('');
   readonly debouncedQuery = debouncedSignal(this.query, 300);
   readonly timer = timerSignal(1000);
+  readonly filters = signalState({ query: '', page: 1 });
+  readonly sync = withStorageSync(this.filters, { key: 'search-filters' });
+  readonly saveSearch = mutationSignal(async (term: string) => ({ term }));
 
   onInput(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    const value = (event.target as HTMLInputElement).value;
+    this.query.set(value);
+    patchState(this.filters, { query: value, page: 1 });
   }
 
   async index(payload: ArrayBuffer): Promise<void> {
@@ -93,10 +101,10 @@ export class ResponsiveBoxComponent {
     name: '@angular-helpers/storage',
     title: 'Storage',
     summary:
-      'Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, optimistic updates with linkedSignal, and multi-tab synchronization.',
+      'Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/storage',
     readmePath: 'libs/storage/README.md',
-    canonicalCode: `import { Component, signal } from '@angular/core';
+    canonicalCode: `import { Component } from '@angular/core';
 import { storageResource } from '@angular-helpers/storage';
 
 interface UserSettings {
@@ -120,13 +128,18 @@ export class UserPreferencesComponent {
     key: 'user-settings-key',
     defaultValue: { theme: 'dark', fontSize: 14 },
     storageType: 'indexeddb',
-    enableSWR: true,
+    strategy: 'stale-while-revalidate',
+    transferState: true,
+    loader: async ({ abortSignal }) => {
+      const response = await fetch('/api/settings', { signal: abortSignal });
+      return response.json() as Promise<UserSettings>;
+    },
   });
 
   toggleTheme(): void {
     const current = this.settings.value();
     if (!current) return;
-    this.settings.update((prev) => ({
+    void this.settings.update((prev) => ({
       ...prev,
       theme: prev?.theme === 'dark' ? 'light' : 'dark',
     }));
@@ -171,7 +184,7 @@ export class SafeValidatorComponent {
     name: '@angular-helpers/worker-http',
     title: 'Worker HTTP',
     summary:
-      'Off-main-thread HTTP execution via Web Workers and SharedWorkers with zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, and cryptographic request signing.',
+      'Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, and cryptographic request signing.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http',
     readmePath: 'libs/worker-http/README.md',
     canonicalCode: `import { ApplicationConfig } from '@angular/core';
@@ -180,6 +193,7 @@ import {
   provideWorkerHttpClient,
   withWorkerConfigs,
   withWorkerRoutes,
+  workerHttpResource,
 } from '@angular-helpers/worker-http/backend';
 
 export const appConfig: ApplicationConfig = {
@@ -196,7 +210,10 @@ export const appConfig: ApplicationConfig = {
       withWorkerRoutes([{ pattern: /\\/api\\/.*/, worker: 'api-worker' }]),
     ),
   ],
-};`,
+};
+
+// Reactive resource routed through the worker HTTP backend:
+// readonly users = workerHttpResource<User[]>('/api/users', { worker: 'api-worker', timeout: 5000 });`,
   },
   {
     id: 'openlayers',

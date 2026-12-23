@@ -14,7 +14,7 @@ describe('yjs ng-add schematic', () => {
     });
   });
 
-  function createWorkspaceTree(): Tree {
+  function createWorkspaceTree(angularVersion = '^22.0.0'): Tree {
     const tree = Tree.empty();
     tree.create(
       'package.json',
@@ -22,7 +22,7 @@ describe('yjs ng-add schematic', () => {
         {
           name: 'test-app',
           dependencies: {
-            '@angular/core': '^22.0.0',
+            '@angular/core': angularVersion,
           },
         },
         null,
@@ -31,6 +31,33 @@ describe('yjs ng-add schematic', () => {
     );
     return tree;
   }
+
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/yjs', collectionPath);
+      const tree = createWorkspaceTree(angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/yjs', collectionPath);
+    const tree = createWorkspaceTree('^19.0.0');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+  });
 
   it('adds required yjs ^13.6.0 peer dependency by default', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/yjs', collectionPath);

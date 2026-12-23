@@ -2,6 +2,7 @@ import { Component, computed, inject, linkedSignal, signal, viewChild } from '@a
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SeoService } from '../core/services/seo.service';
+import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
@@ -13,7 +14,6 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { ReleaseAnnouncementBannerComponent } from '../shared/components/release-announcement-banner/release-announcement-banner.component';
 
 @Component({
   selector: 'app-home',
@@ -26,12 +26,10 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
     SiteFooterComponent,
     PackageIconComponent,
     PackageManagerSwitcherComponent,
-    ReleaseAnnouncementBannerComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
     <main id="main-content" class="min-h-dvh overflow-x-clip">
-      <app-release-announcement-banner />
       <!-- HERO SECTION -->
       <section class="hero-section @container">
         <!-- Ambient Background & Dot Grid -->
@@ -105,33 +103,13 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
               (activeTabChange)="onTabChange($event)"
             />
             <!-- Synchronized Install Command Bar -->
-            <div class="w-full flex flex-col gap-2">
-              <app-package-manager-switcher
-                [pkg]="activeNpmPackage()"
-                [packages]="packageOptions"
-                [compact]="true"
-                commandTestId="hero-install-command"
-                (pkgChange)="onPackageSelect($event)"
-              />
-              <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
-                @if (activeDocsLink(); as docsLink) {
-                  <a
-                    [routerLink]="docsLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Read Docs
-                  </a>
-                }
-                @if (activeDemoLink(); as demoLink) {
-                  <a
-                    [routerLink]="demoLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Live Demo
-                  </a>
-                }
-              </div>
-            </div>
+            <app-package-manager-switcher
+              [pkg]="activeNpmPackage()"
+              [packages]="packageOptions"
+              [compact]="true"
+              commandTestId="hero-install-command"
+              (pkgChange)="onPackageSelect($event)"
+            />
           </div>
         </div>
       </section>
@@ -476,8 +454,8 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
             <p
               class="text-base sm:text-lg text-base-content/70 leading-relaxed font-medium m-0 max-w-xl text-balance relative z-10"
             >
-              Join hundreds of developers building robust, high-performance Angular applications
-              with our specialized helper suite.
+              {{ packages.length }} MIT-licensed libraries, {{ browserApiServiceCount }} Browser API
+              services, and {{ signalPrimitiveCount }} signal primitives built for Angular 20-22.
             </p>
             <div class="flex flex-wrap gap-3 sm:gap-4 justify-center mt-2 relative z-10">
               <a
@@ -594,6 +572,8 @@ export class HomeComponent {
   protected readonly features = HOME_FEATURES;
   protected readonly stats = HOME_STATS;
   protected readonly packages = HOME_PACKAGES;
+  protected readonly browserApiServiceCount = GENERATED_METADATA.browserWebApis.serviceCount;
+  protected readonly signalPrimitiveCount = GENERATED_METADATA.browserWebApis.injectFnCount;
   protected readonly codeTabs = HOME_CODE_TABS;
   protected readonly packageOptions: readonly PackageInstallOption[] = HOME_PACKAGES.map((p) => ({
     label: p.title ?? p.name,
@@ -607,15 +587,6 @@ export class HomeComponent {
   );
   protected readonly activeNpmPackage = linkedSignal(
     () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
-  );
-  protected readonly activePackageInfo = computed(() =>
-    this.packages.find((p) => p.npmPackage === this.activeNpmPackage()),
-  );
-  protected readonly activeDocsLink = computed(
-    () => this.activePackageInfo()?.docsLink ?? this.activeTab().docsLink ?? null,
-  );
-  protected readonly activeDemoLink = computed(
-    () => this.activePackageInfo()?.demoLink ?? this.activeTab().demoLink ?? null,
   );
 
   protected isCardExpanded(npmPackage: string): boolean {
