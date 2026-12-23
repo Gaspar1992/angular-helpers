@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, map, of, type Observable } from 'rxjs';
+import { BLOG_POSTS } from '../config/posts.data';
 import { marked } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -406,6 +407,7 @@ export function fetchBlogPost(
       }
 
       const { meta, body } = parseFrontmatter(raw);
+      const catalogEntry = BLOG_POSTS.find((entry) => entry.slug === slug);
       const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
       const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
       const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
@@ -414,11 +416,15 @@ export function fetchBlogPost(
       const data: BlogPostData = {
         meta: {
           slug,
-          title: meta.title ?? slug,
-          publishedAt: meta.publishedAt ?? '',
-          tags: meta.tags ?? [],
-          excerpt: meta.excerpt ?? '',
-          ...(meta.package ? { package: meta.package } : {}),
+          title: meta.title || catalogEntry?.title || slug,
+          publishedAt: meta.publishedAt || catalogEntry?.publishedAt || '',
+          tags: meta.tags?.length ? meta.tags : (catalogEntry?.tags ?? []),
+          excerpt: meta.excerpt || catalogEntry?.excerpt || '',
+          ...(meta.package
+            ? { package: meta.package }
+            : catalogEntry?.package
+              ? { package: catalogEntry.package }
+              : {}),
         } satisfies BlogPost,
         html: sanitizer.bypassSecurityTrustHtml(html),
         readingTimeMinutes,
@@ -426,12 +432,43 @@ export function fetchBlogPost(
       };
 
       // Update SEO Metadata dynamically
+      const canonicalUrl = `https://gaspar1992.github.io/angular-helpers/blog/${encodeURIComponent(slug)}`;
+      const authorName = 'Gaspar Rodriguez';
       seo.updateMetadata({
         title: data.meta.title,
         description: data.meta.excerpt,
         keywords: data.meta.tags.join(', '),
         url: `/blog/${slug}`,
         type: 'article',
+        imageAlt: `${data.meta.title} — Angular Helpers`,
+        publishedTime: data.meta.publishedAt || undefined,
+        author: authorName,
+        tags: data.meta.tags,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: data.meta.title,
+          description: data.meta.excerpt,
+          ...(data.meta.publishedAt ? { datePublished: data.meta.publishedAt } : {}),
+          url: canonicalUrl,
+          mainEntityOfPage: {
+            '@type': 'WebPage',
+            '@id': canonicalUrl,
+          },
+          image: 'https://gaspar1992.github.io/angular-helpers/og-card.png',
+          author: {
+            '@type': 'Person',
+            name: authorName,
+            url: 'https://github.com/Gaspar1992',
+            sameAs: ['https://github.com/Gaspar1992', 'https://www.linkedin.com/in/grodriguez1992'],
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: 'Angular Helpers',
+            url: 'https://gaspar1992.github.io/angular-helpers',
+          },
+          keywords: data.meta.tags,
+        },
       });
 
       return data;

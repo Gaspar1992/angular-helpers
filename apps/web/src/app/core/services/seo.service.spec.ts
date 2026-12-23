@@ -122,4 +122,86 @@ describe('SeoService', () => {
       'https://gaspar1992.github.io/angular-helpers/docs/storage',
     );
   });
+
+  it('emits og:locale and og:image:alt on all routes with defaults and custom overrides', () => {
+    service.updateMetadata({
+      title: 'Core',
+      description: 'Core utilities',
+      url: '/docs/core',
+    });
+
+    expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
+    expect(meta.getTag('property="og:image:alt"')?.content).toBe('Core — Angular Helpers');
+
+    service.updateMetadata({
+      title: 'Core',
+      url: '/docs/core',
+      locale: 'es_ES',
+      imageAlt: 'Custom Core OG image alt',
+    });
+
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(meta.getTag('property="og:image:alt"')?.content).toBe('Custom Core OG image alt');
+  });
+
+  it('emits article:* tags and route-scoped JSON-LD on article routes and cleans them up on non-article routes', () => {
+    const staticScript = doc.createElement('script');
+    staticScript.setAttribute('type', 'application/ld+json');
+    staticScript.textContent = JSON.stringify({ '@type': 'SoftwareApplication' });
+    doc.head.appendChild(staticScript);
+
+    service.updateMetadata({
+      title: 'Worker Pool Deep Dive',
+      description: 'Off-main-thread work in Angular.',
+      url: '/blog/worker-pool',
+      type: 'article',
+      publishedTime: '2026-12-21',
+      author: 'Gaspar Rodriguez',
+      tags: ['angular', 'web-workers', 'angular', ' '],
+      imageAlt: 'Worker Pool Deep Dive — Angular Helpers',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BlogPosting',
+        headline: 'Worker Pool Deep Dive',
+      },
+    });
+
+    expect(meta.getTag('property="og:type"')?.content).toBe('article');
+    expect(meta.getTag('property="article:published_time"')?.content).toBe('2026-12-21');
+    expect(meta.getTag('property="article:author"')?.content).toBe('Gaspar Rodriguez');
+
+    const articleTags = Array.from(doc.head.querySelectorAll('meta[property="article:tag"]')).map(
+      (el) => el.getAttribute('content'),
+    );
+    expect(articleTags).toEqual(['angular', 'web-workers']);
+
+    const routeJsonLd = doc.head.querySelector(
+      'script[type="application/ld+json"][data-seo-jsonld="route"]',
+    );
+    expect(routeJsonLd).not.toBeNull();
+    expect(JSON.parse(routeJsonLd?.textContent ?? '{}')).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: 'Worker Pool Deep Dive',
+    });
+
+    // Navigate to a non-article route: article:* tags and route JSON-LD must be removed
+    service.updateMetadata({
+      title: 'Documentation',
+      description: 'Docs overview',
+      url: '/docs',
+      type: 'website',
+    });
+
+    expect(meta.getTag('property="article:published_time"')).toBeNull();
+    expect(meta.getTag('property="article:author"')).toBeNull();
+    expect(doc.head.querySelectorAll('meta[property="article:tag"]')).toHaveLength(0);
+    expect(
+      doc.head.querySelector('script[type="application/ld+json"][data-seo-jsonld="route"]'),
+    ).toBeNull();
+
+    // Static SoftwareApplication JSON-LD script must remain intact
+    expect(doc.head.contains(staticScript)).toBe(true);
+    staticScript.remove();
+  });
 });

@@ -1,5 +1,5 @@
 import type { Routes } from '@angular/router';
-import { serviceDetailResolver } from './services/service-detail.resolver';
+import { docsDetailTitleResolver, serviceDetailResolver } from './services/service-detail.resolver';
 import { overviewResolver } from './services/overview.resolver';
 
 export const DOCS_ROUTES: Routes = [
@@ -32,7 +32,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Utility — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'browser-web-apis',
@@ -52,7 +52,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Service — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'security',
@@ -72,7 +72,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Service — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'worker-http',
@@ -92,7 +92,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Entry Point — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'storage',
@@ -112,7 +112,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Service — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'openlayers',
@@ -132,7 +132,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Component — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'yjs',
@@ -152,7 +152,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Service — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'testing',
@@ -172,7 +172,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Testing Utility — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: 'schematics',
@@ -192,7 +192,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: serviceDetailResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'Schematic — Angular Helpers',
+        title: docsDetailTitleResolver,
       },
       {
         path: '**',

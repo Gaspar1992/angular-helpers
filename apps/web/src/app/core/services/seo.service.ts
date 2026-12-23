@@ -7,8 +7,14 @@ export interface SeoMetadata {
   description?: string;
   keywords?: string;
   image?: string;
+  imageAlt?: string;
   url?: string;
   type?: string;
+  locale?: string;
+  publishedTime?: string;
+  author?: string;
+  tags?: readonly string[];
+  jsonLd?: Record<string, unknown> | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +29,7 @@ export class SeoService {
   private readonly defaultImage = '/og-card.png';
   private readonly defaultImageWidth = '1200';
   private readonly defaultImageHeight = '627';
+  private readonly defaultLocale = 'en_US';
 
   updateMetadata(config: SeoMetadata): void {
     const fullTitle = config.title ? `${config.title} — ${this.baseTitle}` : this.baseTitle;
@@ -31,6 +38,9 @@ export class SeoService {
       'Nine focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, Core signals, Testing, and Schematics.';
     const url = this.resolveCanonicalUrl(config.url);
     const imageUrl = this.resolveImageUrl(config.image);
+    const imageAlt = config.imageAlt?.trim() || fullTitle;
+    const locale = config.locale?.trim() || this.defaultLocale;
+    const ogType = config.type || 'website';
 
     // 1. Title
     this.title.setTitle(fullTitle);
@@ -45,19 +55,80 @@ export class SeoService {
     this.meta.updateTag({ property: 'og:title', content: fullTitle });
     this.meta.updateTag({ property: 'og:description', content: description });
     this.meta.updateTag({ property: 'og:url', content: url });
-    this.meta.updateTag({ property: 'og:type', content: config.type || 'website' });
+    this.meta.updateTag({ property: 'og:type', content: ogType });
+    this.meta.updateTag({ property: 'og:locale', content: locale });
     this.meta.updateTag({ property: 'og:image', content: imageUrl });
     this.meta.updateTag({ property: 'og:image:width', content: this.defaultImageWidth });
     this.meta.updateTag({ property: 'og:image:height', content: this.defaultImageHeight });
+    this.meta.updateTag({ property: 'og:image:alt', content: imageAlt });
 
-    // 4. Twitter
+    // 4. Article Open Graph tags (always clean up stale tags on non-article routes)
+    this.updateArticleTags(ogType === 'article', config);
+
+    // 5. Twitter
     this.meta.updateTag({ name: 'twitter:title', content: fullTitle });
     this.meta.updateTag({ name: 'twitter:description', content: description });
     this.meta.updateTag({ name: 'twitter:url', content: url });
     this.meta.updateTag({ name: 'twitter:image', content: imageUrl });
 
-    // 5. Canonical URL
+    // 6. Canonical URL
     this.updateCanonicalUrl(url);
+
+    // 7. Route-scoped JSON-LD (leaves static SoftwareApplication script in index.html intact)
+    this.updateRouteJsonLd(config.jsonLd ?? null);
+  }
+
+  private updateArticleTags(isArticle: boolean, config: SeoMetadata): void {
+    const existingArticleTags = this.document.head.querySelectorAll('meta[property="article:tag"]');
+    existingArticleTags.forEach((el) => el.remove());
+
+    if (!isArticle) {
+      this.meta.removeTag('property="article:published_time"');
+      this.meta.removeTag('property="article:author"');
+      return;
+    }
+
+    const publishedTime = config.publishedTime?.trim();
+    if (publishedTime) {
+      this.meta.updateTag({ property: 'article:published_time', content: publishedTime });
+    } else {
+      this.meta.removeTag('property="article:published_time"');
+    }
+
+    const author = config.author?.trim();
+    if (author) {
+      this.meta.updateTag({ property: 'article:author', content: author });
+    } else {
+      this.meta.removeTag('property="article:author"');
+    }
+
+    if (config.tags?.length) {
+      const seen = new Set<string>();
+      for (const rawTag of config.tags) {
+        const tag = rawTag.trim();
+        if (!tag || seen.has(tag)) continue;
+        seen.add(tag);
+        this.meta.addTag({ property: 'article:tag', content: tag }, true);
+      }
+    }
+  }
+
+  private updateRouteJsonLd(payload: Record<string, unknown> | null): void {
+    const selector = 'script[type="application/ld+json"][data-seo-jsonld="route"]';
+    const existing = this.document.head.querySelector<HTMLScriptElement>(selector);
+
+    if (!payload) {
+      existing?.remove();
+      return;
+    }
+
+    const script = existing ?? this.document.createElement('script');
+    script.setAttribute('type', 'application/ld+json');
+    script.setAttribute('data-seo-jsonld', 'route');
+    script.textContent = JSON.stringify(payload);
+    if (!existing) {
+      this.document.head.appendChild(script);
+    }
   }
 
   private resolveCanonicalUrl(explicitUrl?: string): string {

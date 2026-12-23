@@ -1,0 +1,134 @@
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+
+const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
+
+@Component({
+  selector: 'app-share-actions',
+  template: `
+    <div
+      class="inline-flex flex-wrap items-center"
+      [class.gap-1.5]="compact()"
+      [class.gap-2]="!compact()"
+    >
+      <a
+        [href]="linkedInShareUrl()"
+        target="_blank"
+        rel="noopener noreferrer"
+        [class]="linkedInClass()"
+        [attr.aria-label]="'Share on LinkedIn: ' + title()"
+        data-testid="share-linkedin"
+      >
+        <span>{{ compact() ? 'Share' : 'Share on LinkedIn' }}</span>
+        <span
+          aria-hidden="true"
+          [class.text-[10px]]="compact()"
+          [class.text-xs]="!compact()"
+          [class.opacity-75]="linkedInVariant() !== 'primary'"
+          >↗</span
+        >
+      </a>
+      <button
+        type="button"
+        (click)="copyLink()"
+        [class]="copyButtonClass()"
+        [attr.aria-label]="copyAriaLabel()"
+        data-testid="share-copy-link"
+      >
+        {{ copied() ? (compact() ? 'Copied!' : 'Link copied!') : 'Copy link' }}
+      </button>
+    </div>
+  `,
+})
+export class ShareActionsComponent {
+  readonly title = input.required<string>();
+  readonly url = input<string>('');
+  readonly subject = input<string>('page');
+  readonly compact = input<boolean>(false);
+  readonly linkedInVariant = input<'default' | 'primary'>('default');
+
+  readonly copied = signal(false);
+
+  private readonly router = inject(Router, { optional: true });
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly canonicalUrl = computed(() => {
+    const raw = this.url().trim() || this.router?.url || '';
+    if (/^https?:\/\//i.test(raw)) {
+      return raw.replace(/\/+$/, '');
+    }
+    const cleanPath = raw.split(/[?#]/, 1)[0].replace(/\/+$/, '');
+    if (!cleanPath) {
+      return SITE_BASE_URL;
+    }
+    const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
+    return `${SITE_BASE_URL}${normalizedPath}`;
+  });
+
+  readonly linkedInShareUrl = computed(() => {
+    const targetUrl = this.canonicalUrl();
+    return targetUrl
+      ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`
+      : '';
+  });
+
+  readonly copyAriaLabel = computed(() => {
+    const subj = this.subject().trim() || 'page';
+    const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
+    return this.copied()
+      ? `Link copied! ${capitalized} URL copied to clipboard`
+      : `Copy link to this ${subj}`;
+  });
+
+  protected readonly linkedInClass = computed(() => {
+    if (this.compact()) {
+      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-base-content/15 text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+    }
+    if (this.linkedInVariant() === 'primary') {
+      return 'btn btn-primary btn-sm font-bold no-underline gap-1.5';
+    }
+    return 'btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5';
+  });
+
+  protected readonly copyButtonClass = computed(() => {
+    if (this.compact()) {
+      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-base-content/15 text-base-content/85 hover:border-primary hover:text-primary transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+    }
+    return 'btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold';
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer !== null) {
+        clearTimeout(this.copyResetTimer);
+      }
+    });
+  }
+
+  copyLink(): void {
+    const targetUrl = this.canonicalUrl();
+    if (!targetUrl) return;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard
+        .writeText(targetUrl)
+        .then(() => {
+          this.copied.set(true);
+          const subj = this.subject().trim() || 'page';
+          const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
+          this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
+          if (this.copyResetTimer !== null) {
+            clearTimeout(this.copyResetTimer);
+          }
+          this.copyResetTimer = setTimeout(() => {
+            this.copied.set(false);
+            this.copyResetTimer = null;
+          }, 2000);
+        })
+        .catch(() => undefined);
+    }
+  }
+}

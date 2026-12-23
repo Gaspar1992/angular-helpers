@@ -1,4 +1,4 @@
-import { type ResolveFn, Router } from '@angular/router';
+import { type ActivatedRouteSnapshot, type ResolveFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
 import { DocsVersionService } from '../services/docs-version.service';
 import {
@@ -7,6 +7,24 @@ import {
 } from '../feature/unified-service-detail/unified-service-detail.component';
 import type { ServiceDoc } from '../models/doc-meta.model';
 import { SeoService } from '../../core/services/seo.service';
+
+const BASE_TITLE = 'Angular Helpers';
+const FALLBACK_DOCS_TITLE = `Documentation — ${BASE_TITLE}`;
+
+function getDetailRouteParams(route: ActivatedRouteSnapshot): {
+  section: string;
+  itemId: string;
+} {
+  const section = route.url[0]?.path ?? '';
+  const paramName =
+    section === 'worker-http' || section === 'core' || section === 'schematics'
+      ? 'entry'
+      : section === 'openlayers'
+        ? 'component'
+        : 'service';
+  const itemId = route.paramMap.get(paramName) ?? '';
+  return { section, itemId };
+}
 
 async function loadSectionData(
   section: string,
@@ -161,14 +179,7 @@ export const serviceDetailResolver: ResolveFn<ServiceDetailConfig> = async (rout
   const seo = inject(SeoService);
   const versionService = inject(DocsVersionService);
 
-  const section = route.url[0]?.path ?? '';
-  const paramName =
-    section === 'worker-http' || section === 'core' || section === 'schematics'
-      ? 'entry'
-      : section === 'openlayers'
-        ? 'component'
-        : 'service';
-  const itemId = route.paramMap.get(paramName) ?? '';
+  const { section, itemId } = getDetailRouteParams(route);
 
   const result = await resolveServiceDetailData(
     section,
@@ -178,4 +189,22 @@ export const serviceDetailResolver: ResolveFn<ServiceDetailConfig> = async (rout
     seo,
   );
   return result as ServiceDetailConfig;
+};
+
+export const docsDetailTitleResolver: ResolveFn<string> = async (route) => {
+  const versionService = inject(DocsVersionService);
+  const { section, itemId } = getDetailRouteParams(route);
+  const isV21 = versionService.version() === 'v21';
+  const sectionData = await loadSectionData(section, isV21);
+
+  if (!sectionData) {
+    return FALLBACK_DOCS_TITLE;
+  }
+
+  const item = sectionData.dataSource.find((s) => s.id === itemId);
+  if (!item) {
+    return `${sectionData.backLabel} — ${BASE_TITLE}`;
+  }
+
+  return `${item.name} — ${BASE_TITLE}`;
 };
