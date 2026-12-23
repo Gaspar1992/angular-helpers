@@ -65,6 +65,18 @@ export default defineConfig({
           branches: 85,
           statements: 95,
         },
+        'libs/ai/src/**/*.ts': {
+          lines: 90,
+          functions: 90,
+          branches: 80,
+          statements: 90,
+        },
+        'libs/ai/webmcp/src/**/*.ts': {
+          lines: 90,
+          functions: 90,
+          branches: 80,
+          statements: 90,
+        },
         'libs/storage/**/*.ts': {
           lines: 90,
           functions: 90,
@@ -162,6 +174,8 @@ export default defineConfig({
       '@angular-helpers/yjs/indexeddb': here('./libs/yjs/indexeddb/src/index.ts'),
       '@angular-helpers/yjs/awareness': here('./libs/yjs/awareness/src/index.ts'),
       '@angular-helpers/yjs': here('./libs/yjs/src/index.ts'),
+      '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
+      '@angular-helpers/ai': here('./libs/ai/src/index.ts'),
     },
   },
 });

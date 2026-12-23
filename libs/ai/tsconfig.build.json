@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "angularCompilerOptions": {
+    "compilationMode": "partial",
+    "enableResourceInlining": true
+  },
+  "exclude": ["**/*.spec.ts", "schematics/**/*"]
+}

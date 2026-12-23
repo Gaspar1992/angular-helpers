@@ -607,6 +607,18 @@ importers:
         specifier: workspace:*
         version: link:../../libs/yjs
 
+  libs/ai:
+    dependencies:
+      '@angular/common':
+        specifier: 22.3.3
+        version: 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
+      '@angular/core':
+        specifier: 22.3.3
+        version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
+      tslib:
+        specifier: 'catalog:'
+        version: 2.9.1
+
   libs/browser-web-apis:
     dependencies:
       '@angular-helpers/core':

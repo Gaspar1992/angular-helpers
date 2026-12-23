@@ -61,6 +61,8 @@
       "@angular-helpers/yjs/websocket": ["./libs/yjs/websocket/src/index.ts"],
       "@angular-helpers/yjs/indexeddb": ["./libs/yjs/indexeddb/src/index.ts"],
       "@angular-helpers/yjs/awareness": ["./libs/yjs/awareness/src/index.ts"],
+      "@angular-helpers/ai": ["./libs/ai/src/index.ts"],
+      "@angular-helpers/ai/webmcp": ["./libs/ai/webmcp/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }
   },
