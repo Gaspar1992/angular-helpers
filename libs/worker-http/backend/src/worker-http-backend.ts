@@ -30,6 +30,7 @@ import {
 import type { WorkerInterceptorSpec } from '@angular-helpers/worker-http/interceptors';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
 import type {
+  SerializableProgressEvent,
   SerializableRequest,
   SerializableResponse,
   WorkerConfig,
@@ -44,7 +45,10 @@ import type {
 } from './worker-http-telemetry';
 import {
   compileWorkerRoutes,
+  isSerializableProgressEvent,
   matchCompiledWorkerRoute,
+  toHttpErrorResponse,
+  toHttpProgressEvent,
   toHttpResponse,
   toSerializableRequest,
 } from './worker-request-adapter';
@@ -68,6 +72,16 @@ function utf8ByteLength(value: string): number {
     return value.length;
   }
   return (sharedTextEncoder ??= new TextEncoder()).encode(value).byteLength;
+}
+
+function isBinaryOrFormBody(body: unknown): boolean {
+  return (
+    body instanceof Blob ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body) ||
+    body instanceof URLSearchParams ||
+    body instanceof FormData
+  );
 }
 
 // Helper to estimate body size in bytes
@@ -153,7 +167,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
 
   private readonly transports = new Map<
     string,
-    WorkerTransport<SerializableRequest, SerializableResponse>
+    WorkerTransport<SerializableRequest, SerializableResponse | SerializableProgressEvent>
   >();
 
   constructor() {
@@ -195,11 +209,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
             req.body !== null &&
             req.body !== undefined &&
             typeof req.body === 'object' &&
-            !(req.body instanceof Blob) &&
-            !(req.body instanceof ArrayBuffer) &&
-            !ArrayBuffer.isView(req.body) &&
-            !(req.body instanceof URLSearchParams) &&
-            !(req.body instanceof FormData)
+            !isBinaryOrFormBody(req.body)
           ) {
             preSerializedBody = this.serializer.serialize(req.body).data;
             hasPreSerializedBody = true;
@@ -239,7 +249,10 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
 
     const body = hasPreSerializedBody
       ? preSerializedBody
-      : this.serializer !== null && serializable.body !== null && serializable.body !== undefined
+      : this.serializer !== null &&
+          serializable.body !== null &&
+          serializable.body !== undefined &&
+          !isBinaryOrFormBody(req.body)
         ? this.serializer.serialize(serializable.body).data
         : serializable.body;
     const payload = body !== serializable.body ? { ...serializable, body } : serializable;
@@ -255,26 +268,45 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
         : undefined;
 
     return transport.execute(payload, executeOptions).pipe(
-      map((res) => toHttpResponse(res as SerializableResponse, req)),
+      map((msg): HttpEvent<unknown> => {
+        if (isSerializableProgressEvent(msg)) {
+          return toHttpProgressEvent(msg, req);
+        }
+        const res = msg as SerializableResponse;
+        const isOk = res.ok ?? (res.status >= 200 && res.status < 300);
+        if (!isOk) {
+          throw toHttpErrorResponse(res, req);
+        }
+        return toHttpResponse(res, req);
+      }),
       tap((event) => {
         if (event instanceof HttpResponse) {
           this.emitResponse(base, event.status);
         }
       }),
       catchError((err: unknown) => {
-        const errName = err instanceof Error ? err.name : '';
-        const statusText =
-          errName === 'WorkerHttpTimeoutError'
-            ? 'Gateway Timeout'
-            : errName === 'WorkerHttpAbortError'
-              ? 'Request Aborted'
-              : 'Worker Error';
-        const httpError = new HttpErrorResponse({
-          error: err,
-          status: 0,
-          statusText,
-          url: req.urlWithParams,
-        });
+        let httpError: HttpErrorResponse;
+        if (err instanceof HttpErrorResponse) {
+          httpError = err;
+        } else {
+          const errWithStatus = err as { status?: unknown; statusText?: unknown } | null;
+          const errName = err instanceof Error ? err.name : '';
+          const status = typeof errWithStatus?.status === 'number' ? errWithStatus.status : 0;
+          const statusText =
+            typeof errWithStatus?.statusText === 'string' && errWithStatus.statusText.length > 0
+              ? errWithStatus.statusText
+              : errName === 'WorkerHttpTimeoutError'
+                ? 'Gateway Timeout'
+                : errName === 'WorkerHttpAbortError'
+                  ? 'Request Aborted'
+                  : 'Worker Error';
+          httpError = new HttpErrorResponse({
+            error: err,
+            status,
+            statusText,
+            url: req.urlWithParams,
+          });
+        }
         this.emitError(base, httpError);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(httpError);
@@ -297,13 +329,16 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
 
   private getOrCreateTransport(
     config: WorkerConfig,
-  ): WorkerTransport<SerializableRequest, SerializableResponse> {
+  ): WorkerTransport<SerializableRequest, SerializableResponse | SerializableProgressEvent> {
     const existing = this.transports.get(config.id);
     if (existing) return existing;
 
     const specs = this.resolveSpecsFor(config.id);
 
-    const transport = createWorkerTransport<SerializableRequest, SerializableResponse>({
+    const transport = createWorkerTransport<
+      SerializableRequest,
+      SerializableResponse | SerializableProgressEvent
+    >({
       workerFactory: () => {
         if (config.mode === 'shared') {
           return new SharedWorker(config.workerUrl, {

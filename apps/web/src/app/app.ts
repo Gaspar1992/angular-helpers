@@ -1,13 +1,19 @@
 import { Component, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
+import { ReleaseAnnouncementBannerComponent } from './shared/components/release-announcement-banner/release-announcement-banner.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { SearchService } from './core/services/search.service';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, AppNavComponent, SearchModalComponent],
+  imports: [
+    RouterOutlet,
+    AppNavComponent,
+    ReleaseAnnouncementBannerComponent,
+    SearchModalComponent,
+  ],
   host: {
     '(window:keydown)': 'onWindowKeydown($event)',
   },

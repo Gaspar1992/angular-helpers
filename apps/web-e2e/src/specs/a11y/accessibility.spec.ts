@@ -54,11 +54,19 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
       await waitForFiniteAnimations(page);
       await expectSingleBannerAndMain(page, route);
 
-      const complementaryNames = await page
-        .locator('aside')
+      const docsAsides = await page
+        .locator('app-docs-layout aside')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') ?? ''));
-      expect(complementaryNames.length, `Expected 1 <aside> landmark on ${route}`).toBe(1);
-      expect(complementaryNames[0].trim().length).toBeGreaterThan(0);
+      expect(docsAsides.length, `Expected 1 docs <aside> landmark on ${route}`).toBe(1);
+      expect(docsAsides[0].trim().length).toBeGreaterThan(0);
+
+      const allAsideNames = await page
+        .locator('aside')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => (node.getAttribute('aria-label') ?? '').trim()),
+        );
+      expect(allAsideNames.every((name) => name.length > 0)).toBe(true);
+      expect(new Set(allAsideNames).size).toBe(allAsideNames.length);
 
       const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 
@@ -584,8 +592,10 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       const focusState = await page.evaluate(() => {
         const active = document.activeElement as HTMLElement | null;
         const main = document.getElementById('main-content');
+        const navHeader = document.querySelector<HTMLElement>('app-nav header');
         const demoHeader = document.querySelector<HTMLElement>('.demo-header');
         const mainRect = main?.getBoundingClientRect();
+        const navRect = navHeader?.getBoundingClientRect();
         const headerRect = demoHeader?.getBoundingClientRect();
         const scrollPaddingTop = parseFloat(
           getComputedStyle(document.documentElement).scrollPaddingTop,
@@ -595,13 +605,14 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
           activeTag: active?.tagName ?? null,
           mainTop: mainRect?.top ?? -1,
           headerBottom: headerRect?.bottom ?? 0,
+          stickyHeadersHeight: (navRect?.height ?? 0) + (headerRect?.height ?? 0),
           scrollPaddingTop,
         };
       });
 
       expect(focusState.activeId, `Skip link target on ${route}`).toBe('main-content');
       expect(focusState.activeTag).toBe('MAIN');
-      expect(focusState.scrollPaddingTop).toBeGreaterThanOrEqual(focusState.headerBottom);
+      expect(focusState.scrollPaddingTop).toBeGreaterThanOrEqual(focusState.stickyHeadersHeight);
       expect(focusState.mainTop).toBeGreaterThanOrEqual(focusState.headerBottom - 2);
     }
   });
@@ -622,7 +633,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       await expect(asides.nth(i)).toHaveAttribute('inert', '');
     }
 
-    const toggleBtn = page.getByRole('button', { name: 'Toggle sidebar' });
+    const toggleBtn = page.getByRole('button', { name: 'Pages' });
     await expect(toggleBtn).toBeVisible();
     await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
 
@@ -914,11 +925,11 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const drawer = page.locator('#mobile-nav-panel');
     await expect(drawer).toBeVisible();
 
-    for (const label of ['Docs', 'Demo', 'Blog']) {
-      const link = drawer.getByRole('link', { name: label });
+    for (const label of ['Docs', 'Demo', 'Blog', 'GitHub', 'Releases']) {
+      const link = drawer.getByRole('link', { name: new RegExp(`^${label}`) });
       await expect(link).toBeVisible();
       const box = await link.boundingBox();
-      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(44);
+      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(48);
     }
 
     await waitForFiniteAnimations(page);
@@ -941,11 +952,18 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       if (width === 1280) {
         const alignment = await page.evaluate(() => {
           const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
+          const banner = document.querySelector<HTMLElement>(
+            'app-release-announcement-banner aside',
+          );
+          const anchorBottom = banner ? banner.getBoundingClientRect().bottom : navRect.bottom;
           const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();
-          return { navBottom: Math.round(navRect.bottom), demoTop: Math.round(demoRect.top) };
+          return {
+            anchorBottom: Math.round(anchorBottom),
+            demoTop: Math.round(demoRect.top),
+          };
         });
-        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.navBottom - 1);
-        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.navBottom + 1);
+        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.anchorBottom - 1);
+        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.anchorBottom + 1);
       }
     }
   });
@@ -1021,5 +1039,79 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       const contrastViolations = scanResults.violations.filter((v) => v.id === 'color-contrast');
       expect(contrastViolations, `Mobile color-contrast violations on ${route}`).toEqual([]);
     }
+  });
+
+  test('mobile 320x640 blog posts reflow without overflow, package manager tabs meet 24x24px minimum, and OpenLayers attribution clears toolbar', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    // 1. Blog posts reflow with zero horizontal overflow and wrapped headings
+    for (const route of [
+      '/blog/worker-http-v1-0',
+      '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup',
+    ]) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        headingOverflow: Array.from(
+          document.querySelectorAll<HTMLElement>('.prose-angular h2, .prose-angular h3'),
+        )
+          .filter((h) => h.getBoundingClientRect().right > window.innerWidth + 1)
+          .map((h) => `${h.tagName}:${h.textContent?.trim()}`),
+      }));
+
+      expect(layout.scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(
+        layout.innerWidth,
+      );
+      expect(layout.headingOverflow, `Overflowing headings on ${route}`).toEqual([]);
+    }
+
+    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/) and default (/docs, blog) modes
+    for (const route of ['/', '/docs', '/blog/worker-http-v1-0']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const tabs = page.locator('app-package-manager-switcher [role="tablist"] [role="tab"]');
+      await expect(tabs).toHaveCount(5);
+
+      for (let i = 0; i < 5; i++) {
+        const box = await tabs.nth(i).boundingBox();
+        expect(box?.width ?? 0, `Tab ${i} width on ${route}`).toBeGreaterThanOrEqual(24);
+        expect(box?.height ?? 0, `Tab ${i} height on ${route}`).toBeGreaterThanOrEqual(24);
+      }
+    }
+
+    // 3. OpenLayers attribution button clears floating toolbar and passes axe target-size at 320x640
+    await page.goto('/demo/openlayers');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const attributionBtn = page.locator('button[title="Attributions"]').first();
+    const toolbar = page.locator('.ol-demo-toolbar').first();
+    await expect(attributionBtn).toBeVisible();
+    await expect(toolbar).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const attrBox = await attributionBtn.boundingBox();
+    const toolbarBox = await toolbar.boundingBox();
+    expect(attrBox).not.toBeNull();
+    expect(toolbarBox).not.toBeNull();
+    expect(attrBox!.width).toBeGreaterThanOrEqual(24);
+    expect(attrBox!.height).toBeGreaterThanOrEqual(24);
+
+    const intersects =
+      attrBox!.x < toolbarBox!.x + toolbarBox!.width &&
+      attrBox!.x + attrBox!.width > toolbarBox!.x &&
+      attrBox!.y < toolbarBox!.y + toolbarBox!.height &&
+      attrBox!.y + attrBox!.height > toolbarBox!.y;
+    expect(intersects, 'Attribution button must not intersect .ol-demo-toolbar').toBe(false);
+
+    const olScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
+    expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
   });
 });

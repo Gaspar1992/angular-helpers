@@ -50,7 +50,7 @@ describe('AppNavComponent', () => {
     expect(statusRegion?.getAttribute('aria-atomic')).toBe('true');
   });
 
-  it('renders BrandLinkComponent with Angular Helpers home accessible name and desktop nav links', () => {
+  it('renders BrandLinkComponent with Angular Helpers home accessible name, desktop version link, nav links, and GitHub icon button', () => {
     const fixture = TestBed.createComponent(AppNavComponent);
     fixture.detectChanges();
 
@@ -58,10 +58,39 @@ describe('AppNavComponent', () => {
     expect(brandLink).toBeTruthy();
     expect(brandLink.getAttribute('aria-label')).toBe('Angular Helpers home');
 
+    const versionLink = fixture.nativeElement.querySelector(
+      'header a[href="https://github.com/Gaspar1992/angular-helpers/releases"]',
+    ) as HTMLAnchorElement;
+    expect(versionLink).toBeTruthy();
+    expect(versionLink.textContent?.trim()).toMatch(/^v\d+\.\d+/);
+    expect(versionLink.getAttribute('target')).toBe('_blank');
+    expect(versionLink.getAttribute('rel')).toBe('noopener noreferrer');
+
     const desktopLinks = Array.from(
       fixture.nativeElement.querySelectorAll('nav[aria-label="Main navigation"] a'),
     ) as HTMLAnchorElement[];
     expect(desktopLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+
+    const githubBtn = fixture.nativeElement.querySelector(
+      'header a[aria-label="GitHub repository"]',
+    ) as HTMLAnchorElement;
+    expect(githubBtn).toBeTruthy();
+    expect(githubBtn.getAttribute('href')).toBe('https://github.com/Gaspar1992/angular-helpers');
+    expect(githubBtn.getAttribute('target')).toBe('_blank');
+    expect(githubBtn.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(githubBtn.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    const searchBtn = fixture.nativeElement.querySelector(
+      'button[aria-keyshortcuts="Control+K"]',
+    ) as HTMLButtonElement;
+    expect(searchBtn.className).toContain('min-h-11');
+    expect(searchBtn.className).toContain('min-w-11');
+
+    const menuBtn = fixture.nativeElement.querySelector(
+      'button[aria-expanded]',
+    ) as HTMLButtonElement;
+    expect(menuBtn.className).toContain('min-h-11');
+    expect(menuBtn.className).toContain('min-w-11');
   });
 
   it('toggles mobile navigation drawer with proper ARIA attributes and restores focus on Escape', () => {
@@ -96,7 +125,27 @@ describe('AppNavComponent', () => {
     expect(panel.getAttribute('aria-label')).toBe('Mobile navigation');
 
     const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
-    expect(mobileLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
+    expect(mobileLinks.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Docs',
+      'Demo',
+      'Blog',
+      'GitHub',
+      expect.stringMatching(/^Releases v\d+\.\d+/),
+    ]);
+
+    const mobileGithubLink = mobileLinks[3];
+    expect(mobileGithubLink.getAttribute('href')).toBe(
+      'https://github.com/Gaspar1992/angular-helpers',
+    );
+    expect(mobileGithubLink.getAttribute('target')).toBe('_blank');
+    expect(mobileGithubLink.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const mobileReleasesLink = mobileLinks[4];
+    expect(mobileReleasesLink.getAttribute('href')).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/releases',
+    );
+    expect(mobileReleasesLink.getAttribute('target')).toBe('_blank');
+    expect(mobileReleasesLink.getAttribute('rel')).toBe('noopener noreferrer');
 
     // Focus a link inside drawer and press Escape -> closes and restores focus to menu button
     mobileLinks[0].focus();

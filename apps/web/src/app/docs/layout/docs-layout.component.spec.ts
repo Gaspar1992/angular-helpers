@@ -468,4 +468,155 @@ describe('DocsLayoutComponent', () => {
     mobileFixture.detectChanges();
     expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('docs');
   });
+
+  it('should reset #main-content scrollTop to 0 on route path change without fragment, and preserve scroll on query-only change', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    expect(mainEl).toBeTruthy();
+    mainEl.scrollTop = 420;
+
+    // Query-only change on the same path should not reset scrollTop
+    routerEvents$.next(new NavigationEnd(1, '/docs/core?v=21', '/docs/core?v=21'));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(mainEl.scrollTop).toBe(420);
+
+    // Navigating to a different docs path without a fragment resets scrollTop to 0
+    routerEvents$.next(
+      new NavigationEnd(2, '/docs/core/worker-pool?v=21', '/docs/core/worker-pool?v=21'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(mainEl.scrollTop).toBe(0);
+  });
+
+  it('should scroll matching fragment target inside #main-content into view respecting prefers-reduced-motion', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    const section = document.createElement('section');
+    section.id = 'group-observers';
+    const scrollIntoViewSpy = vi.fn();
+    section.scrollIntoView = scrollIntoViewSpy;
+    mainEl.appendChild(section);
+
+    // Default motion -> smooth
+    routerEvents$.next(
+      new NavigationEnd(1, '/docs/core#group-observers', '/docs/core#group-observers'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+
+    // Reduced motion -> auto
+    const cmp = fixture.componentInstance as any;
+    cmp.window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    scrollIntoViewSpy.mockClear();
+
+    routerEvents$.next(
+      new NavigationEnd(2, '/docs/core?v=22#group-observers', '/docs/core?v=22#group-observers'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'auto',
+      block: 'start',
+    });
+  });
+
+  it('should retry fragment scroll via requestAnimationFrame when target mounts asynchronously and handle document.getElementById', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const cmp = fixture.componentInstance as any;
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    const rafCallbacks: FrameRequestCallback[] = [];
+    cmp.window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return 1;
+    });
+
+    // Missing fragment triggers rAF retry; malformed URI falls back safely
+    routerEvents$.next(new NavigationEnd(1, '/docs/core#%E0%A4%A', '/docs/core#%E0%A4%A'));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(rafCallbacks.length).toBeGreaterThan(0);
+
+    // Mount target before flushing rAF and resolve via document.getElementById
+    const target = document.createElement('div');
+    target.id = '%E0%A4%A';
+    const scrollIntoViewSpy = vi.fn();
+    target.scrollIntoView = scrollIntoViewSpy;
+    mainEl.appendChild(target);
+    cmp.window.document.getElementById = vi.fn((id: string) => (id === target.id ? target : null));
+
+    rafCallbacks.forEach((cb) => cb(0));
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  });
+
+  it('should render labeled Pages toggle button, unpinned mobile toolbar, natural mobile flow, and visible Live Demo on demo-backed routes', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(
+      new NavigationEnd(
+        1,
+        '/docs/browser-web-apis/inject-network-information-resource',
+        '/docs/browser-web-apis/inject-network-information-resource',
+      ),
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Outer wrapper uses natural document flow below lg and fixed-pane layout on lg+
+    const outerWrapper = el.firstElementChild as HTMLElement;
+    expect(outerWrapper.className).toContain('min-h-[calc(100dvh-56px)]');
+    expect(outerWrapper.className).toContain('lg:h-[calc(100dvh-56px)]');
+    expect(outerWrapper.className).toContain('lg:overflow-hidden');
+    expect(outerWrapper.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
+
+    // Documentation controls bar is unpinned below lg and sticky on lg+
+    const topbar = el.querySelector('[aria-label="Documentation controls"]') as HTMLElement;
+    expect(topbar).toBeTruthy();
+    expect(topbar.className).toContain('lg:sticky');
+    expect(topbar.className).toContain('lg:h-[57px]');
+    expect(topbar.className).not.toMatch(/(^|\s)sticky(\s|$)/);
+
+    // Sidebar toggle uses distinct labeled Pages button with sidebar-panel icon
+    const pagesBtn = Array.from(topbar.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Pages',
+    );
+    expect(pagesBtn).toBeTruthy();
+    expect(pagesBtn?.querySelector('svg rect')).toBeTruthy();
+    expect(pagesBtn?.getAttribute('aria-expanded')).toBe('false');
+
+    // Live Demo link is rendered inline without hidden sm:inline-flex
+    const liveDemoLink = Array.from(topbar.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Live Demo'),
+    );
+    expect(liveDemoLink).toBeTruthy();
+    expect(liveDemoLink?.className).toContain('inline-flex');
+    expect(liveDemoLink?.className).not.toContain('hidden');
+
+    // Main content scrolls on document below lg and internally on lg+
+    const main = el.querySelector('main#main-content') as HTMLElement;
+    expect(main).toBeTruthy();
+    expect(main.className).toContain('lg:overflow-y-auto');
+    expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
+  });
 });

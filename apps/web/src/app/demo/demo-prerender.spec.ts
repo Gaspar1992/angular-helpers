@@ -12,8 +12,11 @@ interface ExtractedSeoTags {
   ogDescription: string | null;
   ogUrl: string | null;
   ogImage: string | null;
+  ogImageWidth: string | null;
+  ogImageHeight: string | null;
   twitterTitle: string | null;
   twitterDescription: string | null;
+  twitterImage: string | null;
   canonical: string | null;
 }
 
@@ -54,8 +57,11 @@ function extractSeoTags(html: string): ExtractedSeoTags {
     ogDescription: extractMetaContent(html, 'property', 'og:description'),
     ogUrl: extractMetaContent(html, 'property', 'og:url'),
     ogImage: extractMetaContent(html, 'property', 'og:image'),
+    ogImageWidth: extractMetaContent(html, 'property', 'og:image:width'),
+    ogImageHeight: extractMetaContent(html, 'property', 'og:image:height'),
     twitterTitle: extractMetaContent(html, 'name', 'twitter:title'),
     twitterDescription: extractMetaContent(html, 'name', 'twitter:description'),
+    twitterImage: extractMetaContent(html, 'name', 'twitter:image'),
     canonical: canonicalMatch ? decodeHtmlEntities(canonicalMatch[1] ?? canonicalMatch[2]) : null,
   };
 }
@@ -67,9 +73,12 @@ describe('prerendered demo HTML verification', () => {
       <meta property="og:title" content="Storage &amp; Entity Management — Demo — Angular Helpers" />
       <meta property="og:description" content="Reactive storage demo" />
       <meta property="og:url" content="${BASE_URL}/demo/storage" />
-      <meta property="og:image" content="${BASE_URL}/icon.png" />
+      <meta property="og:image" content="${BASE_URL}/og-card.png" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="627" />
       <meta name="twitter:title" content="Storage &amp; Entity Management — Demo — Angular Helpers" />
       <meta name="twitter:description" content="Reactive storage demo" />
+      <meta name="twitter:image" content="${BASE_URL}/og-card.png" />
       <link rel="canonical" href="${BASE_URL}/demo/storage" />
     </head></html>`;
 
@@ -78,9 +87,12 @@ describe('prerendered demo HTML verification', () => {
       ogTitle: 'Storage & Entity Management — Demo — Angular Helpers',
       ogDescription: 'Reactive storage demo',
       ogUrl: `${BASE_URL}/demo/storage`,
-      ogImage: `${BASE_URL}/icon.png`,
+      ogImage: `${BASE_URL}/og-card.png`,
+      ogImageWidth: '1200',
+      ogImageHeight: '627',
       twitterTitle: 'Storage & Entity Management — Demo — Angular Helpers',
       twitterDescription: 'Reactive storage demo',
+      twitterImage: `${BASE_URL}/og-card.png`,
       canonical: `${BASE_URL}/demo/storage`,
     });
   });
@@ -101,15 +113,18 @@ describe('prerendered demo HTML verification', () => {
         const tags = extractSeoTags(html);
         const expectedTitle = formatDemoDocumentTitle(entry.path);
         const expectedUrl = `${BASE_URL}${entry.path}`;
-        const expectedImage = `${BASE_URL}${entry.image}`;
+        const expectedImage = `${BASE_URL}/og-card.png`;
 
         expect(tags.title).toBe(expectedTitle);
         expect(tags.ogTitle).toBe(expectedTitle);
         expect(tags.ogDescription).toBe(entry.description);
         expect(tags.ogUrl).toBe(expectedUrl);
         expect(tags.ogImage).toBe(expectedImage);
+        expect(tags.ogImageWidth).toBe('1200');
+        expect(tags.ogImageHeight).toBe('627');
         expect(tags.twitterTitle).toBe(expectedTitle);
         expect(tags.twitterDescription).toBe(entry.description);
+        expect(tags.twitterImage).toBe(expectedImage);
         expect(tags.canonical).toBe(expectedUrl);
       }
     },

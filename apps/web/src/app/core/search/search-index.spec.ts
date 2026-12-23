@@ -54,10 +54,18 @@ describe('search-index', () => {
     expect(batteryResults.length).toBeGreaterThan(0);
     expect(batteryResults[0].url).toBe('/docs/browser-web-apis/battery');
     expect(batteryResults[0].kind).toBe('function');
+    expect(batteryResults[0].queryParams).toEqual({ variant: 'fn' });
+
+    const clipboardResults = searchIndex(index, 'injectClipboard');
+    expect(clipboardResults.length).toBeGreaterThan(0);
+    expect(clipboardResults[0].url).toBe('/docs/browser-web-apis/clipboard');
+    expect(clipboardResults[0].kind).toBe('function');
+    expect(clipboardResults[0].queryParams).toEqual({ variant: 'fn' });
 
     // Trailing parentheses should also match at rank 1
     const withParens = searchIndex(index, 'injectBattery()');
     expect(withParens[0].url).toBe('/docs/browser-web-apis/battery');
+    expect(withParens[0].queryParams).toEqual({ variant: 'fn' });
   });
 
   it('returns the owning doc page with a snippet for service methods, component inputs, and outputs', () => {
@@ -173,5 +181,38 @@ describe('search-index', () => {
     const multiSegs = splitHighlightSegments('<script>battery level</script>', 'battery level');
     expect(multiSegs.filter((s) => s.highlighted).map((s) => s.text)).toEqual(['battery', 'level']);
     expect(multiSegs.map((s) => s.text).join('')).toBe('<script>battery level</script>');
+  });
+
+  it('indexes all v22 Core, Core/State, Worker HTTP, and Storage APIs including transferState', () => {
+    const expectedApis: Array<{ query: string; expectedUrl: string }> = [
+      { query: 'assertInjector', expectedUrl: '/docs/core/assert-injector' },
+      { query: 'createInjectionToken', expectedUrl: '/docs/core/create-injection-token' },
+      { query: 'debouncedSignal', expectedUrl: '/docs/core/debounced-signal' },
+      { query: 'throttledSignal', expectedUrl: '/docs/core/throttled-signal' },
+      { query: 'timerSignal', expectedUrl: '/docs/core/timer-signal' },
+      { query: 'previousSignal', expectedUrl: '/docs/core/previous-signal' },
+      { query: 'signalMethod', expectedUrl: '/docs/core/signal-method' },
+      { query: 'mutationSignal', expectedUrl: '/docs/core/mutation-signal' },
+      { query: 'historySignal', expectedUrl: '/docs/core/history-signal' },
+      { query: 'selectSignal', expectedUrl: '/docs/core/select-signal' },
+      { query: 'signalState', expectedUrl: '/docs/core/signal-state' },
+      { query: 'patchState', expectedUrl: '/docs/core/patch-state' },
+      { query: 'withStorageSync', expectedUrl: '/docs/core/with-storage-sync' },
+      { query: 'workerHttpResource', expectedUrl: '/docs/worker-http/worker-http-resource' },
+      { query: 'storageResource', expectedUrl: '/docs/storage/storage-resource' },
+    ];
+
+    for (const { query, expectedUrl } of expectedApis) {
+      const results = searchIndex(index, query);
+      expect(results.length, `Expected search results for ${query}`).toBeGreaterThan(0);
+      expect(results[0].url, `Expected rank-1 URL for ${query}`).toBe(expectedUrl);
+      expect(results[0].kind, `Expected function kind for ${query}`).toBe('function');
+    }
+
+    const transferStateResults = searchIndex(index, 'transferState');
+    expect(
+      transferStateResults.some((r) => r.url === '/docs/storage/storage-resource'),
+      'Expected transferState query to match storageResource docs',
+    ).toBe(true);
   });
 });

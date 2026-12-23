@@ -1,5 +1,10 @@
 import { computed, type Signal } from '@angular/core';
-import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
+import {
+  assertInjector,
+  type InjectorOptions,
+  type Pausable,
+  type PausableOptions,
+} from '@angular-helpers/core';
 
 import { type IntersectionObserverOptions } from '../services/intersection-observer.service';
 import {
@@ -9,30 +14,37 @@ import {
 import { type ElementInput } from '../interfaces/common.types';
 import { observeElementSignal } from './observe-element-signal.internal';
 
-export interface IntersectionRef {
+export interface IntersectionRef extends Pausable {
   readonly isIntersecting: Signal<boolean>;
   readonly isVisible: Signal<boolean>;
+  readonly isSupported: Signal<boolean>;
 }
 
 export function injectIntersectionObserver(
   elementOrRef: ElementInput,
-  options?: IntersectionObserverOptions & InjectorOptions,
+  options?: IntersectionObserverOptions & InjectorOptions & PausableOptions,
 ): IntersectionRef {
-  const { injector, ...observerOptions } = options ?? {};
+  const { injector, immediate, ...observerOptions } = options ?? {};
   const streamOpts = options ? observerOptions : undefined;
 
   return assertInjector(injectIntersectionObserver, injector, () => {
-    const isIntersecting = observeElementSignal<boolean>(elementOrRef, {
+    const observed = observeElementSignal<boolean>(elementOrRef, {
       initialValue: () => false,
       isSupported: isIntersectionObserverSupported,
       createStream: (el) => intersectionObserverStream(el, streamOpts),
       debounceMs: observerOptions.debounceMs,
       throttleMs: observerOptions.throttleMs,
+      immediate,
     });
 
     return {
-      isIntersecting,
-      isVisible: computed(() => isIntersecting()),
+      isIntersecting: observed.value,
+      isVisible: computed(() => observed.value()),
+      isSupported: observed.isSupported,
+      isActive: observed.isActive,
+      pause: observed.pause,
+      resume: observed.resume,
+      stop: observed.stop,
     };
   });
 }
