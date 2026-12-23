@@ -150,6 +150,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ) as HTMLButtonElement;
     expect(installBtn).toBeTruthy();
     expect(installBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(installBtn.getAttribute('aria-controls')).toBeNull();
   });
 
   it('updates contextual Docs link and Install popover package across demo routes and handles dismissal', async () => {
@@ -222,11 +223,16 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(popover).toBeTruthy();
       expect(popover.textContent).toContain(item.pkg);
       expect(desktopInstall.getAttribute('aria-expanded')).toBe('true');
+      expect(desktopInstall.getAttribute('aria-controls')).toBe('demo-install-popover');
+      expect(document.activeElement).toBe(
+        popover.querySelector('button[aria-label="Close install popover"]'),
+      );
 
       // Escape closes popover and restores focus to desktop trigger
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       fixture.detectChanges();
       expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+      expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
       expect(document.activeElement).toBe(desktopInstall);
     }
 
@@ -246,17 +252,23 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const mobileInstall = host.querySelector(
       '[data-testid="mobile-contextual-install"]',
     ) as HTMLButtonElement;
+    expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     mobileInstall.click();
     fixture.detectChanges();
     const mobilePopover = host.querySelector(
       '[data-testid="mobile-install-popover"]',
     ) as HTMLElement;
     expect(mobilePopover).toBeTruthy();
+    expect(mobileInstall.getAttribute('aria-controls')).toBe('mobile-install-popover');
     expect(mobilePopover.textContent).toContain('@angular-helpers/yjs');
+    expect(document.activeElement).toBe(
+      mobilePopover.querySelector('button[aria-label="Close install popover"]'),
+    );
 
     mobilePopover.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
+    expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     expect(document.activeElement).toBe(mobileInstall);
   });
 
@@ -277,6 +289,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const trigger = mobileNav.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement;
     expect(trigger).toBeTruthy();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-controls')).toBeNull();
     expect(host.querySelector('#mobile-demos-sheet')).toBeNull();
 
     // Open sheet
@@ -284,6 +297,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
 
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe('mobile-demos-sheet');
     const sheet = host.querySelector('#mobile-demos-sheet') as HTMLElement;
     expect(sheet).toBeTruthy();
     expect(sheet.getAttribute('role')).toBe('dialog');

@@ -904,13 +904,12 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
     await expect(menuBtn).toBeVisible();
     await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
-    await expect(menuBtn).toHaveAttribute('aria-controls', 'mobile-nav-panel');
+    await expect(menuBtn).not.toHaveAttribute('aria-controls');
 
     await menuBtn.click();
-    await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    const closeMenuBtn = page.getByRole('button', { name: 'Close navigation menu' });
+    await expect(closeMenuBtn).toHaveAttribute('aria-expanded', 'true');
+    await expect(closeMenuBtn).toHaveAttribute('aria-controls', 'mobile-nav-panel');
 
     const drawer = page.locator('#mobile-nav-panel');
     await expect(drawer).toBeVisible();

@@ -395,5 +395,77 @@ describe('DocsLayoutComponent', () => {
 
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
+    // On desktop, aside remains a persistent landmark (no dialog role / aria-modal)
+    expect(asides[0].getAttribute('role')).toBeNull();
+    expect(asides[0].getAttribute('aria-modal')).toBeNull();
+  });
+
+  it('should set role="dialog" and aria-modal="true" on mobile aside only when open and expose aria-current="page" on terminal breadcrumb', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    const mockMql = {
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const mobileWindow = {
+      document: {
+        querySelectorAll: vi.fn().mockReturnValue([]),
+      },
+      matchMedia: vi.fn().mockReturnValue(mockMql),
+      getComputedStyle: vi.fn().mockReturnValue({ display: 'block', visibility: 'visible' }),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        { provide: WINDOW, useValue: mobileWindow },
+      ],
+    });
+
+    const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
+    mobileFixture.detectChanges();
+
+    const el = mobileFixture.nativeElement as HTMLElement;
+    const aside = el.querySelector('aside') as HTMLElement;
+    const cmp = mobileFixture.componentInstance as any;
+
+    // Closed mobile drawer has no dialog role
+    expect(aside.getAttribute('role')).toBeNull();
+    expect(aside.getAttribute('aria-modal')).toBeNull();
+
+    // Opening mobile drawer applies modal dialog semantics
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    expect(aside.getAttribute('role')).toBe('dialog');
+    expect(aside.getAttribute('aria-modal')).toBe('true');
+
+    // Closing removes modal dialog semantics
+    cmp.closeSidebar(true);
+    mobileFixture.detectChanges();
+    expect(aside.getAttribute('role')).toBeNull();
+    expect(aside.getAttribute('aria-modal')).toBeNull();
+
+    // Terminal breadcrumb has aria-current="page" for library overview (/docs/core)
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('Core');
+
+    // Navigating to a specific item moves aria-current="page" to the item span
+    const firstItem = cmp.activeLibrary()!.sections[0].items[0];
+    routerEvents$.next(new NavigationEnd(1, firstItem.route, firstItem.route));
+    mobileFixture.detectChanges();
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
+      firstItem.label,
+    );
+
+    // Navigating to /docs moves aria-current="page" to the docs link
+    routerEvents$.next(new NavigationEnd(2, '/docs', '/docs'));
+    mobileFixture.detectChanges();
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('docs');
   });
 });

@@ -93,7 +93,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
               (click)="setTab(tab.id)"
               [attr.aria-selected]="activeTab() === tab.id"
               [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-              [attr.aria-controls]="'panel-' + tab.id"
+              [attr.aria-controls]="activeTab() === tab.id ? 'panel-' + tab.id : null"
               [id]="'tab-' + tab.id"
               role="tab"
               type="button"

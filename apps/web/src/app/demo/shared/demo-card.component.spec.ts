@@ -47,6 +47,9 @@ describe('DemoCardComponent', () => {
     const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TypeScript', 'HTML']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('aria-controls')).toMatch(/-panel-preview$/);
+    expect(tabs[1].getAttribute('aria-controls')).toBeNull();
+    expect(tabs[2].getAttribute('aria-controls')).toBeNull();
 
     // Mutate live demo state in Preview
     const counterBtn = el.querySelector<HTMLButtonElement>('[data-testid="counter-btn"]')!;
@@ -58,6 +61,8 @@ describe('DemoCardComponent', () => {
     tabs[1].click();
     fixture.detectChanges();
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('aria-controls')).toMatch(/-panel-ts$/);
+    expect(tabs[2].getAttribute('aria-controls')).toBeNull();
     expect(el.querySelector('app-code-block')).toBeTruthy();
     expect(el.textContent).toContain('PageVisibilityDemoComponent');
 
@@ -65,6 +70,8 @@ describe('DemoCardComponent', () => {
     tabs[2].click();
     fixture.detectChanges();
     expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[2].getAttribute('aria-controls')).toMatch(/-panel-html$/);
+    expect(tabs[1].getAttribute('aria-controls')).toBeNull();
     expect(el.textContent).toContain('<p>Visible</p>');
 
     // Switch back to Preview and verify live state is preserved

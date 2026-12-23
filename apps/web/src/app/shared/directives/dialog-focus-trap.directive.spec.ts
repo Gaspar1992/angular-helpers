@@ -319,4 +319,81 @@ describe('DialogFocusTrapDirective', () => {
     fixture.detectChanges();
     expect(shell.hasAttribute('inert')).toBe(false);
   });
+
+  it('inerts non-ancestor siblings when dialog is nested inside [data-app-shell] and skips data-dialog-backdrop', () => {
+    @Component({
+      imports: [DialogFocusTrapDirective],
+      template: `
+        <div data-app-shell>
+          <a id="skip-link" href="#main">Skip</a>
+          <header id="app-header"><button type="button" id="nav-btn">Nav</button></header>
+          <div id="layout-root">
+            @if (openNested()) {
+              <div id="nested-backdrop" aria-hidden="true" data-dialog-backdrop></div>
+              <aside id="nested-dialog" role="dialog" [appDialogFocusTrap]="openNested()">
+                <button type="button" id="drawer-first">First</button>
+                <button type="button" id="drawer-last">Last</button>
+              </aside>
+            }
+            <main id="page-main"><button type="button" id="main-btn">Main</button></main>
+          </div>
+        </div>
+
+        @if (openOuter()) {
+          <div id="outer-dialog" role="dialog" [appDialogFocusTrap]="openOuter()">
+            <button type="button" id="outer-btn">Outer</button>
+          </div>
+        }
+      `,
+    })
+    class NestedInsideShellHostComponent {
+      readonly openNested = signal(false);
+      readonly openOuter = signal(false);
+    }
+
+    const fixture = TestBed.createComponent(NestedInsideShellHostComponent);
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
+    const skipLink = fixture.nativeElement.querySelector('#skip-link') as HTMLElement;
+    const header = fixture.nativeElement.querySelector('#app-header') as HTMLElement;
+    const layoutRoot = fixture.nativeElement.querySelector('#layout-root') as HTMLElement;
+    const main = fixture.nativeElement.querySelector('#page-main') as HTMLElement;
+
+    fixture.componentInstance.openNested.set(true);
+    fixture.detectChanges();
+
+    const nestedDialog = fixture.nativeElement.querySelector('#nested-dialog') as HTMLElement;
+    const backdrop = fixture.nativeElement.querySelector('#nested-backdrop') as HTMLElement;
+
+    // Ancestors and dialog itself remain non-inert
+    expect(shell.hasAttribute('inert')).toBe(false);
+    expect(layoutRoot.hasAttribute('inert')).toBe(false);
+    expect(nestedDialog.hasAttribute('inert')).toBe(false);
+    expect(backdrop.hasAttribute('inert')).toBe(false);
+
+    // Non-ancestor siblings along the path to [data-app-shell] become inert
+    expect(main.hasAttribute('inert')).toBe(true);
+    expect(header.hasAttribute('inert')).toBe(true);
+    expect(skipLink.hasAttribute('inert')).toBe(true);
+
+    // Opening an outer dialog inerts the whole shell without breaking nested ref counts
+    fixture.componentInstance.openOuter.set(true);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(true);
+
+    // Closing the outer dialog restores shell while keeping nested siblings inert
+    fixture.componentInstance.openOuter.set(false);
+    fixture.detectChanges();
+    expect(shell.hasAttribute('inert')).toBe(false);
+    expect(main.hasAttribute('inert')).toBe(true);
+    expect(header.hasAttribute('inert')).toBe(true);
+
+    // Closing the nested dialog removes inert from all sibling elements
+    fixture.componentInstance.openNested.set(false);
+    fixture.detectChanges();
+    expect(main.hasAttribute('inert')).toBe(false);
+    expect(header.hasAttribute('inert')).toBe(false);
+    expect(skipLink.hasAttribute('inert')).toBe(false);
+  });
 });

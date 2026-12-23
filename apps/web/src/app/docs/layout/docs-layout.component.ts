@@ -34,6 +34,7 @@ import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
+import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
 
 @Component({
   selector: 'app-docs-layout',
@@ -50,6 +51,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     PackageIconComponent,
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
+    DialogFocusTrapDirective,
   ],
   template: `
     <div
@@ -58,6 +60,10 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       <!-- Unified Documentation Sidebar -->
       <aside
         #firstSidebar
+        [attr.role]="isMobileDrawerOpen() ? 'dialog' : null"
+        [attr.aria-modal]="isMobileDrawerOpen() ? 'true' : null"
+        [appDialogFocusTrap]="isMobileDrawerOpen()"
+        [restoreFocus]="false"
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
@@ -94,6 +100,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               [routerLink]="lib.overviewRoute"
               queryParamsHandling="merge"
               routerLinkActive="bg-primary/10 text-primary border-primary/20"
+              ariaCurrentWhenActive="page"
               [routerLinkActiveOptions]="{ exact: true }"
               class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 border border-transparent transition-all duration-200 no-underline mb-4 font-bold"
               (click)="closeSidebar()"
@@ -118,6 +125,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -164,6 +172,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -192,6 +201,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                 [routerLink]="lib.overviewRoute"
                 queryParamsHandling="merge"
                 routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
+                ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: false }"
                 class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                 [title]="lib.label"
@@ -221,6 +231,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -245,6 +256,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           class="fixed inset-0 bg-base-content/20 backdrop-blur-sm z-30 lg:hidden transition-opacity"
           (click)="closeSidebar()"
           aria-hidden="true"
+          data-dialog-backdrop
         ></div>
       }
 
@@ -287,20 +299,23 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             <a
               routerLink="/docs"
               queryParamsHandling="merge"
+              [attr.aria-current]="!activeLibrary() ? 'page' : null"
               class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
               >docs</a
             >
             @if (activeLibrary(); as lib) {
-              <span class="text-text-muted shrink-0">/</span>
+              <span class="text-text-muted shrink-0" aria-hidden="true">/</span>
               <a
                 [routerLink]="lib.overviewRoute"
                 queryParamsHandling="merge"
+                [attr.aria-current]="!activeItem() ? 'page' : null"
                 class="text-base-content/60 hover:text-base-content transition-colors truncate min-w-0 max-w-[120px] sm:max-w-[160px] no-underline"
                 >{{ lib.label }}</a
               >
               @if (activeItem(); as item) {
-                <span class="text-text-muted shrink-0">/</span>
+                <span class="text-text-muted shrink-0" aria-hidden="true">/</span>
                 <span
+                  aria-current="page"
                   class="text-base-content truncate min-w-0 max-w-[100px] sm:max-w-[160px] drop-shadow-sm"
                   >{{ item.label }}</span
                 >
@@ -545,6 +560,9 @@ export class DocsLayoutComponent {
   protected sidebarOpen = signal(false);
   protected isMobileViewport = signal(false);
   protected readonly isDrawerInert = computed(() => this.isMobileViewport() && !this.sidebarOpen());
+  protected readonly isMobileDrawerOpen = computed(
+    () => this.isMobileViewport() && this.sidebarOpen(),
+  );
   protected copiedMd = signal(false);
 
   readonly activeDemoLink = computed(() => {

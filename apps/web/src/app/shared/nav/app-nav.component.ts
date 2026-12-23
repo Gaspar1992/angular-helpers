@@ -94,7 +94,7 @@ const DESKTOP_NAV_BREAKPOINT_PX = 640;
           class="sm:hidden w-9 h-9 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           [class.bg-white/10]="mobileMenuOpen()"
           [attr.aria-expanded]="mobileMenuOpen()"
-          aria-controls="mobile-nav-panel"
+          [attr.aria-controls]="mobileMenuOpen() ? 'mobile-nav-panel' : null"
           [attr.aria-label]="mobileMenuOpen() ? 'Close navigation menu' : 'Open navigation menu'"
           (click)="toggleMobileMenu()"
         >
