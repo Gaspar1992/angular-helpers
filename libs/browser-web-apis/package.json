@@ -26,13 +26,17 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./a11y": "./a11y/src/index.ts",
+    "./experimental": "./experimental/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "prebuild": "node ../../scripts/sync-versions.js . src/public-api.ts",
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
-    "build:prod": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/browser-web-apis:build",
+    "build:prod": "nx run @angular-helpers/browser-web-apis:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs browser-web-apis",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/browser-web-apis",

@@ -27,12 +27,15 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/testing && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/testing:build",
+    "build:prod": "nx run @angular-helpers/testing:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs testing",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/testing",

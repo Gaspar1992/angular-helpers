@@ -75,15 +75,15 @@ angular-helpers/
 
 ## Comandos frecuentes del workspace
 
-| Comando                    | Descripción                                                             |
-| :------------------------- | :---------------------------------------------------------------------- |
-| `pnpm test:ci`             | Ejecuta la suite completa de Vitest en las librerías y `apps/web`       |
-| `pnpm build:packages:prod` | Compila los paquetes publicables en modo producción (`ng-packagr`)      |
-| `pnpm lint:packages`       | Valida exportaciones y tipos de TypeScript (`publint` + `attw`)         |
-| `pnpm nx build web`        | Compila `apps/web` con SSR y prerenderizado estático                    |
-| `pnpm nx serve web`        | Inicia el servidor local de documentación y demos                       |
-| `pnpm format:check`        | Verifica el formato de código con `oxfmt`                               |
-| `pnpm validate:social`     | Valida los borradores bilingües de LinkedIn y las reglas de API estable |
+| Comando                    | Descripción                                                                    |
+| :------------------------- | :----------------------------------------------------------------------------- |
+| `pnpm test:ci`             | Ejecuta la suite completa de Vitest en las librerías y `apps/web`              |
+| `pnpm build:packages:prod` | Compila los paquetes publicables en modo producción (`@angular/build:library`) |
+| `pnpm lint:packages`       | Valida exportaciones y tipos de TypeScript (`publint` + `attw`)                |
+| `pnpm nx build web`        | Compila `apps/web` con SSR y prerenderizado estático                           |
+| `pnpm nx serve web`        | Inicia el servidor local de documentación y demos                              |
+| `pnpm format:check`        | Verifica el formato de código con `oxfmt`                                      |
+| `pnpm validate:social`     | Valida los borradores bilingües de LinkedIn y las reglas de API estable        |
 
 ---
 
