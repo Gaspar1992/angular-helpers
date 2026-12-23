@@ -19,7 +19,7 @@
       "project": ["scripts/**/*.js", "scripts/**/*.mjs", "scripts/**/*.ts"],
       "ignoreDependencies": [
         "@analogjs/vitest-angular",
-        "@angular-devkit/*",
+        "@angular-devkit/core",
         "@oxc-project/runtime",
         "@tailwindcss/typography",
         "@toon-format/toon",
