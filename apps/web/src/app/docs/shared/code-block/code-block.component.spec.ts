@@ -56,6 +56,14 @@ describe('CodeBlockComponent', () => {
     fixture.detectChanges();
     expect(cmp.normalizedLanguage()).toBe('bash');
     expect(cmp.displayLanguage()).toBe('Bash');
+
+    fixture.componentRef.setInput('language', 'plaintext');
+    fixture.detectChanges();
+    expect(cmp.normalizedLanguage()).toBe('plaintext');
+    expect(cmp.displayLanguage()).toBe('Plaintext');
+    expect(fixture.nativeElement.querySelector('code').textContent).toContain(
+      'const x: number = 42;',
+    );
   });
 
   it('should copy code to clipboard, update aria-label with Copied!, announce via LiveAnnouncerService, and reset copied state after timeout', async () => {

@@ -187,4 +187,70 @@ describe('DemoCardComponent', () => {
     expect(el.textContent).toContain('Standalone Demo');
     expect(el.textContent).toContain('standalone-demo.component.ts');
   });
+
+  it('resolves metadata and code from a DemoCardConfig object and falls back cleanly when inputs are omitted', async () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const configFixture = TestBed.createComponent(DemoCardComponent);
+    configFixture.componentRef.setInput('demo', {
+      id: 'config-demo',
+      title: 'Config Demo',
+      description: 'Loaded from config',
+      icon: '🧪',
+      docsRoute: '/docs/browser-web-apis',
+      sourcePath: '/apps/web/src/app/demo/config-demo.ts',
+      packageName: '@angular-helpers/browser-web-apis',
+      extraDependencies: { rxjs: '^7.8.0' },
+      tsCode: 'export class ConfigDemoComponent {}',
+      htmlCode: '<section>Config</section>',
+    });
+    configFixture.detectChanges();
+
+    const configEl = configFixture.nativeElement as HTMLElement;
+    expect(configEl.textContent).toContain('Config Demo');
+    expect(configEl.textContent).toContain('Loaded from config');
+
+    const configTabs = Array.from(configEl.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    configTabs[1].click();
+    configFixture.detectChanges();
+    await configFixture.whenStable();
+    configFixture.detectChanges();
+    expect(configEl.textContent).toContain('ConfigDemoComponent');
+
+    configTabs[2].click();
+    configFixture.detectChanges();
+    await configFixture.whenStable();
+    configFixture.detectChanges();
+    expect(configEl.textContent).toContain('<section>Config</section>');
+
+    configEl.querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]')?.click();
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Config Demo',
+        extraDependencies: { rxjs: '^7.8.0' },
+      }),
+    );
+    openSpy.mockRestore();
+
+    // Minimal component with omitted inputs covers empty-string fallbacks and title-based slug
+    const emptyFixture = TestBed.createComponent(DemoCardComponent);
+    emptyFixture.detectChanges();
+    const emptyTabs = Array.from(
+      (emptyFixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '[role="tab"]',
+      ),
+    );
+    emptyTabs[1].click();
+    emptyFixture.detectChanges();
+    await emptyFixture.whenStable();
+    emptyFixture.detectChanges();
+    emptyTabs[2].click();
+    emptyFixture.detectChanges();
+    await emptyFixture.whenStable();
+    emptyFixture.detectChanges();
+
+    const emptyEl = emptyFixture.nativeElement as HTMLElement;
+    expect(emptyEl.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+  });
 });
