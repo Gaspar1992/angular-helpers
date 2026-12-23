@@ -5,6 +5,7 @@ import {
   injectScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -15,8 +16,13 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
 @Component({
   selector: 'app-screen-orientation-demo',
   providers: [ScreenOrientationService],
-  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  imports: [
+    DemoCardComponent,
+    CodeBlockComponent,
+    ApiSupportBannerComponent,
+    ApiModeToggleComponent,
+  ],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner
@@ -34,26 +40,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
         <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
         <div apiControls class="svc-controls mb-8">
-          <div class="segmented" role="group" aria-label="API mode">
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Service'"
-              [attr.aria-pressed]="apiMode() === 'Service'"
-              (click)="setMode('Service')"
-            >
-              Service
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Signal Fn'"
-              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-              (click)="setMode('Signal Fn')"
-            >
-              Signal Fn
-            </button>
-          </div>
+          <app-api-mode-toggle [mode]="apiMode()" (modeChange)="setMode($event)" />
 
           <div class="flex flex-wrap gap-2">
             <button
@@ -110,20 +97,29 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Composition API
             </p>
-            <app-code-block
-              code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
 
 readonly orient = injectScreenOrientation();
 
 // Signals:
 // orient.type(), orient.angle()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           } @else {
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service Subscription
             </p>
-            <app-code-block
-              code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(ScreenOrientationService);
 
@@ -131,7 +127,14 @@ this.svc.watch().subscribe(info => {
   const { type, angle } = info;
   // handle change
 });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           }
         </div>
       </app-api-support-banner>
@@ -146,7 +149,7 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
   readonly supported = this.svc.isSupported();
   readonly orientation = signal<string>('unknown');
   readonly angle = signal<number>(0);
-  readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly apiMode = signal<DemoApiMode>('Service');
   readonly error = signal<NormalizedApiError | null>(null);
   private lastAction: (() => void | Promise<void>) | null = null;
 
@@ -169,7 +172,7 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
     }
   }
 
-  setMode(mode: 'Service' | 'Signal Fn'): void {
+  setMode(mode: DemoApiMode): void {
     this.apiMode.set(mode);
   }
 
