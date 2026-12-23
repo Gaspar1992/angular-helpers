@@ -23,6 +23,11 @@ export const DEMO_ROUTES: Routes = [
         title: formatDemoDocumentTitle('/demo/browser-apis'),
       },
       {
+        path: 'browser-web-apis',
+        redirectTo: 'browser-apis',
+        pathMatch: 'full',
+      },
+      {
         path: 'security',
         loadChildren: () =>
           import('./security/security.routes').then((m) => m.SECURITY_DEMO_ROUTES),

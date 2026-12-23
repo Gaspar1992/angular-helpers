@@ -1,9 +1,20 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseDemoRoutes } from './generate-feeds.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const browserDir = path.join(rootDir, 'dist', 'angular-helpers', 'browser');
+const demoConfigPath = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'src',
+  'app',
+  'demo',
+  'config',
+  'demo.config.ts',
+);
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
 
@@ -142,6 +153,11 @@ verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
 if (!fs.existsSync(browserDir)) {
   fail(`Prerendered browser output directory not found: ${browserDir}`);
 } else {
+  const demoRoutes = parseDemoRoutes(fs.readFileSync(demoConfigPath, 'utf8'));
+  if (demoRoutes.length === 0) {
+    fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
+  }
+
   const routesToCheck = [
     ['/', path.join(browserDir, 'index.html')],
     ['/docs', path.join(browserDir, 'docs', 'index.html')],
@@ -150,6 +166,11 @@ if (!fs.existsSync(browserDir)) {
       path.join(browserDir, 'docs', pkg, 'index.html'),
     ]),
     ['/blog', path.join(browserDir, 'blog', 'index.html')],
+    ['/demo', path.join(browserDir, 'demo', 'index.html')],
+    ...demoRoutes.map((routePath) => [
+      routePath,
+      path.join(browserDir, ...routePath.replace(/^\//, '').split('/'), 'index.html'),
+    ]),
   ];
 
   for (const [routePath, htmlPath] of routesToCheck) {
@@ -193,7 +214,7 @@ if (!fs.existsSync(browserDir)) {
   }
 
   console.log(
-    `Checked ${routesToCheck.length} core/docs/blog index routes and ${blogSlugs.length} blog post routes.`,
+    `Checked ${routesToCheck.length} core/docs/blog/demo routes and ${blogSlugs.length} blog post routes.`,
   );
 }
 
