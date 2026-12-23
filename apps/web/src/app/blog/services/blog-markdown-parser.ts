@@ -48,10 +48,47 @@ function formatCodeRegionLabel(language: string, index: number): string {
   return `${label} code example ${index}`;
 }
 
+function stripHtmlTags(input: string): string {
+  let result = '';
+  let i = 0;
+
+  while (i < input.length) {
+    const lt = input.indexOf('<', i);
+    if (lt === -1) {
+      result += input.slice(i);
+      break;
+    }
+
+    if (lt > i) {
+      result += input.slice(i, lt);
+    }
+
+    let quote: '"' | "'" | null = null;
+    let gt = -1;
+    for (let idx = lt + 1; idx < input.length; idx++) {
+      const ch = input[idx];
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        gt = idx;
+        break;
+      }
+    }
+
+    if (gt === -1) {
+      break;
+    }
+    i = gt + 1;
+  }
+
+  return result;
+}
+
 function slugifyHeading(text: string): string {
-  return text
+  return stripHtmlTags(text)
     .toLowerCase()
-    .replace(/<[^>]+>/g, '')
     .replace(/[^\w\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-');
@@ -94,7 +131,7 @@ export function renderMarkedWithEnhancements(markdown: string): {
   };
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
-    const plainText = htmlContent.replace(/<[^>]+>/g, '').trim();
+    const plainText = stripHtmlTags(htmlContent).trim();
     const id = slugifyHeading(plainText);
     if (depth === 2 || depth === 3) {
       toc.push({ id, text: plainText, level: depth });

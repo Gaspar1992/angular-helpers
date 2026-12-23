@@ -380,4 +380,25 @@ Hello world.
     expect(loadParser).toHaveBeenCalledTimes(1);
     expect(seoSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('strips inline and malformed HTML tags from heading plainText and slugs without leaving tag fragments', async () => {
+    const { renderMarkedWithEnhancements } = await import('./blog-markdown-parser');
+    const { toc } = renderMarkedWithEnhancements(
+      [
+        '## Using `Signal<T>` & **RxJS**',
+        '### <a title=">">Quoted</a> heading',
+        '### Nested <span data-x="<script">Safe</span> Title',
+      ].join('\n\n'),
+    );
+
+    expect(toc).toEqual([
+      { id: 'using-signallttgt-amp-rxjs', text: 'Using Signal&lt;T&gt; &amp; RxJS', level: 2 },
+      { id: 'quoted-heading', text: 'Quoted heading', level: 3 },
+      { id: 'nested-safe-title', text: 'Nested Safe Title', level: 3 },
+    ]);
+    for (const item of toc) {
+      expect(item.text).not.toContain('<');
+      expect(item.id).not.toContain('<');
+    }
+  });
 });
