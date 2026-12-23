@@ -220,6 +220,18 @@ export function storageResource<T, R = void>(
     return activeTransport.write(resolvedKey, encoded, transportOpts);
   };
 
+  const persistInBackground = (
+    resolvedKey: string,
+    value: T | undefined,
+    abortSignal?: AbortSignal,
+  ): void => {
+    if (abortSignal?.aborted) {
+      return;
+    }
+    void writeToTransport(resolvedKey, value).catch((err) => {
+      logger.warn(`[storageResource] Background persistence failed for key: ${resolvedKey}`, err);
+    });
+  };
   const res = resource<T | undefined, R>({
     params: requestFn,
     loader: async (loaderContext: any) => {
@@ -238,16 +250,7 @@ export function storageResource<T, R = void>(
           const hydrated = transferState.get<T | undefined>(stateKey, undefined);
           transferState.remove(stateKey);
           if (hydrated !== undefined) {
-            if (!abortSignal?.aborted) {
-              try {
-                await writeToTransport(resolvedKey, hydrated);
-              } catch (err) {
-                logger.warn(
-                  `[storageResource] Failed to persist hydrated TransferState value for key: ${resolvedKey}`,
-                  err,
-                );
-              }
-            }
+            persistInBackground(resolvedKey, hydrated, abortSignal);
             return hydrated;
           }
         }
@@ -258,12 +261,7 @@ export function storageResource<T, R = void>(
           const remote = await options.loader({ request: currentReq, abortSignal });
           if (!abortSignal?.aborted) {
             writeTransferState(resolvedKey, remote);
-            void writeToTransport(resolvedKey, remote).catch((err) => {
-              logger.warn(
-                `[storageResource] Background persistence failed for key: ${resolvedKey}`,
-                err,
-              );
-            });
+            persistInBackground(resolvedKey, remote, abortSignal);
           }
           return remote;
         } catch (netErr) {
@@ -310,8 +308,8 @@ export function storageResource<T, R = void>(
         const fresh = await options.loader({ request: currentReq, abortSignal });
         if (!abortSignal?.aborted) {
           writeTransferState(resolvedKey, fresh);
+          persistInBackground(resolvedKey, fresh, abortSignal);
         }
-        await writeToTransport(resolvedKey, fresh);
         return fresh;
       }
 

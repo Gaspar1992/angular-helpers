@@ -1,3 +1,4 @@
+import { ReadableStream } from 'node:stream/web';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildChain, executeFetch } from './worker-fetch-executor';
 import type { SerializableRequest, WorkerInterceptorFn } from './worker-interceptor.types';
@@ -147,6 +148,257 @@ describe('worker-fetch-executor', () => {
 
       const blobRes = await executeFetch({ ...baseReq, responseType: 'blob' });
       expect(blobRes.body).toBe(mockBlob);
+    });
+
+    it('handles 204 No Content, empty 200, XSSI prefix, non-2xx JSON/text, and 2xx malformed JSON', async () => {
+      const baseReq: SerializableRequest = {
+        url: 'https://api.example.com/items',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'json',
+        withCredentials: false,
+        context: {},
+      };
+
+      // 204 No Content -> null, ok: true
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 204, statusText: 'No Content' }))
+        // Empty 200 -> null, ok: true
+        .mockResolvedValueOnce(new Response('', { status: 200, statusText: 'OK' }))
+        // XSSI prefix -> stripped and parsed
+        .mockResolvedValueOnce(
+          new Response(')]}\',\n{"ok":true}', { status: 200, statusText: 'OK' }),
+        )
+        // Non-2xx with JSON body -> parsed JSON, ok: false
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ code: 'NOT_FOUND' }), {
+            status: 404,
+            statusText: 'Not Found',
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+        // Non-2xx with plain-text body -> plain text, ok: false (no SyntaxError thrown)
+        .mockResolvedValueOnce(
+          new Response('Internal Server Error', {
+            status: 500,
+            statusText: 'Internal Server Error',
+          }),
+        )
+        // 2xx with malformed JSON -> ok: false, body: { error: SyntaxError, text }
+        .mockResolvedValueOnce(new Response('{invalid-json', { status: 200, statusText: 'OK' }));
+
+      const res204 = await executeFetch(baseReq);
+      expect(res204.status).toBe(204);
+      expect(res204.body).toBeNull();
+      expect(res204.ok).toBe(true);
+
+      const resEmpty200 = await executeFetch(baseReq);
+      expect(resEmpty200.status).toBe(200);
+      expect(resEmpty200.body).toBeNull();
+      expect(resEmpty200.ok).toBe(true);
+
+      const resXssi = await executeFetch(baseReq);
+      expect(resXssi.body).toEqual({ ok: true });
+      expect(resXssi.ok).toBe(true);
+
+      const res404 = await executeFetch(baseReq);
+      expect(res404.status).toBe(404);
+      expect(res404.body).toEqual({ code: 'NOT_FOUND' });
+      expect(res404.ok).toBe(false);
+
+      const res500 = await executeFetch(baseReq);
+      expect(res500.status).toBe(500);
+      expect(res500.body).toBe('Internal Server Error');
+      expect(res500.ok).toBe(false);
+
+      const resBadJson = await executeFetch(baseReq);
+      expect(resBadJson.status).toBe(200);
+      expect(resBadJson.ok).toBe(false);
+      expect(resBadJson.body).toEqual({
+        error: expect.any(SyntaxError),
+        text: '{invalid-json',
+      });
+    });
+
+    it('passes Blob, ArrayBuffer, Uint8Array, FormData, and URLSearchParams intact with proper Content-Type', async () => {
+      const fetchMock = vi.fn().mockImplementation(async () => new Response('ok', { status: 200 }));
+      globalThis.fetch = fetchMock;
+
+      const baseReq: Omit<SerializableRequest, 'body'> = {
+        url: 'https://api.example.com/upload',
+        method: 'POST',
+        headers: {},
+        params: {},
+        responseType: 'text',
+        withCredentials: false,
+        context: {},
+      };
+
+      // 1. Blob
+      const blob = new Blob(['binary-blob'], { type: 'image/png' });
+      await executeFetch({ ...baseReq, body: blob });
+      const blobInit = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(blobInit.body).toBe(blob);
+      expect((blobInit.headers as Headers).get('content-type')).toBe('image/png');
+
+      // 2. ArrayBuffer
+      const buffer = new Uint8Array([10, 20, 30]).buffer;
+      await executeFetch({ ...baseReq, body: buffer });
+      const bufferInit = fetchMock.mock.calls[1][1] as RequestInit;
+      expect(bufferInit.body).toBe(buffer);
+      expect((bufferInit.headers as Headers).has('content-type')).toBe(false);
+
+      // 3. Uint8Array (ArrayBufferView)
+      const view = new Uint8Array([1, 2, 3, 4]);
+      await executeFetch({ ...baseReq, body: view });
+      const viewInit = fetchMock.mock.calls[2][1] as RequestInit;
+      expect(viewInit.body).toBe(view);
+      expect((viewInit.headers as Headers).has('content-type')).toBe(false);
+
+      // 4. Serialized FormData descriptor
+      const fileBlob = new File(['file-contents'], 'report.txt', { type: 'text/plain' });
+      await executeFetch({
+        ...baseReq,
+        body: {
+          __workerHttpBodyType: 'form-data',
+          entries: [
+            { name: 'field', value: 'val' },
+            { name: 'file', value: fileBlob, filename: 'report.txt' },
+          ],
+        },
+      });
+      const formInit = fetchMock.mock.calls[3][1] as RequestInit;
+      expect(formInit.body).toBeInstanceOf(FormData);
+      const reconstructedForm = formInit.body as FormData;
+      expect(reconstructedForm.get('field')).toBe('val');
+      expect(reconstructedForm.get('file')).toBeInstanceOf(Blob);
+      expect((formInit.headers as Headers).has('content-type')).toBe(false);
+
+      // 5. Serialized URLSearchParams descriptor
+      await executeFetch({
+        ...baseReq,
+        body: {
+          __workerHttpBodyType: 'url-search-params',
+          value: 'foo=bar&baz=1',
+        },
+      });
+      const paramsInit = fetchMock.mock.calls[4][1] as RequestInit;
+      expect(paramsInit.body).toBeInstanceOf(URLSearchParams);
+      expect((paramsInit.body as URLSearchParams).toString()).toBe('foo=bar&baz=1');
+      expect((paramsInit.headers as Headers).get('content-type')).toBe(
+        'application/x-www-form-urlencoded;charset=UTF-8',
+      );
+    });
+
+    it('emits sent, response-header, and download-progress events when reportProgress is true', async () => {
+      const encoder = new TextEncoder();
+      const chunk1 = encoder.encode('{"part":');
+      const chunk2 = encoder.encode('"done"}');
+      const totalBytes = chunk1.byteLength + chunk2.byteLength;
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk1);
+          controller.enqueue(chunk2);
+          controller.close();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': String(totalBytes),
+          },
+        }),
+      );
+
+      const events: unknown[] = [];
+      const req: SerializableRequest = {
+        url: 'https://api.example.com/stream',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'json',
+        withCredentials: false,
+        reportProgress: true,
+        context: {},
+      };
+
+      const res = await executeFetch(req, undefined, (ev) => events.push(ev));
+
+      expect(events).toEqual([
+        { kind: 'sent' },
+        {
+          kind: 'response-header',
+          status: 200,
+          statusText: 'OK',
+          headers: expect.objectContaining({
+            'content-length': [String(totalBytes)],
+          }),
+          url: '',
+        },
+        { kind: 'download-progress', loaded: chunk1.byteLength, total: totalBytes },
+        { kind: 'download-progress', loaded: totalBytes, total: totalBytes },
+      ]);
+      expect(res.status).toBe(200);
+      expect(res.ok).toBe(true);
+      expect(res.body).toEqual({ part: 'done' });
+    });
+
+    it('cancels active ReadableStream reader when AbortSignal fires mid-stream', async () => {
+      const cancelSpy = vi.fn();
+      let enqueueFirst!: () => void;
+      const firstChunkDelivered = new Promise<void>((resolve) => {
+        enqueueFirst = resolve;
+      });
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2, 3]));
+        },
+        pull() {
+          enqueueFirst();
+          return new Promise(() => undefined); // never resolves until cancelled
+        },
+        cancel() {
+          cancelSpy();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+        }),
+      );
+
+      const controller = new AbortController();
+      const events: unknown[] = [];
+      const req: SerializableRequest = {
+        url: 'https://api.example.com/slow-stream',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'arraybuffer',
+        withCredentials: false,
+        reportProgress: true,
+        context: {},
+      };
+
+      const fetchPromise = executeFetch(req, controller.signal, (ev) => events.push(ev));
+      await firstChunkDelivered;
+      controller.abort(new Error('user cancelled'));
+
+      await expect(fetchPromise).rejects.toThrow('user cancelled');
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

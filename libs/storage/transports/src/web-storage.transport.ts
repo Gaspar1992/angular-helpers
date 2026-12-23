@@ -29,6 +29,117 @@ export class WebStorageTransport implements StorageTransport {
   );
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly storageListeners = new Map<
+    string,
+    Set<{
+      callback: (value: unknown) => void;
+      expectedStorage: Storage | null;
+      encryptData: boolean;
+      serializerName: string | undefined;
+      passphrase: string | undefined;
+    }>
+  >();
+  private storageListenerAttached = false;
+  private readonly handleStorageEvent = (event: StorageEvent): void => {
+    const matchesArea = (expectedStorage: Storage | null): boolean =>
+      expectedStorage === null ||
+      event.storageArea === null ||
+      event.storageArea === expectedStorage;
+
+    if (event.key === null) {
+      for (const callbacks of this.storageListeners.values()) {
+        for (const entry of Array.from(callbacks)) {
+          if (callbacks.has(entry) && matchesArea(entry.expectedStorage)) {
+            try {
+              entry.callback(undefined);
+            } catch {
+              // Ignore listener errors so remaining subscribers still receive updates
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    const callbacks = this.storageListeners.get(event.key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    const matching = Array.from(callbacks).filter((entry) => matchesArea(entry.expectedStorage));
+    if (matching.length === 0) {
+      return;
+    }
+
+    if (event.newValue === null) {
+      for (const entry of matching) {
+        if (callbacks.has(entry)) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+      return;
+    }
+
+    const eventKey = event.key;
+    const rawValue = event.newValue;
+    const groups = new Map<string, typeof matching>();
+    for (const entry of matching) {
+      const groupKey = `${entry.encryptData ? '1' : '0'}:${entry.serializerName ?? ''}:${entry.passphrase ?? ''}`;
+      let list = groups.get(groupKey);
+      if (!list) {
+        list = [];
+        groups.set(groupKey, list);
+      }
+      list.push(entry);
+    }
+
+    for (const group of groups.values()) {
+      const { encryptData, serializerName, passphrase } = group[0];
+      const decode = async (): Promise<unknown> => {
+        let plainText = rawValue;
+        if (encryptData) {
+          if (!this.crypto) {
+            throw missingCryptoError('WebStorageTransport');
+          }
+          const resolvedPassphrase = passphrase ?? this.secretPassphrase;
+          if (!resolvedPassphrase) {
+            throw new Error('Encryption passphrase not provided');
+          }
+          plainText = await this.crypto.decrypt(rawValue, resolvedPassphrase);
+        }
+        return deserializeWithStrategies<unknown>(
+          plainText,
+          serializerName,
+          this.serializers,
+          'WebStorageTransport',
+        );
+      };
+
+      decode()
+        .then((val) => {
+          const activeCallbacks = this.storageListeners.get(eventKey);
+          if (!activeCallbacks) {
+            return;
+          }
+          for (const entry of group) {
+            if (activeCallbacks.has(entry)) {
+              try {
+                entry.callback(val);
+              } catch {
+                // Ignore listener errors so remaining subscribers still receive updates
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore failed decryption or parsing
+        });
+    }
+  };
 
   constructor(
     private readonly secretPassphrase?: string,
@@ -177,54 +288,37 @@ export class WebStorageTransport implements StorageTransport {
     const encryptData = options?.encrypt ?? false;
     const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
     const globalWindow = this.windowRef;
-
-    const listener = (event: StorageEvent) => {
-      if (
-        expectedStorage !== null &&
-        event.storageArea !== null &&
-        event.storageArea !== expectedStorage
-      ) {
-        return;
-      }
-
-      if (event.key === null || (event.key === key && event.newValue === null)) {
-        callback(undefined);
-        return;
-      }
-
-      if (event.key !== key || event.newValue === null) {
-        return;
-      }
-
-      const rawValue = event.newValue;
-      const decode = async (): Promise<T> => {
-        let plainText = rawValue;
-        if (encryptData) {
-          if (!this.crypto) {
-            throw missingCryptoError('WebStorageTransport');
-          }
-          const passphrase = options?.passphrase ?? this.secretPassphrase;
-          if (!passphrase) {
-            throw new Error('Encryption passphrase not provided');
-          }
-          plainText = await this.crypto.decrypt(rawValue, passphrase);
-        }
-        return deserializeWithStrategies<T>(
-          plainText,
-          serializerName,
-          this.serializers,
-          'WebStorageTransport',
-        );
-      };
-
-      decode()
-        .then((val) => callback(val))
-        .catch(() => {
-          // Ignore failed decryption or parsing
-        });
+    const entry = {
+      callback: callback as (value: unknown) => void,
+      expectedStorage,
+      encryptData,
+      serializerName,
+      passphrase: options?.passphrase,
     };
+    let callbacks = this.storageListeners.get(key);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.storageListeners.set(key, callbacks);
+    }
+    callbacks.add(entry);
 
-    globalWindow.addEventListener('storage', listener);
-    return () => globalWindow.removeEventListener('storage', listener);
+    if (!this.storageListenerAttached) {
+      globalWindow.addEventListener('storage', this.handleStorageEvent);
+      this.storageListenerAttached = true;
+    }
+
+    return () => {
+      const set = this.storageListeners.get(key);
+      if (set) {
+        set.delete(entry);
+        if (set.size === 0) {
+          this.storageListeners.delete(key);
+        }
+      }
+      if (this.storageListeners.size === 0 && this.storageListenerAttached) {
+        globalWindow.removeEventListener('storage', this.handleStorageEvent);
+        this.storageListenerAttached = false;
+      }
+    };
   }
 }

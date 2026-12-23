@@ -4,6 +4,9 @@
   "description": "Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores",
   "type": "commonjs",
   "schematics": "./collection.json",
+  "ng-update": {
+    "migrations": "./migrations.json"
+  },
   "keywords": [
     "angular",
     "schematics",
@@ -29,6 +32,7 @@
   },
   "files": [
     "collection.json",
+    "migrations.json",
     "ng-add/",
     "api-service/",
     "signal-store/",
@@ -42,8 +46,8 @@
     "clean": "node ../../scripts/clean.js"
   },
   "peerDependencies": {
-    "@angular-devkit/core": "^22.0.0",
-    "@angular-devkit/schematics": "^22.0.0"
+    "@angular-devkit/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular-devkit/schematics": "^20.0.0 || ^21.0.0 || ^22.0.0"
   },
   "devDependencies": {
     "@angular-devkit/core": "catalog:",

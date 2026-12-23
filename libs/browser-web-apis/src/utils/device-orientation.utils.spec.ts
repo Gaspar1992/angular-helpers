@@ -1,12 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NgZone } from '@angular/core';
 import {
-  isDeviceOrientationSupported,
-  isDeviceMotionSupported,
   createDeviceOrientationStream,
   createDeviceMotionStream,
-  requestDeviceOrientationPermission,
-  requestDeviceMotionPermission,
+  requestDeviceSensorPermission,
 } from './device-orientation.utils';
 
 describe('device-orientation.utils', () => {
@@ -23,50 +20,6 @@ describe('device-orientation.utils', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  describe('isDeviceOrientationSupported', () => {
-    it('should return true when DeviceOrientationEvent is present', () => {
-      vi.stubGlobal('DeviceOrientationEvent', class {});
-      expect(isDeviceOrientationSupported()).toBe(true);
-    });
-
-    it('should return false when DeviceOrientationEvent is absent', () => {
-      const original = (globalThis as any).DeviceOrientationEvent;
-      delete (globalThis as any).DeviceOrientationEvent;
-      if (typeof window !== 'undefined') {
-        delete (window as any).DeviceOrientationEvent;
-      }
-      try {
-        expect(isDeviceOrientationSupported()).toBe(false);
-      } finally {
-        if (original !== undefined) {
-          (globalThis as any).DeviceOrientationEvent = original;
-        }
-      }
-    });
-  });
-
-  describe('isDeviceMotionSupported', () => {
-    it('should return true when DeviceMotionEvent is present', () => {
-      vi.stubGlobal('DeviceMotionEvent', class {});
-      expect(isDeviceMotionSupported()).toBe(true);
-    });
-
-    it('should return false when DeviceMotionEvent is absent', () => {
-      const original = (globalThis as any).DeviceMotionEvent;
-      delete (globalThis as any).DeviceMotionEvent;
-      if (typeof window !== 'undefined') {
-        delete (window as any).DeviceMotionEvent;
-      }
-      try {
-        expect(isDeviceMotionSupported()).toBe(false);
-      } finally {
-        if (original !== undefined) {
-          (globalThis as any).DeviceMotionEvent = original;
-        }
-      }
-    });
   });
 
   describe('createDeviceOrientationStream', () => {
@@ -200,40 +153,34 @@ describe('device-orientation.utils', () => {
     });
   });
 
-  describe('requestDeviceOrientationPermission', () => {
-    it('should resolve to granted immediately when requestPermission is not a function', async () => {
-      vi.stubGlobal('DeviceOrientationEvent', class {});
-      const res = await requestDeviceOrientationPermission();
+  describe('requestDeviceSensorPermission', () => {
+    it('should resolve to granted when event constructor is undefined', async () => {
+      const res = await requestDeviceSensorPermission(undefined);
       expect(res).toBe('granted');
     });
 
-    it('should call static requestPermission on DeviceOrientationEvent when present', async () => {
+    it('should resolve to granted when requestPermission is not a function', async () => {
+      const res = await requestDeviceSensorPermission({});
+      expect(res).toBe('granted');
+    });
+
+    it('should call requestPermission on event constructor when present', async () => {
       const requestPermissionMock = vi.fn().mockResolvedValue('granted');
-      vi.stubGlobal('DeviceOrientationEvent', {
+      const res = await requestDeviceSensorPermission({
         requestPermission: requestPermissionMock,
       });
 
-      const res = await requestDeviceOrientationPermission();
-      expect(requestPermissionMock).toHaveBeenCalled();
-      expect(res).toBe('granted');
-    });
-  });
-
-  describe('requestDeviceMotionPermission', () => {
-    it('should resolve to granted immediately when requestPermission is not a function', async () => {
-      vi.stubGlobal('DeviceMotionEvent', class {});
-      const res = await requestDeviceMotionPermission();
+      expect(requestPermissionMock).toHaveBeenCalledTimes(1);
       expect(res).toBe('granted');
     });
 
-    it('should call static requestPermission on DeviceMotionEvent when present', async () => {
+    it('should propagate denied permission state from requestPermission', async () => {
       const requestPermissionMock = vi.fn().mockResolvedValue('denied');
-      vi.stubGlobal('DeviceMotionEvent', {
+      const res = await requestDeviceSensorPermission({
         requestPermission: requestPermissionMock,
       });
 
-      const res = await requestDeviceMotionPermission();
-      expect(requestPermissionMock).toHaveBeenCalled();
+      expect(requestPermissionMock).toHaveBeenCalledTimes(1);
       expect(res).toBe('denied');
     });
   });
