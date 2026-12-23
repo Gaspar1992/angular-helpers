@@ -54,11 +54,19 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
       await waitForFiniteAnimations(page);
       await expectSingleBannerAndMain(page, route);
 
-      const complementaryNames = await page
-        .locator('aside')
+      const docsAsides = await page
+        .locator('app-docs-layout aside')
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') ?? ''));
-      expect(complementaryNames.length, `Expected 1 <aside> landmark on ${route}`).toBe(1);
-      expect(complementaryNames[0].trim().length).toBeGreaterThan(0);
+      expect(docsAsides.length, `Expected 1 docs <aside> landmark on ${route}`).toBe(1);
+      expect(docsAsides[0].trim().length).toBeGreaterThan(0);
+
+      const allAsideNames = await page
+        .locator('aside')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => (node.getAttribute('aria-label') ?? '').trim()),
+        );
+      expect(allAsideNames.every((name) => name.length > 0)).toBe(true);
+      expect(new Set(allAsideNames).size).toBe(allAsideNames.length);
 
       const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 
@@ -584,8 +592,10 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       const focusState = await page.evaluate(() => {
         const active = document.activeElement as HTMLElement | null;
         const main = document.getElementById('main-content');
+        const navHeader = document.querySelector<HTMLElement>('app-nav header');
         const demoHeader = document.querySelector<HTMLElement>('.demo-header');
         const mainRect = main?.getBoundingClientRect();
+        const navRect = navHeader?.getBoundingClientRect();
         const headerRect = demoHeader?.getBoundingClientRect();
         const scrollPaddingTop = parseFloat(
           getComputedStyle(document.documentElement).scrollPaddingTop,
@@ -595,13 +605,14 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
           activeTag: active?.tagName ?? null,
           mainTop: mainRect?.top ?? -1,
           headerBottom: headerRect?.bottom ?? 0,
+          stickyHeadersHeight: (navRect?.height ?? 0) + (headerRect?.height ?? 0),
           scrollPaddingTop,
         };
       });
 
       expect(focusState.activeId, `Skip link target on ${route}`).toBe('main-content');
       expect(focusState.activeTag).toBe('MAIN');
-      expect(focusState.scrollPaddingTop).toBeGreaterThanOrEqual(focusState.headerBottom);
+      expect(focusState.scrollPaddingTop).toBeGreaterThanOrEqual(focusState.stickyHeadersHeight);
       expect(focusState.mainTop).toBeGreaterThanOrEqual(focusState.headerBottom - 2);
     }
   });
@@ -942,11 +953,18 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       if (width === 1280) {
         const alignment = await page.evaluate(() => {
           const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
+          const banner = document.querySelector<HTMLElement>(
+            'app-release-announcement-banner aside',
+          );
+          const anchorBottom = banner ? banner.getBoundingClientRect().bottom : navRect.bottom;
           const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();
-          return { navBottom: Math.round(navRect.bottom), demoTop: Math.round(demoRect.top) };
+          return {
+            anchorBottom: Math.round(anchorBottom),
+            demoTop: Math.round(demoRect.top),
+          };
         });
-        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.navBottom - 1);
-        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.navBottom + 1);
+        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.anchorBottom - 1);
+        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.anchorBottom + 1);
       }
     }
   });
