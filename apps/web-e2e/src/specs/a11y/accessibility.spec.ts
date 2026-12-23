@@ -235,6 +235,7 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     await page.getByRole('button', { name: /Write 5 Independent Rows/i }).click();
     const toast = page.locator('app-storage-demo [role="status"][aria-live="polite"]');
     await expect(toast).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
     await waitForFiniteAnimations(page);
     const storageResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(storageResults.violations, 'Violations on storage-demo with active toast').toEqual([]);
@@ -429,6 +430,7 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     expect(deleteTaskBox?.width ?? 0).toBeGreaterThanOrEqual(24);
     expect(deleteTaskBox?.height ?? 0).toBeGreaterThanOrEqual(24);
 
+    await page.evaluate(() => window.scrollTo(0, 0));
     await waitForFiniteAnimations(page);
     const storageEntitiesScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     expect(storageEntitiesScan.violations, 'Violations on /demo/storage Entities tab').toEqual([]);
