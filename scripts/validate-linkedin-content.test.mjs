@@ -31,7 +31,15 @@ function writeDraft(rootDir, pkg, release, lang, content) {
   fs.writeFileSync(path.join(dir, `${lang}.md`), content, 'utf8');
 }
 
-function makeValidDraft({ pkg, release, lang, extraImport = '', customCode = null }) {
+function makeValidDraft({
+  pkg,
+  release,
+  lang,
+  extraImport = '',
+  customCode = null,
+  image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
+  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}`,
+}) {
   const codeBlock = customCode
     ? ['```typescript', customCode, '```'].join('\n')
     : ['```typescript', VALID_IMPORT_BY_PKG[pkg] ?? '', extraImport, '```']
@@ -45,7 +53,8 @@ function makeValidDraft({ pkg, release, lang, extraImport = '', customCode = nul
     `lang: ${lang}`,
     `title: 'Example technical post for ${pkg} (${lang})'`,
     'status: ready',
-    `target_url: 'https://gaspar1992.github.io/angular-helpers/docs/${pkg}'`,
+    `target_url: '${targetUrl}'`,
+    ...(image !== null ? [`image: '${image}'`] : []),
     `tags: ['Angular', '${pkg}']`,
     '---',
     '',
@@ -64,7 +73,7 @@ afterEach(() => {
 });
 
 describe('validate-linkedin-content', () => {
-  it('passes on the repository docs/social/linkedin content bank covering all 8 packages, spotlight cards, and Dec 2026 blogs', () => {
+  it('passes on the repository docs/social/linkedin content bank covering all 9 packages, spotlight cards, and Dec 2026 blogs', () => {
     const result = validateContentBank({
       rootDir: path.resolve('docs/social/linkedin'),
       requireAllPackages: true,
@@ -73,8 +82,9 @@ describe('validate-linkedin-content', () => {
     });
 
     assert.equal(result.valid, true, `Unexpected validation errors:\n${result.errors.join('\n')}`);
-    assert.ok(result.checkedPairs >= 8);
+    assert.ok(result.checkedPairs >= 9);
     assert.equal(result.coveredPackages.length, PUBLISHED_PACKAGES.length);
+    assert.ok(result.coveredPackages.includes('schematics'));
     assert.ok(
       result.checkedSnippets >= 24,
       `Expected >= 24 snippets, got ${result.checkedSnippets}`,
@@ -116,38 +126,106 @@ describe('validate-linkedin-content', () => {
     );
   });
 
-  it('rejects drafts importing unpublished @angular-helpers/schematics', () => {
+  it('accepts drafts for public @angular-helpers/schematics', () => {
     const dir = createTempDir();
     writeDraft(
       dir,
-      'core',
-      'v22.7.0',
+      'schematics',
+      'v1.0.0',
       'en',
       makeValidDraft({
-        pkg: 'core',
-        release: 'v22.7.0',
+        pkg: 'schematics',
+        release: 'v1.0.0',
         lang: 'en',
       }),
     );
     writeDraft(
       dir,
+      'schematics',
+      'v1.0.0',
+      'es',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+    assert.deepEqual(result.coveredPackages, ['schematics']);
+  });
+
+  it('rejects drafts with missing or nonexistent spotlight image assets', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
       'core',
-      'v22.7.0',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        image: 'apps/web/public/assets/social/spotlights/does-not-exist.png',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
       'es',
       makeValidDraft({
         pkg: 'core',
-        release: 'v22.7.0',
+        release: 'v22.8.0',
         lang: 'es',
-        extraImport: "import { createPackage } from '@angular-helpers/schematics';",
+        image: null,
       }),
     );
 
     const result = validateContentBank({ rootDir: dir });
     assert.equal(result.valid, false);
     assert.ok(
-      result.errors.some((e) => e.includes('@angular-helpers/schematics')),
-      `Expected schematics import error, got: ${result.errors.join('; ')}`,
+      result.errors.some((e) => e.includes('image asset not found')),
+      `Expected missing asset error, got: ${result.errors.join('; ')}`,
     );
+    assert.ok(
+      result.errors.some((e) => e.includes('Missing required frontmatter field "image"')),
+      `Expected missing image field error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts whose target_url omits required LinkedIn UTM parameters', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl: 'https://gaspar1992.github.io/angular-helpers/docs/core',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((e) => e.includes('utm_source=linkedin')));
+    assert.ok(result.errors.some((e) => e.includes('utm_medium=social')));
+    assert.ok(result.errors.some((e) => e.includes('utm_campaign')));
   });
 
   it('rejects incomplete bilingual pairs when es.md is missing', () => {

@@ -1,16 +1,17 @@
 ---
 package: core
-release: 22.7.0
+release: 22.8.0
 lang: es
 title: 'Cómo rastrear el valor anterior de un Signal en Angular 22 sin effect()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0'
+image: 'apps/web/public/assets/social/spotlights/core.png'
 tags: ['Angular', 'Angular22', 'Signals', 'TypeScript', 'DesarrolloWeb']
 ---
 
 ¿Cómo rastreas el valor anterior de un Signal en Angular sin recurrir a `effect()`?
 
-Usar `effect()` para copiar el valor anterior en otro signal escribible introduce desfases asíncronos y código repetitivo. En `@angular-helpers/core@22.7.0`, `previousSignal()` resuelve este caso directamente sobre `linkedSignal()` y `computed()`, manteniéndose 100% síncrono dentro del grafo reactivo.
+Usar `effect()` para copiar el valor anterior en otro signal escribible introduce desfases asíncronos y código repetitivo. En `@angular-helpers/core@22.8.0`, `previousSignal()` resuelve este caso directamente sobre `linkedSignal()` y `computed()`, manteniéndose 100% síncrono dentro del grafo reactivo, ahora junto con tokens DI centralizados de navegador y soporte de `{ injector }`.
 
 Combínalo con `debouncedSignal()` e `injectPlatform()` para estado zoneless y seguro en SSR:
 
@@ -42,9 +43,9 @@ Puntos clave de arquitectura:
 
 - Estado derivado puro: sin frames intermedios desactualizados.
 - Evita escribir en signals dentro de `effect()`.
-- Limpieza automática con `DestroyRef` para temporizadores e `injectWorkerPool()`.
+- Limpieza automática con `DestroyRef` para temporizadores e `injectWorkerPool()`, más soporte explícito de `{ injector }`.
 
 Guía completa y ejemplos:
-https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool
+https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0
 
 #Angular #Angular22 #Signals #TypeScript #DesarrolloWeb
