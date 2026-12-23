@@ -163,6 +163,19 @@ export function storageResource<T, R = void>(
     }
   };
 
+  const persistInBackground = (
+    resolvedKey: string,
+    value: T | undefined,
+    abortSignal?: AbortSignal,
+  ): void => {
+    if (abortSignal?.aborted) {
+      return;
+    }
+    void activeTransport.write(resolvedKey, value, storageOpts).catch((err) => {
+      logger.warn(`[storageResource] Background persistence failed for key: ${resolvedKey}`, err);
+    });
+  };
+
   const { injector: _ignoredInjector, ...restStorageOptions } = options.storageOptions ?? {};
   const storageOpts: StorageSignalOptions<T> = {
     storageType: options.storageType ?? 'local',
@@ -193,16 +206,7 @@ export function storageResource<T, R = void>(
           const hydrated = transferState.get<T | undefined>(stateKey, undefined);
           transferState.remove(stateKey);
           if (hydrated !== undefined) {
-            if (!abortSignal?.aborted) {
-              try {
-                await activeTransport.write(resolvedKey, hydrated, storageOpts);
-              } catch (err) {
-                logger.warn(
-                  `[storageResource] Failed to persist hydrated TransferState value for key: ${resolvedKey}`,
-                  err,
-                );
-              }
-            }
+            persistInBackground(resolvedKey, hydrated, abortSignal);
             return hydrated;
           }
         }
@@ -213,12 +217,7 @@ export function storageResource<T, R = void>(
           const remote = await options.loader({ request: currentReq, abortSignal });
           if (!abortSignal?.aborted) {
             writeTransferState(resolvedKey, remote);
-            void activeTransport.write(resolvedKey, remote, storageOpts).catch((err) => {
-              logger.warn(
-                `[storageResource] Background persistence failed for key: ${resolvedKey}`,
-                err,
-              );
-            });
+            persistInBackground(resolvedKey, remote, abortSignal);
           }
           return remote;
         } catch (netErr) {
@@ -265,8 +264,8 @@ export function storageResource<T, R = void>(
         const fresh = await options.loader({ request: currentReq, abortSignal });
         if (!abortSignal?.aborted) {
           writeTransferState(resolvedKey, fresh);
+          persistInBackground(resolvedKey, fresh, abortSignal);
         }
-        await activeTransport.write(resolvedKey, fresh, storageOpts);
         return fresh;
       }
 
