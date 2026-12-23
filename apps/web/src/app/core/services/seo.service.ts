@@ -17,6 +17,7 @@ export interface SeoMetadata {
   author?: string;
   tags?: readonly string[];
   jsonLd?: Record<string, unknown> | null;
+  robots?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -56,6 +57,11 @@ export class SeoService {
     this.meta.updateTag({ name: 'description', content: description });
     if (config.keywords) {
       this.meta.updateTag({ name: 'keywords', content: config.keywords });
+    }
+    if (config.robots) {
+      this.meta.updateTag({ name: 'robots', content: config.robots });
+    } else {
+      this.clearRobots();
     }
 
     // 3. Open Graph
@@ -144,6 +150,20 @@ export class SeoService {
     if (!existing) {
       this.document.head.appendChild(script);
     }
+  }
+
+  setNotFound(path?: string): void {
+    this.updateMetadata({
+      title: 'Not Found',
+      description:
+        'The requested page could not be found. Search the Angular Helpers documentation or browse a valid section.',
+      url: path ?? this.router?.url ?? '/404',
+      robots: 'noindex, nofollow',
+    });
+  }
+
+  clearRobots(): void {
+    this.meta.removeTag('name="robots"');
   }
 
   private resolveCanonicalUrl(explicitUrl?: string): string {

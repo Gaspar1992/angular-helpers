@@ -1,3 +1,4 @@
+import { RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
@@ -422,25 +423,99 @@ describe('BlogPostComponent', () => {
     });
   });
 
-  it('handles null post gracefully and clears pending copy timers on repeated clicks and destroy', async () => {
-    const emptyFixture = TestBed.createComponent(BlogPostComponent);
-    emptyFixture.componentRef.setInput('post', null);
-    emptyFixture.detectChanges();
-    expect(emptyFixture.componentInstance.canonicalUrl()).toBe('');
-    expect(emptyFixture.componentInstance.linkedInShareUrl()).toBe('');
-    emptyFixture.componentInstance.copyPostLink();
-    expect(writeTextMock).not.toHaveBeenCalled();
+  it('renders a dedicated network error state with a Retry button that reloads the current route', async () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/blog/worker-http-performance-boost');
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      status: 'error',
+      slug: 'worker-http-performance-boost',
+      error: new Error('Offline'),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const errorView = el.querySelector('[data-testid="blog-post-error"]');
+    expect(errorView).not.toBeNull();
+    expect(errorView?.getAttribute('role')).toBe('alert');
+    expect(errorView?.textContent).toContain("Couldn't load this article");
+    expect(el.querySelector('[data-testid="blog-post-not-found"]')).toBeNull();
+
+    const retryBtn = el.querySelector<HTMLButtonElement>('[data-testid="blog-post-retry-btn"]');
+    expect(retryBtn?.textContent?.trim()).toBe('Retry');
+    retryBtn?.click();
+
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/blog/worker-http-performance-boost', {
+      onSameUrlNavigation: 'reload',
+    });
+  });
+
+  it('renders Article not found state when resolution is not-found', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      status: 'not-found',
+      slug: 'unknown-slug',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const notFoundView = el.querySelector('[data-testid="blog-post-not-found"]');
+    expect(notFoundView).not.toBeNull();
+    expect(notFoundView?.textContent).toContain('Article not found');
+    expect(el.querySelector('[data-testid="blog-post-error"]')).toBeNull();
+  });
+
+  it('defaults to not-found when post input and route data are null and skips copyPostLink with empty URL', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.resolution().status).toBe('not-found');
+    expect(fixture.componentInstance.canonicalUrl()).toBe('');
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
+
+    fixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+  });
+
+  it('sets HTTP 404 on RESPONSE_INIT when blog post resolution is not-found', () => {
+    const responseInit: ResponseInit = { status: 200 };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        { provide: RESPONSE_INIT, useValue: responseInit },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', { status: 'not-found', slug: 'missing' });
+    fixture.detectChanges();
+
+    expect(responseInit.status).toBe(404);
+  });
+
+  it('clears pending copy reset timer on repeated copyPostLink clicks and component destroy', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
 
     fixture.componentInstance.copyPostLink();
     await Promise.resolve();
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+
+    // Second click clears existing timer before starting a new one
     fixture.componentInstance.copyPostLink();
     await Promise.resolve();
     expect(fixture.componentInstance.copiedLink()).toBe(true);
 
+    // Destroy while timer is active clears it without throwing
     fixture.destroy();
   });
 });
