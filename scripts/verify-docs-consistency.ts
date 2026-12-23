@@ -101,8 +101,8 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
  * will fail CI.
  */
 const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
-  // Low-level internal utilities re-exported from @angular-helpers/core/utils
-  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables']),
+  // Low-level internal utilities re-exported from @angular-helpers/core/utils and shared pausable controller plumbing
+  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables', 'createPausable']),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
@@ -155,6 +155,11 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectDocumentTitle',
     'injectMousePosition',
     'injectWindowScroll',
+    'injectWindowSize',
+    'injectEventListener',
+    'injectClickOutside',
+    'injectElementBounding',
+    'injectActiveElement',
     'injectPermissionState',
     'injectFullscreen',
     'injectNotifications',
