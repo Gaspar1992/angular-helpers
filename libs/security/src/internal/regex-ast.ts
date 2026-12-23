@@ -170,10 +170,19 @@ function complementRanges(ranges: readonly CharRange[]): CharRange[] {
   return result;
 }
 
+function appendRanges(target: CharRange[], source: CharSet): void {
+  for (let i = 0; i < source.length; i++) {
+    target.push(source[i]);
+  }
+}
+
 function unionCharSets(a: CharSet, b: CharSet): CharSet {
   if (a.length === 0) return b;
   if (b.length === 0) return a;
-  return normalizeRanges([...a, ...b]);
+  const combined: CharRange[] = [];
+  appendRanges(combined, a);
+  appendRanges(combined, b);
+  return normalizeRanges(combined);
 }
 
 function charSetsIntersect(a: CharSet, b: CharSet): boolean {
@@ -561,19 +570,12 @@ class RegexParser {
       min = 0;
       max = 1;
     } else if (ch === '{') {
-      const match = /^\{(\d+)(?:,(\d*))?\}/.exec(this.pattern.slice(this.pos));
-      if (!match) {
+      const parsed = this.tryParseBracedQuantifier();
+      if (!parsed) {
         return atom;
       }
-      min = Number.parseInt(match[1], 10);
-      if (match[2] === undefined) {
-        max = min;
-      } else if (match[2] === '') {
-        max = Infinity;
-      } else {
-        max = Number.parseInt(match[2], 10);
-      }
-      this.pos += match[0].length;
+      min = parsed.min;
+      max = parsed.max;
       braced = true;
     } else {
       return atom;
@@ -594,6 +596,58 @@ class RegexParser {
       braced,
     };
   }
+
+  private tryParseBracedQuantifier(): { min: number; max: number } | null {
+    const pattern = this.pattern;
+    const len = pattern.length;
+    let cursor = this.pos + 1; // skip '{'
+
+    const minStart = cursor;
+    let min = 0;
+    while (cursor < len) {
+      const code = pattern.charCodeAt(cursor);
+      if (code < 48 || code > 57) {
+        break;
+      }
+      min = min * 10 + (code - 48);
+      cursor++;
+    }
+    if (cursor === minStart || cursor >= len) {
+      return null;
+    }
+
+    const sepCode = pattern.charCodeAt(cursor);
+    if (sepCode === 125) {
+      // '}'
+      this.pos = cursor + 1;
+      return { min, max: min };
+    }
+    if (sepCode !== 44) {
+      // ','
+      return null;
+    }
+
+    cursor++; // skip ','
+    const maxStart = cursor;
+    let max = 0;
+    while (cursor < len) {
+      const code = pattern.charCodeAt(cursor);
+      if (code < 48 || code > 57) {
+        break;
+      }
+      max = max * 10 + (code - 48);
+      cursor++;
+    }
+    if (cursor >= len || pattern.charCodeAt(cursor) !== 125) {
+      return null;
+    }
+
+    this.pos = cursor + 1;
+    return {
+      min,
+      max: cursor === maxStart ? Infinity : max,
+    };
+  }
 }
 
 /**
@@ -601,105 +655,6 @@ class RegexParser {
  */
 export function parseRegexAst(pattern: string): DisjunctionNode {
   return new RegexParser(pattern).parse();
-}
-
-function canMatchEmpty(node: RegexAstNode): boolean {
-  switch (node.type) {
-    case 'Disjunction':
-      return node.alternatives.some((alt) => canMatchEmpty(alt));
-    case 'Sequence':
-      return node.elements.every((el) => canMatchEmpty(el));
-    case 'Quantifier':
-      return node.min === 0 || canMatchEmpty(node.child);
-    case 'Group':
-      return canMatchEmpty(node.body);
-    case 'Assertion':
-      return true;
-    case 'Backreference':
-      return true; // Conservative: captured group may have matched empty
-    case 'CharClass':
-    case 'Dot':
-    case 'Literal':
-    case 'Shorthand':
-      return false;
-  }
-}
-
-function firstChars(node: RegexAstNode): CharSet {
-  switch (node.type) {
-    case 'Disjunction': {
-      let acc: CharSet = [];
-      for (const alt of node.alternatives) {
-        acc = unionCharSets(acc, firstChars(alt));
-      }
-      return acc;
-    }
-    case 'Sequence': {
-      let acc: CharSet = [];
-      for (const el of node.elements) {
-        acc = unionCharSets(acc, firstChars(el));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return acc;
-    }
-    case 'Quantifier':
-      return node.max === 0 ? [] : firstChars(node.child);
-    case 'Group':
-      return firstChars(node.body);
-    case 'Assertion':
-      return [];
-    case 'CharClass':
-      return node.charSet;
-    case 'Dot':
-      return DOT_RANGES;
-    case 'Literal':
-      return [[node.codePoint, node.codePoint]];
-    case 'Shorthand':
-      return shorthandCharSet(node.kind);
-    case 'Backreference':
-      return ANY_CHAR_RANGES;
-  }
-}
-
-function lastChars(node: RegexAstNode): CharSet {
-  switch (node.type) {
-    case 'Disjunction': {
-      let acc: CharSet = [];
-      for (const alt of node.alternatives) {
-        acc = unionCharSets(acc, lastChars(alt));
-      }
-      return acc;
-    }
-    case 'Sequence': {
-      let acc: CharSet = [];
-      for (let i = node.elements.length - 1; i >= 0; i--) {
-        const el = node.elements[i];
-        acc = unionCharSets(acc, lastChars(el));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return acc;
-    }
-    case 'Quantifier':
-      return node.max === 0 ? [] : lastChars(node.child);
-    case 'Group':
-      return lastChars(node.body);
-    case 'Assertion':
-      return [];
-    case 'CharClass':
-      return node.charSet;
-    case 'Dot':
-      return DOT_RANGES;
-    case 'Literal':
-      return [[node.codePoint, node.codePoint]];
-    case 'Shorthand':
-      return shorthandCharSet(node.kind);
-    case 'Backreference':
-      return ANY_CHAR_RANGES;
-  }
 }
 
 function isVariableQuantifier(node: QuantifierNode): boolean {
@@ -714,141 +669,206 @@ function isVariableRepeatingQuantifier(node: RegexAstNode): node is QuantifierNo
   return node.type === 'Quantifier' && isRepeatingQuantifier(node) && isVariableQuantifier(node);
 }
 
-function extractTrailingVariableRepeatingQuantifiers(
-  node: RegexAstNode,
-  depth = 0,
-): QuantifierNode[] {
-  if (depth > MAX_NESTING_DEPTH) {
-    return [];
-  }
-  if (isVariableRepeatingQuantifier(node)) {
-    return [node];
-  }
-  switch (node.type) {
-    case 'Group':
-      return extractTrailingVariableRepeatingQuantifiers(node.body, depth + 1);
-    case 'Disjunction': {
-      const result: QuantifierNode[] = [];
-      for (const alt of node.alternatives) {
-        result.push(...extractTrailingVariableRepeatingQuantifiers(alt, depth));
-      }
-      return result;
+interface ActiveInterval {
+  readonly index: number;
+  readonly end: number;
+}
+
+interface SweepEvent {
+  readonly start: number;
+  readonly end: number;
+  readonly index: number;
+  readonly isRight: boolean;
+}
+
+function pushMinHeap(heap: ActiveInterval[], item: ActiveInterval): void {
+  heap.push(item);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    if (heap[parent].index <= heap[i].index) {
+      break;
     }
-    case 'Sequence': {
-      const result: QuantifierNode[] = [];
-      for (let i = node.elements.length - 1; i >= 0; i--) {
-        const el = node.elements[i];
-        result.push(...extractTrailingVariableRepeatingQuantifiers(el, depth));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return result;
-    }
-    default:
-      return [];
+    const tmp = heap[parent];
+    heap[parent] = heap[i];
+    heap[i] = tmp;
+    i = parent;
   }
 }
 
-function extractLeadingVariableRepeatingQuantifiers(
-  node: RegexAstNode,
-  depth = 0,
-): QuantifierNode[] {
-  if (depth > MAX_NESTING_DEPTH) {
-    return [];
+function popMinHeap(heap: ActiveInterval[]): void {
+  const last = heap.pop();
+  if (heap.length === 0 || !last) {
+    return;
   }
-  if (isVariableRepeatingQuantifier(node)) {
-    return [node];
-  }
-  switch (node.type) {
-    case 'Group':
-      return extractLeadingVariableRepeatingQuantifiers(node.body, depth + 1);
-    case 'Disjunction': {
-      const result: QuantifierNode[] = [];
-      for (const alt of node.alternatives) {
-        result.push(...extractLeadingVariableRepeatingQuantifiers(alt, depth));
-      }
-      return result;
+  heap[0] = last;
+  let i = 0;
+  const n = heap.length;
+  while (true) {
+    const left = (i << 1) + 1;
+    const right = left + 1;
+    let smallest = i;
+    if (left < n && heap[left].index < heap[smallest].index) {
+      smallest = left;
     }
-    case 'Sequence': {
-      const result: QuantifierNode[] = [];
-      for (const el of node.elements) {
-        result.push(...extractLeadingVariableRepeatingQuantifiers(el, depth));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return result;
+    if (right < n && heap[right].index < heap[smallest].index) {
+      smallest = right;
     }
-    default:
-      return [];
+    if (smallest === i) {
+      break;
+    }
+    const tmp = heap[i];
+    heap[i] = heap[smallest];
+    heap[smallest] = tmp;
+    i = smallest;
   }
 }
 
-function overlappingSeparatorCharSet(
-  node: RegexAstNode,
-  leftLast: CharSet,
-  leftFirst: CharSet,
-  depth = 0,
-): CharSet | null {
-  if (depth > MAX_NESTING_DEPTH) {
-    return null;
+function pushMaxHeap(heap: ActiveInterval[], item: ActiveInterval): void {
+  heap.push(item);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    if (heap[parent].index >= heap[i].index) {
+      break;
+    }
+    const tmp = heap[parent];
+    heap[parent] = heap[i];
+    heap[i] = tmp;
+    i = parent;
+  }
+}
+
+function popMaxHeap(heap: ActiveInterval[]): void {
+  const last = heap.pop();
+  if (heap.length === 0 || !last) {
+    return;
+  }
+  heap[0] = last;
+  let i = 0;
+  const n = heap.length;
+  while (true) {
+    const left = (i << 1) + 1;
+    const right = left + 1;
+    let largest = i;
+    if (left < n && heap[left].index > heap[largest].index) {
+      largest = left;
+    }
+    if (right < n && heap[right].index > heap[largest].index) {
+      largest = right;
+    }
+    if (largest === i) {
+      break;
+    }
+    const tmp = heap[i];
+    heap[i] = heap[largest];
+    heap[largest] = tmp;
+    i = largest;
+  }
+}
+
+/**
+ * For a maximal nullable run `[runStart, runEnd]` with optional non-nullable terminator `endIdx`,
+ * marks `matched[i] = true` for every `i` in `[runStart, runEnd]` whose `leftCombined[i]`
+ * intersects `elRightFirst[j]` for at least one `j` in `(i, endIdx]`.
+ * Runs in O((L + R) log (L + R)) time using an interval sweep-line with lazy binary heaps.
+ */
+function markNullableRunOverlaps(
+  runStart: number,
+  runEnd: number,
+  endIdx: number,
+  leftCombinedByIndex: readonly (CharSet | null)[],
+  elRightFirst: readonly CharSet[],
+  matched: Uint8Array,
+): void {
+  const events: SweepEvent[] = [];
+
+  for (let i = runStart; i <= runEnd; i++) {
+    const leftSet = leftCombinedByIndex[i];
+    if (!leftSet || leftSet.length === 0) {
+      continue;
+    }
+    for (let r = 0; r < leftSet.length; r++) {
+      const [start, end] = leftSet[r];
+      events.push({ start, end, index: i, isRight: false });
+    }
   }
 
-  switch (node.type) {
-    case 'Literal': {
-      const charSet: CharSet = [[node.codePoint, node.codePoint]];
-      return charSetsIntersect(leftLast, charSet) || charSetsIntersect(leftFirst, charSet)
-        ? charSet
-        : null;
-    }
-    case 'CharClass':
-      return charSetsIntersect(leftLast, node.charSet) || charSetsIntersect(leftFirst, node.charSet)
-        ? node.charSet
-        : null;
-    case 'Shorthand': {
-      const charSet = shorthandCharSet(node.kind);
-      return charSetsIntersect(leftLast, charSet) || charSetsIntersect(leftFirst, charSet)
-        ? charSet
-        : null;
-    }
-    case 'Dot':
-      return charSetsIntersect(leftLast, DOT_RANGES) || charSetsIntersect(leftFirst, DOT_RANGES)
-        ? DOT_RANGES
-        : null;
-    case 'Group':
-      return overlappingSeparatorCharSet(node.body, leftLast, leftFirst, depth + 1);
-    case 'Sequence': {
-      let acc: CharSet = [];
-      for (const el of node.elements) {
-        if (canMatchEmpty(el)) {
-          continue;
-        }
-        const elCharSet = overlappingSeparatorCharSet(el, leftLast, leftFirst, depth);
-        if (elCharSet === null) {
-          return null;
-        }
-        acc = unionCharSets(acc, elCharSet);
-      }
-      return acc;
-    }
-    case 'Disjunction': {
-      let acc: CharSet = [];
-      let hasBridgeableAlt = false;
-      for (const alt of node.alternatives) {
-        const altCharSet = overlappingSeparatorCharSet(alt, leftLast, leftFirst, depth);
-        if (altCharSet !== null) {
-          hasBridgeableAlt = true;
-          acc = unionCharSets(acc, altCharSet);
-        }
-      }
-      return hasBridgeableAlt ? acc : null;
-    }
-    case 'Quantifier':
-      return overlappingSeparatorCharSet(node.child, leftLast, leftFirst, depth);
-    default:
-      return null;
+  if (events.length === 0) {
+    return;
   }
+
+  let hasRightEvents = false;
+  for (let j = runStart + 1; j <= endIdx; j++) {
+    const rightSet = elRightFirst[j];
+    if (rightSet.length === 0) {
+      continue;
+    }
+    hasRightEvents = true;
+    for (let r = 0; r < rightSet.length; r++) {
+      const [start, end] = rightSet[r];
+      events.push({ start, end, index: j, isRight: true });
+    }
+  }
+
+  if (!hasRightEvents) {
+    return;
+  }
+
+  // Sort by start ascending; at equal start, process LEFT (false) before RIGHT (true)
+  events.sort((a, b) => a.start - b.start || (a.isRight ? 1 : 0) - (b.isRight ? 1 : 0));
+
+  const leftMinHeap: ActiveInterval[] = [];
+  const rightMaxHeap: ActiveInterval[] = [];
+
+  for (let e = 0; e < events.length; e++) {
+    const ev = events[e];
+    const pos = ev.start;
+    if (!ev.isRight) {
+      if (matched[ev.index] !== 0) {
+        continue;
+      }
+      while (rightMaxHeap.length > 0 && rightMaxHeap[0].end < pos) {
+        popMaxHeap(rightMaxHeap);
+      }
+      if (rightMaxHeap.length > 0 && rightMaxHeap[0].index > ev.index) {
+        matched[ev.index] = 1;
+      } else {
+        pushMinHeap(leftMinHeap, { index: ev.index, end: ev.end });
+      }
+    } else {
+      pushMaxHeap(rightMaxHeap, { index: ev.index, end: ev.end });
+      while (leftMinHeap.length > 0) {
+        const top = leftMinHeap[0];
+        if (top.end < pos) {
+          popMinHeap(leftMinHeap);
+        } else if (top.index < ev.index) {
+          popMinHeap(leftMinHeap);
+          matched[top.index] = 1;
+        } else {
+          break;
+        }
+      }
+    }
+  }
+}
+
+function hasOverlappingIntervals(ranges: CharRange[]): boolean {
+  if (ranges.length <= 1) {
+    return false;
+  }
+  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let maxEnd = ranges[0][1];
+  for (let i = 1; i < ranges.length; i++) {
+    const [start, end] = ranges[i];
+    if (start <= maxEnd) {
+      return true;
+    }
+    if (end > maxEnd) {
+      maxEnd = end;
+    }
+  }
+  return false;
 }
 
 /**
@@ -871,6 +891,387 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     maxGroupDepth: 0,
   };
 
+  // Per-invocation memoization caches (scoped strictly to this analyzeRegexAst call)
+  const canMatchEmptyCache = new Map<RegexAstNode, boolean>();
+  const firstCharsCache = new Map<RegexAstNode, CharSet>();
+  const lastCharsCache = new Map<RegexAstNode, CharSet>();
+  const trailingQuantifiersCache = new Map<RegexAstNode, readonly QuantifierNode[]>();
+  const leadingQuantifiersCache = new Map<RegexAstNode, readonly QuantifierNode[]>();
+
+  const canMatchEmpty = (node: RegexAstNode): boolean => {
+    const cached = canMatchEmptyCache.get(node);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result: boolean;
+    switch (node.type) {
+      case 'Disjunction':
+        result = node.alternatives.some((alt) => canMatchEmpty(alt));
+        break;
+      case 'Sequence':
+        result = node.elements.every((el) => canMatchEmpty(el));
+        break;
+      case 'Quantifier':
+        result = node.min === 0 || canMatchEmpty(node.child);
+        break;
+      case 'Group':
+        result = canMatchEmpty(node.body);
+        break;
+      case 'Assertion':
+        result = true;
+        break;
+      case 'Backreference':
+        result = true; // Conservative: captured group may have matched empty
+        break;
+      case 'CharClass':
+      case 'Dot':
+      case 'Literal':
+      case 'Shorthand':
+        result = false;
+        break;
+    }
+    canMatchEmptyCache.set(node, result);
+    return result;
+  };
+
+  const firstChars = (node: RegexAstNode): CharSet => {
+    const cached = firstCharsCache.get(node);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result: CharSet;
+    switch (node.type) {
+      case 'Disjunction': {
+        if (node.alternatives.length === 1) {
+          result = firstChars(node.alternatives[0]);
+        } else {
+          const ranges: CharRange[] = [];
+          for (let i = 0; i < node.alternatives.length; i++) {
+            appendRanges(ranges, firstChars(node.alternatives[i]));
+          }
+          result = normalizeRanges(ranges);
+        }
+        break;
+      }
+      case 'Sequence': {
+        let single: CharSet | undefined;
+        let ranges: CharRange[] | undefined;
+        for (let i = 0; i < node.elements.length; i++) {
+          const el = node.elements[i];
+          const elChars = firstChars(el);
+          if (elChars.length > 0) {
+            if (single === undefined && ranges === undefined) {
+              single = elChars;
+            } else {
+              if (ranges === undefined) {
+                ranges = [];
+                if (single !== undefined) {
+                  appendRanges(ranges, single);
+                  single = undefined;
+                }
+              }
+              appendRanges(ranges, elChars);
+            }
+          }
+          if (!canMatchEmpty(el)) {
+            break;
+          }
+        }
+        if (ranges !== undefined) {
+          result = normalizeRanges(ranges);
+        } else {
+          result = single ?? [];
+        }
+        break;
+      }
+      case 'Quantifier':
+        result = node.max === 0 ? [] : firstChars(node.child);
+        break;
+      case 'Group':
+        result = firstChars(node.body);
+        break;
+      case 'Assertion':
+        result = [];
+        break;
+      case 'CharClass':
+        result = node.charSet;
+        break;
+      case 'Dot':
+        result = DOT_RANGES;
+        break;
+      case 'Literal':
+        result = [[node.codePoint, node.codePoint]];
+        break;
+      case 'Shorthand':
+        result = shorthandCharSet(node.kind);
+        break;
+      case 'Backreference':
+        result = ANY_CHAR_RANGES;
+        break;
+    }
+    firstCharsCache.set(node, result);
+    return result;
+  };
+
+  const lastChars = (node: RegexAstNode): CharSet => {
+    const cached = lastCharsCache.get(node);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result: CharSet;
+    switch (node.type) {
+      case 'Disjunction': {
+        if (node.alternatives.length === 1) {
+          result = lastChars(node.alternatives[0]);
+        } else {
+          const ranges: CharRange[] = [];
+          for (let i = 0; i < node.alternatives.length; i++) {
+            appendRanges(ranges, lastChars(node.alternatives[i]));
+          }
+          result = normalizeRanges(ranges);
+        }
+        break;
+      }
+      case 'Sequence': {
+        let single: CharSet | undefined;
+        let ranges: CharRange[] | undefined;
+        for (let i = node.elements.length - 1; i >= 0; i--) {
+          const el = node.elements[i];
+          const elChars = lastChars(el);
+          if (elChars.length > 0) {
+            if (single === undefined && ranges === undefined) {
+              single = elChars;
+            } else {
+              if (ranges === undefined) {
+                ranges = [];
+                if (single !== undefined) {
+                  appendRanges(ranges, single);
+                  single = undefined;
+                }
+              }
+              appendRanges(ranges, elChars);
+            }
+          }
+          if (!canMatchEmpty(el)) {
+            break;
+          }
+        }
+        if (ranges !== undefined) {
+          result = normalizeRanges(ranges);
+        } else {
+          result = single ?? [];
+        }
+        break;
+      }
+      case 'Quantifier':
+        result = node.max === 0 ? [] : lastChars(node.child);
+        break;
+      case 'Group':
+        result = lastChars(node.body);
+        break;
+      case 'Assertion':
+        result = [];
+        break;
+      case 'CharClass':
+        result = node.charSet;
+        break;
+      case 'Dot':
+        result = DOT_RANGES;
+        break;
+      case 'Literal':
+        result = [[node.codePoint, node.codePoint]];
+        break;
+      case 'Shorthand':
+        result = shorthandCharSet(node.kind);
+        break;
+      case 'Backreference':
+        result = ANY_CHAR_RANGES;
+        break;
+    }
+    lastCharsCache.set(node, result);
+    return result;
+  };
+
+  const extractTrailingVariableRepeatingQuantifiers = (
+    node: RegexAstNode,
+    depth = 0,
+  ): readonly QuantifierNode[] => {
+    if (depth > MAX_NESTING_DEPTH) {
+      return [];
+    }
+    const cached = trailingQuantifiersCache.get(node);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result: readonly QuantifierNode[];
+    if (isVariableRepeatingQuantifier(node)) {
+      result = [node];
+    } else {
+      switch (node.type) {
+        case 'Group':
+          result = extractTrailingVariableRepeatingQuantifiers(node.body, depth + 1);
+          break;
+        case 'Disjunction': {
+          if (node.alternatives.length === 1) {
+            result = extractTrailingVariableRepeatingQuantifiers(node.alternatives[0], depth);
+          } else {
+            const collected: QuantifierNode[] = [];
+            for (let i = 0; i < node.alternatives.length; i++) {
+              const altResult = extractTrailingVariableRepeatingQuantifiers(
+                node.alternatives[i],
+                depth,
+              );
+              for (let k = 0; k < altResult.length; k++) {
+                collected.push(altResult[k]);
+              }
+            }
+            result = collected;
+          }
+          break;
+        }
+        case 'Sequence': {
+          const collected: QuantifierNode[] = [];
+          for (let i = node.elements.length - 1; i >= 0; i--) {
+            const el = node.elements[i];
+            const elResult = extractTrailingVariableRepeatingQuantifiers(el, depth);
+            for (let k = 0; k < elResult.length; k++) {
+              collected.push(elResult[k]);
+            }
+            if (!canMatchEmpty(el)) {
+              break;
+            }
+          }
+          result = collected;
+          break;
+        }
+        default:
+          result = [];
+          break;
+      }
+    }
+    trailingQuantifiersCache.set(node, result);
+    return result;
+  };
+
+  const extractLeadingVariableRepeatingQuantifiers = (
+    node: RegexAstNode,
+    depth = 0,
+  ): readonly QuantifierNode[] => {
+    if (depth > MAX_NESTING_DEPTH) {
+      return [];
+    }
+    const cached = leadingQuantifiersCache.get(node);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result: readonly QuantifierNode[];
+    if (isVariableRepeatingQuantifier(node)) {
+      result = [node];
+    } else {
+      switch (node.type) {
+        case 'Group':
+          result = extractLeadingVariableRepeatingQuantifiers(node.body, depth + 1);
+          break;
+        case 'Disjunction': {
+          if (node.alternatives.length === 1) {
+            result = extractLeadingVariableRepeatingQuantifiers(node.alternatives[0], depth);
+          } else {
+            const collected: QuantifierNode[] = [];
+            for (let i = 0; i < node.alternatives.length; i++) {
+              const altResult = extractLeadingVariableRepeatingQuantifiers(
+                node.alternatives[i],
+                depth,
+              );
+              for (let k = 0; k < altResult.length; k++) {
+                collected.push(altResult[k]);
+              }
+            }
+            result = collected;
+          }
+          break;
+        }
+        case 'Sequence': {
+          const collected: QuantifierNode[] = [];
+          for (let i = 0; i < node.elements.length; i++) {
+            const el = node.elements[i];
+            const elResult = extractLeadingVariableRepeatingQuantifiers(el, depth);
+            for (let k = 0; k < elResult.length; k++) {
+              collected.push(elResult[k]);
+            }
+            if (!canMatchEmpty(el)) {
+              break;
+            }
+          }
+          result = collected;
+          break;
+        }
+        default:
+          result = [];
+          break;
+      }
+    }
+    leadingQuantifiersCache.set(node, result);
+    return result;
+  };
+
+  const overlappingSeparatorCharSet = (
+    node: RegexAstNode,
+    leftCombined: CharSet,
+    depth = 0,
+  ): CharSet | null => {
+    if (depth > MAX_NESTING_DEPTH) {
+      return null;
+    }
+
+    switch (node.type) {
+      case 'Literal': {
+        const charSet: CharSet = [[node.codePoint, node.codePoint]];
+        return charSetsIntersect(leftCombined, charSet) ? charSet : null;
+      }
+      case 'CharClass':
+        return charSetsIntersect(leftCombined, node.charSet) ? node.charSet : null;
+      case 'Shorthand': {
+        const charSet = shorthandCharSet(node.kind);
+        return charSetsIntersect(leftCombined, charSet) ? charSet : null;
+      }
+      case 'Dot':
+        return charSetsIntersect(leftCombined, DOT_RANGES) ? DOT_RANGES : null;
+      case 'Group':
+        return overlappingSeparatorCharSet(node.body, leftCombined, depth + 1);
+      case 'Sequence': {
+        const ranges: CharRange[] = [];
+        for (let i = 0; i < node.elements.length; i++) {
+          const el = node.elements[i];
+          if (canMatchEmpty(el)) {
+            continue;
+          }
+          const elCharSet = overlappingSeparatorCharSet(el, leftCombined, depth);
+          if (elCharSet === null) {
+            return null;
+          }
+          appendRanges(ranges, elCharSet);
+        }
+        return normalizeRanges(ranges);
+      }
+      case 'Disjunction': {
+        const ranges: CharRange[] = [];
+        let hasBridgeableAlt = false;
+        for (let i = 0; i < node.alternatives.length; i++) {
+          const altCharSet = overlappingSeparatorCharSet(node.alternatives[i], leftCombined, depth);
+          if (altCharSet !== null) {
+            hasBridgeableAlt = true;
+            appendRanges(ranges, altCharSet);
+          }
+        }
+        return hasBridgeableAlt ? normalizeRanges(ranges) : null;
+      }
+      case 'Quantifier':
+        return overlappingSeparatorCharSet(node.child, leftCombined, depth);
+      default:
+        return null;
+    }
+  };
+
   interface WalkContext {
     inRepeatingQuantifier: boolean;
     inVariableRepeatingQuantifier: boolean;
@@ -881,18 +1282,23 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     switch (node.type) {
       case 'Disjunction': {
         if (ctx.inRepeatingQuantifier && node.alternatives.length > 1) {
-          const altFirstSets = node.alternatives.map((alt) => firstChars(alt));
+          let nullableCount = 0;
           let hasOverlap = false;
-          for (let i = 0; i < node.alternatives.length && !hasOverlap; i++) {
-            for (let j = i + 1; j < node.alternatives.length; j++) {
-              if (
-                charSetsIntersect(altFirstSets[i], altFirstSets[j]) ||
-                (canMatchEmpty(node.alternatives[i]) && canMatchEmpty(node.alternatives[j]))
-              ) {
+          for (let i = 0; i < node.alternatives.length; i++) {
+            if (canMatchEmpty(node.alternatives[i])) {
+              nullableCount++;
+              if (nullableCount >= 2) {
                 hasOverlap = true;
                 break;
               }
             }
+          }
+          if (!hasOverlap) {
+            const allRanges: CharRange[] = [];
+            for (let i = 0; i < node.alternatives.length; i++) {
+              appendRanges(allRanges, firstChars(node.alternatives[i]));
+            }
+            hasOverlap = hasOverlappingIntervals(allRanges);
           }
           if (hasOverlap) {
             findings.overlappingAlternations++;
@@ -907,44 +1313,172 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
       case 'Sequence': {
         // Check for adjacent ambiguous quantifiers (possibly separated by nullable elements
         // or non-nullable separators that can be bridged by characters overlapping with
-        // the preceding quantifier)
+        // the preceding quantifier).
         const elements = node.elements;
-        for (let i = 0; i < elements.length; i++) {
-          const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(elements[i]);
-          if (leftQuantifiers.length === 0) continue;
+        const n = elements.length;
+        if (n > 1) {
+          const elNullable = new Uint8Array(n);
+          const elRightFirst: CharSet[] = [];
+          const leftCombinedByIndex: (CharSet | null)[] = [];
+          let anyLeftQuantifier = false;
 
-          let leftLast: CharSet = [];
-          let leftFirst: CharSet = [];
-          for (const q of leftQuantifiers) {
-            leftLast = unionCharSets(leftLast, lastChars(q));
-            leftFirst = unionCharSets(leftFirst, firstChars(q));
+          for (let i = 0; i < n; i++) {
+            const el = elements[i];
+            elNullable[i] = canMatchEmpty(el) ? 1 : 0;
+
+            const rightQuantifiers = extractLeadingVariableRepeatingQuantifiers(el);
+            if (rightQuantifiers.length === 0) {
+              elRightFirst.push([]);
+            } else if (rightQuantifiers.length === 1) {
+              elRightFirst.push(firstChars(rightQuantifiers[0]));
+            } else {
+              const ranges: CharRange[] = [];
+              for (let k = 0; k < rightQuantifiers.length; k++) {
+                appendRanges(ranges, firstChars(rightQuantifiers[k]));
+              }
+              elRightFirst.push(normalizeRanges(ranges));
+            }
+
+            if (i < n - 1) {
+              const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(el);
+              if (leftQuantifiers.length === 0) {
+                leftCombinedByIndex.push(null);
+              } else {
+                anyLeftQuantifier = true;
+                const ranges: CharRange[] = [];
+                for (let k = 0; k < leftQuantifiers.length; k++) {
+                  const q = leftQuantifiers[k];
+                  appendRanges(ranges, lastChars(q));
+                  appendRanges(ranges, firstChars(q));
+                }
+                leftCombinedByIndex.push(normalizeRanges(ranges));
+              }
+            } else {
+              leftCombinedByIndex.push(null);
+            }
           }
 
-          let separatorChars: CharSet = [];
-          for (let j = i + 1; j < elements.length; j++) {
-            const right = elements[j];
-            const rightQuantifiers = extractLeadingVariableRepeatingQuantifiers(right);
-            if (rightQuantifiers.length > 0) {
-              let rightFirst: CharSet = [];
-              for (const q of rightQuantifiers) {
-                rightFirst = unionCharSets(rightFirst, firstChars(q));
+          if (anyLeftQuantifier) {
+            // For each position k, nextNonNullable[k] is the smallest index >= k that is
+            // non-nullable, or n if all elements from k to n - 1 are nullable.
+            const nextNonNullable = new Int32Array(n);
+            let nextNonNull = n;
+            for (let k = n - 1; k >= 0; k--) {
+              if (elNullable[k] === 0) {
+                nextNonNull = k;
               }
-              if (
-                charSetsIntersect(leftLast, rightFirst) ||
-                charSetsIntersect(leftFirst, rightFirst) ||
-                (separatorChars.length > 0 && charSetsIntersect(separatorChars, rightFirst))
-              ) {
-                findings.adjacentAmbiguousQuantifiers++;
-                break;
-              }
+              nextNonNullable[k] = nextNonNull;
             }
-            if (!canMatchEmpty(right)) {
-              const sepCharSet = overlappingSeparatorCharSet(right, leftLast, leftFirst);
-              if (sepCharSet !== null) {
-                separatorChars = unionCharSets(separatorChars, sepCharSet);
+
+            // Precompute per-maximal-nullable-run union of elRightFirst across [runStart, endIdx]
+            // (where endIdx = min(nextNonNullable[runStart], n - 1)) and Phase-1 matches inside
+            // each nullable run.
+            const runUnionRightFirst = new Map<number, CharSet>();
+            const matchedInRun = new Uint8Array(n);
+
+            for (let k = 0; k < n;) {
+              if (elNullable[k] === 0) {
+                k++;
                 continue;
               }
-              break;
+              const runStart = k;
+              const termIdx = nextNonNullable[k];
+              const runEnd = termIdx - 1;
+              const endIdx = termIdx < n ? termIdx : n - 1;
+
+              if (runStart > 0) {
+                const unionRanges: CharRange[] = [];
+                for (let m = runStart; m <= endIdx; m++) {
+                  appendRanges(unionRanges, elRightFirst[m]);
+                }
+                runUnionRightFirst.set(runStart, normalizeRanges(unionRanges));
+              }
+
+              if (runEnd >= runStart) {
+                markNullableRunOverlaps(
+                  runStart,
+                  runEnd,
+                  endIdx,
+                  leftCombinedByIndex,
+                  elRightFirst,
+                  matchedInRun,
+                );
+              }
+
+              k = termIdx;
+            }
+
+            for (let i = 0; i < n - 1; i++) {
+              const leftCombined = leftCombinedByIndex[i];
+              if (leftCombined === null) {
+                continue;
+              }
+
+              // Phase 1: check up to and including the first non-nullable element after i.
+              let j: number;
+              if (elNullable[i] === 1) {
+                if (matchedInRun[i] === 1) {
+                  findings.adjacentAmbiguousQuantifiers++;
+                  continue;
+                }
+                j = nextNonNullable[i];
+              } else {
+                const nextIdx = i + 1;
+                if (elNullable[nextIdx] === 1) {
+                  const runRight = runUnionRightFirst.get(nextIdx) ?? [];
+                  if (runRight.length > 0 && charSetsIntersect(leftCombined, runRight)) {
+                    findings.adjacentAmbiguousQuantifiers++;
+                    continue;
+                  }
+                  j = nextNonNullable[nextIdx];
+                } else {
+                  const rightFirst = elRightFirst[nextIdx];
+                  if (rightFirst.length > 0 && charSetsIntersect(leftCombined, rightFirst)) {
+                    findings.adjacentAmbiguousQuantifiers++;
+                    continue;
+                  }
+                  j = nextIdx;
+                }
+              }
+
+              // Phase 2: elements[j] is non-nullable (if j < n) and its elRightFirst[j] was
+              // already checked in Phase 1. Check separator bridging and continue across any
+              // subsequent bridged separators / nullable runs.
+              let separatorChars: CharSet = [];
+              while (j < n) {
+                const sepCharSet = overlappingSeparatorCharSet(elements[j], leftCombined);
+                if (sepCharSet === null) {
+                  break;
+                }
+                separatorChars = unionCharSets(separatorChars, sepCharSet);
+                j++;
+                if (j >= n) {
+                  break;
+                }
+
+                if (elNullable[j] === 1) {
+                  const runRight = runUnionRightFirst.get(j) ?? [];
+                  if (
+                    runRight.length > 0 &&
+                    (charSetsIntersect(leftCombined, runRight) ||
+                      (separatorChars.length > 0 && charSetsIntersect(separatorChars, runRight)))
+                  ) {
+                    findings.adjacentAmbiguousQuantifiers++;
+                    break;
+                  }
+                  j = nextNonNullable[j];
+                } else {
+                  const rightFirst = elRightFirst[j];
+                  if (
+                    rightFirst.length > 0 &&
+                    (charSetsIntersect(leftCombined, rightFirst) ||
+                      (separatorChars.length > 0 && charSetsIntersect(separatorChars, rightFirst)))
+                  ) {
+                    findings.adjacentAmbiguousQuantifiers++;
+                    break;
+                  }
+                }
+              }
             }
           }
         }
