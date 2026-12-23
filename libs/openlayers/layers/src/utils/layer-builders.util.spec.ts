@@ -1,10 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  buildVectorLayer,
-  buildHeatmapLayer,
-  buildTileLayer,
-  buildImageLayer,
-} from './layer-builders.util';
+import { buildVectorLayer, buildTileLayer, buildImageLayer } from './layer-builders.util';
+import { buildHeatmapLayerImpl as buildHeatmapLayer } from './heatmap-builder.impl';
 import VectorSource from 'ol/source/Vector';
 import OSM from 'ol/source/OSM';
 import ImageStatic from 'ol/source/ImageStatic';
