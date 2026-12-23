@@ -71,6 +71,11 @@ describe('AppNavComponent', () => {
     ) as HTMLAnchorElement[];
     expect(desktopLinks.map((a) => a.textContent?.trim())).toEqual(['Docs', 'Demo', 'Blog']);
 
+    const desktopThemeTrigger = fixture.nativeElement.querySelector(
+      'header app-theme-switcher button[aria-haspopup="menu"]',
+    ) as HTMLButtonElement;
+    expect(desktopThemeTrigger).toBeTruthy();
+
     const githubBtn = fixture.nativeElement.querySelector(
       'header a[aria-label="GitHub repository"]',
     ) as HTMLAnchorElement;
@@ -87,7 +92,7 @@ describe('AppNavComponent', () => {
     expect(searchBtn.className).toContain('min-w-11');
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-expanded]',
+      'button[aria-label$="navigation menu"]',
     ) as HTMLButtonElement;
     expect(menuBtn.className).toContain('min-h-11');
     expect(menuBtn.className).toContain('min-w-11');
@@ -98,7 +103,7 @@ describe('AppNavComponent', () => {
     fixture.detectChanges();
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-expanded]',
+      'button[aria-label$="navigation menu"]',
     ) as HTMLButtonElement;
     expect(menuBtn).toBeTruthy();
     expect(menuBtn.getAttribute('type')).toBe('button');
@@ -147,6 +152,15 @@ describe('AppNavComponent', () => {
     expect(mobileReleasesLink.getAttribute('target')).toBe('_blank');
     expect(mobileReleasesLink.getAttribute('rel')).toBe('noopener noreferrer');
 
+    const mobileThemeRadios = Array.from(
+      panel.querySelectorAll('[role="radiogroup"] [role="radio"]'),
+    ) as HTMLButtonElement[];
+    expect(mobileThemeRadios.map((radio) => radio.textContent?.trim())).toEqual([
+      'System',
+      'Light',
+      'Dark',
+    ]);
+
     // Focus a link inside drawer and press Escape -> closes and restores focus to menu button
     mobileLinks[0].focus();
     expect(document.activeElement).toBe(mobileLinks[0]);
@@ -181,7 +195,9 @@ describe('AppNavComponent', () => {
           media: query,
           onchange: null,
           addEventListener: (_type: string, cb: EventListenerOrEventListenerObject) => {
-            mediaChangeListener = cb as (e: MediaQueryListEvent) => void;
+            if (query.includes('min-width')) {
+              mediaChangeListener = cb as (e: MediaQueryListEvent) => void;
+            }
           },
           removeEventListener: vi.fn(),
           addListener: vi.fn(),
@@ -195,7 +211,7 @@ describe('AppNavComponent', () => {
       fixture.detectChanges();
 
       const menuBtn = fixture.nativeElement.querySelector(
-        'button[aria-expanded]',
+        'button[aria-label$="navigation menu"]',
       ) as HTMLButtonElement;
 
       // 1. Backdrop click closes drawer

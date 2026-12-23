@@ -188,7 +188,7 @@ import {
         flex-wrap: wrap;
         padding-bottom: 1rem;
         margin-bottom: 1.25rem;
-        border-bottom: 1px solid color-mix(in oklab, white 8%, transparent);
+        border-bottom: 1px solid var(--ah-border-subtle);
       }
 
       .api-banner-title {
@@ -229,22 +229,22 @@ import {
       }
 
       .api-pill--supported {
-        background-color: color-mix(in oklab, var(--color-success) 18%, transparent);
+        background-color: color-mix(in oklab, var(--color-success) 15%, transparent);
         border-color: color-mix(in oklab, var(--color-success) 35%, transparent);
-        color: color-mix(in oklab, var(--color-success) 80%, white);
+        color: color-mix(in oklab, var(--color-success) 75%, var(--ah-text-main));
       }
 
       .api-pill--unsupported,
       .api-pill--denied {
-        background-color: color-mix(in oklab, var(--color-error) 18%, transparent);
+        background-color: color-mix(in oklab, var(--color-error) 15%, transparent);
         border-color: color-mix(in oklab, var(--color-error) 35%, transparent);
-        color: color-mix(in oklab, var(--color-error) 75%, white);
+        color: color-mix(in oklab, var(--color-error) 75%, var(--ah-text-main));
       }
 
       .api-pill--prompt {
-        background-color: color-mix(in oklab, var(--color-warning) 16%, transparent);
+        background-color: color-mix(in oklab, var(--color-warning) 14%, transparent);
         border-color: color-mix(in oklab, var(--color-warning) 32%, transparent);
-        color: color-mix(in oklab, var(--color-warning) 75%, white);
+        color: color-mix(in oklab, var(--color-warning) 75%, var(--ah-text-main));
       }
 
       .api-mdn-link {
@@ -307,11 +307,11 @@ import {
       }
 
       .api-panel-icon--error {
-        color: color-mix(in oklab, var(--color-error) 85%, white);
+        color: color-mix(in oklab, var(--color-error) 80%, var(--ah-text-main));
       }
 
       .api-panel-icon--warn {
-        color: color-mix(in oklab, var(--color-warning) 85%, white);
+        color: color-mix(in oklab, var(--color-warning) 80%, var(--ah-text-main));
       }
 
       .api-panel-body {
@@ -327,11 +327,11 @@ import {
       }
 
       .api-panel-title--error {
-        color: color-mix(in oklab, var(--color-error) 75%, white);
+        color: color-mix(in oklab, var(--color-error) 75%, var(--ah-text-main));
       }
 
       .api-panel-title--warn {
-        color: color-mix(in oklab, var(--color-warning) 70%, white);
+        color: color-mix(in oklab, var(--color-warning) 70%, var(--ah-text-main));
       }
 
       .api-panel-text {
@@ -375,25 +375,25 @@ import {
       }
 
       .api-action-btn--danger {
-        background-color: color-mix(in oklab, var(--color-error) 22%, transparent);
+        background-color: color-mix(in oklab, var(--color-error) 16%, transparent);
         border: 1px solid color-mix(in oklab, var(--color-error) 38%, transparent);
-        color: color-mix(in oklab, var(--color-error) 65%, white);
+        color: color-mix(in oklab, var(--color-error) 70%, var(--ah-text-main));
       }
 
       .api-action-btn--danger:hover {
-        background-color: color-mix(in oklab, var(--color-error) 32%, transparent);
-        color: white;
+        background-color: var(--color-error);
+        color: var(--color-error-content);
       }
 
       .api-action-btn--neutral {
-        background-color: color-mix(in oklab, white 6%, transparent);
-        border: 1px solid color-mix(in oklab, white 12%, transparent);
+        background-color: color-mix(in oklab, var(--ah-text-main) 6%, transparent);
+        border: 1px solid var(--ah-border);
         color: var(--ah-text-main);
       }
 
       .api-action-btn--neutral:hover {
-        background-color: color-mix(in oklab, white 12%, transparent);
-        border-color: color-mix(in oklab, white 22%, transparent);
+        background-color: color-mix(in oklab, var(--ah-text-main) 12%, transparent);
+        border-color: var(--ah-border-hover);
       }
 
       @media (prefers-reduced-motion: reduce) {

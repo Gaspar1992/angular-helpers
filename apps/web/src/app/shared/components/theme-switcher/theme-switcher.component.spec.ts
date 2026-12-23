@@ -1,0 +1,151 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { type ThemePreference, ThemeService } from '../../../core/services/theme.service';
+import { ThemeSwitcherComponent } from './theme-switcher.component';
+
+describe('ThemeSwitcherComponent', () => {
+  const preference = signal<ThemePreference>('system');
+  const resolvedTheme = signal<'light' | 'dark'>('dark');
+  let setPreferenceSpy: ReturnType<typeof vi.fn>;
+  let announceSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    preference.set('system');
+    resolvedTheme.set('dark');
+    setPreferenceSpy = vi.fn((next: ThemePreference) => {
+      preference.set(next);
+      if (next === 'light' || next === 'dark') {
+        resolvedTheme.set(next);
+      }
+    });
+    announceSpy = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [ThemeSwitcherComponent],
+      providers: [
+        {
+          provide: ThemeService,
+          useValue: {
+            preference: preference.asReadonly(),
+            resolvedTheme: resolvedTheme.asReadonly(),
+            setPreference: setPreferenceSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+          },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders accessible popover trigger, opens menu, navigates with keyboard, and restores focus on Escape', async () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-label')).toContain('System');
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+
+    // Open menu via click
+    trigger.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const menu = fixture.nativeElement.querySelector('[role="menu"]') as HTMLElement;
+    expect(menu).toBeTruthy();
+
+    const items = Array.from(
+      menu.querySelectorAll('[role="menuitemradio"]'),
+    ) as HTMLButtonElement[];
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['System', 'Light', 'Dark']);
+    expect(items[0].getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(items[0]);
+
+    // ArrowDown moves to Light, End moves to Dark, Home moves to System
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+
+    items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(items[2]);
+
+    items[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+
+    // ArrowUp wraps to Dark
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(document.activeElement).toBe(items[2]);
+
+    // Escape closes menu and restores focus to trigger
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('selects theme from popover, announces change via LiveAnnouncerService, and closes on outside click', async () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const lightBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="menuitemradio"]'),
+    ).find((el) => (el as HTMLElement).textContent?.trim() === 'Light') as HTMLButtonElement;
+    expect(lightBtn).toBeTruthy();
+
+    lightBtn.click();
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenCalledWith('light');
+    expect(announceSpy).toHaveBeenCalledWith('Theme set to Light');
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Reopen and click outside to dismiss
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeTruthy();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('renders mobile segmented control variant with 3 radio buttons and announces selection', () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.componentRef.setInput('variant', 'segmented');
+    fixture.detectChanges();
+
+    const radiogroup = fixture.nativeElement.querySelector('[role="radiogroup"]') as HTMLElement;
+    expect(radiogroup).toBeTruthy();
+
+    const radios = Array.from(radiogroup.querySelectorAll('[role="radio"]')) as HTMLButtonElement[];
+    expect(radios.map((radio) => radio.textContent?.trim())).toEqual(['System', 'Light', 'Dark']);
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+
+    radios[2].click();
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenCalledWith('dark');
+    expect(announceSpy).toHaveBeenCalledWith('Theme set to Dark');
+    expect(radios[2].getAttribute('aria-checked')).toBe('true');
+  });
+});

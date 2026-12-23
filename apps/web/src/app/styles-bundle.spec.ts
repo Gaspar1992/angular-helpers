@@ -25,7 +25,7 @@ describe('Web CSS bundle optimization guardrails', () => {
     const stylesCss = fs.readFileSync(STYLES_CSS_PATH, 'utf8');
 
     expect(stylesCss).toMatch(
-      /@plugin\s+["']daisyui["']\s*\{[\s\S]*?themes:\s*angular-helpers\s+--default;/,
+      /@plugin\s+["']daisyui["']\s*\{[\s\S]*?themes:\s*angular-helpers\s+--default,\s*angular-helpers-light;/,
     );
     expect(stylesCss).toMatch(/@plugin\s+["']daisyui["']\s*\{[\s\S]*?include:/);
     expect(stylesCss).toContain("@import './styles/theme.css';");
