@@ -29,9 +29,15 @@ describe('app.routes.server', () => {
     }
   });
 
-  it('prerenders /404 and serves wildcard routes via RenderMode.Server with HTTP 404', () => {
+  it('prerenders /404, redirects demo/browser-web-apis with 301, and serves wildcard routes via RenderMode.Server with HTTP 404', () => {
     const static404 = serverRoutes.find((route) => route.path === '404');
     expect(static404?.renderMode).toBe(RenderMode.Prerender);
+
+    const legacyDemoRedirect = serverRoutes.find((route) => route.path === 'demo/browser-web-apis');
+    expect(legacyDemoRedirect?.renderMode).toBe(RenderMode.Server);
+    expect(
+      legacyDemoRedirect && 'status' in legacyDemoRedirect ? legacyDemoRedirect.status : undefined,
+    ).toBe(301);
 
     for (const wildcardPath of ['docs/**', 'demo/**', '**']) {
       const wildcardRoute = serverRoutes.find((route) => route.path === wildcardPath);

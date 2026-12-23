@@ -118,6 +118,11 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Prerender,
   },
   {
+    path: 'demo/browser-web-apis',
+    renderMode: RenderMode.Server,
+    status: 301,
+  },
+  {
     path: 'docs/**',
     renderMode: RenderMode.Server,
     status: 404,
