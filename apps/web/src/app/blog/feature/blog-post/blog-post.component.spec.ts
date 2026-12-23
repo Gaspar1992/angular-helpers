@@ -281,7 +281,7 @@ describe('BlogPostComponent', () => {
 
     const tocLinks = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
-        'nav[aria-label="Table of contents"] a',
+        'nav[aria-label="On this page"] a',
       ),
     );
     expect(tocLinks.length).toBe(2);
@@ -517,5 +517,96 @@ describe('BlogPostComponent', () => {
 
     // Destroy while timer is active clears it without throwing
     fixture.destroy();
+  });
+
+  it('renders interactive tag links routing to ?topic= for topic chips and ?q= for other tags', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'zero-copy'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tagLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
+    );
+    expect(tagLinks).toHaveLength(2);
+    expect(tagLinks[0].getAttribute('href')).toBe('/blog?topic=worker-http');
+    expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=zero-copy');
+  });
+
+  it('renders compact sidebar and mobile install cards with one-click copy and LiveAnnouncer feedback', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance'],
+      },
+      toc: [
+        { id: 'section-1', text: '1. Routing', level: 2 },
+        { id: 'section-2', text: '2. Zero-Copy', level: 2 },
+      ],
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    expect(sidebarCard).not.toBeNull();
+    expect(sidebarCard?.textContent).toContain('npm i @angular-helpers/worker-http');
+    expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
+    expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
+
+    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+    expect(copyBtn).not.toBeNull();
+    copyBtn?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('npm i @angular-helpers/worker-http');
+    expect(announceMock).toHaveBeenCalledWith('npm install command copied to clipboard');
+    expect(fixture.componentInstance.copiedInstall()).toBe(true);
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+
+    // Mobile TOC disclosure is collapsed by default
+    const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]');
+    expect(mobileToc).not.toBeNull();
+    expect(mobileToc?.open).toBe(false);
+
+    // Desktop TOC nav is present in sticky aside
+    const desktopToc = el.querySelector('aside nav[aria-label="On this page"]');
+    expect(desktopToc).not.toBeNull();
+    expect(desktopToc?.querySelectorAll('a').length).toBe(2);
+  });
+
+  it('renders Continue reading section below Share footer with links to adjacent and related posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance', 'angular'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
+    expect(continueSection).not.toBeNull();
+    expect(continueSection?.textContent).toContain('Continue reading');
+
+    const postLinks = Array.from(
+      continueSection?.querySelectorAll<HTMLAnchorElement>('a[href^="/blog/"]') ?? [],
+    );
+    expect(postLinks).toHaveLength(2);
+    expect(postLinks[0].textContent).toContain('Next article');
+    expect(postLinks[1].textContent).toContain('Related article');
   });
 });

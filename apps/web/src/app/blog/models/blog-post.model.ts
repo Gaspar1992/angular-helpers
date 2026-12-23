@@ -12,6 +12,7 @@ export interface BlogPost {
   publishedAt: string;
   tags: string[];
   excerpt: string;
+  readingTimeMinutes?: number;
   /**
    * Primary `@angular-helpers/*` package for this post, or `'none'` to explicitly
    * opt out of rendering a package-specific install switcher.
