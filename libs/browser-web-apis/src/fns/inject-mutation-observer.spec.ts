@@ -172,4 +172,32 @@ describe('injectMutationObserver', () => {
     envInjector.destroy();
     expect(moDisconnect).toHaveBeenCalledTimes(1);
   });
+
+  it('should support immediate: false, pause/resume, stop, and isSupported', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectMutationObserver(el, { immediate: false });
+
+      expect(ref.isSupported()).toBe(true);
+      expect(ref.isActive()).toBe(false);
+      expect(moObserve).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(moObserve).toHaveBeenCalledTimes(1);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(moDisconnect).toHaveBeenCalledTimes(1);
+
+      ref.stop();
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(moObserve).toHaveBeenCalledTimes(1);
+    });
+  });
 });

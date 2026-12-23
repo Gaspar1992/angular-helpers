@@ -106,7 +106,7 @@ export function createConfigurableWorkerPipeline(): void {
     if (data.type === INIT_MESSAGE_TYPE) {
       const specs = (data as WorkerInterceptorInitMessage).specs ?? [];
       const fns = specs.map((spec) => resolveSpec(spec));
-      const chain = buildChain(fns, (req, signal) => executeFetch(req, signal));
+      const chain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
       // Clear initial handler to prevent double handling and infinite loops.
       self.onmessage = null;
 

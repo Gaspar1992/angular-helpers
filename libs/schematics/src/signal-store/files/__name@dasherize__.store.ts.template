@@ -1,4 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed } from '@angular/core';
+import { patchState, signalState } from '@angular-helpers/core/state';
 
 export interface <%= entityName %> {
   readonly id: string;
@@ -12,79 +13,75 @@ export interface <%= classify(name) %>State {
   readonly error: string | null;
 }
 
+const initialState: <%= classify(name) %>State = {
+  items: [],
+  selectedId: null,
+  loading: false,
+  error: null,
+};
+
 /**
- * Zoneless Angular 22 signal-based store for <%= dasherize(name) %>.
+ * Zoneless signal-based store for <%= dasherize(name) %> backed by @angular-helpers/core/state.
  */
 @Injectable({
   providedIn: 'root',
 })
 export class <%= classify(name) %>Store {
-  private readonly _items = signal<readonly <%= entityName %>[]>([]);
-  private readonly _selectedId = signal<string | null>(null);
-  private readonly _loading = signal(false);
-  private readonly _error = signal<string | null>(null);
+  private readonly _state = signalState<<%= classify(name) %>State>(initialState);
 
-  readonly items = this._items.asReadonly();
-  readonly selectedId = this._selectedId.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly error = this._error.asReadonly();
+  readonly state = computed<<%= classify(name) %>State>(() => this._state());
+  readonly items = this._state.items;
+  readonly selectedId = this._state.selectedId;
+  readonly loading = this._state.loading;
+  readonly error = this._state.error;
 
-  readonly count = computed(() => this._items().length);
-  readonly isEmpty = computed(() => this._items().length === 0);
-  readonly hasError = computed(() => this._error() !== null);
+  readonly count = computed(() => this._state.items().length);
+  readonly isEmpty = computed(() => this._state.items().length === 0);
+  readonly hasError = computed(() => this._state.error() !== null);
   readonly selectedItem = computed<<%= entityName %> | null>(() => {
-    const id = this._selectedId();
+    const id = this._state.selectedId();
     if (!id) {
       return null;
     }
-    return this._items().find((item) => item.id === id) ?? null;
+    return this._state.items().find((item) => item.id === id) ?? null;
   });
 
-  readonly state = computed<<%= classify(name) %>State>(() => ({
-    items: this._items(),
-    selectedId: this._selectedId(),
-    loading: this._loading(),
-    error: this._error(),
-  }));
-
   setItems(items: readonly <%= entityName %>[]): void {
-    this._items.set([...items]);
-    this._error.set(null);
+    patchState(this._state, { items: [...items], error: null });
   }
 
   addItem(item: <%= entityName %>): void {
-    this._items.update((current) => [...current, item]);
+    patchState(this._state, (current) => ({
+      items: [...current.items, item],
+    }));
   }
 
   updateItem(id: string, changes: Partial<Omit<<%= entityName %>, 'id'>>): void {
-    this._items.update((current) =>
-      current.map((item) => (item.id === id ? { ...item, ...changes } : item)),
-    );
+    patchState(this._state, (current) => ({
+      items: current.items.map((item) => (item.id === id ? { ...item, ...changes } : item)),
+    }));
   }
 
   removeItem(id: string): void {
-    this._items.update((current) => current.filter((item) => item.id !== id));
-    if (this._selectedId() === id) {
-      this._selectedId.set(null);
-    }
+    patchState(this._state, (current) => ({
+      items: current.items.filter((item) => item.id !== id),
+      selectedId: current.selectedId === id ? null : current.selectedId,
+    }));
   }
 
   select(id: string | null): void {
-    this._selectedId.set(id);
+    patchState(this._state, { selectedId: id });
   }
 
   setLoading(loading: boolean): void {
-    this._loading.set(loading);
+    patchState(this._state, { loading });
   }
 
   setError(error: string | null): void {
-    this._error.set(error);
+    patchState(this._state, { error });
   }
 
   reset(): void {
-    this._items.set([]);
-    this._selectedId.set(null);
-    this._loading.set(false);
-    this._error.set(null);
+    patchState(this._state, initialState);
   }
 }

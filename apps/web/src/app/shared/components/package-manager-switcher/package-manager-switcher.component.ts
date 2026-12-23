@@ -39,10 +39,10 @@ export interface PackageInstallOption {
       [class.sm:items-center]="!compact()"
       [class.sm:justify-between]="!compact()"
     >
-      <div class="flex flex-wrap items-center gap-2 min-w-0 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
         <div
-          class="flex flex-wrap items-center shrink-0"
-          [class.gap-0.5]="compact()"
+          class="flex flex-wrap items-center min-w-0 max-w-full"
+          [class.gap-1]="compact()"
           [class.gap-1.5]="!compact()"
           role="tablist"
           aria-label="Package manager"
@@ -57,11 +57,9 @@ export interface PackageInstallOption {
               [attr.aria-selected]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               [attr.aria-controls]="uid + '-panel'"
-              class="rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+              class="inline-flex items-center justify-center min-h-6 min-w-6 py-1 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
               [class.px-2]="compact()"
-              [class.py-1]="compact()"
               [class.px-3]="!compact()"
-              [class.py-1]="!compact()"
               [class.font-bold]="pmService.current() === pm || !compact()"
               [class.font-medium]="pmService.current() !== pm && compact()"
               [class.bg-primary]="pmService.current() === pm"

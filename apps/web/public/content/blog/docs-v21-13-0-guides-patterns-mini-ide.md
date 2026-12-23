@@ -1,3 +1,11 @@
+---
+title: 'docs v21.13.0: Guides & Patterns section with interactive Mini-IDE visualizer'
+publishedAt: '2026-05-25'
+tags: ['docs', 'dx', 'ide', 'signals', 'web-workers', 'architecture']
+package: 'none'
+excerpt: 'Introducing the brand new Guides & Patterns section in the Angular Helpers documentation website. Learn how we designed an interactive, glassmorphic Mini-IDE visualizer to present real-world multi-file architectural patterns with pure, decoupled Angular structure.'
+---
+
 # docs v21.13.0: Guides & Patterns section with interactive Mini-IDE visualizer
 
 We are thrilled to announce the release of **docs v21.13.0**, introducing a massive upgrade to our documentation ecosystem: the **Guides & Patterns** section.
