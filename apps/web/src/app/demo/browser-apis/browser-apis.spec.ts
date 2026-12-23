@@ -1,8 +1,76 @@
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { BrowserApisComponent } from './browser-apis';
+
+vi.mock('../services/page-visibility/page-visibility-demo.component', () => ({
+  PageVisibilityDemoComponent: class {},
+}));
+vi.mock('../services/network-information/network-information-demo.component', () => ({
+  NetworkInformationDemoComponent: class {},
+}));
+vi.mock('../services/resize-observer/resize-observer-demo.component', () => ({
+  ResizeObserverDemoComponent: class {},
+}));
+vi.mock('../services/intersection-observer/intersection-observer-demo.component', () => ({
+  IntersectionObserverDemoComponent: class {},
+}));
+vi.mock('../services/camera/camera-demo.component', () => ({
+  CameraDemoComponent: class {},
+}));
+vi.mock('../services/media-devices/media-devices-demo.component', () => ({
+  MediaDevicesDemoComponent: class {},
+}));
+vi.mock('../services/media-recorder/media-recorder-demo.component', () => ({
+  MediaRecorderDemoComponent: class {},
+}));
+vi.mock('../services/speech-synthesis/speech-synthesis-demo.component', () => ({
+  SpeechSynthesisDemoComponent: class {},
+}));
+vi.mock('../services/screen-wake-lock/screen-wake-lock-demo.component', () => ({
+  ScreenWakeLockDemoComponent: class {},
+}));
+vi.mock('../services/screen-orientation/screen-orientation-demo.component', () => ({
+  ScreenOrientationDemoComponent: class {},
+}));
+vi.mock('../services/fullscreen/fullscreen-demo.component', () => ({
+  FullscreenDemoComponent: class {},
+}));
+vi.mock('../services/vibration/vibration-demo.component', () => ({
+  VibrationDemoComponent: class {},
+}));
+vi.mock('../services/clipboard/clipboard-demo.component', () => ({
+  ClipboardDemoComponent: class {},
+}));
+vi.mock('../services/file-system-access/file-system-access-demo.component', () => ({
+  FileSystemAccessDemoComponent: class {},
+}));
+vi.mock('../services/broadcast-channel/broadcast-channel-demo.component', () => ({
+  BroadcastChannelDemoComponent: class {},
+}));
+vi.mock('../services/server-sent-events/server-sent-events-demo.component', () => ({
+  ServerSentEventsDemoComponent: class {},
+}));
+vi.mock('../services/web-transport/web-transport-demo.component', () => ({
+  WebTransportDemoComponent: class {},
+}));
+vi.mock('../services/geolocation/geolocation-demo.component', () => ({
+  GeolocationDemoComponent: class {},
+}));
+vi.mock('../services/notification/notification-demo.component', () => ({
+  NotificationDemoComponent: class {},
+}));
+vi.mock('../services/eye-dropper/eye-dropper-demo.component', () => ({
+  EyeDropperDemoComponent: class {},
+}));
+vi.mock('../services/idle-detector/idle-detector-demo.component', () => ({
+  IdleDetectorDemoComponent: class {},
+}));
 
 function mockHorizontalScrollMetrics(
   el: HTMLElement,
@@ -42,6 +110,16 @@ describe('BrowserApisComponent', () => {
           },
         },
       ],
+    }).overrideComponent(BrowserApisComponent, {
+      set: {
+        imports: [
+          RouterLink,
+          DemoHeroComponent,
+          WidgetErrorFallbackComponent,
+          RovingFocusDirective,
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      },
     });
   });
 
@@ -195,5 +273,20 @@ describe('BrowserApisComponent', () => {
 
     fixture.destroy();
     expect(tablistObserver!.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('safely skips scroll cue and tablist observer setup in embedded mode', () => {
+    const fixture = TestBed.createComponent(BrowserApisComponent);
+    fixture.componentRef.setInput('embedded', true);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('nav[role="tablist"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+
+    fixture.componentInstance.setTab('media');
+    fixture.detectChanges();
+    expect(host.querySelector('#panel-media')).toBeTruthy();
   });
 });
