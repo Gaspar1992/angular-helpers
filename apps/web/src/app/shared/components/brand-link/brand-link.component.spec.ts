@@ -29,6 +29,8 @@ describe('BrandLinkComponent', () => {
     expect(link).toBeTruthy();
     expect(link.getAttribute('aria-label')).toBe('Angular Helpers home');
     expect(link.getAttribute('href')).toBe('/');
+    expect(link.className).toContain('min-h-11');
+    expect(link.className).toContain('min-w-11');
 
     const img = link.querySelector('img') as HTMLImageElement;
     expect(img).toBeTruthy();

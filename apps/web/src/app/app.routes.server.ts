@@ -1,6 +1,6 @@
 import { RenderMode, type ServerRoute } from '@angular/ssr';
 import { BLOG_POSTS } from './blog/config/posts.data';
-import { PUBLIC_DEMO_SECTIONS } from './demo/config/demo.config';
+import { PUBLIC_DEMO_METADATA } from './demo/config/demo.config';
 import { DOCS_NAV_LIBRARIES } from './docs/config/docs-nav.data';
 
 function getDocSlugs(libId: string): string[] {
@@ -15,6 +15,18 @@ function getDocSlugs(libId: string): string[] {
 }
 
 export const serverRoutes: ServerRoute[] = [
+  {
+    path: '',
+    renderMode: RenderMode.Prerender,
+  },
+  {
+    path: 'docs',
+    renderMode: RenderMode.Prerender,
+  },
+  ...DOCS_NAV_LIBRARIES.map((lib) => ({
+    path: lib.overviewRoute.replace(/^\//, ''),
+    renderMode: RenderMode.Prerender as const,
+  })),
   {
     path: 'docs/core/:entry',
     renderMode: RenderMode.Prerender,
@@ -82,14 +94,14 @@ export const serverRoutes: ServerRoute[] = [
     path: 'demo/library-services',
     renderMode: RenderMode.Client,
   },
-  {
-    path: 'demo',
-    renderMode: RenderMode.Prerender,
-  },
-  ...PUBLIC_DEMO_SECTIONS.map((section) => ({
-    path: section.path.replace(/^\//, ''),
+  ...PUBLIC_DEMO_METADATA.map((entry) => ({
+    path: entry.path.replace(/^\//, ''),
     renderMode: RenderMode.Prerender as const,
   })),
+  {
+    path: 'blog',
+    renderMode: RenderMode.Prerender,
+  },
   {
     path: 'blog/:slug',
     renderMode: RenderMode.Prerender,
@@ -98,7 +110,27 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
-    path: '**',
+    path: '404',
     renderMode: RenderMode.Prerender,
+  },
+  {
+    path: 'demo/browser-web-apis',
+    renderMode: RenderMode.Server,
+    status: 301,
+  },
+  {
+    path: 'docs/**',
+    renderMode: RenderMode.Server,
+    status: 404,
+  },
+  {
+    path: 'demo/**',
+    renderMode: RenderMode.Server,
+    status: 404,
+  },
+  {
+    path: '**',
+    renderMode: RenderMode.Server,
+    status: 404,
   },
 ];

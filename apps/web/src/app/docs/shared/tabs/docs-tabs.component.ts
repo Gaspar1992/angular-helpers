@@ -26,7 +26,7 @@ export interface DocTab {
           [attr.aria-selected]="activeTab() === tab.id"
           [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
           [id]="'tab-' + tab.id"
-          [attr.aria-controls]="'panel-' + tab.id"
+          [attr.aria-controls]="activeTab() === tab.id ? 'panel-' + tab.id : null"
           (click)="tabChange.emit(tab.id)"
         >
           {{ tab.label }}
@@ -36,14 +36,32 @@ export interface DocTab {
   `,
   styles: [
     `
+      :host {
+        display: block;
+        max-width: 100%;
+        min-width: 0;
+      }
+
       .tabs-container {
         display: flex;
         align-items: center;
         gap: var(--spacing-1);
-        border-block-end: 2px solid var(--ah-border-subtle);
+        max-width: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding-inline: var(--spacing-1);
+        box-shadow: inset 0 -2px 0 var(--ah-border-subtle);
         margin-block-end: var(--spacing-8);
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
 
         .tab-btn {
+          flex-shrink: 0;
+          min-height: 2.5rem;
           padding: var(--spacing-2) var(--spacing-4);
           font-size: var(--ah-fs-sm);
           font-weight: 600;
@@ -51,7 +69,6 @@ export interface DocTab {
           background: transparent;
           border: none;
           border-block-end: 2px solid transparent;
-          margin-block-end: -2px;
           cursor: pointer;
           transition: all var(--ah-t-fast);
           white-space: nowrap;

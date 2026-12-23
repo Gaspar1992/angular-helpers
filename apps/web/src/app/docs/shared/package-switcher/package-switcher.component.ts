@@ -204,6 +204,9 @@ export class PackageSwitcherComponent {
         this.isOpen.set(false);
         this.trigger()?.nativeElement.focus();
         break;
+      case 'Tab':
+        this.isOpen.set(false);
+        break;
     }
   }
 

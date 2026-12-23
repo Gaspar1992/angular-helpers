@@ -32,7 +32,10 @@ describe('DocsTabsComponent', () => {
     expect(buttons.length).toBe(3);
     expect(buttons[1].classList.contains('active')).toBe(true);
     expect(buttons[1].getAttribute('aria-selected')).toBe('true');
+    expect(buttons[1].getAttribute('aria-controls')).toBe('panel-example');
     expect(buttons[0].getAttribute('aria-selected')).toBe('false');
+    expect(buttons[0].getAttribute('aria-controls')).toBeNull();
+    expect(buttons[2].getAttribute('aria-controls')).toBeNull();
 
     buttons[2].click();
     expect(emitSpy).toHaveBeenCalledWith('guides');
