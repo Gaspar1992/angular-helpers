@@ -7,6 +7,8 @@ export interface SeoMetadata {
   description?: string;
   keywords?: string;
   image?: string;
+  imageWidth?: string;
+  imageHeight?: string;
   url?: string;
   type?: string;
 }
@@ -30,7 +32,12 @@ export class SeoService {
       config.description ||
       'Nine focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, Core signals, Testing, and Schematics.';
     const url = this.resolveCanonicalUrl(config.url);
-    const imageUrl = this.resolveImageUrl(config.image);
+    const normalizedImage = this.normalizeImagePath(config.image);
+    const imageUrl = `${this.baseUrl}${normalizedImage}`;
+    const isDefaultImage = normalizedImage === this.defaultImage;
+    const imageWidth = config.imageWidth ?? (isDefaultImage ? this.defaultImageWidth : undefined);
+    const imageHeight =
+      config.imageHeight ?? (isDefaultImage ? this.defaultImageHeight : undefined);
 
     // 1. Title
     this.title.setTitle(fullTitle);
@@ -47,8 +54,16 @@ export class SeoService {
     this.meta.updateTag({ property: 'og:url', content: url });
     this.meta.updateTag({ property: 'og:type', content: config.type || 'website' });
     this.meta.updateTag({ property: 'og:image', content: imageUrl });
-    this.meta.updateTag({ property: 'og:image:width', content: this.defaultImageWidth });
-    this.meta.updateTag({ property: 'og:image:height', content: this.defaultImageHeight });
+    if (imageWidth) {
+      this.meta.updateTag({ property: 'og:image:width', content: imageWidth });
+    } else {
+      this.meta.removeTag('property="og:image:width"');
+    }
+    if (imageHeight) {
+      this.meta.updateTag({ property: 'og:image:height', content: imageHeight });
+    } else {
+      this.meta.removeTag('property="og:image:height"');
+    }
 
     // 4. Twitter
     this.meta.updateTag({ name: 'twitter:title', content: fullTitle });
@@ -70,10 +85,9 @@ export class SeoService {
     return `${this.baseUrl}${normalizedPath}`;
   }
 
-  private resolveImageUrl(image?: string): string {
+  private normalizeImagePath(image?: string): string {
     const imagePath = image || this.defaultImage;
-    const normalizedPath = imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
-    return `${this.baseUrl}${normalizedPath}`;
+    return imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
   }
 
   private updateCanonicalUrl(url: string): void {

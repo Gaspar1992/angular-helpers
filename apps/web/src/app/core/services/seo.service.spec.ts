@@ -59,6 +59,66 @@ describe('SeoService', () => {
     expect(meta.getTag('name="keywords"')?.content).toBe('angular, security');
   });
 
+  it('writes default 1200x627 dimensions when config.image explicitly resolves to /og-card.png', () => {
+    service.updateMetadata({
+      title: 'Interactive Demos',
+      url: '/demo',
+      image: '/og-card.png',
+    });
+
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+  });
+
+  it('removes stale og:image dimensions for custom images without explicit dimensions and restores defaults on return', () => {
+    service.updateMetadata({
+      title: 'Home',
+      url: '/',
+    });
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+
+    service.updateMetadata({
+      title: 'Custom',
+      url: '/custom',
+      image: '/icon.png',
+    });
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/icon.png',
+    );
+    expect(meta.getTag('property="og:image:width"')).toBeNull();
+    expect(meta.getTag('property="og:image:height"')).toBeNull();
+
+    service.updateMetadata({
+      title: 'Back to Default',
+      url: '/docs',
+    });
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+  });
+
+  it('writes explicit og:image dimensions when provided for a custom image', () => {
+    service.updateMetadata({
+      title: 'Icon Preview',
+      url: '/icon-preview',
+      image: '/icon.png',
+      imageWidth: '512',
+      imageHeight: '512',
+    });
+
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/icon.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('512');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('512');
+  });
+
   it('strips query parameters, hash fragments, and trailing slashes from explicit URLs', () => {
     service.updateMetadata({
       url: '/docs/worker-http/?v=22#entry-points',
