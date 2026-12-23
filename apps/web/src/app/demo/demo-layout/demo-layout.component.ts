@@ -19,6 +19,7 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
+import { DemoStylesComponent } from '../services/demo-styles.component';
 
 interface DemoSubItem {
   path: string;
@@ -29,6 +30,7 @@ interface DemoGroup {
   path?: string;
   label: string;
   icon: string;
+  iconId?: string;
   items?: DemoSubItem[];
 }
 
@@ -61,6 +63,16 @@ const DEMO_GROUPS: DemoGroup[] = [
   { path: '/demo/openlayers', label: 'OpenLayers', icon: '🗺️' },
   { path: '/demo/storage', label: 'Storage', icon: '💾' },
   { path: '/demo/yjs', label: 'Yjs', icon: '🔄' },
+  {
+    label: 'Tooling',
+    icon: '🛠️',
+    iconId: 'schematics',
+    items: [
+      { path: '/demo/core', label: 'Core' },
+      { path: '/demo/testing', label: 'Testing' },
+      { path: '/demo/schematics', label: 'Schematics' },
+    ],
+  },
 ];
 
 function normalizePath(url: string): string {
@@ -90,12 +102,14 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    DemoStylesComponent,
   ],
   host: {
     '(document:keydown.escape)': 'onDocumentEscape()',
     '(document:click)': 'onDocumentClick($event)',
   },
   template: `
+    <app-demo-styles />
     <div
       class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
     >
@@ -243,7 +257,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               class="demo-action-install"
               data-testid="demo-contextual-install"
               aria-haspopup="dialog"
-              aria-controls="demo-install-popover"
+              [attr.aria-controls]="
+                installPopoverSource() === 'desktop' ? 'demo-install-popover' : null
+              "
               [attr.aria-expanded]="installPopoverSource() === 'desktop'"
               (click)="toggleInstallPopover('desktop')"
             >
@@ -269,6 +285,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               <div
                 id="demo-install-popover"
                 role="dialog"
+                aria-modal="true"
+                [appDialogFocusTrap]="installPopoverSource() === 'desktop'"
+                [restoreFocus]="false"
                 [attr.aria-label]="'Install ' + activePackage().npmPackage"
                 class="demo-install-popover absolute top-full right-0 mt-2 z-120"
                 data-testid="demo-install-popover"
@@ -278,6 +297,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                     {{ activePackage().npmPackage }}
                   </code>
                   <button
+                    #desktopInstallClose
                     type="button"
                     class="demo-install-popover__close"
                     aria-label="Close install popover"
@@ -347,7 +367,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                   class="demo-action-install"
                   data-testid="mobile-contextual-install"
                   aria-haspopup="dialog"
-                  aria-controls="mobile-install-popover"
+                  [attr.aria-controls]="
+                    installPopoverSource() === 'mobile' ? 'mobile-install-popover' : null
+                  "
                   [attr.aria-expanded]="installPopoverSource() === 'mobile'"
                   (click)="toggleInstallPopover('mobile')"
                 >
@@ -360,6 +382,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               <div
                 id="mobile-install-popover"
                 role="dialog"
+                aria-modal="true"
+                [appDialogFocusTrap]="installPopoverSource() === 'mobile'"
+                [restoreFocus]="false"
                 [attr.aria-label]="'Install ' + activePackage().npmPackage"
                 class="demo-install-popover mt-2"
                 data-testid="mobile-install-popover"
@@ -367,6 +392,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                 <div class="flex items-center justify-between gap-3 mb-2">
                   <span class="text-xs font-bold text-base-content">Quick install</span>
                   <button
+                    #mobileInstallClose
                     type="button"
                     class="demo-install-popover__close"
                     aria-label="Close install popover"
@@ -427,20 +453,22 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             <span>Home</span>
           </a>
 
-          <div
-            class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
-            data-testid="mobile-active-demo"
-          >
-            <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
-            <span class="truncate">{{ activeDemo().label }}</span>
-          </div>
+          @if (!isDemoHome()) {
+            <div
+              class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
+              data-testid="mobile-active-demo"
+            >
+              <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
+              <span class="truncate">{{ activeDemo().label }}</span>
+            </div>
+          }
 
           <button
             #mobileSheetTrigger
             type="button"
             class="mobile-switcher__trigger shrink-0"
             [attr.aria-expanded]="mobileSheetOpen()"
-            aria-controls="mobile-demos-sheet"
+            [attr.aria-controls]="mobileSheetOpen() ? 'mobile-demos-sheet' : null"
             aria-haspopup="dialog"
             (click)="openMobileSheet()"
           >
@@ -473,6 +501,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             class="fixed inset-0 bg-black/65 backdrop-blur-sm"
             data-testid="mobile-sheet-backdrop"
             aria-hidden="true"
+            data-dialog-backdrop
             (click)="closeMobileSheet()"
           ></div>
 
@@ -482,7 +511,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             aria-modal="true"
             aria-labelledby="mobile-demos-sheet-title"
             [appDialogFocusTrap]="mobileSheetOpen()"
-            [inertSelector]="''"
+            [restoreFocus]="false"
             (keydown.escape)="closeMobileSheet()"
             class="mobile-sheet relative w-full bg-base-200 border-t border-base-content/15 rounded-t-3xl shadow-2xl flex flex-col max-h-[82dvh] pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
@@ -588,8 +617,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       .demo-nav-item {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.28rem 0.55rem;
+        gap: 0.3rem;
+        padding: 0.28rem 0.45rem;
         border-radius: 99px;
         font-size: 0.75rem;
         font-weight: 600;
@@ -604,8 +633,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       @media (min-width: 1280px) {
         .demo-nav-item {
-          gap: 0.45rem;
-          padding: 0.32rem 0.75rem;
+          gap: 0.4rem;
+          padding: 0.32rem 0.65rem;
           font-size: 0.8125rem;
         }
       }
@@ -949,8 +978,12 @@ export class DemoLayoutComponent {
   private readonly mobileSheetClose = viewChild<ElementRef<HTMLButtonElement>>('mobileSheetClose');
   private readonly desktopInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('desktopInstallTrigger');
+  private readonly desktopInstallClose =
+    viewChild<ElementRef<HTMLButtonElement>>('desktopInstallClose');
   private readonly mobileInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileInstallTrigger');
+  private readonly mobileInstallClose =
+    viewChild<ElementRef<HTMLButtonElement>>('mobileInstallClose');
 
   protected readonly currentUrl = toSignal(
     this.router.events.pipe(
@@ -959,6 +992,8 @@ export class DemoLayoutComponent {
     ),
     { initialValue: this.router.url },
   );
+
+  protected readonly isDemoHome = computed(() => matchesRoute(this.currentUrl(), '/demo', true));
 
   protected readonly activePackage = computed<DemoPackageContext>(() =>
     getDemoPackageContext(this.currentUrl()),
@@ -976,7 +1011,10 @@ export class DemoLayoutComponent {
       if (group.items) {
         const matchedItem = group.items.find((item) => matchesRoute(url, item.path));
         if (matchedItem) {
-          return { label: matchedItem.label, iconId: this.groupIconId(group) };
+          const itemIconId = group.path
+            ? this.groupIconId(group)
+            : matchedItem.path.replace(/^\/demo\//, '');
+          return { label: matchedItem.label, iconId: itemIconId };
         }
       } else if (group.path && matchesRoute(url, group.path, group.path === '/demo')) {
         return { label: group.label, iconId: this.groupIconId(group) };
@@ -1000,7 +1038,12 @@ export class DemoLayoutComponent {
       });
   }
 
-  protected groupIconId(group: { path?: string; items?: readonly { path: string }[] }): string {
+  protected groupIconId(group: {
+    path?: string;
+    iconId?: string;
+    items?: readonly { path: string }[];
+  }): string {
+    if (group.iconId) return group.iconId;
     const raw = group.path ?? group.items?.[0]?.path ?? '/demo';
     if (raw === '/demo') return 'home';
     return raw.replace(/^\/demo\//, '');
@@ -1068,12 +1111,28 @@ export class DemoLayoutComponent {
   protected closeMobileSheet(): void {
     if (!this.mobileSheetOpen()) return;
     this.mobileSheetOpen.set(false);
-    this.mobileSheetTrigger()?.nativeElement.focus();
+    afterNextRender(
+      () => {
+        this.mobileSheetTrigger()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected toggleInstallPopover(source: 'desktop' | 'mobile'): void {
     this.dropdownOpen.set(null);
-    this.installPopoverSource.update((current) => (current === source ? null : source));
+    const opening = this.installPopoverSource() !== source;
+    this.installPopoverSource.set(opening ? source : null);
+    if (opening) {
+      afterNextRender(
+        () => {
+          const closeBtn =
+            source === 'desktop' ? this.desktopInstallClose() : this.mobileInstallClose();
+          closeBtn?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   protected closeInstallPopover(restoreFocus = false): void {
@@ -1081,9 +1140,14 @@ export class DemoLayoutComponent {
     if (!source) return;
     this.installPopoverSource.set(null);
     if (restoreFocus) {
-      const trigger =
-        source === 'desktop' ? this.desktopInstallTrigger() : this.mobileInstallTrigger();
-      trigger?.nativeElement.focus();
+      afterNextRender(
+        () => {
+          const trigger =
+            source === 'desktop' ? this.desktopInstallTrigger() : this.mobileInstallTrigger();
+          trigger?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
     }
   }
 

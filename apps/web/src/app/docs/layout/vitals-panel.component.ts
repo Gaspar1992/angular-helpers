@@ -90,7 +90,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       type="button"
       (click)="toggle()"
       [attr.aria-expanded]="expanded()"
-      aria-controls="vitals-panel-content"
+      [attr.aria-controls]="expanded() ? 'vitals-panel-content' : null"
       class="vitals-toggle"
     >
       <svg

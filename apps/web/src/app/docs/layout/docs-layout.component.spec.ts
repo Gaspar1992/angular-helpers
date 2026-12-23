@@ -395,6 +395,126 @@ describe('DocsLayoutComponent', () => {
 
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
+    // On desktop, aside remains a persistent landmark (no dialog role / aria-modal)
+    expect(asides[0].getAttribute('role')).toBeNull();
+    expect(asides[0].getAttribute('aria-modal')).toBeNull();
+  });
+
+  it('should set role="dialog" and aria-modal="true" on mobile aside only when open and expose aria-current="page" on terminal breadcrumb', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    const mockMql = {
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const mobileWindow = {
+      document: {
+        querySelectorAll: vi.fn().mockReturnValue([]),
+      },
+      matchMedia: vi.fn().mockReturnValue(mockMql),
+      getComputedStyle: vi.fn().mockReturnValue({ display: 'block', visibility: 'visible' }),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        { provide: WINDOW, useValue: mobileWindow },
+      ],
+    });
+
+    const mobileFixture = TestBed.createComponent(DocsLayoutComponent);
+    mobileFixture.detectChanges();
+
+    const el = mobileFixture.nativeElement as HTMLElement;
+    const aside = el.querySelector('aside') as HTMLElement;
+    const cmp = mobileFixture.componentInstance as any;
+
+    // Closed mobile drawer has no dialog role
+    expect(aside.getAttribute('role')).toBeNull();
+    expect(aside.getAttribute('aria-modal')).toBeNull();
+
+    // Opening mobile drawer applies modal dialog semantics
+    cmp.toggleSidebar();
+    mobileFixture.detectChanges();
+    expect(aside.getAttribute('role')).toBe('dialog');
+    expect(aside.getAttribute('aria-modal')).toBe('true');
+
+    // Closing removes modal dialog semantics
+    cmp.closeSidebar(true);
+    mobileFixture.detectChanges();
+    expect(aside.getAttribute('role')).toBeNull();
+    expect(aside.getAttribute('aria-modal')).toBeNull();
+
+    // Terminal breadcrumb has aria-current="page" for library overview (/docs/core)
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('Core');
+
+    // Navigating to a specific item moves aria-current="page" to the item span
+    const firstItem = cmp.activeLibrary()!.sections[0].items[0];
+    routerEvents$.next(new NavigationEnd(1, firstItem.route, firstItem.route));
+    mobileFixture.detectChanges();
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
+      firstItem.label,
+    );
+
+    // Navigating to /docs moves aria-current="page" to the docs link
+    routerEvents$.next(new NavigationEnd(2, '/docs', '/docs'));
+    mobileFixture.detectChanges();
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('docs');
+  });
+
+  it('keeps topbar Live Demo link visible on mobile and forwards queryParams and service fragment', async () => {
+    const { provideRouter } = await import('@angular/router');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        provideRouter([{ path: '**', component: DocsLayoutComponent }]),
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            matchMedia: vi.fn().mockReturnValue({
+              matches: false,
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+            }),
+          },
+        },
+      ],
+    });
+
+    const routedRouter = TestBed.inject(Router);
+    await routedRouter.navigateByUrl('/docs/browser-web-apis/geolocation');
+    const routedFixture = TestBed.createComponent(DocsLayoutComponent);
+    routedFixture.detectChanges();
+
+    const routedCmp = routedFixture.componentInstance;
+    expect(routedCmp.activeDemoQueryParams()).toEqual({
+      tab: 'location',
+      service: 'geolocation',
+    });
+    expect(routedCmp.activeDemoFragment()).toBe('geolocation');
+
+    const topbarLink = routedFixture.nativeElement.querySelector(
+      '[data-testid="topbar-live-demo-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(topbarLink).toBeTruthy();
+    expect(topbarLink?.className).toContain('inline-flex');
+    expect(topbarLink?.className).not.toContain('hidden');
+    expect(topbarLink?.getAttribute('href')).toBe(
+      '/demo/browser-apis?tab=location&service=geolocation#geolocation',
+    );
+    routedFixture.destroy();
   });
 
   it('should reset #main-content scrollTop to 0 on route path change without fragment, and preserve scroll on query-only change', async () => {
@@ -494,5 +614,57 @@ describe('DocsLayoutComponent', () => {
       behavior: 'smooth',
       block: 'start',
     });
+  });
+
+  it('should render labeled Pages toggle button, unpinned mobile toolbar, natural mobile flow, and visible Live Demo on demo-backed routes', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(
+      new NavigationEnd(
+        1,
+        '/docs/browser-web-apis/inject-network-information-resource',
+        '/docs/browser-web-apis/inject-network-information-resource',
+      ),
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Outer wrapper uses natural document flow below lg and fixed-pane layout on lg+
+    const outerWrapper = el.firstElementChild as HTMLElement;
+    expect(outerWrapper.className).toContain('min-h-[calc(100dvh-56px)]');
+    expect(outerWrapper.className).toContain('lg:h-[calc(100dvh-56px)]');
+    expect(outerWrapper.className).toContain('lg:overflow-hidden');
+    expect(outerWrapper.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
+
+    // Documentation controls bar is unpinned below lg and sticky on lg+
+    const topbar = el.querySelector('[aria-label="Documentation controls"]') as HTMLElement;
+    expect(topbar).toBeTruthy();
+    expect(topbar.className).toContain('lg:sticky');
+    expect(topbar.className).toContain('lg:h-[57px]');
+    expect(topbar.className).not.toMatch(/(^|\s)sticky(\s|$)/);
+
+    // Sidebar toggle uses distinct labeled Pages button with sidebar-panel icon
+    const pagesBtn = Array.from(topbar.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Pages',
+    );
+    expect(pagesBtn).toBeTruthy();
+    expect(pagesBtn?.querySelector('svg rect')).toBeTruthy();
+    expect(pagesBtn?.getAttribute('aria-expanded')).toBe('false');
+
+    // Live Demo link is rendered inline without hidden sm:inline-flex
+    const liveDemoLink = Array.from(topbar.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Live Demo'),
+    );
+    expect(liveDemoLink).toBeTruthy();
+    expect(liveDemoLink?.className).toContain('inline-flex');
+    expect(liveDemoLink?.className).not.toContain('hidden');
+
+    // Main content scrolls on document below lg and internally on lg+
+    const main = el.querySelector('main#main-content') as HTMLElement;
+    expect(main).toBeTruthy();
+    expect(main.className).toContain('lg:overflow-y-auto');
+    expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
   });
 });

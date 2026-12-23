@@ -21,7 +21,7 @@
     <!-- Metric 1: FPS -->
     <div class="flex items-center gap-2 sm:flex-1 min-w-0">
       <span
-        class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] animate-pulse bg-success shrink-0"
+        class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] bg-success shrink-0"
         aria-hidden="true"
       ></span>
       <span class="text-text-muted font-medium truncate">UI Thread Fluency</span>
@@ -34,7 +34,6 @@
     <div class="flex items-center gap-2 sm:flex-1 sm:justify-center min-w-0">
       <span
         class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] transition-colors duration-300 shrink-0"
-        [class.animate-pulse]="rpcLatency() !== null"
         [class.bg-primary]="rpcLatency() !== null"
         [class.bg-base-content/25]="rpcLatency() === null"
         aria-hidden="true"
@@ -54,7 +53,6 @@
     >
       <span
         class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] shrink-0"
-        [class.animate-pulse]="isBroadcastChannelSupported()"
         [class.bg-accent]="isBroadcastChannelSupported()"
         [class.bg-warning]="!isBroadcastChannelSupported()"
         aria-hidden="true"
@@ -86,7 +84,7 @@
         [id]="'storage-tab-' + tab.id"
         [attr.aria-selected]="activeTab() === tab.id"
         [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-        [attr.aria-controls]="'storage-panel-' + tab.id"
+        [attr.aria-controls]="activeTab() === tab.id ? 'storage-panel-' + tab.id : null"
         class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
         [class.text-primary-content]="activeTab() === tab.id"
         [class.bg-primary]="activeTab() === tab.id"
@@ -384,7 +382,7 @@
               class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-wider text-white/50"
             >
               <span
-                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] animate-pulse bg-cyan-400"
+                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-cyan-400"
               ></span>
               <span>Reactive Entity Map</span>
             </div>

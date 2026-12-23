@@ -182,6 +182,18 @@ export function parseDemoRoutes(sourceCode) {
       seen.add(route);
       demoRoutes.push(route);
     }
+
+    const subDemosNode = getPropertyInitializer(sectionEl, 'subDemos');
+    if (subDemosNode && ts.isArrayLiteralExpression(subDemosNode)) {
+      for (const subEl of subDemosNode.elements) {
+        if (!ts.isObjectLiteralExpression(subEl)) continue;
+        const subRoute = getStringLiteral(getPropertyInitializer(subEl, 'path'));
+        if (subRoute && subRoute.startsWith('/demo/') && !seen.has(subRoute)) {
+          seen.add(subRoute);
+          demoRoutes.push(subRoute);
+        }
+      }
+    }
   }
 
   return demoRoutes;

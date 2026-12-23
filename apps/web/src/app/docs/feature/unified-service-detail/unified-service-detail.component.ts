@@ -1,21 +1,35 @@
+import { NgComponentOutlet, isPlatformBrowser } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  EnvironmentInjector,
+  PLATFORM_ID,
+  type Type,
   computed,
+  createEnvironmentInjector,
   effect,
   inject,
   input,
-  linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { DemoStylesComponent } from '../../../demo/services/demo-styles.component';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { PACKAGES } from '../../../core/config/packages.data';
+import {
+  ApiVariantPreferenceService,
+  type ApiVariant,
+} from '../../../core/services/api-variant-preference.service';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../services/docs-demo-registry';
 import {
   DocsMarkdownService,
   type ServiceDetailMarkdownData,
@@ -64,12 +78,15 @@ const INTERFACE_COLUMNS = [
 @Component({
   selector: 'app-unified-service-detail',
   imports: [
+    NgComponentOutlet,
+    DemoStylesComponent,
     RouterLink,
     DocsPageHeaderComponent,
     DocsApiTableComponent,
     CodeBlockComponent,
     DocsTabsComponent,
     PackageManagerSwitcherComponent,
+    WidgetErrorFallbackComponent,
     NotFoundComponent,
   ],
   template: `
@@ -145,7 +162,6 @@ const INTERFACE_COLUMNS = [
               <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
             </div>
           }
-
           @if (hasBrowserSupport() || hasNotes()) {
             <section
               aria-label="Service metadata"
@@ -200,11 +216,18 @@ const INTERFACE_COLUMNS = [
           }
 
           @if (s.fnVersion && s.methods.length > 0) {
-            <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
-              <span class="text-xs font-black uppercase tracking-widest text-base-content/70 ml-2"
-                >API Variant</span
-              >
+            <div
+              class="demo-card flex flex-wrap items-center justify-between gap-4 p-3.5 px-5 mb-8"
+            >
+              <div class="flex flex-col gap-0.5 ml-2">
+                <span class="text-xs font-black uppercase tracking-widest text-base-content/70"
+                  >API Variant</span
+                >
+                <span class="text-xs text-base-content/70 font-medium">Saved across docs</span>
+              </div>
               <div
+                role="group"
+                aria-label="API Variant"
                 class="flex gap-1.5 p-1 bg-base-content/5 rounded-2xl border border-border-subtle shadow-inner"
               >
                 <button
@@ -216,7 +239,7 @@ const INTERFACE_COLUMNS = [
                   [class.text-base-content/70]="apiVariant() !== 'service'"
                   [class.hover:text-base-content]="apiVariant() !== 'service'"
                   [attr.aria-pressed]="apiVariant() === 'service'"
-                  (click)="apiVariant.set('service')"
+                  (click)="selectApiVariant('service')"
                 >
                   Service
                 </button>
@@ -229,7 +252,7 @@ const INTERFACE_COLUMNS = [
                   [class.text-base-content/70]="apiVariant() !== 'fn'"
                   [class.hover:text-base-content]="apiVariant() !== 'fn'"
                   [attr.aria-pressed]="apiVariant() === 'fn'"
-                  (click)="apiVariant.set('fn')"
+                  (click)="selectApiVariant('fn')"
                 >
                   Function
                 </button>
@@ -240,7 +263,7 @@ const INTERFACE_COLUMNS = [
           <app-docs-tabs
             [tabs]="contentTabs()"
             [activeTab]="activeTab()"
-            (tabChange)="activeTab.set($event)"
+            (tabChange)="selectTab($event)"
           />
 
           @switch (activeTab()) {
@@ -292,6 +315,59 @@ const INTERFACE_COLUMNS = [
                       </p>
                       <app-docs-api-table [columns]="INTERFACE_COLUMNS" [rows]="iface.properties" />
                     </div>
+                  }
+                }
+              </div>
+            }
+            @case ('demo') {
+              <div
+                id="panel-demo"
+                role="tabpanel"
+                aria-labelledby="tab-demo"
+                class="demo-surface mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+              >
+                <app-demo-styles />
+                @if (!isBrowser) {
+                  <div
+                    class="p-6 rounded-2xl bg-base-200/50 border border-border-subtle text-sm text-base-content/75"
+                    data-testid="demo-ssr-placeholder"
+                  >
+                    Interactive live demo is available in the browser.
+                  </div>
+                } @else if (demoState() === 'loading') {
+                  <div
+                    class="p-8 rounded-2xl bg-base-200/50 border border-border-subtle flex items-center gap-3 text-sm text-base-content/75"
+                    role="status"
+                    aria-live="polite"
+                    data-testid="demo-loading"
+                  >
+                    <span
+                      class="loading loading-spinner loading-sm text-primary"
+                      aria-hidden="true"
+                    ></span>
+                    <span>Loading interactive demo…</span>
+                  </div>
+                } @else if (demoState() === 'error') {
+                  <app-widget-error-fallback
+                    [error]="demoLoadError()"
+                    [widgetName]="s.name"
+                    fallbackTitle="Unable to load live demo"
+                    [compact]="true"
+                    (retry)="retryDemoLoad()"
+                  />
+                } @else if (loadedDemoComponent(); as demoComp) {
+                  @boundary {
+                    <ng-container
+                      *ngComponentOutlet="demoComp; injector: loadedDemoInjector() ?? undefined"
+                    />
+                  } @error (let err) {
+                    <app-widget-error-fallback
+                      [error]="err"
+                      [widgetName]="s.name"
+                      fallbackTitle="Live demo encountered an error"
+                      [compact]="true"
+                      (retry)="$reset()"
+                    />
                   }
                 }
               </div>
@@ -431,10 +507,32 @@ const INTERFACE_COLUMNS = [
 export class UnifiedServiceDetailComponent {
   /** Config or typed resolution provided by router resolver via withComponentInputBinding */
   readonly config = input<ServiceDetailResolution | ServiceDetailConfig | undefined>(undefined);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly apiVariantPreference = inject(ApiVariantPreferenceService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly queryParamMap = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly environmentInjector = inject(EnvironmentInjector);
+  private readonly demoResolver = inject(DOCS_DEMO_RESOLVER);
   private registeredPage?: ServiceDetailMarkdownData;
+  private activeDemoInjector: EnvironmentInjector | null = null;
+  private loadedDemoKey: string | null = null;
+  private demoLoadToken = 0;
+
+  protected readonly isBrowser = isPlatformBrowser(this.platformId);
+  protected readonly demoEntry = computed<DocsDemoEntry | null>(() => {
+    const cfg = this.resolvedConfig();
+    return this.demoResolver(cfg?.section, cfg?.service.id);
+  });
+  protected readonly demoState = signal<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  protected readonly loadedDemoComponent = signal<Type<unknown> | null>(null);
+  protected readonly loadedDemoInjector = signal<EnvironmentInjector | null>(null);
+  protected readonly demoLoadError = signal<unknown>(null);
 
   protected readonly resolvedConfig = computed<ServiceDetailConfig | undefined>(() => {
     const val = this.config();
@@ -468,10 +566,26 @@ export class UnifiedServiceDetailComponent {
       }
     });
 
+    effect(() => {
+      const entry = this.demoEntry();
+      const key = entry ? `${entry.section}:${entry.id}` : null;
+
+      if (key !== this.loadedDemoKey) {
+        untracked(() => this.resetLoadedDemo());
+      }
+
+      if (this.activeTab() === 'demo' && entry && this.isBrowser && this.loadedDemoKey !== key) {
+        untracked(() => {
+          void this.loadDemo(entry);
+        });
+      }
+    });
+
     this.destroyRef.onDestroy(() => {
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
+      this.resetLoadedDemo();
     });
   }
 
@@ -481,28 +595,116 @@ export class UnifiedServiceDetailComponent {
 
   protected readonly contentTabs = computed<DocTab[]>(() => {
     const s = this.service();
-    const tabs: DocTab[] = [
-      { id: 'api', label: 'API Reference' },
-      { id: 'example', label: 'Example' },
-    ];
+    const tabs: DocTab[] = [{ id: 'api', label: 'API Reference' }];
+    if (this.demoEntry()) {
+      tabs.push({ id: 'demo', label: 'Live Demo' });
+    }
+    tabs.push({ id: 'example', label: 'Example' });
     if (s?.guides && s.guides.length > 0) {
       tabs.push({ id: 'guides', label: 'Guides & Patterns' });
     }
     return tabs;
   });
 
-  /** First tab selected by default */
-  protected activeTab = linkedSignal({
-    source: () => this.resolvedConfig(),
-    computation: () => 'api',
+  protected retryDemoLoad(): void {
+    const entry = this.demoEntry();
+    if (!entry || !this.isBrowser) {
+      return;
+    }
+    this.resetLoadedDemo();
+    void this.loadDemo(entry);
+  }
+
+  private resetLoadedDemo(): void {
+    this.demoLoadToken++;
+    this.loadedDemoKey = null;
+    this.loadedDemoComponent.set(null);
+    this.loadedDemoInjector.set(null);
+    this.demoLoadError.set(null);
+    this.demoState.set('idle');
+    if (this.activeDemoInjector) {
+      this.activeDemoInjector.destroy();
+      this.activeDemoInjector = null;
+    }
+  }
+
+  private async loadDemo(entry: DocsDemoEntry): Promise<void> {
+    const token = ++this.demoLoadToken;
+    const key = `${entry.section}:${entry.id}`;
+    this.loadedDemoKey = key;
+    this.demoLoadError.set(null);
+    this.demoState.set('loading');
+
+    try {
+      const loaded = await entry.load();
+      if (token !== this.demoLoadToken) {
+        return;
+      }
+
+      const childInjector = createEnvironmentInjector(
+        [{ provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true }, ...(loaded.providers ?? [])],
+        this.environmentInjector,
+      );
+
+      if (this.activeDemoInjector) {
+        this.activeDemoInjector.destroy();
+      }
+      this.activeDemoInjector = childInjector;
+      this.loadedDemoInjector.set(childInjector);
+      this.loadedDemoComponent.set(loaded.component);
+      this.demoState.set('loaded');
+    } catch (err) {
+      if (token !== this.demoLoadToken) {
+        return;
+      }
+      this.demoLoadError.set(err);
+      this.demoState.set('error');
+    }
+  }
+
+  /** Active tab derived from ?tab query param, validated against available tabs */
+  protected readonly activeTab = computed<string>(() => {
+    const tabParam = this.queryParamMap().get('tab');
+    if (tabParam && this.contentTabs().some((t) => t.id === tabParam)) {
+      return tabParam;
+    }
+    return 'api';
   });
-  protected apiVariant = linkedSignal<ServiceDetailConfig | undefined, 'service' | 'fn'>({
-    source: () => this.resolvedConfig(),
-    computation: (cfg) => {
-      const s = cfg?.service;
-      return s?.fnVersion && s.methods.length === 0 ? 'fn' : 'service';
-    },
+
+  /** Active API variant derived from ?variant query param, saved preference, or service default */
+  protected readonly apiVariant = computed<ApiVariant>(() => {
+    const s = this.service();
+    if (!s || !s.fnVersion) {
+      return 'service';
+    }
+    if (s.methods.length === 0) {
+      return 'fn';
+    }
+    const variantParam = this.queryParamMap().get('variant');
+    if (variantParam === 'service' || variantParam === 'fn') {
+      return variantParam;
+    }
+    return this.apiVariantPreference.preferred() ?? 'service';
   });
+
+  protected selectTab(tab: string): void {
+    const isValid = this.contentTabs().some((t) => t.id === tab);
+    const nextTab = !isValid || tab === 'api' ? null : tab;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: nextTab },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  protected selectApiVariant(variant: ApiVariant): void {
+    this.apiVariantPreference.setVariant(variant);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { variant },
+      queryParamsHandling: 'merge',
+    });
+  }
 
   protected service = computed(() => this.resolvedConfig()?.service);
 

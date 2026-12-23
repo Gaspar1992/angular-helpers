@@ -1,6 +1,9 @@
 import type { DemoCardConfig } from '../shared/demo-card.component';
 
 const PKG = '@angular-helpers/storage';
+const STORAGE_PEER_DEPENDENCIES: Readonly<Record<string, string>> = {
+  '@toon-format/toon': '^2.3.1',
+};
 
 export const STORAGE_SNIPPETS = {
   crypto: {
@@ -11,9 +14,10 @@ export const STORAGE_SNIPPETS = {
       'Symmetric encryption and decryption offloaded to a Web Worker so the main UI thread stays at 60 FPS.',
     packageName: PKG,
     docsRoute: '/docs/storage',
-    sourcePath: 'libs/storage/src/lib/transports/worker-storage.transport.ts',
+    sourcePath: 'libs/storage/transports/src/worker.transport.ts',
+    extraDependencies: STORAGE_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject, signal } from '@angular/core';
-import { WorkerStorageTransport } from '@angular-helpers/storage';
+import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 
 @Component({
   selector: 'app-demo',
@@ -44,9 +48,10 @@ export class AppComponent {
       'Persist structured user profiles via WorkerStorageTransport with automatic BroadcastChannel cross-tab synchronization.',
     packageName: PKG,
     docsRoute: '/docs/storage',
-    sourcePath: 'libs/storage/src/lib/transports/worker-storage.transport.ts',
+    sourcePath: 'libs/storage/transports/src/worker.transport.ts',
+    extraDependencies: STORAGE_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject, signal } from '@angular/core';
-import { WorkerStorageTransport } from '@angular-helpers/storage';
+import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 
 @Component({
   selector: 'app-demo',
@@ -72,8 +77,9 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/storage',
     sourcePath: 'libs/storage/src/index.ts',
+    extraDependencies: STORAGE_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject } from '@angular/core';
-import { WorkerStorageTransport } from '@angular-helpers/storage';
+import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 
 @Component({
   selector: 'app-demo',
@@ -99,8 +105,9 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/storage',
     sourcePath: 'libs/storage/src/index.ts',
+    extraDependencies: STORAGE_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject, signal } from '@angular/core';
-import { WorkerStorageTransport } from '@angular-helpers/storage';
+import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 
 @Component({
   selector: 'app-demo',
@@ -132,8 +139,9 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/storage',
     sourcePath: 'libs/storage/src/index.ts',
+    extraDependencies: STORAGE_PEER_DEPENDENCIES,
     tsCode: `import { Component } from '@angular/core';
-import { injectEntityStore } from '@angular-helpers/storage';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 
 interface Task {
   id: string;

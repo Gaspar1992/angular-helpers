@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, InjectionToken, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
-import { StackBlitzService } from './stackblitz.service';
+import { StackBlitzService, type DemoProviderConfig } from './stackblitz.service';
 
 export type DemoCardTab = 'preview' | 'ts' | 'html';
 
@@ -15,9 +15,13 @@ export interface DemoCardConfig {
   readonly sourcePath: string;
   readonly packageName: string;
   readonly extraDependencies?: Readonly<Record<string, string>>;
+  readonly providers?: readonly DemoProviderConfig[];
+  readonly extraFiles?: Readonly<Record<string, string>>;
   readonly tsCode: string;
   readonly htmlCode: string;
 }
+
+export const DEMO_CARD_HIDE_DOCS_LINK = new InjectionToken<boolean>('DEMO_CARD_HIDE_DOCS_LINK');
 
 const GITHUB_REPO_BASE = 'https://github.com/Gaspar1992/angular-helpers';
 
@@ -69,7 +73,7 @@ let nextCardInstanceId = 0;
                 [id]="tabId(tab.id)"
                 [attr.aria-selected]="activeTab() === tab.id"
                 [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-                [attr.aria-controls]="panelId(tab.id)"
+                [attr.aria-controls]="activeTab() === tab.id ? panelId(tab.id) : null"
                 class="rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer border-0"
                 [class.bg-primary]="activeTab() === tab.id"
                 [class.text-primary-content]="activeTab() === tab.id"
@@ -87,7 +91,7 @@ let nextCardInstanceId = 0;
           <div
             class="flex flex-wrap items-center gap-1 text-[11px] font-medium text-base-content/75"
           >
-            @if (resolvedDocsRoute()) {
+            @if (shouldShowDocsLink()) {
               <a
                 [routerLink]="resolvedDocsRoute()"
                 class="inline-flex items-center gap-1 rounded-md border border-base-content/10 bg-base-100/40 px-2 py-0.5 text-base-content/75 hover:text-base-content hover:bg-base-content/10 no-underline transition-colors"
@@ -159,11 +163,27 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('ts')"
           class="flex-1"
         >
-          <app-code-block
-            [code]="resolvedTsCode()"
-            language="typescript"
-            [filename]="tsFilename()"
-          />
+          @defer (when activeTab() === 'ts') {
+            <app-code-block
+              [code]="resolvedTsCode()"
+              language="typescript"
+              [filename]="tsFilename()"
+            />
+          } @loading {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading TypeScript source…
+            </div>
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+            >
+              Loading TypeScript source…
+            </div>
+          }
         </div>
       }
 
@@ -175,7 +195,27 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('html')"
           class="flex-1"
         >
-          <app-code-block [code]="resolvedHtmlCode()" language="html" [filename]="htmlFilename()" />
+          @defer (when activeTab() === 'html') {
+            <app-code-block
+              [code]="resolvedHtmlCode()"
+              language="html"
+              [filename]="htmlFilename()"
+            />
+          } @loading {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading HTML template…
+            </div>
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+            >
+              Loading HTML template…
+            </div>
+          }
         </div>
       }
     </article>
@@ -226,7 +266,13 @@ export class DemoCardComponent {
   readonly sourcePath = input<string>('');
   readonly packageName = input<string>('');
   readonly extraDependencies = input<Readonly<Record<string, string>>>({});
+  readonly providers = input<readonly DemoProviderConfig[]>([]);
+  readonly extraFiles = input<Readonly<Record<string, string>>>({});
   readonly cardClass = input<string>('');
+  readonly hideDocsLink = input<boolean>(false);
+
+  private readonly hideDocsLinkFromContext =
+    inject(DEMO_CARD_HIDE_DOCS_LINK, { optional: true }) ?? false;
 
   protected readonly resolvedDemoId = computed(() => this.demoId() || this.demo()?.id || '');
   protected readonly resolvedTitle = computed(() => this.title() || this.demo()?.title || '');
@@ -239,6 +285,10 @@ export class DemoCardComponent {
   protected readonly resolvedDocsRoute = computed(
     () => this.docsRoute() || this.demo()?.docsRoute || '',
   );
+  protected readonly shouldShowDocsLink = computed(
+    () =>
+      Boolean(this.resolvedDocsRoute()) && !this.hideDocsLink() && !this.hideDocsLinkFromContext,
+  );
   protected readonly resolvedSourcePath = computed(
     () => this.sourcePath() || this.demo()?.sourcePath || '',
   );
@@ -247,6 +297,10 @@ export class DemoCardComponent {
   );
   protected readonly resolvedExtraDependencies = computed(
     () => this.demo()?.extraDependencies ?? this.extraDependencies(),
+  );
+  protected readonly resolvedProviders = computed(() => this.demo()?.providers ?? this.providers());
+  protected readonly resolvedExtraFiles = computed(
+    () => this.demo()?.extraFiles ?? this.extraFiles(),
   );
 
   protected readonly activeTab = signal<DemoCardTab>('preview');
@@ -304,12 +358,16 @@ export class DemoCardComponent {
   }
 
   protected openInStackBlitz(): void {
+    const providers = this.resolvedProviders();
+    const extraFiles = this.resolvedExtraFiles();
     this.stackBlitz.openDemo({
       title: this.resolvedTitle(),
       packageName: this.resolvedPackageName(),
       tsCode: this.resolvedTsCode(),
       htmlCode: this.resolvedHtmlCode(),
       extraDependencies: this.resolvedExtraDependencies(),
+      ...(providers.length > 0 ? { providers } : {}),
+      ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
     });
   }
 }
