@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   UnifiedServiceDetailComponent,
   type ServiceDetailConfig,
@@ -9,7 +9,8 @@ import {
   FN_FIELDS_COLUMNS,
   type ServiceDoc,
 } from '../../../docs/models/doc-meta.model';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, UrlTree, convertToParamMap, type ParamMap } from '@angular/router';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
@@ -18,6 +19,12 @@ import { signal } from '@angular/core';
 describe('UnifiedServiceDetailComponent', () => {
   let fixture: ComponentFixture<UnifiedServiceDetailComponent>;
   let component: UnifiedServiceDetailComponent;
+  let queryParamMap$: BehaviorSubject<ParamMap>;
+  let navigateSpy: ReturnType<typeof vi.fn>;
+  let activatedRouteMock: {
+    queryParamMap: BehaviorSubject<ParamMap>;
+    readonly snapshot: { readonly queryParamMap: ParamMap };
+  };
 
   const mockServiceDoc: ServiceDoc = {
     id: 'clipboard',
@@ -101,11 +108,56 @@ describe('UnifiedServiceDetailComponent', () => {
 
   beforeEach(async () => {
     setVersionSpy = vi.fn();
+    window.localStorage.clear();
+    queryParamMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({}));
+    activatedRouteMock = {
+      queryParamMap: queryParamMap$,
+      get snapshot() {
+        return { queryParamMap: queryParamMap$.value };
+      },
+    };
+    navigateSpy = vi.fn(
+      (_commands: unknown[], extras?: { queryParams?: Record<string, string | null> }) => {
+        const current: Record<string, string> = {};
+        for (const key of queryParamMap$.value.keys) {
+          const val = queryParamMap$.value.get(key);
+          if (val !== null) {
+            current[key] = val;
+          }
+        }
+        if (extras?.queryParams) {
+          for (const [key, val] of Object.entries(extras.queryParams)) {
+            if (val === null || val === undefined) {
+              delete current[key];
+            } else {
+              current[key] = val;
+            }
+          }
+        }
+        queryParamMap$.next(convertToParamMap(current));
+        return Promise.resolve(true);
+      },
+    );
 
     await TestBed.configureTestingModule({
       imports: [UnifiedServiceDetailComponent],
       providers: [
-        provideRouter([]),
+        {
+          provide: Router,
+          useValue: {
+            url: '/docs/browser-web-apis/clipboard',
+            navigate: navigateSpy,
+            events: EMPTY,
+            createUrlTree: (commands: unknown[]) => {
+              const path = commands.map(String).join('/');
+              const tree = new UrlTree();
+              (tree as unknown as { __path: string }).__path = path;
+              return tree;
+            },
+            serializeUrl: (tree: UrlTree) => (tree as unknown as { __path?: string }).__path ?? '/',
+          },
+        },
+        { provide: ActivatedRoute, useValue: activatedRouteMock },
         {
           provide: DocsVersionService,
           useValue: {
@@ -134,6 +186,10 @@ describe('UnifiedServiceDetailComponent', () => {
 
     fixture = TestBed.createComponent(UnifiedServiceDetailComponent);
     component = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
   });
 
   it('should handle undefined config gracefully', () => {
@@ -189,14 +245,21 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(text).toContain('ClipboardConfig');
   });
 
-  it('should switch between Service and Function API variants', () => {
+  it('should switch between Service and Function API variants and persist to URL and localStorage', () => {
     fixture.componentRef.setInput('config', fullConfig);
     fixture.detectChanges();
 
     const cmp = component as any;
-    cmp.apiVariant.set('fn');
+    cmp.selectApiVariant('fn');
     fixture.detectChanges();
 
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: activatedRouteMock,
+      queryParams: { variant: 'fn' },
+      queryParamsHandling: 'merge',
+    });
+    expect(window.localStorage.getItem('ah-preferred-api-variant')).toBe('fn');
+    expect(cmp.apiVariant()).toBe('fn');
     expect(cmp.hasMethods()).toBe(true);
     expect(cmp.currentColumns()).toBe(FN_FIELDS_COLUMNS);
     expect(cmp.methodRows()).toEqual(mockServiceDoc.fnVersion!.fields);
@@ -229,17 +292,32 @@ describe('UnifiedServiceDetailComponent', () => {
     const cmp = component as any;
 
     // Switch to example tab
-    cmp.activeTab.set('example');
+    cmp.selectTab('example');
     fixture.detectChanges();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: activatedRouteMock,
+      queryParams: { tab: 'example' },
+      queryParamsHandling: 'merge',
+    });
     expect(fixture.nativeElement.querySelector('#panel-example')).toBeTruthy();
 
     // Switch to guides tab
-    cmp.activeTab.set('guides');
+    cmp.selectTab('guides');
     fixture.detectChanges();
     const guidesPanel = fixture.nativeElement.querySelector('#panel-guides');
     expect(guidesPanel).toBeTruthy();
     expect(guidesPanel.textContent).toContain('Multi-file Guide');
     expect(guidesPanel.textContent).toContain('Single Snippet Guide');
+
+    // Selecting 'api' tab omits tab from queryParams
+    cmp.selectTab('api');
+    fixture.detectChanges();
+    expect(navigateSpy).toHaveBeenLastCalledWith([], {
+      relativeTo: activatedRouteMock,
+      queryParams: { tab: null },
+      queryParamsHandling: 'merge',
+    });
+    expect(cmp.activeTab()).toBe('api');
 
     const files = mockServiceDoc.guides![0].files!;
     expect(cmp.getActiveFile(0, files).name).toBe('comp.ts');
@@ -389,5 +467,90 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
       '/docs/core/missing-api',
     );
+  });
+
+  it('should hydrate activeTab and apiVariant from URL query params and fall back on invalid tabs', () => {
+    queryParamMap$.next(convertToParamMap({ tab: 'example', variant: 'fn' }));
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    expect(cmp.activeTab()).toBe('example');
+    expect(cmp.apiVariant()).toBe('fn');
+    expect(fixture.nativeElement.querySelector('#panel-example')).toBeTruthy();
+
+    // Opening ?tab=guides on a service without guides falls back to 'api'
+    const noGuidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        guides: [],
+      },
+    };
+    queryParamMap$.next(convertToParamMap({ tab: 'guides', variant: 'fn' }));
+    fixture.componentRef.setInput('config', noGuidesConfig);
+    fixture.detectChanges();
+
+    expect(cmp.activeTab()).toBe('api');
+    expect(cmp.apiVariant()).toBe('fn');
+  });
+
+  it('should persist preferred API variant across route changes via localStorage', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    cmp.selectApiVariant('fn');
+    fixture.detectChanges();
+    expect(cmp.apiVariant()).toBe('fn');
+
+    // Simulate navigating to another dual-variant service without ?variant query param
+    queryParamMap$.next(convertToParamMap({}));
+    fixture.componentRef.setInput('config', {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        id: 'battery',
+        name: 'BatteryService',
+      },
+    });
+    fixture.detectChanges();
+
+    expect(cmp.apiVariant()).toBe('fn');
+  });
+
+  it('should clamp apiVariant for single-variant services regardless of URL or localStorage', () => {
+    // Save 'fn' preference and request ?variant=fn on a service without fnVersion
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+    const cmp = component as any;
+    cmp.selectApiVariant('fn');
+    fixture.detectChanges();
+
+    const serviceOnlyConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        fnVersion: undefined,
+      },
+    };
+    queryParamMap$.next(convertToParamMap({ variant: 'fn' }));
+    fixture.componentRef.setInput('config', serviceOnlyConfig);
+    fixture.detectChanges();
+    expect(cmp.apiVariant()).toBe('service');
+
+    // Save 'service' preference and request ?variant=service on a function-only service
+    cmp.selectApiVariant('service');
+    const fnOnlyConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        methods: [],
+      },
+    };
+    queryParamMap$.next(convertToParamMap({ variant: 'service' }));
+    fixture.componentRef.setInput('config', fnOnlyConfig);
+    fixture.detectChanges();
+    expect(cmp.apiVariant()).toBe('fn');
   });
 });
