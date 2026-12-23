@@ -5,11 +5,11 @@ export const SCHEMATICS_SERVICES: ServiceDoc[] = [
     id: 'ng-add',
     name: 'ng-add',
     description:
-      'Angular CLI ng-add schematic that installs @angular-helpers/browser-web-apis, idempotently wires provideBrowserWebApis() into app.config.ts, verifies Angular 22 peer dependencies, and prints next-step generator commands.',
+      'Angular CLI ng-add schematic that installs @angular-helpers/browser-web-apis, idempotently wires provideBrowserWebApis() into app.config.ts, verifies Angular 20–22 peer dependencies, and prints next-step generator commands.',
     scope: 'provided',
     importPath: '@angular-helpers/schematics',
     requiresSecureContext: false,
-    browserSupport: 'Angular CLI 22+ (Node.js >= 24.15.0)',
+    browserSupport: 'Angular CLI 20+ (Angular 20–22, Node.js >= 24.15.0)',
     notes: [
       'Idempotent: running ng add multiple times will not duplicate provideBrowserWebApis() or imports in app.config.ts.',
       'Adds @angular-helpers/browser-web-apis to package.json dependencies and schedules package installation.',
@@ -39,11 +39,11 @@ ng add @angular-helpers/schematics --project=admin --skip-install`,
     id: 'api-service',
     name: 'api-service',
     description:
-      'Generates a typed standalone Angular 22 Browser Web API wrapper service using inject(), signals, SSR-safe platform checks, and a matching unit test spec file.',
+      'Generates a typed standalone Angular 20–22 Browser Web API wrapper service using inject(), signals, SSR-safe platform checks, and a matching unit test spec file.',
     scope: 'provided',
     importPath: '@angular-helpers/schematics',
     requiresSecureContext: false,
-    browserSupport: 'Angular CLI 22+ (Node.js >= 24.15.0)',
+    browserSupport: 'Angular CLI 20+ (Angular 20–22, Node.js >= 24.15.0)',
     notes: [
       'Alias: api (ng g @angular-helpers/schematics:api <name>).',
       'Supports presets wrapping @angular-helpers/browser-web-apis primitives: geolocation, clipboard, battery, notifications, fullscreen, wake-lock, web-share, or custom.',
@@ -99,15 +99,15 @@ ng generate @angular-helpers/schematics:api-service user-location --api=geolocat
     id: 'signal-store',
     name: 'signal-store',
     description:
-      'Generates a zoneless Angular 22 signal-based store with typed entity and state interfaces, read-only signals, computed() selectors, immutable state updaters, and matching unit tests.',
+      'Generates a zoneless Angular 20–22 signal-based store backed by @angular-helpers/core/state (signalState() and patchState()) with typed entity and state interfaces, read-only signals, computed() selectors, immutable state updaters, and matching unit tests.',
     scope: 'provided',
     importPath: '@angular-helpers/schematics',
     requiresSecureContext: false,
-    browserSupport: 'Angular CLI 22+ (Node.js >= 24.15.0)',
+    browserSupport: 'Angular CLI 20+ (Angular 20–22, Node.js >= 24.15.0)',
     notes: [
       'Alias: store (ng g @angular-helpers/schematics:store <name>).',
-      'Exposes readonly signals via .asReadonly() and derived state via computed() (count, isEmpty, hasError, selectedItem).',
-      'Uses pure immutable .set() and .update() transitions with zero NgZone dependency.',
+      'Uses signalState() and patchState() from @angular-helpers/core/state with derived computed() selectors (count, isEmpty, hasError, selectedItem).',
+      'Automatically adds @angular-helpers/core to package.json if not already declared and keeps state transitions immutable with zero NgZone dependency.',
     ],
     methods: [
       {

@@ -59,7 +59,9 @@ export interface OverviewConfig {
           <span class="uppercase tracking-widest text-text-muted mr-1">On this page:</span>
           @for (group of config().serviceGroups; track group.label) {
             <a
-              [href]="'#group-' + groupId(group.label)"
+              [routerLink]="[]"
+              [fragment]="'group-' + groupId(group.label)"
+              queryParamsHandling="preserve"
               class="px-3 py-1 rounded-full bg-base-200 border border-border-subtle text-base-content/70 hover:text-primary hover:border-primary/40 no-underline transition-colors"
             >
               {{ group.icon }} {{ group.label }}

@@ -30,6 +30,18 @@
     min-inline-size: 24px;
     min-block-size: 24px;
   }
+
+  @container map-stage (inline-size < 550px) {
+    .ol-scale-line {
+      bottom: 88px;
+      left: 12px;
+    }
+
+    .ol-attribution {
+      bottom: 88px;
+      right: 12px;
+    }
+  }
 }
 
 .ol-demo-toolbar {

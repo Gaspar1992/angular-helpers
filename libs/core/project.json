@@ -5,10 +5,27 @@
   "sourceRoot": "libs/core/src",
   "prefix": "lib",
   "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/core"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/core",
+        "allowedNonPeerDependencies": ["tslib"]
+      }
+    },
     "build": {
-      "outputs": ["{workspaceRoot}/dist/core"]
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/core"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/core && pnpm run build:schematics",
+        "cwd": "libs/core"
+      }
     },
     "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/core"]
     }
   },
