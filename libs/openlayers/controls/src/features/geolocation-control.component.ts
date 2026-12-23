@@ -31,9 +31,12 @@ import type { ControlPosition } from '../models/control.types';
         type="button"
         [class.active]="tracking()"
         (click)="toggleTracking()"
+        [attr.aria-label]="tracking() ? 'Stop tracking location' : 'Track location'"
+        [attr.aria-pressed]="tracking()"
         [attr.title]="tracking() ? 'Stop tracking' : 'Track location'"
       >
         <svg
+          aria-hidden="true"
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
           fill="none"
@@ -79,8 +82,10 @@ import type { ControlPosition } from '../models/control.types';
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 1.375em;
-        height: 1.375em;
+        min-width: 24px;
+        min-height: 24px;
+        width: 24px;
+        height: 24px;
         padding: 0;
         background-color: rgba(255, 255, 255, 0.4);
         border: none;
@@ -92,6 +97,12 @@ import type { ControlPosition } from '../models/control.types';
 
       button:hover {
         background-color: rgba(255, 255, 255, 0.8);
+      }
+
+      button:focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px #ffffff;
       }
 
       button.active {

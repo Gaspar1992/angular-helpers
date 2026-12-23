@@ -169,4 +169,39 @@ describe('injectResizeObserver', () => {
     expect(roUnobserve).toHaveBeenCalledWith(el);
     expect(roDisconnect).toHaveBeenCalledTimes(1);
   });
+
+  it('should support immediate: false, pause/resume, stop, and isSupported', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectResizeObserver(el, { immediate: false });
+
+      expect(ref.isSupported()).toBe(true);
+      expect(ref.isActive()).toBe(false);
+      expect(roObserve).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(roObserve).toHaveBeenCalledWith(el, {});
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(roDisconnect).toHaveBeenCalledTimes(1);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(roObserve).toHaveBeenCalledTimes(2);
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      expect(roDisconnect).toHaveBeenCalledTimes(2);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(roObserve).toHaveBeenCalledTimes(2);
+    });
+  });
 });

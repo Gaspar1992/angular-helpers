@@ -558,9 +558,236 @@ export class MyCustomTransport implements StorageTransport {
   }
 }`,
   },
+  {
+    id: 'storage-resource',
+    name: 'storageResource',
+    description:
+      'Creates a reactive Angular `resource()` connected to a storage driver (`persistedResource` alias) with optimistic updates via `linkedSignal`, automatic rollback on write failure, Stale-While-Revalidate / Network-First / Cache-First strategies, and optional SSR `transferState` hydration.',
+    scope: 'provided',
+    importPath: '@angular-helpers/storage',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (TransferState & in-memory fallback)',
+    category: 'storage-io',
+    notes: [
+      'Also exported under the persistedResource alias (persistedResource === storageResource).',
+      'Set transferState: true to serialize server-resolved loader values into Angular TransferState during SSR and hydrate them on the client without re-running loader, then persist them to the active storage transport.',
+      'Supports both Angular 21/22 params and legacy request reactive parameter functions, plus dynamic key: (request) => string resolution.',
+      'Optimistic set() and update() calls immediately reflect in value() via linkedSignal and automatically roll back on persistence failure.',
+      'Supports caching strategies: cache-first, stale-while-revalidate (default when loader is provided), and network-first.',
+    ],
+    methods: [
+      {
+        name: 'set',
+        signature: 'set(value: T | undefined): Promise<void>',
+        description:
+          'Optimistically updates the value signal and persists to storage, rolling back automatically on error.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'update',
+        signature: 'update(updater: (current: T | undefined) => T | undefined): Promise<void>',
+        description:
+          'Optimistically updates the value via an updater function and persists with automatic rollback on failure.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'reload',
+        signature: 'reload(): boolean',
+        description: 'Re-triggers the underlying Angular resource loader.',
+        returns: 'boolean',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { storageResource } from '@angular-helpers/storage';
+
+interface UserProfile {
+  id: string;
+  displayName: string;
+  theme: 'light' | 'dark';
+}
+
+@Component({
+  selector: 'app-user-profile',
+  template: \`
+    @if (profile.isLoading()) {
+      <p>Loading profile...</p>
+    } @else if (profile.value(); as data) {
+      <h2>{{ data.displayName }}</h2>
+      <button (click)="toggleTheme()">Theme: {{ data.theme }}</button>
+    }
+  \`,
+})
+export class UserProfileComponent {
+  readonly userId = signal('u-42');
+
+  readonly profile = storageResource<UserProfile, string>({
+    params: () => this.userId(),
+    key: (id) => \`profile:\${id}\`,
+    storageType: 'indexeddb',
+    strategy: 'stale-while-revalidate',
+    transferState: true, // Serialize on SSR, hydrate on client without duplicate fetch
+    loader: async ({ request: id, abortSignal }) => {
+      const res = await fetch(\`/api/users/\${id}\`, { signal: abortSignal });
+      return res.json() as Promise<UserProfile>;
+    },
+  });
+
+  async toggleTheme(): Promise<void> {
+    await this.profile.update((current) =>
+      current ? { ...current, theme: current.theme === 'dark' ? 'light' : 'dark' } : current,
+    );
+  }
+}`,
+  },
+  {
+    id: 'inject-storage-resource',
+    name: 'injectStorageResource',
+    description:
+      'Injects a reactive Angular `resource()` synchronized with an L2 storage transport, accepting either a static `string` key or a reactive `Signal<string>` key with schema-drift validation and cross-tab sync.',
+    scope: 'provided',
+    importPath: '@angular-helpers/storage',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'storage-io',
+    notes: [
+      'Accepts either a static string key or a reactive Signal<string> key that reloads automatically when the key changes.',
+      'Exposes the underlying Angular ResourceRef via .resource along with .set(), .update(), and .writeError() signals.',
+      'Supports optional schema validator functions that automatically repair drifted stored data back to defaultValue.',
+      'Supports crossTabSync and explicit { injector } option via assertInjector.',
+    ],
+    methods: [
+      {
+        name: 'set',
+        signature: 'set(value: T | undefined): void',
+        description:
+          'Updates the resource value and persists the new value to storage asynchronously.',
+        returns: 'void',
+      },
+      {
+        name: 'update',
+        signature: 'update(updater: (current: T | undefined) => T | undefined): void',
+        description:
+          'Applies a functional update to the current resource value and persists it to storage.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { injectStorageResource } from '@angular-helpers/storage';
+
+@Component({
+  selector: 'app-workspace-settings',
+  template: \`
+    <p>Active workspace: {{ workspaceId() }}</p>
+    <p>Sidebar collapsed: {{ settings.resource.value()?.collapsed }}</p>
+    <button (click)="toggleSidebar()">Toggle Sidebar</button>
+  \`,
+})
+export class WorkspaceSettingsComponent {
+  readonly workspaceId = signal('default');
+
+  readonly settings = injectStorageResource(
+    this.workspaceId,
+    { collapsed: false },
+    { storageType: 'local', crossTabSync: true },
+  );
+
+  toggleSidebar(): void {
+    this.settings.update((prev) => ({ collapsed: !(prev?.collapsed ?? false) }));
+  }
+}`,
+  },
 ];
 
 export const STORAGE_INTERFACES: Record<string, InterfaceDoc[]> = {
+  'storage-resource': [
+    {
+      name: 'StorageResourceOptions<T, R>',
+      description: 'Configuration options passed to storageResource() / persistedResource().',
+      properties: [
+        {
+          name: 'key',
+          type: 'string | ((request: R) => string)',
+          description: 'Unique storage key or dynamic key resolver derived from params/request.',
+        },
+        {
+          name: 'params',
+          type: '() => R',
+          description:
+            'Reactive parameter function passed to Angular resource() (alias for request).',
+        },
+        {
+          name: 'strategy',
+          type: `'cache-first' | 'stale-while-revalidate' | 'network-first'`,
+          description: 'Caching and remote loader resolution strategy.',
+        },
+        {
+          name: 'loader',
+          type: '(params: { request: R; abortSignal: AbortSignal }) => Promise<T>',
+          description: 'Optional remote async loader function for fetching fresh data.',
+        },
+        {
+          name: 'transferState',
+          type: 'boolean',
+          description:
+            'When true, serializes SSR loader results into Angular TransferState and hydrates on the client without re-fetching.',
+        },
+        {
+          name: 'defaultValue',
+          type: 'T',
+          description: 'Fallback value used when neither storage nor loader provides data.',
+        },
+      ],
+    },
+    {
+      name: 'StorageResourceRef<T>',
+      description: 'Reactive handle returned by storageResource() / persistedResource().',
+      properties: [
+        {
+          name: 'value',
+          type: 'Signal<T | undefined>',
+          description: 'Linked signal exposing current value with immediate optimistic writes.',
+        },
+        {
+          name: 'status',
+          type: 'Signal<ResourceStatus>',
+          description: 'Current status of the underlying Angular resource.',
+        },
+        {
+          name: 'isLoading',
+          type: 'Signal<boolean>',
+          description: 'Indicates whether initial load or revalidation is in progress.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<Error | null>',
+          description: 'Combined read or persistence error signal.',
+        },
+        {
+          name: 'resource',
+          type: 'ResourceRef<T | undefined>',
+          description: 'Direct access to the underlying Angular ResourceRef.',
+        },
+      ],
+    },
+  ],
+  'inject-storage-resource': [
+    {
+      name: 'StorageResource<T>',
+      description: 'Reactive storage handle returned by injectStorageResource().',
+      properties: [
+        {
+          name: 'resource',
+          type: 'ResourceRef<T | undefined>',
+          description: 'Underlying Angular ResourceRef synchronized with storage.',
+        },
+        {
+          name: 'writeError',
+          type: 'Signal<Error | null>',
+          description: 'Readonly signal exposing the most recent asynchronous write error, if any.',
+        },
+      ],
+    },
+  ],
   'inject-storage-signal': [
     {
       name: 'StorageSignal<T>',

@@ -40,52 +40,120 @@ interface ServiceDoc {
   [key: string]: any;
 }
 
-const PACKAGES = [
+interface PackageConfig {
+  name: string;
+  libRoot: string;
+  dataFile: string;
+  varName: string;
+}
+
+interface EntryPointInfo {
+  importPath: string;
+  entryFile: string;
+  srcDir: string;
+}
+
+const PACKAGES: PackageConfig[] = [
   {
     name: 'core',
-    srcDir: 'libs/core/src',
+    libRoot: 'libs/core',
     dataFile: 'apps/web/src/app/docs/data/core.data.ts',
     varName: 'CORE_SERVICES',
   },
   {
     name: 'security',
-    srcDir: 'libs/security/src',
+    libRoot: 'libs/security',
     dataFile: 'apps/web/src/app/docs/data/security.data.ts',
     varName: 'SECURITY_SERVICES',
   },
   {
     name: 'browser-web-apis',
-    srcDir: 'libs/browser-web-apis/src',
+    libRoot: 'libs/browser-web-apis',
     dataFile: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
     varName: 'BROWSER_WEB_APIS_SERVICES',
   },
   {
     name: 'worker-http',
-    srcDir: 'libs/worker-http',
+    libRoot: 'libs/worker-http',
     dataFile: 'apps/web/src/app/docs/data/worker-http.data.ts',
     varName: 'WORKER_HTTP_ENTRIES',
   },
   {
     name: 'openlayers',
-    srcDir: 'libs/openlayers',
+    libRoot: 'libs/openlayers',
     dataFile: 'apps/web/src/app/docs/data/openlayers.data.ts',
     varName: 'OPENLAYERS_SERVICES',
   },
   {
     name: 'storage',
-    srcDir: 'libs/storage/src',
+    libRoot: 'libs/storage',
     dataFile: 'apps/web/src/app/docs/data/storage.data.ts',
     varName: 'STORAGE_SERVICES',
   },
   {
     name: 'yjs',
-    srcDir: 'libs/yjs/src',
+    libRoot: 'libs/yjs',
     dataFile: 'apps/web/src/app/docs/data/yjs.data.ts',
     varName: 'YJS_SERVICES',
   },
+  {
+    name: 'testing',
+    libRoot: 'libs/testing',
+    dataFile: 'apps/web/src/app/docs/data/testing.data.ts',
+    varName: 'TESTING_SERVICES',
+  },
 ];
 
-console.log('🤖 Starting Docs-as-Code Metadata Generator...\n');
+const args = new Set(process.argv.slice(2));
+const DRY_RUN = args.has('--dry-run');
+const INCLUDE_UNTAGGED = args.has('--include-untagged');
+
+console.log(`🤖 Starting Docs-as-Code Metadata Generator${DRY_RUN ? ' (dry-run)' : ''}...\n`);
+
+/**
+ * Discovers primary and secondary entry points for a library by scanning `ng-package.json` files.
+ */
+function discoverEntryPoints(pkg: PackageConfig): EntryPointInfo[] {
+  const results: EntryPointInfo[] = [];
+  const rootAbs = path.resolve(pkg.libRoot);
+
+  function walk(dir: string): void {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!['node_modules', 'dist', 'coverage', 'test'].includes(entry.name)) {
+          walk(fullPath);
+        }
+      } else if (entry.name === 'ng-package.json') {
+        try {
+          const cfg = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as {
+            lib?: { entryFile?: string };
+          };
+          const entryRel = cfg.lib?.entryFile;
+          if (!entryRel) continue;
+          const entryDir = path.dirname(fullPath);
+          const entryFile = path.resolve(entryDir, entryRel);
+          const subPath = path.relative(rootAbs, entryDir).replace(/\\/g, '/');
+          const importPath = subPath
+            ? `@angular-helpers/${pkg.name}/${subPath}`
+            : `@angular-helpers/${pkg.name}`;
+          results.push({
+            importPath,
+            entryFile,
+            srcDir: path.dirname(entryFile),
+          });
+        } catch (err) {
+          console.warn(`⚠️ Failed to parse ${fullPath}:`, err);
+        }
+      }
+    }
+  }
+
+  walk(rootAbs);
+  results.sort((a, b) => a.importPath.localeCompare(b.importPath));
+  return results;
+}
 
 // Recursive scanner for .ts files
 function getTsFiles(dir: string): string[] {
@@ -102,12 +170,30 @@ function getTsFiles(dir: string): string[] {
     } else if (
       filePath.endsWith('.ts') &&
       !filePath.endsWith('.spec.ts') &&
+      !filePath.endsWith('.bench.ts') &&
       !filePath.endsWith('.d.ts')
     ) {
       results.push(filePath);
     }
   }
   return results;
+}
+
+function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
+  let resolved = sym;
+  while (resolved.flags & ts.SymbolFlags.Alias) {
+    const next = checker.getAliasedSymbol(resolved);
+    if (!next || next === resolved) break;
+    resolved = next;
+  }
+  const valueFlags =
+    ts.SymbolFlags.Function |
+    ts.SymbolFlags.Class |
+    ts.SymbolFlags.RegularEnum |
+    ts.SymbolFlags.ConstEnum |
+    ts.SymbolFlags.BlockScopedVariable |
+    ts.SymbolFlags.FunctionScopedVariable;
+  return (resolved.flags & valueFlags) !== 0;
 }
 
 function getJSDocComment(node: ts.Node): string {
@@ -302,11 +388,54 @@ function replaceArrayInContent(content: string, varName: string, newArrayString:
   return `${before}${resolvedDecl}\n${newArrayString}\n];${after}`;
 }
 
-async function run() {
-  for (const pkg of PACKAGES) {
-    console.log(`📦 Processing package: @angular-helpers/${pkg.name}`);
-    const files = getTsFiles(pkg.srcDir);
+function collectDocumentedSymbols(services: ServiceDoc[]): Set<string> {
+  const symbols = new Set<string>();
+  for (const s of services) {
+    symbols.add(s.id);
+    for (const part of s.name.split('/')) {
+      symbols.add(part.trim());
+    }
+    if (s.apiName) symbols.add(s.apiName);
+    if (s.fnVersion?.name) symbols.add(s.fnVersion.name);
+    for (const m of s.methods ?? []) {
+      symbols.add(m.name);
+    }
+  }
+  return symbols;
+}
 
+async function run() {
+  const configPath = path.resolve('tsconfig.base.json');
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, process.cwd());
+
+  for (const pkg of PACKAGES) {
+    const entryPoints = discoverEntryPoints(pkg);
+    console.log(
+      `📦 Processing package: @angular-helpers/${pkg.name} (${entryPoints.length} entry point${entryPoints.length === 1 ? '' : 's'})`,
+    );
+
+    if (entryPoints.length === 0) {
+      console.log(`⚠️ No entry points found for ${pkg.name}. Skipping.`);
+      continue;
+    }
+
+    const fileToImportPath = new Map<string, string>();
+    const allFilesSet = new Set<string>();
+
+    for (const ep of entryPoints) {
+      allFilesSet.add(ep.entryFile);
+      fileToImportPath.set(ep.entryFile, ep.importPath);
+      for (const file of getTsFiles(ep.srcDir)) {
+        const abs = path.resolve(file);
+        allFilesSet.add(abs);
+        if (!fileToImportPath.has(abs)) {
+          fileToImportPath.set(abs, ep.importPath);
+        }
+      }
+    }
+
+    const files = [...allFilesSet];
     if (files.length === 0) {
       console.log(`⚠️ No source files found for ${pkg.name}. Skipping.`);
       continue;
@@ -318,7 +447,6 @@ async function run() {
 
     if (fs.existsSync(dataFilePath)) {
       try {
-        // Extract exported array dynamically using evaluation or tsx dynamic import
         const module = await import(dataFilePath);
         existingServices = module[pkg.varName] || [];
       } catch (err) {
@@ -326,30 +454,50 @@ async function run() {
       }
     }
 
-    const parsedServicesMap = new Map<string, Partial<ServiceDoc>>();
+    const parsedServicesMap = new Map<
+      string,
+      Partial<ServiceDoc> & { isPublicBarrelExport?: boolean }
+    >();
 
-    // Create TypeScript compiler session
+    // Create TypeScript compiler session covering primary & secondary entry points
     const program = ts.createProgram(files, {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
+      ...parsedConfig.options,
+      noEmit: true,
+      skipLibCheck: true,
     });
-    const _checker = program.getTypeChecker(); // Triggers semantic binding required for node.getText()
+    const checker = program.getTypeChecker();
+
+    // Discover public runtime exports per entry-point barrel
+    const publicExportsByName = new Map<string, string>();
+    for (const ep of entryPoints) {
+      const sf = program.getSourceFile(ep.entryFile);
+      if (!sf) continue;
+      const modSym = checker.getSymbolAtLocation(sf);
+      if (!modSym) continue;
+      for (const exp of checker.getExportsOfModule(modSym)) {
+        if (isRuntimeSymbol(checker, exp)) {
+          publicExportsByName.set(exp.getName(), ep.importPath);
+        }
+      }
+    }
 
     for (const sourceFile of program.getSourceFiles()) {
       if (sourceFile.isDeclarationFile) continue;
+      const absPath = path.resolve(sourceFile.fileName);
+      const importPath = fileToImportPath.get(absPath);
+      if (!importPath) continue;
 
       ts.forEachChild(sourceFile, (node) => {
         let name = '';
-        let isExported = false;
         let description = '';
         let methods: MethodDoc[] = [];
         let inputs: InputDoc[] = [];
         let outputs: OutputDoc[] = [];
         let isClass = false;
 
-        // Check if node is exported
         const modifiers = ts.getModifiers(node as any);
-        isExported = modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+        const isExported =
+          modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword) ?? false;
 
         if (!isExported) return;
 
@@ -368,7 +516,6 @@ async function run() {
           return;
         }
 
-        // Generate ID from camelCase / PascalCase name
         const id = name
           .replace(/Service$/, '')
           .replace(/Component$/, '')
@@ -377,7 +524,6 @@ async function run() {
           .toLowerCase()
           .replace(/^-/, '');
 
-        // Map categories dynamically
         let category: any = undefined;
         if (pkg.name === 'openlayers') {
           if (name.includes('Layer')) category = 'ol-layers';
@@ -385,24 +531,29 @@ async function run() {
           else if (name.includes('Military')) category = 'ol-military';
           else if (name.includes('Overlay') || name.includes('Popup')) category = 'ol-overlays';
           else category = 'ol-core';
+        } else if (pkg.name === 'core' && importPath === '@angular-helpers/core/state') {
+          category = 'state';
         }
 
+        const resolvedImportPath = publicExportsByName.get(name) ?? importPath;
         parsedServicesMap.set(id, {
           id,
           name,
           description: description || `Helper ${name}.`,
           scope: isClass ? 'provided' : 'provided',
-          importPath: `@angular-helpers/${pkg.name}`,
+          importPath: resolvedImportPath,
           methods,
           inputs: inputs.length > 0 ? inputs : undefined,
           outputs: outputs.length > 0 ? outputs : undefined,
           category,
+          isPublicBarrelExport: publicExportsByName.has(name),
         });
       });
     }
 
     // Merge logic: preserve manual metadata fields
     const mergedServices: ServiceDoc[] = [];
+    const documentedSymbols = collectDocumentedSymbols(existingServices);
 
     // 1. Keep existing services, updating methods, inputs, and outputs if parsed
     const missingMethodDocs: string[] = [];
@@ -412,7 +563,9 @@ async function run() {
       const parsed = parsedServicesMap.get(existing.id);
       if (parsed) {
         const existingMethodMap = new Map(existing.methods.map((m) => [m.name, m]));
-        const mergedMethods = (parsed.methods || existing.methods || []).map((m) => {
+        const parsedMethods =
+          parsed.methods && parsed.methods.length > 0 ? parsed.methods : existing.methods;
+        const mergedMethods = (parsedMethods || []).map((m) => {
           const existingDesc = existingMethodMap.get(m.name)?.description?.trim() ?? '';
           const resolvedDesc =
             m.description.trim() || (!stubPattern.test(existingDesc) ? existingDesc : '');
@@ -425,7 +578,6 @@ async function run() {
           };
         });
 
-        // Merge! We overwrite ONLY structural parsed fields: methods, inputs, outputs
         const merged: ServiceDoc = {
           ...existing,
           methods: mergedMethods,
@@ -433,9 +585,8 @@ async function run() {
         if (parsed.inputs !== undefined) merged.inputs = parsed.inputs;
         if (parsed.outputs !== undefined) merged.outputs = parsed.outputs;
         mergedServices.push(merged);
-        parsedServicesMap.delete(existing.id); // Remove from maps so we know what is remaining
+        parsedServicesMap.delete(existing.id);
       } else {
-        // Conceptual doc or concept not matching a class — preserve as-is!
         mergedServices.push(existing);
       }
     }
@@ -446,13 +597,17 @@ async function run() {
       );
     }
 
-    // 2. Add any newly found services/components ONLY if explicitly marked with @docs or @service JSDoc tags
+    // 2. Discover new exports without silently dropping untagged public barrel exports
+    let untaggedPublicCount = 0;
     for (const [id, parsed] of parsedServicesMap.entries()) {
       const comment = parsed.description || '';
       const hasDocsTag = comment.includes('@docs') || comment.includes('@service');
+      const alreadyCovered = Boolean(parsed.name && documentedSymbols.has(parsed.name));
 
-      if (hasDocsTag) {
-        console.log(`✨ Discovered new API entry: ${parsed.name} (${id})`);
+      if (hasDocsTag || (INCLUDE_UNTAGGED && parsed.isPublicBarrelExport && !alreadyCovered)) {
+        console.log(
+          `✨ Discovered new API entry: ${parsed.name} (${id}) from ${parsed.importPath}`,
+        );
         const cleanDesc = comment
           .replace(/@docs/g, '')
           .replace(/@service/g, '')
@@ -472,14 +627,28 @@ async function run() {
           example: `// Example for ${parsed.name}`,
           category: parsed.category,
         });
+      } else if (parsed.isPublicBarrelExport && !alreadyCovered) {
+        untaggedPublicCount++;
+        console.log(
+          `📋 Undocumented public export (untagged): ${parsed.name} (${parsed.importPath}) — pass --include-untagged or add @docs to scaffold`,
+        );
       }
+    }
+
+    if (untaggedPublicCount > 0) {
+      console.log(
+        `ℹ️ Found ${untaggedPublicCount} untagged undocumented public export(s) in @angular-helpers/${pkg.name}`,
+      );
+    }
+
+    if (DRY_RUN) {
+      console.log(`✅ [dry-run] Verified ${pkg.dataFile} (${mergedServices.length} entries)\n`);
+      continue;
     }
 
     // Write back to file in clean, human-readable TypeScript syntax
     if (fs.existsSync(dataFilePath)) {
       const originalContent = fs.readFileSync(dataFilePath, 'utf-8');
-
-      // Format the array into a beautiful TypeScript string
       const arrayItems = mergedServices
         .map((srv) => {
           const formatted = formatValue(srv, 1);

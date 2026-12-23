@@ -50,9 +50,22 @@ export type IsPlainRecord<T> = [T] extends [Primitive | BuiltInObject]
 export type DeepSignal<T> = Signal<T> &
   (IsPlainRecord<T> extends true
     ? {
-        readonly [K in keyof T]: IsPlainRecord<T[K]> extends true ? DeepSignal<T[K]> : Signal<T[K]>;
+        readonly [K in keyof T]-?: IsPlainRecord<T[K]> extends true
+          ? DeepSignal<T[K]>
+          : Signal<T[K]>;
       }
     : unknown);
+
+const RESERVED_PROTOCOL_KEYS = new Set<string>([
+  'then',
+  'toString',
+  'valueOf',
+  'constructor',
+  'call',
+  'apply',
+  'bind',
+  'toJSON',
+]);
 
 /**
  * Runtime check for plain object records (excluding `null`, arrays, and class/built-in instances).
@@ -72,6 +85,25 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
 export function toDeepSignal<T>(source: Signal<T>): DeepSignal<T> {
   const childSignals = new Map<PropertyKey, unknown>();
 
+  const getOrCreateChildSignal = (
+    target: Signal<T>,
+    prop: string,
+    currentValue: Record<string, unknown>,
+  ): unknown => {
+    const cached = childSignals.get(prop);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const childSignal = computed(() => {
+      const parent = target();
+      return isPlainRecord(parent) ? parent[prop] : undefined;
+    });
+    const child = isPlainRecord(currentValue[prop]) ? toDeepSignal(childSignal) : childSignal;
+    childSignals.set(prop, child);
+    return child;
+  };
+
   return new Proxy(source, {
     get(target, prop) {
       if (typeof prop === 'symbol') {
@@ -84,14 +116,11 @@ export function toDeepSignal<T>(source: Signal<T>): DeepSignal<T> {
       }
 
       const currentValue = untracked(target);
-      if (isPlainRecord(currentValue) && Object.prototype.hasOwnProperty.call(currentValue, prop)) {
-        const childSignal = computed(() => {
-          const parent = target();
-          return isPlainRecord(parent) ? parent[prop] : undefined;
-        });
-        const child = isPlainRecord(currentValue[prop]) ? toDeepSignal(childSignal) : childSignal;
-        childSignals.set(prop, child);
-        return child;
+      if (isPlainRecord(currentValue)) {
+        const hasOwn = Object.prototype.hasOwnProperty.call(currentValue, prop);
+        if (hasOwn || !RESERVED_PROTOCOL_KEYS.has(prop)) {
+          return getOrCreateChildSignal(target, prop, currentValue);
+        }
       }
 
       return Reflect.get(target, prop, target);
@@ -108,6 +137,53 @@ export function toDeepSignal<T>(source: Signal<T>): DeepSignal<T> {
         }
       }
       return Reflect.has(target, prop);
+    },
+
+    ownKeys(target) {
+      const keys = new Set<string | symbol>();
+      const currentValue = untracked(target);
+      if (isPlainRecord(currentValue)) {
+        for (const key of Object.keys(currentValue)) {
+          keys.add(key);
+        }
+      }
+      for (const key of Reflect.ownKeys(target)) {
+        const desc = Reflect.getOwnPropertyDescriptor(target, key);
+        if (desc && !desc.configurable) {
+          keys.add(key);
+        }
+      }
+      return Array.from(keys);
+    },
+
+    getOwnPropertyDescriptor(target, prop) {
+      const targetDesc = Reflect.getOwnPropertyDescriptor(target, prop);
+      if (targetDesc && !targetDesc.configurable) {
+        return targetDesc;
+      }
+
+      if (typeof prop === 'string') {
+        const currentValue = untracked(target);
+        if (
+          isPlainRecord(currentValue) &&
+          Object.prototype.hasOwnProperty.call(currentValue, prop)
+        ) {
+          return {
+            enumerable: true,
+            configurable: true,
+            value: getOrCreateChildSignal(target, prop, currentValue),
+          };
+        }
+      }
+
+      if (targetDesc) {
+        return {
+          ...targetDesc,
+          enumerable: false,
+        };
+      }
+
+      return undefined;
     },
   }) as DeepSignal<T>;
 }
