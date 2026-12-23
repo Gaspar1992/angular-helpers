@@ -11,7 +11,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   selector: 'app-idle-detector-demo',
   providers: [IdleDetectorService],
   imports: [DemoCardComponent, UpperCasePipe, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner

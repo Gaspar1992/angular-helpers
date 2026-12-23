@@ -225,8 +225,8 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(container.classList.contains('flex-col')).toBe(true);
     expect(container.classList.contains('lg:flex-row')).toBe(false);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
-    expect(code.classList.contains('overflow-x-auto')).toBe(true);
-    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(code.classList.contains('whitespace-normal')).toBe(true);
+    expect(code.classList.contains('break-words')).toBe(true);
   });
 
   it('keeps single-package compact mode inline on large screens without a 420px cap', () => {
@@ -241,5 +241,19 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(container.classList.contains('lg:flex-row')).toBe(true);
     expect(panel.classList.contains('lg:flex-1')).toBe(true);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
+  });
+
+  it('wraps install commands cleanly with whitespace-normal and break-words instead of clipping', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.detectChanges();
+
+    const code = fixture.nativeElement.querySelector(
+      '[data-testid="install-command"]',
+    ) as HTMLElement;
+    expect(code).toBeTruthy();
+    expect(code.classList.contains('whitespace-normal')).toBe(true);
+    expect(code.classList.contains('break-words')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(false);
   });
 });

@@ -111,7 +111,7 @@ interface StreamCapability {
       }
     </app-demo-card>
   `,
-  styleUrl: '../../services/demo.styles.css',
+  host: { class: 'demo-surface' },
 })
 export class StreamsPolyfillCardComponent {
   protected readonly demo = WORKER_HTTP_SNIPPETS.streamsPolyfill;

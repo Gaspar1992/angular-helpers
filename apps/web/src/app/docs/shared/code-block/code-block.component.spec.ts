@@ -2,30 +2,28 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { CodeBlockComponent } from './code-block.component';
-import * as browserWebApis from '@angular-helpers/browser-web-apis';
-
-vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
-  return {
-    ...actual,
-    injectClipboard: vi.fn(),
-  };
-});
 
 describe('CodeBlockComponent', () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
+  let originalClipboard: Clipboard | undefined;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    writeTextMock = vi.fn().mockResolvedValue(true);
-    vi.mocked(browserWebApis.injectClipboard).mockReturnValue({
-      writeText: writeTextMock,
-    } as any);
+    writeTextMock = vi.fn().mockResolvedValue(undefined);
+    originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: originalClipboard,
+      configurable: true,
+    });
   });
 
   const createFixture = (platformId: string = 'browser'): ComponentFixture<CodeBlockComponent> => {
@@ -58,6 +56,14 @@ describe('CodeBlockComponent', () => {
     fixture.detectChanges();
     expect(cmp.normalizedLanguage()).toBe('bash');
     expect(cmp.displayLanguage()).toBe('Bash');
+
+    fixture.componentRef.setInput('language', 'plaintext');
+    fixture.detectChanges();
+    expect(cmp.normalizedLanguage()).toBe('plaintext');
+    expect(cmp.displayLanguage()).toBe('Plaintext');
+    expect(fixture.nativeElement.querySelector('code').textContent).toContain(
+      'const x: number = 42;',
+    );
   });
 
   it('should copy code to clipboard, update aria-label with Copied!, announce via LiveAnnouncerService, and reset copied state after timeout', async () => {
@@ -88,7 +94,7 @@ describe('CodeBlockComponent', () => {
   });
 
   it('should not set copied to true when clipboard write fails', async () => {
-    writeTextMock.mockResolvedValue(false);
+    writeTextMock.mockRejectedValue(new Error('Permission denied'));
     const fixture = createFixture('browser');
     fixture.detectChanges();
 
@@ -97,11 +103,50 @@ describe('CodeBlockComponent', () => {
     expect(cmp.copied()).toBe(false);
   });
 
-  it('should skip syntax highlighting on server platform', () => {
+  it('should not write to clipboard on server platform', async () => {
     const fixture = createFixture('server');
     fixture.detectChanges();
 
+    const cmp = fixture.componentInstance as any;
+    await cmp.copy();
+    expect(writeTextMock).not.toHaveBeenCalled();
+    expect(cmp.copied()).toBe(false);
+
     const codeEl: HTMLElement = fixture.nativeElement.querySelector('code');
     expect(codeEl.textContent).toBe('const x: number = 42;');
+  });
+
+  it('should return cleanly without copying when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const fixture = createFixture('browser');
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance as any;
+    await cmp.copy();
+    expect(cmp.copied()).toBe(false);
+  });
+
+  it('should return cleanly when navigator is undefined', async () => {
+    const originalNav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      const fixture = createFixture('browser');
+      fixture.detectChanges();
+
+      const cmp = fixture.componentInstance as any;
+      await cmp.copy();
+      expect(cmp.copied()).toBe(false);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: originalNav,
+        configurable: true,
+      });
+    }
   });
 });

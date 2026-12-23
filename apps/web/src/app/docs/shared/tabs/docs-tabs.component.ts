@@ -26,7 +26,7 @@ export interface DocTab {
           [attr.aria-selected]="activeTab() === tab.id"
           [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
           [id]="'tab-' + tab.id"
-          [attr.aria-controls]="'panel-' + tab.id"
+          [attr.aria-controls]="activeTab() === tab.id ? 'panel-' + tab.id : null"
           (click)="tabChange.emit(tab.id)"
         >
           {{ tab.label }}

@@ -34,6 +34,7 @@ import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
+import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
 
 @Component({
   selector: 'app-docs-layout',
@@ -50,6 +51,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
     PackageIconComponent,
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
+    DialogFocusTrapDirective,
   ],
   template: `
     <div
@@ -58,6 +60,10 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
       <!-- Unified Documentation Sidebar -->
       <aside
         #firstSidebar
+        [attr.role]="isMobileDrawerOpen() ? 'dialog' : null"
+        [attr.aria-modal]="isMobileDrawerOpen() ? 'true' : null"
+        [appDialogFocusTrap]="isMobileDrawerOpen()"
+        [restoreFocus]="false"
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
@@ -94,6 +100,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               [routerLink]="lib.overviewRoute"
               queryParamsHandling="merge"
               routerLinkActive="bg-primary/10 text-primary border-primary/20"
+              ariaCurrentWhenActive="page"
               [routerLinkActiveOptions]="{ exact: true }"
               class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 border border-transparent transition-all duration-200 no-underline mb-4 font-bold"
               (click)="closeSidebar()"
@@ -118,6 +125,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -164,6 +172,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -192,6 +201,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                 [routerLink]="lib.overviewRoute"
                 queryParamsHandling="merge"
                 routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
+                ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: false }"
                 class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-text-muted hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                 [title]="lib.label"
@@ -221,6 +231,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                         [routerLink]="item.route"
                         queryParamsHandling="merge"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
+                        ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
                         (click)="closeSidebar()"
@@ -245,6 +256,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
           class="fixed inset-0 bg-base-content/20 backdrop-blur-sm z-30 lg:hidden transition-opacity"
           (click)="closeSidebar()"
           aria-hidden="true"
+          data-dialog-backdrop
         ></div>
       }
 
@@ -289,6 +301,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               <a
                 routerLink="/docs"
                 queryParamsHandling="merge"
+                [attr.aria-current]="!activeLibrary() ? 'page' : null"
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
               >
@@ -297,12 +310,14 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                 <a
                   [routerLink]="lib.overviewRoute"
                   queryParamsHandling="merge"
+                  [attr.aria-current]="!activeItem() ? 'page' : null"
                   class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
                   >{{ lib.label }}</a
                 >
                 @if (activeItem(); as item) {
                   <span class="text-text-muted shrink-0">/</span>
                   <span
+                    aria-current="page"
                     class="text-base-content truncate min-w-[60px] flex-1 lg:flex-initial lg:max-w-[160px] drop-shadow-sm"
                     >{{ item.label }}</span
                   >
@@ -317,6 +332,8 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
               <a
                 [routerLink]="demoUrl"
                 [queryParams]="activeDemoQueryParams()"
+                [fragment]="activeDemoFragment()"
+                data-testid="topbar-live-demo-link"
                 class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
               >
                 <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
@@ -466,6 +483,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                       <a
                         [routerLink]="demoLink"
                         [queryParams]="activeDemoQueryParams()"
+                        [fragment]="activeDemoFragment()"
                         class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
                       >
                         Try Live Demo →
@@ -560,6 +578,9 @@ export class DocsLayoutComponent {
   protected sidebarOpen = signal(false);
   protected isMobileViewport = signal(false);
   protected readonly isDrawerInert = computed(() => this.isMobileViewport() && !this.sidebarOpen());
+  protected readonly isMobileDrawerOpen = computed(
+    () => this.isMobileViewport() && this.sidebarOpen(),
+  );
   protected copiedMd = signal(false);
 
   readonly activeDemoLink = computed(() => {
@@ -569,46 +590,61 @@ export class DocsLayoutComponent {
     return pkg?.demoLink ?? null;
   });
 
-  readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
-    const lib = this.activeLibrary();
+  readonly activeDemoQueryParams = computed<Record<string, string> | null>(
+    (): Record<string, string> | null => {
+      const lib = this.activeLibrary();
+      const item = this.activeItem();
+      if (!lib || !item) return null;
+      const slug = item.route.split('/').pop() ?? '';
+      if (!slug) return null;
+
+      if (lib.id !== 'browser-web-apis') {
+        return this.activeDemoLink() ? { service: slug } : null;
+      }
+
+      if (
+        [
+          'page-visibility',
+          'network-information',
+          'resize-observer',
+          'intersection-observer',
+        ].includes(slug)
+      ) {
+        return { tab: 'observers', service: slug };
+      }
+      if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
+        return { tab: 'media', service: slug };
+      }
+      if (
+        [
+          'screen-wake-lock',
+          'screen-orientation',
+          'fullscreen',
+          'vibration',
+          'eye-dropper',
+          'idle-detector',
+        ].includes(slug)
+      ) {
+        return { tab: 'system', service: slug };
+      }
+      if (['clipboard', 'file-system-access'].includes(slug)) {
+        return { tab: 'storage', service: slug };
+      }
+      if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
+        return { tab: 'realtime', service: slug };
+      }
+      if (['geolocation', 'notification'].includes(slug)) {
+        return { tab: 'location', service: slug };
+      }
+      return null;
+    },
+  );
+
+  readonly activeDemoFragment = computed<string | undefined>(() => {
     const item = this.activeItem();
-    if (!lib || lib.id !== 'browser-web-apis' || !item) return null;
-    const slug = item.route.split('/').pop() ?? '';
-    if (
-      [
-        'page-visibility',
-        'network-information',
-        'resize-observer',
-        'intersection-observer',
-      ].includes(slug)
-    ) {
-      return { tab: 'observers' };
-    }
-    if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
-      return { tab: 'media' };
-    }
-    if (
-      [
-        'screen-wake-lock',
-        'screen-orientation',
-        'fullscreen',
-        'vibration',
-        'eye-dropper',
-        'idle-detector',
-      ].includes(slug)
-    ) {
-      return { tab: 'system' };
-    }
-    if (['clipboard', 'file-system-access'].includes(slug)) {
-      return { tab: 'storage' };
-    }
-    if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
-      return { tab: 'realtime' };
-    }
-    if (['geolocation', 'notification'].includes(slug)) {
-      return { tab: 'location' };
-    }
-    return null;
+    if (!item || !this.activeDemoLink()) return undefined;
+    const slug = item.route.split('/').pop();
+    return slug || undefined;
   });
 
   readonly librarySourceUrl = computed(() => {

@@ -87,7 +87,7 @@ describe('AppNavComponent', () => {
     expect(searchBtn.className).toContain('min-w-11');
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-controls="mobile-nav-panel"]',
+      'button[aria-expanded]',
     ) as HTMLButtonElement;
     expect(menuBtn.className).toContain('min-h-11');
     expect(menuBtn.className).toContain('min-w-11');
@@ -98,11 +98,12 @@ describe('AppNavComponent', () => {
     fixture.detectChanges();
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-controls="mobile-nav-panel"]',
+      'button[aria-expanded]',
     ) as HTMLButtonElement;
     expect(menuBtn).toBeTruthy();
     expect(menuBtn.getAttribute('type')).toBe('button');
     expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(menuBtn.getAttribute('aria-controls')).toBeNull();
     expect(menuBtn.getAttribute('aria-label')).toBe('Open navigation menu');
     expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
 
@@ -116,6 +117,7 @@ describe('AppNavComponent', () => {
     fixture.detectChanges();
 
     expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(menuBtn.getAttribute('aria-controls')).toBe('mobile-nav-panel');
     expect(menuBtn.getAttribute('aria-label')).toBe('Close navigation menu');
 
     const panel = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
@@ -193,7 +195,7 @@ describe('AppNavComponent', () => {
       fixture.detectChanges();
 
       const menuBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="mobile-nav-panel"]',
+        'button[aria-expanded]',
       ) as HTMLButtonElement;
 
       // 1. Backdrop click closes drawer

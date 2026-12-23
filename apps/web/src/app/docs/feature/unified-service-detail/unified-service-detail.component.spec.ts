@@ -1,3 +1,4 @@
+import { Component, InjectionToken, PLATFORM_ID, inject, signal } from '@angular/core';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
@@ -9,12 +10,53 @@ import {
   FN_FIELDS_COLUMNS,
   type ServiceDoc,
 } from '../../../docs/models/doc-meta.model';
-import { ActivatedRoute, Router, UrlTree, convertToParamMap, type ParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  UrlTree,
+  convertToParamMap,
+  provideRouter,
+  type ParamMap,
+} from '@angular/router';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
-import { signal } from '@angular/core';
+import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
+import { DemoCardComponent } from '../../../demo/shared/demo-card.component';
+
+const TEST_DEMO_TOKEN = new InjectionToken<string>('TEST_DEMO_TOKEN');
+
+@Component({
+  selector: 'app-test-embedded-demo',
+  imports: [DemoCardComponent],
+  template: `
+    <app-demo-card
+      demoId="clipboard"
+      title="Clipboard API"
+      docsRoute="/docs/browser-web-apis/clipboard"
+      sourcePath="apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts"
+      packageName="@angular-helpers/browser-web-apis"
+      tsCode="export class ClipboardDemoComponent {}"
+      htmlCode="<p>Clipboard</p>"
+    >
+      <p data-testid="embedded-demo-value">{{ tokenValue }}</p>
+    </app-demo-card>
+  `,
+})
+class TestEmbeddedDemoComponent {
+  readonly tokenValue = inject(TEST_DEMO_TOKEN);
+}
+
+@Component({
+  selector: 'app-crashing-demo',
+  template: `<p>{{ explode() }}</p>`,
+})
+class CrashingDemoComponent {
+  explode(): string {
+    throw new Error('Simulated demo runtime crash');
+  }
+}
 
 describe('UnifiedServiceDetailComponent', () => {
   let fixture: ComponentFixture<UnifiedServiceDetailComponent>;
@@ -215,7 +257,12 @@ describe('UnifiedServiceDetailComponent', () => {
     const cmp = component as any;
     expect(cmp.apiVariant()).toBe('service');
     expect(cmp.activeTab()).toBe('api');
-    expect(cmp.contentTabs().length).toBe(3);
+    expect(cmp.contentTabs().map((t: { id: string }) => t.id)).toEqual([
+      'api',
+      'demo',
+      'example',
+      'guides',
+    ]);
     expect(cmp.hasInputs()).toBe(true);
     expect(cmp.hasOutputs()).toBe(true);
     expect(cmp.hasMethods()).toBe(true);
@@ -418,6 +465,245 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(switcher?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
       'pnpm add @angular-helpers/browser-web-apis',
     );
+  });
+
+  it('omits Live Demo tab when service has no registered demo', () => {
+    const unmappedConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        id: 'battery',
+        name: 'BatteryService',
+      },
+    };
+
+    fixture.componentRef.setInput('config', unmappedConfig);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    expect(cmp.contentTabs().map((t: { id: string }) => t.id)).toEqual([
+      'api',
+      'example',
+      'guides',
+    ]);
+  });
+
+  it('lazily loads demo only when Live Demo tab is activated, injects scoped providers, and hides duplicate Docs link', async () => {
+    const loadSpy = vi.fn().mockResolvedValue({
+      component: TestEmbeddedDemoComponent,
+      providers: [{ provide: TEST_DEMO_TOKEN, useValue: 'scoped-provider-ok' }],
+    });
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+        {
+          provide: DOCS_DEMO_RESOLVER,
+          useValue: () => ({ id: 'clipboard', section: 'browser-web-apis', load: loadSpy }),
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', fullConfig);
+    localFixture.detectChanges();
+
+    // Must not eagerly load demo while on API Reference tab
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    // Activate Live Demo tab
+    const demoTabBtn = localFixture.nativeElement.querySelector(
+      '#tab-demo',
+    ) as HTMLButtonElement | null;
+    expect(demoTabBtn).toBeTruthy();
+    demoTabBtn?.click();
+    localFixture.detectChanges();
+    await localFixture.whenStable();
+    localFixture.detectChanges();
+
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    const panel = localFixture.nativeElement.querySelector('#panel-demo') as HTMLElement | null;
+    expect(panel).toBeTruthy();
+    expect(panel?.querySelector('[data-testid="embedded-demo-value"]')?.textContent?.trim()).toBe(
+      'scoped-provider-ok',
+    );
+    // Duplicate Docs link inside embedded DemoCardComponent must be hidden
+    expect(panel?.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    // Source, Report Issue, and StackBlitz controls remain visible
+    expect(panel?.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(panel?.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
+
+    localFixture.destroy();
+  });
+
+  it('does not load or instantiate demo components during SSR (PLATFORM_ID = server)', async () => {
+    const loadSpy = vi.fn().mockResolvedValue({ component: TestEmbeddedDemoComponent });
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        { provide: PLATFORM_ID, useValue: 'server' },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+        {
+          provide: DOCS_DEMO_RESOLVER,
+          useValue: () => ({ id: 'clipboard', section: 'browser-web-apis', load: loadSpy }),
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', fullConfig);
+    localFixture.detectChanges();
+
+    const demoTabBtn = localFixture.nativeElement.querySelector(
+      '#tab-demo',
+    ) as HTMLButtonElement | null;
+    demoTabBtn?.click();
+    localFixture.detectChanges();
+    await localFixture.whenStable();
+    localFixture.detectChanges();
+
+    expect(loadSpy).not.toHaveBeenCalled();
+    expect(
+      localFixture.nativeElement.querySelector('[data-testid="demo-ssr-placeholder"]'),
+    ).toBeTruthy();
+
+    localFixture.destroy();
+  });
+
+  it('catches runtime errors inside @boundary and renders WidgetErrorFallbackComponent', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+        {
+          provide: DOCS_DEMO_RESOLVER,
+          useValue: () => ({
+            id: 'clipboard',
+            section: 'browser-web-apis',
+            load: () => Promise.resolve({ component: CrashingDemoComponent }),
+          }),
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', fullConfig);
+    localFixture.detectChanges();
+
+    const demoTabBtn = localFixture.nativeElement.querySelector(
+      '#tab-demo',
+    ) as HTMLButtonElement | null;
+    demoTabBtn?.click();
+    localFixture.detectChanges();
+    await localFixture.whenStable();
+    localFixture.detectChanges();
+
+    const fallback = localFixture.nativeElement.querySelector(
+      '#panel-demo app-widget-error-fallback',
+    );
+    expect(fallback).toBeTruthy();
+    expect(fallback?.textContent).toContain('ClipboardService');
+    // Surrounding doc page header stays intact
+    expect(localFixture.nativeElement.querySelector('app-docs-page-header')).toBeTruthy();
+
+    localFixture.destroy();
+  });
+
+  it('renders WidgetErrorFallbackComponent when async demo loader rejects and retries on click', async () => {
+    let shouldFail = true;
+    const loadSpy = vi.fn().mockImplementation(async () => {
+      if (shouldFail) {
+        throw new Error('Chunk load failed');
+      }
+      return {
+        component: TestEmbeddedDemoComponent,
+        providers: [{ provide: TEST_DEMO_TOKEN, useValue: 'recovered-ok' }],
+      };
+    });
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+        {
+          provide: DOCS_DEMO_RESOLVER,
+          useValue: () => ({ id: 'clipboard', section: 'browser-web-apis', load: loadSpy }),
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', fullConfig);
+    localFixture.detectChanges();
+
+    (localFixture.nativeElement.querySelector('#tab-demo') as HTMLButtonElement).click();
+    localFixture.detectChanges();
+    await localFixture.whenStable();
+    localFixture.detectChanges();
+
+    const fallback = localFixture.nativeElement.querySelector(
+      '#panel-demo app-widget-error-fallback',
+    ) as HTMLElement | null;
+    expect(fallback).toBeTruthy();
+    expect(fallback?.textContent).toContain('Unable to load live demo');
+
+    shouldFail = false;
+    const retryBtn = fallback?.querySelector('button') as HTMLButtonElement | null;
+    retryBtn?.click();
+    localFixture.detectChanges();
+    await localFixture.whenStable();
+    localFixture.detectChanges();
+
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    expect(
+      localFixture.nativeElement
+        .querySelector('[data-testid="embedded-demo-value"]')
+        ?.textContent?.trim(),
+    ).toBe('recovered-ok');
+
+    localFixture.destroy();
   });
 
   it('renders inline version-unavailable panel and switches version in one click', () => {

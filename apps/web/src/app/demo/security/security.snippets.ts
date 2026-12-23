@@ -11,7 +11,14 @@ export const SECURITY_SNIPPETS = {
       'Safe regex execution in Web Workers to prevent main-thread freezing during complex pattern matching.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/regex-security.service.ts',
+    sourcePath: 'libs/security/src/services/regex-security.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withRegexSecurity'],
+        expression: 'provideSecurity(withRegexSecurity())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { RegexSecurityService } from '@angular-helpers/security';
 
@@ -41,7 +48,14 @@ export class AppComponent {
       "Hardware-accelerated hashing, HMAC, and AES encryption using the browser's internal crypto engine.",
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/web-crypto.service.ts',
+    sourcePath: 'libs/security/src/services/web-crypto.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withWebCrypto'],
+        expression: 'provideSecurity(withWebCrypto())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { WebCryptoService } from '@angular-helpers/security';
 
@@ -68,12 +82,21 @@ export class AppComponent {
       'Authenticated encryption for localStorage and sessionStorage to protect sensitive user preferences.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/secure-storage.service.ts',
-    tsCode: `import { Component, inject, signal } from '@angular/core';
+    sourcePath: 'libs/security/src/services/secure-storage.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withSecureStorage'],
+        expression: 'provideSecurity(withSecureStorage())',
+      },
+    ],
+    tsCode: `import { JsonPipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
 import { SecureStorageService } from '@angular-helpers/security';
 
 @Component({
   selector: 'app-demo',
+  imports: [JsonPipe],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
@@ -100,7 +123,14 @@ export class AppComponent {
       'Advanced HTML sanitization and strict URL validation to prevent Cross-Site Scripting (XSS) attacks.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/input-sanitizer.service.ts',
+    sourcePath: 'libs/security/src/services/input-sanitizer.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withInputSanitizer'],
+        expression: 'provideSecurity(withInputSanitizer())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { InputSanitizerService, SafeHtmlDirective } from '@angular-helpers/security';
 
@@ -130,7 +160,14 @@ export class AppComponent {
       'Information-theoretic security assessment with zxcvbn-inspired entropy calculation and real-time security tips.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/password-strength.service.ts',
+    sourcePath: 'libs/security/src/services/password-strength.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withPasswordStrength'],
+        expression: 'provideSecurity(withPasswordStrength())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { PasswordStrengthService } from '@angular-helpers/security';
 
@@ -153,7 +190,14 @@ export class AppComponent {
       'Client-side rate limiting with persistent local storage. Refills smoothly over time and prevents spamming.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/rate-limiter.service.ts',
+    sourcePath: 'libs/security/src/services/rate-limiter.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withRateLimiter'],
+        expression: 'provideSecurity(withRateLimiter())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { RateLimiterService } from '@angular-helpers/security';
 
@@ -185,7 +229,7 @@ export class AppComponent {
       'Passwordless authentication via security keys or built-in platform authenticators (TouchID, Windows Hello).',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/web-authn.service.ts',
+    sourcePath: 'libs/security/src/services/web-authn.service.ts',
     tsCode: `import { Component, inject } from '@angular/core';
 import { WebAuthnService } from '@angular-helpers/security';
 
@@ -206,7 +250,7 @@ export class AppComponent {
     description: 'Reactive Forms validators from @angular-helpers/security/forms.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/forms/src/lib/security-validators.ts',
+    sourcePath: 'libs/security/forms/src/security-validators.ts',
     tsCode: `import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SecurityValidators } from '@angular-helpers/security/forms';
@@ -238,7 +282,14 @@ export class AppComponent {
     description: 'Decode JWT payload and inspect expiration. Does not verify signature.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/jwt.service.ts',
+    sourcePath: 'libs/security/src/services/jwt.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withJwt'],
+        expression: 'provideSecurity(withJwt())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { JwtService } from '@angular-helpers/security';
 
@@ -264,7 +315,7 @@ export class AppComponent {
       'Privacy-preserving breach check. Only the first 5 hex chars of the SHA-1 hash leave the browser.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/hibp.service.ts',
+    sourcePath: 'libs/security/src/services/hibp.service.ts',
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { HibpService } from '@angular-helpers/security';
 
@@ -291,7 +342,14 @@ export class AppComponent {
     description: 'Pair with withCsrfHeader() interceptor for zero-config XSRF defense.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/csrf.service.ts',
+    sourcePath: 'libs/security/src/services/csrf.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withCsrf'],
+        expression: 'provideSecurity(withCsrf())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { CsrfService } from '@angular-helpers/security';
 
@@ -318,7 +376,14 @@ export class AppComponent {
       'Copies and clears the clipboard after a delay, skipping the clear if third party content was detected.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/lib/services/sensitive-clipboard.service.ts',
+    sourcePath: 'libs/security/src/services/sensitive-clipboard.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withSensitiveClipboard'],
+        expression: 'provideSecurity(withSensitiveClipboard())',
+      },
+    ],
     tsCode: `import { Component, inject } from '@angular/core';
 import { SensitiveClipboardService } from '@angular-helpers/security';
 

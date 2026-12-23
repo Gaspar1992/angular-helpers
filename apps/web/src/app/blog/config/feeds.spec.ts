@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PUBLIC_DEMO_SECTIONS } from '../../demo/config/demo.config';
+import { PUBLIC_DEMO_METADATA } from '../../demo/config/demo.config';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { BLOG_POSTS } from './posts.data';
 
@@ -66,9 +66,12 @@ describe('generate-feeds.mjs', () => {
     );
     expect(parsedDocs.detailRoutes.length).toBe(expectedDetailRoutes.size);
 
+    const expectedDemoRoutes = PUBLIC_DEMO_METADATA.filter((entry) => entry.path !== '/demo').map(
+      (entry) => entry.path,
+    );
     const parsedDemoRoutes = feeds.parseDemoRoutes(demoConfigSource);
-    expect(parsedDemoRoutes).toEqual(PUBLIC_DEMO_SECTIONS.map((section) => section.path));
-    expect(parsedDemoRoutes).toHaveLength(9);
+    expect(parsedDemoRoutes).toEqual(expectedDemoRoutes);
+    expect(parsedDemoRoutes).toHaveLength(12);
     expect(parsedDemoRoutes).not.toContain('/demo/browser-web-apis');
     expect(parsedDemoRoutes).not.toContain('/demo/library-services');
   });
@@ -84,7 +87,9 @@ describe('generate-feeds.mjs', () => {
         ),
       ),
     };
-    const demoRoutes = PUBLIC_DEMO_SECTIONS.map((section) => section.path);
+    const demoRoutes = PUBLIC_DEMO_METADATA.filter((entry) => entry.path !== '/demo').map(
+      (entry) => entry.path,
+    );
 
     const xml = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes, demoRoutes);
 
