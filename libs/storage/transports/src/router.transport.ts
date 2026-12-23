@@ -1,6 +1,7 @@
-import { DestroyRef, inject } from '@angular/core';
+import { inject } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { createBroadcastSync, type BroadcastSync } from './broadcast-sync.internal';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import {
   findSerializer,
@@ -35,7 +36,7 @@ export class StorageTransportRouter implements StorageTransport {
   private readonly serializers?: readonly StorageSerializerStrategy[];
   private readonly secretPassphrase?: string;
   private readonly inMemory: InMemoryStorageTransport;
-  private readonly broadcastChannel?: BroadcastChannel;
+  private readonly broadcastSync: BroadcastSync;
   private readonly isBrowser: boolean;
 
   constructor() {
@@ -61,11 +62,7 @@ export class StorageTransportRouter implements StorageTransport {
       serializers: this.serializers,
     });
 
-    if (isBrowser && globalWindow && 'BroadcastChannel' in globalWindow) {
-      this.broadcastChannel = new BroadcastChannel('ah_storage_sync');
-      const destroyRef = inject(DestroyRef, { optional: true });
-      destroyRef?.onDestroy(() => this.broadcastChannel?.close());
-    }
+    this.broadcastSync = createBroadcastSync(isBrowser, globalWindow);
   }
 
   private assertCapabilities(options?: StorageSignalOptions): void {
@@ -117,25 +114,25 @@ export class StorageTransportRouter implements StorageTransport {
 
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.write<T>(key, data, options);
-      this.broadcastChannel?.postMessage({ type: 'write', key });
+      this.broadcastSync.notifyWrite(key);
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
-    this.broadcastChannel?.postMessage({ type: 'write', key });
+    this.broadcastSync.notifyWrite(key);
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.delete(key, options);
-      this.broadcastChannel?.postMessage({ type: 'delete', key });
+      this.broadcastSync.notifyDelete(key);
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
-    this.broadcastChannel?.postMessage({ type: 'delete', key });
+    this.broadcastSync.notifyDelete(key);
   }
 
   onChange<T>(
@@ -154,23 +151,7 @@ export class StorageTransportRouter implements StorageTransport {
       }
     }
 
-    if (this.broadcastChannel) {
-      const listener = (event: MessageEvent) => {
-        if (event.data?.key === key) {
-          if (event.data.type === 'write') {
-            this.read<T>(key, options)
-              .then((val) => {
-                if (val !== undefined) callback(val);
-              })
-              .catch(() => {});
-          } else if (event.data.type === 'delete') {
-            callback(undefined as unknown as T);
-          }
-        }
-      };
-      this.broadcastChannel.addEventListener('message', listener);
-      unsubs.push(() => this.broadcastChannel?.removeEventListener('message', listener));
-    }
+    unsubs.push(this.broadcastSync.subscribe(key, () => this.read<T>(key, options), callback));
 
     return () => unsubs.forEach((u) => u());
   }

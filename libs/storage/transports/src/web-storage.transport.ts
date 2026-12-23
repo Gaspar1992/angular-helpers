@@ -3,18 +3,16 @@ import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import {
   deserializeWithStrategies,
-  findSerializer,
-  missingCryptoError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
-  serializeWithStrategies,
-  STORAGE_CRYPTO,
-  STORAGE_SERIALIZERS,
-  type StorageCryptoStrategy,
   type StorageLogger,
-  type StorageSerializerStrategy,
   type TransportStrategyOptions,
 } from './storage.tokens';
+import {
+  assertTransportCapabilities,
+  decodeTransportPayload,
+  encodeTransportPayload,
+  resolveTransportStrategies,
+} from './transport-codec.internal';
 
 export class WebStorageTransport implements StorageTransport {
   private readonly platform = injectPlatform();
@@ -27,21 +25,14 @@ export class WebStorageTransport implements StorageTransport {
     SESSION_STORAGE,
     () => this.platform.window?.sessionStorage ?? null,
   );
-  private readonly crypto?: StorageCryptoStrategy;
-  private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly strategies: TransportStrategyOptions;
 
   constructor(
     private readonly secretPassphrase?: string,
     private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
     strategies?: TransportStrategyOptions,
   ) {
-    if (strategies) {
-      this.crypto = strategies.crypto;
-      this.serializers = strategies.serializers;
-    } else {
-      this.crypto = this.resolveOptionalToken(STORAGE_CRYPTO);
-      this.serializers = this.resolveOptionalToken(STORAGE_SERIALIZERS);
-    }
+    this.strategies = resolveTransportStrategies(strategies);
   }
 
   private resolveToken<T>(token: ProviderToken<T>, fallback: () => T): T {
@@ -52,28 +43,12 @@ export class WebStorageTransport implements StorageTransport {
     }
   }
 
-  private resolveOptionalToken<T>(token: ProviderToken<T>): T | undefined {
-    try {
-      return inject(token, { optional: true }) ?? undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
   private getStorage(storageType: string): Storage | null {
     return storageType === 'session' ? this.sessionStorageRef : this.localStorageRef;
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
-    const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('WebStorageTransport');
-    }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('WebStorageTransport');
-    }
+    assertTransportCapabilities(options, this.strategies, 'WebStorageTransport');
 
     if (!this.platform.isBrowser) {
       return undefined;
@@ -89,21 +64,11 @@ export class WebStorageTransport implements StorageTransport {
     if (raw === null) return undefined;
 
     try {
-      if (encryptData) {
-        const passphrase = options?.passphrase ?? this.secretPassphrase;
-        if (!passphrase) throw new Error('Encryption passphrase not provided');
-        const plainText = await this.crypto!.decrypt(raw, passphrase);
-        return await deserializeWithStrategies<T>(
-          plainText,
-          serializerName,
-          this.serializers,
-          'WebStorageTransport',
-        );
-      }
-      return await deserializeWithStrategies<T>(
+      return await decodeTransportPayload<T>(
         raw,
-        serializerName,
-        this.serializers,
+        options,
+        this.strategies,
+        this.secretPassphrase,
         'WebStorageTransport',
       );
     } catch (err) {
@@ -113,15 +78,7 @@ export class WebStorageTransport implements StorageTransport {
   }
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
-    const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('WebStorageTransport');
-    }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('WebStorageTransport');
-    }
+    assertTransportCapabilities(options, this.strategies, 'WebStorageTransport');
 
     if (!this.platform.isBrowser) {
       return;
@@ -133,18 +90,13 @@ export class WebStorageTransport implements StorageTransport {
       return;
     }
 
-    let payload = await serializeWithStrategies(
+    const payload = await encodeTransportPayload(
       data,
-      serializerName,
-      this.serializers,
+      options,
+      this.strategies,
+      this.secretPassphrase,
       'WebStorageTransport',
     );
-
-    if (encryptData) {
-      const passphrase = options?.passphrase ?? this.secretPassphrase;
-      if (!passphrase) throw new Error('Encryption passphrase not provided');
-      payload = await this.crypto!.encrypt(payload, passphrase);
-    }
 
     storage.setItem(key, payload);
   }
@@ -166,7 +118,7 @@ export class WebStorageTransport implements StorageTransport {
         deserializeWithStrategies<T>(
           event.newValue,
           undefined,
-          this.serializers,
+          this.strategies.serializers,
           'WebStorageTransport',
         )
           .then((val) => callback(val))

@@ -1,54 +1,31 @@
-import { inject } from '@angular/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import {
-  deserializeWithStrategies,
-  findSerializer,
-  missingCryptoError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
-  serializeWithStrategies,
-  STORAGE_CRYPTO,
-  STORAGE_SERIALIZERS,
-  type StorageCryptoStrategy,
   type StorageLogger,
-  type StorageSerializerStrategy,
   type TransportStrategyOptions,
 } from './storage.tokens';
+import {
+  assertTransportCapabilities,
+  decodeTransportPayload,
+  encodeTransportPayload,
+  resolveTransportStrategies,
+} from './transport-codec.internal';
 
 export class InMemoryStorageTransport implements StorageTransport {
   private readonly store = new Map<string, string>();
   private readonly listeners = new Map<string, Set<(value: any) => void>>();
-  private readonly crypto?: StorageCryptoStrategy;
-  private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly strategies: TransportStrategyOptions;
 
   constructor(
     private readonly secretPassphrase?: string,
     private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
     strategies?: TransportStrategyOptions,
   ) {
-    if (strategies) {
-      this.crypto = strategies.crypto;
-      this.serializers = strategies.serializers;
-    } else {
-      try {
-        this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
-        this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
-      } catch {
-        // Instantiated outside an Angular injection context
-      }
-    }
+    this.strategies = resolveTransportStrategies(strategies);
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
-    const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('InMemoryStorageTransport');
-    }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('InMemoryStorageTransport');
-    }
+    assertTransportCapabilities(options, this.strategies, 'InMemoryStorageTransport');
 
     const raw = this.store.get(key);
     if (raw === undefined) {
@@ -56,21 +33,11 @@ export class InMemoryStorageTransport implements StorageTransport {
     }
 
     try {
-      let plainText: string;
-      if (encryptData) {
-        const passphrase = options?.passphrase ?? this.secretPassphrase;
-        if (!passphrase) {
-          throw new Error('Encryption passphrase not provided');
-        }
-        plainText = await this.crypto!.decrypt(raw, passphrase);
-      } else {
-        plainText = raw;
-      }
-
-      return await deserializeWithStrategies<T>(
-        plainText,
-        serializerName,
-        this.serializers,
+      return await decodeTransportPayload<T>(
+        raw,
+        options,
+        this.strategies,
+        this.secretPassphrase,
         'InMemoryStorageTransport',
       );
     } catch (err) {
@@ -80,30 +47,16 @@ export class InMemoryStorageTransport implements StorageTransport {
   }
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
-    const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('InMemoryStorageTransport');
-    }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('InMemoryStorageTransport');
-    }
+    assertTransportCapabilities(options, this.strategies, 'InMemoryStorageTransport');
 
     try {
-      let payload = await serializeWithStrategies(
+      const payload = await encodeTransportPayload(
         data,
-        serializerName,
-        this.serializers,
+        options,
+        this.strategies,
+        this.secretPassphrase,
         'InMemoryStorageTransport',
       );
-      if (encryptData) {
-        const passphrase = options?.passphrase ?? this.secretPassphrase;
-        if (!passphrase) {
-          throw new Error('Encryption passphrase not provided');
-        }
-        payload = await this.crypto!.encrypt(payload, passphrase);
-      }
 
       this.store.set(key, payload);
 

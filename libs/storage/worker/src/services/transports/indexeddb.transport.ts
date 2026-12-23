@@ -12,8 +12,45 @@ export class IndexedDBTransport implements StorageTransport {
 
   private dbCache = new Map<string, Promise<IDBDatabase>>();
 
+  private openDBVersion(dbName: string, storeName: string, version: number): Promise<IDBDatabase> {
+    if (typeof indexedDB === 'undefined') {
+      return Promise.reject(new Error('IndexedDB is not supported in this environment'));
+    }
+
+    const promise = new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(dbName, version);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName);
+        }
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          this.dbCache.delete(dbName);
+        };
+        db.onclose = () => {
+          this.dbCache.delete(dbName);
+        };
+        db.onerror = () => {
+          db.close();
+          this.dbCache.delete(dbName);
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        this.dbCache.delete(dbName);
+        reject(request.error);
+      };
+    });
+    this.dbCache.set(dbName, promise);
+    return promise;
+  }
+
   private async openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
-    let cached = this.dbCache.get(dbName);
+    const cached = this.dbCache.get(dbName);
     if (cached) {
       const existing = await cached;
       if (existing.objectStoreNames.contains(storeName)) {
@@ -23,73 +60,9 @@ export class IndexedDBTransport implements StorageTransport {
       const nextVersion = existing.version + 1;
       existing.close();
       this.dbCache.delete(dbName);
-      cached = new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(dbName, nextVersion);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName);
-          }
-        };
-        request.onsuccess = () => {
-          const db = request.result;
-          db.onversionchange = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          db.onclose = () => {
-            this.dbCache.delete(dbName);
-          };
-          db.onerror = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          resolve(db);
-        };
-        request.onerror = () => {
-          this.dbCache.delete(dbName);
-          reject(request.error);
-        };
-      });
-      this.dbCache.set(dbName, cached);
-      return cached;
+      return this.openDBVersion(dbName, storeName, nextVersion);
     }
-    if (!cached) {
-      cached = new Promise<IDBDatabase>((resolve, reject) => {
-        if (typeof indexedDB === 'undefined') {
-          reject(new Error('IndexedDB is not supported in this environment'));
-          return;
-        }
-        const request = indexedDB.open(dbName, 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName);
-          }
-        };
-        request.onsuccess = () => {
-          const db = request.result;
-          db.onversionchange = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          db.onclose = () => {
-            this.dbCache.delete(dbName);
-          };
-          db.onerror = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          resolve(db);
-        };
-        request.onerror = () => {
-          this.dbCache.delete(dbName);
-          reject(request.error);
-        };
-      });
-      this.dbCache.set(dbName, cached);
-    }
-    return cached;
+    return this.openDBVersion(dbName, storeName, 1);
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {

@@ -1,43 +1,28 @@
-import { inject } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import {
-  deserializeWithStrategies,
-  findSerializer,
-  missingCryptoError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
-  serializeWithStrategies,
-  STORAGE_CRYPTO,
-  STORAGE_SERIALIZERS,
-  type StorageCryptoStrategy,
   type StorageLogger,
-  type StorageSerializerStrategy,
   type TransportStrategyOptions,
 } from './storage.tokens';
+import {
+  assertTransportCapabilities,
+  decodeTransportPayload,
+  encodeTransportPayload,
+  resolveTransportStrategies,
+} from './transport-codec.internal';
 
 export class CacheApiTransport implements StorageTransport {
   private readonly platform = injectPlatform();
   private readonly VIRTUAL_BASE_URL = 'https://angular-helpers.local/storage-cache/';
-  private readonly crypto?: StorageCryptoStrategy;
-  private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly strategies: TransportStrategyOptions;
 
   constructor(
     private readonly secretPassphrase?: string,
     private readonly logger: StorageLogger = NOOP_STORAGE_LOGGER,
     strategies?: TransportStrategyOptions,
   ) {
-    if (strategies) {
-      this.crypto = strategies.crypto;
-      this.serializers = strategies.serializers;
-    } else {
-      try {
-        this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
-        this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
-      } catch {
-        // Instantiated outside an Angular injection context
-      }
-    }
+    this.strategies = resolveTransportStrategies(strategies);
   }
 
   private getCaches(): CacheStorage | null {
@@ -49,15 +34,7 @@ export class CacheApiTransport implements StorageTransport {
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const cacheName = options?.cacheName ?? 'ah_cache';
-    const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('CacheApiTransport');
-    }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('CacheApiTransport');
-    }
+    assertTransportCapabilities(options, this.strategies, 'CacheApiTransport');
 
     try {
       const cacheContext = this.getCaches();
@@ -68,20 +45,12 @@ export class CacheApiTransport implements StorageTransport {
       const response = await cache.match(url);
       if (!response) return undefined;
 
-      let plainText: string;
-      if (encryptData) {
-        const passphrase = options?.passphrase ?? this.secretPassphrase;
-        if (!passphrase) throw new Error('Encryption passphrase not provided');
-        const cipherText = await response.text();
-        plainText = await this.crypto!.decrypt(cipherText, passphrase);
-      } else {
-        plainText = await response.text();
-      }
-
-      return await deserializeWithStrategies<T>(
-        plainText,
-        serializerName,
-        this.serializers,
+      const raw = await response.text();
+      return await decodeTransportPayload<T>(
+        raw,
+        options,
+        this.strategies,
+        this.secretPassphrase,
         'CacheApiTransport',
       );
     } catch (err) {
@@ -93,31 +62,20 @@ export class CacheApiTransport implements StorageTransport {
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     const cacheName = options?.cacheName ?? 'ah_cache';
     const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
-    const useToon = serializerName === 'toon';
-
-    if (encryptData && !this.crypto) {
-      throw missingCryptoError('CacheApiTransport');
-    }
-    if (useToon && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('CacheApiTransport');
-    }
+    const useToon = options?.serializer === 'toon';
+    assertTransportCapabilities(options, this.strategies, 'CacheApiTransport');
 
     try {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
 
-      let payload = await serializeWithStrategies(
+      const payload = await encodeTransportPayload(
         data,
-        serializerName,
-        this.serializers,
+        options,
+        this.strategies,
+        this.secretPassphrase,
         'CacheApiTransport',
       );
-      if (encryptData) {
-        const passphrase = options?.passphrase ?? this.secretPassphrase;
-        if (!passphrase) throw new Error('Encryption passphrase not provided');
-        payload = await this.crypto!.encrypt(payload, passphrase);
-      }
 
       const cache = await cacheContext.open(cacheName);
       const url = `${this.VIRTUAL_BASE_URL}${key}`;
