@@ -100,7 +100,11 @@ export default [
       '@nx/enforce-module-boundaries': [
         'error',
         {
-          allow: ['../../../../scripts/schematics/ng-add-utils'],
+          allow: [
+            '../../../../scripts/schematics/ng-add-utils',
+            '../../../../scripts/schematics/migration-utils',
+            '../../../../../scripts/schematics/migration-utils',
+          ],
         },
       ],
     },
