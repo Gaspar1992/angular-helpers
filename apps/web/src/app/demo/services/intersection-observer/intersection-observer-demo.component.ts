@@ -103,27 +103,43 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Composition Utility
             </p>
-            <app-code-block
-              code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
 
 readonly targetRef = viewChild&lt;ElementRef&gt;('target');
 readonly inView = injectIntersectionObserver(this.targetRef);
 
 // Simple signal boolean:
 // inView.isIntersecting()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           } @else {
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service Subscription
             </p>
-            <app-code-block
-              code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(IntersectionObserverService);
 
 this.svc.observeVisibility(element, { threshold: 0.5 })
   .subscribe(isVisible => { ... });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           }
         </div>
       </app-api-support-banner>

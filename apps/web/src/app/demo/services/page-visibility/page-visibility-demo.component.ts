@@ -81,15 +81,23 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Reactive State Example
             </p>
-            <app-code-block
-              code="import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
 
 readonly visibility = injectPageVisibility();
 
 // Reactive signals:
 // visibility.isVisible()
 // visibility.state() // 'visible' | 'hidden'"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
             <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
               <strong class="text-base-content">Best for:</strong> UI states, pausing animations or
               auto-refresh loops when the user leaves the tab.
@@ -100,15 +108,23 @@ readonly visibility = injectPageVisibility();
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service Implementation
             </p>
-            <app-code-block
-              code="import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(PageVisibilityService);
 
 this.svc.watch().subscribe(state => {
   console.log('Visibility changed:', state);
 });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
             <p class="text-xs text-text-muted mt-4 font-medium leading-relaxed">
               <strong class="text-base-content">Best for:</strong> Side effects that need to trigger
               outside of the template, global logging, or legacy RxJS architectures.
