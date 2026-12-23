@@ -4,8 +4,8 @@ import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/st
 import { InMemoryStorageTransport } from './in-memory.transport';
 import {
   missingCryptoError,
+  missingSerializerError,
   missingStorageTypeError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
   STORAGE_LOGGER,
   type StorageLogger,
@@ -37,6 +37,68 @@ export class DefaultStorageTransport implements StorageTransport {
     () => NOOP_STORAGE_LOGGER,
   );
   private readonly inMemory = new InMemoryStorageTransport(undefined, this.logger, {});
+  private readonly storageListeners = new Map<
+    string,
+    Set<{ callback: (value: unknown) => void; expectedStorage: Storage | null }>
+  >();
+  private storageListenerAttached = false;
+  private readonly handleStorageEvent = (event: StorageEvent): void => {
+    const matchesArea = (expectedStorage: Storage | null): boolean =>
+      expectedStorage === null ||
+      event.storageArea === null ||
+      event.storageArea === expectedStorage;
+
+    if (event.key === null) {
+      for (const callbacks of this.storageListeners.values()) {
+        for (const entry of Array.from(callbacks)) {
+          if (callbacks.has(entry) && matchesArea(entry.expectedStorage)) {
+            try {
+              entry.callback(undefined);
+            } catch {
+              // Ignore listener errors so remaining subscribers still receive updates
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    const callbacks = this.storageListeners.get(event.key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    if (event.newValue === null) {
+      for (const entry of Array.from(callbacks)) {
+        if (callbacks.has(entry) && matchesArea(entry.expectedStorage)) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(event.newValue);
+    } catch {
+      // Ignore failed parsing
+      return;
+    }
+
+    for (const entry of Array.from(callbacks)) {
+      if (callbacks.has(entry) && matchesArea(entry.expectedStorage)) {
+        try {
+          entry.callback(parsed);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
+  };
 
   private resolveToken<T>(token: ProviderToken<T>, fallback: () => T): T {
     try {
@@ -50,8 +112,8 @@ export class DefaultStorageTransport implements StorageTransport {
     if (options?.encrypt) {
       throw missingCryptoError('DefaultStorageTransport');
     }
-    if (options?.serializer === 'toon') {
-      throw missingToonError('DefaultStorageTransport');
+    if (typeof options?.serializer === 'string' && options.serializer !== 'json') {
+      throw missingSerializerError(options.serializer, 'DefaultStorageTransport');
     }
 
     const storageType = options?.storageType ?? 'local';
@@ -116,26 +178,44 @@ export class DefaultStorageTransport implements StorageTransport {
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const storageType = options?.storageType ?? 'local';
     if (storageType === 'memory' || !this.platform.isBrowser || !this.windowRef) {
-      return this.inMemory.onChange<T>(key, callback);
+      return this.inMemory.onChange<T>(key, callback, options);
     }
 
+    const expectedStorage = this.getWebStorage(storageType === 'session' ? 'session' : 'local');
     const globalWindow = this.windowRef;
-    const listener = (event: StorageEvent) => {
-      if (event.key === key && event.newValue !== null) {
-        try {
-          callback(JSON.parse(event.newValue) as T);
-        } catch {
-          // Ignore failed parsing
+    const entry = {
+      callback: callback as (value: unknown) => void,
+      expectedStorage,
+    };
+    let callbacks = this.storageListeners.get(key);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.storageListeners.set(key, callbacks);
+    }
+    callbacks.add(entry);
+
+    if (!this.storageListenerAttached) {
+      globalWindow.addEventListener('storage', this.handleStorageEvent);
+      this.storageListenerAttached = true;
+    }
+
+    return () => {
+      const set = this.storageListeners.get(key);
+      if (set) {
+        set.delete(entry);
+        if (set.size === 0) {
+          this.storageListeners.delete(key);
         }
       }
+      if (this.storageListeners.size === 0 && this.storageListenerAttached) {
+        globalWindow.removeEventListener('storage', this.handleStorageEvent);
+        this.storageListenerAttached = false;
+      }
     };
-
-    globalWindow.addEventListener('storage', listener);
-    return () => globalWindow.removeEventListener('storage', listener);
   }
 }

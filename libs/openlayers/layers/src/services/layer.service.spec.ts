@@ -1,7 +1,7 @@
 // OlLayerService unit tests
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Injector, runInInjectionContext } from '@angular/core';
+import { Injector, runInInjectionContext, type StaticProvider } from '@angular/core';
 import { Feature as OLFeature } from 'ol';
 import { Point } from 'ol/geom';
 import type VectorLayer from 'ol/layer/Vector';
@@ -21,6 +21,7 @@ vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
 
 import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from './layer.service';
+import { provideTopoJsonFormat } from '../registries/optional-formats';
 import type { ImageLayerConfig, TileLayerConfig, VectorLayerConfig } from '../models/layer.types';
 
 const createMap = () => {
@@ -35,7 +36,7 @@ const createMap = () => {
   } as unknown as OLMap;
 };
 
-const makeService = (map: OLMap | null) => {
+const makeService = (map: OLMap | null, extraProviders: StaticProvider[] = []) => {
   let onReadyCb: ((m: OLMap) => void) | null = null;
   const mapService = {
     getMap: () => map,
@@ -55,6 +56,7 @@ const makeService = (map: OLMap | null) => {
           runInsideAngular: <T>(f: () => T) => f(),
         },
       },
+      ...extraProviders,
     ],
   });
   const svc = runInInjectionContext(injector, () => new OlLayerService());
@@ -175,20 +177,21 @@ describe('OlLayerService', () => {
   });
 
   it('updates an existing vector layer source when url or format changes', () => {
-    svc.addLayer({
+    const topoSvc = makeService(map, [provideTopoJsonFormat() as StaticProvider]).svc;
+    topoSvc.addLayer({
       id: 'v-source',
       type: 'vector',
       url: 'https://example.com/old.geojson',
       format: 'geojson',
     } as VectorLayerConfig);
 
-    svc.updateVectorLayerConfig('v-source', {
+    topoSvc.updateVectorLayerConfig('v-source', {
       url: 'https://example.com/new.geojson',
       format: 'topojson',
       coordinateProjection: 'EPSG:4326',
     });
 
-    const layer = svc.getLayer('v-source') as unknown as VectorLayer;
+    const layer = topoSvc.getLayer('v-source') as unknown as VectorLayer;
     const source = layer.getSource();
 
     expect(source).toBeTruthy();

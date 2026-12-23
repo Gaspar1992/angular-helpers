@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { OlTimeService } from '@angular-helpers/openlayers/core';
 import type { TimelinePosition } from '../models/timeline.types';
 
@@ -42,21 +42,25 @@ import type { TimelinePosition } from '../models/timeline.types';
         >
           @if (isPlaying()) {
             <!-- Pause Icon -->
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
             </svg>
           } @else {
             <!-- Play Icon -->
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <path d="M8 5v14l11-7z" />
             </svg>
           }
         </button>
 
-        <span class="ol-timeline__time-display" aria-live="polite">
+        <span class="ol-timeline__time-display">
           {{ formattedTime() }}
         </span>
       </div>
+
+      <span class="ol-timeline__sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {{ playbackStatus() }}
+      </span>
 
       <div class="ol-timeline__slider-container">
         <input
@@ -67,6 +71,7 @@ import type { TimelinePosition } from '../models/timeline.types';
           [value]="currentTime()"
           (input)="onScrub($event)"
           aria-label="Timeline progress slider"
+          [attr.aria-valuetext]="formattedTime()"
         />
       </div>
 
@@ -181,6 +186,26 @@ import type { TimelinePosition } from '../models/timeline.types';
         transform: scale(0.95);
       }
 
+      .ol-timeline__btn:focus-visible,
+      .ol-timeline__slider:focus-visible,
+      .ol-timeline__speed-select:focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px #ffffff;
+      }
+
+      .ol-timeline__sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
       .ol-timeline__time-display {
         font-variant-numeric: tabular-nums;
         font-weight: 500;
@@ -202,7 +227,6 @@ import type { TimelinePosition } from '../models/timeline.types';
         height: 4px;
         border-radius: 2px;
         background: rgba(255, 255, 255, 0.2);
-        outline: none;
         cursor: pointer;
         transition: background 0.15s ease;
       }
@@ -257,7 +281,6 @@ import type { TimelinePosition } from '../models/timeline.types';
         padding: 4px 8px;
         font-size: 11px;
         font-weight: 500;
-        outline: none;
         cursor: pointer;
         transition: background 0.15s ease;
       }
@@ -299,6 +322,7 @@ export class OlTimelineComponent {
   speed = computed(() => this.timeService.speed());
 
   formattedTime = computed(() => this.formatLabel()(this.currentTime()));
+  protected playbackStatus = signal('');
 
   constructor() {
     // Sync default configuration settings when the inputs initialize
@@ -323,6 +347,7 @@ export class OlTimelineComponent {
         } else {
           this.timeService.pause();
           this.timeService.setTime(end);
+          this.playbackStatus.set('Playback paused');
           this.playStateChange.emit(false);
         }
       }
@@ -337,6 +362,7 @@ export class OlTimelineComponent {
   togglePlay(): void {
     if (this.isPlaying()) {
       this.timeService.pause();
+      this.playbackStatus.set('Playback paused');
       this.playStateChange.emit(false);
     } else {
       // If we are at the end, reset to start before playing
@@ -344,6 +370,7 @@ export class OlTimelineComponent {
         this.timeService.setTime(this.startTime());
       }
       this.timeService.play();
+      this.playbackStatus.set('Playback started');
       this.playStateChange.emit(true);
     }
   }

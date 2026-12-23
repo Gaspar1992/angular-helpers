@@ -190,10 +190,17 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'DrawInteractionService',
     'ModifyInteractionService',
     'MeasurementInteractionService',
+    'loadMeasurementInteractionService',
     'OlDrawInteractionComponent',
     'OlModifyInteractionComponent',
   ]),
-  'openlayers/layers': new Set(['OlImageLayerComponent', 'OlLayerService']),
+  'openlayers/layers': new Set([
+    'OlImageLayerComponent',
+    'OlLayerService',
+    'clearFeatureSyncCache',
+    'syncVectorSourceFeatures',
+    'resolveVectorSourceConfig',
+  ]),
   'openlayers/overlays': new Set(['OlPopupService']),
   // Security low-level helpers, error classes, and secondary services
   security: new Set([
@@ -218,12 +225,18 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'WebAuthnService',
   ]),
   // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
-  storage: new Set(['resolveStorageTransport', 'resolveStorageLogger', 'detectTransferables']),
+  storage: new Set([
+    'resolveStorageTransport',
+    'resolveStorageLogger',
+    'detectTransferables',
+    'StorageSerializers',
+  ]),
   'storage/entity-store': new Set(['EntityStore']),
   'storage/transports': new Set([
     'resolveStorageLogger',
     'isPlaceholderPassphrase',
     'missingCryptoError',
+    'missingSerializerError',
     'missingToonError',
     'missingStorageTypeError',
     'findSerializer',

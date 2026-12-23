@@ -1,8 +1,26 @@
-import { inject, signal, effect, untracked, DestroyRef, type Signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  inject,
+  signal,
+  effect,
+  untracked,
+  DestroyRef,
+  PLATFORM_ID,
+  type Signal,
+} from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
 import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
 import { resolveStorageTransport } from '../utils/resolve-transport';
 import { resolveStorageLogger } from '../tokens/storage.tokens';
+import {
+  applyMergeDefaults,
+  applyStorageKeyPrefix,
+  decodeFromTransport,
+  encodeForTransport,
+  resolveIncomingStorageValue,
+  shouldEnableCrossTabSync,
+  toTransportOptions,
+} from '../utils/storage-codec';
 import type { StorageSignalOptions, StorageSignal } from '../interfaces/storage.types';
 
 function deepEqual(
@@ -44,6 +62,22 @@ function deepEqual(
     }
   } else {
     visited.set(a, b);
+  }
+
+  if (a instanceof Set || b instanceof Set) {
+    if (!(a instanceof Set && b instanceof Set) || a.size !== b.size) return false;
+    for (const item of a) {
+      if (!b.has(item)) return false;
+    }
+    return true;
+  }
+
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;
+    for (const [k, v] of a) {
+      if (!b.has(k) || !deepEqual(v, b.get(k), visited)) return false;
+    }
+    return true;
   }
 
   if (aIsArray) {
@@ -97,6 +131,13 @@ export function injectStorageSignal<T>(
       serializer: 'json',
       ...storageOptions,
     };
+    const transportOptions = toTransportOptions(resolvedOptions);
+    const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+    const crossTabEnabled = shouldEnableCrossTabSync(
+      resolvedOptions.storageType,
+      resolvedOptions.crossTabSync,
+      isBrowser,
+    );
     const isAsync =
       resolvedOptions.storageType === 'indexeddb' || resolvedOptions.storageType === 'cacheapi';
 
@@ -112,22 +153,42 @@ export function injectStorageSignal<T>(
 
     const transport = resolveStorageTransport();
     const logger = resolveStorageLogger();
-    const resolveKey = (): string => (typeof key === 'function' ? untracked(key) : key);
+    const resolveKey = (): string =>
+      applyStorageKeyPrefix(
+        typeof key === 'function' ? untracked(key) : key,
+        resolvedOptions.prefix,
+      );
 
-    const loadKey = (currentKey: string): void => {
+    const handleIncomingChange = (targetKey: string, rawValue: unknown): void => {
+      const result = resolveIncomingStorageValue(rawValue, defaultValue, resolvedOptions, () => {
+        const driftError = new Error(
+          `[injectStorageSignal] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
+        );
+        logger.warn(driftError.message);
+        errorSignal.set(driftError);
+      });
+      if (result.valid) {
+        errorSignal.set(null);
+      }
+      originalSet(result.value);
+    };
+
+    const loadKey = (rawKey: string): void => {
+      const currentKey = applyStorageKeyPrefix(rawKey, resolvedOptions.prefix);
       const loadGeneration = ++writeGeneration;
       if (isAsync) {
         loadingSignal.set(true);
       }
 
       transport
-        .read<T>(currentKey, resolvedOptions)
-        .then((value) => {
+        .read<unknown>(currentKey, transportOptions)
+        .then((raw) => {
           if (writeGeneration !== loadGeneration) {
             loadingSignal.set(false);
             return;
           }
-          if (value !== undefined) {
+          if (raw !== undefined) {
+            const value = decodeFromTransport<T>(raw, resolvedOptions.serializer);
             if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
               const driftError = new Error(
                 `[injectStorageSignal] Schema drift detected for key: ${currentKey}. Data failed validation.`,
@@ -136,7 +197,11 @@ export function injectStorageSignal<T>(
               errorSignal.set(driftError);
               originalSet(defaultValue);
               transport
-                .write(currentKey, defaultValue, resolvedOptions)
+                .write(
+                  currentKey,
+                  encodeForTransport(defaultValue, resolvedOptions.serializer),
+                  transportOptions,
+                )
                 .catch((err) =>
                   logger.error(
                     `[injectStorageSignal] Error repairing storage key: ${currentKey}`,
@@ -145,7 +210,7 @@ export function injectStorageSignal<T>(
                 );
             } else {
               errorSignal.set(null);
-              originalSet(value);
+              originalSet(applyMergeDefaults(value, defaultValue, resolvedOptions.mergeDefaults));
             }
           } else {
             originalSet(defaultValue);
@@ -163,27 +228,34 @@ export function injectStorageSignal<T>(
 
     if (typeof key === 'function') {
       effect((onCleanup) => {
-        const currentKey = key();
-        loadKey(currentKey);
-        if (resolvedOptions.crossTabSync && transport.onChange) {
-          const unsubscribe = transport.onChange<T>(currentKey, (newValue) => {
-            originalSet(newValue);
-          });
+        const currentRawKey = key();
+        const currentKey = applyStorageKeyPrefix(currentRawKey, resolvedOptions.prefix);
+        loadKey(currentRawKey);
+        if (crossTabEnabled && transport.onChange) {
+          const unsubscribe = transport.onChange<unknown>(
+            currentKey,
+            (newValue) => handleIncomingChange(currentKey, newValue),
+            transportOptions,
+          );
           onCleanup(() => unsubscribe());
         }
       });
     } else {
+      const prefixedKey = applyStorageKeyPrefix(key, resolvedOptions.prefix);
       loadKey(key);
-      if (resolvedOptions.crossTabSync && transport.onChange) {
-        const unsubscribe = transport.onChange<T>(key, (newValue) => {
-          originalSet(newValue);
-        });
+      if (crossTabEnabled && transport.onChange) {
+        const unsubscribe = transport.onChange<unknown>(
+          prefixedKey,
+          (newValue) => handleIncomingChange(prefixedKey, newValue),
+          transportOptions,
+        );
         inject(DestroyRef).onDestroy(() => unsubscribe());
       }
     }
 
     const persist = (targetKey: string, newData: T, generation: number) => {
-      transport.write(targetKey, newData, resolvedOptions).catch((err) => {
+      const encoded = encodeForTransport(newData, resolvedOptions.serializer);
+      transport.write(targetKey, encoded, transportOptions).catch((err) => {
         logger.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err);
         if (writeGeneration === generation) {
           errorSignal.set(err instanceof Error ? err : new Error(String(err)));
@@ -191,9 +263,28 @@ export function injectStorageSignal<T>(
       });
     };
 
+    const remove = async (): Promise<void> => {
+      const targetKey = resolveKey();
+      const generation = ++writeGeneration;
+      errorSignal.set(null);
+      originalSet(defaultValue);
+      try {
+        await transport.delete(targetKey, transportOptions);
+      } catch (err) {
+        logger.error(`[injectStorageSignal] Error deleting key: ${targetKey}`, err);
+        if (writeGeneration === generation) {
+          errorSignal.set(err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    };
+
     const customSignal = dataSignal as unknown as StorageSignal<T>;
 
     customSignal.set = (newValue: T) => {
+      if (resolvedOptions.removeOnNull && (newValue === null || newValue === undefined)) {
+        void remove();
+        return;
+      }
       const current = untracked(dataSignal);
       const generation = ++writeGeneration;
       errorSignal.set(null);
@@ -207,6 +298,10 @@ export function injectStorageSignal<T>(
     customSignal.update = (updater: (value: T) => T) => {
       const current = untracked(dataSignal);
       const next = updater(current);
+      if (resolvedOptions.removeOnNull && (next === null || next === undefined)) {
+        void remove();
+        return;
+      }
       const generation = ++writeGeneration;
       errorSignal.set(null);
       if (safeEqual(current, next)) {
@@ -215,6 +310,9 @@ export function injectStorageSignal<T>(
       originalSet(next);
       persist(resolveKey(), next, generation);
     };
+
+    customSignal.remove = remove;
+    customSignal.reset = remove;
 
     // Expose metadata as read-only Signals
     (customSignal as { loading: Signal<boolean> }).loading = loadingSignal.asReadonly();

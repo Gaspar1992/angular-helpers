@@ -36,7 +36,8 @@
     "./interactions": "./interactions/src/index.ts",
     "./layers": "./layers/src/index.ts",
     "./overlays": "./overlays/src/index.ts",
-    "./testing": "./testing/src/public-api.ts"
+    "./testing": "./testing/src/public-api.ts",
+    "./webgl": "./webgl/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
