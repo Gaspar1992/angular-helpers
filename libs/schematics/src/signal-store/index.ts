@@ -1,5 +1,6 @@
 import {
   type Rule,
+  type SchematicContext,
   type Tree,
   apply,
   applyTemplates,
@@ -11,13 +12,15 @@ import {
   url,
 } from '@angular-devkit/schematics';
 import { normalize, strings } from '@angular-devkit/core';
-import { getProjectSourceRoot } from '../utils/workspace.js';
+import { addPackageJsonDependency, getProjectSourceRoot, readJson } from '../utils/workspace.js';
 import type { Schema } from './schema.js';
 
 const VALID_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9-_]*$/;
+const CORE_PKG = '@angular-helpers/core';
+const CORE_VERSION = '^22.8.0';
 
 export function signalStore(options: Schema): Rule {
-  return (tree: Tree) => {
+  return (tree: Tree, context: SchematicContext) => {
     const rawName = options.name?.trim();
     if (!rawName || !VALID_NAME_REGEX.test(rawName)) {
       throw new SchematicsException(
@@ -38,6 +41,24 @@ export function signalStore(options: Schema): Rule {
 
     if (tree.exists(storeFilePath)) {
       throw new SchematicsException(`Store file "${storeFilePath}" already exists.`);
+    }
+
+    const pkg = readJson<Record<string, unknown>>(tree, 'package.json');
+    if (!pkg) {
+      context.logger.info(
+        `Could not read package.json. Ensure ${CORE_PKG} is installed to use signalState() and patchState() from @angular-helpers/core/state (e.g. ng add ${CORE_PKG}).`,
+      );
+    } else {
+      const addedCore = addPackageJsonDependency(tree, {
+        name: CORE_PKG,
+        version: CORE_VERSION,
+        type: 'dependencies',
+      });
+      if (addedCore) {
+        context.logger.info(
+          `Added ${CORE_PKG}@${CORE_VERSION} to package.json dependencies for @angular-helpers/core/state. Run your package manager install command to install it.`,
+        );
+      }
     }
 
     const templateSource = apply(url('./files'), [

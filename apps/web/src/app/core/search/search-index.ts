@@ -255,6 +255,7 @@ const FUNCTION_NAME_PREFIXES = [
   'with',
   'worker',
   'storage',
+  'rx',
 ];
 
 function isFunctionSymbolName(name: string): boolean {

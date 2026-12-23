@@ -822,4 +822,290 @@ export class PreferencesStore {
   }
 }`,
   },
+  {
+    id: 'inject-params',
+    name: 'injectParams',
+    description:
+      'Reads route parameters from `ActivatedRoute.params` as a readonly Angular `Signal`, with optional single-key extraction, synchronous `transform`, and `defaultValue` fallback.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Initializes synchronously from ActivatedRoute.snapshot.params and updates reactively on ActivatedRoute.params emissions.',
+      'SSR safe: falls back to defaultValue (or undefined / empty Params) when ActivatedRoute is absent.',
+      'Automatically unsubscribes via DestroyRef on teardown.',
+    ],
+    methods: [
+      {
+        name: 'injectParams',
+        signature:
+          'injectParams<T>(key?: string, options?: { transform?: (value: string) => T; defaultValue?: T; injector?: Injector }): Signal<T | string | Params | undefined>',
+        description:
+          'Returns a readonly Signal for all route params or a single keyed parameter with optional transform and defaultValue.',
+        returns: 'Signal<T | string | Params | undefined>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectParams } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-product-detail',
+  template: \`<h1>Product #{{ id() }}</h1>\`,
+})
+export class ProductDetailComponent {
+  readonly id = injectParams('id', { transform: Number, defaultValue: 0 });
+}`,
+  },
+  {
+    id: 'inject-query-params',
+    name: 'injectQueryParams',
+    description:
+      'Reads URL query parameters from `ActivatedRoute.queryParams` as a readonly Angular `Signal`, supporting single-key selection, `transform`, and `defaultValue`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Initializes synchronously from ActivatedRoute.snapshot.queryParams and tracks subsequent query string changes.',
+      'SSR safe: returns defaultValue or empty Params when ActivatedRoute is unavailable.',
+    ],
+    methods: [
+      {
+        name: 'injectQueryParams',
+        signature:
+          'injectQueryParams<T>(key?: string, options?: { transform?: (value: string) => T; defaultValue?: T; injector?: Injector }): Signal<T | string | Params | undefined>',
+        description:
+          'Returns a readonly Signal for all query params or a single keyed query parameter.',
+        returns: 'Signal<T | string | Params | undefined>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectQueryParams } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-catalog',
+  template: \`<p>Page {{ page() }} — Search: {{ query() }}</p>\`,
+})
+export class CatalogComponent {
+  readonly page = injectQueryParams('page', { transform: Number, defaultValue: 1 });
+  readonly query = injectQueryParams('q', { defaultValue: '' });
+}`,
+  },
+  {
+    id: 'inject-route-data',
+    name: 'injectRouteData',
+    description:
+      'Reads resolved and static route `data` from `ActivatedRoute.data` as a readonly Angular `Signal`, with optional key lookup, `transform`, and `defaultValue`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Initializes from ActivatedRoute.snapshot.data and stays synchronized with route resolvers.',
+      'SSR safe: gracefully falls back to defaultValue when ActivatedRoute is absent.',
+    ],
+    methods: [
+      {
+        name: 'injectRouteData',
+        signature:
+          'injectRouteData<T>(key?: string, options?: { transform?: (value: unknown) => T; defaultValue?: T; injector?: Injector }): Signal<T | Data | undefined>',
+        description:
+          'Returns a readonly Signal for the entire route data object or a single keyed entry.',
+        returns: 'Signal<T | Data | undefined>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectRouteData } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-page-header',
+  template: \`<h1>{{ title() }}</h1>\`,
+})
+export class PageHeaderComponent {
+  readonly title = injectRouteData('title', { defaultValue: 'Documentation' });
+}`,
+  },
+  {
+    id: 'inject-fragment',
+    name: 'injectFragment',
+    description:
+      'Reads the current URL hash fragment from `ActivatedRoute.fragment` as a readonly Angular `Signal`, with optional `transform` and `defaultValue`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Returns Signal<string | null> by default, or Signal<T> when defaultValue is supplied.',
+      'Automatically unsubscribes on DestroyRef teardown.',
+    ],
+    methods: [
+      {
+        name: 'injectFragment',
+        signature:
+          'injectFragment<T = string>(options?: { transform?: (value: string) => T; defaultValue?: T; injector?: Injector }): Signal<T | string | null>',
+        description:
+          'Returns a readonly Signal tracking the active URL hash fragment from ActivatedRoute.',
+        returns: 'Signal<T | string | null>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectFragment } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-toc',
+  template: \`<p>Active section: {{ section() }}</p>\`,
+})
+export class TocComponent {
+  readonly section = injectFragment({ defaultValue: 'overview' });
+}`,
+  },
+  {
+    id: 'inject-navigation-end',
+    name: 'injectNavigationEnd',
+    description:
+      'Exposes the latest `NavigationEnd` event from Angular `Router.events` as a readonly `Signal<NavigationEnd | null>`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Initializes synchronously with a synthetic NavigationEnd(0, router.url, router.url) when Router has an active URL.',
+      'SSR safe: returns a stable Signal holding null when Router is not provided.',
+    ],
+    methods: [
+      {
+        name: 'injectNavigationEnd',
+        signature:
+          'injectNavigationEnd(options?: { injector?: Injector }): Signal<NavigationEnd | null>',
+        description:
+          'Returns a readonly Signal emitting the latest NavigationEnd event from Router.events.',
+        returns: 'Signal<NavigationEnd | null>',
+      },
+    ],
+    example: `import { Component, computed } from '@angular/core';
+import { injectNavigationEnd } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-breadcrumb',
+  template: \`<span>{{ currentUrl() }}</span>\`,
+})
+export class BreadcrumbComponent {
+  readonly lastNav = injectNavigationEnd();
+  readonly currentUrl = computed(() => this.lastNav()?.urlAfterRedirects ?? '/');
+}`,
+  },
+  {
+    id: 'rx-method',
+    name: 'rxMethod',
+    description:
+      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<T>`, or RxJS `Observable<T>` triggers with automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/rxjs-interop',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
+      'Compose with RxJS pipe(...) operators such as debounceTime, switchMap, exhaustMap, and tap.',
+      'SSR safe: skips subscriptions and effect scheduling when running on the server.',
+      'Returns an RxMethodRef with destroy() for per-invocation cancellation, plus a top-level destroy() method.',
+    ],
+    methods: [
+      {
+        name: 'rxMethod',
+        signature:
+          'rxMethod<Input>(generator: (source$: Observable<Input>) => Observable<unknown>, options?: { injector?: Injector }): RxMethod<Input>',
+        description:
+          'Creates a callable reactive method that pipes plain values, Signals, or Observables through an RxJS operator chain.',
+        returns: 'RxMethod<Input>',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description:
+          'Unsubscribes all active subscriptions and destroys all active reactive effects.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { debounceTime, distinctUntilChanged, pipe, switchMap, tap } from 'rxjs';
+import { rxMethod } from '@angular-helpers/core/rxjs-interop';
+
+@Injectable({ providedIn: 'root' })
+export class SearchStore {
+  private readonly http = inject(HttpClient);
+  readonly results = signal<string[]>([]);
+
+  readonly search = rxMethod<string>(
+    pipe(
+      debounceTime(250),
+      distinctUntilChanged(),
+      switchMap((q) => this.http.get<string[]>(\`/api/search?q=\${encodeURIComponent(q)}\`)),
+      tap((items) => this.results.set(items)),
+    ),
+  );
+}`,
+  },
+  {
+    id: 'rx-mutation-signal',
+    name: 'rxMutationSignal',
+    description:
+      'Wraps an imperative async workflow returning an RxJS `Observable<TResult>` or `Promise<TResult>` with reactive signals (`status`, `isPending`, `value`, `error`) and automatic unsubscribe / `AbortSignal` cancellation.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/rxjs-interop',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
+      'Calling mutate() while a request is in flight, calling reset(), or destroying the owning DestroyRef unsubscribes from the active Observable and aborts the active AbortSignal.',
+      'SSR safe: skips mutation execution when not running in a browser platform.',
+    ],
+    methods: [
+      {
+        name: 'mutate',
+        signature: 'mutate(input: TInput): Promise<TResult | undefined>',
+        description:
+          'Triggers the mutation Observable or Promise, cancelling any prior in-flight execution.',
+        returns: 'Promise<TResult | undefined>',
+      },
+      {
+        name: 'reset',
+        signature: 'reset(): void',
+        description:
+          'Cancels any in-flight Observable/AbortSignal and resets status, value, and error to initial state.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { rxMutationSignal } from '@angular-helpers/core/rxjs-interop';
+
+@Component({
+  selector: 'app-save-profile',
+  template: \`
+    <button (click)="save.mutate({ name: 'Ada' })" [disabled]="save.isPending()">
+      {{ save.isPending() ? 'Saving...' : 'Save' }}
+    </button>
+  \`,
+})
+export class SaveProfileComponent {
+  private readonly http = inject(HttpClient);
+  readonly save = rxMutationSignal((payload: { name: string }) =>
+    this.http.post<{ ok: boolean }>('/api/profile', payload),
+  );
+}`,
+  },
 ];

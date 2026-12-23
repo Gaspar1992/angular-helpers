@@ -127,6 +127,58 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         ],
       },
       {
+        title: 'Router',
+        items: [
+          {
+            label: 'injectParams',
+            route: '/docs/core/inject-params',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectQueryParams',
+            route: '/docs/core/inject-query-params',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectRouteData',
+            route: '/docs/core/inject-route-data',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectFragment',
+            route: '/docs/core/inject-fragment',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectNavigationEnd',
+            route: '/docs/core/inject-navigation-end',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'RxJS Interop',
+        items: [
+          {
+            label: 'rxMethod',
+            route: '/docs/core/rx-method',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'rxMutationSignal',
+            route: '/docs/core/rx-mutation-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
         title: 'Workers',
         items: [
           { label: 'isTransferable', route: '/docs/core/is-transferable', hasFn: true },

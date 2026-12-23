@@ -101,6 +101,8 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
  * will fail CI.
  */
 const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
+  // Low-level internal utilities re-exported from @angular-helpers/core/utils
+  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables']),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
@@ -211,7 +213,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'WebAuthnService',
   ]),
   // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
-  storage: new Set(['resolveStorageTransport']),
+  storage: new Set(['resolveStorageTransport', 'resolveStorageLogger', 'detectTransferables']),
   'storage/entity-store': new Set(['EntityStore']),
   'storage/transports': new Set([
     'resolveStorageLogger',
@@ -222,12 +224,14 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'findSerializer',
     'serializeWithStrategies',
     'deserializeWithStrategies',
+    'IndexedDBTransport',
     'WebStorageTransport',
     'CacheApiTransport',
     'StorageTransportRouter',
   ]),
   'storage/worker': new Set([
     'IndexedDBTransport',
+    'detectTransferables',
     'encrypt',
     'decrypt',
     'serializeData',
@@ -526,7 +530,7 @@ console.log('✅ Service category checks passed\n');
 
 // 6. Check public runtime export coverage across all workspace libraries & secondary entry points
 console.log('🔎 Checking public runtime export coverage across all workspace libraries...');
-const configPath = path.resolve('tsconfig.base.json');
+const configPath = path.resolve('tsconfig.json');
 const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
 const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, process.cwd());
 
