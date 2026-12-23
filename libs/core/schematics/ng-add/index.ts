@@ -1,6 +1,6 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema } from './schema';
@@ -10,27 +10,23 @@ const PACKAGE_NAME = '@angular-helpers/core';
 /**
  * ng-add schematic for @angular-helpers/core.
  *
- * Verifies @angular/core and @angular/common (^22.0.0) peer compatibility
+ * Verifies @angular/core and @angular/common (^20.0.0 || ^21.0.0 || ^22.0.0) peer compatibility
  * and schedules package installation.
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    const corePeer = checkPeerDependencyRange(tree, context, {
+    const corePeer = checkAngularPeerDependency(tree, context, {
       packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
       required: true,
     });
-    const commonPeer = checkPeerDependencyRange(tree, context, {
+    const commonPeer = checkAngularPeerDependency(tree, context, {
       packageName: '@angular/common',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
       required: true,
     });
 
     if (corePeer.compatible && commonPeer.compatible) {
       context.logger.info(
-        'Verified Angular 22 peer compatibility (@angular/core, @angular/common).',
+        'Verified Angular 20-22 peer compatibility (@angular/core, @angular/common).',
       );
     }
 

@@ -1,8 +1,14 @@
 import { DestroyRef, inject, NgZone, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { type InjectorOptions, WINDOW } from '@angular-helpers/core';
+import {
+  createPausable,
+  type InjectorOptions,
+  type Pausable,
+  type PausableOptions,
+  WINDOW,
+} from '@angular-helpers/core';
 
-export interface SharedWindowEventOptions extends InjectorOptions {
+export interface SharedWindowEventOptions extends InjectorOptions, PausableOptions {
   /**
    * Coalesce rapid window events to at most one signal update per animation frame.
    * Defaults to `true`. Set to `false` for synchronous delivery inside each event tick.
@@ -13,6 +19,16 @@ export interface SharedWindowEventOptions extends InjectorOptions {
    * when `NgZone` is available. Defaults to `true`.
    */
   runOutsideAngular?: boolean;
+  /**
+   * When `true`, returns a ref object with `Pausable` controls (`isActive`, `pause`, `resume`, `stop`)
+   * instead of a plain `Signal`.
+   */
+  controls?: boolean;
+}
+
+export interface SharedWindowEventRef<TValue> extends Pausable {
+  /** Readonly signal reflecting the latest event value. */
+  readonly value: Signal<TValue>;
 }
 
 export interface SharedWindowEventConfig<TEvent, TValue> {
@@ -28,6 +44,7 @@ export interface SharedWindowEventConfig<TEvent, TValue> {
 interface SharedWindowSignalEntry<TValue> {
   readonly readonlySignal: Signal<TValue>;
   readonly zones: Map<NgZone, number>;
+  readonly subscribers: Set<(value: TValue) => void>;
   refCount: number;
   attach: () => void;
   detach: () => void;
@@ -65,6 +82,7 @@ function createEntry<TEvent, TValue>(
   let lastEmitted = stateSignal();
   const snapshotter = config.createSnapshotter(win);
   const zones = new Map<NgZone, number>();
+  const subscribers = new Set<(value: TValue) => void>();
 
   let rafId: number | null = null;
   let disposed = false;
@@ -80,6 +98,13 @@ function createEntry<TEvent, TValue>(
     }
   };
 
+  const notifyAll = (nextValue: TValue): void => {
+    stateSignal.set(nextValue);
+    for (const subscriber of subscribers) {
+      subscriber(nextValue);
+    }
+  };
+
   const emitValue = (nextValue: TValue): void => {
     lastEmitted = nextValue;
     if (runOutsideAngular && zones.size > 0) {
@@ -88,12 +113,12 @@ function createEntry<TEvent, TValue>(
         zone.run(() => {
           if (!updated) {
             updated = true;
-            stateSignal.set(nextValue);
+            notifyAll(nextValue);
           }
         });
       }
     } else {
-      stateSignal.set(nextValue);
+      notifyAll(nextValue);
     }
   };
 
@@ -132,6 +157,7 @@ function createEntry<TEvent, TValue>(
   return {
     readonlySignal: stateSignal.asReadonly(),
     zones,
+    subscribers,
     refCount: 0,
     attach: () => {
       runOutside(() => {
@@ -149,25 +175,14 @@ function createEntry<TEvent, TValue>(
   };
 }
 
-export function createSharedWindowSignal<TEvent, TValue>(
+function acquireSharedEntry<TEvent, TValue>(
+  win: Window,
   config: SharedWindowEventConfig<TEvent, TValue>,
-  options?: SharedWindowEventOptions,
-): Signal<TValue> {
-  const platformId = inject(PLATFORM_ID);
-  if (!isPlatformBrowser(platformId)) {
-    return signal<TValue>(config.getServerInitialValue()).asReadonly();
-  }
-
-  const win = inject(WINDOW);
-  if (!win || typeof win.addEventListener !== 'function') {
-    return signal<TValue>(config.getServerInitialValue()).asReadonly();
-  }
-
-  const ngZone = inject(NgZone, { optional: true });
-  const destroyRef = inject(DestroyRef);
-
-  const coalesce = options?.coalesce !== false;
-  const runOutsideAngular = options?.runOutsideAngular !== false;
+  coalesce: boolean,
+  runOutsideAngular: boolean,
+  ngZone: NgZone | null,
+  onValue?: (value: TValue) => void,
+): { entry: SharedWindowSignalEntry<TValue>; release: () => void } {
   const cacheKey = `${config.eventName}:${coalesce ? 'raf' : 'sync'}:${runOutsideAngular ? 'out' : 'in'}`;
 
   let windowEntries = windowSignalCache.get(win);
@@ -187,6 +202,9 @@ export function createSharedWindowSignal<TEvent, TValue>(
   if (ngZone) {
     entry.zones.set(ngZone, (entry.zones.get(ngZone) ?? 0) + 1);
   }
+  if (onValue) {
+    entry.subscribers.add(onValue);
+  }
 
   if (isNewEntry) {
     entry.attach();
@@ -194,11 +212,15 @@ export function createSharedWindowSignal<TEvent, TValue>(
 
   const activeEntry = entry;
   let released = false;
-  destroyRef.onDestroy(() => {
+  const release = (): void => {
     if (released) {
       return;
     }
     released = true;
+
+    if (onValue) {
+      activeEntry.subscribers.delete(onValue);
+    }
 
     activeEntry.refCount--;
     if (ngZone) {
@@ -220,7 +242,77 @@ export function createSharedWindowSignal<TEvent, TValue>(
         }
       }
     }
+  };
+
+  return { entry: activeEntry, release };
+}
+
+export function createSharedWindowSignal<TEvent, TValue>(
+  config: SharedWindowEventConfig<TEvent, TValue>,
+  options: SharedWindowEventOptions & { controls: true },
+): SharedWindowEventRef<TValue>;
+export function createSharedWindowSignal<TEvent, TValue>(
+  config: SharedWindowEventConfig<TEvent, TValue>,
+  options?: SharedWindowEventOptions & { controls?: false },
+): Signal<TValue>;
+export function createSharedWindowSignal<TEvent, TValue>(
+  config: SharedWindowEventConfig<TEvent, TValue>,
+  options?: SharedWindowEventOptions,
+): Signal<TValue> | SharedWindowEventRef<TValue> {
+  const platformId = inject(PLATFORM_ID);
+  const win = inject(WINDOW);
+  const destroyRef = inject(DestroyRef);
+  const supported =
+    isPlatformBrowser(platformId) && !!win && typeof win.addEventListener === 'function';
+
+  const coalesce = options?.coalesce !== false;
+  const runOutsideAngular = options?.runOutsideAngular !== false;
+  const immediate = options?.immediate ?? true;
+
+  if (!options?.controls && immediate) {
+    if (!supported) {
+      return signal<TValue>(config.getServerInitialValue()).asReadonly();
+    }
+    const ngZone = inject(NgZone, { optional: true });
+    const { entry, release } = acquireSharedEntry(win, config, coalesce, runOutsideAngular, ngZone);
+    destroyRef.onDestroy(release);
+    return entry.readonlySignal;
+  }
+
+  const ngZone = supported ? inject(NgZone, { optional: true }) : null;
+  const initialValue = supported
+    ? config.getBrowserInitialValue(win)
+    : config.getServerInitialValue();
+  const localSig = signal<TValue>(initialValue);
+
+  const controller = createPausable({
+    enabled: supported,
+    immediate,
+    destroyRef,
+    onStart: () => {
+      const { entry, release } = acquireSharedEntry(
+        win!,
+        config,
+        coalesce,
+        runOutsideAngular,
+        ngZone,
+        (nextValue) => localSig.set(nextValue),
+      );
+      localSig.set(entry.readonlySignal());
+      return release;
+    },
   });
 
-  return activeEntry.readonlySignal;
+  const value = localSig.asReadonly();
+  if (options?.controls) {
+    return {
+      value,
+      isActive: controller.isActive,
+      pause: controller.pause,
+      resume: controller.resume,
+      stop: controller.stop,
+    };
+  }
+
+  return value;
 }
