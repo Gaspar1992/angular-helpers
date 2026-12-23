@@ -6,6 +6,15 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <script>
+      try {
+        if (window.localStorage.getItem('ah-release-banner-22-12-dismissed') === '1') {
+          document.documentElement.setAttribute('data-release-banner-dismissed', '1');
+        }
+      } catch {
+        // Ignore storage failures (e.g., private browsing or disabled storage)
+      }
+    </script>
     <meta
       name="description"
       content="Nine focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, Core signals, Testing, and Schematics."

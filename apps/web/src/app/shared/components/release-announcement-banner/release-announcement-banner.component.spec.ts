@@ -34,6 +34,11 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(link?.getAttribute('href')).toBe(RELEASE_MIGRATION_GUIDE_URL);
     expect(link?.textContent?.trim()).toBe('Read migration guide');
+
+    const outerRow = aside?.firstElementChild as HTMLElement;
+    expect(outerRow.classList.contains('flex-wrap')).toBe(false);
+    expect(outerRow.classList.contains('items-start')).toBe(true);
+    expect(outerRow.classList.contains('sm:items-center')).toBe(true);
   });
 
   it('hides the banner and persists dismissal in localStorage when dismissed', () => {

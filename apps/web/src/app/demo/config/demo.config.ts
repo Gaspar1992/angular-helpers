@@ -111,7 +111,7 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
         label: 'Signal Forms',
         title: 'Security — Signal Forms',
         description:
-          'Angular v21 Signal Forms validators with sync strongPassword and async hibpPassword rules.',
+          'Angular Signal Forms validators with sync strongPassword and async hibpPassword rules.',
         icon: '🧪',
         packageName: '@angular-helpers/security/signal-forms',
       },

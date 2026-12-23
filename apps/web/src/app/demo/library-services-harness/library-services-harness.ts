@@ -96,13 +96,11 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
 
   // New composed resource demo
   readonly networkResource = injectNetworkInformationResource();
-  readonly networkSnapshot = this.networkResource.snapshot;
 
   readonly storageResource = injectStorageResource('harness_composed_storage', 'default-value', {
     storageType: 'local',
     serializer: 'json',
   });
-  readonly storageSnapshot = this.storageResource.resource.value;
 
   readonly composedResource = resourceFromSnapshots(() => {
     const netStatus = this.networkResource.resource.status();
@@ -223,9 +221,6 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
   readonly performanceObserverSupported = signal<boolean>(
     this.browserCapabilityService.isSupported('performanceObserver'),
   );
-  readonly idleDetectorSupported = signal<boolean>(
-    this.browserCapabilityService.isSupported('idleDetector'),
-  );
   readonly pageVisibilityState = createBrowserSignal<string>(
     () => document.visibilityState,
     'visible',
@@ -234,7 +229,6 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
     () => document.visibilityState === 'visible',
     true,
   );
-  readonly onlineStatus = createBrowserSignal<boolean>(() => navigator.onLine, true);
   readonly intersectionIsIntersecting = signal<boolean>(false);
   readonly intersectionObserving = signal<boolean>(false);
   readonly resizeWidth = signal<number>(0);
@@ -292,10 +286,6 @@ export class LibraryServicesHarnessComponent implements OnDestroy {
     'idle',
   );
   readonly performanceEntryCount = signal<number>(0);
-  readonly idleDetectorState = signal<'idle' | 'requesting-permission' | 'started' | 'error'>(
-    'idle',
-  );
-  readonly idleDetectorPermission = signal<HarnessPermissionState>('unknown');
   readonly wakeLockState = signal<'idle' | 'requested' | 'active' | 'released' | 'error'>('idle');
   readonly isOnline = this.offlineSyncService.isOnline;
   readonly pendingSyncs = this.offlineSyncService.pendingSyncsCount;

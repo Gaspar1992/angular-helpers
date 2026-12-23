@@ -153,6 +153,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ) as HTMLButtonElement;
     expect(installBtn).toBeTruthy();
     expect(installBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(installBtn.getAttribute('aria-controls')).toBeNull();
   });
 
   it('updates contextual Docs link and Install popover package across demo routes and handles dismissal', async () => {
@@ -240,11 +241,16 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(popover).toBeTruthy();
       expect(popover.textContent).toContain(item.pkg);
       expect(desktopInstall.getAttribute('aria-expanded')).toBe('true');
+      expect(desktopInstall.getAttribute('aria-controls')).toBe('demo-install-popover');
+      expect(document.activeElement).toBe(
+        popover.querySelector('button[aria-label="Close install popover"]'),
+      );
 
       // Escape closes popover and restores focus to desktop trigger
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       fixture.detectChanges();
       expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+      expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
       expect(document.activeElement).toBe(desktopInstall);
     }
 
@@ -264,17 +270,23 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const mobileInstall = host.querySelector(
       '[data-testid="mobile-contextual-install"]',
     ) as HTMLButtonElement;
+    expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     mobileInstall.click();
     fixture.detectChanges();
     const mobilePopover = host.querySelector(
       '[data-testid="mobile-install-popover"]',
     ) as HTMLElement;
     expect(mobilePopover).toBeTruthy();
+    expect(mobileInstall.getAttribute('aria-controls')).toBe('mobile-install-popover');
     expect(mobilePopover.textContent).toContain('@angular-helpers/schematics');
+    expect(document.activeElement).toBe(
+      mobilePopover.querySelector('button[aria-label="Close install popover"]'),
+    );
 
     mobilePopover.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
+    expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     expect(document.activeElement).toBe(mobileInstall);
   });
 
@@ -295,6 +307,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const trigger = mobileNav.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement;
     expect(trigger).toBeTruthy();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-controls')).toBeNull();
     expect(host.querySelector('#mobile-demos-sheet')).toBeNull();
 
     // Open sheet
@@ -302,6 +315,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
 
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe('mobile-demos-sheet');
     const sheet = host.querySelector('#mobile-demos-sheet') as HTMLElement;
     expect(sheet).toBeTruthy();
     expect(sheet.getAttribute('role')).toBe('dialog');
@@ -403,5 +417,37 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
         .querySelector('[data-testid="mobile-install-popover"] [data-testid="install-command"]')
         ?.textContent?.trim(),
     ).toBe('pnpm add @angular-helpers/worker-http');
+  });
+
+  it('hides duplicate mobile-active-demo label on /demo and shows it on child demo routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const mobileNav = host.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
+    expect(mobileNav).toBeTruthy();
+
+    // On /demo, the left Home link is active and the center active-demo indicator is hidden
+    const homeLink = mobileNav.querySelector('a[href="/demo"]') as HTMLAnchorElement;
+    expect(homeLink).toBeTruthy();
+    expect(homeLink.getAttribute('aria-current')).toBe('page');
+    expect(homeLink.classList.contains('mobile-switcher__home--active')).toBe(true);
+    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
+
+    // On a child demo route, the center active-demo indicator is rendered
+    await router.navigateByUrl('/demo/browser-apis');
+    fixture.detectChanges();
+    const activeDemo = mobileNav.querySelector('[data-testid="mobile-active-demo"]');
+    expect(activeDemo).toBeTruthy();
+    expect(activeDemo?.textContent).toContain('Browser APIs');
+
+    // Navigating back to /demo with a query string hides it again
+    await router.navigateByUrl('/demo?from=test');
+    fixture.detectChanges();
+    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
   });
 });

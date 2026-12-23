@@ -435,6 +435,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               title: `${doc.fnVersion.name}()`,
               description: fnDesc,
               url,
+              queryParams: { variant: 'fn' },
               icon,
               tags: [
                 packageId,

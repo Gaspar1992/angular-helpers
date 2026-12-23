@@ -180,4 +180,38 @@ export class ClipDemoComponent {}`,
     expect(submitSpy).not.toHaveBeenCalled();
     submitSpy.mockRestore();
   });
+
+  it('emits configured DI providers in main.ts and merges extraFiles into payload.files', () => {
+    const payload = service.buildPayload({
+      title: 'Security + Worker',
+      packageName: '@angular-helpers/security',
+      providers: [
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withWebCrypto'],
+          expression: 'provideSecurity(withWebCrypto())',
+        },
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withJwt'],
+          expression: 'provideSecurity(withJwt())',
+        },
+      ],
+      extraFiles: {
+        'src/app/custom.worker.ts': "addEventListener('message', () => postMessage('ok'));",
+      },
+      tsCode: `import { Component } from '@angular/core';
+@Component({ selector: 'app-sec', templateUrl: './app.component.html' })
+export class SecDemoComponent {}`,
+      htmlCode: '<p>sec</p>',
+    });
+
+    expect(payload.files['src/main.ts']).toContain(
+      "import { provideSecurity, withWebCrypto, withJwt } from '@angular-helpers/security';",
+    );
+    expect(payload.files['src/main.ts']).toContain(
+      'providers: [provideSecurity(withWebCrypto()), provideSecurity(withJwt())]',
+    );
+    expect(payload.files['src/app/custom.worker.ts']).toContain("postMessage('ok')");
+  });
 });

@@ -144,4 +144,42 @@ describe('DemoHomeComponent', () => {
     expect(copyBtn.textContent?.trim()).toBe('Copy');
     expect(announceMock).not.toHaveBeenCalled();
   });
+
+  it('switches package manager across all 9 demo cards and wraps install commands without truncate', () => {
+    const fixture = TestBed.createComponent(DemoHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const switcher = host.querySelector('[data-testid="demo-home-pm-switcher"]') as HTMLElement;
+    expect(switcher).toBeTruthy();
+
+    const tabs = Array.from(switcher.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+      'ng add',
+      'pnpm',
+      'npm',
+      'yarn',
+      'bun',
+    ]);
+
+    // Switch to npm
+    tabs[2].click();
+    fixture.detectChanges();
+
+    const strips = Array.from(
+      host.querySelectorAll('[data-testid="demo-card-install-strip"] code'),
+    ) as HTMLElement[];
+    expect(strips.length).toBe(PUBLIC_DEMO_SECTIONS.length);
+    for (const code of strips) {
+      expect(code.textContent?.trim()).toMatch(/^npm install @angular-helpers\//);
+      expect(code.classList.contains('truncate')).toBe(false);
+      expect(code.classList.contains('whitespace-normal')).toBe(true);
+      expect(code.classList.contains('break-words')).toBe(true);
+    }
+
+    // Switch to ng add
+    tabs[0].click();
+    fixture.detectChanges();
+    expect(strips[0].textContent?.trim()).toBe('ng add @angular-helpers/browser-web-apis');
+  });
 });

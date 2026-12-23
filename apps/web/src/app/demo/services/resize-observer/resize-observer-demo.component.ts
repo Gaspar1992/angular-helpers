@@ -13,6 +13,7 @@ import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -28,8 +29,9 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
     DecimalPipe,
     DemoFieldComponent,
     ApiSupportBannerComponent,
+    ApiModeToggleComponent,
   ],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner
@@ -47,26 +49,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
         <div apiControls class="svc-controls mb-8">
-          <div class="segmented" role="group" aria-label="API mode">
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Service'"
-              [attr.aria-pressed]="apiMode() === 'Service'"
-              (click)="setMode('Service')"
-            >
-              Service
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Signal Fn'"
-              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-              (click)="setMode('Signal Fn')"
-            >
-              Signal Fn
-            </button>
-          </div>
+          <app-api-mode-toggle [mode]="apiMode()" (modeChange)="setMode($event)" />
           @if (apiMode() === 'Service') {
             <button
               type="button"
@@ -140,23 +123,32 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Signal-based Observation
             </p>
-            <app-code-block
-              code="import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
 
 readonly boxRef = viewChild&lt;ElementRef&gt;('box');
 readonly size = injectResizeObserver(this.boxRef);
 
 // Reactive width/height:
 // size.width(), size.height()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         } @else {
           <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service implementation
             </p>
-            <app-code-block
-              code="import { ResizeObserverService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { ResizeObserverService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(ResizeObserverService);
 
@@ -164,7 +156,14 @@ this.svc.observe(element).subscribe(entry => {
   const { width, height } = entry[0].contentRect;
   // handle resize
 });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         }
       </app-api-support-banner>
@@ -182,7 +181,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   readonly height = signal(0);
   readonly boxWidth = signal(60);
   readonly observing = signal(false);
-  readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly apiMode = signal<DemoApiMode>('Service');
   readonly error = signal<NormalizedApiError | null>(null);
 
   readonly fnRef = injectResizeObserver(this.resizeBoxRef);
@@ -193,7 +192,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
     });
   }
 
-  setMode(mode: 'Service' | 'Signal Fn'): void {
+  setMode(mode: DemoApiMode): void {
     this.apiMode.set(mode);
   }
 

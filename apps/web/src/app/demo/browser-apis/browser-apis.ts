@@ -1,4 +1,14 @@
-import { Component, DestroyRef, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PageVisibilityDemoComponent } from '../services/page-visibility/page-visibility-demo.component';
@@ -57,7 +67,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
     WidgetErrorFallbackComponent,
     RovingFocusDirective,
   ],
-  styleUrls: ['../services/demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <div [class.demo-page]="!embedded()" [class.demo-embedded]="embedded()">
       @if (!embedded()) {
@@ -73,36 +83,86 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
           ]"
         />
 
-        <nav
-          class="flex items-center justify-start sm:justify-center gap-1.5 p-1.5 bg-base-200/60 backdrop-blur-md border border-base-content/10 rounded-2xl max-w-full w-fit mx-auto overflow-x-auto no-scrollbar"
-          role="tablist"
-          aria-label="Demo sections"
-          appRovingFocus="horizontal"
-          (activeIndexChange)="setTab(tabs[$event].id)"
+        <div
+          class="relative max-w-full w-fit mx-auto rounded-2xl bg-base-200/60 backdrop-blur-md border border-base-content/10 overflow-hidden"
         >
-          @for (tab of tabs; track tab.id) {
-            <button
-              class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer border border-transparent"
-              [class.bg-primary]="activeTab() === tab.id"
-              [class.text-primary-content]="activeTab() === tab.id"
-              [class.shadow-lg]="activeTab() === tab.id"
-              [class.shadow-primary/20]="activeTab() === tab.id"
-              [class.text-base-content/65]="activeTab() !== tab.id"
-              [class.hover:text-base-content]="activeTab() !== tab.id"
-              [class.hover:bg-white/5]="activeTab() !== tab.id"
-              (click)="setTab(tab.id)"
-              [attr.aria-selected]="activeTab() === tab.id"
-              [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-              [attr.aria-controls]="'panel-' + tab.id"
-              [id]="'tab-' + tab.id"
-              role="tab"
-              type="button"
+          <nav
+            #tabList
+            class="flex items-center justify-start gap-1.5 p-1.5 max-w-full overflow-x-auto no-scrollbar"
+            role="tablist"
+            aria-label="Demo sections"
+            appRovingFocus="horizontal"
+            (activeIndexChange)="setTab(tabs[$event].id)"
+            (scroll)="updateScrollCues()"
+          >
+            @for (tab of tabs; track tab.id) {
+              <button
+                class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all duration-200 cursor-pointer border border-transparent scroll-mx-1.5"
+                [class.bg-primary]="activeTab() === tab.id"
+                [class.text-primary-content]="activeTab() === tab.id"
+                [class.shadow-lg]="activeTab() === tab.id"
+                [class.shadow-primary/20]="activeTab() === tab.id"
+                [class.text-base-content/65]="activeTab() !== tab.id"
+                [class.hover:text-base-content]="activeTab() !== tab.id"
+                [class.hover:bg-white/5]="activeTab() !== tab.id"
+                (click)="setTab(tab.id)"
+                [attr.aria-selected]="activeTab() === tab.id"
+                [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
+                [attr.aria-controls]="activeTab() === tab.id ? 'panel-' + tab.id : null"
+                [id]="'tab-' + tab.id"
+                role="tab"
+                type="button"
+              >
+                <span class="text-base leading-none" aria-hidden="true">{{ tab.icon }}</span>
+                <span>{{ tab.label }}</span>
+              </button>
+            }
+          </nav>
+
+          @if (canScrollLeft()) {
+            <div
+              class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-1 pr-5 bg-gradient-to-r from-base-200 via-base-200/90 to-transparent text-base-content/70"
+              aria-hidden="true"
+              data-testid="tab-scroll-cue-left"
             >
-              <span class="text-base leading-none" aria-hidden="true">{{ tab.icon }}</span>
-              <span>{{ tab.label }}</span>
-            </button>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </div>
           }
-        </nav>
+
+          @if (canScrollRight()) {
+            <div
+              class="pointer-events-none absolute inset-y-0 right-0 flex items-center justify-end pl-5 pr-1 bg-gradient-to-l from-base-200 via-base-200/90 to-transparent text-base-content/70"
+              aria-hidden="true"
+              data-testid="tab-scroll-cue-right"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          }
+        </div>
       }
 
       <div class="demo-tab-content min-h-[600px]">
@@ -162,45 +222,61 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-media"
           >
-            @boundary {
-              <app-camera-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Camera"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-media-devices-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Media Devices"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-media-recorder-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Media Recorder"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-speech-synthesis-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Speech Synthesis"
-                [compact]="true"
-                (retry)="$reset()"
-              />
+            @defer (when activeTab() === 'media') {
+              @boundary {
+                <app-camera-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Camera"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-media-devices-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Media Devices"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-media-recorder-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Media Recorder"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-speech-synthesis-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Speech Synthesis"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Media demos…
+              </div>
+            } @placeholder {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60"
+              >
+                Loading Media demos…
+              </div>
             }
           </div>
         }
@@ -211,65 +287,81 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-system"
           >
-            @boundary {
-              <app-screen-wake-lock-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Screen Wake Lock"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-screen-orientation-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Screen Orientation"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-fullscreen-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Fullscreen"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-vibration-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Vibration"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-eye-dropper-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="EyeDropper"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-idle-detector-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Idle Detector"
-                [compact]="true"
-                (retry)="$reset()"
-              />
+            @defer (when activeTab() === 'system') {
+              @boundary {
+                <app-screen-wake-lock-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Screen Wake Lock"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-screen-orientation-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Screen Orientation"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-fullscreen-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Fullscreen"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-vibration-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Vibration"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-eye-dropper-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="EyeDropper"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-idle-detector-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Idle Detector"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading System demos…
+              </div>
+            } @placeholder {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60"
+              >
+                Loading System demos…
+              </div>
             }
           </div>
         }
@@ -280,25 +372,41 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-storage"
           >
-            @boundary {
-              <app-clipboard-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Clipboard"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-file-system-access-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="File System Access"
-                [compact]="true"
-                (retry)="$reset()"
-              />
+            @defer (when activeTab() === 'storage') {
+              @boundary {
+                <app-clipboard-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Clipboard"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-file-system-access-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="File System Access"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Storage demos…
+              </div>
+            } @placeholder {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60"
+              >
+                Loading Storage demos…
+              </div>
             }
           </div>
         }
@@ -309,35 +417,51 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-realtime"
           >
-            @boundary {
-              <app-broadcast-channel-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Broadcast Channel"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-server-sent-events-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Server-Sent Events"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-web-transport-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="WebTransport"
-                [compact]="true"
-                (retry)="$reset()"
-              />
+            @defer (when activeTab() === 'realtime') {
+              @boundary {
+                <app-broadcast-channel-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Broadcast Channel"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-server-sent-events-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Server-Sent Events"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-web-transport-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="WebTransport"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Realtime demos…
+              </div>
+            } @placeholder {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60"
+              >
+                Loading Realtime demos…
+              </div>
             }
           </div>
         }
@@ -348,25 +472,41 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
             role="tabpanel"
             aria-labelledby="tab-location"
           >
-            @boundary {
-              <app-geolocation-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Geolocation"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-            @boundary {
-              <app-notification-demo />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Notifications"
-                [compact]="true"
-                (retry)="$reset()"
-              />
+            @defer (when activeTab() === 'location') {
+              @boundary {
+                <app-geolocation-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Geolocation"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+              @boundary {
+                <app-notification-demo />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Notifications"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Location demos…
+              </div>
+            } @placeholder {
+              <div
+                class="col-span-full flex items-center justify-center py-16 text-sm text-base-content/60"
+              >
+                Loading Location demos…
+              </div>
             }
           </div>
         }
@@ -387,12 +527,23 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
   `,
 })
 export class BrowserApisComponent {
+  /**
+   * Hides the standalone demo hero and footer when embedded inside another view.
+   *
+   * Note: `BrowserApisComponent` is routed inside `DemoLayoutComponent`, which renders
+   * `DemoStylesComponent` to load the shared `.demo-surface` stylesheet once. Any embedded
+   * usage outside `/demo` must also render `DemoStylesComponent` (`<app-demo-styles />`).
+   */
   readonly embedded = input<boolean>(false);
 
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly tabListRef = viewChild<ElementRef<HTMLElement>>('tabList');
 
   activeTab = signal<DemoTab>('observers');
+  protected readonly canScrollLeft = signal(false);
+  protected readonly canScrollRight = signal(false);
 
   readonly tabs: ReadonlyArray<{ id: DemoTab; icon: string; label: string }> = [
     { id: 'observers', icon: '👁', label: 'Observers' },
@@ -408,11 +559,51 @@ export class BrowserApisComponent {
       const tab = params.get('tab');
       if (tab && this.tabs.some((item) => item.id === tab)) {
         this.activeTab.set(tab as DemoTab);
+        this.scrollActiveTabIntoView();
+      }
+    });
+
+    afterNextRender(() => {
+      this.updateScrollCues();
+      this.scrollActiveTabIntoView();
+      const el = this.tabListRef()?.nativeElement;
+      if (el && typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => this.updateScrollCues());
+        observer.observe(el);
+        this.destroyRef.onDestroy(() => observer.disconnect());
       }
     });
   }
 
   setTab(tab: DemoTab): void {
     this.activeTab.set(tab);
+    this.scrollActiveTabIntoView();
+  }
+
+  protected updateScrollCues(): void {
+    const el = this.tabListRef()?.nativeElement;
+    if (!el) {
+      this.canScrollLeft.set(false);
+      this.canScrollRight.set(false);
+      return;
+    }
+    const tolerance = 1;
+    this.canScrollLeft.set(el.scrollLeft > tolerance);
+    this.canScrollRight.set(el.scrollLeft + el.clientWidth < el.scrollWidth - tolerance);
+  }
+
+  private scrollActiveTabIntoView(): void {
+    afterNextRender(
+      () => {
+        const nav = this.tabListRef()?.nativeElement;
+        if (!nav) return;
+        const activeButton = nav.querySelector<HTMLElement>(`#tab-${this.activeTab()}`);
+        if (typeof activeButton?.scrollIntoView === 'function') {
+          activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        this.updateScrollCues();
+      },
+      { injector: this.injector },
+    );
   }
 }

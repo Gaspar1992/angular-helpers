@@ -56,6 +56,9 @@ describe('DemoFieldComponent', () => {
     expect(statusEl?.getAttribute('role')).toBe('status');
     expect(alertEl?.id).toBe('test-email-error');
     expect(errorEl?.textContent?.trim()).toBe('Email is required');
+    const errorDot = errorEl?.querySelector('span[aria-hidden="true"]');
+    expect(errorDot).toBeTruthy();
+    expect(errorDot?.classList.contains('animate-pulse')).toBe(false);
     expect(input?.getAttribute('aria-invalid')).toBe('true');
     expect(input?.getAttribute('aria-describedby')).toBe('test-email-status test-email-error');
   });

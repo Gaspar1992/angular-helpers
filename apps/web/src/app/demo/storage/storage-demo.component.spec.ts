@@ -329,4 +329,42 @@ describe('StorageDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('does not apply infinite animate-pulse to static status dots across telemetry cards and sync profile badge', () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
+
+    expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
+
+    component.setTab('sync');
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
+  });
+
+  it('renders a single-row telemetry strip and avoids nested .demo-card wrappers across all tabs', () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
+    const telemetryStrip = el.querySelector('[data-testid="storage-telemetry-strip"]');
+    expect(telemetryStrip).toBeTruthy();
+    expect(telemetryStrip?.textContent).toContain('UI Thread Fluency');
+    expect(telemetryStrip?.textContent).toContain('Worker RPC Latency');
+    expect(telemetryStrip?.textContent).toContain('Multi-Tab Sync');
+
+    for (const tab of ['crypto', 'sync', 'toon', 'benchmark', 'entities'] as const) {
+      component.setTab(tab);
+      fixture.detectChanges();
+      const card = el.querySelector('app-demo-card');
+      expect(card).toBeTruthy();
+      expect(card?.querySelector('.demo-card')).toBeNull();
+      expect(card?.querySelectorAll('h2').length).toBe(1);
+    }
+    fixture.destroy();
+  });
 });
