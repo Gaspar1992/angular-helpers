@@ -1,6 +1,5 @@
 import { inject, Injectable, signal, computed } from '@angular/core';
 import VectorLayer from 'ol/layer/Vector';
-import HeatmapLayer from 'ol/layer/Heatmap';
 import TileLayer from 'ol/layer/Tile';
 import ImageLayer from 'ol/layer/Image';
 import VectorSource from 'ol/source/Vector';
@@ -19,13 +18,29 @@ import { SpiderficationManager } from '../utils/spiderfication.manager';
 import { clearFeatureSyncCache, syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import {
   buildClusterSource,
+  CORE_LAYER_FACTORIES,
   DEFAULT_FORMAT_FACTORIES,
-  DEFAULT_LAYER_FACTORIES,
   OL_FORMAT_FACTORIES,
   OL_LAYER_FACTORIES,
 } from '../registries/layer-registry';
 
 const STYLE_PROP = '__angular_helpers_style__';
+
+interface HeatmapLayerLike extends BaseLayer {
+  setBlur(blur: number): void;
+  setRadius(radius: number): void;
+  setWeight(weight: unknown): void;
+  getSource(): VectorSource | null;
+}
+
+function isHeatmapLayer(layer: BaseLayer): layer is HeatmapLayerLike {
+  return (
+    'setBlur' in layer &&
+    typeof (layer as { setBlur?: unknown }).setBlur === 'function' &&
+    'setRadius' in layer &&
+    typeof (layer as { setRadius?: unknown }).setRadius === 'function'
+  );
+}
 
 interface SourceWrapper {
   getSource?: () => unknown;
@@ -68,12 +83,13 @@ export interface LayerInfo {
 export class OlLayerService {
   private mapService = inject(OlMapService);
   private zoneHelper = inject(OlZoneHelper);
-  private layerFactories =
-    inject(OL_LAYER_FACTORIES, { optional: true }) ?? DEFAULT_LAYER_FACTORIES;
+  private layerFactories = inject(OL_LAYER_FACTORIES, { optional: true }) ?? CORE_LAYER_FACTORIES;
   private formatFactories =
     inject(OL_FORMAT_FACTORIES, { optional: true }) ?? DEFAULT_FORMAT_FACTORIES;
   private layerCache = new Map<string, BaseLayer>();
   private pendingConfigs: AnyLayerConfig[] = [];
+  private pendingAsyncLayerIds = new Set<string>();
+  private heatmapBuilderPromise: Promise<(config: HeatmapLayerConfig) => BaseLayer> | null = null;
   private layerState = signal<LayerInfo[]>([]);
   private spiderManager = new SpiderficationManager(this.layerCache);
 
@@ -139,6 +155,44 @@ export class OlLayerService {
   private createLayer(config: AnyLayerConfig, map: OLMap): { id: string } {
     const factory = this.layerFactories[config.type];
 
+    if (!factory && config.type === 'heatmap') {
+      if (this.pendingAsyncLayerIds.has(config.id)) {
+        return { id: config.id };
+      }
+      this.pendingAsyncLayerIds.add(config.id);
+      const heatmapConfig: HeatmapLayerConfig = { ...(config as HeatmapLayerConfig) };
+      this.pendingConfigs.push(heatmapConfig);
+
+      this.heatmapBuilderPromise ??= import('../utils/heatmap-builder.impl')
+        .then((m) => m.buildHeatmapLayerImpl)
+        .catch((err) => {
+          this.heatmapBuilderPromise = null;
+          throw err;
+        });
+
+      void this.heatmapBuilderPromise
+        .then((buildHeatmap) => {
+          const idx = this.pendingConfigs.indexOf(heatmapConfig);
+          if (idx !== -1) this.pendingConfigs.splice(idx, 1);
+          if (!this.pendingAsyncLayerIds.delete(config.id) || this.layerCache.has(config.id)) {
+            return;
+          }
+          this.zoneHelper.runOutsideAngular(() => {
+            const layer = buildHeatmap(heatmapConfig);
+            map.addLayer(layer);
+            this.layerCache.set(config.id, layer);
+          });
+          this.updateLayerState();
+        })
+        .catch(() => {
+          const idx = this.pendingConfigs.indexOf(heatmapConfig);
+          if (idx !== -1) this.pendingConfigs.splice(idx, 1);
+          this.pendingAsyncLayerIds.delete(config.id);
+        });
+
+      return { id: config.id };
+    }
+
     this.zoneHelper.runOutsideAngular(() => {
       if (!factory) {
         return;
@@ -173,6 +227,7 @@ export class OlLayerService {
   }
 
   removeLayer(id: string): void {
+    this.pendingAsyncLayerIds.delete(id);
     const pendingIdx = this.pendingConfigs.findIndex((c) => c.id === id);
     if (pendingIdx !== -1) {
       this.pendingConfigs.splice(pendingIdx, 1);
@@ -311,11 +366,11 @@ export class OlLayerService {
     props: { blur?: number; radius?: number; weight?: HeatmapLayerConfig['weight'] },
   ): void {
     const layer = this.layerCache.get(id);
-    if (layer instanceof HeatmapLayer) {
+    if (layer && isHeatmapLayer(layer)) {
       if (props.blur !== undefined) layer.setBlur(props.blur);
       if (props.radius !== undefined) layer.setRadius(props.radius);
       if (props.weight !== undefined) {
-        layer.setWeight(props.weight as Parameters<HeatmapLayer['setWeight']>[0]);
+        layer.setWeight(props.weight);
       }
     } else {
       const pending = this.pendingConfigs.find((c) => c.id === id);
@@ -394,7 +449,7 @@ export class OlLayerService {
     if (!map) return;
 
     const layer = this.layerCache.get(id);
-    if (!layer || !(layer instanceof VectorLayer || layer instanceof HeatmapLayer)) return;
+    if (!layer || !(layer instanceof VectorLayer || isHeatmapLayer(layer))) return;
 
     const source = layer.getSource();
     if (!source) return;
@@ -435,7 +490,7 @@ export class OlLayerService {
     const layers: LayerInfo[] = [];
     this.layerCache.forEach((layer, id) => {
       let type = 'vector';
-      if (layer instanceof HeatmapLayer) type = 'heatmap';
+      if (isHeatmapLayer(layer)) type = 'heatmap';
       else if (layer instanceof TileLayer) type = 'tile';
       else if (layer instanceof ImageLayer) type = 'image';
 

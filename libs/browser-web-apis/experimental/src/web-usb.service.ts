@@ -40,6 +40,7 @@ export class WebUsbService extends BrowserApiBaseService {
     return getUsb()!.getDevices();
   }
 
+  /** Watches for USB device connection and disconnection events. */
   watchDeviceChanges(): Observable<{ device: UsbDeviceRef; type: 'connect' | 'disconnect' }> {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('WebUSB API not supported')));
@@ -62,6 +63,7 @@ export class WebUsbService extends BrowserApiBaseService {
     });
   }
 
+  /** Extracts identifying metadata and open state from a connected USB device. */
   getDeviceInfo(device: UsbDeviceRef): {
     vendorId: number;
     productId: number;

@@ -3,6 +3,9 @@
   "version": "22.8.0",
   "description": "Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "typescript",
@@ -26,12 +29,19 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./entity-store": "./entity-store/src/index.ts",
+    "./offline-sync": "./offline-sync/src/index.ts",
+    "./transports": "./transports/src/index.ts",
+    "./worker": "./worker/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/storage && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/storage:build",
+    "build:prod": "nx run @angular-helpers/storage:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs storage",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/storage",

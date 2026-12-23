@@ -1,16 +1,16 @@
 @keyframes subMenuEnter {
   from {
     opacity: 0;
-    transform: translateX(-10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
 .animate-sub-menu {
-  animation: subMenuEnter 200ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: subMenuEnter 180ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .map-stage-container {
@@ -30,33 +30,53 @@
     min-inline-size: 24px;
     min-block-size: 24px;
   }
+
+  @container map-stage (inline-size < 550px) {
+    .ol-scale-line {
+      bottom: 88px;
+      left: 12px;
+    }
+
+    .ol-attribution {
+      bottom: 88px;
+      right: 12px;
+    }
+  }
+}
+
+.ol-demo-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: calc(100% - 1.5rem);
+  z-index: 50;
 }
 
 .ol-demo-toolbar {
   display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: var(--spacing-1-5);
-  padding: var(--spacing-2);
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding: var(--spacing-1-5);
   border-radius: var(--radius-2xl);
   font-family: var(--font-sans);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
 
-  background-color: color-mix(in oklab, var(--ah-bg-surface), transparent 20%);
+  background-color: color-mix(in oklab, var(--ah-bg-surface), transparent 16%);
   border: 1px solid var(--ah-border);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-  z-index: 50;
 
-  /* Adaptive UI via Container Queries */
-  @container map-stage (inline-size < 550px) {
+  .ol-demo-toolbar__group {
+    display: inline-flex;
+    align-items: center;
     gap: var(--spacing-1);
-    padding: var(--spacing-1-5);
-
-    .ol-demo-toolbar__btn {
-      padding-inline: var(--spacing-2);
-      span {
-        display: none;
-      }
-    }
+    flex-shrink: 0;
   }
 
   .ol-demo-toolbar__btn {
@@ -64,7 +84,9 @@
     align-items: center;
     gap: var(--spacing-2);
     justify-content: center;
+    flex-shrink: 0;
     min-block-size: 40px;
+    min-inline-size: 40px;
     padding-inline: var(--spacing-4);
     background-color: transparent;
     color: var(--ah-text-secondary);
@@ -72,12 +94,13 @@
     border-radius: var(--radius-xl);
     font-weight: 700;
     font-size: var(--ah-fs-sm);
+    white-space: nowrap;
     cursor: pointer;
     transition: all var(--ah-t-fast);
 
     &:hover {
       background-color: var(--ah-border-subtle);
-      color: white;
+      color: var(--ah-text-main);
     }
 
     &:focus-visible {
@@ -90,9 +113,13 @@
       cursor: not-allowed;
     }
 
+    &.ol-demo-toolbar__btn--icon {
+      padding-inline: var(--spacing-2);
+    }
+
     &.ol-demo-toolbar__btn--active {
       background-color: var(--ah-primary);
-      color: white;
+      color: var(--ah-bg-main);
       box-shadow: 0 4px 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
 
       &:hover {
@@ -103,7 +130,7 @@
     &.ol-demo-toolbar__btn--active-secondary {
       background-color: var(--ah-primary-dim);
       color: var(--ah-primary);
-      border-color: color-mix(in oklab, var(--ah-primary), transparent 70%);
+      border-color: color-mix(in oklab, var(--ah-primary), transparent 65%);
 
       &:hover {
         background-color: color-mix(in oklab, var(--ah-primary), transparent 75%);
@@ -113,8 +140,67 @@
 
   .ol-demo-toolbar__divider {
     inline-size: 1px;
+    block-size: 1.25rem;
+    flex-shrink: 0;
     margin-inline: var(--spacing-1);
-    margin-block: var(--spacing-2);
     background-color: var(--ah-border);
+  }
+
+  .ol-demo-toolbar__hint {
+    color: var(--ah-text-secondary);
+    font-size: var(--ah-fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding-inline: var(--spacing-1);
+  }
+
+  .ol-demo-toolbar__cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-block-size: 36px;
+    padding-inline: var(--spacing-3);
+    border-radius: var(--radius-lg);
+    background-color: var(--ah-border-subtle);
+    border: 1px solid var(--ah-border);
+    color: var(--ah-text-main);
+    font-size: var(--ah-fs-xs);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--ah-t-fast);
+
+    &:hover {
+      background-color: var(--ah-border);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ah-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Adaptive UI via Container Queries (44x44px touch targets on narrow screens) */
+  @container map-stage (inline-size < 550px) {
+    gap: var(--spacing-1);
+    padding: var(--spacing-1);
+
+    .ol-demo-toolbar__btn {
+      min-block-size: 44px;
+      min-inline-size: 44px;
+      padding-inline: var(--spacing-2);
+    }
+
+    .ol-demo-toolbar__label {
+      display: none;
+    }
+
+    .ol-demo-toolbar__cancel {
+      min-block-size: 44px;
+      min-inline-size: 44px;
+      padding-inline: var(--spacing-3);
+    }
   }
 }

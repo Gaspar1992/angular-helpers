@@ -77,11 +77,9 @@ describe('DocsLandingComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith(`pnpm add ${PACKAGES[0].npmPackage}`);
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/core');
     expect(firstCopyBtn?.textContent?.trim()).toBe('Copied!');
-    expect(announceMock).toHaveBeenCalledWith(
-      expect.stringContaining(PACKAGES[0].title ?? PACKAGES[0].name),
-    );
+    expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('Core Foundation'));
   });
 
   it('updates package card commands when switching package manager to ng add', async () => {
@@ -96,13 +94,13 @@ describe('DocsLandingComponent', () => {
 
     const firstCard = el.querySelector('article') as HTMLElement;
     expect(firstCard.querySelector('code')?.textContent?.trim()).toBe(
-      `ng add ${PACKAGES[0].npmPackage}`,
+      'ng add @angular-helpers/core',
     );
 
     const firstCopyBtn = firstCard.querySelector('button[type="button"]') as HTMLButtonElement;
     firstCopyBtn.click();
     await Promise.resolve();
-    expect(writeTextMock).toHaveBeenCalledWith(`ng add ${PACKAGES[0].npmPackage}`);
+    expect(writeTextMock).toHaveBeenCalledWith('ng add @angular-helpers/core');
 
     // Repeated copy while timer is active clears previous timer, and destroy cleans up pending timer
     firstCopyBtn.click();
@@ -122,5 +120,35 @@ describe('DocsLandingComponent', () => {
 
     fixture.destroy();
     expect(markdownService.currentPage()).toBeNull();
+  });
+
+  it('uses a two-column desktop grid, wider switcher wrapper, and non-truncated scrollable card commands in catalog order', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    const switcherWrapper = el.querySelector('app-package-manager-switcher')?.parentElement;
+    expect(switcherWrapper?.classList.contains('max-w-4xl')).toBe(true);
+    expect(switcherWrapper?.classList.contains('max-w-3xl')).toBe(false);
+
+    const grid = el.querySelector('section[aria-labelledby="packages-title"]');
+    expect(grid?.classList.contains('md:grid-cols-2')).toBe(true);
+    expect(grid?.classList.contains('lg:grid-cols-3')).toBe(false);
+    expect(grid?.classList.contains('gap-6')).toBe(true);
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards[0].querySelector('h3')?.textContent?.trim()).toBe('Core Foundation');
+    expect(cards[1].querySelector('h3')?.textContent?.trim()).toBe('Browser Web APIs');
+
+    for (const card of cards) {
+      expect(card.classList.contains('p-5')).toBe(true);
+      expect(card.classList.contains('sm:p-6')).toBe(true);
+      expect(card.classList.contains('sm:p-10')).toBe(false);
+
+      const code = card.querySelector('code');
+      expect(code).toBeTruthy();
+      expect(code?.classList.contains('truncate')).toBe(false);
+      expect(code?.classList.contains('overflow-x-auto')).toBe(true);
+      expect(code?.classList.contains('whitespace-nowrap')).toBe(true);
+      expect(code?.classList.contains('flex-1')).toBe(true);
+    }
   });
 });

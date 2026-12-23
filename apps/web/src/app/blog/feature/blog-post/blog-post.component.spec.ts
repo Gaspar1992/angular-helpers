@@ -1,6 +1,7 @@
+import { RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { BlogPostComponent } from './blog-post.component';
@@ -117,7 +118,7 @@ describe('BlogPostComponent', () => {
     fixture.detectChanges();
 
     const expectedCanonical =
-      'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
+      'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share';
     const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedCanonical)}`;
 
     const el = fixture.nativeElement as HTMLElement;
@@ -229,7 +230,7 @@ describe('BlogPostComponent', () => {
     expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('install command copied'));
   });
 
-  it('omits Open Live Demo button for packages without a demoLink', () => {
+  it('renders Open Live Demo button for core package linking to /demo/core', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -244,7 +245,8 @@ describe('BlogPostComponent', () => {
     const ctaSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(ctaSection?.textContent).toContain('Core Foundation');
     expect(ctaSection?.querySelector('a[href="/docs/core"]')).not.toBeNull();
-    expect(ctaSection?.textContent).not.toContain('Open Live Demo');
+    expect(ctaSection?.querySelector('a[href="/demo/core"]')).not.toBeNull();
+    expect(ctaSection?.textContent).toContain('Open Live Demo');
   });
 
   it('renders fallback Explore Angular Helpers CTA linking to /docs and /demo for general articles', () => {
@@ -258,5 +260,354 @@ describe('BlogPostComponent', () => {
     expect(ctaSection?.querySelector('app-package-manager-switcher')).toBeNull();
     expect(ctaSection?.querySelector('a[href="/docs"]')).not.toBeNull();
     expect(ctaSection?.querySelector('a[href="/demo"]')).not.toBeNull();
+  });
+
+  it('renders TOC links with Angular Router fragment navigation instead of bare # hrefs', async () => {
+    const router = TestBed.inject(Router);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      toc: [
+        { id: 'overview', text: 'Overview', level: 2 },
+        {
+          id: 'breaking-changes-migration-guide',
+          text: 'Breaking Changes & Migration Guide',
+          level: 2,
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    const tocLinks = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="On this page"] a',
+      ),
+    );
+    expect(tocLinks.length).toBe(2);
+    expect(tocLinks[1].textContent?.trim()).toBe('Breaking Changes & Migration Guide');
+    expect(tocLinks[1].getAttribute('href')).toContain('#breaking-changes-migration-guide');
+
+    tocLinks[1].click();
+    await Promise.resolve();
+
+    expect(navigateByUrlSpy).toHaveBeenCalled();
+  });
+
+  it('intercepts .heading-anchor and internal # anchor clicks in article body to navigate with Angular Router', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const route = TestBed.inject(ActivatedRoute);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="breaking-changes-migration-guide">Breaking Changes &amp; Migration Guide<a class="heading-anchor" href="blog/worker-http-performance-boost#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; Migration Guide">#</a></h2>
+        <p><a class="internal-jump" href="#breaking-changes-migration-guide">Jump to breaking changes</a></p>
+        <p><a class="external-link" href="https://angular.dev#docs">External</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingAnchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    const anchorClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    headingAnchor.dispatchEvent(anchorClick);
+    await Promise.resolve();
+
+    expect(anchorClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    const internalJump = el.querySelector<HTMLAnchorElement>('.internal-jump')!;
+    const jumpClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    internalJump.dispatchEvent(jumpClick);
+    await Promise.resolve();
+
+    expect(jumpClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    // Modified clicks (Ctrl/Meta) should not be intercepted
+    const ctrlClick = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ctrlKey: true,
+    });
+    headingAnchor.dispatchEvent(ctrlClick);
+    expect(ctrlClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // External links with fragments should not be intercepted
+    const externalLink = el.querySelector<HTMLAnchorElement>('.external-link')!;
+    const externalClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    externalLink.dispatchEvent(externalClick);
+    expect(externalClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('handles non-fragment anchors, malformed fragments, same-fragment scroll fallback, and reduced motion', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(false);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="target-heading">Target Heading<a class="heading-anchor" href="blog/worker-http-performance-boost#target-heading">#</a></h2>
+        <p><a class="no-href">No href</a></p>
+        <p><a class="no-hash" href="/docs">No hash</a></p>
+        <p><a class="empty-hash" href="#">Empty hash</a></p>
+        <p><a class="bad-uri" href="#%E0%A4%A">Malformed</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingEl = el.querySelector<HTMLElement>('#target-heading')!;
+    const scrollIntoViewSpy = vi.fn();
+    headingEl.scrollIntoView = scrollIntoViewSpy;
+
+    // Non-fragment / empty-fragment links are ignored
+    for (const selector of ['.no-href', '.no-hash', '.empty-hash']) {
+      const link = el.querySelector<HTMLAnchorElement>(selector)!;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // When router.navigate resolves false (same fragment), scrolls target into view (smooth)
+    const anchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Reduced motion -> auto
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      value: vi.fn().mockReturnValue({ matches: true }),
+      configurable: true,
+    });
+    scrollIntoViewSpy.mockClear();
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
+    Object.defineProperty(window, 'matchMedia', {
+      value: originalMatchMedia,
+      configurable: true,
+    });
+
+    // Malformed URI fragment falls back to raw fragment and safely skips missing target
+    const badUri = el.querySelector<HTMLAnchorElement>('.bad-uri')!;
+    badUri.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: TestBed.inject(ActivatedRoute),
+      fragment: '%E0%A4%A',
+      queryParamsHandling: 'preserve',
+    });
+  });
+
+  it('renders a dedicated network error state with a Retry button that reloads the current route', async () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/blog/worker-http-performance-boost');
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      status: 'error',
+      slug: 'worker-http-performance-boost',
+      error: new Error('Offline'),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const errorView = el.querySelector('[data-testid="blog-post-error"]');
+    expect(errorView).not.toBeNull();
+    expect(errorView?.getAttribute('role')).toBe('alert');
+    expect(errorView?.textContent).toContain("Couldn't load this article");
+    expect(el.querySelector('[data-testid="blog-post-not-found"]')).toBeNull();
+
+    const retryBtn = el.querySelector<HTMLButtonElement>('[data-testid="blog-post-retry-btn"]');
+    expect(retryBtn?.textContent?.trim()).toBe('Retry');
+    retryBtn?.click();
+
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/blog/worker-http-performance-boost', {
+      onSameUrlNavigation: 'reload',
+    });
+  });
+
+  it('renders Article not found state when resolution is not-found', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      status: 'not-found',
+      slug: 'unknown-slug',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const notFoundView = el.querySelector('[data-testid="blog-post-not-found"]');
+    expect(notFoundView).not.toBeNull();
+    expect(notFoundView?.textContent).toContain('Article not found');
+    expect(el.querySelector('[data-testid="blog-post-error"]')).toBeNull();
+  });
+
+  it('defaults to not-found when post input and route data are null and skips copyPostLink with empty URL', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.resolution().status).toBe('not-found');
+    expect(fixture.componentInstance.canonicalUrl()).toBe('');
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
+
+    fixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+  });
+
+  it('sets HTTP 404 on RESPONSE_INIT when blog post resolution is not-found', () => {
+    const responseInit: ResponseInit = { status: 200 };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        { provide: RESPONSE_INIT, useValue: responseInit },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', { status: 'not-found', slug: 'missing' });
+    fixture.detectChanges();
+
+    expect(responseInit.status).toBe(404);
+  });
+
+  it('clears pending copy reset timer on repeated copyPostLink clicks and component destroy', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+
+    // Second click clears existing timer before starting a new one
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+
+    // Destroy while timer is active clears it without throwing
+    fixture.destroy();
+  });
+
+  it('renders interactive tag links routing to ?topic= for topic chips and ?q= for other tags', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'zero-copy'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tagLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
+    );
+    expect(tagLinks).toHaveLength(2);
+    expect(tagLinks[0].getAttribute('href')).toBe('/blog?topic=worker-http');
+    expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=zero-copy');
+  });
+
+  it('renders compact sidebar and mobile install cards with one-click copy and LiveAnnouncer feedback', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance'],
+      },
+      toc: [
+        { id: 'section-1', text: '1. Routing', level: 2 },
+        { id: 'section-2', text: '2. Zero-Copy', level: 2 },
+      ],
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    expect(sidebarCard).not.toBeNull();
+    expect(sidebarCard?.textContent).toContain('npm i @angular-helpers/worker-http');
+    expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
+    expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
+
+    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+    expect(copyBtn).not.toBeNull();
+    copyBtn?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('npm i @angular-helpers/worker-http');
+    expect(announceMock).toHaveBeenCalledWith('npm install command copied to clipboard');
+    expect(fixture.componentInstance.copiedInstall()).toBe(true);
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+
+    // Mobile TOC disclosure is collapsed by default
+    const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]');
+    expect(mobileToc).not.toBeNull();
+    expect(mobileToc?.open).toBe(false);
+
+    // Desktop TOC nav is present in sticky aside
+    const desktopToc = el.querySelector('aside nav[aria-label="On this page"]');
+    expect(desktopToc).not.toBeNull();
+    expect(desktopToc?.querySelectorAll('a').length).toBe(2);
+  });
+
+  it('renders Continue reading section below Share footer with links to adjacent and related posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance', 'angular'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
+    expect(continueSection).not.toBeNull();
+    expect(continueSection?.textContent).toContain('Continue reading');
+
+    const postLinks = Array.from(
+      continueSection?.querySelectorAll<HTMLAnchorElement>('a[href^="/blog/"]') ?? [],
+    );
+    expect(postLinks).toHaveLength(2);
+    expect(postLinks[0].textContent).toContain('Next article');
+    expect(postLinks[1].textContent).toContain('Related article');
   });
 });

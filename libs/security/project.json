@@ -11,23 +11,29 @@
         "command": "node scripts/inline-workers.js"
       }
     },
-    "build": {
-      "executor": "nx:run-commands",
+    "compile": {
+      "executor": "@angular/build:library",
       "dependsOn": ["inline-workers", "^build"],
       "outputs": ["{workspaceRoot}/dist/security"],
       "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/security",
+        "allowedNonPeerDependencies": ["@angular-helpers/core", "tslib"]
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/security"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
         "cwd": "libs/security"
       }
     },
     "build:prod": {
-      "executor": "nx:run-commands",
-      "dependsOn": ["inline-workers", "^build:prod"],
-      "outputs": ["{workspaceRoot}/dist/security"],
-      "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/security && pnpm run build:schematics",
-        "cwd": "libs/security"
-      }
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
+      "outputs": ["{workspaceRoot}/dist/security"]
     }
   },
   "tags": ["type:lib", "scope:security"]

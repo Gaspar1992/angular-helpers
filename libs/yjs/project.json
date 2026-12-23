@@ -5,10 +5,27 @@
   "sourceRoot": "libs/yjs/src",
   "prefix": "lib",
   "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/yjs"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/yjs",
+        "allowedNonPeerDependencies": ["tslib"]
+      }
+    },
     "build": {
-      "outputs": ["{workspaceRoot}/dist/yjs"]
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/yjs"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/yjs && pnpm run build:schematics",
+        "cwd": "libs/yjs"
+      }
     },
     "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
       "outputs": ["{workspaceRoot}/dist/yjs"]
     }
   },

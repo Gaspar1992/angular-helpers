@@ -196,4 +196,226 @@ describe('LocalStorageTransport', () => {
     expect(typeof unsub).toBe('function');
     unsub();
   });
+
+  it('should gate BroadcastChannel off for local, session, and memory modes and demux window storage events', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    const close = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = close;
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    const addWindowSpy = vi.spyOn(window, 'addEventListener');
+    const removeWindowSpy = vi.spyOn(window, 'removeEventListener');
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
+    const parseSpy = vi.spyOn(JSON, 'parse');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    // Local writes/deletes do not post on BroadcastChannel
+    await transport.write('local-k', { a: 1 }, { storageType: 'local' });
+    await transport.delete('local-k', { storageType: 'local' });
+    // Session and memory writes/deletes do not post on BroadcastChannel
+    await transport.write('session-k', { b: 2 }, { storageType: 'session' });
+    await transport.delete('session-k', { storageType: 'session' });
+    await transport.write('memory-k', { c: 3 }, { storageType: 'memory' });
+    await transport.delete('memory-k', { storageType: 'memory' });
+    expect(postMessage).not.toHaveBeenCalled();
+
+    const unsubs: (() => void)[] = [];
+    const callbacks: ReturnType<typeof vi.fn>[] = [];
+    for (let i = 0; i < 100; i++) {
+      const key = i < 10 ? 'hot-local' : `cold-local-${i}`;
+      const cb = vi.fn();
+      if (i < 10) callbacks.push(cb);
+      unsubs.push(transport.onChange(key, cb, { storageType: 'local' }));
+    }
+
+    // Also subscribe to session and memory without attaching BroadcastChannel listeners
+    unsubs.push(transport.onChange('session-k', vi.fn(), { storageType: 'session' }));
+    unsubs.push(transport.onChange('memory-k', vi.fn(), { storageType: 'memory' }));
+
+    expect(addWindowSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+    expect(channelListeners.size).toBe(0);
+
+    getItemSpy.mockClear();
+    parseSpy.mockClear();
+
+    const payload = { items: Array.from({ length: 50 }, (_, idx) => ({ idx })) };
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'hot-local', newValue: JSON.stringify(payload) }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(getItemSpy).not.toHaveBeenCalled();
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(cb).toHaveBeenCalledWith(payload);
+    }
+
+    unsubs.forEach((u) => u());
+    expect(removeWindowSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+
+    addWindowSpy.mockRestore();
+    removeWindowSpy.mockRestore();
+    getItemSpy.mockRestore();
+    parseSpy.mockRestore();
+  });
+
+  it('should skip BroadcastChannel in worker mode and deliver K callbacks with 0 redundant worker read RPCs', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    const mockWorker = {
+      postMessage: vi.fn(),
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null as ((event: ErrorEvent) => void) | null,
+      terminate: vi.fn(),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: STORAGE_WORKER_FACTORY, useValue: () => mockWorker as unknown as Worker },
+      ],
+    });
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    const writePromise = transport.write('worker-hot', { synced: true });
+    const reqId = mockWorker.postMessage.mock.calls[0][0].requestId;
+    mockWorker.onmessage?.({ data: { type: 'response', requestId: reqId } } as MessageEvent);
+    await writePromise;
+
+    expect(postMessage).not.toHaveBeenCalled();
+
+    const unsubs: (() => void)[] = [];
+    const callbacks: ReturnType<typeof vi.fn>[] = [];
+    for (let i = 0; i < 100; i++) {
+      const key = i < 10 ? 'worker-hot' : `worker-cold-${i}`;
+      const cb = vi.fn();
+      if (i < 10) callbacks.push(cb);
+      unsubs.push(transport.onChange(key, cb));
+    }
+
+    expect(channelListeners.size).toBe(0);
+    mockWorker.postMessage.mockClear();
+
+    mockWorker.onmessage?.({
+      data: { type: 'change', key: 'worker-hot', payload: { synced: true } },
+    } as MessageEvent);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(mockWorker.postMessage).not.toHaveBeenCalled();
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(cb).toHaveBeenCalledWith({ synced: true });
+    }
+
+    unsubs.forEach((u) => u());
+  });
+
+  it('should coalesce BroadcastChannel reads to 1 per write and 1 shared listener for indexeddb and cacheapi', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    const close = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = close;
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    const idbWriteSpy = vi
+      .spyOn((transport as any).indexedDB, 'write')
+      .mockResolvedValue(undefined);
+    const idbDeleteSpy = vi
+      .spyOn((transport as any).indexedDB, 'delete')
+      .mockResolvedValue(undefined);
+    const idbReadSpy = vi
+      .spyOn((transport as any).indexedDB, 'read')
+      .mockResolvedValue({ idbValue: 99 });
+
+    await transport.write('idb-sync', { idbValue: 99 }, { storageType: 'indexeddb' });
+    expect(idbWriteSpy).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'write',
+      key: 'idb-sync',
+      storageType: 'indexeddb',
+    });
+
+    const unsubs: (() => void)[] = [];
+    const callbacks: ReturnType<typeof vi.fn>[] = [];
+    for (let i = 0; i < 100; i++) {
+      const key = i < 10 ? 'idb-sync' : `idb-other-${i}`;
+      const cb = vi.fn();
+      if (i < 10) callbacks.push(cb);
+      unsubs.push(transport.onChange(key, cb, { storageType: 'indexeddb' }));
+    }
+
+    expect(channelListeners.size).toBe(1);
+
+    for (const listener of channelListeners) {
+      listener({ data: { type: 'write', key: 'idb-sync' } } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(idbReadSpy).toHaveBeenCalledTimes(1);
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(cb).toHaveBeenCalledWith({ idbValue: 99 });
+    }
+
+    await transport.delete('idb-sync', { storageType: 'indexeddb' });
+    expect(idbDeleteSpy).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'delete',
+      key: 'idb-sync',
+      storageType: 'indexeddb',
+    });
+
+    for (const listener of channelListeners) {
+      listener({ data: { type: 'delete', key: 'idb-sync' } } as MessageEvent);
+    }
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenLastCalledWith(undefined);
+    }
+
+    unsubs.forEach((u) => u());
+    expect(channelListeners.size).toBe(0);
+
+    TestBed.resetTestingModule();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });

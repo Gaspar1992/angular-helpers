@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DestroyRef, Injector, signal } from '@angular/core';
+import { DestroyRef, Injector, PLATFORM_ID, signal } from '@angular/core';
 import { injectStorageResource } from './inject-storage-resource';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { StorageSerializers } from '../utils/storage-serializers';
 import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
 
 describe('injectStorageResource', () => {
@@ -224,7 +225,11 @@ describe('injectStorageResource', () => {
         crossTabSync: true,
       });
 
-      expect(mockTransport.onChange).toHaveBeenCalledWith('sync-key', expect.any(Function));
+      expect(mockTransport.onChange).toHaveBeenCalledWith('sync-key', expect.any(Function), {
+        storageType: 'local',
+        serializer: 'json',
+        crossTabSync: true,
+      });
       expect(onDestroySpy).toHaveBeenCalled();
 
       // Trigger change
@@ -283,5 +288,95 @@ describe('injectStorageResource', () => {
 
     const lastReadOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
     expect('injector' in lastReadOpts).toBe(false);
+  });
+
+  it('should support inline serializers, prefix, mergeDefaults, remove/reset, removeOnNull, and validated cross-tab sync', async () => {
+    let changeHandler: ((val: unknown) => void) | null = null;
+    mockTransport.onChange = vi.fn().mockImplementation((_key, cb) => {
+      changeHandler = cb;
+      return vi.fn();
+    });
+    mockTransport.read = vi.fn().mockResolvedValue({ theme: 'dark' });
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = injectStorageResource(
+        'settings',
+        { theme: 'light', compact: false },
+        {
+          prefix: 'app',
+          mergeDefaults: true,
+          removeOnNull: true,
+          validator: (d): d is { theme: string; compact: boolean } =>
+            typeof d === 'object' && d !== null && typeof (d as any).theme === 'string',
+        },
+      );
+
+      await new Promise((r) => setTimeout(r, 10));
+      expect(mockTransport.read).toHaveBeenCalledWith('app:settings', {
+        storageType: 'local',
+        serializer: 'json',
+        validator: expect.any(Function),
+      });
+      expect(res.resource.value()).toEqual({ theme: 'dark', compact: false });
+
+      // Cross-tab update merges defaults
+      changeHandler?.({ theme: 'contrast' });
+      expect(res.resource.value()).toEqual({ theme: 'contrast', compact: false });
+
+      // Invalid cross-tab update reverts to defaultValue
+      changeHandler?.('invalid');
+      expect(res.resource.value()).toEqual({ theme: 'light', compact: false });
+
+      // Cross-tab deletion reverts to defaultValue
+      changeHandler?.({ theme: 'dark' });
+      changeHandler?.(undefined);
+      expect(res.resource.value()).toEqual({ theme: 'light', compact: false });
+
+      // remove() and reset()
+      await res.remove();
+      expect(mockTransport.delete).toHaveBeenCalledWith('app:settings', expect.any(Object));
+      await res.reset();
+      expect(mockTransport.delete).toHaveBeenCalledTimes(2);
+
+      // removeOnNull: true deletes on set(undefined)
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+      res.set(undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      expect(mockTransport.delete).toHaveBeenCalledTimes(3);
+      expect(res.resource.value()).toEqual({ theme: 'light', compact: false });
+    });
+
+    // Inline Date serializer round-trip
+    const d = new Date('2026-08-15T10:00:00.000Z');
+    mockTransport.read = vi.fn().mockResolvedValue(d.toISOString());
+    await TestBed.runInInjectionContext(async () => {
+      const res = injectStorageResource('last-login', new Date(0), {
+        serializer: StorageSerializers.date,
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(res.resource.value()).toEqual(d);
+
+      const nextDate = new Date('2026-09-01T00:00:00.000Z');
+      res.set(nextDate);
+      expect(mockTransport.write).toHaveBeenCalledWith('last-login', nextDate.toISOString(), {
+        storageType: 'local',
+        serializer: 'json',
+      });
+    });
+
+    // SSR does not register onChange
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: STORAGE_TRANSPORT, useValue: mockTransport },
+      ],
+    });
+    (mockTransport.onChange as ReturnType<typeof vi.fn>).mockClear();
+    await TestBed.runInInjectionContext(async () => {
+      injectStorageResource('ssr-res', 'init');
+      expect(mockTransport.onChange).not.toHaveBeenCalled();
+    });
   });
 });
