@@ -112,4 +112,41 @@ describe('OlLayerSwitcherComponent', () => {
 
     expect(result.query('.ol-layer-switcher--bottom-left')).toBeTruthy();
   });
+
+  it('satisfies WCAG 2.5.3 Label in Name, unique slider labels, decorative SVG hiding, and Escape dismissal', async () => {
+    const result = await render(OlLayerSwitcherComponent, {
+      inputs: {
+        layers: sampleLayers,
+        startCollapsed: false,
+        showOpacity: true,
+        collapsible: true,
+      },
+    });
+
+    const toggleBtn = result.query('.ol-layer-switcher__toggle') as HTMLButtonElement;
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Layers');
+
+    const toggleSvg = toggleBtn.querySelector('svg');
+    expect(toggleSvg?.getAttribute('aria-hidden')).toBe('true');
+
+    const sliders = Array.from(
+      result.fixture.nativeElement.querySelectorAll(
+        '.ol-layer-switcher__opacity',
+      ) as NodeListOf<HTMLInputElement>,
+    );
+    expect(sliders.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'osm opacity',
+      'buildings opacity',
+      'radar opacity',
+    ]);
+
+    // Escape closes the expanded panel and restores focus to toggle button
+    const checkbox = result.query('.ol-layer-switcher__checkbox') as HTMLInputElement;
+    checkbox.focus();
+    checkbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    result.fixture.detectChanges();
+
+    expect(result.query('.ol-layer-switcher')?.classList.contains('collapsed')).toBe(true);
+    expect(document.activeElement).toBe(toggleBtn);
+  });
 });

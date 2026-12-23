@@ -1,6 +1,6 @@
 import { Component, InjectionToken, PLATFORM_ID, inject, signal } from '@angular/core';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   UnifiedServiceDetailComponent,
@@ -12,6 +12,8 @@ import {
   type ServiceDoc,
 } from '../../../docs/models/doc-meta.model';
 import { DocsHistoryService } from '../../services/docs-history.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
+import { SearchService } from '../../../core/services/search.service';
 import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
 import { DemoCardComponent } from '../../../demo/shared/demo-card.component';
 
@@ -130,11 +132,29 @@ describe('UnifiedServiceDetailComponent', () => {
     ],
   };
 
+  let setVersionSpy: ReturnType<typeof vi.fn>;
+
   beforeEach(async () => {
+    setVersionSpy = vi.fn();
+
     await TestBed.configureTestingModule({
       imports: [UnifiedServiceDetailComponent],
       providers: [
-        { provide: Router, useValue: { url: '/docs/browser-web-apis/clipboard' } },
+        provideRouter([]),
+        {
+          provide: DocsVersionService,
+          useValue: {
+            version: signal(AngularVersion.v21),
+            setVersion: setVersionSpy,
+          },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: vi.fn(),
+            searchSuggestions: vi.fn().mockResolvedValue([]),
+          },
+        },
         {
           provide: DocsHistoryService,
           useValue: {
@@ -599,5 +619,54 @@ describe('UnifiedServiceDetailComponent', () => {
     ).toBe('recovered-ok');
 
     localFixture.destroy();
+  });
+
+  it('renders inline version-unavailable panel and switches version in one click', () => {
+    fixture.componentRef.setInput('config', {
+      status: 'version-unavailable',
+      section: 'core',
+      itemId: 'inject-error-boundary-reporter',
+      itemName: 'injectErrorBoundaryReporter',
+      currentVersion: AngularVersion.v21,
+      availableVersion: AngularVersion.v22,
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      sectionLabel: 'Core',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const panel = el.querySelector('[data-testid="version-unavailable-panel"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('injectErrorBoundaryReporter');
+    expect(panel?.textContent).toContain('Angular v22');
+
+    const switchBtn = el.querySelector<HTMLButtonElement>('[data-testid="switch-version-btn"]');
+    expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
+    switchBtn?.click();
+    expect(setVersionSpy).toHaveBeenCalledWith(AngularVersion.v22);
+
+    const overviewLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="version-unavailable-overview-link"]',
+    );
+    expect(overviewLink?.getAttribute('href')).toContain('/docs/core');
+  });
+
+  it('renders scoped NotFoundComponent when resolution status is not-found', () => {
+    fixture.componentRef.setInput('config', {
+      status: 'not-found',
+      section: 'core',
+      itemId: 'missing-api',
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      requestedPath: '/docs/core/missing-api',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-not-found')).not.toBeNull();
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/docs/core/missing-api',
+    );
   });
 });

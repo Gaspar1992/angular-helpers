@@ -59,9 +59,8 @@ junit.xml
 # Vitest
 .vitest/
 
-# ng-packagr
+# Angular build
 .angular/
-ng-packagr-cache/
 
 # Environment files
 .env

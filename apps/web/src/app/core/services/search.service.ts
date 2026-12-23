@@ -117,4 +117,16 @@ export class SearchService {
       this.open();
     }
   }
+
+  async searchSuggestions(rawQuery: string, limit = 4): Promise<SearchResult[]> {
+    const query = rawQuery.trim();
+    if (!query) {
+      return [];
+    }
+    try {
+      return await this.pool.execute<SearchResult[]>('search', { q: query, limit });
+    } catch {
+      return [];
+    }
+  }
 }

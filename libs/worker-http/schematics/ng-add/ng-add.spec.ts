@@ -14,13 +14,17 @@ describe('worker-http ng-add schematic', () => {
     });
   });
 
-  function createWorkspaceTree(includeAppConfig = true): Tree {
+  function createWorkspaceTree(
+    includeAppConfig = true,
+    angularVersion: string | null = '^22.0.0',
+  ): Tree {
     const tree = Tree.empty();
-    tree.create(
-      'package.json',
-      JSON.stringify({ name: 'test-app', dependencies: { '@angular/core': '^22.0.0' } }, null, 2) +
-        '\n',
-    );
+    const dependencies: Record<string, string> = {};
+    if (angularVersion !== null) {
+      dependencies['@angular/core'] = angularVersion;
+      dependencies['@angular/common'] = angularVersion;
+    }
+    tree.create('package.json', JSON.stringify({ name: 'test-app', dependencies }, null, 2) + '\n');
     tree.create(
       'angular.json',
       JSON.stringify({ projects: { app: { architect: { build: { options: {} } } } } }, null, 2) +
@@ -35,6 +39,47 @@ describe('worker-http ng-add schematic', () => {
     }
     return tree;
   }
+
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = createWorkspaceTree(true, angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', {}, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('emits zero warnings when optional Angular peers are omitted', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree(true, null);
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', {}, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+  });
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree(true, '^19.0.0');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', {}, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/common'))).toBe(
+      true,
+    );
+  });
 
   it('ng-add creates tsconfig.worker.json without polluting root tsconfig.json and handles nested providers', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
