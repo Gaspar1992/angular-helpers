@@ -12,23 +12,29 @@
         "cwd": "libs/browser-web-apis"
       }
     },
-    "build": {
-      "executor": "nx:run-commands",
+    "compile": {
+      "executor": "@angular/build:library",
       "dependsOn": ["sync-versions", "^build"],
       "outputs": ["{workspaceRoot}/dist/browser-web-apis"],
       "options": {
-        "command": "cross-env NG_BUILD_CACHE_PATH=../../node_modules/.cache/ng-packagr ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/browser-web-apis",
+        "allowedNonPeerDependencies": ["@angular-helpers/core", "tslib"]
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/browser-web-apis"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
         "cwd": "libs/browser-web-apis"
       }
     },
     "build:prod": {
-      "executor": "nx:run-commands",
-      "dependsOn": ["sync-versions", "^build:prod"],
-      "outputs": ["{workspaceRoot}/dist/browser-web-apis"],
-      "options": {
-        "command": "node ../../scripts/sync-versions.js . src/public-api.ts && ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/browser-web-apis && pnpm run build:schematics",
-        "cwd": "libs/browser-web-apis"
-      }
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
+      "outputs": ["{workspaceRoot}/dist/browser-web-apis"]
     }
   },
   "tags": ["type:lib", "scope:browser-web-apis"]

@@ -1,6 +1,6 @@
 // OlBasemapSwitcherComponent - Switch between base map providers
 
-import { Component, input, output, signal } from '@angular/core';
+import { Component, type ElementRef, input, output, signal, viewChild } from '@angular/core';
 import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-switcher.types';
 
 /**
@@ -22,6 +22,9 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
  */
 @Component({
   selector: 'ol-basemap-switcher',
+  host: {
+    '(keydown.escape)': 'onEscape($event)',
+  },
   template: `
     <div
       class="ol-basemap-switcher"
@@ -39,9 +42,10 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
               type="button"
               class="ol-basemap-switcher__item"
               [class.ol-basemap-switcher__item--active]="activeBasemap() === basemap.id"
+              [attr.aria-pressed]="activeBasemap() === basemap.id"
               (click)="switchBasemap(basemap)"
             >
-              <span class="ol-basemap-switcher__icon">{{
+              <span class="ol-basemap-switcher__icon" aria-hidden="true">{{
                 basemap.icon || getDefaultIcon(basemap)
               }}</span>
               <span class="ol-basemap-switcher__name">{{ basemap.name }}</span>
@@ -51,6 +55,7 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
       }
 
       <button
+        #toggleButton
         type="button"
         class="ol-basemap-switcher__toggle"
         (click)="toggleExpanded()"
@@ -59,6 +64,7 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
       >
         <span class="ol-basemap-switcher__toggle-icon"
           ><svg
+            aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             width="14"
             height="14"
@@ -146,6 +152,13 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
 
       .ol-basemap-switcher__toggle:hover {
         background: rgba(255, 255, 255, 1);
+      }
+
+      .ol-basemap-switcher__toggle:focus-visible,
+      .ol-basemap-switcher__item:focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px #ffffff;
       }
 
       .ol-basemap-switcher__toggle-icon {
@@ -241,7 +254,17 @@ export class OlBasemapSwitcherComponent {
 
   basemapChange = output<string>();
 
+  private toggleButton = viewChild<ElementRef<HTMLButtonElement>>('toggleButton');
+
   protected isExpanded = signal(false);
+
+  onEscape(event: Event): void {
+    if (this.isExpanded()) {
+      event.stopPropagation();
+      this.isExpanded.set(false);
+      this.toggleButton()?.nativeElement.focus();
+    }
+  }
 
   toggleExpanded(): void {
     this.isExpanded.update((v: boolean) => !v);

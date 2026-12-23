@@ -4,6 +4,7 @@ import { makeStateKey, PLATFORM_ID, signal, TransferState } from '@angular/core'
 import { storageResource, persistedResource } from './storage-resource';
 import type { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
+import { StorageSerializers } from '../utils/storage-serializers';
 
 describe('storageResource', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -335,9 +336,17 @@ describe('storageResource', () => {
         expect.objectContaining({ crossTabSync: true }),
       );
 
-      expect(mockTransport.onChange).toHaveBeenCalledWith('validated-7', expect.any(Function));
+      expect(mockTransport.onChange).toHaveBeenCalledWith(
+        'validated-7',
+        expect.any(Function),
+        expect.objectContaining({ crossTabSync: true }),
+      );
+      onChangeCallback?.('valid-data');
+      expect(res.value()).toBe('valid-data');
+
+      // Invalid cross-tab payload fails validator and reverts to defaultValue
       onChangeCallback?.('synced-from-other-tab');
-      expect(res.value()).toBe('synced-from-other-tab');
+      expect(res.value()).toBe('repaired-default');
     });
   });
 
@@ -508,6 +517,160 @@ describe('storageResource', () => {
       expect(res.status()).toBe('error');
       expect(res.error()?.message).toBe('Original Network Error');
     });
+  });
+
+  it('should resolve cache-first miss before delayed transport.write finishes', async () => {
+    let resolveWrite!: () => void;
+    mockTransport.read = vi.fn().mockResolvedValue(undefined);
+    mockTransport.write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    const loaderFn = vi.fn().mockResolvedValue('cf-fast-remote');
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'cf-miss-non-blocking-write',
+        strategy: 'cache-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('cf-fast-remote');
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'cf-miss-non-blocking-write',
+        'cf-fast-remote',
+        {
+          serializer: 'json',
+          storageType: 'local',
+        },
+      );
+
+      resolveWrite();
+      await Promise.resolve();
+    });
+  });
+
+  it('should resolve stale-while-revalidate miss before delayed transport.write finishes', async () => {
+    let resolveWrite!: () => void;
+    mockTransport.read = vi.fn().mockResolvedValue(undefined);
+    mockTransport.write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    const loaderFn = vi.fn().mockResolvedValue('swr-fast-remote');
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource({
+        key: 'swr-miss-non-blocking-write',
+        strategy: 'stale-while-revalidate',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.status()).toBe('resolved');
+      expect(res.value()).toBe('swr-fast-remote');
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'swr-miss-non-blocking-write',
+        'swr-fast-remote',
+        {
+          serializer: 'json',
+          storageType: 'local',
+        },
+      );
+
+      resolveWrite();
+      await Promise.resolve();
+    });
+  });
+
+  it('should skip background write when cache-miss request is aborted before loader resolves', async () => {
+    const requestId = signal(1);
+    let resolveFirst!: (val: string) => void;
+    let firstAbortSignal: AbortSignal | undefined;
+    mockTransport.read = vi.fn().mockResolvedValue(undefined);
+
+    const loaderFn = vi.fn(
+      ({ request, abortSignal }: { request: number; abortSignal: AbortSignal }) => {
+        if (request === 1) {
+          firstAbortSignal = abortSignal;
+          return new Promise<string>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(`fresh-${request}`);
+      },
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource<string, number>({
+        params: () => requestId(),
+        key: (id) => `cache-miss-abort-${id}`,
+        strategy: 'cache-first',
+        loader: loaderFn,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(firstAbortSignal).toBeDefined();
+
+      // Supersede first request before it resolves
+      requestId.set(2);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(firstAbortSignal?.aborted).toBe(true);
+
+      // Resolve stale request after abort
+      resolveFirst('stale-1');
+      await new Promise((r) => setTimeout(r, 15));
+
+      expect(res.value()).toBe('fresh-2');
+      expect(mockTransport.write).toHaveBeenCalledWith('cache-miss-abort-2', 'fresh-2', {
+        serializer: 'json',
+        storageType: 'local',
+      });
+      expect(mockTransport.write).not.toHaveBeenCalledWith(
+        'cache-miss-abort-1',
+        'stale-1',
+        expect.anything(),
+      );
+    });
+  });
+
+  it('should log cache-miss background write rejections via logger.warn without failing the resource', async () => {
+    const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+    const quotaErr = Object.assign(new Error('Storage quota exceeded'), {
+      name: 'QuotaExceededError',
+    });
+    mockTransport.read = vi.fn().mockResolvedValue(undefined);
+    mockTransport.write = vi.fn().mockRejectedValue(quotaErr);
+
+    await TestBed.runInInjectionContext(async () => {
+      const cfRes = storageResource({
+        key: 'cf-miss-quota-err',
+        strategy: 'cache-first',
+        loader: vi.fn().mockResolvedValue('cf-fresh-value'),
+      });
+      const swrRes = storageResource({
+        key: 'swr-miss-quota-err',
+        strategy: 'stale-while-revalidate',
+        loader: vi.fn().mockResolvedValue('swr-fresh-value'),
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(cfRes.status()).toBe('resolved');
+      expect(cfRes.value()).toBe('cf-fresh-value');
+      expect(cfRes.error()).toBeNull();
+      expect(swrRes.status()).toBe('resolved');
+      expect(swrRes.value()).toBe('swr-fresh-value');
+      expect(swrRes.error()).toBeNull();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('cf-miss-quota-err'), quotaErr);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('swr-miss-quota-err'), quotaErr);
+    });
+    warnSpy.mockRestore();
   });
 
   describe('TransferState SSR hydration', () => {
@@ -705,6 +868,154 @@ describe('storageResource', () => {
         expect.anything(),
       );
       warnSpy.mockRestore();
+    });
+
+    it('should resolve TransferState hydration before delayed transport.write finishes', async () => {
+      let resolveWrite!: () => void;
+      mockTransport.write = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveWrite = resolve;
+          }),
+      );
+
+      const transferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<{ count: number }>('storage-resource:hydrated-non-blocking');
+      transferState.set(stateKey, { count: 42 });
+      const loaderFn = vi.fn().mockResolvedValue({ count: 99 });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<{ count: number }>({
+          key: 'hydrated-non-blocking',
+          loader: loaderFn,
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('resolved');
+        expect(res.value()).toEqual({ count: 42 });
+        expect(res.error()).toBeNull();
+        expect(loaderFn).not.toHaveBeenCalled();
+        expect(transferState.hasKey(stateKey)).toBe(false);
+        expect(mockTransport.write).toHaveBeenCalledWith(
+          'hydrated-non-blocking',
+          { count: 42 },
+          {
+            serializer: 'json',
+            storageType: 'local',
+          },
+        );
+
+        resolveWrite();
+        await Promise.resolve();
+      });
+    });
+
+    it('should log TransferState hydration write rejections via logger.warn without failing the resource', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      const quotaErr = Object.assign(new Error('Storage quota exceeded'), {
+        name: 'QuotaExceededError',
+      });
+      mockTransport.write = vi.fn().mockRejectedValue(quotaErr);
+
+      const transferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<string>('storage-resource:hydrated-quota-err');
+      transferState.set(stateKey, 'hydrated-value');
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'hydrated-quota-err',
+          loader: vi.fn().mockResolvedValue('remote-value'),
+          transferState: true,
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('resolved');
+        expect(res.value()).toBe('hydrated-value');
+        expect(res.error()).toBeNull();
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('hydrated-quota-err'),
+          quotaErr,
+        );
+      });
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe('inline serializers, prefix, mergeDefaults, remove/reset, removeOnNull, and safe crossTabSync', () => {
+    it('should support inline serializers, prefix, mergeDefaults, remove/reset with rollback, and removeOnNull', async () => {
+      let changeHandler: ((val: unknown) => void) | undefined;
+      mockTransport.onChange = vi.fn().mockImplementation((_key, cb) => {
+        changeHandler = cb;
+        return vi.fn();
+      });
+      mockTransport.read = vi.fn().mockResolvedValue({ theme: 'dark' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource({
+          key: 'prefs',
+          defaultValue: { theme: 'light', fontSize: 14 },
+          storageOptions: {
+            prefix: 'sr',
+            mergeDefaults: true,
+            removeOnNull: true,
+          },
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(mockTransport.read).toHaveBeenCalledWith('sr:prefs', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+        expect(res.value()).toEqual({ theme: 'dark', fontSize: 14 });
+
+        // Cross-tab deletion resets to defaultValue
+        changeHandler?.(undefined);
+        expect(res.value()).toEqual({ theme: 'light', fontSize: 14 });
+
+        // remove() deletes key and resets to defaultValue
+        await res.set({ theme: 'ocean', fontSize: 16 });
+        await res.remove();
+        expect(mockTransport.delete).toHaveBeenCalledWith('sr:prefs', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+        expect(res.value()).toEqual({ theme: 'light', fontSize: 14 });
+
+        // removeOnNull: true delegates set(undefined) to remove()
+        (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+        await res.set(undefined);
+        expect(mockTransport.write).not.toHaveBeenCalled();
+        expect(mockTransport.delete).toHaveBeenCalledTimes(2);
+        expect(res.value()).toEqual({ theme: 'light', fontSize: 14 });
+
+        // reset() rolls back optimistic value if delete fails
+        await res.set({ theme: 'custom', fontSize: 18 });
+        mockTransport.delete = vi.fn().mockRejectedValueOnce(new Error('Delete failed'));
+        await expect(res.reset()).rejects.toThrow('Delete failed');
+        expect(res.value()).toEqual({ theme: 'custom', fontSize: 18 });
+      });
+
+      // Inline Set serializer
+      mockTransport.read = vi.fn().mockResolvedValue(JSON.stringify(['a', 'b']));
+      await TestBed.runInInjectionContext(async () => {
+        const setRes = storageResource({
+          key: 'tags',
+          defaultValue: new Set<string>(),
+          storageOptions: {
+            serializer: StorageSerializers.set,
+          },
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(setRes.value()).toEqual(new Set(['a', 'b']));
+
+        await setRes.set(new Set(['x']));
+        expect(mockTransport.write).toHaveBeenCalledWith('tags', JSON.stringify(['x']), {
+          serializer: 'json',
+          storageType: 'local',
+        });
+      });
     });
   });
 });

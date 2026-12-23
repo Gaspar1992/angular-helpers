@@ -8,8 +8,8 @@ import {
   WINDOW,
 } from '@angular-helpers/core';
 import { WebStorageTransport } from './web-storage.transport';
-import { STORAGE_CRYPTO } from './storage.tokens';
-import { encrypt, decrypt } from '@angular-helpers/storage/worker';
+import { STORAGE_CRYPTO, STORAGE_SERIALIZERS } from './storage.tokens';
+import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 
 describe('WebStorageTransport', () => {
   let mockLocalStorage: any;
@@ -229,7 +229,8 @@ describe('WebStorageTransport', () => {
       });
       mockWindow.dispatchEvent(nullEvent);
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(2);
+      expect(callback).toHaveBeenLastCalledWith(undefined);
 
       // Simulate an event with invalid JSON (error ignored)
       const corruptEvent = new StorageEvent('storage', {
@@ -238,13 +239,105 @@ describe('WebStorageTransport', () => {
       });
       mockWindow.dispatchEvent(corruptEvent);
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(2);
 
       // Unsubscribe
       unsubscribe();
       mockWindow.dispatchEvent(event);
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should filter event.storageArea, emit undefined on storage clear, and decrypt/deserialize encrypted TOON and custom named serializers in onChange', async () => {
+    const customStrategy = {
+      name: 'pipe-kv',
+      serialize: <T>(data: T) => `PIPE:${JSON.stringify(data)}`,
+      deserialize: <T>(text: string) => JSON.parse(text.replace(/^PIPE:/, '')) as T,
+    };
+    const toonStrategy = {
+      name: 'toon',
+      serialize: <T>(data: T) => serializeData(data, true),
+      deserialize: <T>(text: string) => deserializeData<T>(text, true),
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WINDOW, useValue: mockWindow },
+        { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+        { provide: SESSION_STORAGE, useValue: mockSessionStorage },
+        { provide: STORAGE_CRYPTO, useValue: { encrypt, decrypt } },
+        { provide: STORAGE_SERIALIZERS, multi: true, useValue: toonStrategy },
+        { provide: STORAGE_SERIALIZERS, multi: true, useValue: customStrategy },
+      ],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport(passphrase);
+
+      // Named serializer round-trip
+      await transport.write('custom_key', { ok: 42 }, { serializer: 'pipe-kv' });
+      expect(localStore['custom_key']).toBe('PIPE:{"ok":42}');
+      expect(await transport.read('custom_key', { serializer: 'pipe-kv' })).toEqual({ ok: 42 });
+
+      // Unregistered named serializer throws clear error
+      await expect(transport.write('bad_key', { a: 1 }, { serializer: 'msgpack' })).rejects.toThrow(
+        /Serializer "msgpack" is not registered/,
+      );
+
+      // storageArea filtering: sessionStorage event must NOT trigger localStorage listener
+      const localCb = vi.fn();
+      const unsubLocal = transport.onChange('shared_key', localCb, { storageType: 'local' });
+
+      const sessionEvt = new Event('storage') as any;
+      sessionEvt.key = 'shared_key';
+      sessionEvt.newValue = JSON.stringify({ from: 'session' });
+      sessionEvt.storageArea = mockSessionStorage;
+      mockWindow.dispatchEvent(sessionEvt);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(localCb).not.toHaveBeenCalled();
+
+      // Storage clear (key === null) triggers undefined
+      const clearEvt = new Event('storage') as any;
+      clearEvt.key = null;
+      clearEvt.newValue = null;
+      clearEvt.storageArea = mockLocalStorage;
+      mockWindow.dispatchEvent(clearEvt);
+      expect(localCb).toHaveBeenCalledWith(undefined);
+      unsubLocal();
+
+      // Encrypted + TOON onChange
+      await transport.write('enc_toon', { secret: 'yes' }, { encrypt: true, serializer: 'toon' });
+      const encCb = vi.fn();
+      const unsubEnc = transport.onChange('enc_toon', encCb, {
+        encrypt: true,
+        serializer: 'toon',
+      });
+      const encEvt = new Event('storage') as any;
+      encEvt.key = 'enc_toon';
+      encEvt.newValue = localStore['enc_toon'];
+      encEvt.storageArea = mockLocalStorage;
+      mockWindow.dispatchEvent(encEvt);
+      await vi.waitFor(
+        () => {
+          expect(encCb).toHaveBeenCalledWith({ secret: 'yes' });
+        },
+        { timeout: 3000 },
+      );
+      unsubEnc();
+
+      // Custom named serializer onChange
+      const customCb = vi.fn();
+      const unsubCustom = transport.onChange('custom_key', customCb, { serializer: 'pipe-kv' });
+      const customEvt = new Event('storage') as any;
+      customEvt.key = 'custom_key';
+      customEvt.newValue = 'PIPE:{"updated":true}';
+      customEvt.storageArea = mockLocalStorage;
+      mockWindow.dispatchEvent(customEvt);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(customCb).toHaveBeenCalledWith({ updated: true });
+      unsubCustom();
     });
   });
 
@@ -263,6 +356,101 @@ describe('WebStorageTransport', () => {
       const unsub = transport.onChange('key', () => {});
       expect(typeof unsub).toBe('function');
       unsub();
+    });
+  });
+
+  it('should attach 1 window storage listener across N subscriptions, parse once, and deliver once per K subscribers', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const addSpy = vi.spyOn(mockWindow, 'addEventListener');
+      const removeSpy = vi.spyOn(mockWindow, 'removeEventListener');
+      const parseSpy = vi.spyOn(JSON, 'parse');
+
+      const transport = new WebStorageTransport();
+      const unsubs: (() => void)[] = [];
+      const callbacks: ReturnType<typeof vi.fn>[] = [];
+
+      for (let i = 0; i < 100; i++) {
+        const key = i < 10 ? 'hot_key' : `cold_key_${i}`;
+        const cb = vi.fn();
+        if (i < 10) callbacks.push(cb);
+        unsubs.push(transport.onChange(key, cb));
+      }
+
+      expect(addSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+
+      parseSpy.mockClear();
+      mockLocalStorage.getItem.mockClear();
+
+      const payload = { version: 2, items: [1, 2, 3] };
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'hot_key',
+          newValue: JSON.stringify(payload),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(mockLocalStorage.getItem).not.toHaveBeenCalled();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      for (const cb of callbacks) {
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(cb).toHaveBeenCalledWith(payload);
+      }
+
+      // Unrelated key does not parse
+      parseSpy.mockClear();
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'not_subscribed',
+          newValue: JSON.stringify(payload),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // Unsubscribe all detaches the single listener
+      unsubs.forEach((u) => u());
+      // Calling unsubscribe a second time is idempotent
+      unsubs[0]();
+      expect(removeSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+
+      parseSpy.mockRestore();
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    });
+  });
+
+  it('should isolate callback errors and skip callbacks unsubscribed while async parse is pending', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      const throwingCb = vi.fn(() => {
+        throw new Error('subscriber failure');
+      });
+      const healthyCb = vi.fn();
+      const cancelledCb = vi.fn();
+
+      const unsubThrowing = transport.onChange('resilient_key', throwingCb);
+      const unsubHealthy = transport.onChange('resilient_key', healthyCb);
+      const unsubCancelled = transport.onChange('resilient_key', cancelledCb);
+
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'resilient_key',
+          newValue: JSON.stringify({ ok: true }),
+        }),
+      );
+      // Unsubscribe before async deserializeWithStrategies microtask resolves
+      unsubCancelled();
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(throwingCb).toHaveBeenCalledTimes(1);
+      expect(healthyCb).toHaveBeenCalledTimes(1);
+      expect(healthyCb).toHaveBeenCalledWith({ ok: true });
+      expect(cancelledCb).not.toHaveBeenCalled();
+
+      unsubThrowing();
+      unsubHealthy();
     });
   });
 });

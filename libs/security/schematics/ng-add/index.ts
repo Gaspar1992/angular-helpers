@@ -1,7 +1,7 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
   addProviderToAppConfig,
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema, SecurityFeatureOption } from './schema';
@@ -35,12 +35,7 @@ const DEFAULT_FEATURES: SecurityFeatureOption[] = ['web-crypto', 'rate-limiter']
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
     const selectedFeatures = options.features ?? DEFAULT_FEATURES;
     const featureFns = selectedFeatures

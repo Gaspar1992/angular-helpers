@@ -160,11 +160,13 @@ export function collectCardSnippets(
   cards,
   sourcePath = path.resolve('scripts/generate-social-code-cards.mjs'),
 ) {
-  return cards.map((card, idx) => ({
-    sourcePath: `${sourcePath}#${card.slug}`,
-    index: idx + 1,
-    code: card.code,
-  }));
+  return cards
+    .filter((card) => !card.language || card.language === 'typescript' || card.language === 'ts')
+    .map((card, idx) => ({
+      sourcePath: `${sourcePath}#${card.slug}`,
+      index: idx + 1,
+      code: card.code,
+    }));
 }
 
 function loadCompilerOptions(repoRoot, tsconfigPath) {
