@@ -17,8 +17,13 @@ export interface StorageTransport {
   delete(key: string, options?: StorageSignalOptions): Promise<void>;
 
   /**
-   * Subscribes a callback for external changes (multi-tab synchronization)
+   * Subscribes a callback for external changes (multi-tab synchronization).
+   * Passes `undefined` when the key is deleted or storage is cleared.
    * Returns an unsubscribe function.
    */
-  onChange?<T>(key: string, callback: (value: T) => void): () => void;
+  onChange?<T>(
+    key: string,
+    callback: (value: T | undefined) => void,
+    options?: StorageSignalOptions,
+  ): () => void;
 }

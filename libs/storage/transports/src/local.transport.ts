@@ -163,31 +163,35 @@ export class LocalStorageTransport implements StorageTransport {
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
+    const mergedOptions = this.mergeOptions(options);
     const unsubs: (() => void)[] = [];
 
     if (this.workerTransport) {
-      unsubs.push(this.workerTransport.onChange(key, callback));
+      unsubs.push(this.workerTransport.onChange(key, callback, mergedOptions));
     } else {
-      const transport = this.resolveTransport(options?.storageType ?? this.storageType);
+      const transport = this.resolveTransport(mergedOptions.storageType);
       if (transport.onChange) {
-        unsubs.push(transport.onChange(key, callback));
+        unsubs.push(transport.onChange(key, callback, mergedOptions));
       }
     }
 
     if (this.broadcastChannel) {
       const listener = (event: MessageEvent) => {
+        if (event.data?.storageType && event.data.storageType !== mergedOptions.storageType) {
+          return;
+        }
         if (event.data?.key === key) {
           if (event.data.type === 'write') {
-            this.read<T>(key, options)
+            this.read<T>(key, mergedOptions)
               .then((val) => {
                 if (val !== undefined) callback(val);
               })
               .catch(() => {});
           } else if (event.data.type === 'delete') {
-            callback(undefined as unknown as T);
+            callback(undefined);
           }
         }
       };

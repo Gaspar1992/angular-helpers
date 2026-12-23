@@ -6,8 +6,8 @@ import {
   findSerializer,
   isPlaceholderPassphrase,
   missingCryptoError,
+  missingSerializerError,
   missingStorageTypeError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
   SECURE_STORAGE_PASSPHRASE,
   STORAGE_CRYPTO,
@@ -82,8 +82,12 @@ export class StorageTransportRouter implements StorageTransport {
       }
     }
 
-    if (options?.serializer === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('Storage');
+    if (
+      typeof options?.serializer === 'string' &&
+      options.serializer !== 'json' &&
+      !findSerializer(this.serializers, options.serializer)
+    ) {
+      throw missingSerializerError(options.serializer, 'Storage');
     }
   }
 
@@ -114,48 +118,55 @@ export class StorageTransportRouter implements StorageTransport {
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.assertCapabilities(options);
+    const storageType = options?.storageType ?? 'local';
 
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.write<T>(key, data, options);
-      this.broadcastChannel?.postMessage({ type: 'write', key });
+      this.broadcastChannel?.postMessage({ type: 'write', key, storageType });
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
-    this.broadcastChannel?.postMessage({ type: 'write', key });
+    this.broadcastChannel?.postMessage({ type: 'write', key, storageType });
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
+    const storageType = options?.storageType ?? 'local';
+
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.delete(key, options);
-      this.broadcastChannel?.postMessage({ type: 'delete', key });
+      this.broadcastChannel?.postMessage({ type: 'delete', key, storageType });
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
-    this.broadcastChannel?.postMessage({ type: 'delete', key });
+    this.broadcastChannel?.postMessage({ type: 'delete', key, storageType });
   }
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const unsubs: (() => void)[] = [];
+    const expectedStorageType = options?.storageType ?? 'local';
 
     if (this.workerTransport && this.isBrowser && this.workerTransport.onChange) {
-      unsubs.push(this.workerTransport.onChange(key, callback));
+      unsubs.push(this.workerTransport.onChange(key, callback, options));
     } else {
       const transport = this.resolveTransport(options?.storageType);
       if (transport.onChange) {
-        unsubs.push(transport.onChange(key, callback));
+        unsubs.push(transport.onChange(key, callback, options));
       }
     }
 
     if (this.broadcastChannel) {
       const listener = (event: MessageEvent) => {
+        if (event.data?.storageType && event.data.storageType !== expectedStorageType) {
+          return;
+        }
         if (event.data?.key === key) {
           if (event.data.type === 'write') {
             this.read<T>(key, options)
@@ -164,7 +175,7 @@ export class StorageTransportRouter implements StorageTransport {
               })
               .catch(() => {});
           } else if (event.data.type === 'delete') {
-            callback(undefined as unknown as T);
+            callback(undefined);
           }
         }
       };
