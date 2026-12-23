@@ -97,7 +97,7 @@ interface WebGLVariableUpdatable {
     WidgetErrorFallbackComponent,
     DemoCardComponent,
   ],
-  styleUrl: './openlayers-demo.component.css',
+  styleUrls: ['./ol-styles.css', './openlayers-demo.component.css'],
   providers: [
     OlMapService,
     OlLayerService,

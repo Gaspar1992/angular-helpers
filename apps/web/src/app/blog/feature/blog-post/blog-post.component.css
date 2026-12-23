@@ -354,7 +354,6 @@
     line-height: 1.6;
     vertical-align: top;
     transition: background-color var(--animate-fast);
-    white-space: normal;
 
     & strong {
       color: var(--color-text-main);

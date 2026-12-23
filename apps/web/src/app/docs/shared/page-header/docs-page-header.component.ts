@@ -9,15 +9,17 @@ import { DocsHistoryService } from '../../services/docs-history.service';
   template: `
     <header class="docs-page-header">
       <div class="header-top">
-        <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
-          {{ title() }}
-        </h1>
+        <div class="header-title-group">
+          <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
+            {{ title() }}
+          </h1>
 
-        @if (badge()) {
-          <span class="badge badge-primary font-mono ml-3 select-none">
-            {{ badge() }}
-          </span>
-        }
+          @if (badge()) {
+            <span class="badge badge-primary font-mono select-none">
+              {{ badge() }}
+            </span>
+          }
+        </div>
 
         <div class="header-actions">
           @if (showShareActions()) {
@@ -74,14 +76,27 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
         .header-top {
           display: flex;
-          align-items: center;
-          gap: var(--spacing-4);
-          flex-wrap: wrap;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: var(--spacing-3);
           width: 100%;
+        }
+
+        .header-title-group {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: var(--spacing-3);
+          flex: 1 1 0%;
+          min-width: 0;
         }
 
         .docs-page-title {
           margin-block-end: 0;
+          min-width: 0;
+          max-width: 100%;
+          overflow-wrap: anywhere;
+          line-height: 1.2;
           font-size: var(--ah-fs-h1);
           background: linear-gradient(to right, white, var(--ah-primary), var(--ah-accent));
           -webkit-background-clip: text;
@@ -107,6 +122,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           align-items: center;
           flex-wrap: wrap;
           gap: var(--spacing-2);
+          flex-shrink: 0;
         }
 
         .bookmark-btn {
