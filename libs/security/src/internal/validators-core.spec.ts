@@ -156,13 +156,38 @@ describe('validators-core (shared between Reactive Forms and Signal Forms)', () 
       expect(sanitizeHtmlString(maliciousForm, options)).toBe('<form></form>');
     });
 
-    it('throws when DOMParser is unavailable', () => {
+    it('throws when neither DOMParser nor options.document is available', () => {
       const originalParser = globalThis.DOMParser;
       try {
         delete (globalThis as any).DOMParser;
         expect(() => sanitizeHtmlString('<p>test</p>')).toThrow(/requires a browser environment/);
+        expect(() => sanitizeHtmlString('<p>test</p>', { document: {} as Document })).toThrow(
+          /requires a browser environment/,
+        );
       } finally {
         globalThis.DOMParser = originalParser;
+      }
+    });
+
+    it('sanitizes HTML via options.document.implementation.createHTMLDocument when DOMParser is unavailable', () => {
+      const originalParser = globalThis.DOMParser;
+      const originalNode = (globalThis as any).Node;
+      const originalReplaceWith = Element.prototype.replaceWith;
+      try {
+        delete (globalThis as any).DOMParser;
+        delete (globalThis as any).Node;
+        delete (Element.prototype as any).replaceWith;
+
+        const dirty =
+          '<div><p onclick="alert(1)">Hello <b>world</b><script>alert(1)</script></p><a href="javascript:alert(1)">bad</a><a href="https://example.com" class="x">good</a></div>';
+        const clean = sanitizeHtmlString(dirty, { document });
+        expect(clean).toBe(
+          '<p>Hello <b>world</b></p><a>bad</a><a href="https://example.com">good</a>',
+        );
+      } finally {
+        globalThis.DOMParser = originalParser;
+        (globalThis as any).Node = originalNode;
+        Element.prototype.replaceWith = originalReplaceWith;
       }
     });
   });

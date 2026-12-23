@@ -51,7 +51,9 @@ export const appConfig = {
   providers: [
     provideSecurity(
       withWebCrypto(),
-      withRateLimiter({ defaults: { login: { maxRequests: 5, windowMs: 60_000 } } }),
+      withRateLimiter({
+        defaults: { login: { type: 'sliding-window', max: 5, windowMs: 60_000 } },
+      }),
       withSessionIdle(),
     ),
   ],

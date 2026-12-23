@@ -11,6 +11,7 @@ export type {
   WorkerMessage,
   WorkerBatchMessage,
   WorkerResponse,
+  WorkerEventResponse,
   WorkerBatchResponse,
   WorkerErrorResponse,
 } from './worker-transport.types';

@@ -262,4 +262,29 @@ describe('BlogPostComponent', () => {
     expect(ctaSection?.querySelector('a[href="/docs"]')).not.toBeNull();
     expect(ctaSection?.querySelector('a[href="/demo"]')).not.toBeNull();
   });
+
+  it('returns empty URLs and skips copy when no post is loaded', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', null);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe('');
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
+    fixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+  });
+
+  it('replaces an active copy reset timer and clears it on destroy', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+    fixture.destroy();
+  });
 });

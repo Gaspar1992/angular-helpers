@@ -28,7 +28,9 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideSecurity(
       withWebCrypto(),
-      withRateLimiter({ defaults: { login: { maxRequests: 5, windowMs: 60_000 } } }),
+      withRateLimiter({
+        defaults: { login: { type: 'sliding-window', max: 5, windowMs: 60_000 } },
+      }),
       withSessionIdle(),
     ),
   ],
@@ -46,7 +48,7 @@ export const appConfig: ApplicationConfig = {
   `,
 })
 export class LoginGuardComponent {
-  readonly idle = injectSessionIdle({ timeoutMs: 300_000, warningMs: 30_000 });
+  readonly idle = injectSessionIdle({ timeoutMs: 300_000, warningThresholdMs: 30_000 });
   readonly limiter = injectRateLimiter();
 
   async attempt(): Promise<void> {

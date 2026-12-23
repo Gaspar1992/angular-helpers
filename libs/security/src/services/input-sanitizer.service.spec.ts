@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
+import { DOCUMENT, Injector, PLATFORM_ID } from '@angular/core';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { InputSanitizerService, SANITIZER_CONFIG } from './input-sanitizer.service';
 
@@ -36,7 +36,7 @@ describe('InputSanitizerService', () => {
       expect(service.getTrustedHtml(html)).toBe('<b>hello</b>');
     });
 
-    it('isSupported returns true in browser and false in SSR', () => {
+    it('isSupported returns true in browser and in SSR when DOCUMENT is injected', () => {
       expect(service.isSupported()).toBe(true);
 
       TestBed.resetTestingModule();
@@ -44,7 +44,38 @@ describe('InputSanitizerService', () => {
         providers: [InputSanitizerService, { provide: PLATFORM_ID, useValue: 'server' }],
       });
       const ssrService = TestBed.inject(InputSanitizerService);
-      expect(ssrService.isSupported()).toBe(false);
+      expect(ssrService.isSupported()).toBe(true);
+    });
+
+    it('isSupported returns false in SSR when DOCUMENT is missing or lacks createHTMLDocument', () => {
+      const missingDocInjector = Injector.create({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: InputSanitizerService, useClass: InputSanitizerService, deps: [] },
+        ],
+      });
+      const ssrMissingDocService = missingDocInjector.get(InputSanitizerService);
+      expect(ssrMissingDocService.isSupported()).toBe(false);
+
+      const nullDocInjector = Injector.create({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: DOCUMENT, useValue: null },
+          { provide: InputSanitizerService, useClass: InputSanitizerService, deps: [] },
+        ],
+      });
+      const ssrNullDocService = nullDocInjector.get(InputSanitizerService);
+      expect(ssrNullDocService.isSupported()).toBe(false);
+
+      const invalidDocInjector = Injector.create({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: DOCUMENT, useValue: {} },
+          { provide: InputSanitizerService, useClass: InputSanitizerService, deps: [] },
+        ],
+      });
+      const ssrInvalidDocService = invalidDocInjector.get(InputSanitizerService);
+      expect(ssrInvalidDocService.isSupported()).toBe(false);
     });
 
     it('sanitizeHtml uses DOMParser fallback', () => {
@@ -53,12 +84,67 @@ describe('InputSanitizerService', () => {
       expect(clean).toBe('<p>Test <b>bold</b></p>');
     });
 
-    it('sanitizeHtml throws when not supported in non-browser', () => {
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [InputSanitizerService, { provide: PLATFORM_ID, useValue: 'server' }],
+    it('sanitizeHtml sanitizes HTML on SSR using injected DOCUMENT without global DOMParser or browser APIs', () => {
+      const originalParser = globalThis.DOMParser;
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      const originalSanitizer = (window as any).Sanitizer;
+      const setHTMLSpy = vi.fn();
+      const sanitizerSpy = vi.fn();
+
+      try {
+        delete (globalThis as any).DOMParser;
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: setHTMLSpy,
+          configurable: true,
+          writable: true,
+        });
+        (window as any).Sanitizer = sanitizerSpy;
+
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            InputSanitizerService,
+            { provide: PLATFORM_ID, useValue: 'server' },
+            { provide: DOCUMENT, useValue: document },
+          ],
+        });
+        const ssrService = TestBed.inject(InputSanitizerService);
+
+        expect(ssrService.isSupported()).toBe(true);
+        const clean = ssrService.sanitizeHtml(
+          '<div><p onclick="alert(1)">SSR <b>safe</b><script>alert(1)</script></p></div>',
+        );
+        expect(clean).toBe('<p>SSR <b>safe</b></p>');
+        expect(ssrService.getTrustedHtml('<b>ok</b><script>x()</script>')).toBe('<b>ok</b>');
+        expect(setHTMLSpy).not.toHaveBeenCalled();
+        expect(sanitizerSpy).not.toHaveBeenCalled();
+      } finally {
+        globalThis.DOMParser = originalParser;
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+        if (originalSanitizer) {
+          (window as any).Sanitizer = originalSanitizer;
+        } else {
+          delete (window as any).Sanitizer;
+        }
+      }
+    });
+
+    it('sanitizeHtml throws when not supported in SSR without DOCUMENT', () => {
+      const missingDocInjector = Injector.create({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: InputSanitizerService, useClass: InputSanitizerService, deps: [] },
+        ],
       });
-      const ssrService = TestBed.inject(InputSanitizerService);
+      const ssrService = missingDocInjector.get(InputSanitizerService);
       expect(() => ssrService.sanitizeHtml('<div></div>')).toThrow(
         /requires a browser environment/,
       );

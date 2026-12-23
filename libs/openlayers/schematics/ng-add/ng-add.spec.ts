@@ -14,7 +14,7 @@ describe('openlayers ng-add schematic', () => {
     });
   });
 
-  function createWorkspaceTree(includeAngularJson = true): Tree {
+  function createWorkspaceTree(includeAngularJson = true, angularVersion = '^22.0.0'): Tree {
     const tree = Tree.empty();
     tree.create(
       'package.json',
@@ -22,7 +22,7 @@ describe('openlayers ng-add schematic', () => {
         {
           name: 'test-app',
           dependencies: {
-            '@angular/core': '^22.0.0',
+            '@angular/core': angularVersion,
           },
         },
         null,
@@ -54,6 +54,33 @@ describe('openlayers ng-add schematic', () => {
     }
     return tree;
   }
+
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/openlayers', collectionPath);
+      const tree = createWorkspaceTree(true, angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/openlayers', collectionPath);
+    const tree = createWorkspaceTree(true, '^19.0.0');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+  });
 
   it('installs ol ^10.0.0 peer and registers ol.css in angular.json by default', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/openlayers', collectionPath);
