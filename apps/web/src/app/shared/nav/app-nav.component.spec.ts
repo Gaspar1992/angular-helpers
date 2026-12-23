@@ -87,7 +87,7 @@ describe('AppNavComponent', () => {
     expect(searchBtn.className).toContain('min-w-11');
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-controls="mobile-nav-panel"]',
+      'button[aria-expanded]',
     ) as HTMLButtonElement;
     expect(menuBtn.className).toContain('min-h-11');
     expect(menuBtn.className).toContain('min-w-11');

@@ -10,7 +10,14 @@ import {
   FN_FIELDS_COLUMNS,
   type ServiceDoc,
 } from '../../../docs/models/doc-meta.model';
-import { ActivatedRoute, Router, UrlTree, convertToParamMap, type ParamMap } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  UrlTree,
+  convertToParamMap,
+  provideRouter,
+  type ParamMap,
+} from '@angular/router';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';

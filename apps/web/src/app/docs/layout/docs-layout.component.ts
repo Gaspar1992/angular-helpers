@@ -301,6 +301,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
               <a
                 routerLink="/docs"
                 queryParamsHandling="merge"
+                [attr.aria-current]="!activeLibrary() ? 'page' : null"
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
               >
@@ -309,12 +310,14 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 <a
                   [routerLink]="lib.overviewRoute"
                   queryParamsHandling="merge"
+                  [attr.aria-current]="!activeItem() ? 'page' : null"
                   class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
                   >{{ lib.label }}</a
                 >
                 @if (activeItem(); as item) {
                   <span class="text-text-muted shrink-0">/</span>
                   <span
+                    aria-current="page"
                     class="text-base-content truncate min-w-[60px] flex-1 lg:flex-initial lg:max-w-[160px] drop-shadow-sm"
                     >{{ item.label }}</span
                   >

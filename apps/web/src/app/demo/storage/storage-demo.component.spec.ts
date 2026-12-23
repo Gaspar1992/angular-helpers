@@ -346,7 +346,11 @@ describe('StorageDemoComponent', () => {
   });
 
   it('renders a single-row telemetry strip and avoids nested .demo-card wrappers across all tabs', () => {
+    const { fixture } = setup();
     const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
     const telemetryStrip = el.querySelector('[data-testid="storage-telemetry-strip"]');
     expect(telemetryStrip).toBeTruthy();
     expect(telemetryStrip?.textContent).toContain('UI Thread Fluency');

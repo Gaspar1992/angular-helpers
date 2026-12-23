@@ -5,7 +5,6 @@ export type DemoApiMode = 'Service' | 'Signal Fn';
 @Component({
   selector: 'app-api-mode-toggle',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: '../services/demo.styles.css',
   template: `
     <div class="segmented" role="group" aria-label="API mode">
       <button
