@@ -66,6 +66,8 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 import { DemoCardComponent } from '../shared/demo-card.component';
 import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
 
+export type MapToolMode = 'none' | 'select' | 'draw' | 'modify' | 'measure';
+
 interface WebGLVariableUpdatable {
   updateVariables(vars: Record<string, string | number | boolean | number[]>): void;
 }
@@ -122,6 +124,9 @@ export class OpenLayersDemoComponent {
   private measureRequestId = 0;
   readonly interactionService = inject(OlInteractionService);
   private stateService = inject(InteractionStateService);
+  private fpsRafId: number | null = null;
+  private fpsLastSampleTime = 0;
+  private fpsFrameCount = 0;
 
   protected readonly isBrowser = signal(false);
   protected basemaps = OPENLAYERS_DEMO_BASEMAPS;
@@ -130,10 +135,17 @@ export class OpenLayersDemoComponent {
   zoom = signal<number>(12);
 
   // WebGL Performance Demo state
-  webglActive = signal<boolean>(false);
+  webglActive = signal<boolean>(true);
   heatmapActive = signal<boolean>(false);
   webglPointCount = signal<number>(5000);
   webglFeatures = signal<Feature[]>([]);
+  lastGenerationTimeMs = signal<number | null>(null);
+  benchmarkFps = signal<number | null>(null);
+  canvasCautionActive = computed(
+    () =>
+      !this.webglActive() &&
+      (this.webglPointCount() > 10000 || this.webglFeatures().length > 10000),
+  );
   timeAnimationActive = signal<boolean>(false);
   timeSvc = inject(OlTimeService);
   webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');
@@ -142,14 +154,38 @@ export class OpenLayersDemoComponent {
   lastClick = signal<MapClickEvent | null>(null);
   activeBasemap = signal<string>('osm');
 
-  // Interaction state - derived from the InteractionService natively
-  selectActive = computed(() => this.interactionService.isActive('demo-select'));
-  drawActive = computed(() => this.interactionService.isActive('demo-draw'));
-  modifyActive = computed(() => this.interactionService.isActive('demo-modify'));
+  // Unified map tool mode state
+  activeTool = signal<MapToolMode>('none');
+  selectActive = computed(() => this.activeTool() === 'select');
+  drawActive = computed(() => this.activeTool() === 'draw');
+  modifyActive = computed(() => this.activeTool() === 'modify');
+  measureActive = computed(() => this.activeTool() === 'measure');
   drawType = signal<'Polygon' | 'LineString' | 'Point' | 'Circle' | 'Ellipse' | 'Donut'>('Polygon');
-
-  measureActive = signal(false);
   measureType = signal<'Polygon' | 'LineString'>('LineString');
+
+  activeToolHint = computed<string | null>(() => {
+    const mode = this.activeTool();
+    if (mode === 'draw') {
+      switch (this.drawType()) {
+        case 'Point':
+          return 'Click on the map to place a point';
+        case 'Circle':
+        case 'Ellipse':
+        case 'Donut':
+          return 'Click center, drag to size, click to finish';
+        case 'LineString':
+        case 'Polygon':
+        default:
+          return 'Click to add points, double-click to finish';
+      }
+    }
+    if (mode === 'measure') {
+      return this.measureType() === 'Polygon'
+        ? 'Click corners to measure area, double-click to finish'
+        : 'Click points to measure distance, double-click to finish';
+    }
+    return null;
+  });
 
   // Count of drawn features (OL Draw manages the actual source directly)
   drawnCount = signal<number>(0);
@@ -169,8 +205,8 @@ export class OpenLayersDemoComponent {
     };
   });
 
-  // Currently active/selected layer for visual feedback
-  activeLayerId = signal<string | null>(null);
+  // Currently active/selected layer for visual feedback (defaults to cities for Quick Navigation)
+  activeLayerId = signal<string | null>('cities');
 
   // Selected city derived from the Select interaction's first selected feature.
   selectedCity = computed(() => {
@@ -206,6 +242,7 @@ export class OpenLayersDemoComponent {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.stopFpsLoop();
       this.measureRequestId++;
       this.measurementService?.stopMeasuring();
     });
@@ -418,38 +455,94 @@ export class OpenLayersDemoComponent {
     return this.measurementServicePromise;
   }
 
-  toggleMeasure(): void {
-    if (this.measureActive()) {
+  setActiveTool(mode: MapToolMode): void {
+    const previous = this.activeTool();
+    if (previous === mode) return;
+
+    if (previous === 'measure') {
       this.measureRequestId++;
       this.measurementService?.stopMeasuring();
-      this.measureActive.set(false);
-    } else {
-      // Disable other interactions
-      if (this.selectActive()) this.toggleSelect();
-      if (this.drawActive()) this.toggleDraw();
-      if (this.modifyActive()) this.toggleModify();
-
-      this.measureActive.set(true);
-      const requestId = ++this.measureRequestId;
-
-      if (this.measurementService) {
-        this.measurementService.startMeasuring(this.measureType());
-        return;
-      }
-
-      void this.loadMeasurementService()
-        .then((service) => {
-          if (requestId !== this.measureRequestId || !this.measureActive()) {
-            return;
-          }
-          service.startMeasuring(this.measureType());
-        })
-        .catch(() => {
-          if (requestId === this.measureRequestId) {
-            this.measureActive.set(false);
-          }
-        });
     }
+
+    if (mode !== 'draw' && (previous === 'draw' || this.interactionService.isActive('demo-draw'))) {
+      this.interactionService.disableInteraction('demo-draw');
+    }
+
+    if (
+      mode !== 'modify' &&
+      (previous === 'modify' || this.interactionService.isActive('demo-modify'))
+    ) {
+      this.interactionService.disableInteraction('demo-modify');
+    }
+
+    if (
+      mode !== 'select' &&
+      mode !== 'modify' &&
+      (previous === 'select' ||
+        previous === 'modify' ||
+        this.interactionService.isActive('demo-select'))
+    ) {
+      this.interactionService.disableInteraction('demo-select');
+    }
+
+    this.activeTool.set(mode);
+
+    switch (mode) {
+      case 'select':
+        this.interactionService.enableSelect('demo-select', {
+          layers: ['cities', 'drawn-features'],
+          multi: true,
+        });
+        break;
+      case 'draw':
+        this.interactionService.enableDraw('demo-draw', {
+          type: this.drawType(),
+          source: 'drawn-features',
+        });
+        break;
+      case 'modify':
+        if (!this.interactionService.isActive('demo-select')) {
+          this.interactionService.enableSelect('demo-select', {
+            layers: ['cities', 'drawn-features'],
+            multi: true,
+          });
+        }
+        this.interactionService.enableModify('demo-modify', {
+          source: 'drawn-features',
+          exclusive: false,
+        });
+        break;
+      case 'measure': {
+        const requestId = ++this.measureRequestId;
+        if (this.measurementService) {
+          this.measurementService.startMeasuring(this.measureType());
+        } else {
+          void this.loadMeasurementService()
+            .then((service) => {
+              if (requestId !== this.measureRequestId || !this.measureActive()) {
+                return;
+              }
+              service.startMeasuring(this.measureType());
+            })
+            .catch(() => {
+              if (requestId === this.measureRequestId) {
+                this.activeTool.set('none');
+              }
+            });
+        }
+        break;
+      }
+      case 'none':
+        break;
+    }
+  }
+
+  cancelActiveTool(): void {
+    this.setActiveTool('none');
+  }
+
+  toggleMeasure(): void {
+    this.setActiveTool(this.measureActive() ? 'none' : 'measure');
   }
 
   onMeasureTypeClick(type: 'Polygon' | 'LineString'): void {
@@ -491,43 +584,15 @@ export class OpenLayersDemoComponent {
 
   // Interaction control methods
   toggleSelect(): void {
-    if (this.selectActive()) {
-      this.interactionService.disableInteraction('demo-select');
-    } else {
-      if (this.measureActive()) this.toggleMeasure();
-      this.interactionService.enableSelect('demo-select', {
-        layers: ['cities', 'drawn-features'],
-        multi: true,
-      });
-    }
+    this.setActiveTool(this.selectActive() ? 'none' : 'select');
   }
 
   toggleDraw(): void {
-    if (this.drawActive()) {
-      this.interactionService.disableInteraction('demo-draw');
-    } else {
-      if (this.measureActive()) this.toggleMeasure();
-      this.interactionService.enableDraw('demo-draw', {
-        type: this.drawType(),
-        source: 'drawn-features',
-      });
-    }
+    this.setActiveTool(this.drawActive() ? 'none' : 'draw');
   }
 
   toggleModify(): void {
-    if (this.modifyActive()) {
-      this.interactionService.disableInteraction('demo-modify');
-    } else {
-      if (this.measureActive()) this.toggleMeasure();
-      // Enable select if not active (to select features to modify)
-      if (!this.selectActive()) {
-        this.toggleSelect();
-      }
-      this.interactionService.enableModify('demo-modify', {
-        source: 'drawn-features',
-        exclusive: false,
-      });
-    }
+    this.setActiveTool(this.modifyActive() ? 'none' : 'modify');
   }
 
   onDrawTypeClick(type: string): void {
@@ -681,6 +746,7 @@ export class OpenLayersDemoComponent {
 
   /** Generate random points for WebGL performance demonstration */
   generateWebGLPoints(): void {
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const count = this.webglPointCount();
     const features: Feature[] = [];
     const [lon, lat] = this.center();
@@ -699,6 +765,58 @@ export class OpenLayersDemoComponent {
       });
     }
     this.webglFeatures.set(features);
+
+    const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.lastGenerationTimeMs.set(Math.max(1, Math.round(end - start)));
+    this.startFpsLoop();
+  }
+
+  /** Clear generated benchmark points and stop the FPS loop */
+  clearWebGLPoints(): void {
+    this.webglFeatures.set([]);
+    this.lastGenerationTimeMs.set(null);
+    this.benchmarkFps.set(null);
+    this.stopFpsLoop();
+  }
+
+  private startFpsLoop(): void {
+    if (
+      this.fpsRafId !== null ||
+      this.webglFeatures().length === 0 ||
+      typeof requestAnimationFrame !== 'function'
+    ) {
+      return;
+    }
+
+    this.fpsFrameCount = 0;
+    this.fpsLastSampleTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    const tick = (now: number) => {
+      if (this.webglFeatures().length === 0) {
+        this.stopFpsLoop();
+        return;
+      }
+
+      this.fpsFrameCount += 1;
+      const elapsed = now - this.fpsLastSampleTime;
+      if (elapsed >= 500) {
+        this.benchmarkFps.set(Math.round((this.fpsFrameCount * 1000) / elapsed));
+        this.fpsFrameCount = 0;
+        this.fpsLastSampleTime = now;
+      }
+
+      this.fpsRafId = requestAnimationFrame(tick);
+    };
+
+    this.fpsRafId = requestAnimationFrame(tick);
+  }
+
+  private stopFpsLoop(): void {
+    if (this.fpsRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.fpsRafId);
+    }
+    this.fpsRafId = null;
+    this.fpsFrameCount = 0;
   }
 
   /** Set the active layer (visual feedback in UI). */
