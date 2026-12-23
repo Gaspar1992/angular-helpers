@@ -44,5 +44,11 @@ describe('SiteFooterComponent', () => {
     expect(rssLink?.getAttribute('href')).toBe('rss.xml');
     expect(rssLink?.getAttribute('aria-label')).toBe('RSS feed');
     expect(rssLink?.getAttribute('rel')).toBe('noopener noreferrer');
+
+    for (const link of links) {
+      expect(link.className).toContain('min-h-11');
+      expect(link.className).toContain('min-w-11');
+      expect(link.className).toContain('focus-visible:outline-primary');
+    }
   });
 });

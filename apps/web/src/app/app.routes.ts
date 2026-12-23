@@ -19,7 +19,15 @@ export const routes: Routes = [
     loadChildren: () => import('./blog/blog.routes').then((m) => m.BLOG_ROUTES),
   },
   {
+    path: '404',
+    loadComponent: () =>
+      import('./shared/components/not-found/not-found.component').then((m) => m.NotFoundComponent),
+    title: 'Not Found — Angular Helpers',
+  },
+  {
     path: '**',
-    redirectTo: '',
+    loadComponent: () =>
+      import('./shared/components/not-found/not-found.component').then((m) => m.NotFoundComponent),
+    title: 'Not Found — Angular Helpers',
   },
 ];

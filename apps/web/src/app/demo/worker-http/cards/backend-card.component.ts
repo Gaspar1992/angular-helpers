@@ -87,7 +87,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       </div>
     </app-demo-card>
   `,
-  styleUrl: '../../services/demo.styles.css',
+  host: { class: 'demo-surface' },
 })
 export class BackendCardComponent implements OnDestroy {
   protected readonly demo = WORKER_HTTP_SNIPPETS.backend;

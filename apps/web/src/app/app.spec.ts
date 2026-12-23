@@ -34,6 +34,10 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
+    const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
+    const nav = shell.querySelector('app-nav');
+    expect(nav?.nextElementSibling?.tagName.toLowerCase()).toBe('app-release-announcement-banner');
+
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
     fixture.componentInstance.onWindowKeydown(event);
 

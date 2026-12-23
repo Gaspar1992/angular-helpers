@@ -54,7 +54,7 @@ describe('VitalsPanelComponent', () => {
 
   function expandPanel(): void {
     const toggleBtn = fixture.nativeElement.querySelector(
-      'button[aria-controls="vitals-panel-content"]',
+      'button.vitals-toggle',
     ) as HTMLButtonElement;
     toggleBtn.click();
     fixture.detectChanges();
@@ -218,11 +218,10 @@ describe('VitalsPanelComponent', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
-      const toggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="vitals-panel-content"]',
-      );
+      const toggleBtn = fixture.nativeElement.querySelector('button.vitals-toggle');
       expect(toggleBtn).toBeTruthy();
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(toggleBtn.getAttribute('aria-controls')).toBeNull();
       expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
 
@@ -230,13 +229,12 @@ describe('VitalsPanelComponent', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
-      const toggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="vitals-panel-content"]',
-      );
+      const toggleBtn = fixture.nativeElement.querySelector('button.vitals-toggle');
       toggleBtn.click();
       fixture.detectChanges();
 
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(toggleBtn.getAttribute('aria-controls')).toBe('vitals-panel-content');
       expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
     });
 
@@ -244,15 +242,14 @@ describe('VitalsPanelComponent', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
 
-      const toggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="vitals-panel-content"]',
-      );
+      const toggleBtn = fixture.nativeElement.querySelector('button.vitals-toggle');
       toggleBtn.click();
       fixture.detectChanges();
       toggleBtn.click();
       fixture.detectChanges();
 
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(toggleBtn.getAttribute('aria-controls')).toBeNull();
       expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
 
@@ -261,7 +258,7 @@ describe('VitalsPanelComponent', () => {
       setup();
 
       const toggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="vitals-panel-content"]',
+        'button.vitals-toggle',
       ) as HTMLButtonElement;
       const focusSpy = vi.spyOn(toggleBtn, 'focus');
 
@@ -290,7 +287,7 @@ describe('VitalsPanelComponent', () => {
       setup();
 
       const toggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-controls="vitals-panel-content"]',
+        'button.vitals-toggle',
       ) as HTMLButtonElement;
       toggleBtn.click();
       fixture.detectChanges();

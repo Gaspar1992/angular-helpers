@@ -1,6 +1,11 @@
 import type { DemoCardConfig } from '../shared/demo-card.component';
 
 const PKG = '@angular-helpers/yjs';
+const YJS_PEER_DEPENDENCIES: Readonly<Record<string, string>> = {
+  yjs: '^13.6.31',
+  'y-indexeddb': '^9.0.12',
+  'y-protocols': '^1.0.7',
+};
 
 export const YJS_SNIPPETS = {
   collaborativeDocument: {
@@ -12,6 +17,7 @@ export const YJS_SNIPPETS = {
     packageName: PKG,
     docsRoute: '/docs/yjs',
     sourcePath: 'libs/yjs/src/index.ts',
+    extraDependencies: YJS_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject } from '@angular/core';
 import {
   YjsDocService,
@@ -50,6 +56,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/yjs',
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
+    extraDependencies: YJS_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject } from '@angular/core';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
@@ -73,6 +80,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/yjs',
     sourcePath: 'libs/yjs/awareness/src/index.ts',
+    extraDependencies: YJS_PEER_DEPENDENCIES,
     tsCode: `import { Component, inject } from '@angular/core';
 import { Awareness } from 'y-protocols/awareness';
 import { YjsDocService } from '@angular-helpers/yjs';

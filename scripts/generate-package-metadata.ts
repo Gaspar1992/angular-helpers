@@ -73,6 +73,68 @@ function getExperimentalServices(): string[] {
   return services;
 }
 
+interface ParsedSemver {
+  major: number;
+  minor: number;
+  patch: number;
+  isPrerelease: boolean;
+  raw: string;
+}
+
+function parseSemver(version: string): ParsedSemver | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(version.trim());
+  if (!match) {
+    return null;
+  }
+
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    isPrerelease: Boolean(match[4]),
+    raw: version.trim(),
+  };
+}
+
+function compareSemverDesc(a: ParsedSemver, b: ParsedSemver): number {
+  if (a.major !== b.major) return b.major - a.major;
+  if (a.minor !== b.minor) return b.minor - a.minor;
+  if (a.patch !== b.patch) return b.patch - a.patch;
+  if (a.isPrerelease !== b.isPrerelease) return a.isPrerelease ? 1 : -1;
+  return 0;
+}
+
+function getWorkspaceReleaseVersion(libsDir = 'libs'): string {
+  if (!fs.existsSync(libsDir)) {
+    return 'unknown';
+  }
+
+  const versions: ParsedSemver[] = [];
+  for (const entry of fs.readdirSync(libsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+
+    const pkgPath = `${libsDir}/${entry.name}/package.json`;
+    if (!fs.existsSync(pkgPath)) {
+      continue;
+    }
+
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: unknown };
+    if (typeof pkg.version !== 'string') {
+      continue;
+    }
+
+    const parsed = parseSemver(pkg.version);
+    if (parsed) {
+      versions.push(parsed);
+    }
+  }
+
+  versions.sort(compareSemverDesc);
+  return versions[0]?.raw ?? 'unknown';
+}
+
 function generateMetadata(): PackageMetadata {
   const browserWebApisDir = 'libs/browser-web-apis/src';
   const a11yDir = 'libs/browser-web-apis/a11y/src';
@@ -92,8 +154,8 @@ function generateMetadata(): PackageMetadata {
     ...new Set([...mainInjectFns.functions, ...experimentalInjectFns.functions]),
   ];
 
-  // Get version from package.json
-  const packageJson = JSON.parse(fs.readFileSync('libs/browser-web-apis/package.json', 'utf-8'));
+  // Derive current workspace release version across all libs/*/package.json
+  const version = getWorkspaceReleaseVersion();
 
   return {
     serviceCount: allServices.length,
@@ -102,7 +164,7 @@ function generateMetadata(): PackageMetadata {
     services: primaryServices,
     injectFunctions: allInjectFns,
     experimentalServices,
-    version: packageJson.version || 'unknown',
+    version,
   };
 }
 

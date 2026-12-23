@@ -99,7 +99,7 @@ interface WebGLVariableUpdatable {
     WidgetErrorFallbackComponent,
     DemoCardComponent,
   ],
-  styleUrl: './openlayers-demo.component.css',
+  styleUrls: ['./ol-styles.css', './openlayers-demo.component.css'],
   providers: [
     OlMapService,
     OlLayerService,
@@ -363,11 +363,6 @@ export class OpenLayersDemoComponent {
       properties: { name: 'Seville', population: 690000 },
     },
   ]);
-
-  onViewChange(viewState: { center: [number, number]; zoom: number; rotation?: number }): void {
-    this.center.set(viewState.center);
-    this.zoom.set(viewState.zoom);
-  }
 
   onMapClick(event: MapClickEvent): void {
     this.lastClick.set(event);

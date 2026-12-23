@@ -1,30 +1,13 @@
-import { inject } from '@angular/core';
+import { isPlatformServer } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
-import { catchError, map, of, type Observable } from 'rxjs';
-import { marked } from 'marked';
-import hljs from 'highlight.js/lib/core';
-import typescript from 'highlight.js/lib/languages/typescript';
-import javascript from 'highlight.js/lib/languages/javascript';
-import xml from 'highlight.js/lib/languages/xml';
-import css from 'highlight.js/lib/languages/css';
-import bash from 'highlight.js/lib/languages/bash';
-import json from 'highlight.js/lib/languages/json';
-
-hljs.registerLanguage('typescript', typescript);
-hljs.registerLanguage('ts', typescript);
-hljs.registerLanguage('javascript', javascript);
-hljs.registerLanguage('js', javascript);
-hljs.registerLanguage('xml', xml);
-hljs.registerLanguage('html', xml);
-hljs.registerLanguage('css', css);
-hljs.registerLanguage('bash', bash);
-hljs.registerLanguage('sh', bash);
-hljs.registerLanguage('json', json);
-hljs.configure({ ignoreUnescapedHTML: true });
-import type { BlogPost } from '../models/blog-post.model';
+import { inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
+import { catchError, of, switchMap, type Observable } from 'rxjs';
 import { SeoService } from '../../core/services/seo.service';
+import { BLOG_POSTS } from '../config/posts.data';
+import type { BlogPost } from '../models/blog-post.model';
+import { BlogPostCacheService } from './blog-post-cache.service';
 
 function escapeHtml(text: string): string {
   return text
@@ -35,110 +18,10 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-const CODE_LANGUAGE_LABELS: Record<string, string> = {
-  typescript: 'TypeScript',
-  ts: 'TypeScript',
-  javascript: 'JavaScript',
-  js: 'JavaScript',
-  xml: 'XML',
-  html: 'HTML',
-  css: 'CSS',
-  bash: 'Bash',
-  sh: 'Shell',
-  json: 'JSON',
-  plaintext: 'Code',
-};
-
-function formatCodeRegionLabel(language: string, index: number): string {
-  const label = CODE_LANGUAGE_LABELS[language.toLowerCase()] ?? language;
-  return `${label} code example ${index}`;
-}
-
-function slugifyHeading(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/<[^>]+>/g, '')
-    .replace(/[^\w\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-');
-}
-
 export interface BlogTocItem {
   id: string;
   text: string;
   level: 2 | 3;
-}
-
-const CALLOUT_LABELS: Record<string, { label: string; icon: string }> = {
-  NOTE: { label: 'Note', icon: 'ℹ️' },
-  TIP: { label: 'Tip', icon: '💡' },
-  IMPORTANT: { label: 'Important', icon: '📌' },
-  WARNING: { label: 'Warning', icon: '⚠️' },
-  CAUTION: { label: 'Caution', icon: '🚨' },
-};
-
-function renderMarkedWithEnhancements(markdown: string): {
-  html: string;
-  toc: BlogTocItem[];
-} {
-  const toc: BlogTocItem[] = [];
-  const localRenderer = new marked.Renderer();
-  let codeBlockCount = 0;
-  let tableCount = 0;
-
-  localRenderer.code = ({ text, lang }: { text: string; lang?: string }) => {
-    const rawLang = (lang || 'plaintext').trim();
-    const language = /^[a-z0-9_-]+$/i.test(rawLang) ? rawLang : 'plaintext';
-    const highlighted = hljs.getLanguage(language)
-      ? hljs.highlight(text, { language }).value
-      : escapeHtml(text);
-    const displayLang = language === 'plaintext' ? 'text' : language;
-    codeBlockCount += 1;
-    const regionLabel = escapeHtml(formatCodeRegionLabel(language, codeBlockCount));
-
-    return `<div class="code-block-wrapper">
-  <div class="code-header">
-    <span class="lang-badge">${displayLang}</span>
-    <button type="button" class="copy-btn">Copy</button>
-  </div>
-  <pre tabindex="0" role="region" aria-label="${regionLabel}"><code class="hljs language-${language}">${highlighted}</code></pre>
-</div>`;
-  };
-  localRenderer.heading = function ({ tokens, depth }) {
-    const htmlContent = this.parser.parseInline(tokens);
-    const plainText = htmlContent.replace(/<[^>]+>/g, '').trim();
-    const id = slugifyHeading(plainText);
-    if (depth === 2 || depth === 3) {
-      toc.push({ id, text: plainText, level: depth });
-    }
-    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
-  };
-
-  localRenderer.blockquote = function ({ tokens }) {
-    const inner = this.parser.parse(tokens);
-    const calloutMatch = inner.match(
-      /^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br\s*\/?>|\n)?/i,
-    );
-    if (calloutMatch) {
-      const kind = calloutMatch[1].toUpperCase();
-      const meta = CALLOUT_LABELS[kind] ?? { label: kind, icon: 'ℹ️' };
-      const cleaned = inner.replace(calloutMatch[0], '<p>');
-      return `<div class="markdown-callout callout-${kind.toLowerCase()}" role="note">
-  <div class="callout-title"><span>${meta.icon}</span><span>${meta.label}</span></div>
-  ${cleaned}
-</div>\n`;
-    }
-    return `<blockquote>\n${inner}</blockquote>\n`;
-  };
-
-  localRenderer.table = function (token) {
-    const tableHtml = marked.Renderer.prototype.table.call(this, token);
-    tableCount += 1;
-    return `<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table ${tableCount}">${tableHtml}</div>\n`;
-  };
-
-  const html = marked.parse(markdown, { async: false, renderer: localRenderer }) as string;
-  return { html, toc };
 }
 
 const ALLOWED_TAGS = new Set([
@@ -347,18 +230,37 @@ export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: 
     if (rawKey === 'tags') {
       if (rawValue === '') {
         const listTags: string[] = [];
-        while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-          idx++;
-          const tag = lines[idx]
-            .replace(/^\s*-\s+/, '')
-            .trim()
-            .replace(/^['"]|['"]$/g, '')
-            .trim();
-          if (tag) {
-            listTags.push(tag);
+        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
+          const bracketLines: string[] = [];
+          while (idx + 1 < lines.length) {
+            idx++;
+            bracketLines.push(lines[idx].trim());
+            if (lines[idx].includes(']')) break;
           }
+          const inner = bracketLines.join(' ').replace(/^\[|\]$/g, '');
+          meta.tags = inner
+            .split(',')
+            .map((t) =>
+              t
+                .trim()
+                .replace(/^['"]|['"]$/g, '')
+                .trim(),
+            )
+            .filter(Boolean);
+        } else {
+          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
+            idx++;
+            const tag = lines[idx]
+              .replace(/^\s*-\s+/, '')
+              .trim()
+              .replace(/^['"]|['"]$/g, '')
+              .trim();
+            if (tag) {
+              listTags.push(tag);
+            }
+          }
+          meta.tags = listTags;
         }
-        meta.tags = listTags;
       } else {
         const inner = rawValue.replace(/^\[|\]$/g, '');
         meta.tags = inner
@@ -387,63 +289,208 @@ export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: 
   return { meta, body };
 }
 
+export interface SerializedBlogPostData {
+  meta: BlogPost;
+  html: string;
+  readingTimeMinutes: number;
+  toc: BlogTocItem[];
+}
+
+export interface FetchBlogPostOptions {
+  cache?: BlogPostCacheService;
+  transferState?: TransferState;
+  isServer?: boolean;
+  loadParser?: () => Promise<typeof import('./blog-markdown-parser')>;
+}
+
+export function createBlogPostStateKey(slug: string) {
+  return makeStateKey<SerializedBlogPostData>(`blog-post:${slug}`);
+}
+
+function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void {
+  const canonicalUrl = `https://gaspar1992.github.io/angular-helpers/blog/${encodeURIComponent(slug)}`;
+  const authorName = 'Gaspar Rodriguez';
+  seo.updateMetadata({
+    title: meta.title,
+    description: meta.excerpt,
+    keywords: meta.tags.join(', '),
+    url: `/blog/${slug}`,
+    type: 'article',
+    imageAlt: `${meta.title} — Angular Helpers`,
+    publishedTime: meta.publishedAt || undefined,
+    author: authorName,
+    tags: meta.tags,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: meta.title,
+      description: meta.excerpt,
+      ...(meta.publishedAt ? { datePublished: meta.publishedAt } : {}),
+      url: canonicalUrl,
+      mainEntityOfPage: {
+        '@type': 'WebPage',
+        '@id': canonicalUrl,
+      },
+      image: 'https://gaspar1992.github.io/angular-helpers/og-card.png',
+      author: {
+        '@type': 'Person',
+        name: authorName,
+        url: 'https://github.com/Gaspar1992',
+        sameAs: ['https://github.com/Gaspar1992', 'https://www.linkedin.com/in/grodriguez1992'],
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Angular Helpers',
+        url: 'https://gaspar1992.github.io/angular-helpers',
+      },
+      keywords: meta.tags,
+    },
+  });
+}
+
+export type BlogPostResolution =
+  | { readonly status: 'found'; readonly post: BlogPostData }
+  | { readonly status: 'not-found'; readonly slug: string }
+  | { readonly status: 'error'; readonly slug: string; readonly error: unknown };
+
+function isHttpNotFoundError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    (err as { status?: unknown }).status === 404
+  );
+}
+
+function setBlogNotFoundSeo(seo: SeoService, slug: string): void {
+  seo.updateMetadata({
+    title: 'Article not found',
+    description: 'The blog article you are looking for does not exist or has been moved.',
+    url: slug ? `/blog/${slug}` : '/blog',
+    robots: 'noindex, nofollow',
+  });
+}
+
 export function fetchBlogPost(
   slug: string,
   http: HttpClient,
   sanitizer: DomSanitizer,
   seo: SeoService,
-): Observable<BlogPostData | null> {
-  if (!slug || !/^[a-z0-9-]+$/i.test(slug)) return of(null);
+  options: FetchBlogPostOptions = {},
+): Observable<BlogPostResolution> {
+  if (!slug || !/^[a-z0-9-]+$/i.test(slug)) {
+    setBlogNotFoundSeo(seo, slug);
+    return of({ status: 'not-found', slug });
+  }
+
+  const { cache, transferState, isServer = false } = options;
+  const loadParser = options.loadParser ?? (() => import('./blog-markdown-parser'));
+
+  const cached = cache?.get(slug);
+  if (cached) {
+    updateBlogPostSeo(seo, slug, cached.meta);
+    return of({ status: 'found', post: cached });
+  }
+
+  const stateKey = createBlogPostStateKey(slug);
+  if (!isServer && transferState?.hasKey(stateKey)) {
+    const transferred = transferState.get(stateKey, null);
+    transferState.remove(stateKey);
+    if (transferred) {
+      const data: BlogPostData = {
+        meta: transferred.meta,
+        html: sanitizer.bypassSecurityTrustHtml(transferred.html),
+        readingTimeMinutes: transferred.readingTimeMinutes,
+        toc: transferred.toc,
+      };
+      cache?.set(slug, data);
+      updateBlogPostSeo(seo, slug, data.meta);
+      return of({ status: 'found', post: data });
+    }
+  }
 
   // Use relative path to work with subdirectory deployments (GitHub Pages)
-  return http.get(`content/blog/${slug}.md`, { responseType: 'text' }).pipe(
-    map((raw) => {
-      if (
-        raw.trim().toLowerCase().startsWith('<!doctype html>') ||
-        raw.trim().toLowerCase().startsWith('<html')
-      ) {
-        throw new Error('Not found');
-      }
+  return http
+    .get(`content/blog/${slug}.md`, {
+      responseType: 'text',
+      transferCache: false,
+    })
+    .pipe(
+      switchMap(async (raw): Promise<BlogPostResolution> => {
+        if (
+          raw.trim().toLowerCase().startsWith('<!doctype html>') ||
+          raw.trim().toLowerCase().startsWith('<html')
+        ) {
+          setBlogNotFoundSeo(seo, slug);
+          return { status: 'not-found', slug };
+        }
 
-      const { meta, body } = parseFrontmatter(raw);
-      const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
-      const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
-      const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
-      const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1);
-      const html = sanitizeBlogHtml(rawHtml);
-      const data: BlogPostData = {
-        meta: {
+        const { meta, body } = parseFrontmatter(raw);
+        const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
+        const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
+        const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
+        const { renderMarkedWithEnhancements } = await loadParser();
+        const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1, slug);
+        const html = sanitizeBlogHtml(rawHtml);
+        const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
+        const resolvedTitle = meta.title?.trim() ? meta.title : (fallback?.title ?? slug);
+        const resolvedPublishedAt = meta.publishedAt?.trim()
+          ? meta.publishedAt
+          : (fallback?.publishedAt ?? '');
+        const resolvedTags =
+          meta.tags && meta.tags.length > 0 ? meta.tags : [...(fallback?.tags ?? [])];
+        const resolvedExcerpt = meta.excerpt?.trim() ? meta.excerpt : (fallback?.excerpt ?? '');
+        const resolvedPackage = meta.package?.trim() ? meta.package : fallback?.package;
+        const postMeta: BlogPost = {
           slug,
-          title: meta.title ?? slug,
-          publishedAt: meta.publishedAt ?? '',
-          tags: meta.tags ?? [],
-          excerpt: meta.excerpt ?? '',
-          ...(meta.package ? { package: meta.package } : {}),
-        } satisfies BlogPost,
-        html: sanitizer.bypassSecurityTrustHtml(html),
-        readingTimeMinutes,
-        toc,
-      };
+          title: resolvedTitle,
+          publishedAt: resolvedPublishedAt,
+          tags: resolvedTags,
+          excerpt: resolvedExcerpt,
+          ...(resolvedPackage ? { package: resolvedPackage } : {}),
+        };
+        const data: BlogPostData = {
+          meta: postMeta,
+          html: sanitizer.bypassSecurityTrustHtml(html),
+          readingTimeMinutes,
+          toc,
+        };
 
-      // Update SEO Metadata dynamically
-      seo.updateMetadata({
-        title: data.meta.title,
-        description: data.meta.excerpt,
-        keywords: data.meta.tags.join(', '),
-        url: `/blog/${slug}`,
-        type: 'article',
-      });
+        if (isServer && transferState) {
+          transferState.set(stateKey, {
+            meta: postMeta,
+            html,
+            readingTimeMinutes,
+            toc,
+          });
+        }
 
-      return data;
-    }),
-    catchError(() => of(null)),
-  );
+        cache?.set(slug, data);
+        updateBlogPostSeo(seo, slug, data.meta);
+
+        return { status: 'found', post: data };
+      }),
+      catchError((error: unknown): Observable<BlogPostResolution> => {
+        if (isHttpNotFoundError(error)) {
+          setBlogNotFoundSeo(seo, slug);
+          return of({ status: 'not-found', slug });
+        }
+        return of({ status: 'error', slug, error });
+      }),
+    );
 }
 
-export const blogPostResolver: ResolveFn<BlogPostData | null> = (route: ActivatedRouteSnapshot) => {
+export const blogPostResolver: ResolveFn<BlogPostResolution> = (route: ActivatedRouteSnapshot) => {
   const slug = route.paramMap.get('slug') ?? '';
   const http = inject(HttpClient);
   const sanitizer = inject(DomSanitizer);
   const seo = inject(SeoService);
-  return fetchBlogPost(slug, http, sanitizer, seo);
+  const cache = inject(BlogPostCacheService);
+  const transferState = inject(TransferState);
+  const platformId = inject(PLATFORM_ID);
+  return fetchBlogPost(slug, http, sanitizer, seo, {
+    cache,
+    transferState,
+    isServer: isPlatformServer(platformId),
+  });
 };
