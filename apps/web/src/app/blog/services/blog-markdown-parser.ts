@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { marked, type Token } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -48,46 +48,72 @@ function formatCodeRegionLabel(language: string, index: number): string {
   return `${label} code example ${index}`;
 }
 
-function stripHtmlTags(input: string): string {
-  let result = '';
-  let i = 0;
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+};
 
-  while (i < input.length) {
-    const lt = input.indexOf('<', i);
-    if (lt === -1) {
-      result += input.slice(i);
-      break;
-    }
-
-    if (lt > i) {
-      result += input.slice(i, lt);
-    }
-
-    let quote: '"' | "'" | null = null;
-    let gt = -1;
-    for (let idx = lt + 1; idx < input.length; idx++) {
-      const ch = input[idx];
-      if (quote) {
-        if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === '>') {
-        gt = idx;
-        break;
+/**
+ * Pure, deterministic, SSR-safe HTML entity decoder for rendered Markdown text.
+ */
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi,
+    (match, dec?: string, hex?: string, named?: string) => {
+      if (dec !== undefined) {
+        const codePoint = Number.parseInt(dec, 10);
+        return codePoint >= 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
       }
-    }
+      if (hex !== undefined) {
+        const codePoint = Number.parseInt(hex, 16);
+        return codePoint >= 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      }
+      if (named !== undefined) {
+        return NAMED_HTML_ENTITIES[named.toLowerCase()] ?? match;
+      }
+      return match;
+    },
+  );
+}
 
-    if (gt === -1) {
-      break;
+function extractPlainTextFromTokens(tokens: readonly Token[]): string {
+  let result = '';
+  for (const token of tokens) {
+    if (token.type === 'html') {
+      continue;
     }
-    i = gt + 1;
+    if (token.type === 'br') {
+      result += ' ';
+      continue;
+    }
+    if (token.type === 'codespan' || token.type === 'escape') {
+      result += token.text;
+      continue;
+    }
+    if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length > 0) {
+      result += extractPlainTextFromTokens(token.tokens);
+      continue;
+    }
+    if ('text' in token && typeof token.text === 'string') {
+      result += decodeHtmlEntities(token.text);
+    }
   }
-
   return result;
 }
 
 function slugifyHeading(text: string): string {
-  return stripHtmlTags(text)
+  return text
     .toLowerCase()
     .replace(/[^\w\s-]/g, '')
     .trim()
@@ -102,7 +128,10 @@ const CALLOUT_LABELS: Record<string, { label: string; icon: string }> = {
   CAUTION: { label: 'Caution', icon: '🚨' },
 };
 
-export function renderMarkedWithEnhancements(markdown: string): {
+export function renderMarkedWithEnhancements(
+  markdown: string,
+  slug?: string,
+): {
   html: string;
   toc: BlogTocItem[];
 } {
@@ -131,12 +160,13 @@ export function renderMarkedWithEnhancements(markdown: string): {
   };
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
-    const plainText = stripHtmlTags(htmlContent).trim();
+    const plainText = extractPlainTextFromTokens(tokens).trim();
     const id = slugifyHeading(plainText);
     if (depth === 2 || depth === 3) {
       toc.push({ id, text: plainText, level: depth });
     }
-    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
+    const anchorHref = slug ? `blog/${encodeURIComponent(slug)}#${id}` : `#${id}`;
+    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="${escapeHtml(anchorHref)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
   };
 
   localRenderer.blockquote = function ({ tokens }) {

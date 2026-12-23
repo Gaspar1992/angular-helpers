@@ -1,14 +1,19 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  Injector,
+  PLATFORM_ID,
   ViewEncapsulation,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
@@ -125,7 +130,9 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                 @for (heading of d.toc; track heading.id) {
                   <li [class.pl-4]="heading.level === 3">
                     <a
-                      [href]="'#' + heading.id"
+                      [routerLink]="[]"
+                      [fragment]="heading.id"
+                      queryParamsHandling="preserve"
                       class="text-base-content/75 hover:text-primary no-underline font-medium transition-colors"
                     >
                       {{ heading.text }}
@@ -298,6 +305,9 @@ export class BlogPostComponent {
   readonly copiedLink = signal(false);
 
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly injector = inject(Injector);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -305,6 +315,10 @@ export class BlogPostComponent {
   private readonly routeDataPost = toSignal(
     this.route.data.pipe(map((d) => (d['post'] as BlogPostData | null) ?? null)),
   );
+
+  private readonly routeFragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
 
   readonly data = computed(() => this.post() ?? this.routeDataPost() ?? null);
 
@@ -326,6 +340,18 @@ export class BlogPostComponent {
   });
 
   constructor() {
+    effect(() => {
+      const postData = this.data();
+      const fragment = this.routeFragment();
+      if (!postData || !fragment || !isPlatformBrowser(this.platformId)) return;
+      afterNextRender(
+        () => {
+          this.scrollToHeading(fragment);
+        },
+        { injector: this.injector },
+      );
+    });
+
     this.destroyRef.onDestroy(() => {
       if (this.copyResetTimer !== null) {
         clearTimeout(this.copyResetTimer);
@@ -354,18 +380,87 @@ export class BlogPostComponent {
   onArticleClick(event: Event): void {
     const target = event.target as HTMLElement | null;
     const copyBtn = target?.closest('.copy-btn') as HTMLElement | null;
-    if (!copyBtn) return;
-
-    const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(codeText).then(() => {
-        const originalText = copyBtn.textContent ?? 'Copy';
-        copyBtn.textContent = 'Copied!';
-        this.liveAnnouncer.announce('Code copied to clipboard');
-        setTimeout(() => {
-          copyBtn.textContent = originalText;
-        }, 2000);
-      });
+    if (copyBtn) {
+      const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        void navigator.clipboard.writeText(codeText).then(() => {
+          const originalText = copyBtn.textContent ?? 'Copy';
+          copyBtn.textContent = 'Copied!';
+          this.liveAnnouncer.announce('Code copied to clipboard');
+          setTimeout(() => {
+            copyBtn.textContent = originalText;
+          }, 2000);
+        });
+      }
+      return;
     }
+
+    if (
+      event instanceof MouseEvent &&
+      (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    ) {
+      return;
+    }
+
+    const anchor = target?.closest('.prose-angular a') as HTMLAnchorElement | null;
+    if (!anchor) return;
+
+    const rawHref = anchor.getAttribute('href');
+    if (!rawHref) return;
+
+    const hashIdx = rawHref.indexOf('#');
+    if (hashIdx === -1) return;
+
+    const pathPart = rawHref.slice(0, hashIdx);
+    const rawFragment = rawHref.slice(hashIdx + 1);
+    if (!rawFragment) return;
+
+    const slug = this.data()?.meta.slug;
+    const isHeadingAnchor = anchor.classList.contains('heading-anchor');
+    const isBareFragment = pathPart === '';
+    const isCurrentPostAnchor =
+      Boolean(slug) &&
+      (pathPart === `/blog/${slug}` ||
+        pathPart === `blog/${slug}` ||
+        pathPart === `/blog/${encodeURIComponent(slug ?? '')}` ||
+        pathPart === `blog/${encodeURIComponent(slug ?? '')}`);
+
+    if (!isHeadingAnchor && !isBareFragment && !isCurrentPostAnchor) return;
+
+    event.preventDefault();
+
+    let fragment: string;
+    try {
+      fragment = decodeURIComponent(rawFragment);
+    } catch {
+      fragment = rawFragment;
+    }
+
+    const isSameFragment = this.route.snapshot.fragment === fragment;
+    void this.router
+      .navigate([], {
+        relativeTo: this.route,
+        fragment,
+        queryParamsHandling: 'preserve',
+      })
+      .then((navigated) => {
+        if (isSameFragment || !navigated) {
+          this.scrollToHeading(fragment);
+        }
+      });
+  }
+
+  private scrollToHeading(fragment: string): void {
+    if (typeof document === 'undefined') return;
+    const target = document.getElementById(fragment);
+    if (!target) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
   }
 }

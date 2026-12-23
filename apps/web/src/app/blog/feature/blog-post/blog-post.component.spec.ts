@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { BlogPostComponent } from './blog-post.component';
@@ -111,17 +111,14 @@ describe('BlogPostComponent', () => {
     expect(announceMock).not.toHaveBeenCalled();
   });
 
-  it('renders LinkedIn share link with UTM parameters while keeping canonicalUrl clean', () => {
+  it('renders LinkedIn share link with encoded canonical post URL and maintainer attribution', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
 
     const expectedCanonical =
       'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
-    const expectedShareTarget = `${expectedCanonical}?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share`;
-    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedShareTarget)}`;
-
-    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedCanonical);
+    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedCanonical)}`;
 
     const el = fixture.nativeElement as HTMLElement;
     const shareLinks = Array.from(
@@ -263,18 +260,177 @@ describe('BlogPostComponent', () => {
     expect(ctaSection?.querySelector('a[href="/demo"]')).not.toBeNull();
   });
 
-  it('returns empty URLs and skips copy when no post is loaded', () => {
+  it('renders TOC links with Angular Router fragment navigation instead of bare # hrefs', async () => {
+    const router = TestBed.inject(Router);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
     const fixture = TestBed.createComponent(BlogPostComponent);
-    fixture.componentRef.setInput('post', null);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      toc: [
+        { id: 'overview', text: 'Overview', level: 2 },
+        {
+          id: 'breaking-changes-migration-guide',
+          text: 'Breaking Changes & Migration Guide',
+          level: 2,
+        },
+      ],
+    });
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.canonicalUrl()).toBe('');
-    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
-    fixture.componentInstance.copyPostLink();
-    expect(writeTextMock).not.toHaveBeenCalled();
+    const tocLinks = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="Table of contents"] a',
+      ),
+    );
+    expect(tocLinks.length).toBe(2);
+    expect(tocLinks[1].textContent?.trim()).toBe('Breaking Changes & Migration Guide');
+    expect(tocLinks[1].getAttribute('href')).toContain('#breaking-changes-migration-guide');
+
+    tocLinks[1].click();
+    await Promise.resolve();
+
+    expect(navigateByUrlSpy).toHaveBeenCalled();
   });
 
-  it('replaces an active copy reset timer and clears it on destroy', async () => {
+  it('intercepts .heading-anchor and internal # anchor clicks in article body to navigate with Angular Router', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const route = TestBed.inject(ActivatedRoute);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="breaking-changes-migration-guide">Breaking Changes &amp; Migration Guide<a class="heading-anchor" href="blog/worker-http-performance-boost#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; Migration Guide">#</a></h2>
+        <p><a class="internal-jump" href="#breaking-changes-migration-guide">Jump to breaking changes</a></p>
+        <p><a class="external-link" href="https://angular.dev#docs">External</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingAnchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    const anchorClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    headingAnchor.dispatchEvent(anchorClick);
+    await Promise.resolve();
+
+    expect(anchorClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    const internalJump = el.querySelector<HTMLAnchorElement>('.internal-jump')!;
+    const jumpClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    internalJump.dispatchEvent(jumpClick);
+    await Promise.resolve();
+
+    expect(jumpClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    // Modified clicks (Ctrl/Meta) should not be intercepted
+    const ctrlClick = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ctrlKey: true,
+    });
+    headingAnchor.dispatchEvent(ctrlClick);
+    expect(ctrlClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // External links with fragments should not be intercepted
+    const externalLink = el.querySelector<HTMLAnchorElement>('.external-link')!;
+    const externalClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    externalLink.dispatchEvent(externalClick);
+    expect(externalClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('handles non-fragment anchors, malformed fragments, same-fragment scroll fallback, and reduced motion', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(false);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="target-heading">Target Heading<a class="heading-anchor" href="blog/worker-http-performance-boost#target-heading">#</a></h2>
+        <p><a class="no-href">No href</a></p>
+        <p><a class="no-hash" href="/docs">No hash</a></p>
+        <p><a class="empty-hash" href="#">Empty hash</a></p>
+        <p><a class="bad-uri" href="#%E0%A4%A">Malformed</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingEl = el.querySelector<HTMLElement>('#target-heading')!;
+    const scrollIntoViewSpy = vi.fn();
+    headingEl.scrollIntoView = scrollIntoViewSpy;
+
+    // Non-fragment / empty-fragment links are ignored
+    for (const selector of ['.no-href', '.no-hash', '.empty-hash']) {
+      const link = el.querySelector<HTMLAnchorElement>(selector)!;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // When router.navigate resolves false (same fragment), scrolls target into view (smooth)
+    const anchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Reduced motion -> auto
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      value: vi.fn().mockReturnValue({ matches: true }),
+      configurable: true,
+    });
+    scrollIntoViewSpy.mockClear();
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
+    Object.defineProperty(window, 'matchMedia', {
+      value: originalMatchMedia,
+      configurable: true,
+    });
+
+    // Malformed URI fragment falls back to raw fragment and safely skips missing target
+    const badUri = el.querySelector<HTMLAnchorElement>('.bad-uri')!;
+    badUri.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: TestBed.inject(ActivatedRoute),
+      fragment: '%E0%A4%A',
+      queryParamsHandling: 'preserve',
+    });
+  });
+
+  it('handles null post gracefully and clears pending copy timers on repeated clicks and destroy', async () => {
+    const emptyFixture = TestBed.createComponent(BlogPostComponent);
+    emptyFixture.componentRef.setInput('post', null);
+    emptyFixture.detectChanges();
+    expect(emptyFixture.componentInstance.canonicalUrl()).toBe('');
+    expect(emptyFixture.componentInstance.linkedInShareUrl()).toBe('');
+    emptyFixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
@@ -283,8 +439,8 @@ describe('BlogPostComponent', () => {
     await Promise.resolve();
     fixture.componentInstance.copyPostLink();
     await Promise.resolve();
-
     expect(fixture.componentInstance.copiedLink()).toBe(true);
+
     fixture.destroy();
   });
 });

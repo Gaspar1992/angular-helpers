@@ -372,7 +372,7 @@ export function fetchBlogPost(
         const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
         const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
         const { renderMarkedWithEnhancements } = await loadParser();
-        const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1);
+        const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1, slug);
         const html = sanitizeBlogHtml(rawHtml);
         const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
         const resolvedTitle = meta.title?.trim() ? meta.title : (fallback?.title ?? slug);
