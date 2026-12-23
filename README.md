@@ -42,6 +42,7 @@ ng add @angular-helpers/openlayers
 ng add @angular-helpers/yjs
 ng add @angular-helpers/core
 ng add @angular-helpers/testing
+ng add @angular-helpers/schematics
 ```
 
 ```typescript
@@ -64,7 +65,7 @@ export const appConfig: ApplicationConfig = {
 
 ## Angular Version Compatibility
 
-All eight publishable `@angular-helpers/*` packages declare `@angular/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
+All nine publishable `@angular-helpers/*` packages declare `@angular/*` / `@angular-devkit/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
 
 | Package / Entry Point                    | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Active) | Notes                                                                                   |
 | :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :-------------------------------------------------------------------------------------- |
@@ -77,6 +78,7 @@ All eight publishable `@angular-helpers/*` packages declare `@angular/*` peer de
 | `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` & `@angular-devkit/schematics` `20–22`)         |
 
 See the full **[Angular Version Compatibility Guide](docs/angular-compatibility.md)** for peer dependency details, secondary entry point requirements, and CI verification.
 

@@ -8,9 +8,12 @@ import {
 
 /** @public */
 export {
+  SUPPORTED_ANGULAR_MAJORS,
+  SUPPORTED_ANGULAR_RANGE,
   addNamedImport,
   addPackageJsonDependency,
   addProviderToAppConfig,
+  checkAngularPeerDependency,
   checkPeerDependencyRange,
   findAppConfigPath,
   getDefaultProject,
@@ -22,6 +25,7 @@ export {
   type AddProviderResult,
   type AngularJson,
   type AngularJsonProject,
+  type CheckAngularPeerOptions,
   type CheckPeerOptions,
   type DependencyType,
   type PackageDependency,

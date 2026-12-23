@@ -2,7 +2,7 @@ import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
   addPackageJsonDependency,
   addStyleToAngularJson,
-  checkPeerDependencyRange,
+  checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema } from './schema';
@@ -20,12 +20,7 @@ const OL_STYLE_PATH = 'node_modules/ol/ol.css';
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
     const addedOl = addPackageJsonDependency(tree, {
       name: OL_PACKAGE,
