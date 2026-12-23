@@ -315,8 +315,16 @@ export {
   type DocumentTitleOptions,
   type DocumentTitleRef,
 } from './fns/inject-document-title';
-export { injectMousePosition, type MousePosition } from './fns/inject-mouse-position';
-export { injectWindowScroll, type ScrollPosition } from './fns/inject-window-scroll';
+export {
+  injectMousePosition,
+  type MousePosition,
+  type MousePositionOptions,
+} from './fns/inject-mouse-position';
+export {
+  injectWindowScroll,
+  type ScrollPosition,
+  type WindowScrollOptions,
+} from './fns/inject-window-scroll';
 export {
   injectEventListener,
   type InjectEventListenerOptions,
