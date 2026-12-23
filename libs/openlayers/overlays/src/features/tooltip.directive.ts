@@ -9,6 +9,7 @@ import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 /** Subset of `ol/MapBrowserEvent` we actually use. */
 interface PointerMoveEvent {
   readonly pixel: [number, number];
+  readonly dragging?: boolean;
 }
 
 /** Untyped passthrough for OL's `on/un` overloads which TS struggles to resolve. */
@@ -52,6 +53,12 @@ export class OlTooltipDirective {
   private element: HTMLDivElement | null = null;
   private listener: ((event: PointerMoveEvent) => void) | null = null;
   private currentMap: OLMap | null = null;
+  private rafId: number | null = null;
+  private pendingPixel: [number, number] | null = null;
+  private isVisible = false;
+  private lastText: string | null = null;
+  private lastX: number | null = null;
+  private lastY: number | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.dispose());
@@ -66,6 +73,9 @@ export class OlTooltipDirective {
         tooltip.className = 'ol-tooltip';
         Object.assign(tooltip.style, {
           position: 'absolute',
+          left: '0',
+          top: '0',
+          willChange: 'transform',
           pointerEvents: 'none',
           padding: '4px 8px',
           background: 'rgba(0, 0, 0, 0.75)',
@@ -89,6 +99,41 @@ export class OlTooltipDirective {
   }
 
   private handlePointerMove(event: PointerMoveEvent, map: OLMap): void {
+    if (event.dragging) {
+      this.cancelPendingFrame();
+      this.hideTooltip();
+      return;
+    }
+
+    this.schedulePointerMove(event.pixel, map);
+  }
+
+  private schedulePointerMove(pixel: [number, number], map: OLMap): void {
+    this.pendingPixel = pixel;
+    if (this.rafId !== null) return;
+
+    if (typeof requestAnimationFrame !== 'function') {
+      const latestPixel = this.pendingPixel;
+      this.pendingPixel = null;
+      if (latestPixel) {
+        this.zoneHelper.runOutsideAngular(() => this.processPointerMove(latestPixel, map));
+      }
+      return;
+    }
+
+    this.zoneHelper.runOutsideAngular(() => {
+      this.rafId = requestAnimationFrame(() => {
+        this.rafId = null;
+        const latestPixel = this.pendingPixel;
+        this.pendingPixel = null;
+        if (latestPixel) {
+          this.processPointerMove(latestPixel, map);
+        }
+      });
+    });
+  }
+
+  private processPointerMove(pixel: [number, number], map: OLMap): void {
     const tooltip = this.element;
     if (!tooltip) return;
 
@@ -98,7 +143,7 @@ export class OlTooltipDirective {
     let matched: OLFeature | null = null;
     try {
       map.forEachFeatureAtPixel(
-        event.pixel,
+        pixel,
         (feature) => {
           matched = feature as OLFeature;
           return true;
@@ -114,7 +159,7 @@ export class OlTooltipDirective {
     }
 
     if (!matched) {
-      tooltip.style.display = 'none';
+      this.hideTooltip();
       return;
     }
 
@@ -139,18 +184,47 @@ export class OlTooltipDirective {
     }
 
     if (value === undefined || value === null) {
-      tooltip.style.display = 'none';
+      this.hideTooltip();
       return;
     }
 
-    tooltip.textContent = String(value);
-    tooltip.style.display = 'block';
-    const [x, y] = event.pixel;
-    tooltip.style.left = `${x + 12}px`;
-    tooltip.style.top = `${y + 12}px`;
+    const text = String(value);
+    if (text !== this.lastText) {
+      tooltip.textContent = text;
+      this.lastText = text;
+    }
+
+    if (!this.isVisible) {
+      tooltip.style.display = 'block';
+      this.isVisible = true;
+    }
+
+    const [x, y] = pixel;
+    if (x !== this.lastX || y !== this.lastY) {
+      tooltip.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
+      this.lastX = x;
+      this.lastY = y;
+    }
+  }
+
+  private hideTooltip(): void {
+    if (!this.isVisible || !this.element) return;
+    this.element.style.display = 'none';
+    this.isVisible = false;
+  }
+
+  private cancelPendingFrame(): void {
+    if (this.rafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.rafId);
+      }
+      this.rafId = null;
+    }
+    this.pendingPixel = null;
   }
 
   private dispose(): void {
+    this.cancelPendingFrame();
     const map = this.currentMap;
     const listener = this.listener;
     if (map && listener) {
@@ -164,5 +238,9 @@ export class OlTooltipDirective {
     this.element = null;
     this.listener = null;
     this.currentMap = null;
+    this.isVisible = false;
+    this.lastText = null;
+    this.lastX = null;
+    this.lastY = null;
   }
 }
