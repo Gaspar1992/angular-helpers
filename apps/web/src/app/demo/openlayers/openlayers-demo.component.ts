@@ -92,7 +92,7 @@ import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
     WidgetErrorFallbackComponent,
     DemoCardComponent,
   ],
-  styleUrl: './openlayers-demo.component.css',
+  styleUrls: ['./ol-styles.css', './openlayers-demo.component.css'],
   providers: [
     OlMapService,
     OlLayerService,
