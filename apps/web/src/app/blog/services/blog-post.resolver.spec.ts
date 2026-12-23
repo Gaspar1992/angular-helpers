@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
-import { of, firstValueFrom } from 'rxjs';
+import { of, throwError, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { fetchBlogPost, parseFrontmatter, sanitizeBlogHtml } from './blog-post.resolver';
 import { SeoService } from '../../core/services/seo.service';
@@ -71,12 +71,47 @@ describe('sanitizeBlogHtml', () => {
         ),
     } as unknown as HttpClient;
 
-    expect(await firstValueFrom(fetchBlogPost('bad slug!', http, sanitizer, seo))).toBeNull();
-    expect(await firstValueFrom(fetchBlogPost('missing', http, sanitizer, seo))).toBeNull();
+    const badSlugRes = await firstValueFrom(fetchBlogPost('bad slug!', http, sanitizer, seo));
+    expect(badSlugRes).toEqual({ status: 'not-found', slug: 'bad slug!' });
 
-    const post = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
-    expect(post?.meta.title).toBe('Test Post');
-    expect(post?.meta.tags).toEqual(['angular', 'signals']);
+    const html404Res = await firstValueFrom(fetchBlogPost('missing', http, sanitizer, seo));
+    expect(html404Res).toEqual({ status: 'not-found', slug: 'missing' });
+
+    const res = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    if (res.status === 'found') {
+      expect(res.post.meta.title).toBe('Test Post');
+      expect(res.post.meta.tags).toEqual(['angular', 'signals']);
+    }
+  });
+
+  it('fetchBlogPost distinguishes HTTP 500 and offline errors from HTTP 404 not-found', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const serverError = new HttpErrorResponse({ status: 500, statusText: 'Server Error' });
+    const offlineError = new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' });
+    const notFoundError = new HttpErrorResponse({ status: 404, statusText: 'Not Found' });
+
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => serverError))
+        .mockReturnValueOnce(throwError(() => offlineError))
+        .mockReturnValueOnce(throwError(() => notFoundError)),
+    } as unknown as HttpClient;
+
+    const res500 = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(res500.status).toBe('error');
+    if (res500.status === 'error') {
+      expect(res500.error).toBe(serverError);
+    }
+
+    const resOffline = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(resOffline.status).toBe('error');
+
+    const res404 = await firstValueFrom(fetchBlogPost('missing-slug', http, sanitizer, seo));
+    expect(res404).toEqual({ status: 'not-found', slug: 'missing-slug' });
   });
 
   it('fetchBlogPost strips leading H1, parses multiline tags, GFM callouts, TOC and reading time', async () => {
@@ -107,7 +142,9 @@ tags:
       get: vi.fn().mockReturnValueOnce(of(md)),
     } as unknown as HttpClient;
 
-    const post = await firstValueFrom(fetchBlogPost('modern-angular', http, sanitizer, seo));
+    const res = await firstValueFrom(fetchBlogPost('modern-angular', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const post = res.status === 'found' ? res.post : null;
     expect(post?.meta.publishedAt).toBe('2026-07-01');
     expect(post?.meta.excerpt).toBe('Short desc');
     expect(post?.meta.tags).toEqual(['angular', 'dx']);
@@ -180,8 +217,9 @@ fn main() {}
       get: vi.fn().mockReturnValueOnce(of(md)),
     } as unknown as HttpClient;
 
-    const post = await firstValueFrom(fetchBlogPost('multi-regions', http, sanitizer, seo));
-    const htmlStr = String(post?.html ?? '');
+    const res = await firstValueFrom(fetchBlogPost('multi-regions', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const htmlStr = res.status === 'found' ? String(res.post.html ?? '') : '';
 
     expect(htmlStr).toContain(
       '<pre tabindex="0" role="region" aria-label="TypeScript code example 1">',

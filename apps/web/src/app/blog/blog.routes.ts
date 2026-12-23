@@ -5,7 +5,7 @@ import { blogPostResolver } from './services/blog-post.resolver';
 export const blogPostTitleResolver: ResolveFn<string> = (route) => {
   const slug = route.paramMap.get('slug');
   const post = BLOG_POSTS.find((entry) => entry.slug === slug);
-  return post ? `${post.title} — Angular Helpers` : 'Article — Angular Helpers';
+  return post ? `${post.title} — Angular Helpers` : 'Article not found — Angular Helpers';
 };
 
 export const BLOG_ROUTES: Routes = [
@@ -19,6 +19,7 @@ export const BLOG_ROUTES: Routes = [
     loadComponent: () =>
       import('./feature/blog-post/blog-post.component').then((m) => m.BlogPostComponent),
     resolve: { post: blogPostResolver },
+    runGuardsAndResolvers: 'always',
     title: blogPostTitleResolver,
   },
 ];

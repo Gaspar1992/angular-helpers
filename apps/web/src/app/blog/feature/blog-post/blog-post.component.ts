@@ -1,19 +1,21 @@
 import {
   Component,
   DestroyRef,
+  RESPONSE_INIT,
   ViewEncapsulation,
   computed,
+  effect,
   inject,
   input,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
-import type { BlogPostData } from '../../services/blog-post.resolver';
+import type { BlogPostData, BlogPostResolution } from '../../services/blog-post.resolver';
 import { resolveRelatedPackage } from '../../utils/resolve-related-package';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
@@ -270,12 +272,50 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
             </span>
           </section>
         </article>
+      } @else if (resolution().status === 'error') {
+        <div
+          role="alert"
+          data-testid="blog-post-error"
+          class="max-width-container py-32 text-center flex flex-col items-center gap-6"
+        >
+          <div
+            class="w-20 h-20 rounded-3xl bg-error/10 flex items-center justify-center border border-error/25 shadow-inner"
+          >
+            <span class="text-3xl" aria-hidden="true">⚠️</span>
+          </div>
+          <h1 class="text-3xl font-black text-base-content m-0 tracking-tight">
+            Couldn't load this article
+          </h1>
+          <p class="text-text-muted m-0 max-w-md font-medium">
+            A network or server error prevented loading this post. Check your connection and try
+            again.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              data-testid="blog-post-retry-btn"
+              (click)="retryLoad()"
+              class="btn btn-primary font-bold px-8 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Retry
+            </button>
+            <a
+              routerLink="/blog"
+              class="btn bg-base-200 border border-border text-base-content hover:border-primary/40 font-bold px-6 rounded-xl no-underline"
+            >
+              Back to Blog
+            </a>
+          </div>
+        </div>
       } @else {
-        <div class="max-width-container py-32 text-center flex flex-col items-center gap-8">
+        <div
+          data-testid="blog-post-not-found"
+          class="max-width-container py-32 text-center flex flex-col items-center gap-8"
+        >
           <div
             class="w-20 h-20 rounded-3xl bg-base-200 flex items-center justify-center border border-base-content/5 shadow-inner"
           >
-            <span class="text-3xl">📄</span>
+            <span class="text-3xl" aria-hidden="true">📄</span>
           </div>
           <h1 class="text-3xl font-black text-base-content m-0 tracking-tight">
             Article not found
@@ -292,21 +332,39 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
   `,
 })
 export class BlogPostComponent {
-  readonly post = input<BlogPostData | null>(null);
+  readonly post = input<BlogPostResolution | BlogPostData | null>(null);
   readonly authorName = AUTHOR_NAME;
   readonly authorLinkedInUrl = AUTHOR_LINKEDIN_URL;
   readonly copiedLink = signal(false);
 
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly routeDataPost = toSignal(
-    this.route.data.pipe(map((d) => (d['post'] as BlogPostData | null) ?? null)),
+    this.route.data.pipe(
+      map((d) => (d['post'] as BlogPostResolution | BlogPostData | null) ?? null),
+    ),
   );
 
-  readonly data = computed(() => this.post() ?? this.routeDataPost() ?? null);
+  readonly resolution = computed<BlogPostResolution>(() => {
+    const raw = this.post() ?? this.routeDataPost() ?? null;
+    if (!raw) {
+      return { status: 'not-found', slug: this.route.snapshot.paramMap.get('slug') ?? '' };
+    }
+    if ('status' in raw) {
+      return raw;
+    }
+    return { status: 'found', post: raw };
+  });
+
+  readonly data = computed<BlogPostData | null>(() => {
+    const res = this.resolution();
+    return res.status === 'found' ? res.post : null;
+  });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
 
@@ -323,11 +381,22 @@ export class BlogPostComponent {
   });
 
   constructor() {
+    effect(() => {
+      if (this.responseInit && this.resolution().status === 'not-found') {
+        this.responseInit.status = 404;
+      }
+    });
+
     this.destroyRef.onDestroy(() => {
       if (this.copyResetTimer !== null) {
         clearTimeout(this.copyResetTimer);
       }
     });
+  }
+
+  retryLoad(): void {
+    const targetUrl = this.router.url || '/blog';
+    void this.router.navigateByUrl(targetUrl, { onSameUrlNavigation: 'reload' });
   }
 
   copyPostLink(): void {

@@ -24,15 +24,16 @@ describe('blogPostTitleResolver', () => {
     );
   });
 
-  it('falls back to the generic article title when the slug is unknown or missing', () => {
+  it('falls back to Article not found title when the slug is unknown or missing', () => {
     expect(blogPostTitleResolver(makeRoute('does-not-exist'), state)).toBe(
-      'Article — Angular Helpers',
+      'Article not found — Angular Helpers',
     );
-    expect(blogPostTitleResolver(makeRoute(), state)).toBe('Article — Angular Helpers');
+    expect(blogPostTitleResolver(makeRoute(), state)).toBe('Article not found — Angular Helpers');
   });
 
-  it('wires blogPostTitleResolver as the :slug route title', () => {
+  it('wires blogPostTitleResolver and always reload on the :slug route', () => {
     const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
     expect(slugRoute?.title).toBe(blogPostTitleResolver);
+    expect(slugRoute?.runGuardsAndResolvers).toBe('always');
   });
 });

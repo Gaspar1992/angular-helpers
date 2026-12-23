@@ -122,4 +122,23 @@ describe('SeoService', () => {
       'https://gaspar1992.github.io/angular-helpers/docs/storage',
     );
   });
+
+  it('sets Not Found title and noindex robots tag via setNotFound and clears robots on subsequent valid pages', () => {
+    service.setNotFound('/nonexistent-route-test');
+
+    expect(title.getTitle()).toBe('Not Found — Angular Helpers');
+    expect(meta.getTag('name="robots"')?.content).toBe('noindex, nofollow');
+    expect(meta.getTag('property="og:url"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/nonexistent-route-test',
+    );
+
+    service.updateMetadata({
+      title: 'Core',
+      description: 'Core utilities',
+      url: '/docs/core',
+    });
+
+    expect(title.getTitle()).toBe('Core — Angular Helpers');
+    expect(meta.getTag('name="robots"')).toBeNull();
+  });
 });

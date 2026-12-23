@@ -387,22 +387,49 @@ export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: 
   return { meta, body };
 }
 
+export type BlogPostResolution =
+  | { readonly status: 'found'; readonly post: BlogPostData }
+  | { readonly status: 'not-found'; readonly slug: string }
+  | { readonly status: 'error'; readonly slug: string; readonly error: unknown };
+
+function isHttpNotFoundError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    (err as { status?: unknown }).status === 404
+  );
+}
+
+function setBlogNotFoundSeo(seo: SeoService, slug: string): void {
+  seo.updateMetadata({
+    title: 'Article not found',
+    description: 'The blog article you are looking for does not exist or has been moved.',
+    url: slug ? `/blog/${slug}` : '/blog',
+    robots: 'noindex, nofollow',
+  });
+}
+
 export function fetchBlogPost(
   slug: string,
   http: HttpClient,
   sanitizer: DomSanitizer,
   seo: SeoService,
-): Observable<BlogPostData | null> {
-  if (!slug || !/^[a-z0-9-]+$/i.test(slug)) return of(null);
+): Observable<BlogPostResolution> {
+  if (!slug || !/^[a-z0-9-]+$/i.test(slug)) {
+    setBlogNotFoundSeo(seo, slug);
+    return of({ status: 'not-found', slug });
+  }
 
   // Use relative path to work with subdirectory deployments (GitHub Pages)
   return http.get(`content/blog/${slug}.md`, { responseType: 'text' }).pipe(
-    map((raw) => {
+    map((raw): BlogPostResolution => {
       if (
         raw.trim().toLowerCase().startsWith('<!doctype html>') ||
         raw.trim().toLowerCase().startsWith('<html')
       ) {
-        throw new Error('Not found');
+        setBlogNotFoundSeo(seo, slug);
+        return { status: 'not-found', slug };
       }
 
       const { meta, body } = parseFrontmatter(raw);
@@ -434,13 +461,19 @@ export function fetchBlogPost(
         type: 'article',
       });
 
-      return data;
+      return { status: 'found', post: data };
     }),
-    catchError(() => of(null)),
+    catchError((error: unknown): Observable<BlogPostResolution> => {
+      if (isHttpNotFoundError(error)) {
+        setBlogNotFoundSeo(seo, slug);
+        return of({ status: 'not-found', slug });
+      }
+      return of({ status: 'error', slug, error });
+    }),
   );
 }
 
-export const blogPostResolver: ResolveFn<BlogPostData | null> = (route: ActivatedRouteSnapshot) => {
+export const blogPostResolver: ResolveFn<BlogPostResolution> = (route: ActivatedRouteSnapshot) => {
   const slug = route.paramMap.get('slug') ?? '';
   const http = inject(HttpClient);
   const sanitizer = inject(DomSanitizer);

@@ -28,4 +28,18 @@ describe('app.routes.server', () => {
       expect(serverRoute?.renderMode).toBe(RenderMode.Prerender);
     }
   });
+
+  it('prerenders /404 and serves wildcard routes via RenderMode.Server with HTTP 404', () => {
+    const static404 = serverRoutes.find((route) => route.path === '404');
+    expect(static404?.renderMode).toBe(RenderMode.Prerender);
+
+    for (const wildcardPath of ['docs/**', 'demo/**', '**']) {
+      const wildcardRoute = serverRoutes.find((route) => route.path === wildcardPath);
+      expect(wildcardRoute, `Expected server route for ${wildcardPath}`).toBeDefined();
+      expect(wildcardRoute?.renderMode).toBe(RenderMode.Server);
+      expect(wildcardRoute && 'status' in wildcardRoute ? wildcardRoute.status : undefined).toBe(
+        404,
+      );
+    }
+  });
 });

@@ -15,6 +15,7 @@ describe('serviceDetailResolver', () => {
     };
     seoSpy = {
       updateMetadata: vi.fn(),
+      setNotFound: vi.fn(),
     };
 
     TestBed.configureTestingModule({
@@ -43,7 +44,8 @@ describe('serviceDetailResolver', () => {
     const result = (await TestBed.runInInjectionContext(() =>
       serviceDetailResolver(route, state),
     )) as any;
-    expect(result.service.description).toContain('[v21 Legacy]');
+    expect(result.status).toBe('found');
+    expect(result.config.service.description).toContain('[v21 Legacy]');
   });
 
   it('should resolve v22 service detail when version is v22', async () => {
@@ -62,10 +64,32 @@ describe('serviceDetailResolver', () => {
     const result = (await TestBed.runInInjectionContext(() =>
       serviceDetailResolver(route, state),
     )) as any;
-    expect(result.service.description).not.toContain('[v21 Legacy]');
+    expect(result.status).toBe('found');
+    expect(result.config.service.description).not.toContain('[v21 Legacy]');
   });
 
-  it('should resolve all sections and interfaces in both v21 and v22 and handle redirects', async () => {
+  it('returns version-unavailable without redirecting when viewing a v22-only doc on v21', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    const res = await resolveServiceDetailData(
+      'core',
+      'inject-error-boundary-reporter',
+      'v21',
+      seoSpy,
+    );
+
+    expect(res.status).toBe('version-unavailable');
+    if (res.status === 'version-unavailable') {
+      expect(res.itemName).toBe('injectErrorBoundaryReporter');
+      expect(res.currentVersion).toBe('v21');
+      expect(res.availableVersion).toBe('v22');
+      expect(res.backRoute).toBe('/docs/core');
+      expect(res.sectionLabel).toBe('Core');
+    }
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+
+  it('should resolve all sections and interfaces in both v21 and v22 and return not-found without redirecting', async () => {
     const { resolveServiceDetailData } = await import('./service-detail.resolver');
     const sections = [
       'core',
@@ -80,29 +104,25 @@ describe('serviceDetailResolver', () => {
 
     for (const version of ['v21', 'v22'] as const) {
       for (const sec of sections) {
-        // Test with unknown itemId to trigger sectionData lookup + not-found redirect
-        const res = await resolveServiceDetailData(
-          sec,
-          'non-existent-id',
-          version,
-          routerSpy,
-          seoSpy,
-        );
-        expect(res).toBeNull();
-        expect(routerSpy.navigate).toHaveBeenCalledWith([`/docs/${sec}`]);
+        const res = await resolveServiceDetailData(sec, 'non-existent-id', version, seoSpy);
+        expect(res.status).toBe('not-found');
+        if (res.status === 'not-found') {
+          expect(res.backRoute).toBe(`/docs/${sec}`);
+          expect(res.requestedPath).toBe(`/docs/${sec}/non-existent-id`);
+        }
+        expect(routerSpy.navigate).not.toHaveBeenCalled();
       }
     }
 
-    // Invalid section redirects to /docs
-    const invalidRes = await resolveServiceDetailData(
-      'invalid-section',
-      'any',
-      'v22',
-      routerSpy,
-      seoSpy,
-    );
-    expect(invalidRes).toBeNull();
-    expect(routerSpy.navigate).toHaveBeenCalledWith(['/docs']);
+    // Invalid section returns not-found without calling router.navigate
+    const invalidRes = await resolveServiceDetailData('invalid-section', 'any', 'v22', seoSpy);
+    expect(invalidRes.status).toBe('not-found');
+    if (invalidRes.status === 'not-found') {
+      expect(invalidRes.backRoute).toBe('/docs');
+      expect(invalidRes.requestedPath).toBe('/docs/invalid-section/any');
+    }
+    expect(seoSpy.setNotFound).toHaveBeenCalledWith('/docs/invalid-section/any');
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
 
     // Resolve valid items in security, worker-http, storage, openlayers to cover getInterfaces and paramName branches
     const { SECURITY_SERVICES } = await import('../data/v22/security.data');
@@ -117,37 +137,37 @@ describe('serviceDetailResolver', () => {
         url: [{ path: 'security' }],
         paramMap: { get: (k: string) => (k === 'service' ? SECURITY_SERVICES[0].id : null) },
       } as any;
-      const secRes = await TestBed.runInInjectionContext(() =>
+      const secRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(secRoute, {} as any),
-      );
-      expect(secRes).toBeTruthy();
+      )) as any;
+      expect(secRes.status).toBe('found');
 
       const whRoute = {
         url: [{ path: 'worker-http' }],
         paramMap: { get: (k: string) => (k === 'entry' ? WORKER_HTTP_ENTRIES[0].id : null) },
       } as any;
-      const whRes = await TestBed.runInInjectionContext(() =>
+      const whRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(whRoute, {} as any),
-      );
-      expect(whRes).toBeTruthy();
+      )) as any;
+      expect(whRes.status).toBe('found');
 
       const olRoute = {
         url: [{ path: 'openlayers' }],
         paramMap: { get: (k: string) => (k === 'component' ? OPENLAYERS_SERVICES[0].id : null) },
       } as any;
-      const olRes = await TestBed.runInInjectionContext(() =>
+      const olRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(olRoute, {} as any),
-      );
-      expect(olRes).toBeTruthy();
+      )) as any;
+      expect(olRes.status).toBe('found');
 
       const storageRoute = {
         url: [{ path: 'storage' }],
         paramMap: { get: (k: string) => (k === 'service' ? STORAGE_SERVICES[0].id : null) },
       } as any;
-      const stRes = await TestBed.runInInjectionContext(() =>
+      const stRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(storageRoute, {} as any),
-      );
-      expect(stRes).toBeTruthy();
+      )) as any;
+      expect(stRes.status).toBe('found');
     }
   });
 });

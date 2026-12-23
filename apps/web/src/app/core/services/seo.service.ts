@@ -9,6 +9,7 @@ export interface SeoMetadata {
   image?: string;
   url?: string;
   type?: string;
+  robots?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -40,6 +41,11 @@ export class SeoService {
     if (config.keywords) {
       this.meta.updateTag({ name: 'keywords', content: config.keywords });
     }
+    if (config.robots) {
+      this.meta.updateTag({ name: 'robots', content: config.robots });
+    } else {
+      this.clearRobots();
+    }
 
     // 3. Open Graph
     this.meta.updateTag({ property: 'og:title', content: fullTitle });
@@ -58,6 +64,20 @@ export class SeoService {
 
     // 5. Canonical URL
     this.updateCanonicalUrl(url);
+  }
+
+  setNotFound(path?: string): void {
+    this.updateMetadata({
+      title: 'Not Found',
+      description:
+        'The requested page could not be found. Search the Angular Helpers documentation or browse a valid section.',
+      url: path ?? this.router?.url ?? '/404',
+      robots: 'noindex, nofollow',
+    });
+  }
+
+  clearRobots(): void {
+    this.meta.removeTag('name="robots"');
   }
 
   private resolveCanonicalUrl(explicitUrl?: string): string {

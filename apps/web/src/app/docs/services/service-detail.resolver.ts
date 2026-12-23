@@ -1,12 +1,38 @@
-import { type ResolveFn, Router } from '@angular/router';
+import { type ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
-import { DocsVersionService } from '../services/docs-version.service';
+import { AngularVersion, DocsVersionService } from '../services/docs-version.service';
+import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import {
   type ServiceDetailConfig,
   type InterfaceDoc,
 } from '../feature/unified-service-detail/unified-service-detail.component';
 import type { ServiceDoc } from '../models/doc-meta.model';
 import { SeoService } from '../../core/services/seo.service';
+
+export type ServiceDetailResolution =
+  | {
+      readonly status: 'found';
+      readonly config: ServiceDetailConfig;
+    }
+  | {
+      readonly status: 'version-unavailable';
+      readonly section: string;
+      readonly itemId: string;
+      readonly itemName: string;
+      readonly currentVersion: AngularVersion;
+      readonly availableVersion: AngularVersion;
+      readonly backRoute: string;
+      readonly backLabel: string;
+      readonly sectionLabel: string;
+    }
+  | {
+      readonly status: 'not-found';
+      readonly section: string;
+      readonly itemId: string;
+      readonly backRoute: string;
+      readonly backLabel: string;
+      readonly requestedPath: string;
+    };
 
 async function loadSectionData(
   section: string,
@@ -116,48 +142,112 @@ async function loadSectionData(
   }
 }
 
+function findNavMetadata(section: string, routePath: string) {
+  const lib = DOCS_NAV_LIBRARIES.find((entry) => entry.id === section);
+  if (!lib) {
+    return { lib: undefined, navItem: undefined };
+  }
+  for (const navSection of lib.sections) {
+    const match = navSection.items.find((item) => item.route === routePath);
+    if (match) {
+      return { lib, navItem: match };
+    }
+  }
+  return { lib, navItem: undefined };
+}
+
 export async function resolveServiceDetailData(
   section: string,
   itemId: string,
-  version: 'v21' | 'v22',
-  router: Router,
+  version: AngularVersion | 'v21' | 'v22',
   seo: SeoService,
-): Promise<ServiceDetailConfig | null> {
-  const isV21 = version === 'v21';
+): Promise<ServiceDetailResolution> {
+  const normalizedVersion = version === 'v21' ? AngularVersion.v21 : AngularVersion.v22;
+  const isV21 = normalizedVersion === AngularVersion.v21;
   const sectionData = await loadSectionData(section, isV21);
 
-  // Safety check for invalid section - redirect to docs
   if (!sectionData) {
-    await router.navigate(['/docs']);
-    return null;
+    const requestedPath = itemId ? `/docs/${section}/${itemId}` : `/docs/${section}`;
+    seo.setNotFound(requestedPath);
+    return {
+      status: 'not-found',
+      section,
+      itemId,
+      backRoute: '/docs',
+      backLabel: 'docs',
+      requestedPath,
+    };
   }
 
   const item = sectionData.dataSource.find((s) => s.id === itemId);
 
-  // If service not found, redirect to section overview
-  if (!item) {
-    await router.navigate([sectionData.backRoute]);
-    return null;
+  if (item) {
+    seo.updateMetadata({
+      title: item.name,
+      description: item.description,
+      url: `${sectionData.backRoute}/${itemId}`,
+    });
+
+    return {
+      status: 'found',
+      config: {
+        service: item,
+        section: section as ServiceDetailConfig['section'],
+        backRoute: sectionData.backRoute,
+        backLabel: sectionData.backLabel,
+        interfaces: sectionData.interfacesMap?.[itemId],
+      },
+    };
   }
 
-  // Update SEO Metadata dynamically
-  seo.updateMetadata({
-    title: item.name,
-    description: item.description,
-    url: `${sectionData.backRoute}/${itemId}`,
-  });
+  // Absent from active version: check DOCS_NAV_LIBRARIES (`since`) and alternate version dataset
+  const routePath = `${sectionData.backRoute}/${itemId}`;
+  const { lib, navItem } = findNavMetadata(section, routePath);
+  const alternateVersion = isV21 ? AngularVersion.v22 : AngularVersion.v21;
+  const alternateSectionData = await loadSectionData(
+    section,
+    alternateVersion === AngularVersion.v21,
+  );
+  const alternateItem = alternateSectionData?.dataSource.find((s) => s.id === itemId);
 
+  if (alternateItem || (navItem?.since && navItem.since !== normalizedVersion)) {
+    const availableVersion = alternateItem
+      ? alternateVersion
+      : (navItem?.since ?? AngularVersion.v22);
+    const itemName = alternateItem?.name ?? navItem?.label ?? itemId;
+    const sectionLabel = lib?.label ?? sectionData.backLabel;
+
+    seo.updateMetadata({
+      title: `${itemName} (${availableVersion})`,
+      description: `${itemName} is available starting in Angular ${availableVersion}.`,
+      url: routePath,
+    });
+
+    return {
+      status: 'version-unavailable',
+      section,
+      itemId,
+      itemName,
+      currentVersion: normalizedVersion,
+      availableVersion,
+      backRoute: sectionData.backRoute,
+      backLabel: sectionData.backLabel,
+      sectionLabel,
+    };
+  }
+
+  seo.setNotFound(routePath);
   return {
-    service: item,
-    section: section as ServiceDetailConfig['section'],
+    status: 'not-found',
+    section,
+    itemId,
     backRoute: sectionData.backRoute,
     backLabel: sectionData.backLabel,
-    interfaces: sectionData.interfacesMap?.[itemId],
+    requestedPath: routePath,
   };
 }
 
-export const serviceDetailResolver: ResolveFn<ServiceDetailConfig> = async (route) => {
-  const router = inject(Router);
+export const serviceDetailResolver: ResolveFn<ServiceDetailResolution> = async (route) => {
   const seo = inject(SeoService);
   const versionService = inject(DocsVersionService);
 
@@ -170,12 +260,13 @@ export const serviceDetailResolver: ResolveFn<ServiceDetailConfig> = async (rout
         : 'service';
   const itemId = route.paramMap.get(paramName) ?? '';
 
-  const result = await resolveServiceDetailData(
-    section,
-    itemId,
-    versionService.version(),
-    router,
-    seo,
-  );
-  return result as ServiceDetailConfig;
+  const versionParam = route.queryParamMap?.get('v');
+  const activeVersion =
+    versionParam === '21'
+      ? AngularVersion.v21
+      : versionParam === '22'
+        ? AngularVersion.v22
+        : versionService.version();
+
+  return resolveServiceDetailData(section, itemId, activeVersion, seo);
 };

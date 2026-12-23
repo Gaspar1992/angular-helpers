@@ -85,6 +85,15 @@ export const DEMO_ROUTES: Routes = [
         resolve: { seo: demoSeoResolver },
         title: formatDemoDocumentTitle('/demo/yjs'),
       },
+      {
+        path: '**',
+        loadComponent: () =>
+          import('../shared/components/not-found/not-found.component').then(
+            (m) => m.NotFoundComponent,
+          ),
+        title: 'Not Found — Angular Helpers',
+        data: { scoped: true },
+      },
     ],
   },
 ];

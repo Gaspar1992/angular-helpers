@@ -16,6 +16,18 @@ function getDocSlugs(libId: string): string[] {
 
 export const serverRoutes: ServerRoute[] = [
   {
+    path: '',
+    renderMode: RenderMode.Prerender,
+  },
+  {
+    path: 'docs',
+    renderMode: RenderMode.Prerender,
+  },
+  ...DOCS_NAV_LIBRARIES.map((lib) => ({
+    path: lib.overviewRoute.replace(/^\//, ''),
+    renderMode: RenderMode.Prerender as const,
+  })),
+  {
     path: 'docs/core/:entry',
     renderMode: RenderMode.Prerender,
     async getPrerenderParams() {
@@ -91,6 +103,10 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Prerender as const,
   })),
   {
+    path: 'blog',
+    renderMode: RenderMode.Prerender,
+  },
+  {
     path: 'blog/:slug',
     renderMode: RenderMode.Prerender,
     async getPrerenderParams() {
@@ -98,7 +114,22 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
-    path: '**',
+    path: '404',
     renderMode: RenderMode.Prerender,
+  },
+  {
+    path: 'docs/**',
+    renderMode: RenderMode.Server,
+    status: 404,
+  },
+  {
+    path: 'demo/**',
+    renderMode: RenderMode.Server,
+    status: 404,
+  },
+  {
+    path: '**',
+    renderMode: RenderMode.Server,
+    status: 404,
   },
 ];

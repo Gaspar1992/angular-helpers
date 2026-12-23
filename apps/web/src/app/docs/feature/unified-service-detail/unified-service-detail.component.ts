@@ -8,16 +8,20 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { PACKAGES } from '../../../core/config/packages.data';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import {
   DocsMarkdownService,
   type ServiceDetailMarkdownData,
 } from '../../services/docs-markdown.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
+import type { ServiceDetailResolution } from '../../services/service-detail.resolver';
 import {
   type ServiceDoc,
   type ApiRow,
@@ -60,317 +64,398 @@ const INTERFACE_COLUMNS = [
 @Component({
   selector: 'app-unified-service-detail',
   imports: [
+    RouterLink,
     DocsPageHeaderComponent,
     DocsApiTableComponent,
     CodeBlockComponent,
     DocsTabsComponent,
     PackageManagerSwitcherComponent,
+    NotFoundComponent,
   ],
   template: `
-    <div class="max-width-container py-12 sm:py-16 max-w-[900px]">
-      @if (service(); as s) {
-        <app-docs-page-header
-          [title]="s.name"
-          [lead]="s.description"
-          [scope]="s.scope"
-          [requiresSecureContext]="s.requiresSecureContext ?? false"
-        />
-
-        @if (npmPackage(); as pkg) {
-          <div class="mb-6">
-            <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
+    @if (notFoundResolution(); as missing) {
+      <app-not-found [scoped]="true" [requestedPathOverride]="missing.requestedPath" />
+    } @else if (versionUnavailableResolution(); as unavailable) {
+      <div class="max-width-container py-12 sm:py-16 max-w-[900px]">
+        <section
+          aria-labelledby="version-unavailable-heading"
+          data-testid="version-unavailable-panel"
+          class="rounded-2xl border border-warning/30 bg-base-200/80 p-6 sm:p-10 shadow-xl space-y-6"
+        >
+          <div class="flex flex-wrap items-center gap-3">
+            <span
+              class="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-wider text-warning"
+            >
+              Requires Angular {{ unavailable.availableVersion }}
+            </span>
+            <span class="font-mono text-xs text-text-muted">
+              Viewing Angular {{ unavailable.currentVersion }}
+            </span>
           </div>
-        }
 
-        @if (hasBrowserSupport() || hasNotes()) {
-          <section
-            aria-label="Service metadata"
-            class="grid grid-cols-1 gap-4 mb-8"
-            [class.md:grid-cols-2]="hasBrowserSupport() && hasNotes()"
-          >
-            @if (hasBrowserSupport()) {
-              <div
-                class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
-                data-testid="browser-support-card"
-              >
-                <h2
-                  class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
-                >
-                  Browser Support
-                </h2>
-                <p class="text-sm text-base-content/85 font-medium leading-relaxed break-words">
-                  {{ s.browserSupport }}
-                </p>
-              </div>
-            }
-
-            @if (hasNotes()) {
-              <div
-                class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
-                data-testid="usage-notes-card"
-              >
-                <h2
-                  class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
-                >
-                  Usage Notes
-                </h2>
-                <ul class="text-sm text-base-content/85 space-y-1.5 leading-relaxed">
-                  @for (note of s.notes; track note) {
-                    <li class="flex items-start gap-2">
-                      <span class="text-primary/70 select-none" aria-hidden="true">•</span>
-                      <span class="min-w-0 break-words">
-                        @for (seg of parseNoteSegments(note); track $index) {
-                          @if (seg.isCode) {
-                            <code class="docs-inline-code">{{ seg.text }}</code>
-                          } @else {
-                            {{ seg.text }}
-                          }
-                        }
-                      </span>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
-          </section>
-        }
-
-        @if (s.fnVersion && s.methods.length > 0) {
-          <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
-            <span class="text-xs font-black uppercase tracking-widest text-base-content/70 ml-2"
-              >API Variant</span
+          <div class="space-y-3">
+            <h1
+              id="version-unavailable-heading"
+              class="text-2xl sm:text-3xl font-bold tracking-tight text-base-content m-0"
             >
-            <div
-              class="flex gap-1.5 p-1 bg-base-content/5 rounded-2xl border border-border-subtle shadow-inner"
-            >
-              <button
-                type="button"
-                class="px-5 py-2 text-sm font-bold rounded-xl transition-all"
-                [class.bg-primary]="apiVariant() === 'service'"
-                [class.text-primary-content]="apiVariant() === 'service'"
-                [class.shadow-lg]="apiVariant() === 'service'"
-                [class.text-base-content/70]="apiVariant() !== 'service'"
-                [class.hover:text-base-content]="apiVariant() !== 'service'"
-                [attr.aria-pressed]="apiVariant() === 'service'"
-                (click)="apiVariant.set('service')"
-              >
-                Service
-              </button>
-              <button
-                type="button"
-                class="px-5 py-2 text-sm font-bold rounded-xl transition-all"
-                [class.bg-primary]="apiVariant() === 'fn'"
-                [class.text-primary-content]="apiVariant() === 'fn'"
-                [class.shadow-lg]="apiVariant() === 'fn'"
-                [class.text-base-content/70]="apiVariant() !== 'fn'"
-                [class.hover:text-base-content]="apiVariant() !== 'fn'"
-                [attr.aria-pressed]="apiVariant() === 'fn'"
-                (click)="apiVariant.set('fn')"
-              >
-                Function
-              </button>
-            </div>
+              {{ unavailable.itemName }} is not available in Angular
+              {{ unavailable.currentVersion }}
+            </h1>
+            <p class="text-base leading-relaxed text-text-secondary max-w-2xl m-0">
+              <code class="docs-inline-code">{{ unavailable.itemName }}</code> is available starting
+              in Angular {{ unavailable.availableVersion }}. Switch documentation versions to read
+              this API reference, or browse the {{ unavailable.sectionLabel }} overview.
+            </p>
           </div>
-        }
 
-        <app-docs-tabs
-          [tabs]="contentTabs()"
-          [activeTab]="activeTab()"
-          (tabChange)="activeTab.set($event)"
-        />
-
-        @switch (activeTab()) {
-          @case ('api') {
-            <div
-              id="panel-api"
-              role="tabpanel"
-              aria-labelledby="tab-api"
-              class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              data-testid="switch-version-btn"
+              (click)="switchToVersion(unavailable.availableVersion)"
+              class="btn btn-primary rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <app-code-block language="ts" filename="example.ts" [code]="importExample()" />
+              Switch to Angular {{ unavailable.availableVersion }}
+            </button>
+            <a
+              [routerLink]="unavailable.backRoute"
+              queryParamsHandling="merge"
+              data-testid="version-unavailable-overview-link"
+              class="btn rounded-lg border border-border bg-base-100 px-5 text-sm font-medium text-base-content hover:border-primary/40 hover:bg-base-300/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Open {{ unavailable.sectionLabel }} overview
+            </a>
+          </div>
+        </section>
+      </div>
+    } @else {
+      <div class="max-width-container py-12 sm:py-16 max-w-[900px]">
+        @if (service(); as s) {
+          <app-docs-page-header
+            [title]="s.name"
+            [lead]="s.description"
+            [scope]="s.scope"
+            [requiresSecureContext]="s.requiresSecureContext ?? false"
+          />
 
-              @if (hasInputs()) {
-                <h2
-                  class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
-                >
-                  <span class="text-primary/60">#</span> Inputs
-                </h2>
-                <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
-              }
-
-              @if (hasOutputs()) {
-                <h2
-                  class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
-                >
-                  <span class="text-primary/60">#</span> Outputs
-                </h2>
-                <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
-              }
-
-              @if (hasMethods()) {
-                <h2
-                  class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
-                >
-                  <span class="text-primary/60">#</span>
-                  {{ apiVariant() === 'fn' ? 'Properties' : 'Methods' }}
-                </h2>
-                <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
-              }
-
-              @if (config()?.interfaces; as interfaces) {
-                @for (iface of interfaces; track iface.name) {
-                  <div class="mt-20">
-                    <h3 class="text-lg font-black text-base-content mb-3 tracking-tight">
-                      {{ iface.name }}
-                    </h3>
-                    <p class="text-base text-base-content/70 mb-6 font-medium leading-relaxed">
-                      {{ iface.description }}
-                    </p>
-                    <app-docs-api-table [columns]="INTERFACE_COLUMNS" [rows]="iface.properties" />
-                  </div>
-                }
-              }
+          @if (npmPackage(); as pkg) {
+            <div class="mb-6">
+              <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
             </div>
           }
-          @case ('example') {
-            <div
-              id="panel-example"
-              role="tabpanel"
-              aria-labelledby="tab-example"
-              class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+
+          @if (hasBrowserSupport() || hasNotes()) {
+            <section
+              aria-label="Service metadata"
+              class="grid grid-cols-1 gap-4 mb-8"
+              [class.md:grid-cols-2]="hasBrowserSupport() && hasNotes()"
             >
-              <app-code-block language="ts" filename="usage.example.ts" [code]="exampleCode()" />
-            </div>
-          }
-          @case ('guides') {
-            <div
-              id="panel-guides"
-              role="tabpanel"
-              aria-labelledby="tab-guides"
-              class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500 flex flex-col gap-12"
-            >
-              @for (guide of s.guides; track guide.title; let idx = $index) {
+              @if (hasBrowserSupport()) {
                 <div
-                  class="p-8 sm:p-10 bg-base-200/50 backdrop-blur-md border border-border-subtle rounded-3xl shadow-sm relative overflow-hidden"
+                  class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
+                  data-testid="browser-support-card"
                 >
-                  <div
-                    class="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full blur-2xl pointer-events-none"
-                  ></div>
-
                   <h2
-                    class="text-xl sm:text-2xl font-black text-base-content tracking-tight mb-4 flex items-center gap-3"
+                    class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
                   >
-                    <span
-                      class="flex items-center justify-center w-8 h-8 rounded-xl bg-primary/10 text-primary text-sm font-black"
-                      >{{ idx + 1 }}</span
-                    >
-                    {{ guide.title }}
+                    Browser Support
                   </h2>
-
-                  <p
-                    class="text-base text-base-content/75 font-medium leading-relaxed mb-8 max-w-[800px] whitespace-pre-line"
-                  >
-                    {{ guide.description }}
+                  <p class="text-sm text-base-content/85 font-medium leading-relaxed break-words">
+                    {{ s.browserSupport }}
                   </p>
-
-                  @if (guide.files && guide.files.length > 0) {
-                    <div
-                      class="grid grid-cols-1 md:grid-cols-4 gap-6 bg-base-300/30 border border-border-subtle rounded-3xl p-4 min-h-[400px]"
-                    >
-                      <!-- Left Explorer Pane -->
-                      <div
-                        class="col-span-1 flex flex-col gap-2 bg-base-200/60 p-4 rounded-2xl border border-border-subtle h-fit"
-                      >
-                        <span
-                          class="text-[0.6rem] font-black uppercase tracking-widest text-text-muted mb-2 ml-1"
-                          >📂 Explorer</span
-                        >
-                        <div class="flex flex-col gap-1">
-                          @for (file of guide.files; track file.name) {
-                            <button
-                              type="button"
-                              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-bold font-mono transition-all select-none w-full cursor-pointer"
-                              [class.bg-primary]="
-                                getActiveFile(idx, guide.files).name === file.name
-                              "
-                              [class.text-primary-content]="
-                                getActiveFile(idx, guide.files).name === file.name
-                              "
-                              [class.shadow-md]="getActiveFile(idx, guide.files).name === file.name"
-                              [class.bg-base-content/5]="
-                                getActiveFile(idx, guide.files).name !== file.name
-                              "
-                              [class.text-base-content/60]="
-                                getActiveFile(idx, guide.files).name !== file.name
-                              "
-                              [class.hover:bg-base-content/10]="
-                                getActiveFile(idx, guide.files).name !== file.name
-                              "
-                              [class.hover:text-base-content]="
-                                getActiveFile(idx, guide.files).name !== file.name
-                              "
-                              (click)="selectFile(idx, file.name)"
-                            >
-                              @if (file.name.endsWith('.ts')) {
-                                <span
-                                  class="text-[0.55rem] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1 py-0.5 rounded font-black tracking-wide"
-                                  >TS</span
-                                >
-                              } @else if (file.name.endsWith('.html')) {
-                                <span
-                                  class="text-[0.55rem] bg-orange-500/10 text-orange-400 border border-orange-500/20 px-1 py-0.5 rounded font-black tracking-wide"
-                                  >HTML</span
-                                >
-                              } @else {
-                                <span
-                                  class="text-[0.55rem] bg-base-content/10 text-text-muted border border-border px-1 py-0.5 rounded font-black tracking-wide"
-                                  >TXT</span
-                                >
-                              }
-                              <span class="truncate flex-1">{{ file.name }}</span>
-                            </button>
-                          }
-                        </div>
-                      </div>
-
-                      <!-- Right Code Pane -->
-                      <div class="col-span-1 md:col-span-3 flex flex-col justify-between">
-                        <div class="animate-in fade-in duration-300">
-                          <app-code-block
-                            [language]="getActiveFile(idx, guide.files).language"
-                            [filename]="getActiveFile(idx, guide.files).name"
-                            [code]="getActiveFile(idx, guide.files).content"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  } @else {
-                    <app-code-block
-                      language="ts"
-                      [filename]="'pattern-' + (idx + 1) + '.ts'"
-                      [code]="guide.code || ''"
-                    />
-                  }
                 </div>
               }
+
+              @if (hasNotes()) {
+                <div
+                  class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
+                  data-testid="usage-notes-card"
+                >
+                  <h2
+                    class="text-[11px] font-bold uppercase tracking-widest text-text-muted mb-2 leading-none"
+                  >
+                    Usage Notes
+                  </h2>
+                  <ul class="text-sm text-base-content/85 space-y-1.5 leading-relaxed">
+                    @for (note of s.notes; track note) {
+                      <li class="flex items-start gap-2">
+                        <span class="text-primary/70 select-none" aria-hidden="true">•</span>
+                        <span class="min-w-0 break-words">
+                          @for (seg of parseNoteSegments(note); track $index) {
+                            @if (seg.isCode) {
+                              <code class="docs-inline-code">{{ seg.text }}</code>
+                            } @else {
+                              {{ seg.text }}
+                            }
+                          }
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </section>
+          }
+
+          @if (s.fnVersion && s.methods.length > 0) {
+            <div class="demo-card flex flex-wrap items-center gap-4 p-3.5 px-5 mb-8">
+              <span class="text-xs font-black uppercase tracking-widest text-base-content/70 ml-2"
+                >API Variant</span
+              >
+              <div
+                class="flex gap-1.5 p-1 bg-base-content/5 rounded-2xl border border-border-subtle shadow-inner"
+              >
+                <button
+                  type="button"
+                  class="px-5 py-2 text-sm font-bold rounded-xl transition-all"
+                  [class.bg-primary]="apiVariant() === 'service'"
+                  [class.text-primary-content]="apiVariant() === 'service'"
+                  [class.shadow-lg]="apiVariant() === 'service'"
+                  [class.text-base-content/70]="apiVariant() !== 'service'"
+                  [class.hover:text-base-content]="apiVariant() !== 'service'"
+                  [attr.aria-pressed]="apiVariant() === 'service'"
+                  (click)="apiVariant.set('service')"
+                >
+                  Service
+                </button>
+                <button
+                  type="button"
+                  class="px-5 py-2 text-sm font-bold rounded-xl transition-all"
+                  [class.bg-primary]="apiVariant() === 'fn'"
+                  [class.text-primary-content]="apiVariant() === 'fn'"
+                  [class.shadow-lg]="apiVariant() === 'fn'"
+                  [class.text-base-content/70]="apiVariant() !== 'fn'"
+                  [class.hover:text-base-content]="apiVariant() !== 'fn'"
+                  [attr.aria-pressed]="apiVariant() === 'fn'"
+                  (click)="apiVariant.set('fn')"
+                >
+                  Function
+                </button>
+              </div>
             </div>
           }
+
+          <app-docs-tabs
+            [tabs]="contentTabs()"
+            [activeTab]="activeTab()"
+            (tabChange)="activeTab.set($event)"
+          />
+
+          @switch (activeTab()) {
+            @case ('api') {
+              <div
+                id="panel-api"
+                role="tabpanel"
+                aria-labelledby="tab-api"
+                class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+              >
+                <app-code-block language="ts" filename="example.ts" [code]="importExample()" />
+
+                @if (hasInputs()) {
+                  <h2
+                    class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
+                  >
+                    <span class="text-primary/60">#</span> Inputs
+                  </h2>
+                  <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
+                }
+
+                @if (hasOutputs()) {
+                  <h2
+                    class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
+                  >
+                    <span class="text-primary/60">#</span> Outputs
+                  </h2>
+                  <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
+                }
+
+                @if (hasMethods()) {
+                  <h2
+                    class="text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2"
+                  >
+                    <span class="text-primary/60">#</span>
+                    {{ apiVariant() === 'fn' ? 'Properties' : 'Methods' }}
+                  </h2>
+                  <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
+                }
+
+                @if (resolvedConfig()?.interfaces; as interfaces) {
+                  @for (iface of interfaces; track iface.name) {
+                    <div class="mt-20">
+                      <h3 class="text-lg font-black text-base-content mb-3 tracking-tight">
+                        {{ iface.name }}
+                      </h3>
+                      <p class="text-base text-base-content/70 mb-6 font-medium leading-relaxed">
+                        {{ iface.description }}
+                      </p>
+                      <app-docs-api-table [columns]="INTERFACE_COLUMNS" [rows]="iface.properties" />
+                    </div>
+                  }
+                }
+              </div>
+            }
+            @case ('example') {
+              <div
+                id="panel-example"
+                role="tabpanel"
+                aria-labelledby="tab-example"
+                class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+              >
+                <app-code-block language="ts" filename="usage.example.ts" [code]="exampleCode()" />
+              </div>
+            }
+            @case ('guides') {
+              <div
+                id="panel-guides"
+                role="tabpanel"
+                aria-labelledby="tab-guides"
+                class="mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500 flex flex-col gap-12"
+              >
+                @for (guide of s.guides; track guide.title; let idx = $index) {
+                  <div
+                    class="p-8 sm:p-10 bg-base-200/50 backdrop-blur-md border border-border-subtle rounded-3xl shadow-sm relative overflow-hidden"
+                  >
+                    <div
+                      class="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full blur-2xl pointer-events-none"
+                    ></div>
+
+                    <h2
+                      class="text-xl sm:text-2xl font-black text-base-content tracking-tight mb-4 flex items-center gap-3"
+                    >
+                      <span
+                        class="flex items-center justify-center w-8 h-8 rounded-xl bg-primary/10 text-primary text-sm font-black"
+                        >{{ idx + 1 }}</span
+                      >
+                      {{ guide.title }}
+                    </h2>
+
+                    <p
+                      class="text-base text-base-content/75 font-medium leading-relaxed mb-8 max-w-[800px] whitespace-pre-line"
+                    >
+                      {{ guide.description }}
+                    </p>
+
+                    @if (guide.files && guide.files.length > 0) {
+                      <div
+                        class="grid grid-cols-1 md:grid-cols-4 gap-6 bg-base-300/30 border border-border-subtle rounded-3xl p-4 min-h-[400px]"
+                      >
+                        <!-- Left Explorer Pane -->
+                        <div
+                          class="col-span-1 flex flex-col gap-2 bg-base-200/60 p-4 rounded-2xl border border-border-subtle h-fit"
+                        >
+                          <span
+                            class="text-[0.6rem] font-black uppercase tracking-widest text-text-muted mb-2 ml-1"
+                            >📂 Explorer</span
+                          >
+                          <div class="flex flex-col gap-1">
+                            @for (file of guide.files; track file.name) {
+                              <button
+                                type="button"
+                                class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-bold font-mono transition-all select-none w-full cursor-pointer"
+                                [class.bg-primary]="
+                                  getActiveFile(idx, guide.files).name === file.name
+                                "
+                                [class.text-primary-content]="
+                                  getActiveFile(idx, guide.files).name === file.name
+                                "
+                                [class.shadow-md]="
+                                  getActiveFile(idx, guide.files).name === file.name
+                                "
+                                [class.bg-base-content/5]="
+                                  getActiveFile(idx, guide.files).name !== file.name
+                                "
+                                [class.text-base-content/60]="
+                                  getActiveFile(idx, guide.files).name !== file.name
+                                "
+                                [class.hover:bg-base-content/10]="
+                                  getActiveFile(idx, guide.files).name !== file.name
+                                "
+                                [class.hover:text-base-content]="
+                                  getActiveFile(idx, guide.files).name !== file.name
+                                "
+                                (click)="selectFile(idx, file.name)"
+                              >
+                                @if (file.name.endsWith('.ts')) {
+                                  <span
+                                    class="text-[0.55rem] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1 py-0.5 rounded font-black tracking-wide"
+                                    >TS</span
+                                  >
+                                } @else if (file.name.endsWith('.html')) {
+                                  <span
+                                    class="text-[0.55rem] bg-orange-500/10 text-orange-400 border border-orange-500/20 px-1 py-0.5 rounded font-black tracking-wide"
+                                    >HTML</span
+                                  >
+                                } @else {
+                                  <span
+                                    class="text-[0.55rem] bg-base-content/10 text-text-muted border border-border px-1 py-0.5 rounded font-black tracking-wide"
+                                    >TXT</span
+                                  >
+                                }
+                                <span class="truncate flex-1">{{ file.name }}</span>
+                              </button>
+                            }
+                          </div>
+                        </div>
+
+                        <!-- Right Code Pane -->
+                        <div class="col-span-1 md:col-span-3 flex flex-col justify-between">
+                          <div class="animate-in fade-in duration-300">
+                            <app-code-block
+                              [language]="getActiveFile(idx, guide.files).language"
+                              [filename]="getActiveFile(idx, guide.files).name"
+                              [code]="getActiveFile(idx, guide.files).content"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    } @else {
+                      <app-code-block
+                        language="ts"
+                        [filename]="'pattern-' + (idx + 1) + '.ts'"
+                        [code]="guide.code || ''"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+            }
+          }
         }
-      }
-    </div>
+      </div>
+    }
   `,
   styles: [],
 })
 export class UnifiedServiceDetailComponent {
-  /** Config provided by router resolver via withComponentInputBinding */
-  readonly config = input<ServiceDetailConfig | undefined>(undefined);
+  /** Config or typed resolution provided by router resolver via withComponentInputBinding */
+  readonly config = input<ServiceDetailResolution | ServiceDetailConfig | undefined>(undefined);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: ServiceDetailMarkdownData;
 
+  protected readonly resolvedConfig = computed<ServiceDetailConfig | undefined>(() => {
+    const val = this.config();
+    if (!val) return undefined;
+    if ('status' in val) {
+      return val.status === 'found' ? val.config : undefined;
+    }
+    return val;
+  });
+
+  protected readonly versionUnavailableResolution = computed(() => {
+    const val = this.config();
+    return val && 'status' in val && val.status === 'version-unavailable' ? val : undefined;
+  });
+
+  protected readonly notFoundResolution = computed(() => {
+    const val = this.config();
+    return val && 'status' in val && val.status === 'not-found' ? val : undefined;
+  });
+
   constructor() {
     effect(() => {
-      const cfg = this.config();
+      const cfg = this.resolvedConfig();
       if (cfg) {
         const entry: ServiceDetailMarkdownData = { kind: 'service-detail', config: cfg };
         this.registeredPage = entry;
@@ -388,6 +473,10 @@ export class UnifiedServiceDetailComponent {
     });
   }
 
+  protected switchToVersion(version: AngularVersion): void {
+    this.docsVersion.setVersion(version);
+  }
+
   protected readonly contentTabs = computed<DocTab[]>(() => {
     const s = this.service();
     const tabs: DocTab[] = [
@@ -402,21 +491,21 @@ export class UnifiedServiceDetailComponent {
 
   /** First tab selected by default */
   protected activeTab = linkedSignal({
-    source: () => this.config(),
+    source: () => this.resolvedConfig(),
     computation: () => 'api',
   });
   protected apiVariant = linkedSignal<ServiceDetailConfig | undefined, 'service' | 'fn'>({
-    source: () => this.config(),
+    source: () => this.resolvedConfig(),
     computation: (cfg) => {
       const s = cfg?.service;
       return s?.fnVersion && s.methods.length === 0 ? 'fn' : 'service';
     },
   });
 
-  protected service = computed(() => this.config()?.service);
+  protected service = computed(() => this.resolvedConfig()?.service);
 
   protected readonly npmPackage = computed(() => {
-    const section = this.config()?.section;
+    const section = this.resolvedConfig()?.section;
     if (!section) return null;
     return PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
   });
