@@ -49,11 +49,28 @@ describe('create-package schematic', () => {
       './libs/my-test-lib/src/index.ts',
     ]);
 
-    // Assert package.json has peerDependencies and catalog dependencies
+    // Assert package.json has peerDependencies, exports, catalog dependencies, and Nx build scripts
     const packageJson = JSON.parse(resultTree.readContent('/libs/my-test-lib/package.json'));
     expect(packageJson.peerDependencies['@angular/core']).toBe('^22.0.0');
     expect(packageJson.dependencies['tslib']).toBe('catalog:');
+    expect(packageJson.exports).toEqual({ '.': './src/public-api.ts' });
+    expect(packageJson.scripts['build']).toBe('nx run @angular-helpers/my-test-lib:build');
+    expect(packageJson.scripts['build:prod']).toBe(
+      'nx run @angular-helpers/my-test-lib:build:prod',
+    );
     expect(packageJson.scripts['clean']).toBe('node ../../scripts/clean.js');
+
+    // Assert project.json uses @angular/build:library
+    const projectJson = JSON.parse(resultTree.readContent('/libs/my-test-lib/project.json'));
+    expect(projectJson.targets.compile.executor).toBe('@angular/build:library');
+    expect(projectJson.targets.compile.options.tsConfig).toBe('tsconfig.build.json');
+    expect(projectJson.targets.compile.options.outputPath).toBe('dist/my-test-lib');
+    expect(projectJson.targets.build.dependsOn).toContain('compile');
+    expect(projectJson.targets['build:prod'].dependsOn).toContain('build');
+
+    // Assert ng-package.json has no deprecated ng-packagr schema reference
+    const ngPackageJson = JSON.parse(resultTree.readContent('/libs/my-test-lib/ng-package.json'));
+    expect(ngPackageJson.$schema).toBeUndefined();
   });
 
   it('should validate package name', async () => {

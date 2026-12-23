@@ -1,36 +1,27 @@
 import { makeEnvironmentProviders, type EnvironmentProviders, type Provider } from '@angular/core';
+import type { RegexSecurityDefaults } from './services/regex-security.service';
+import type { SecureStorageConfig } from './services/secure-storage.service';
+import type { SanitizerConfig } from './services/input-sanitizer.service';
+import type { HibpConfig } from './services/hibp.service';
+import type { RateLimiterConfig } from './services/rate-limiter.service';
+import type { CsrfConfig } from './services/csrf.service';
 import {
-  RegexSecurityService,
-  REGEX_SECURITY_DEFAULTS,
-  type RegexSecurityDefaults,
-} from './services/regex-security.service';
-import { RegexAnalyzerService } from './services/regex-analyzer.service';
-import { RegexWorkerPoolService } from './services/regex-worker-pool.service';
-import { WebCryptoService } from './services/web-crypto.service';
-import {
-  SecureStorageService,
-  SECURE_STORAGE_CONFIG,
-  type SecureStorageConfig,
-} from './services/secure-storage.service';
-import {
-  InputSanitizerService,
-  SANITIZER_CONFIG,
-  type SanitizerConfig,
-} from './services/input-sanitizer.service';
-import { PasswordStrengthService } from './services/password-strength.service';
-import { JwtService } from './services/jwt.service';
-import { SensitiveClipboardService } from './services/sensitive-clipboard.service';
-import { HibpService, HIBP_CONFIG, type HibpConfig } from './services/hibp.service';
-import {
-  RateLimiterService,
-  RATE_LIMITER_CONFIG,
-  type RateLimiterConfig,
-} from './services/rate-limiter.service';
-import { CsrfService, CSRF_CONFIG, type CsrfConfig } from './services/csrf.service';
-import { SessionIdleService } from './services/session-idle.service';
-import { SecureMessageService } from './services/secure-message.service';
-import { WebAuthnService } from './services/web-authn.service';
-import { CspService } from './services/csp.service';
+  type SecurityFeature,
+  withRegexSecurity,
+  withWebCrypto,
+  withSecureStorage,
+  withInputSanitizer,
+  withPasswordStrength,
+  withJwt,
+  withSensitiveClipboard,
+  withHibp,
+  withRateLimiter,
+  withCsrf,
+  withSessionIdle,
+  withSecureMessage,
+  withWebAuthn,
+  withCsp,
+} from './features';
 
 export { provideSecurity } from './provide-security';
 
@@ -79,121 +70,92 @@ export const defaultSecurityConfig: SecurityConfig = {
  */
 export function provideSecurityConfig(config: SecurityConfig = {}): EnvironmentProviders {
   const mergedConfig = { ...defaultSecurityConfig, ...config };
-  const services = new Set<Provider>();
-  const extraProviders: Provider[] = [];
+  const features: SecurityFeature[] = [];
 
   if (mergedConfig.enableRegexSecurity) {
-    services.add(RegexAnalyzerService);
-    services.add(RegexWorkerPoolService);
-    services.add(RegexSecurityService);
-    extraProviders.push({
-      provide: REGEX_SECURITY_DEFAULTS,
-      useValue: {
+    features.push(
+      withRegexSecurity({
         defaultTimeout: mergedConfig.defaultTimeout,
         safeMode: mergedConfig.safeMode,
-      },
-    });
+      }),
+    );
   }
-  if (mergedConfig.enableWebCrypto) services.add(WebCryptoService);
-  if (mergedConfig.enableSecureStorage) services.add(SecureStorageService);
-  if (mergedConfig.enableInputSanitizer) services.add(InputSanitizerService);
-  if (mergedConfig.enablePasswordStrength) services.add(PasswordStrengthService);
-  if (mergedConfig.enableJwt) services.add(JwtService);
-  if (mergedConfig.enableSensitiveClipboard) services.add(SensitiveClipboardService);
-  if (mergedConfig.enableHibp) {
-    services.add(WebCryptoService);
-    services.add(HibpService);
-  }
-  if (mergedConfig.enableRateLimiter) services.add(RateLimiterService);
-  if (mergedConfig.enableCsrf) {
-    services.add(WebCryptoService);
-    services.add(CsrfService);
-  }
-  if (mergedConfig.enableSessionIdle) services.add(SessionIdleService);
-  if (mergedConfig.enableSecureMessage) {
-    services.add(WebCryptoService);
-    services.add(SecureMessageService);
-  }
-  if (mergedConfig.enableWebAuthn) services.add(WebAuthnService);
-  if (mergedConfig.enableCsp) services.add(CspService);
+  if (mergedConfig.enableWebCrypto) features.push(withWebCrypto());
+  if (mergedConfig.enableSecureStorage) features.push(withSecureStorage());
+  if (mergedConfig.enableInputSanitizer) features.push(withInputSanitizer());
+  if (mergedConfig.enablePasswordStrength) features.push(withPasswordStrength());
+  if (mergedConfig.enableJwt) features.push(withJwt());
+  if (mergedConfig.enableSensitiveClipboard) features.push(withSensitiveClipboard());
+  if (mergedConfig.enableHibp) features.push(withHibp());
+  if (mergedConfig.enableRateLimiter) features.push(withRateLimiter());
+  if (mergedConfig.enableCsrf) features.push(withCsrf());
+  if (mergedConfig.enableSessionIdle) features.push(withSessionIdle());
+  if (mergedConfig.enableSecureMessage) features.push(withSecureMessage());
+  if (mergedConfig.enableWebAuthn) features.push(withWebAuthn());
+  if (mergedConfig.enableCsp) features.push(withCsp());
 
-  return makeEnvironmentProviders([...services, ...extraProviders]);
+  const providers = new Set<Provider>();
+  for (const feature of features) {
+    for (const provider of feature.providers) {
+      providers.add(provider);
+    }
+  }
+
+  return makeEnvironmentProviders([...providers]);
 }
 
 export function provideRegexSecurity(config?: RegexSecurityDefaults): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    RegexAnalyzerService,
-    RegexWorkerPoolService,
-    RegexSecurityService,
-    ...(config ? [{ provide: REGEX_SECURITY_DEFAULTS, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withRegexSecurity(config).providers);
 }
 
 export function provideWebCrypto(): EnvironmentProviders {
-  return makeEnvironmentProviders([WebCryptoService]);
+  return makeEnvironmentProviders(withWebCrypto().providers);
 }
 
 export function provideSecureStorage(config?: SecureStorageConfig): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    SecureStorageService,
-    ...(config ? [{ provide: SECURE_STORAGE_CONFIG, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withSecureStorage(config).providers);
 }
 
 export function provideInputSanitizer(config?: SanitizerConfig): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    InputSanitizerService,
-    ...(config ? [{ provide: SANITIZER_CONFIG, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withInputSanitizer(config).providers);
 }
 
 export function providePasswordStrength(): EnvironmentProviders {
-  return makeEnvironmentProviders([PasswordStrengthService]);
+  return makeEnvironmentProviders(withPasswordStrength().providers);
 }
 
 export function provideJwt(): EnvironmentProviders {
-  return makeEnvironmentProviders([JwtService]);
+  return makeEnvironmentProviders(withJwt().providers);
 }
 
 export function provideSensitiveClipboard(): EnvironmentProviders {
-  return makeEnvironmentProviders([SensitiveClipboardService]);
+  return makeEnvironmentProviders(withSensitiveClipboard().providers);
 }
 
 export function provideHibp(config?: HibpConfig): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    WebCryptoService,
-    HibpService,
-    ...(config ? [{ provide: HIBP_CONFIG, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withHibp(config).providers);
 }
 
 export function provideRateLimiter(config?: RateLimiterConfig): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    RateLimiterService,
-    ...(config ? [{ provide: RATE_LIMITER_CONFIG, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withRateLimiter(config).providers);
 }
 
 export function provideCsrf(config?: CsrfConfig): EnvironmentProviders {
-  return makeEnvironmentProviders([
-    WebCryptoService,
-    CsrfService,
-    ...(config ? [{ provide: CSRF_CONFIG, useValue: config }] : []),
-  ]);
+  return makeEnvironmentProviders(withCsrf(config).providers);
 }
 
 export function provideSessionIdle(): EnvironmentProviders {
-  return makeEnvironmentProviders([SessionIdleService]);
+  return makeEnvironmentProviders(withSessionIdle().providers);
 }
 
 export function provideSecureMessage(): EnvironmentProviders {
-  return makeEnvironmentProviders([WebCryptoService, SecureMessageService]);
+  return makeEnvironmentProviders(withSecureMessage().providers);
 }
 
 export function provideWebAuthn(): EnvironmentProviders {
-  return makeEnvironmentProviders([WebAuthnService]);
+  return makeEnvironmentProviders(withWebAuthn().providers);
 }
 
 export function provideCsp(): EnvironmentProviders {
-  return makeEnvironmentProviders([CspService]);
+  return makeEnvironmentProviders(withCsp().providers);
 }

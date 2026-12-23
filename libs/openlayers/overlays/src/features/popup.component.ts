@@ -1,6 +1,15 @@
 // OlPopupComponent — declarative popup with content projection.
 
-import { Component, DestroyRef, ElementRef, effect, inject, input, output } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  DOCUMENT,
+  ElementRef,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import Overlay from 'ol/Overlay';
 import type OLMap from 'ol/Map';
 import type { Coordinate as OLCoordinate } from 'ol/coordinate';
@@ -47,8 +56,11 @@ import type { OverlayPositioning } from '../models/overlay.types';
       position: absolute;
       top: 4px;
       right: 4px;
-      width: 20px;
-      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      min-height: 24px;
       padding: 0;
       border: none;
       background: transparent;
@@ -57,15 +69,24 @@ import type { OverlayPositioning } from '../models/overlay.types';
       cursor: pointer;
       color: inherit;
     }
+    .ol-popup-close:focus-visible {
+      outline: 2px solid #0b57d0;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px #ffffff;
+    }
   `,
   host: {
     role: 'dialog',
+    tabindex: '-1',
+    '[attr.aria-label]': 'ariaLabelledBy() ? null : ariaLabel()',
+    '[attr.aria-labelledby]': 'ariaLabelledBy()',
   },
 })
 export class OlPopupComponent {
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly mapService = inject(OlMapService);
   private readonly zoneHelper = inject(OlZoneHelper);
+  private readonly document = inject(DOCUMENT);
 
   /** Map coordinate where the popup is anchored. `null` hides the popup. */
   readonly position = input<Coordinate | null>(null);
@@ -82,12 +103,26 @@ export class OlPopupComponent {
   /** Whether to render the default close button. */
   readonly closeButton = input<boolean>(false);
 
-  /** Emitted when the popup transitions from visible to hidden (close button or `position` set to null). */
+  /** Accessible label for the popup dialog when `ariaLabelledBy` is not provided. */
+  readonly ariaLabel = input<string>('Map popup');
+
+  /** Optional element id that labels the popup dialog. */
+  readonly ariaLabelledBy = input<string | null>(null);
+
+  /** Emitted when the popup transitions from visible to hidden (close button, Escape key, or `position` set to null). */
   readonly closed = output<void>();
 
   private overlay: Overlay | null = null;
   private currentMap: OLMap | null = null;
   private wasVisible = false;
+  private previousActiveElement: HTMLElement | null = null;
+
+  private readonly escapeHandler = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && this.wasVisible) {
+      event.stopPropagation();
+      this.zoneHelper.runInsideAngular(() => this.closed.emit());
+    }
+  };
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.dispose());
@@ -135,18 +170,45 @@ export class OlPopupComponent {
 
       const visible = position !== null;
       if (visible && !this.wasVisible) {
+        const active = this.document.activeElement;
+        this.previousActiveElement = active instanceof HTMLElement ? active : null;
         map.addOverlay(overlay);
+        this.document.addEventListener('keydown', this.escapeHandler);
       }
       overlay.setPosition(visible ? (position as OLCoordinate) : undefined);
+      if (visible && !this.wasVisible) {
+        this.focusPopup();
+      }
       if (!visible && this.wasVisible) {
+        this.document.removeEventListener('keydown', this.escapeHandler);
         map.removeOverlay(overlay);
+        this.restoreFocus();
         this.zoneHelper.runInsideAngular(() => this.closed.emit());
       }
       this.wasVisible = visible;
     });
   }
 
+  private focusPopup(): void {
+    const host = this.elementRef.nativeElement;
+    const focusTarget =
+      host.querySelector<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ) ?? host;
+    focusTarget.focus();
+  }
+
+  private restoreFocus(): void {
+    const previous = this.previousActiveElement;
+    this.previousActiveElement = null;
+    if (previous && previous.isConnected) {
+      previous.focus();
+    }
+  }
+
   private dispose(): void {
+    this.document.removeEventListener('keydown', this.escapeHandler);
+    this.previousActiveElement = null;
     if (!this.overlay || !this.currentMap) return;
     const overlay = this.overlay;
     const map = this.currentMap;

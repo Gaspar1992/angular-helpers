@@ -837,4 +837,97 @@ describe('createWorkerTransport', () => {
       expect(res._bodyWasString).toBeUndefined();
     });
   });
+
+  describe('non-terminal event streaming and error status propagation', () => {
+    it('emits non-terminal event frames without settling until final response arrives', async () => {
+      const transport = createWorkerTransport({ workerFactory: makeFactory() });
+      const emitted: unknown[] = [];
+      let completed = false;
+
+      transport.execute({ url: '/stream' }).subscribe({
+        next: (v) => emitted.push(v),
+        complete: () => {
+          completed = true;
+        },
+      });
+
+      const worker = FakeWorker.instances[0];
+      const reqId = worker.lastRequest!.requestId;
+
+      (worker as any).dispatchMessage({ type: 'event', requestId: reqId, event: { kind: 'sent' } });
+      (worker as any).dispatchMessage({
+        type: 'event',
+        requestId: reqId,
+        event: { kind: 'download-progress', loaded: 50, total: 100 },
+      });
+
+      expect(completed).toBe(false);
+      expect(emitted).toEqual([
+        { kind: 'sent' },
+        { kind: 'download-progress', loaded: 50, total: 100 },
+      ]);
+
+      worker.respond(reqId, { status: 200, body: 'done' });
+      expect(completed).toBe(true);
+      expect(emitted).toHaveLength(3);
+      expect(emitted[2]).toEqual({ status: 200, body: 'done' });
+    });
+
+    it('preserves status and statusText on WorkerErrorResponse errors', async () => {
+      const transport = createWorkerTransport({ workerFactory: makeFactory() });
+      const promise = firstValueFrom(transport.execute({ url: '/retry' }));
+
+      const worker = FakeWorker.instances[0];
+      const reqId = worker.lastRequest!.requestId;
+
+      (worker as any).dispatchMessage({
+        type: 'error',
+        requestId: reqId,
+        error: {
+          name: 'Error',
+          message: 'Max retries exceeded (status: 503)',
+          status: 503,
+          statusText: 'Service Unavailable',
+        },
+      });
+
+      await expect(promise).rejects.toMatchObject({
+        message: 'Max retries exceeded (status: 503)',
+        status: 503,
+        statusText: 'Service Unavailable',
+      });
+    });
+
+    it('posts cancel and ignores subsequent event frames after mid-stream unsubscribe', () => {
+      const transport = createWorkerTransport({ workerFactory: makeFactory() });
+      const emitted: unknown[] = [];
+
+      const sub = transport.execute({ url: '/stream' }).subscribe((v) => emitted.push(v));
+      const worker = FakeWorker.instances[0];
+      const reqId = worker.lastRequest!.requestId;
+
+      (worker as any).dispatchMessage({ type: 'event', requestId: reqId, event: { kind: 'sent' } });
+      expect(emitted).toHaveLength(1);
+
+      sub.unsubscribe();
+
+      // Subsequent events are ignored after teardown
+      (worker as any).dispatchMessage({
+        type: 'event',
+        requestId: reqId,
+        event: { kind: 'download-progress', loaded: 10 },
+      });
+      expect(emitted).toHaveLength(1);
+
+      // Cancel message was dispatched
+      const cancelPosted = worker.postedMessages.some((m) => {
+        const msg = m.message as any;
+        return (
+          msg.type === 'batch' &&
+          msg.messages.some((inner: any) => inner.type === 'cancel' && inner.requestId === reqId)
+        );
+      });
+      expect(cancelPosted).toBe(true);
+    });
+  });
 });

@@ -2,11 +2,13 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
-  injectAsync,
+  Injector,
   inputBinding,
   outputBinding,
+  runInInjectionContext,
   signal,
   viewChild,
   ViewEncapsulation,
@@ -23,9 +25,9 @@ import {
   OlVectorLayerComponent,
   OlClusterComponent,
   OlHeatmapLayerComponent,
-  OlWebGLVectorLayerComponent,
   OlLayerService,
 } from '@angular-helpers/openlayers/layers';
+import { OlWebGLVectorLayerComponent } from '@angular-helpers/openlayers/webgl';
 import type { TileLayerConfig } from '@angular-helpers/openlayers/layers';
 import {
   OlZoomControlComponent,
@@ -42,9 +44,8 @@ import {
   OlInteractionService,
   InteractionStateService,
   SelectInteractionService,
-  DrawInteractionService,
-  ModifyInteractionService,
-  MeasurementInteractionService,
+  loadMeasurementInteractionService,
+  type MeasurementInteractionService,
 } from '@angular-helpers/openlayers/interactions';
 import {
   OlPopupComponent,
@@ -64,6 +65,10 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
 import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
+
+interface WebGLVariableUpdatable {
+  updateVariables(vars: Record<string, string | number | boolean | number[]>): void;
+}
 
 @Component({
   encapsulation: ViewEncapsulation.None,
@@ -99,9 +104,6 @@ import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
     OlInteractionService,
     InteractionStateService,
     SelectInteractionService,
-    DrawInteractionService,
-    ModifyInteractionService,
-    MeasurementInteractionService,
     OlPopupService,
     { provide: ROTATE_CONTROL_MAP_SERVICE, useExisting: OlMapService },
     OlTimeService,
@@ -111,12 +113,13 @@ import { OPENLAYERS_SNIPPETS } from './openlayers.snippets';
 export class OpenLayersDemoComponent {
   protected readonly mapDemo = OPENLAYERS_SNIPPETS.interactiveMap;
   private layerService = inject(OlLayerService);
-  private mapServicePromise = injectAsync(() =>
-    import('@angular-helpers/openlayers/core').then((m) => m.OlMapService),
-  );
-  private mapService: OlMapService | null = null;
+  private mapService = inject(OlMapService);
   private popupService = inject(OlPopupService);
-  private measurementService = inject(MeasurementInteractionService);
+  private injector = inject(Injector);
+  private destroyRef = inject(DestroyRef);
+  private measurementService: MeasurementInteractionService | null = null;
+  private measurementServicePromise: Promise<MeasurementInteractionService> | null = null;
+  private measureRequestId = 0;
   readonly interactionService = inject(OlInteractionService);
   private stateService = inject(InteractionStateService);
 
@@ -128,11 +131,12 @@ export class OpenLayersDemoComponent {
 
   // WebGL Performance Demo state
   webglActive = signal<boolean>(false);
+  heatmapActive = signal<boolean>(false);
   webglPointCount = signal<number>(5000);
   webglFeatures = signal<Feature[]>([]);
   timeAnimationActive = signal<boolean>(false);
   timeSvc = inject(OlTimeService);
-  webglLayer = viewChild<OlWebGLVectorLayerComponent>('webglLayer');
+  webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');
   webglPointRadius = signal<number>(5);
 
   lastClick = signal<MapClickEvent | null>(null);
@@ -159,7 +163,7 @@ export class OpenLayersDemoComponent {
     // Add defaults for layers that might not be registered yet
     return {
       cities: true,
-      heatmap: false,
+      heatmap: this.heatmapActive(),
       'drawn-features': true,
       ...visibility,
     };
@@ -197,12 +201,13 @@ export class OpenLayersDemoComponent {
     afterNextRender(() => {
       this.isBrowser.set(true);
 
-      this.mapServicePromise().then((service) => {
-        this.mapService = service;
-      });
-
       // Initialize default basemap on browser mount
       this.createBasemapLayer('osm');
+    });
+
+    this.destroyRef.onDestroy(() => {
+      this.measureRequestId++;
+      this.measurementService?.stopMeasuring();
     });
 
     // Track selection changes for tactical logging
@@ -333,7 +338,7 @@ export class OpenLayersDemoComponent {
     // If the user clicked on an empty area, clear the selection explicitly
     // This is necessary to clear manual selections (like spider legs) which are not
     // tracked by the internal OpenLayers SelectInteraction collection.
-    const map = this.mapService?.getMap();
+    const map = this.mapService.getMap();
     if (map) {
       let hit = false;
       try {
@@ -397,9 +402,31 @@ export class OpenLayersDemoComponent {
     this.zoom.set(zoom);
   }
 
+  private loadMeasurementService(): Promise<MeasurementInteractionService> {
+    if (this.measurementService) {
+      return Promise.resolve(this.measurementService);
+    }
+    if (!this.measurementServicePromise) {
+      this.measurementServicePromise = loadMeasurementInteractionService()
+        .then((MeasurementService) => {
+          const instance =
+            this.injector.get(MeasurementService, null) ??
+            runInInjectionContext(this.injector, () => new MeasurementService());
+          this.measurementService = instance;
+          return instance;
+        })
+        .catch((err) => {
+          this.measurementServicePromise = null;
+          throw err;
+        });
+    }
+    return this.measurementServicePromise;
+  }
+
   toggleMeasure(): void {
     if (this.measureActive()) {
-      this.measurementService.stopMeasuring();
+      this.measureRequestId++;
+      this.measurementService?.stopMeasuring();
       this.measureActive.set(false);
     } else {
       // Disable other interactions
@@ -407,14 +434,32 @@ export class OpenLayersDemoComponent {
       if (this.drawActive()) this.toggleDraw();
       if (this.modifyActive()) this.toggleModify();
 
-      this.measurementService.startMeasuring(this.measureType());
       this.measureActive.set(true);
+      const requestId = ++this.measureRequestId;
+
+      if (this.measurementService) {
+        this.measurementService.startMeasuring(this.measureType());
+        return;
+      }
+
+      void this.loadMeasurementService()
+        .then((service) => {
+          if (requestId !== this.measureRequestId || !this.measureActive()) {
+            return;
+          }
+          service.startMeasuring(this.measureType());
+        })
+        .catch(() => {
+          if (requestId === this.measureRequestId) {
+            this.measureActive.set(false);
+          }
+        });
     }
   }
 
   onMeasureTypeClick(type: 'Polygon' | 'LineString'): void {
     this.measureType.set(type);
-    if (this.measureActive()) {
+    if (this.measureActive() && this.measurementService) {
       this.measurementService.startMeasuring(type);
     }
   }
@@ -446,7 +491,6 @@ export class OpenLayersDemoComponent {
     ];
 
     // fitExtent now handles the deferral internally
-    if (!this.mapService) return;
     this.mapService.fitExtent(extent3857, { padding: [60, 60, 60, 60], maxZoom: 8, duration: 600 });
   }
 
@@ -633,6 +677,10 @@ export class OpenLayersDemoComponent {
 
   /** Toggle layer visibility by ID. */
   toggleLayerVisibility(id: string): void {
+    if (id === 'heatmap' && !this.heatmapActive()) {
+      this.heatmapActive.set(true);
+      return;
+    }
     this.layerService.toggleVisibility(id);
   }
 
@@ -691,6 +739,6 @@ export class OpenLayersDemoComponent {
     });
 
     // Center the view on the popup location (use projected coordinates)
-    this.mapService?.animateView({ center: position, zoom: 12 });
+    this.mapService.animateView({ center: position, zoom: 12 });
   }
 }

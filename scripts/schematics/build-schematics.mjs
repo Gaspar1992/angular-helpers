@@ -23,7 +23,33 @@ if (!existsSync(entryPoint)) {
   process.exit(1);
 }
 
-// 1. Strict TypeScript type-check
+const EXTERNAL_DEPS = [
+  '@angular-devkit/core',
+  '@angular-devkit/schematics',
+  '@angular-devkit/schematics/tasks',
+  'typescript',
+];
+
+function normalizeFactoryPaths(jsonContent) {
+  return jsonContent.replace(/\.js(?=["#])/g, '.cjs');
+}
+
+function resolveFactorySourcePath(baseDir, factorySpec) {
+  const [rawPath] = factorySpec.split('#');
+  const stripped = rawPath.replace(/\.(?:c?js|ts)$/, '');
+  const candidates = [
+    path.resolve(baseDir, `${stripped}.ts`),
+    path.resolve(baseDir, stripped, 'index.ts'),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+// 1. Strict TypeScript type-check (covers both ng-add and migrations via tsconfig.schematics.json)
 if (existsSync(tsconfigPath)) {
   const tscResult = spawnSync('pnpm', ['exec', 'tsc', '-p', tsconfigPath, '--noEmit'], {
     cwd,
@@ -34,7 +60,7 @@ if (existsSync(tsconfigPath)) {
   }
 }
 
-// 2. Bundle self-contained CommonJS factory (.cjs) with shared utilities inlined
+// 2. Bundle self-contained CommonJS factory (.cjs) for ng-add with shared utilities inlined
 mkdirSync(path.dirname(outFile), { recursive: true });
 await build({
   entryPoints: [entryPoint],
@@ -43,11 +69,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'es2020',
-  external: [
-    '@angular-devkit/core',
-    '@angular-devkit/schematics',
-    '@angular-devkit/schematics/tasks',
-  ],
+  external: EXTERNAL_DEPS,
   logLevel: 'info',
 });
 
@@ -68,12 +90,69 @@ if (existsSync(path.join(cwd, 'schematics/ng-add/files'))) {
   });
 }
 
-// 4. Normalize factory references to .cjs
+// 4. Normalize factory references to .cjs in collection.json
 const collectionPath = path.join(distSchematicsDir, 'collection.json');
 const collectionContent = await readFile(collectionPath, 'utf8');
-const updatedCollection = collectionContent.replace(/\.js"/g, '.cjs"');
+const updatedCollection = normalizeFactoryPaths(collectionContent);
 if (updatedCollection !== collectionContent) {
   await writeFile(collectionPath, updatedCollection, 'utf8');
+}
+
+// 5. Detect schematics/migrations.json, bundle migration factories to .cjs, and copy migrations.json
+const srcSchematicsDir = path.join(cwd, 'schematics');
+const srcMigrationsJsonPath = path.join(srcSchematicsDir, 'migrations.json');
+if (existsSync(srcMigrationsJsonPath)) {
+  const migrationsRaw = await readFile(srcMigrationsJsonPath, 'utf8');
+  const migrationsJson = JSON.parse(migrationsRaw);
+  const schematicsMap = migrationsJson.schematics ?? {};
+
+  for (const [migrationName, migrationDef] of Object.entries(schematicsMap)) {
+    if (!migrationDef || typeof migrationDef.factory !== 'string') {
+      continue;
+    }
+
+    const factorySrcPath = resolveFactorySourcePath(srcSchematicsDir, migrationDef.factory);
+    if (!factorySrcPath) {
+      console.error(
+        `Migration "${migrationName}" factory source not found for "${migrationDef.factory}" in ${srcSchematicsDir}`,
+      );
+      process.exit(1);
+    }
+
+    const relFromSchematics = path.relative(srcSchematicsDir, factorySrcPath);
+    const migrationOutFile = path.join(
+      distSchematicsDir,
+      relFromSchematics.replace(/\.ts$/, '.cjs'),
+    );
+    mkdirSync(path.dirname(migrationOutFile), { recursive: true });
+
+    await build({
+      entryPoints: [factorySrcPath],
+      outfile: migrationOutFile,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      target: 'es2020',
+      external: EXTERNAL_DEPS,
+      logLevel: 'info',
+    });
+
+    if (typeof migrationDef.schema === 'string') {
+      const schemaSrcPath = path.resolve(srcSchematicsDir, migrationDef.schema);
+      if (existsSync(schemaSrcPath)) {
+        const schemaOutPath = path.join(
+          distSchematicsDir,
+          path.relative(srcSchematicsDir, schemaSrcPath),
+        );
+        mkdirSync(path.dirname(schemaOutPath), { recursive: true });
+        cpSync(schemaSrcPath, schemaOutPath);
+      }
+    }
+  }
+
+  const distMigrationsJsonPath = path.join(distSchematicsDir, 'migrations.json');
+  const normalizedMigrations = normalizeFactoryPaths(migrationsRaw);
+  await writeFile(distMigrationsJsonPath, normalizedMigrations, 'utf8');
 }
 
 console.log(`Built schematics for @angular-helpers/${pkgName} -> ${distSchematicsDir}`);

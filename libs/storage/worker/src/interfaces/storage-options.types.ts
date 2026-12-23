@@ -1,6 +1,20 @@
+export interface StorageSerializer<T> {
+  read(raw: string): T;
+  write(value: T): string;
+}
+
+export type StorageSerializerOption<T = any> =
+  | 'json'
+  | 'toon'
+  | (string & {})
+  | StorageSerializer<T>;
+
 export interface StorageSignalOptions<T = any> {
   storageType?: 'local' | 'session' | 'indexeddb' | 'cacheapi' | 'memory';
-  serializer?: 'json' | 'toon';
+  serializer?: StorageSerializerOption<T>;
+  prefix?: string;
+  mergeDefaults?: boolean | ((storageValue: T, defaults: T) => T);
+  removeOnNull?: boolean;
   encrypt?: boolean;
   passphrase?: string;
   dbName?: string; // Only for indexeddb

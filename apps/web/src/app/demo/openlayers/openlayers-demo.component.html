@@ -73,17 +73,19 @@
               ></ol-cluster>
             </ol-vector-layer>
 
-            <ol-heatmap-layer
-              id="heatmap"
-              [features]="cityFeatures()"
-              [zIndex]="9"
-              [visible]="layerVisibility()['heatmap']"
-              [blur]="40000"
-              [radius]="20000"
-              radiusUnit="meters"
-              weight="population"
-            >
-            </ol-heatmap-layer>
+            @if (heatmapActive()) {
+              <ol-heatmap-layer
+                id="heatmap"
+                [features]="cityFeatures()"
+                [zIndex]="9"
+                [visible]="layerVisibility()['heatmap']"
+                [blur]="40000"
+                [radius]="20000"
+                radiusUnit="meters"
+                weight="population"
+              >
+              </ol-heatmap-layer>
+            }
 
             <!-- Declarative popup bound to the selected city -->
             <ol-popup
@@ -120,32 +122,34 @@
 
             <!-- WebGL Performance Layer vs Standard Vector Layer -->
             @if (webglActive()) {
-              <ol-webgl-vector-layer
-                #webglLayer
-                id="webgl-perf"
-                [features]="webglFeatures()"
-                [zIndex]="15"
-                [flatStyle]="{
-                  'circle-radius': [
-                    '+',
-                    ['var', 'baseRadius'],
-                    ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
-                  ],
-                  'circle-fill-color': [
-                    'case',
-                    ['==', ['get', 'type'], 'alert'],
-                    '#ff5252',
-                    '#3b82f6',
-                  ],
-                  'circle-stroke-color': '#ffffff',
-                  'circle-stroke-width': 1,
-                }"
-                [variables]="{
-                  time: timeSvc.currentTime(),
-                  baseRadius: webglPointRadius(),
-                }"
-              >
-              </ol-webgl-vector-layer>
+              @defer (when webglActive()) {
+                <ol-webgl-vector-layer
+                  #webglLayer
+                  id="webgl-perf"
+                  [features]="webglFeatures()"
+                  [zIndex]="15"
+                  [flatStyle]="{
+                    'circle-radius': [
+                      '+',
+                      ['var', 'baseRadius'],
+                      ['*', 3, ['sin', ['/', ['var', 'time'], 200]]],
+                    ],
+                    'circle-fill-color': [
+                      'case',
+                      ['==', ['get', 'type'], 'alert'],
+                      '#ff5252',
+                      '#3b82f6',
+                    ],
+                    'circle-stroke-color': '#ffffff',
+                    'circle-stroke-width': 1,
+                  }"
+                  [variables]="{
+                    time: timeSvc.currentTime(),
+                    baseRadius: webglPointRadius(),
+                  }"
+                >
+                </ol-webgl-vector-layer>
+              }
             } @else {
               <ol-vector-layer id="webgl-perf-canvas" [features]="webglFeatures()" [zIndex]="15">
               </ol-vector-layer>

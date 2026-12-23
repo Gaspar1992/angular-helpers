@@ -10,8 +10,8 @@
  *   LINKEDIN_ACCESS_TOKEN="..." pnpm run verify:linkedin -- --live --require-posts
  *
  * Verifies:
- * 1. docs/linkedin/published-posts.json schema, URN syntax, public package allowlist
- *    (excluding private @angular-helpers/schematics), and absence of committed secrets.
+ * 1. docs/linkedin/published-posts.json schema, URN syntax, public package allowlist,
+ *    and absence of committed secrets.
  * 2. In --live mode, confirms documented LinkedIn REST endpoints succeed:
  *    - GET_COMPANY_INFO (organizationAcls with role=ADMINISTRATOR&state=APPROVED)
  *    - GET_ORG_PAGE_STATS (organizationPageStatistics)
@@ -93,7 +93,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   },
 ];
 
-const EXCLUDED_PRIVATE_PACKAGES = new Set(['@angular-helpers/schematics']);
+const EXCLUDED_PRIVATE_PACKAGES = new Set<string>();
 const DEFAULT_LINKEDIN_API_VERSION = '202504';
 
 export function discoverPublicPackages(workspaceRoot: string): Set<string> {
