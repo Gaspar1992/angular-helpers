@@ -140,23 +140,32 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Signal-based Observation
             </p>
-            <app-code-block
-              code="import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
 
 readonly boxRef = viewChild&lt;ElementRef&gt;('box');
 readonly size = injectResizeObserver(this.boxRef);
 
 // Reactive width/height:
 // size.width(), size.height()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         } @else {
           <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service implementation
             </p>
-            <app-code-block
-              code="import { ResizeObserverService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { ResizeObserverService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(ResizeObserverService);
 
@@ -164,7 +173,14 @@ this.svc.observe(element).subscribe(entry => {
   const { width, height } = entry[0].contentRect;
   // handle resize
 });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         }
       </app-api-support-banner>

@@ -115,22 +115,31 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Signal Composition Example
             </p>
-            <app-code-block
-              code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
 
 readonly net = injectNetworkInformation();
 
 // Access signals directly:
 // net.online(), net.effectiveType(), net.downlink()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         } @else {
           <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Manual RxJS Stream
             </p>
-            <app-code-block
-              code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(NetworkInformationService);
 
@@ -138,7 +147,14 @@ ngOnInit() {
   const current = this.svc.getSnapshot();
   this.svc.watch().subscribe(info => { ... });
 }"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         }
       </app-api-support-banner>

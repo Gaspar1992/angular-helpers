@@ -197,11 +197,27 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('ts')"
           class="flex-1"
         >
-          <app-code-block
-            [code]="resolvedTsCode()"
-            language="typescript"
-            [filename]="tsFilename()"
-          />
+          @defer (when activeTab() === 'ts') {
+            <app-code-block
+              [code]="resolvedTsCode()"
+              language="typescript"
+              [filename]="tsFilename()"
+            />
+          } @loading {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading TypeScript source…
+            </div>
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+            >
+              Loading TypeScript source…
+            </div>
+          }
         </div>
       }
 
@@ -213,7 +229,27 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('html')"
           class="flex-1"
         >
-          <app-code-block [code]="resolvedHtmlCode()" language="html" [filename]="htmlFilename()" />
+          @defer (when activeTab() === 'html') {
+            <app-code-block
+              [code]="resolvedHtmlCode()"
+              language="html"
+              [filename]="htmlFilename()"
+            />
+          } @loading {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading HTML template…
+            </div>
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+            >
+              Loading HTML template…
+            </div>
+          }
         </div>
       }
     </article>

@@ -110,20 +110,29 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Composition API
             </p>
-            <app-code-block
-              code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
 
 readonly orient = injectScreenOrientation();
 
 // Signals:
 // orient.type(), orient.angle()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           } @else {
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Service Subscription
             </p>
-            <app-code-block
-              code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(ScreenOrientationService);
 
@@ -131,7 +140,14 @@ this.svc.watch().subscribe(info => {
   const { type, angle } = info;
   // handle change
 });"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           }
         </div>
       </app-api-support-banner>
