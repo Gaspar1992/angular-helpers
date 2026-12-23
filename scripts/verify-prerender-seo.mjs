@@ -472,9 +472,13 @@ if (!fs.existsSync(browserDir)) {
       fail(`[${routePath}] <meta name="keywords"> still uses site-wide default keywords`);
     }
 
-    const hasTagPill = /class="[^"]*\bbadge\b[^"]*\bbadge-primary\b[^"]*"/.test(html);
+    const hasTagPill =
+      /data-purpose="article-tags"[\s\S]*?<a\b[^>]*>/.test(html) ||
+      /class="[^"]*\bbadge\b[^"]*\bbadge-primary\b[^"]*"/.test(html);
     if (!hasTagPill) {
-      fail(`[${routePath}] missing header tag pill (.badge.badge-primary) in prerendered HTML`);
+      fail(
+        `[${routePath}] missing header tag pill (data-purpose="article-tags" link) in prerendered HTML`,
+      );
     }
 
     const fmInfo = blogFrontmatterBySlug.get(slug);
