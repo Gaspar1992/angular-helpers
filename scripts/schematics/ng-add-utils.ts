@@ -28,10 +28,18 @@ export interface AddStyleOptions {
   stylePath: string;
 }
 
+export const SUPPORTED_ANGULAR_MAJORS = [20, 21, 22];
+export const SUPPORTED_ANGULAR_RANGE = '^20.0.0 || ^21.0.0 || ^22.0.0';
+
 export interface CheckPeerOptions {
   packageName: string;
   expectedMajors: number[];
   rangeLabel: string;
+  required?: boolean;
+}
+
+export interface CheckAngularPeerOptions {
+  packageName?: '@angular/core' | '@angular/common';
   required?: boolean;
 }
 
@@ -174,6 +182,23 @@ export function ensureDevDependency(
   }
 
   return modified;
+}
+
+/**
+ * Checks whether an Angular peer dependency (@angular/core or @angular/common)
+ * matches the supported Angular LTS & active range (20 to 22).
+ */
+export function checkAngularPeerDependency(
+  tree: Tree,
+  context: SchematicContext,
+  options: CheckAngularPeerOptions = {},
+): { found: boolean; compatible: boolean; declaredVersion: string | null } {
+  return checkPeerDependencyRange(tree, context, {
+    packageName: options.packageName ?? '@angular/core',
+    expectedMajors: SUPPORTED_ANGULAR_MAJORS,
+    rangeLabel: SUPPORTED_ANGULAR_RANGE,
+    required: options.required ?? true,
+  });
 }
 
 /**

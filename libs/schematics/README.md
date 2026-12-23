@@ -1,6 +1,6 @@
 # 🛠️ @angular-helpers/schematics
 
-Angular CLI schematics for **Angular 22+** applications — one-command onboarding with `ng add`, typed Browser Web API wrapper services, and zoneless signal stores.
+Angular CLI schematics for **Angular 20–22** applications — one-command onboarding with `ng add`, typed Browser Web API wrapper services, and zoneless signal stores.
 
 ---
 
@@ -25,8 +25,8 @@ pnpm add -D @angular-helpers/schematics
 | Schematic      | Alias   | Purpose                                                                                                          |
 | :------------- | :------ | :--------------------------------------------------------------------------------------------------------------- |
 | `ng-add`       | —       | Installs `@angular-helpers/browser-web-apis` and idempotently adds `provideBrowserWebApis()` to `app.config.ts`. |
-| `api-service`  | `api`   | Generates a typed standalone Angular 22 Browser Web API wrapper service and unit test file.                      |
-| `signal-store` | `store` | Generates a zoneless Angular 22 signal-based store with `computed()` selectors and unit test file.               |
+| `api-service`  | `api`   | Generates a typed standalone Angular 20–22 Browser Web API wrapper service and unit test file.                   |
+| `signal-store` | `store` | Generates a zoneless signal store backed by `@angular-helpers/core/state` (`signalState`, `patchState`) + tests. |
 
 ---
 
@@ -68,7 +68,7 @@ Options:
 
 ### 3. `signal-store`
 
-Generate a zoneless Angular 22 signal store with typed state, `computed()` selectors, and immutable updaters:
+Generate a zoneless signal store backed by `@angular-helpers/core/state` (`signalState()` and `patchState()`) with typed state, `computed()` selectors, and immutable updaters:
 
 ```bash
 ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
