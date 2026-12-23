@@ -2,12 +2,13 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import hljs from 'highlight.js';
 import { chromium } from '@playwright/test';
 
 const OUTPUT_DIR = path.resolve(process.cwd(), 'apps/web/public/assets/social/spotlights');
 
-const CARDS = [
+export const CARDS = [
   {
     slug: 'core',
     filename: 'core-signals.ts',
@@ -20,9 +21,7 @@ const CARDS = [
       ``,
       `const prev = previousSignal(count);`,
       `const query = debouncedSignal(search, 300);`,
-      `const pool = injectWorkerPool(() =>`,
-      `  new Worker(new URL('./calc.worker', import.meta.url)),`,
-      `);`,
+      `const pool = injectWorkerPool(new URL('./calc.worker', import.meta.url));`,
     ].join('\n'),
   },
   {
@@ -75,11 +74,20 @@ const CARDS = [
     slug: 'worker-http',
     filename: 'worker-http.ts',
     code: [
-      `import { provideWorkerHttp, withWorkerRoutes } from '@angular-helpers/worker-http';`,
+      `import {`,
+      `  provideWorkerHttpClient,`,
+      `  withWorkerConfigs,`,
+      `  withWorkerRoutes,`,
+      `} from '@angular-helpers/worker-http/backend';`,
       ``,
       `export const appConfig = {`,
       `  providers: [`,
-      `    provideWorkerHttp(withWorkerRoutes(['/api/**'])),`,
+      `    provideWorkerHttpClient(`,
+      `      withWorkerConfigs([`,
+      `        { id: 'api', workerUrl: new URL('./api.worker', import.meta.url) },`,
+      `      ]),`,
+      `      withWorkerRoutes([{ pattern: /^\\/api\\//, worker: 'api' }]),`,
+      `    ),`,
       `  ],`,
       `};`,
     ].join('\n'),
@@ -91,9 +99,9 @@ const CARDS = [
       `import { provideLayerFactories } from '@angular-helpers/openlayers/layers';`,
       ``,
       `export const mapProviders = [`,
-      `  provideLayerFactories([`,
-      `    { type: 'custom', factory: createCustomLayer },`,
-      `  ]),`,
+      `  provideLayerFactories({`,
+      `    custom: createCustomLayer,`,
+      `  }),`,
       `];`,
     ].join('\n'),
   },
@@ -115,9 +123,9 @@ const CARDS = [
     code: [
       `import { provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';`,
       ``,
-      `export const docProviders = [provideYjsDoc({ room: 'shared-notes' })];`,
+      `export const docProviders = [provideYjsDoc('shared-notes')];`,
       ``,
-      `const notes = yjsSignal(yMap, 'notes');`,
+      `const notes = yjsSignal(yMap, { key: 'notes' });`,
     ].join('\n'),
   },
 ];
@@ -319,7 +327,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+const isDirectExecution =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

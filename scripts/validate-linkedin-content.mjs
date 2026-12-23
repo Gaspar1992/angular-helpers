@@ -14,6 +14,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CARDS } from './generate-social-code-cards.mjs';
+import {
+  DEFAULT_BLOG_MIN_PUBLISHED_AT,
+  collectBlogSnippets,
+  collectCardSnippets,
+  collectLinkedInSnippets,
+  typeCheckSnippets,
+} from './validate-social-snippets.mjs';
 
 export const PUBLISHED_PACKAGES = Object.freeze([
   'core',
@@ -199,21 +207,28 @@ export function validateContentBank({
   rootDir = path.resolve('docs/social/linkedin'),
   targetPackage = 'all',
   requireAllPackages = false,
+  checkTypeScript = true,
+  includeCards = false,
+  includeBlogs = false,
+  blogDir = path.resolve('apps/web/public/content/blog'),
+  blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
+  cards = CARDS,
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
   let checkedPairs = 0;
+  let checkedSnippets = 0;
 
   if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedPairs, coveredPackages: [] };
+    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedPairs, coveredPackages: [] };
+    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
   }
 
   const pkgEntries = fs
@@ -302,11 +317,26 @@ export function validateContentBank({
     }
   }
 
+  if (checkTypeScript) {
+    const snippets = [...collectLinkedInSnippets(rootDir)];
+    if (includeCards) {
+      snippets.push(...collectCardSnippets(cards));
+    }
+    if (includeBlogs) {
+      snippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
+    }
+
+    const tsResult = typeCheckSnippets(snippets);
+    checkedSnippets = tsResult.checkedSnippets;
+    errors.push(...tsResult.errors);
+  }
+
   return {
     valid: errors.length === 0,
     errors,
     checkedPairs,
     coveredPackages: Array.from(coveredPackages),
+    checkedSnippets,
   };
 }
 
@@ -315,6 +345,8 @@ function parseCliArgs(argv) {
     rootDir: path.resolve('docs/social/linkedin'),
     targetPackage: 'all',
     requireAllPackages: false,
+    includeCards: true,
+    includeBlogs: true,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -327,6 +359,9 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (token === '--require-all-packages') {
       args.requireAllPackages = true;
+    } else if (token === '--linkedin-only') {
+      args.includeCards = false;
+      args.includeBlogs = false;
     }
   }
 
@@ -342,7 +377,7 @@ if (isDirectExecution) {
 
   if (result.valid) {
     console.log(
-      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages).`,
+      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled).`,
     );
     process.exit(0);
   } else {

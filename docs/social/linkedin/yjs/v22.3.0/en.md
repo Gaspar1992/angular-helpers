@@ -14,7 +14,7 @@ Real-time collaboration with Yjs CRDTs is powerful, but wiring `Y.Map` observers
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { YJS_DOC, provideYjsDoc, yjsMapSignal } from '@angular-helpers/yjs';
+import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
 
 interface NoteMeta {
   title: string;
@@ -31,7 +31,7 @@ interface NoteMeta {
 })
 export class CollabNoteComponent {
   private readonly doc = inject(YJS_DOC);
-  readonly meta = yjsMapSignal<NoteMeta>(this.doc.getMap('meta'), {
+  readonly meta = yjsSignal<NoteMeta>(this.doc.getMap('meta'), {
     initialValue: { title: 'Untitled', updatedBy: 'anonymous' },
     batching: 'microtask',
   });

@@ -24,7 +24,8 @@ self.onmessage = (event) => void handler.handleMessage(event);
 
 ```typescript
 // app.config.ts y store de entidades
-import { provideStorage, EntityStore, type StorageLogger } from '@angular-helpers/storage';
+import { provideStorage, type StorageLogger } from '@angular-helpers/storage';
+import { EntityStore } from '@angular-helpers/storage/entity-store';
 
 const logger: StorageLogger = {
   warn: (msg, ...args) => telemetry.warn(msg, args),
