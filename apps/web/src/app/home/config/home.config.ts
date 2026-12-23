@@ -328,9 +328,25 @@ export class PlatformAwareComponent {
     npmPackage: '@angular-helpers/testing',
     installCmd: 'pnpm add @angular-helpers/testing',
     docsLink: '/docs/testing',
-    raw: `import { render, provideMockService } from '@angular-helpers/testing';
-import { UserCardComponent } from './user-card.component';
-import { AnalyticsService } from './analytics.service';
+    raw: `import { Component, Injectable, input } from '@angular/core';
+import { it, expect } from 'vitest';
+import { render, provideMockService } from '@angular-helpers/testing';
+
+@Injectable({ providedIn: 'root' })
+class AnalyticsService {
+  track(event: string): void {
+    void event;
+  }
+}
+
+@Component({
+  selector: 'app-user-card',
+  template: \`<span>{{ name() }} ({{ role() }})</span>\`,
+})
+class UserCardComponent {
+  readonly name = input.required<string>();
+  readonly role = input.required<string>();
+}
 
 it('renders user card with typed signal inputs', async () => {
   const { getByText } = await render(UserCardComponent, {
@@ -338,11 +354,27 @@ it('renders user card with typed signal inputs', async () => {
     providers: [provideMockService(AnalyticsService)],
   });
 
-  expect(getByText('Alice')).toBeDefined();
+  expect(getByText('Alice (Admin)')).toBeDefined();
 });`,
-    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> render, provideMockService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/testing'</span><span class="c-punc">;</span>
-<span class="c-kw">import</span> <span class="c-brace">{</span> UserCardComponent <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'./user-card.component'</span><span class="c-punc">;</span>
-<span class="c-kw">import</span> <span class="c-brace">{</span> AnalyticsService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'./analytics.service'</span><span class="c-punc">;</span>
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component, Injectable, input <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> it, expect <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'vitest'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> render, provideMockService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/testing'</span><span class="c-punc">;</span>
+
+<span class="c-kw">@Injectable</span><span class="c-punc">({</span> providedIn<span class="c-punc">:</span> <span class="c-str">'root'</span> <span class="c-punc">})</span>
+<span class="c-kw">class</span> <span class="c-type">AnalyticsService</span> <span class="c-brace">{</span>
+  <span class="c-fn">track</span><span class="c-punc">(</span>event<span class="c-punc">:</span> string<span class="c-punc">):</span> void <span class="c-brace">{</span>
+    <span class="c-kw">void</span> event<span class="c-punc">;</span>
+  <span class="c-brace">}</span>
+<span class="c-brace">}</span>
+
+<span class="c-kw">@Component</span><span class="c-punc">({</span>
+  selector<span class="c-punc">:</span> <span class="c-str">'app-user-card'</span><span class="c-punc">,</span>
+  template<span class="c-punc">:</span> <span class="c-str">\`&lt;span&gt;{{ name() }} ({{ role() }})&lt;/span&gt;\`</span><span class="c-punc">,</span>
+<span class="c-punc">})</span>
+<span class="c-kw">class</span> <span class="c-type">UserCardComponent</span> <span class="c-brace">{</span>
+  <span class="c-kw">readonly</span> name <span class="c-punc">=</span> input<span class="c-punc">.</span>required<span class="c-punc">&lt;</span>string<span class="c-punc">&gt;();</span>
+  <span class="c-kw">readonly</span> role <span class="c-punc">=</span> input<span class="c-punc">.</span>required<span class="c-punc">&lt;</span>string<span class="c-punc">&gt;();</span>
+<span class="c-brace">}</span>
 
 it<span class="c-punc">(</span><span class="c-str">'renders user card with typed signal inputs'</span><span class="c-punc">,</span> <span class="c-kw">async</span> <span class="c-punc">() =&gt; {</span>
   <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">const</span> <span class="c-brace">{</span> getByText <span class="c-brace">}</span> <span class="c-punc">=</span> <span class="c-kw">await</span> render<span class="c-punc">(</span>UserCardComponent<span class="c-punc">, {</span>
@@ -350,7 +382,7 @@ it<span class="c-punc">(</span><span class="c-str">'renders user card with typed
     providers<span class="c-punc">: [</span>provideMockService<span class="c-punc">(</span>AnalyticsService<span class="c-punc">)],</span>
   <span class="c-punc">});</span></span>
 
-  expect<span class="c-punc">(</span>getByText<span class="c-punc">(</span><span class="c-str">'Alice'</span><span class="c-punc">)).</span>toBeDefined<span class="c-punc">();</span>
+  expect<span class="c-punc">(</span>getByText<span class="c-punc">(</span><span class="c-str">'Alice (Admin)'</span><span class="c-punc">)).</span>toBeDefined<span class="c-punc">();</span>
 <span class="c-punc">});</span>`,
   },
   {
