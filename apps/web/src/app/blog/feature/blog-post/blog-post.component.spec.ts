@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { BlogPostComponent } from './blog-post.component';
@@ -258,5 +258,103 @@ describe('BlogPostComponent', () => {
     expect(ctaSection?.querySelector('app-package-manager-switcher')).toBeNull();
     expect(ctaSection?.querySelector('a[href="/docs"]')).not.toBeNull();
     expect(ctaSection?.querySelector('a[href="/demo"]')).not.toBeNull();
+  });
+
+  it('renders TOC links with Angular Router fragment navigation instead of bare # hrefs', async () => {
+    const router = TestBed.inject(Router);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      toc: [
+        { id: 'overview', text: 'Overview', level: 2 },
+        {
+          id: 'breaking-changes-migration-guide',
+          text: 'Breaking Changes & Migration Guide',
+          level: 2,
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    const tocLinks = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="Table of contents"] a',
+      ),
+    );
+    expect(tocLinks.length).toBe(2);
+    expect(tocLinks[1].textContent?.trim()).toBe('Breaking Changes & Migration Guide');
+    expect(tocLinks[1].getAttribute('href')).toContain('#breaking-changes-migration-guide');
+
+    tocLinks[1].click();
+    await Promise.resolve();
+
+    expect(navigateByUrlSpy).toHaveBeenCalled();
+  });
+
+  it('intercepts .heading-anchor and internal # anchor clicks in article body to navigate with Angular Router', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const route = TestBed.inject(ActivatedRoute);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="breaking-changes-migration-guide">Breaking Changes &amp; Migration Guide<a class="heading-anchor" href="blog/worker-http-performance-boost#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; Migration Guide">#</a></h2>
+        <p><a class="internal-jump" href="#breaking-changes-migration-guide">Jump to breaking changes</a></p>
+        <p><a class="external-link" href="https://angular.dev#docs">External</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingAnchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    const anchorClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    headingAnchor.dispatchEvent(anchorClick);
+    await Promise.resolve();
+
+    expect(anchorClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    const internalJump = el.querySelector<HTMLAnchorElement>('.internal-jump')!;
+    const jumpClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    internalJump.dispatchEvent(jumpClick);
+    await Promise.resolve();
+
+    expect(jumpClick.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: 'breaking-changes-migration-guide',
+      queryParamsHandling: 'preserve',
+    });
+
+    navigateSpy.mockClear();
+
+    // Modified clicks (Ctrl/Meta) should not be intercepted
+    const ctrlClick = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ctrlKey: true,
+    });
+    headingAnchor.dispatchEvent(ctrlClick);
+    expect(ctrlClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // External links with fragments should not be intercepted
+    const externalLink = el.querySelector<HTMLAnchorElement>('.external-link')!;
+    const externalClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    externalLink.dispatchEvent(externalClick);
+    expect(externalClick.defaultPrevented).toBe(false);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });

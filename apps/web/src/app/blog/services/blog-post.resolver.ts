@@ -35,6 +35,45 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+};
+
+/**
+ * Pure, deterministic, SSR-safe HTML entity decoder for rendered Markdown text.
+ */
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi,
+    (match, dec?: string, hex?: string, named?: string) => {
+      if (dec !== undefined) {
+        const codePoint = Number.parseInt(dec, 10);
+        return codePoint >= 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      }
+      if (hex !== undefined) {
+        const codePoint = Number.parseInt(hex, 16);
+        return codePoint >= 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      }
+      if (named !== undefined) {
+        return NAMED_HTML_ENTITIES[named.toLowerCase()] ?? match;
+      }
+      return match;
+    },
+  );
+}
+
 const CODE_LANGUAGE_LABELS: Record<string, string> = {
   typescript: 'TypeScript',
   ts: 'TypeScript',
@@ -77,7 +116,10 @@ const CALLOUT_LABELS: Record<string, { label: string; icon: string }> = {
   CAUTION: { label: 'Caution', icon: '🚨' },
 };
 
-function renderMarkedWithEnhancements(markdown: string): {
+function renderMarkedWithEnhancements(
+  markdown: string,
+  slug?: string,
+): {
   html: string;
   toc: BlogTocItem[];
 } {
@@ -106,12 +148,13 @@ function renderMarkedWithEnhancements(markdown: string): {
   };
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
-    const plainText = htmlContent.replace(/<[^>]+>/g, '').trim();
+    const plainText = decodeHtmlEntities(htmlContent.replace(/<[^>]+>/g, '')).trim();
     const id = slugifyHeading(plainText);
     if (depth === 2 || depth === 3) {
       toc.push({ id, text: plainText, level: depth });
     }
-    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
+    const anchorHref = slug ? `blog/${encodeURIComponent(slug)}#${id}` : `#${id}`;
+    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="${escapeHtml(anchorHref)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
   };
 
   localRenderer.blockquote = function ({ tokens }) {
@@ -302,7 +345,8 @@ export function sanitizeBlogHtml(html: string): string {
       const allowedForTag = TAG_ALLOWED_ATTRS[tagName];
       if (!GLOBAL_ALLOWED_ATTRS.has(attrName) && !allowedForTag?.has(attrName)) continue;
 
-      const attrVal = match[2] ?? match[3] ?? match[4] ?? '';
+      const rawAttrVal = match[2] ?? match[3] ?? match[4] ?? '';
+      const attrVal = decodeHtmlEntities(rawAttrVal);
       if (attrName === 'tabindex') {
         if (attrVal.trim() !== '0') continue;
         safeAttrs.push('tabindex="0"');
@@ -409,7 +453,7 @@ export function fetchBlogPost(
       const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
       const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
       const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
-      const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1);
+      const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1, slug);
       const html = sanitizeBlogHtml(rawHtml);
       const data: BlogPostData = {
         meta: {

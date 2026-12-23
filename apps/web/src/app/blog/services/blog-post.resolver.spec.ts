@@ -3,7 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
-import { fetchBlogPost, parseFrontmatter, sanitizeBlogHtml } from './blog-post.resolver';
+import {
+  decodeHtmlEntities,
+  fetchBlogPost,
+  parseFrontmatter,
+  sanitizeBlogHtml,
+} from './blog-post.resolver';
 import { SeoService } from '../../core/services/seo.service';
 
 describe('sanitizeBlogHtml', () => {
@@ -193,6 +198,65 @@ fn main() {}
     expect(htmlStr).toContain(
       '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 2">',
     );
+  });
+
+  it('decodes HTML entities in TOC text, produces clean heading slugs, single-escaped aria-label, and route-qualified heading anchors', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const slug = 'angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
+    const md = `---
+title: Release Wave
+publishedAt: 2026-12-22
+---
+
+# Release Wave
+
+## Breaking Changes & Migration Guide
+
+### What's New in \`provideSecurity\` & "DI"
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const post = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+    expect(post?.toc).toEqual([
+      {
+        id: 'breaking-changes-migration-guide',
+        text: 'Breaking Changes & Migration Guide',
+        level: 2,
+      },
+      {
+        id: 'whats-new-in-providesecurity-di',
+        text: 'What\'s New in provideSecurity & "DI"',
+        level: 3,
+      },
+    ]);
+
+    const htmlStr = String(post?.html ?? '');
+    expect(htmlStr).not.toContain('-amp-');
+    expect(htmlStr).not.toContain('&amp;amp;');
+    expect(htmlStr).toContain('id="breaking-changes-migration-guide"');
+    expect(htmlStr).toContain(
+      `<a class="heading-anchor" href="blog/${slug}#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; Migration Guide">#</a>`,
+    );
+    expect(htmlStr).toContain(
+      `<a class="heading-anchor" href="blog/${slug}#whats-new-in-providesecurity-di" aria-label="Link to What&#39;s New in provideSecurity &amp; &quot;DI&quot;">#</a>`,
+    );
+  });
+});
+
+describe('decodeHtmlEntities', () => {
+  it('decodes named, decimal, and hex entities in a single pass without double-decoding', () => {
+    expect(decodeHtmlEntities('Breaking Changes &amp; Migration Guide')).toBe(
+      'Breaking Changes & Migration Guide',
+    );
+    expect(decodeHtmlEntities('A &lt; B &gt; C &quot;D&quot; &#39;E&#39; &#x27;F&#x27;')).toBe(
+      "A < B > C \"D\" 'E' 'F'",
+    );
+    expect(decodeHtmlEntities('&amp;lt;script&amp;gt;')).toBe('&lt;script&gt;');
+    expect(decodeHtmlEntities('&unknown; &#99999999;')).toBe('&unknown; &#99999999;');
   });
 });
 

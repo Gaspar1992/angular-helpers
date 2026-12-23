@@ -396,4 +396,69 @@ describe('DocsLayoutComponent', () => {
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
   });
+
+  it('should reset #main-content scrollTop to 0 on route path change without fragment, and preserve scroll on query-only change', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    expect(mainEl).toBeTruthy();
+    mainEl.scrollTop = 420;
+
+    // Query-only change on the same path should not reset scrollTop
+    routerEvents$.next(new NavigationEnd(1, '/docs/core?v=21', '/docs/core?v=21'));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(mainEl.scrollTop).toBe(420);
+
+    // Navigating to a different docs path without a fragment resets scrollTop to 0
+    routerEvents$.next(
+      new NavigationEnd(2, '/docs/core/worker-pool?v=21', '/docs/core/worker-pool?v=21'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(mainEl.scrollTop).toBe(0);
+  });
+
+  it('should scroll matching fragment target inside #main-content into view respecting prefers-reduced-motion', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    const section = document.createElement('section');
+    section.id = 'group-observers';
+    const scrollIntoViewSpy = vi.fn();
+    section.scrollIntoView = scrollIntoViewSpy;
+    mainEl.appendChild(section);
+
+    // Default motion -> smooth
+    routerEvents$.next(
+      new NavigationEnd(1, '/docs/core#group-observers', '/docs/core#group-observers'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+
+    // Reduced motion -> auto
+    const cmp = fixture.componentInstance as any;
+    cmp.window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    scrollIntoViewSpy.mockClear();
+
+    routerEvents$.next(
+      new NavigationEnd(2, '/docs/core?v=22#group-observers', '/docs/core?v=22#group-observers'),
+    );
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'auto',
+      block: 'start',
+    });
+  });
 });
