@@ -42,10 +42,10 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
   template: `
     <main
       id="main-content"
-      class="min-h-screen bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="min-h-screen overflow-x-clip bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       @if (data(); as d) {
-        <article class="max-width-container py-16 sm:py-24 max-w-215">
+        <article class="max-width-container min-w-0 py-16 sm:py-24 max-w-215">
           <nav class="mb-12" aria-label="Breadcrumb">
             <a
               routerLink="/blog"
@@ -64,7 +64,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
               }
             </div>
             <h1
-              class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-[1.1] m-0 mb-8"
+              class="text-3xl sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-[1.1] m-0 mb-8 break-words"
             >
               {{ d.meta.title }}
             </h1>
