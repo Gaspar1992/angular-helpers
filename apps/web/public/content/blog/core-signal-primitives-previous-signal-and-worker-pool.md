@@ -1,6 +1,8 @@
 ---
 title: 'Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core'
 publishedAt: '2026-12-21'
+tags: ['core', 'angular', 'signals', 'previousSignal', 'debouncedSignal', 'web-workers', 'ssr']
+package: 'core'
 excerpt: 'A practical tour of @angular-helpers/core: track previous signal emissions with previousSignal() without effect(), debounce user input with debouncedSignal(), guard SSR code with injectPlatform(), and offload heavy computation using injectWorkerPool().'
 ---
 

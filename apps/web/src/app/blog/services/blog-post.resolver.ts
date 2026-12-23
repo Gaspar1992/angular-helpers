@@ -22,6 +22,7 @@ hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('sh', bash);
 hljs.registerLanguage('json', json);
 hljs.configure({ ignoreUnescapedHTML: true });
+import { BLOG_POSTS } from '../config/posts.data';
 import type { BlogPost } from '../models/blog-post.model';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SeoService } from '../../core/services/seo.service';
@@ -347,18 +348,37 @@ export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: 
     if (rawKey === 'tags') {
       if (rawValue === '') {
         const listTags: string[] = [];
-        while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-          idx++;
-          const tag = lines[idx]
-            .replace(/^\s*-\s+/, '')
-            .trim()
-            .replace(/^['"]|['"]$/g, '')
-            .trim();
-          if (tag) {
-            listTags.push(tag);
+        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
+          const bracketLines: string[] = [];
+          while (idx + 1 < lines.length) {
+            idx++;
+            bracketLines.push(lines[idx].trim());
+            if (lines[idx].includes(']')) break;
           }
+          const inner = bracketLines.join(' ').replace(/^\[|\]$/g, '');
+          meta.tags = inner
+            .split(',')
+            .map((t) =>
+              t
+                .trim()
+                .replace(/^['"]|['"]$/g, '')
+                .trim(),
+            )
+            .filter(Boolean);
+        } else {
+          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
+            idx++;
+            const tag = lines[idx]
+              .replace(/^\s*-\s+/, '')
+              .trim()
+              .replace(/^['"]|['"]$/g, '')
+              .trim();
+            if (tag) {
+              listTags.push(tag);
+            }
+          }
+          meta.tags = listTags;
         }
-        meta.tags = listTags;
       } else {
         const inner = rawValue.replace(/^\[|\]$/g, '');
         meta.tags = inner
@@ -406,19 +426,28 @@ export function fetchBlogPost(
       }
 
       const { meta, body } = parseFrontmatter(raw);
+      const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
       const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
       const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
       const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
       const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1);
       const html = sanitizeBlogHtml(rawHtml);
+      const resolvedTitle = meta.title?.trim() ? meta.title : (fallback?.title ?? slug);
+      const resolvedPublishedAt = meta.publishedAt?.trim()
+        ? meta.publishedAt
+        : (fallback?.publishedAt ?? '');
+      const resolvedTags =
+        meta.tags && meta.tags.length > 0 ? meta.tags : [...(fallback?.tags ?? [])];
+      const resolvedExcerpt = meta.excerpt?.trim() ? meta.excerpt : (fallback?.excerpt ?? '');
+      const resolvedPackage = meta.package?.trim() ? meta.package : fallback?.package;
       const data: BlogPostData = {
         meta: {
           slug,
-          title: meta.title ?? slug,
-          publishedAt: meta.publishedAt ?? '',
-          tags: meta.tags ?? [],
-          excerpt: meta.excerpt ?? '',
-          ...(meta.package ? { package: meta.package } : {}),
+          title: resolvedTitle,
+          publishedAt: resolvedPublishedAt,
+          tags: resolvedTags,
+          excerpt: resolvedExcerpt,
+          ...(resolvedPackage ? { package: resolvedPackage } : {}),
         } satisfies BlogPost,
         html: sanitizer.bypassSecurityTrustHtml(html),
         readingTimeMinutes,

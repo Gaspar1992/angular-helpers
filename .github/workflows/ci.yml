@@ -150,6 +150,9 @@ jobs:
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
 
+      - name: Verify prerendered SEO and blog CTAs
+        run: pnpm run verify:seo
+
       - name: Install Playwright Chromium
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium

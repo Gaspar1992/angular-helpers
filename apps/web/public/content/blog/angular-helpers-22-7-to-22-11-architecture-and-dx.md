@@ -1,6 +1,8 @@
 ---
 title: 'Angular Helpers 22.7 to 22.11: Tree-Shakable Security, Hardened Storage, and Open/Closed DI'
 publishedAt: '2026-12-12'
+tags: ['release', 'security', 'storage', 'worker-http', 'openlayers', 'browser-web-apis', 'angular']
+package: 'security'
 excerpt: 'A deep dive into the November and December 2026 releases across @angular-helpers/*: provideSecurity(with*()), injectSessionIdle(), injectRateLimiter(), createStorageWorkerHandler, StorageLogger, EntityStore.entitySignal(id), OfflineQueueStore, OL_LAYER_FACTORIES, and new browser-web-apis signal primitives.'
 ---
 
