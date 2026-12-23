@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { SessionIdleService } from './session-idle.service';
 import { SecureStorageService } from './secure-storage.service';
 import { SensitiveClipboardService } from './sensitive-clipboard.service';
-import { DOCUMENT } from '@angular/core';
+import { DOCUMENT, NgZone } from '@angular/core';
 
 describe('SessionIdleService', () => {
   let service: SessionIdleService;
@@ -135,5 +135,98 @@ describe('SessionIdleService', () => {
 
     vi.advanceTimersByTime(1000);
     expect(clipboardSpy.clear).not.toHaveBeenCalled();
+  });
+
+  it('should register all default document listeners with { passive: true }', () => {
+    service.start({ timeoutMs: 300_000, warningThresholdMs: 30_000 });
+
+    const defaultEvents = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'];
+    expect(mockDocument.addEventListener).toHaveBeenCalledTimes(defaultEvents.length);
+
+    for (const eventName of defaultEvents) {
+      expect(mockDocument.addEventListener).toHaveBeenCalledWith(eventName, expect.any(Function), {
+        passive: true,
+      });
+    }
+  });
+
+  it('should not re-enter NgZone during 60 seconds of active non-warning ticks', () => {
+    const ngZone = TestBed.inject(NgZone);
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    service.start({ timeoutMs: 300_000, warningThresholdMs: 30_000 });
+
+    const addEventListenerCall = mockDocument.addEventListener.mock.calls.find(
+      (c: unknown[]) => c[0] === 'mousemove',
+    );
+    const mousemoveHandler = addEventListenerCall?.[1] as ((event: Event) => void) | undefined;
+    expect(mousemoveHandler).toBeTruthy();
+
+    for (let second = 1; second <= 60; second++) {
+      if (second % 10 === 0) {
+        mousemoveHandler?.({ type: 'mousemove' } as Event);
+      }
+      vi.advanceTimersByTime(1000);
+    }
+
+    expect(runSpy).not.toHaveBeenCalled();
+    expect(service.isWarning()).toBe(false);
+    expect(service.isIdle()).toBe(false);
+    expect(service.timeRemaining()).toBe(299_000);
+  });
+
+  it('should enter NgZone on warning transitions, warning countdown ticks, and timeout', () => {
+    const ngZone = TestBed.inject(NgZone);
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    service.start({ timeoutMs: 10_000, warningThresholdMs: 3_000 });
+
+    // 6 ticks outside warning window (remaining: 9000..4000) -> 0 NgZone.run calls
+    vi.advanceTimersByTime(6_000);
+    expect(runSpy).not.toHaveBeenCalled();
+    expect(service.isWarning()).toBe(false);
+    expect(service.timeRemaining()).toBe(4_000);
+
+    // 7th tick enters warning window (remaining: 3000) -> 1 NgZone.run call
+    vi.advanceTimersByTime(1_000);
+    expect(runSpy).toHaveBeenCalledTimes(1);
+    expect(service.isWarning()).toBe(true);
+    expect(service.timeRemaining()).toBe(3_000);
+
+    // 8th tick stays in warning window (remaining: 2000) -> live countdown inside NgZone
+    vi.advanceTimersByTime(1_000);
+    expect(runSpy).toHaveBeenCalledTimes(2);
+    expect(service.isWarning()).toBe(true);
+    expect(service.timeRemaining()).toBe(2_000);
+
+    // User activity resumes while in warning window
+    const addEventListenerCall = mockDocument.addEventListener.mock.calls.find(
+      (c: unknown[]) => c[0] === 'mousemove',
+    );
+    const mousemoveHandler = addEventListenerCall?.[1] as ((event: Event) => void) | undefined;
+    expect(mousemoveHandler).toBeTruthy();
+    mousemoveHandler?.({ type: 'mousemove' } as Event);
+
+    // Next tick transitions isWarning true -> false inside NgZone
+    vi.advanceTimersByTime(1_000);
+    expect(runSpy).toHaveBeenCalledTimes(3);
+    expect(service.isWarning()).toBe(false);
+    expect(service.timeRemaining()).toBe(9_000);
+
+    // Subsequent non-warning ticks do not re-enter NgZone
+    vi.advanceTimersByTime(5_000);
+    expect(runSpy).toHaveBeenCalledTimes(3);
+    expect(service.isWarning()).toBe(false);
+    expect(service.timeRemaining()).toBe(4_000);
+
+    // Advance through warning window (3 ticks) and timeout (1 tick)
+    let timeoutFired = false;
+    service.onTimeout.subscribe(() => (timeoutFired = true));
+    vi.advanceTimersByTime(4_000);
+
+    expect(runSpy).toHaveBeenCalledTimes(7);
+    expect(service.isIdle()).toBe(true);
+    expect(service.timeRemaining()).toBe(0);
+    expect(timeoutFired).toBe(true);
   });
 });

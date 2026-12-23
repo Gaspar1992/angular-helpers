@@ -204,4 +204,132 @@ describe('signalState', () => {
     expectTypeOf(state.count).toEqualTypeOf<Signal<number>>();
     expectTypeOf(state.metadata).toEqualTypeOf<Signal<{ version: number } | undefined>>();
   });
+
+  it('returns cached reactive computed signals for omitted optional keys', () => {
+    interface ProfileState {
+      id: number;
+      nickname?: string;
+      metadata?: { version: number };
+    }
+
+    const state = signalState<ProfileState>({ id: 1 });
+
+    // Omitted optional keys return cached signals initially holding undefined
+    expect(isSignal(state.nickname)).toBe(true);
+    expect(isSignal(state.metadata)).toBe(true);
+    expect(state.nickname).toBe(state.nickname);
+    expect(state.metadata).toBe(state.metadata);
+    expect(state.nickname()).toBeUndefined();
+    expect(state.metadata()).toBeUndefined();
+
+    // Computed signals depending on omitted optional keys update reactively
+    let nicknameRuns = 0;
+    const upperNickname = computed(() => {
+      nicknameRuns++;
+      return state.nickname()?.toUpperCase();
+    });
+    const metaVersion = computed(() => state.metadata()?.version ?? 0);
+
+    expect(upperNickname()).toBeUndefined();
+    expect(metaVersion()).toBe(0);
+    expect(nicknameRuns).toBe(1);
+
+    patchState(state, { nickname: 'Ada', metadata: { version: 3 } });
+    expect(state.nickname()).toBe('Ada');
+    expect(state.metadata()).toEqual({ version: 3 });
+    expect(upperNickname()).toBe('ADA');
+    expect(metaVersion()).toBe(3);
+    expect(nicknameRuns).toBe(2);
+
+    expectTypeOf(state.nickname).toEqualTypeOf<Signal<string | undefined>>();
+    expectTypeOf(state.metadata).toEqualTypeOf<Signal<{ version: number } | undefined>>();
+  });
+
+  it('does not leak Function.prototype properties for omitted optional keys named "name" or "length"', () => {
+    interface NamedItemState {
+      id: number;
+      name?: string;
+      length?: number;
+    }
+
+    const state = signalState<NamedItemState>({ id: 1 });
+
+    expect(isSignal(state.name)).toBe(true);
+    expect(isSignal(state.length)).toBe(true);
+    expect(state.name()).toBeUndefined();
+    expect(state.length()).toBeUndefined();
+
+    const label = computed(() => `${state.name() ?? 'unnamed'}:${state.length() ?? 0}`);
+    expect(label()).toBe('unnamed:0');
+
+    patchState(state, { name: 'Widget', length: 12 });
+    expect(state.name()).toBe('Widget');
+    expect(state.length()).toBe(12);
+    expect(label()).toBe('Widget:12');
+  });
+
+  it('preserves reserved protocol keys and stays non-thenable in async functions', async () => {
+    const state = signalState({ count: 1 });
+
+    expect((state as unknown as Record<string, unknown>)['then']).toBeUndefined();
+    expect(typeof state.toString).toBe('function');
+
+    const getStateAsync = async () => state;
+    const resolved = await getStateAsync();
+    expect(resolved).toBe(state);
+    expect(resolved.count()).toBe(1);
+
+    // If a reserved key is an own state property, it resolves as a child signal
+    const shadowed = signalState({ toString: 'custom-value' });
+    expect(isSignal(shadowed.toString)).toBe(true);
+    expect(shadowed.toString()).toBe('custom-value');
+  });
+
+  it('enumerates state keys accurately via Object.keys, for..in, Object.entries, and spread', () => {
+    interface EnumState {
+      user: { name: string; role: string };
+      count: number;
+      nickname?: string;
+    }
+
+    const state = signalState<EnumState>({
+      user: { name: 'Ada', role: 'admin' },
+      count: 1,
+    });
+
+    expect(Object.keys(state)).toEqual(['user', 'count']);
+    expect(Object.keys(state.user)).toEqual(['name', 'role']);
+
+    const forInKeys: string[] = [];
+    for (const key in state) {
+      forInKeys.push(key);
+    }
+    expect(forInKeys).toEqual(['user', 'count']);
+
+    const spread = { ...state };
+    expect(Object.keys(spread)).toEqual(['user', 'count']);
+    expect(spread.user).toBe(state.user);
+    expect(spread.count).toBe(state.count);
+
+    const nestedSpread = { ...state.user };
+    expect(Object.keys(nestedSpread)).toEqual(['name', 'role']);
+    expect(nestedSpread.name).toBe(state.user.name);
+
+    const entries = Object.entries(state);
+    expect(entries.map(([k]) => k)).toEqual(['user', 'count']);
+    expect(entries[1][1]).toBe(state.count);
+
+    // Non-state signal properties like toString are not enumerable
+    const toStringDesc = Object.getOwnPropertyDescriptor(state, 'toString');
+    expect(toStringDesc?.enumerable ?? false).toBe(false);
+    expect(Object.keys(state)).not.toContain('toString');
+
+    const countDesc = Object.getOwnPropertyDescriptor(state, 'count');
+    expect(countDesc?.enumerable).toBe(true);
+    expect(countDesc?.configurable).toBe(true);
+
+    // Dynamically patched optional keys appear in enumeration
+    patchState(state, { nickname: 'Lovelace' });
+    expect(Object.keys(state)).toEqual(['user', 'count', 'nickname']);
+  });
 });

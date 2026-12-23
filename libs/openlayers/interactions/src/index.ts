@@ -11,6 +11,7 @@ export { SelectInteractionService } from './services/select-interaction.service'
 export { DrawInteractionService } from './services/draw-interaction.service';
 export { ModifyInteractionService } from './services/modify-interaction.service';
 export { MeasurementInteractionService } from './services/measurement-interaction.service';
+export { loadMeasurementInteractionService } from './services/load-measurement';
 
 // Declarative components
 export { OlDrawInteractionComponent } from './features/draw-interaction.component';

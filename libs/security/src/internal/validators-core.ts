@@ -226,24 +226,34 @@ const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'data', '
 export interface HtmlSanitizerOptions {
   allowedTags?: readonly string[];
   allowedAttributes?: Readonly<Record<string, readonly string[]>>;
+  document?: Document;
 }
 
 /**
- * Sanitizes an HTML string by allowlist. Browser-only: requires DOMParser.
+ * Sanitizes an HTML string by allowlist. Uses global `DOMParser` when available,
+ * or falls back to an injected `Document` (e.g. Angular `DOCUMENT` during SSR)
+ * via `document.implementation.createHTMLDocument('')`.
  *
- * @throws {Error} When called in a non-browser environment.
+ * @throws {Error} When neither `DOMParser` nor a usable `Document` is available.
  */
 export function sanitizeHtmlString(input: string, options: HtmlSanitizerOptions = {}): string {
   if (!input) return '';
-  if (typeof DOMParser === 'undefined') {
-    throw new Error('sanitizeHtmlString requires a browser environment (DOMParser unavailable)');
+
+  let doc: Document;
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    doc = parser.parseFromString(input, 'text/html');
+  } else if (typeof options.document?.implementation?.createHTMLDocument === 'function') {
+    doc = options.document.implementation.createHTMLDocument('');
+    doc.body.innerHTML = input;
+  } else {
+    throw new Error(
+      'sanitizeHtmlString requires a browser environment or an injected Document (DOMParser unavailable)',
+    );
   }
 
   const allowedTags = new Set(options.allowedTags ?? DEFAULT_ALLOWED_TAGS);
   const allowedAttributes = options.allowedAttributes ?? DEFAULT_ALLOWED_ATTRIBUTES;
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(input, 'text/html');
 
   processHtmlNode(doc.body, doc, allowedTags, allowedAttributes);
 
@@ -254,7 +264,7 @@ export function sanitizeHtmlString(input: string, options: HtmlSanitizerOptions 
  * Returns `true` when sanitizing `input` produces the same string (i.e. nothing was stripped).
  * Empty strings are considered safe.
  *
- * @throws {Error} When called in a non-browser environment.
+ * @throws {Error} When neither `DOMParser` nor a usable `Document` is available.
  */
 export function isHtmlSafe(input: string, options: HtmlSanitizerOptions = {}): boolean {
   if (!input) return true;
@@ -262,6 +272,7 @@ export function isHtmlSafe(input: string, options: HtmlSanitizerOptions = {}): b
 }
 
 const STRIP_SUBTREE_TAGS = new Set(['script', 'style', 'iframe', 'object', 'embed']);
+const ELEMENT_NODE_TYPE = 1;
 
 function processHtmlNode(
   node: Element,
@@ -272,17 +283,20 @@ function processHtmlNode(
   const children = Array.from(node.childNodes);
 
   for (const child of children) {
-    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    if (child.nodeType !== ELEMENT_NODE_TYPE) continue;
 
     const element = child as Element;
     const tagName = element.tagName.toLowerCase();
 
     if (!allowedTags.has(tagName)) {
       if (STRIP_SUBTREE_TAGS.has(tagName)) {
-        element.remove();
+        node.removeChild(element);
       } else {
         processHtmlNode(element, doc, allowedTags, allowedAttributes);
-        element.replaceWith(...Array.from(element.childNodes));
+        while (element.firstChild) {
+          node.insertBefore(element.firstChild, element);
+        }
+        node.removeChild(element);
       }
       continue;
     }
