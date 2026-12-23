@@ -3,6 +3,9 @@
   "version": "22.4.0",
   "description": "Streamlined testing utilities for modern Angular applications",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "ng-add": {
     "save": "devDependencies"
   },

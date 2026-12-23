@@ -3,6 +3,9 @@
   "version": "22.12.0",
   "description": "Angular security helpers for preventing ReDoS and other security vulnerabilities",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "security",
