@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
+import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
@@ -13,7 +14,6 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { ReleaseAnnouncementBannerComponent } from '../shared/components/release-announcement-banner/release-announcement-banner.component';
 
 @Component({
   selector: 'app-home',
@@ -26,12 +26,10 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
     SiteFooterComponent,
     PackageIconComponent,
     PackageManagerSwitcherComponent,
-    ReleaseAnnouncementBannerComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
     <main id="main-content" class="min-h-dvh overflow-x-clip">
-      <app-release-announcement-banner />
       <!-- HERO SECTION -->
       <section class="hero-section @container">
         <!-- Ambient Background & Dot Grid -->
@@ -105,33 +103,13 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
               (activeTabChange)="onTabChange($event)"
             />
             <!-- Synchronized Install Command Bar -->
-            <div class="w-full flex flex-col gap-2">
-              <app-package-manager-switcher
-                [pkg]="activeNpmPackage()"
-                [packages]="packageOptions"
-                [compact]="true"
-                commandTestId="hero-install-command"
-                (pkgChange)="onPackageSelect($event)"
-              />
-              <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
-                @if (activeDocsLink(); as docsLink) {
-                  <a
-                    [routerLink]="docsLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Read Docs
-                  </a>
-                }
-                @if (activeDemoLink(); as demoLink) {
-                  <a
-                    [routerLink]="demoLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Live Demo
-                  </a>
-                }
-              </div>
-            </div>
+            <app-package-manager-switcher
+              [pkg]="activeNpmPackage()"
+              [packages]="packageOptions"
+              [compact]="true"
+              commandTestId="hero-install-command"
+              (pkgChange)="onPackageSelect($event)"
+            />
           </div>
         </div>
       </section>
@@ -161,7 +139,7 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
       @defer (hydrate on viewport) {
         <section
           aria-labelledby="packages-title"
-          class="py-24 sm:py-32 px-6 border-b border-base-300 bg-base-100 @container"
+          class="py-16 sm:py-24 border-b border-base-300 bg-base-100 @container"
         >
           <div class="max-width-container text-center">
             <div
@@ -171,108 +149,273 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
             </div>
             <h2
               id="packages-title"
-              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-14 text-center text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1"
+              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1"
             >
               Nine packages. <br class="sm:hidden" />Zero bloat.
             </h2>
 
-            <div class="grid grid-cols-1 @4xl:grid-cols-2 gap-6 text-left">
+            <div class="grid grid-cols-1 @2xl:grid-cols-2 gap-4 sm:gap-5 lg:gap-6 text-left">
               @for (p of packages; track p.npmPackage; let i = $index) {
-                <div [class.@4xl:col-span-2]="i === 0" class="h-full">
-                  <div
-                    class="demo-card demo-card-interactive flex flex-col gap-6 p-6 sm:p-8 h-full group overflow-hidden"
-                  >
-                    @if (p.name === 'worker-http') {
+                <div [class.@2xl:col-span-2]="i === 0" class="h-full min-w-0 @container">
+                  @if (i === 0) {
+                    <article
+                      class="demo-card demo-card-interactive p-4 sm:p-6 lg:p-7 h-full min-w-0 group overflow-hidden"
+                      data-testid="featured-package-card"
+                    >
                       <div
-                        class="absolute right-0 top-0 bottom-0 w-1/2 opacity-20 group-hover:opacity-40 transition-opacity pointer-events-none hidden md:block overflow-hidden"
-                        aria-hidden="true"
-                        data-testid="worker-http-diagram"
+                        class="grid grid-cols-1 @2xl:grid-cols-2 gap-5 @2xl:gap-6 lg:gap-8 h-full relative z-10 min-w-0"
                       >
-                        <div
-                          class="absolute inset-0 bg-gradient-to-l from-transparent to-base-200 z-10"
-                        ></div>
-                        <div
-                          class="w-full h-full flex flex-col justify-center items-end pr-10 gap-8"
-                        >
-                          <div
-                            class="w-48 h-12 bg-base-100 rounded-xl border border-base-300 flex items-center px-4 shadow-sm"
-                          >
-                            <span class="text-xs font-mono text-text-muted">UI Thread</span>
+                        <!-- Left column: Header, npm badge, tags, description, actions -->
+                        <div class="flex flex-col justify-between min-w-0">
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                              <div
+                                class="p-2 sm:p-2.5 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
+                              >
+                                <app-package-icon [pkg]="p.name" [size]="28" />
+                              </div>
+                              <h3
+                                class="text-xl sm:text-2xl font-black text-base-content m-0 flex flex-wrap items-center gap-2 tracking-tight min-w-0 break-words"
+                              >
+                                {{ p.name }}
+                                @if (p.badge) {
+                                  <span class="badge badge-primary font-black">{{ p.badge }}</span>
+                                }
+                              </h3>
+                            </div>
+
+                            <div class="mt-2.5 min-w-0">
+                              <code
+                                data-testid="package-npm-badge"
+                                class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
+                              >
+                                {{ p.npmPackage }}
+                              </code>
+                            </div>
+
+                            @if (p.tags?.length) {
+                              <div
+                                class="mt-2.5 flex flex-wrap items-center gap-1.5"
+                                data-testid="package-tags"
+                              >
+                                @for (tag of p.tags; track tag) {
+                                  <span
+                                    data-testid="package-tag"
+                                    class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                                  >
+                                    {{ tag }}
+                                  </span>
+                                }
+                              </div>
+                            }
+
+                            <p
+                              class="mt-3 max-w-prose text-sm sm:text-[15px] text-base-content/75 leading-relaxed font-medium m-0"
+                              [innerHTML]="p.description"
+                            ></p>
                           </div>
+
                           <div
-                            class="w-48 h-16 bg-primary/10 rounded-xl border border-primary/30 shadow-[0_0_30px_rgba(59,130,246,0.2)] flex items-center px-4 relative"
+                            class="mt-5 pt-4 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2"
                           >
-                            <div class="absolute -top-6 left-1/2 w-0.5 h-6 bg-primary/40"></div>
-                            <span class="text-xs font-mono text-primary font-bold">Web Worker</span>
+                            @if (p.docsLink) {
+                              <a
+                                [routerLink]="p.docsLink"
+                                class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                              >
+                                <span>Explore documentation</span>
+                                <span aria-hidden="true">→</span>
+                              </a>
+                            } @else {
+                              <span class="text-sm text-text-muted italic font-medium"
+                                >Documentation under construction</span
+                              >
+                            }
+                            @if (p.demoLink) {
+                              <a
+                                [routerLink]="p.demoLink"
+                                class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                              >
+                                <span aria-hidden="true">▶</span>
+                                <span>Live Demo</span>
+                              </a>
+                            }
                           </div>
                         </div>
-                      </div>
-                    }
 
-                    <div class="flex items-start gap-5 relative z-10">
-                      <div
-                        class="p-3 bg-base-100/70 rounded-2xl border border-base-content/10 shadow-sm"
-                      >
-                        <app-package-icon [pkg]="p.name" [size]="36" />
-                      </div>
-                      <div>
-                        <h3
-                          class="text-2xl font-black text-base-content m-0 mb-2 flex items-center gap-3 tracking-tight"
+                        <!-- Right column: Recessed panel with labeled highlights bullet list -->
+                        <div
+                          class="flex flex-col justify-center rounded-2xl border border-base-content/10 bg-base-100/60 p-4 sm:p-5 lg:p-6 min-w-0"
+                          data-testid="featured-highlights-panel"
                         >
-                          {{ p.name }}
-                          @if (p.badge) {
-                            <span class="badge badge-primary font-black">{{ p.badge }}</span>
-                          }
-                        </h3>
-                        <code
-                          class="text-xs font-mono text-primary/90 bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-lg"
-                        >
-                          {{ p.npmPackage }}
-                        </code>
+                          <h4
+                            class="text-xs font-bold uppercase tracking-wider text-base-content/70 m-0 mb-3"
+                          >
+                            {{ p.highlightsLabel }}
+                          </h4>
+                          <ul
+                            [id]="'highlights-' + p.name"
+                            class="list-none m-0 p-0 space-y-2 text-[13px] sm:text-sm leading-snug text-base-content/80 min-w-0"
+                            data-testid="package-highlights"
+                          >
+                            @for (item of visibleHighlights(p, true); track item) {
+                              <li class="flex items-start gap-2.5 min-w-0">
+                                <span
+                                  class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                  aria-hidden="true"
+                                ></span>
+                                <span class="min-w-0 break-words">{{ item }}</span>
+                              </li>
+                            }
+                          </ul>
+                        </div>
                       </div>
-                    </div>
-
-                    <p
-                      class="text-base text-base-content/70 leading-relaxed max-w-[450px] relative z-10 font-medium m-0"
-                      [innerHTML]="p.description"
-                    ></p>
-
-                    <div class="flex flex-wrap gap-2 mt-1 relative z-10">
-                      @for (item of p.highlights; track item) {
-                        <span
-                          class="px-3 py-1 rounded-full text-xs font-semibold bg-base-content/5 border border-base-content/10 text-base-content/80"
-                        >
-                          {{ item }}
-                        </span>
-                      }
-                    </div>
-
-                    <div
-                      class="mt-auto pt-8 flex flex-wrap items-center justify-between gap-3 relative z-10"
+                    </article>
+                  } @else {
+                    <article
+                      class="demo-card demo-card-interactive flex flex-col gap-3 sm:gap-3.5 p-4 sm:p-5 lg:p-7 h-full min-w-0 group overflow-hidden"
+                      data-testid="package-card"
                     >
-                      @if (p.docsLink) {
-                        <a
-                          [routerLink]="p.docsLink"
-                          class="btn btn-ghost btn-sm text-base-content/75 hover:text-base-content hover:bg-base-content/5 rounded-xl font-bold px-4 focus-visible:outline-2 focus-visible:outline-primary"
+                      @if (p.name === 'worker-http') {
+                        <div
+                          class="absolute right-0 top-0 bottom-0 w-1/2 opacity-20 group-hover:opacity-40 transition-opacity pointer-events-none hidden md:block overflow-hidden"
+                          aria-hidden="true"
+                          data-testid="worker-http-diagram"
                         >
-                          Explore documentation <span class="ml-1">→</span>
-                        </a>
-                      } @else {
-                        <span class="text-sm text-text-muted italic font-medium ml-4"
-                          >Documentation under construction</span
-                        >
+                          <div
+                            class="absolute inset-0 bg-gradient-to-l from-transparent to-base-200 z-10"
+                          ></div>
+                          <div
+                            class="w-full h-full flex flex-col justify-center items-end pr-10 gap-8"
+                          >
+                            <div
+                              class="w-48 h-12 bg-base-100 rounded-xl border border-base-300 flex items-center px-4 shadow-sm"
+                            >
+                              <span class="text-xs font-mono text-text-muted">UI Thread</span>
+                            </div>
+                            <div
+                              class="w-48 h-16 bg-primary/10 rounded-xl border border-primary/30 shadow-[0_0_30px_rgba(59,130,246,0.2)] flex items-center px-4 relative"
+                            >
+                              <div class="absolute -top-6 left-1/2 w-0.5 h-6 bg-primary/40"></div>
+                              <span class="text-xs font-mono text-primary font-bold"
+                                >Web Worker</span
+                              >
+                            </div>
+                          </div>
+                        </div>
                       }
-                      @if (p.demoLink) {
-                        <a
-                          [routerLink]="p.demoLink"
-                          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+
+                      <div class="relative z-10 min-w-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div
+                            class="p-2 sm:p-2.5 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
+                          >
+                            <app-package-icon [pkg]="p.name" [size]="28" />
+                          </div>
+                          <h3
+                            class="text-xl sm:text-2xl font-black text-base-content m-0 flex flex-wrap items-center gap-2 tracking-tight min-w-0 break-words"
+                          >
+                            {{ p.name }}
+                            @if (p.badge) {
+                              <span class="badge badge-primary font-black">{{ p.badge }}</span>
+                            }
+                          </h3>
+                        </div>
+
+                        <div class="mt-2.5 min-w-0">
+                          <code
+                            data-testid="package-npm-badge"
+                            class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
+                          >
+                            {{ p.npmPackage }}
+                          </code>
+                        </div>
+
+                        @if (p.tags?.length) {
+                          <div
+                            class="mt-2.5 flex flex-wrap items-center gap-1.5"
+                            data-testid="package-tags"
+                          >
+                            @for (tag of p.tags; track tag) {
+                              <span
+                                data-testid="package-tag"
+                                class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                              >
+                                {{ tag }}
+                              </span>
+                            }
+                          </div>
+                        }
+                      </div>
+
+                      <p
+                        class="max-w-prose text-sm text-base-content/75 leading-relaxed relative z-10 font-medium m-0 min-w-0"
+                        [innerHTML]="p.description"
+                      ></p>
+
+                      <div class="relative z-10 min-w-0">
+                        <ul
+                          [id]="'highlights-' + p.name"
+                          class="list-none m-0 p-0 space-y-1.5 text-[13px] sm:text-sm leading-snug text-base-content/75 min-w-0"
+                          data-testid="package-highlights"
                         >
-                          <span aria-hidden="true">▶</span>
-                          <span>Live Demo</span>
-                        </a>
-                      }
-                    </div>
-                  </div>
+                          @for (item of visibleHighlights(p, false); track item) {
+                            <li class="flex items-start gap-2 min-w-0">
+                              <span
+                                class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                aria-hidden="true"
+                              ></span>
+                              <span class="min-w-0 break-words">{{ item }}</span>
+                            </li>
+                          }
+                        </ul>
+
+                        @if (p.highlights.length > 3) {
+                          <button
+                            type="button"
+                            data-testid="highlights-toggle"
+                            class="mt-1.5 inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2 -ml-2 rounded-lg text-xs font-semibold text-primary hover:text-base-content hover:bg-base-content/5 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                            [attr.aria-expanded]="isCardExpanded(p.npmPackage)"
+                            [attr.aria-controls]="'highlights-' + p.name"
+                            (click)="toggleCardHighlights(p.npmPackage)"
+                          >
+                            @if (isCardExpanded(p.npmPackage)) {
+                              <span>Show fewer highlights</span>
+                            } @else {
+                              <span>+{{ p.highlights.length - 3 }} more highlights</span>
+                            }
+                          </button>
+                        }
+                      </div>
+
+                      <div
+                        class="mt-auto pt-3 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2 relative z-10"
+                      >
+                        @if (p.docsLink) {
+                          <a
+                            [routerLink]="p.docsLink"
+                            class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                          >
+                            <span>Explore documentation</span>
+                            <span aria-hidden="true">→</span>
+                          </a>
+                        } @else {
+                          <span class="text-sm text-text-muted italic font-medium"
+                            >Documentation under construction</span
+                          >
+                        }
+                        @if (p.demoLink) {
+                          <a
+                            [routerLink]="p.demoLink"
+                            class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                          >
+                            <span aria-hidden="true">▶</span>
+                            <span>Live Demo</span>
+                          </a>
+                        }
+                      </div>
+                    </article>
+                  }
                 </div>
               }
             </div>
@@ -438,21 +581,36 @@ export class HomeComponent {
   }));
 
   protected readonly activeTabIndex = signal(0);
+  protected readonly expandedCards = signal<ReadonlySet<string>>(new Set());
   protected readonly activeTab = computed(
     () => this.codeTabs[this.activeTabIndex()] ?? this.codeTabs[0],
   );
   protected readonly activeNpmPackage = linkedSignal(
     () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
   );
-  protected readonly activePackageInfo = computed(() =>
-    this.packages.find((p) => p.npmPackage === this.activeNpmPackage()),
-  );
-  protected readonly activeDocsLink = computed(
-    () => this.activePackageInfo()?.docsLink ?? this.activeTab().docsLink ?? null,
-  );
-  protected readonly activeDemoLink = computed(
-    () => this.activePackageInfo()?.demoLink ?? this.activeTab().demoLink ?? null,
-  );
+
+  protected isCardExpanded(npmPackage: string): boolean {
+    return this.expandedCards().has(npmPackage);
+  }
+
+  protected visibleHighlights(pkg: PackageInfo, isFeatured: boolean): readonly string[] {
+    if (isFeatured || this.isCardExpanded(pkg.npmPackage)) {
+      return pkg.highlights;
+    }
+    return pkg.highlights.slice(0, 3);
+  }
+
+  protected toggleCardHighlights(npmPackage: string): void {
+    this.expandedCards.update((current) => {
+      const next = new Set(current);
+      if (next.has(npmPackage)) {
+        next.delete(npmPackage);
+      } else {
+        next.add(npmPackage);
+      }
+      return next;
+    });
+  }
 
   protected onTabChange(index: number): void {
     this.activeTabIndex.set(index);

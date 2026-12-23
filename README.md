@@ -15,17 +15,18 @@
 
 ## Packages
 
-| Package                                                                | Purpose                                                                                                     | Docs                                                                       | Demo                                                                   |
-| :--------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| [`@angular-helpers/core`](libs/core/README.md)                         | Signal primitives (`debouncedSignal`, `previousSignal`), `injectWorkerPool`, `injectPlatform`               | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core)             | —                                                                      |
-| [`@angular-helpers/browser-web-apis`](libs/browser-web-apis/README.md) | Signal-first Browser APIs (`injectFullscreen`, `injectNotifications`, `injectWebShare`, observers, sensors) | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis) | [Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis) |
-| [`@angular-helpers/security`](libs/security/README.md)                 | Tree-shakable `provideSecurity(with*())`, WebCrypto, ReDoS worker, `injectRateLimiter`, `injectSessionIdle` | [Docs](https://gaspar1992.github.io/angular-helpers/docs/security)         | [Demo](https://gaspar1992.github.io/angular-helpers/demo/security)     |
-| [`@angular-helpers/storage`](libs/storage/README.md)                   | Tiered L1/L2 storage, reactive `Signal<string>` keys, `injectStorageResource`, O(1) `EntityStore`           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)          | [Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)      |
-| [`@angular-helpers/worker-http`](libs/worker-http/README.md)           | Off-main-thread Angular `HttpClient` & `httpResource` over Web Workers                                      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)      | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
-| [`@angular-helpers/openlayers`](libs/openlayers/README.md)             | Modular standalone OpenLayers components (`core`, `layers`, `controls`, `interactions`, `overlays`)         | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
-| [`@angular-helpers/yjs`](libs/yjs/README.md)                           | Reactive Yjs CRDT signals, multi-doc `YjsDocService`, WebSocket & IndexedDB sync                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)              | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
-| [`@angular-helpers/testing`](libs/testing/README.md)                   | Zoneless `render()` with typed `ComponentOutputs<T>`, `getByRole`, `getByText`, `rerender()`                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)          | —                                                                      |
-| [`@angular-helpers/schematics`](libs/schematics/README.md)             | Angular CLI schematics (`ng-add`, `api-service`, `signal-store`)                                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)       | —                                                                      |
+| Package                                                                                                | Purpose                                                                                                                          | Docs                                                                        | Demo                                                                   |
+| :----------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| [`@angular-helpers/core`](libs/core/README.md)                                                         | Signal primitives (`debouncedSignal`, `previousSignal`, `mutationSignal`, `historySignal`), `injectWorkerPool`, `injectPlatform` | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core)              | —                                                                      |
+| [`@angular-helpers/core/state`](libs/core/README.md#lightweight-signal-state-angular-helperscorestate) | Lightweight deeply reactive `signalState`, `patchState`, and `withStorageSync` helpers                                           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core/signal-state) | —                                                                      |
+| [`@angular-helpers/browser-web-apis`](libs/browser-web-apis/README.md)                                 | Signal-first Browser APIs (`injectFullscreen`, `injectNotifications`, `injectWebShare`, observers, sensors)                      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis)  | [Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis) |
+| [`@angular-helpers/security`](libs/security/README.md)                                                 | Tree-shakable `provideSecurity(with*())`, WebCrypto, ReDoS worker, `injectRateLimiter`, `injectSessionIdle`                      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/security)          | [Demo](https://gaspar1992.github.io/angular-helpers/demo/security)     |
+| [`@angular-helpers/storage`](libs/storage/README.md)                                                   | Tiered L1/L2 storage, reactive `Signal<string>` keys, `injectStorageResource`, O(1) `EntityStore`                                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)           | [Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)      |
+| [`@angular-helpers/worker-http`](libs/worker-http/README.md)                                           | Off-main-thread Angular `HttpClient` & `httpResource` over Web Workers                                                           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
+| [`@angular-helpers/openlayers`](libs/openlayers/README.md)                                             | Modular standalone OpenLayers components (`core`, `layers`, `controls`, `interactions`, `overlays`)                              | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)        | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
+| [`@angular-helpers/yjs`](libs/yjs/README.md)                                                           | Reactive Yjs CRDT signals, multi-doc `YjsDocService`, WebSocket & IndexedDB sync                                                 | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)               | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
+| [`@angular-helpers/testing`](libs/testing/README.md)                                                   | Zoneless `render()` with typed `ComponentOutputs<T>`, `getByRole`, `getByText`, `rerender()`                                     | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)           | —                                                                      |
+| [`@angular-helpers/schematics`](libs/schematics/README.md)                                             | Angular CLI schematics (`ng-add`, `api-service`, `signal-store`)                                                                 | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)        | —                                                                      |
 
 ---
 
@@ -42,6 +43,7 @@ ng add @angular-helpers/openlayers
 ng add @angular-helpers/yjs
 ng add @angular-helpers/core
 ng add @angular-helpers/testing
+ng add @angular-helpers/schematics
 ```
 
 ```typescript
@@ -64,11 +66,12 @@ export const appConfig: ApplicationConfig = {
 
 ## Angular Version Compatibility
 
-All eight publishable `@angular-helpers/*` packages declare `@angular/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
+All nine publishable `@angular-helpers/*` packages declare `@angular/*` / `@angular-devkit/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
 
 | Package / Entry Point                    | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Active) | Notes                                                                                   |
 | :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :-------------------------------------------------------------------------------------- |
 | `@angular-helpers/core`                  |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/core/state`            |        ✅        |        ✅        |         ✅          | Tree-shakable secondary entry point (`signalState`, `patchState`, `withStorageSync`)    |
 | `@angular-helpers/browser-web-apis`      |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/security`              |        ✅        |        ✅        |         ✅          | Main entry point and `/forms` never import `@angular/forms/signals`                     |
 | `@angular-helpers/security/signal-forms` |        ❌        |        ✅        |         ✅          | Optional secondary entry point; requires `@angular/forms/signals` (Angular 21+)         |
@@ -77,6 +80,7 @@ All eight publishable `@angular-helpers/*` packages declare `@angular/*` peer de
 | `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` & `@angular-devkit/schematics` `20–22`)         |
 
 See the full **[Angular Version Compatibility Guide](docs/angular-compatibility.md)** for peer dependency details, secondary entry point requirements, and CI verification.
 
@@ -98,14 +102,14 @@ angular-helpers/
 
 ## Common Workspace Commands
 
-| Command                    | Description                                                        |
-| :------------------------- | :----------------------------------------------------------------- |
-| `pnpm test:ci`             | Run full Vitest suite across libraries and `apps/web`              |
-| `pnpm build:packages:prod` | Build all publishable packages in production mode (`ng-packagr`)   |
-| `pnpm lint:packages`       | Validate package exports and TypeScript types (`publint` + `attw`) |
-| `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                 |
-| `pnpm nx serve web`        | Start local docs & demo dev server                                 |
-| `pnpm format:check`        | Verify formatting with `oxfmt`                                     |
+| Command                    | Description                                                                  |
+| :------------------------- | :--------------------------------------------------------------------------- |
+| `pnpm test:ci`             | Run full Vitest suite across libraries and `apps/web`                        |
+| `pnpm build:packages:prod` | Build all publishable packages in production mode (`@angular/build:library`) |
+| `pnpm lint:packages`       | Validate package exports and TypeScript types (`publint` + `attw`)           |
+| `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                           |
+| `pnpm nx serve web`        | Start local docs & demo dev server                                           |
+| `pnpm format:check`        | Verify formatting with `oxfmt`                                               |
 
 ---
 

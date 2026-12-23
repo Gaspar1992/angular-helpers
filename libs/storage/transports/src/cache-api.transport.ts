@@ -5,7 +5,7 @@ import {
   deserializeWithStrategies,
   findSerializer,
   missingCryptoError,
-  missingToonError,
+  missingSerializerError,
   NOOP_STORAGE_LOGGER,
   serializeWithStrategies,
   STORAGE_CRYPTO,
@@ -50,13 +50,17 @@ export class CacheApiTransport implements StorageTransport {
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const cacheName = options?.cacheName ?? 'ah_cache';
     const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
 
     if (encryptData && !this.crypto) {
       throw missingCryptoError('CacheApiTransport');
     }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('CacheApiTransport');
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'CacheApiTransport');
     }
 
     try {
@@ -93,14 +97,18 @@ export class CacheApiTransport implements StorageTransport {
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     const cacheName = options?.cacheName ?? 'ah_cache';
     const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
     const useToon = serializerName === 'toon';
 
     if (encryptData && !this.crypto) {
       throw missingCryptoError('CacheApiTransport');
     }
-    if (useToon && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('CacheApiTransport');
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'CacheApiTransport');
     }
 
     try {
