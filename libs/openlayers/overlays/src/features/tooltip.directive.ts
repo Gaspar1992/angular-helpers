@@ -9,6 +9,7 @@ import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 /** Subset of `ol/MapBrowserEvent` we actually use. */
 interface PointerMoveEvent {
   readonly pixel: [number, number];
+  readonly dragging?: boolean;
 }
 
 /** Untyped passthrough for OL's `on/un` overloads which TS struggles to resolve. */
@@ -67,6 +68,12 @@ export class OlTooltipDirective {
   private currentMap: OLMap | null = null;
   private isPointerOverTooltip = false;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
+  private rafId: number | null = null;
+  private pendingPixel: [number, number] | null = null;
+  private isVisible = false;
+  private lastText: string | null = null;
+  private lastX: number | null = null;
+  private lastY: number | null = null;
 
   private readonly onTooltipMouseEnter = (): void => {
     this.isPointerOverTooltip = true;
@@ -79,7 +86,7 @@ export class OlTooltipDirective {
   };
 
   private readonly onDocumentKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && this.isVisible()) {
+    if (event.key === 'Escape' && this.isVisible) {
       this.hideTooltip();
     }
   };
@@ -124,6 +131,9 @@ export class OlTooltipDirective {
         tooltip.className = 'ol-tooltip';
         Object.assign(tooltip.style, {
           position: 'absolute',
+          left: '0',
+          top: '0',
+          willChange: 'transform',
           pointerEvents: 'auto',
           padding: '4px 8px',
           background: 'rgba(0, 0, 0, 0.75)',
@@ -153,19 +163,53 @@ export class OlTooltipDirective {
   }
 
   private handlePointerMove(event: PointerMoveEvent, map: OLMap): void {
-    const tooltip = this.element;
-    if (!tooltip) return;
+    if (event.dragging) {
+      this.cancelPendingFrame();
+      this.hideTooltip();
+      return;
+    }
 
-    const value = this.resolveTooltipValue(event.pixel, map);
+    this.schedulePointerMove(event.pixel, map);
+  }
+
+  private schedulePointerMove(pixel: [number, number], map: OLMap): void {
+    this.pendingPixel = pixel;
+    if (this.rafId !== null) return;
+
+    if (typeof requestAnimationFrame !== 'function') {
+      const latestPixel = this.pendingPixel;
+      this.pendingPixel = null;
+      if (latestPixel) {
+        this.zoneHelper.runOutsideAngular(() => this.processPointerMove(latestPixel, map));
+      }
+      return;
+    }
+
+    this.zoneHelper.runOutsideAngular(() => {
+      this.rafId = requestAnimationFrame(() => {
+        this.rafId = null;
+        const latestPixel = this.pendingPixel;
+        this.pendingPixel = null;
+        if (latestPixel) {
+          this.processPointerMove(latestPixel, map);
+        }
+      });
+    });
+  }
+
+  private processPointerMove(pixel: [number, number], map: OLMap): void {
+    if (!this.element) return;
+
+    const value = this.resolveTooltipValue(pixel, map);
     if (value === null) {
-      if (this.isVisible() && !this.isPointerOverTooltip) {
+      if (this.isVisible && !this.isPointerOverTooltip) {
         this.scheduleHide();
       }
       return;
     }
 
     this.clearHideTimer();
-    this.showTooltip(value, event.pixel, false);
+    this.showTooltip(value, pixel, false);
   }
 
   private resolveTooltipValue(pixel: [number, number], map: OLMap): string | null {
@@ -236,19 +280,26 @@ export class OlTooltipDirective {
     const tooltip = this.element;
     if (!tooltip) return;
 
-    tooltip.textContent = text;
-    tooltip.style.display = 'block';
+    if (text !== this.lastText) {
+      tooltip.textContent = text;
+      this.lastText = text;
+    }
+
+    if (!this.isVisible) {
+      tooltip.style.display = 'block';
+      this.isVisible = true;
+    }
+
     const [x, y] = pixel;
-    tooltip.style.left = `${x + 12}px`;
-    tooltip.style.top = `${y + 12}px`;
+    if (x !== this.lastX || y !== this.lastY) {
+      tooltip.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
+      this.lastX = x;
+      this.lastY = y;
+    }
 
     if (linkDescribedBy && this.viewport) {
       this.viewport.setAttribute('aria-describedby', tooltip.id);
     }
-  }
-
-  private isVisible(): boolean {
-    return this.element !== null && this.element.style.display !== 'none';
   }
 
   private scheduleHide(): void {
@@ -271,8 +322,9 @@ export class OlTooltipDirective {
   private hideTooltip(): void {
     this.clearHideTimer();
     this.isPointerOverTooltip = false;
-    if (this.element) {
+    if (this.isVisible && this.element) {
       this.element.style.display = 'none';
+      this.isVisible = false;
     }
     if (
       this.viewport &&
@@ -283,8 +335,19 @@ export class OlTooltipDirective {
     }
   }
 
+  private cancelPendingFrame(): void {
+    if (this.rafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.rafId);
+      }
+      this.rafId = null;
+    }
+    this.pendingPixel = null;
+  }
+
   private dispose(): void {
     this.clearHideTimer();
+    this.cancelPendingFrame();
     const map = this.currentMap;
     const listener = this.listener;
     this.zoneHelper.runOutsideAngular(() => {
@@ -311,5 +374,9 @@ export class OlTooltipDirective {
     this.viewport = null;
     this.listener = null;
     this.currentMap = null;
+    this.isVisible = false;
+    this.lastText = null;
+    this.lastX = null;
+    this.lastY = null;
   }
 }
