@@ -84,7 +84,12 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                 </span>
               </div>
 
-              <app-share-actions [title]="d.meta.title" [url]="canonicalUrl()" subject="article" />
+              <app-share-actions
+                [title]="d.meta.title"
+                [url]="canonicalUrl()"
+                subject="article"
+                utmCampaign="blog-share"
+              />
             </div>
           </header>
 
@@ -212,6 +217,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                 [url]="canonicalUrl()"
                 subject="article"
                 linkedInVariant="primary"
+                utmCampaign="blog-share"
               />
               <a
                 [href]="authorLinkedInUrl"
@@ -273,6 +279,8 @@ export class BlogPostComponent {
     const slug = this.data()?.meta.slug;
     return slug ? `${SITE_BASE_URL}/blog/${encodeURIComponent(slug)}` : '';
   });
+
+  readonly linkedInShareUrl = computed(() => this.shareActions()?.linkedInShareUrl() ?? '');
 
   copyPostLink(): void {
     this.shareActions()?.copyLink();

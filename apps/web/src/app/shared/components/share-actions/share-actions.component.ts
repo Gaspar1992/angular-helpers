@@ -47,6 +47,7 @@ export class ShareActionsComponent {
   readonly subject = input<string>('page');
   readonly compact = input<boolean>(false);
   readonly linkedInVariant = input<'default' | 'primary'>('default');
+  readonly utmCampaign = input<string>('');
 
   readonly copied = signal(false);
 
@@ -70,9 +71,16 @@ export class ShareActionsComponent {
 
   readonly linkedInShareUrl = computed(() => {
     const targetUrl = this.canonicalUrl();
-    return targetUrl
-      ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`
-      : '';
+    if (!targetUrl) return '';
+    const campaign = this.utmCampaign().trim();
+    if (!campaign) {
+      return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`;
+    }
+    const shareTarget = new URL(targetUrl);
+    shareTarget.searchParams.set('utm_source', 'linkedin');
+    shareTarget.searchParams.set('utm_medium', 'social');
+    shareTarget.searchParams.set('utm_campaign', campaign);
+    return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareTarget.toString())}`;
   });
 
   readonly copyAriaLabel = computed(() => {

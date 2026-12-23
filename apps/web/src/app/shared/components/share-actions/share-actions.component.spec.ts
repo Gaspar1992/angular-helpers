@@ -91,6 +91,23 @@ describe('ShareActionsComponent', () => {
     expect(copyBtn.textContent?.trim()).toBe('Copy link');
   });
 
+  it('appends LinkedIn UTM parameters when utmCampaign is provided while keeping canonicalUrl clean', () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'WorkerPool');
+    fixture.componentRef.setInput('url', '/blog/worker-http-performance-boost');
+    fixture.componentRef.setInput('utmCampaign', 'blog-share');
+    fixture.detectChanges();
+
+    const expectedCanonical =
+      'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
+    const expectedShareTarget = `${expectedCanonical}?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share`;
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedCanonical);
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe(
+      `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedShareTarget)}`,
+    );
+  });
+
   it('guards against missing navigator.clipboard in SSR or insecure contexts', () => {
     Object.defineProperty(navigator, 'clipboard', {
       value: undefined,

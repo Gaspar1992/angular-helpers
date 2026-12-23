@@ -22,6 +22,8 @@ import type { WorkerInterceptorFn } from './worker-interceptor.types';
  * ```
  */
 export function createWorkerPipeline(interceptors: WorkerInterceptorFn[]): void {
-  const chain = buildChain(interceptors, (req, signal) => executeFetch(req, signal));
+  const chain = buildChain(interceptors, (req, signal, onEvent) =>
+    executeFetch(req, signal, onEvent),
+  );
   attachRequestLoop(chain);
 }

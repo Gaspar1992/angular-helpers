@@ -6,8 +6,8 @@ import {
   findSerializer,
   isPlaceholderPassphrase,
   missingCryptoError,
+  missingSerializerError,
   missingStorageTypeError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
   SECURE_STORAGE_PASSPHRASE,
   STORAGE_CRYPTO,
@@ -20,6 +20,11 @@ import {
   type StorageSerializerStrategy,
   type StorageTransportEntry,
 } from './storage.tokens';
+
+interface BroadcastSubscription {
+  readonly callback: (value: unknown) => void;
+  readonly options?: StorageSignalOptions;
+}
 
 /**
  * DI-composed storage router created by `provideStorage(with*())`.
@@ -36,7 +41,66 @@ export class StorageTransportRouter implements StorageTransport {
   private readonly secretPassphrase?: string;
   private readonly inMemory: InMemoryStorageTransport;
   private readonly broadcastChannel?: BroadcastChannel;
+  private readonly broadcastListeners = new Map<string, Set<BroadcastSubscription>>();
+  private broadcastListenerAttached = false;
   private readonly isBrowser: boolean;
+
+  private readonly handleBroadcastMessage = (event: MessageEvent): void => {
+    const data = event.data as
+      | { type?: string; key?: string; storageType?: string }
+      | null
+      | undefined;
+    const key = data?.key;
+    if (typeof key !== 'string') {
+      return;
+    }
+
+    const entries = this.broadcastListeners.get(key);
+    if (!entries || entries.size === 0) {
+      return;
+    }
+
+    const matching = Array.from(entries).filter(
+      (entry) => !data?.storageType || (entry.options?.storageType ?? 'local') === data.storageType,
+    );
+    if (matching.length === 0) {
+      return;
+    }
+
+    if (data?.type === 'write') {
+      const firstEntry = matching[0];
+      this.read<unknown>(key, firstEntry.options)
+        .then((val) => {
+          if (val === undefined) {
+            return;
+          }
+          const activeEntries = this.broadcastListeners.get(key);
+          if (!activeEntries) {
+            return;
+          }
+          for (const entry of matching) {
+            if (activeEntries.has(entry)) {
+              try {
+                entry.callback(val);
+              } catch {
+                // Ignore listener errors so remaining subscribers still receive updates
+              }
+            }
+          }
+        })
+        .catch(() => {});
+    } else if (data?.type === 'delete') {
+      for (const entry of matching) {
+        if (entries.has(entry)) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+    }
+  };
 
   constructor() {
     const entries: readonly StorageTransportEntry[] =
@@ -64,8 +128,66 @@ export class StorageTransportRouter implements StorageTransport {
     if (isBrowser && globalWindow && 'BroadcastChannel' in globalWindow) {
       this.broadcastChannel = new BroadcastChannel('ah_storage_sync');
       const destroyRef = inject(DestroyRef, { optional: true });
-      destroyRef?.onDestroy(() => this.broadcastChannel?.close());
+      destroyRef?.onDestroy(() => this.disposeBroadcastChannel());
     }
+  }
+
+  private disposeBroadcastChannel(): void {
+    if (this.broadcastChannel && this.broadcastListenerAttached) {
+      this.broadcastChannel.removeEventListener('message', this.handleBroadcastMessage);
+      this.broadcastListenerAttached = false;
+    }
+    this.broadcastListeners.clear();
+    this.broadcastChannel?.close();
+  }
+
+  private shouldUseBroadcastSync(storageType?: string): boolean {
+    if (!this.isBrowser || this.workerTransport || !this.broadcastChannel) {
+      return false;
+    }
+    const targetType = (storageType ?? 'local') as StorageBackendType;
+    return targetType === 'indexeddb' || targetType === 'cacheapi';
+  }
+
+  private subscribeBroadcast<T>(
+    key: string,
+    callback: (value: T) => void,
+    options?: StorageSignalOptions,
+  ): () => void {
+    const channel = this.broadcastChannel;
+    if (!channel) {
+      return () => {};
+    }
+
+    const entry: BroadcastSubscription = {
+      callback: callback as (value: unknown) => void,
+      options,
+    };
+    let entries = this.broadcastListeners.get(key);
+    if (!entries) {
+      entries = new Set();
+      this.broadcastListeners.set(key, entries);
+    }
+    entries.add(entry);
+
+    if (!this.broadcastListenerAttached) {
+      channel.addEventListener('message', this.handleBroadcastMessage);
+      this.broadcastListenerAttached = true;
+    }
+
+    return () => {
+      const set = this.broadcastListeners.get(key);
+      if (set) {
+        set.delete(entry);
+        if (set.size === 0) {
+          this.broadcastListeners.delete(key);
+        }
+      }
+      if (this.broadcastListeners.size === 0 && this.broadcastListenerAttached) {
+        channel.removeEventListener('message', this.handleBroadcastMessage);
+        this.broadcastListenerAttached = false;
+      }
+    };
   }
 
   private assertCapabilities(options?: StorageSignalOptions): void {
@@ -82,8 +204,12 @@ export class StorageTransportRouter implements StorageTransport {
       }
     }
 
-    if (options?.serializer === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('Storage');
+    if (
+      typeof options?.serializer === 'string' &&
+      options.serializer !== 'json' &&
+      !findSerializer(this.serializers, options.serializer)
+    ) {
+      throw missingSerializerError(options.serializer, 'Storage');
     }
   }
 
@@ -114,62 +240,54 @@ export class StorageTransportRouter implements StorageTransport {
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.assertCapabilities(options);
+    const storageType = options?.storageType ?? 'local';
 
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.write<T>(key, data, options);
-      this.broadcastChannel?.postMessage({ type: 'write', key });
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
-    this.broadcastChannel?.postMessage({ type: 'write', key });
+    if (this.shouldUseBroadcastSync(options?.storageType)) {
+      this.broadcastChannel?.postMessage({ type: 'write', key, storageType });
+    }
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
+    const storageType = options?.storageType ?? 'local';
+
     if (this.workerTransport && this.isBrowser) {
       await this.workerTransport.delete(key, options);
-      this.broadcastChannel?.postMessage({ type: 'delete', key });
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
-    this.broadcastChannel?.postMessage({ type: 'delete', key });
+    if (this.shouldUseBroadcastSync(options?.storageType)) {
+      this.broadcastChannel?.postMessage({ type: 'delete', key, storageType });
+    }
   }
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const unsubs: (() => void)[] = [];
 
-    if (this.workerTransport && this.isBrowser && this.workerTransport.onChange) {
-      unsubs.push(this.workerTransport.onChange(key, callback));
+    if (this.workerTransport && this.isBrowser) {
+      if (this.workerTransport.onChange) {
+        unsubs.push(this.workerTransport.onChange(key, callback, options));
+      }
     } else {
       const transport = this.resolveTransport(options?.storageType);
       if (transport.onChange) {
-        unsubs.push(transport.onChange(key, callback));
+        unsubs.push(transport.onChange(key, callback, options));
       }
-    }
-
-    if (this.broadcastChannel) {
-      const listener = (event: MessageEvent) => {
-        if (event.data?.key === key) {
-          if (event.data.type === 'write') {
-            this.read<T>(key, options)
-              .then((val) => {
-                if (val !== undefined) callback(val);
-              })
-              .catch(() => {});
-          } else if (event.data.type === 'delete') {
-            callback(undefined as unknown as T);
-          }
-        }
-      };
-      this.broadcastChannel.addEventListener('message', listener);
-      unsubs.push(() => this.broadcastChannel?.removeEventListener('message', listener));
+      if (this.shouldUseBroadcastSync(options?.storageType)) {
+        unsubs.push(this.subscribeBroadcast(key, callback, options));
+      }
     }
 
     return () => unsubs.forEach((u) => u());
