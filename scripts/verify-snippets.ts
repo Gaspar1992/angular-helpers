@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/browser-apis.snippets';
 
@@ -42,13 +43,7 @@ const COVERED_BROWSER_API_SNIPPET_IDS = [
 ] as const;
 
 function htmlToText(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
+  return JSDOM.fragment(html).textContent ?? '';
 }
 
 function findFirstDiffLine(expected: string, actual: string): string {
