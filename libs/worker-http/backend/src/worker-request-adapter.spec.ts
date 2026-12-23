@@ -1,8 +1,26 @@
-import { HttpHeaders, HttpParams, HttpRequest } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  HttpEventType,
+  HttpHeaderResponse,
+  HttpHeaders,
+  HttpParams,
+  HttpRequest,
+} from '@angular/common/http';
 import { describe, expect, it, vi } from 'vitest';
 
-import { matchWorkerRoute, toHttpResponse, toSerializableRequest } from './worker-request-adapter';
-import type { SerializableResponse } from './worker-http-backend.types';
+import {
+  isSerializableProgressEvent,
+  matchWorkerRoute,
+  toHttpErrorResponse,
+  toHttpProgressEvent,
+  toHttpResponse,
+  toSerializableRequest,
+} from './worker-request-adapter';
+import type {
+  SerializableResponse,
+  SerializedFormDataBody,
+  SerializedUrlSearchParamsBody,
+} from './worker-http-backend.types';
 
 const baseUrl = 'https://api.example.com/users';
 
@@ -105,6 +123,55 @@ describe('toSerializableRequest', () => {
 
     expect(result.context).toEqual({});
   });
+
+  it('preserves reportProgress flag', () => {
+    const reqWithProgress = new HttpRequest('GET', baseUrl, { reportProgress: true });
+    expect(toSerializableRequest(reqWithProgress).reportProgress).toBe(true);
+
+    const reqWithoutProgress = new HttpRequest('GET', baseUrl);
+    expect(toSerializableRequest(reqWithoutProgress).reportProgress).toBe(false);
+  });
+
+  it('encodes FormData bodies into structured-clone-safe descriptors', () => {
+    const formData = new FormData();
+    formData.append('name', 'Alice');
+    const file = new File(['hello'], 'greeting.txt', { type: 'text/plain' });
+    formData.append('file', file);
+
+    const req = new HttpRequest('POST', baseUrl, formData);
+    const result = toSerializableRequest(req);
+    const encoded = result.body as SerializedFormDataBody;
+
+    expect(encoded.__workerHttpBodyType).toBe('form-data');
+    expect(encoded.entries).toHaveLength(2);
+    expect(encoded.entries[0]).toEqual({ name: 'name', value: 'Alice' });
+    expect(encoded.entries[1].name).toBe('file');
+    expect(encoded.entries[1].filename).toBe('greeting.txt');
+    expect(encoded.entries[1].value).toBeInstanceOf(Blob);
+  });
+
+  it('encodes URLSearchParams bodies into structured-clone-safe descriptors', () => {
+    const params = new URLSearchParams({ a: '1', b: 'two words' });
+    const req = new HttpRequest('POST', baseUrl, params);
+    const result = toSerializableRequest(req);
+    const encoded = result.body as SerializedUrlSearchParamsBody;
+
+    expect(encoded).toEqual({
+      __workerHttpBodyType: 'url-search-params',
+      value: 'a=1&b=two+words',
+    });
+  });
+
+  it('passes Blob, ArrayBuffer, and Uint8Array bodies through untouched', () => {
+    const blob = new Blob(['data'], { type: 'application/octet-stream' });
+    expect(toSerializableRequest(new HttpRequest('POST', baseUrl, blob)).body).toBe(blob);
+
+    const buffer = new ArrayBuffer(4);
+    expect(toSerializableRequest(new HttpRequest('POST', baseUrl, buffer)).body).toBe(buffer);
+
+    const view = new Uint8Array([1, 2, 3, 4]);
+    expect(toSerializableRequest(new HttpRequest('POST', baseUrl, view)).body).toBe(view);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -205,6 +272,82 @@ describe('toHttpResponse', () => {
     expect(result.headers.getAll('SET-COOKIE')).toEqual(['a=1; Path=/', 'b=2; Path=/']);
     expect(result.headers.get('x-request-id')).toBe('req-123');
     expect(result.headers.has('x-request-id')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// toHttpErrorResponse & toHttpProgressEvent
+// ---------------------------------------------------------------------------
+
+describe('toHttpErrorResponse', () => {
+  it('maps status, statusText, headers, url, and error payload', () => {
+    const req = new HttpRequest('GET', baseUrl);
+    const res = makeSerializableResponse({
+      status: 404,
+      statusText: 'Not Found',
+      headers: { 'x-error-id': ['err-1'] },
+      body: { message: 'User missing' },
+      url: baseUrl,
+      ok: false,
+    });
+
+    const error = toHttpErrorResponse(res, req);
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    expect(error.status).toBe(404);
+    expect(error.statusText).toBe('Not Found');
+    expect(error.headers.get('x-error-id')).toBe('err-1');
+    expect(error.error).toEqual({ message: 'User missing' });
+    expect(error.url).toBe(baseUrl);
+  });
+});
+
+describe('toHttpProgressEvent', () => {
+  it('identifies SerializableProgressEvent objects via type guard', () => {
+    expect(isSerializableProgressEvent({ kind: 'sent' })).toBe(true);
+    expect(
+      isSerializableProgressEvent({
+        kind: 'response-header',
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        url: baseUrl,
+      }),
+    ).toBe(true);
+    expect(isSerializableProgressEvent({ kind: 'download-progress', loaded: 10 })).toBe(true);
+    expect(isSerializableProgressEvent(makeSerializableResponse())).toBe(false);
+    expect(isSerializableProgressEvent(null)).toBe(false);
+  });
+
+  it('converts sent, response-header, and download-progress events to Angular HttpEvents', () => {
+    const req = new HttpRequest('GET', baseUrl);
+
+    expect(toHttpProgressEvent({ kind: 'sent' }, req)).toEqual({ type: HttpEventType.Sent });
+
+    const headerEvent = toHttpProgressEvent(
+      {
+        kind: 'response-header',
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-length': ['100'] },
+        url: '',
+      },
+      req,
+    );
+    expect(headerEvent).toBeInstanceOf(HttpHeaderResponse);
+    expect((headerEvent as HttpHeaderResponse).status).toBe(200);
+    expect((headerEvent as HttpHeaderResponse).headers.get('content-length')).toBe('100');
+    expect((headerEvent as HttpHeaderResponse).url).toBe(baseUrl);
+
+    const progressEvent = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 50, total: 100, partialText: 'hello' },
+      req,
+    );
+    expect(progressEvent).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 50,
+      total: 100,
+      partialText: 'hello',
+    });
   });
 });
 
