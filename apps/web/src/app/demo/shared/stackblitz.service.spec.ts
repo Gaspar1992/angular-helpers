@@ -32,7 +32,12 @@ export class PageVisibilityDemoComponent {
     expect(payload.template).toBe('node');
     expect(payload.dependencies['@angular-helpers/browser-web-apis']).toBe('latest');
     expect(payload.dependencies['@angular-helpers/core']).toBe('latest');
+    expect(payload.dependencies['@angular/common']).toBe('^22.3.3');
+    expect(payload.dependencies['@angular/compiler']).toBe('^22.3.3');
     expect(payload.dependencies['@angular/core']).toBe('^22.3.3');
+    expect(payload.dependencies['@angular/forms']).toBe('^22.3.3');
+    expect(payload.dependencies['@angular/platform-browser']).toBe('^22.3.3');
+    expect(payload.dependencies['@angular/router']).toBe('^22.3.3');
     expect(payload.dependencies['zone.js']).toBeUndefined();
     const pkgJson = JSON.parse(payload.files['package.json']) as {
       devDependencies: Record<string, string>;
@@ -47,7 +52,7 @@ export class PageVisibilityDemoComponent {
     expect(payload.files['src/app/app.component.html']).toBe(
       '<p>State: {{ visibility.state() }}</p>',
     );
-    expect(payload.files['src/main.ts']).not.toContain("import 'zone.js'");
+    expect(payload.files['src/main.ts']).not.toContain('zone.js');
     expect(payload.files['src/main.ts']).toContain('PageVisibilityDemoComponent');
     expect(payload.files['src/index.html']).toContain(
       '<app-page-visibility-demo></app-page-visibility-demo>',
