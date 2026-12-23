@@ -18,6 +18,8 @@
     "rootDir": ".",
     "paths": {
       "@angular-helpers/core": ["./libs/core/src/index.ts"],
+      "@angular-helpers/core/router": ["./libs/core/router/src/index.ts"],
+      "@angular-helpers/core/rxjs-interop": ["./libs/core/rxjs-interop/src/index.ts"],
       "@angular-helpers/core/state": ["./libs/core/state/src/index.ts"],
       "@angular-helpers/core/utils": ["./libs/core/utils/src/index.ts"],
       "@angular-helpers/storage": ["./libs/storage/src/index.ts"],

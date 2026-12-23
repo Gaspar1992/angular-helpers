@@ -32,7 +32,7 @@ const BASE_ANGULAR_DEPENDENCIES: Readonly<Record<string, string>> = {
 };
 
 const BASE_ANGULAR_DEV_DEPENDENCIES: Readonly<Record<string, string>> = {
-  '@angular-devkit/build-angular': '^22.3.1',
+  '@angular/build': '^22.3.1',
   '@angular/cli': '^22.3.1',
   '@angular/compiler-cli': '^22.3.3',
   typescript: '~6.0.3',
@@ -198,7 +198,7 @@ export class StackBlitzService {
             sourceRoot: 'src',
             architect: {
               build: {
-                builder: '@angular-devkit/build-angular:application',
+                builder: '@angular/build:application',
                 options: {
                   outputPath: 'dist/demo',
                   index: 'src/index.html',

@@ -332,6 +332,28 @@ export {
   type WindowScrollRef,
 } from './fns/inject-window-scroll';
 export {
+  injectEventListener,
+  type InjectEventListenerOptions,
+  type EventListenerCleanup,
+  type EventTargetInput,
+} from './fns/inject-event-listener';
+export {
+  injectClickOutside,
+  type ClickOutsideOptions,
+  type ClickOutsideIgnoreTarget,
+} from './fns/inject-click-outside';
+export {
+  injectWindowSize,
+  type WindowSizeOptions,
+  type WindowSizeRef,
+} from './fns/inject-window-size';
+export {
+  injectElementBounding,
+  type ElementBoundingOptions,
+  type ElementBoundingRef,
+} from './fns/inject-element-bounding';
+export { injectActiveElement, type ActiveElementOptions } from './fns/inject-active-element';
+export {
   injectPermissionState,
   type PermissionStateOptions,
   type PermissionStateRef,

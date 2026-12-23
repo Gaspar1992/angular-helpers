@@ -1,5 +1,4 @@
 import { filter, map, Observable } from 'rxjs';
-import type { Signal } from '@angular/core';
 import type { BrowserApiLogger } from '../tokens/logger.token';
 import type { StorageValue } from '../interfaces/common.types';
 
@@ -231,10 +230,4 @@ export class StorageNamespaceImpl implements StorageNamespace {
         'sandboxed iframes, or browser storage disabled. Falling back to default values.',
     );
   }
-}
-
-/** Minimal typing helper for the namespace owner exposing both areas. */
-export interface StorageOwnerSnapshot {
-  local: Signal<StorageEvent | null>;
-  session: Signal<StorageEvent | null>;
 }
