@@ -28,6 +28,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/public-api.ts",
+    "./router": "./router/src/index.ts",
     "./state": "./state/src/index.ts",
     "./utils": "./utils/src/index.ts"
   },
@@ -47,6 +48,12 @@
   },
   "peerDependencies": {
     "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",
-    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0"
+    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular/router": "^20.0.0 || ^21.0.0 || ^22.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/router": {
+      "optional": true
+    }
   }
 }
