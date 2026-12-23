@@ -625,58 +625,25 @@ function canMatchEmpty(node: RegexAstNode): boolean {
   }
 }
 
-function firstChars(node: RegexAstNode): CharSet {
-  switch (node.type) {
-    case 'Disjunction': {
-      let acc: CharSet = [];
-      for (const alt of node.alternatives) {
-        acc = unionCharSets(acc, firstChars(alt));
-      }
-      return acc;
-    }
-    case 'Sequence': {
-      let acc: CharSet = [];
-      for (const el of node.elements) {
-        acc = unionCharSets(acc, firstChars(el));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return acc;
-    }
-    case 'Quantifier':
-      return node.max === 0 ? [] : firstChars(node.child);
-    case 'Group':
-      return firstChars(node.body);
-    case 'Assertion':
-      return [];
-    case 'CharClass':
-      return node.charSet;
-    case 'Dot':
-      return DOT_RANGES;
-    case 'Literal':
-      return [[node.codePoint, node.codePoint]];
-    case 'Shorthand':
-      return shorthandCharSet(node.kind);
-    case 'Backreference':
-      return ANY_CHAR_RANGES;
-  }
-}
+type TraversalDirection = 'forward' | 'reverse';
 
-function lastChars(node: RegexAstNode): CharSet {
+function boundaryChars(node: RegexAstNode, direction: TraversalDirection): CharSet {
   switch (node.type) {
     case 'Disjunction': {
       let acc: CharSet = [];
       for (const alt of node.alternatives) {
-        acc = unionCharSets(acc, lastChars(alt));
+        acc = unionCharSets(acc, boundaryChars(alt, direction));
       }
       return acc;
     }
     case 'Sequence': {
       let acc: CharSet = [];
-      for (let i = node.elements.length - 1; i >= 0; i--) {
-        const el = node.elements[i];
-        acc = unionCharSets(acc, lastChars(el));
+      const { elements } = node;
+      const start = direction === 'forward' ? 0 : elements.length - 1;
+      const step = direction === 'forward' ? 1 : -1;
+      for (let i = start; i >= 0 && i < elements.length; i += step) {
+        const el = elements[i];
+        acc = unionCharSets(acc, boundaryChars(el, direction));
         if (!canMatchEmpty(el)) {
           break;
         }
@@ -684,9 +651,9 @@ function lastChars(node: RegexAstNode): CharSet {
       return acc;
     }
     case 'Quantifier':
-      return node.max === 0 ? [] : lastChars(node.child);
+      return node.max === 0 ? [] : boundaryChars(node.child, direction);
     case 'Group':
-      return lastChars(node.body);
+      return boundaryChars(node.body, direction);
     case 'Assertion':
       return [];
     case 'CharClass':
@@ -714,8 +681,9 @@ function isVariableRepeatingQuantifier(node: RegexAstNode): node is QuantifierNo
   return node.type === 'Quantifier' && isRepeatingQuantifier(node) && isVariableQuantifier(node);
 }
 
-function extractTrailingVariableRepeatingQuantifiers(
+function extractBoundaryVariableRepeatingQuantifiers(
   node: RegexAstNode,
+  direction: TraversalDirection,
   depth = 0,
 ): QuantifierNode[] {
   if (depth > MAX_NESTING_DEPTH) {
@@ -726,54 +694,22 @@ function extractTrailingVariableRepeatingQuantifiers(
   }
   switch (node.type) {
     case 'Group':
-      return extractTrailingVariableRepeatingQuantifiers(node.body, depth + 1);
+      return extractBoundaryVariableRepeatingQuantifiers(node.body, direction, depth + 1);
     case 'Disjunction': {
       const result: QuantifierNode[] = [];
       for (const alt of node.alternatives) {
-        result.push(...extractTrailingVariableRepeatingQuantifiers(alt, depth));
+        result.push(...extractBoundaryVariableRepeatingQuantifiers(alt, direction, depth));
       }
       return result;
     }
     case 'Sequence': {
       const result: QuantifierNode[] = [];
-      for (let i = node.elements.length - 1; i >= 0; i--) {
-        const el = node.elements[i];
-        result.push(...extractTrailingVariableRepeatingQuantifiers(el, depth));
-        if (!canMatchEmpty(el)) {
-          break;
-        }
-      }
-      return result;
-    }
-    default:
-      return [];
-  }
-}
-
-function extractLeadingVariableRepeatingQuantifiers(
-  node: RegexAstNode,
-  depth = 0,
-): QuantifierNode[] {
-  if (depth > MAX_NESTING_DEPTH) {
-    return [];
-  }
-  if (isVariableRepeatingQuantifier(node)) {
-    return [node];
-  }
-  switch (node.type) {
-    case 'Group':
-      return extractLeadingVariableRepeatingQuantifiers(node.body, depth + 1);
-    case 'Disjunction': {
-      const result: QuantifierNode[] = [];
-      for (const alt of node.alternatives) {
-        result.push(...extractLeadingVariableRepeatingQuantifiers(alt, depth));
-      }
-      return result;
-    }
-    case 'Sequence': {
-      const result: QuantifierNode[] = [];
-      for (const el of node.elements) {
-        result.push(...extractLeadingVariableRepeatingQuantifiers(el, depth));
+      const { elements } = node;
+      const start = direction === 'forward' ? 0 : elements.length - 1;
+      const step = direction === 'forward' ? 1 : -1;
+      for (let i = start; i >= 0 && i < elements.length; i += step) {
+        const el = elements[i];
+        result.push(...extractBoundaryVariableRepeatingQuantifiers(el, direction, depth));
         if (!canMatchEmpty(el)) {
           break;
         }
@@ -881,7 +817,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     switch (node.type) {
       case 'Disjunction': {
         if (ctx.inRepeatingQuantifier && node.alternatives.length > 1) {
-          const altFirstSets = node.alternatives.map((alt) => firstChars(alt));
+          const altFirstSets = node.alternatives.map((alt) => boundaryChars(alt, 'forward'));
           let hasOverlap = false;
           for (let i = 0; i < node.alternatives.length && !hasOverlap; i++) {
             for (let j = i + 1; j < node.alternatives.length; j++) {
@@ -910,24 +846,27 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
         // the preceding quantifier)
         const elements = node.elements;
         for (let i = 0; i < elements.length; i++) {
-          const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(elements[i]);
+          const leftQuantifiers = extractBoundaryVariableRepeatingQuantifiers(
+            elements[i],
+            'reverse',
+          );
           if (leftQuantifiers.length === 0) continue;
 
           let leftLast: CharSet = [];
           let leftFirst: CharSet = [];
           for (const q of leftQuantifiers) {
-            leftLast = unionCharSets(leftLast, lastChars(q));
-            leftFirst = unionCharSets(leftFirst, firstChars(q));
+            leftLast = unionCharSets(leftLast, boundaryChars(q, 'reverse'));
+            leftFirst = unionCharSets(leftFirst, boundaryChars(q, 'forward'));
           }
 
           let separatorChars: CharSet = [];
           for (let j = i + 1; j < elements.length; j++) {
             const right = elements[j];
-            const rightQuantifiers = extractLeadingVariableRepeatingQuantifiers(right);
+            const rightQuantifiers = extractBoundaryVariableRepeatingQuantifiers(right, 'forward');
             if (rightQuantifiers.length > 0) {
               let rightFirst: CharSet = [];
               for (const q of rightQuantifiers) {
-                rightFirst = unionCharSets(rightFirst, firstChars(q));
+                rightFirst = unionCharSets(rightFirst, boundaryChars(q, 'forward'));
               }
               if (
                 charSetsIntersect(leftLast, rightFirst) ||

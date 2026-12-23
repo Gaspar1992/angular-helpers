@@ -277,6 +277,42 @@ describe('regex-ast', () => {
       }
     });
 
+    it('extracts forward and reverse boundary chars and quantifiers across asymmetric nullable sequences', () => {
+      const unsafeDirectionalPatterns = [
+        'KD86YStiPykoPzphKyk=', // (?:a+b?)(?:a+) — reverse skips nullable suffix b?
+        'KD86YSspKD86Yj9hKyk=', // (?:a+)(?:b?a+) — forward skips nullable prefix b?
+        'KD86eCtiPykoPzpjP3grKQ==', // (?:x+b?)(?:c?x+) — reverse and forward both skip nullable boundaries
+        'KD86YStiP2M/KSg/OmQ/ZT9hKyk=', // (?:a+b?c?)(?:d?e?a+) — multiple nullable boundary elements
+        'KD86KD86YWIpKykoPzpiKyk=', // (?:(?:ab)+)(?:b+) — reverse boundaryChars finds trailing 'b'
+        'KD86KD86YWI/KSspKD86Yisp', // (?:(?:ab?)+)(?:b+) — reverse boundaryChars includes nullable trailing 'b?'
+        'KD86KD86YT9iKSspKD86YSsp', // (?:(?:a?b)+)(?:a+) — forward boundaryChars includes nullable leading 'a?'
+      ].map(decodePattern);
+
+      for (const pattern of unsafeDirectionalPatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.adjacentAmbiguousQuantifiers,
+          `expected "${pattern}" to flag adjacentAmbiguousQuantifiers`,
+        ).toBeGreaterThan(0);
+      }
+
+      const safeDirectionalPatterns = [
+        '^(?:a+z)(?:a+)$', // non-nullable suffix 'z' stops reverse traversal before a+
+        '^(?:a+)(?:za+)$', // non-nullable prefix 'z' stops forward traversal before a+
+        '^(?:a+b?)(?:b+)$', // reverse extracts a+ (b? is not repeating); a+ does not overlap b+
+        '^(?:b+)(?:b?a+)$', // forward extracts a+ (b? is not repeating); b+ does not overlap a+
+        '^(?:(?:ab)+)(?:c+)$', // neither forward ('a') nor reverse ('b') boundaryChars overlaps 'c'
+      ];
+
+      for (const pattern of safeDirectionalPatterns) {
+        const findings = analyzeRegexAst(parseRegexAst(pattern));
+        expect(
+          findings.adjacentAmbiguousQuantifiers,
+          `expected "${pattern}" not to flag adjacentAmbiguousQuantifiers`,
+        ).toBe(0);
+      }
+    });
+
     it('handles unicode property escape without closing brace and empty alternation', () => {
       const ast = parseRegexAst('\\p{unclosed');
       expect(ast.alternatives[0].elements[0].type).toBe('CharClass');
