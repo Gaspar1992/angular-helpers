@@ -377,4 +377,94 @@ describe('HomeComponent', () => {
     expect(text).toContain('Angular 20-22');
     expect(text).not.toContain('Join hundreds of developers');
   });
+
+  it('renders single-line tag chips, semantic bulleted highlights, and featured 2-column highlights panel', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const featuredCard = fixture.nativeElement.querySelector(
+      '[data-testid="featured-package-card"]',
+    ) as HTMLElement;
+    expect(featuredCard).toBeTruthy();
+
+    const featuredTags = Array.from(
+      featuredCard.querySelectorAll('[data-testid="package-tag"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(featuredTags).toContain('Signals');
+    expect(featuredTags.length).toBe(2);
+
+    const featuredPanel = featuredCard.querySelector(
+      '[data-testid="featured-highlights-panel"]',
+    ) as HTMLElement;
+    expect(featuredPanel).toBeTruthy();
+    expect(featuredPanel.querySelector('h4')?.textContent?.trim()).toBe('Included services');
+    expect(featuredPanel.querySelectorAll('ul > li')).toHaveLength(5);
+    expect(featuredCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
+
+    const npmBadges = fixture.nativeElement.querySelectorAll('[data-testid="package-npm-badge"]');
+    expect(npmBadges).toHaveLength(9);
+
+    const highlightLists = fixture.nativeElement.querySelectorAll(
+      'ul[data-testid="package-highlights"]',
+    );
+    expect(highlightLists).toHaveLength(9);
+  });
+
+  it('shows 3 highlights by default on standard cards and expands/collapses via accessible toggle', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const standardCards = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="package-card"]'),
+    ) as HTMLElement[];
+    expect(standardCards).toHaveLength(8);
+
+    // security card has 6 highlights -> shows 3 initially and a "+3 more highlights" toggle
+    const securityCard = standardCards.find((card) =>
+      card.querySelector('h3')?.textContent?.includes('security'),
+    ) as HTMLElement;
+    expect(securityCard).toBeTruthy();
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(3);
+
+    const toggleBtn = securityCard.querySelector(
+      '[data-testid="highlights-toggle"]',
+    ) as HTMLButtonElement;
+    expect(toggleBtn).toBeTruthy();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(toggleBtn.getAttribute('aria-controls')).toBe('highlights-security');
+    expect(toggleBtn.textContent?.trim()).toBe('+3 more highlights');
+
+    toggleBtn.click();
+    fixture.detectChanges();
+
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(6);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(toggleBtn.textContent?.trim()).toBe('Show fewer highlights');
+
+    toggleBtn.click();
+    fixture.detectChanges();
+
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(3);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // schematics card has exactly 3 highlights -> no toggle button rendered
+    const schematicsCard = standardCards.find((card) =>
+      card.querySelector('h3')?.textContent?.includes('schematics'),
+    ) as HTMLElement;
+    expect(schematicsCard).toBeTruthy();
+    expect(schematicsCard.querySelectorAll('ul > li')).toHaveLength(3);
+    expect(schematicsCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
+  });
 });
