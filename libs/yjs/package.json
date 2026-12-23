@@ -24,12 +24,18 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./awareness": "./awareness/src/index.ts",
+    "./indexeddb": "./indexeddb/src/index.ts",
+    "./websocket": "./websocket/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/yjs && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/yjs:build",
+    "build:prod": "nx run @angular-helpers/yjs:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs yjs",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/yjs",
