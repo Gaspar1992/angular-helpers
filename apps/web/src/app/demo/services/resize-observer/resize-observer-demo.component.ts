@@ -13,6 +13,7 @@ import { Subscription } from 'rxjs';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -28,6 +29,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
     DecimalPipe,
     DemoFieldComponent,
     ApiSupportBannerComponent,
+    ApiModeToggleComponent,
   ],
   styleUrls: ['../demo.styles.css'],
   template: `
@@ -47,26 +49,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
         <div apiControls class="svc-controls mb-8">
-          <div class="segmented" role="group" aria-label="API mode">
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Service'"
-              [attr.aria-pressed]="apiMode() === 'Service'"
-              (click)="setMode('Service')"
-            >
-              Service
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Signal Fn'"
-              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-              (click)="setMode('Signal Fn')"
-            >
-              Signal Fn
-            </button>
-          </div>
+          <app-api-mode-toggle [mode]="apiMode()" (modeChange)="setMode($event)" />
           @if (apiMode() === 'Service') {
             <button
               type="button"
@@ -182,7 +165,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   readonly height = signal(0);
   readonly boxWidth = signal(60);
   readonly observing = signal(false);
-  readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly apiMode = signal<DemoApiMode>('Service');
   readonly error = signal<NormalizedApiError | null>(null);
 
   readonly fnRef = injectResizeObserver(this.resizeBoxRef);
@@ -193,7 +176,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
     });
   }
 
-  setMode(mode: 'Service' | 'Signal Fn'): void {
+  setMode(mode: DemoApiMode): void {
     this.apiMode.set(mode);
   }
 
