@@ -1,6 +1,51 @@
-import { HttpHeaders, HttpRequest, HttpResponse } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  HttpEventType,
+  HttpHeaderResponse,
+  HttpHeaders,
+  HttpRequest,
+  HttpResponse,
+  type HttpDownloadProgressEvent,
+  type HttpEvent,
+  type HttpSentEvent,
+} from '@angular/common/http';
 
-import type { SerializableRequest, SerializableResponse } from './worker-http-backend.types';
+import type {
+  SerializableProgressEvent,
+  SerializableRequest,
+  SerializableResponse,
+  SerializedFormDataBody,
+  SerializedFormDataEntry,
+  SerializedUrlSearchParamsBody,
+} from './worker-http-backend.types';
+
+function encodeRequestBody(body: unknown): unknown {
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    const entries: SerializedFormDataEntry[] = [];
+    body.forEach((value, name) => {
+      if (typeof File !== 'undefined' && value instanceof File) {
+        entries.push({ name, value, filename: value.name });
+      } else {
+        entries.push({ name, value });
+      }
+    });
+    const descriptor: SerializedFormDataBody = {
+      __workerHttpBodyType: 'form-data',
+      entries,
+    };
+    return descriptor;
+  }
+
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    const descriptor: SerializedUrlSearchParamsBody = {
+      __workerHttpBodyType: 'url-search-params',
+      value: body.toString(),
+    };
+    return descriptor;
+  }
+
+  return body;
+}
 
 /**
  * Converts an Angular `HttpRequest` into a structured-clone-safe POJO
@@ -10,6 +55,8 @@ import type { SerializableRequest, SerializableResponse } from './worker-http-ba
  * - `urlWithParams` is used so query params embedded via `HttpParams` are included.
  * - The `context` field is intentionally left empty: `HttpContext` uses class references
  *   as keys which cannot cross the worker boundary.
+ * - `FormData` and `URLSearchParams` bodies are encoded into structured-clone-safe
+ *   descriptors so they cross `postMessage` without `DataCloneError`.
  */
 export function toSerializableRequest(req: HttpRequest<unknown>): SerializableRequest {
   const headers: Record<string, string[]> = {};
@@ -27,9 +74,10 @@ export function toSerializableRequest(req: HttpRequest<unknown>): SerializableRe
     url: req.url,
     headers,
     params,
-    body: req.body,
+    body: encodeRequestBody(req.body),
     responseType: req.responseType as SerializableRequest['responseType'],
     withCredentials: req.withCredentials,
+    reportProgress: req.reportProgress,
     context: {},
   };
 }
@@ -120,18 +168,12 @@ export function matchCompiledWorkerRoute(
   return null;
 }
 
-/**
- * Converts a worker `SerializableResponse` back into an Angular `HttpResponse`.
- */
-export function toHttpResponse(
-  res: SerializableResponse,
-  req: HttpRequest<unknown>,
-): HttpResponse<unknown> {
-  let headerInit: Record<string, string[]> = res.headers;
+function toHttpHeaders(headers: Record<string, string[]>): HttpHeaders {
+  let headerInit: Record<string, string[]> = headers;
   let hasEmptyHeader = false;
 
-  for (const key in res.headers) {
-    if (Object.prototype.hasOwnProperty.call(res.headers, key) && res.headers[key].length === 0) {
+  for (const key in headers) {
+    if (Object.prototype.hasOwnProperty.call(headers, key) && headers[key].length === 0) {
       hasEmptyHeader = true;
       break;
     }
@@ -139,16 +181,84 @@ export function toHttpResponse(
 
   if (hasEmptyHeader) {
     headerInit = {};
-    for (const [key, values] of Object.entries(res.headers)) {
+    for (const [key, values] of Object.entries(headers)) {
       if (values.length > 0) {
         headerInit[key] = values;
       }
     }
   }
 
+  return new HttpHeaders(headerInit);
+}
+
+/**
+ * Type guard for non-terminal `SerializableProgressEvent` frames emitted by the worker.
+ */
+export function isSerializableProgressEvent(value: unknown): value is SerializableProgressEvent {
+  if (typeof value !== 'object' || value === null || !('kind' in value)) {
+    return false;
+  }
+  const kind = (value as { kind?: unknown }).kind;
+  return kind === 'sent' || kind === 'response-header' || kind === 'download-progress';
+}
+
+/**
+ * Converts a worker `SerializableProgressEvent` into its corresponding Angular `HttpEvent`.
+ */
+export function toHttpProgressEvent(
+  event: SerializableProgressEvent,
+  req: HttpRequest<unknown>,
+): HttpEvent<unknown> {
+  switch (event.kind) {
+    case 'sent': {
+      const sentEvent: HttpSentEvent = { type: HttpEventType.Sent };
+      return sentEvent;
+    }
+    case 'response-header':
+      return new HttpHeaderResponse({
+        headers: toHttpHeaders(event.headers),
+        status: event.status,
+        statusText: event.statusText,
+        url: event.url || req.urlWithParams,
+      });
+    case 'download-progress': {
+      const progressEvent: HttpDownloadProgressEvent = {
+        type: HttpEventType.DownloadProgress,
+        loaded: event.loaded,
+        ...(event.total !== undefined ? { total: event.total } : {}),
+        ...(event.partialText !== undefined ? { partialText: event.partialText } : {}),
+      };
+      return progressEvent;
+    }
+  }
+}
+
+/**
+ * Converts a worker `SerializableResponse` back into an Angular `HttpResponse`.
+ */
+export function toHttpResponse(
+  res: SerializableResponse,
+  req: HttpRequest<unknown>,
+): HttpResponse<unknown> {
   return new HttpResponse({
     body: res.body,
-    headers: new HttpHeaders(headerInit),
+    headers: toHttpHeaders(res.headers),
+    status: res.status,
+    statusText: res.statusText,
+    url: res.url || req.urlWithParams,
+  });
+}
+
+/**
+ * Converts a failed worker `SerializableResponse` into an Angular `HttpErrorResponse`.
+ */
+export function toHttpErrorResponse(
+  res: SerializableResponse,
+  req: HttpRequest<unknown>,
+): HttpErrorResponse {
+  return new HttpErrorResponse({
+    error: res.body,
+    headers: toHttpHeaders(res.headers),
     status: res.status,
     statusText: res.statusText,
     url: res.url || req.urlWithParams,
