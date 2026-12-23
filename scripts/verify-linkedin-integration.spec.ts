@@ -14,6 +14,7 @@ const ALLOWED_PACKAGES = new Set([
   '@angular-helpers/browser-web-apis',
   '@angular-helpers/core',
   '@angular-helpers/openlayers',
+  '@angular-helpers/schematics',
   '@angular-helpers/security',
   '@angular-helpers/storage',
   '@angular-helpers/testing',
@@ -22,12 +23,12 @@ const ALLOWED_PACKAGES = new Set([
 ]);
 
 describe('discoverPublicPackages', () => {
-  it('discovers the 8 published @angular-helpers/* packages and excludes private schematics', () => {
+  it('discovers all 9 published @angular-helpers/* packages including schematics', () => {
     const packages = discoverPublicPackages(resolve(process.cwd()));
-    assert.equal(packages.size, 8);
+    assert.equal(packages.size, 9);
     assert.equal(packages.has('@angular-helpers/core'), true);
     assert.equal(packages.has('@angular-helpers/browser-web-apis'), true);
-    assert.equal(packages.has('@angular-helpers/schematics'), false);
+    assert.equal(packages.has('@angular-helpers/schematics'), true);
   });
 });
 
@@ -62,7 +63,7 @@ describe('validatePublishedPostsRegistry', () => {
           {
             postUrn: 'urn:li:ugcPost:7300000000000000002',
             language: 'es',
-            targetPackage: '@angular-helpers/security',
+            targetPackage: '@angular-helpers/schematics',
             publishedAt: '2026-12-21',
             authorType: 'member',
           },
@@ -73,7 +74,7 @@ describe('validatePublishedPostsRegistry', () => {
     assert.deepEqual(issues, []);
   });
 
-  it('rejects private @angular-helpers/schematics and invalid fields', () => {
+  it('rejects unknown packages and invalid fields', () => {
     const issues = validatePublishedPostsRegistry(
       {
         organizationUrn: 'not-a-urn',
@@ -81,7 +82,7 @@ describe('validatePublishedPostsRegistry', () => {
           {
             postUrn: 'urn:li:invalid:123',
             language: 'fr',
-            targetPackage: '@angular-helpers/schematics',
+            targetPackage: '@angular-helpers/unknown-pkg',
             publishedAt: '2026-02-30',
             authorType: 'bot',
           },

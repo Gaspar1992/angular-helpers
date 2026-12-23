@@ -93,18 +93,17 @@ export class ViewportBannerComponent {
 For CPU-bound tasks (parsing CSVs, sorting large datasets, cryptographic hashing), `injectWorkerPool()` manages a bounded pool of Web Workers with automatic request queueing, timeouts, and clean teardown via `DestroyRef`:
 
 ```typescript
-import { inject, Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { injectWorkerPool } from '@angular-helpers/core';
 
 @Injectable({ providedIn: 'root' })
 export class AnalyticsWorkerService {
-  private readonly pool = injectWorkerPool<number[], number>(
-    () => new Worker(new URL('./stats.worker', import.meta.url), { type: 'module' }),
-    { maxWorkers: 2, taskTimeoutMs: 5000 },
-  );
+  private readonly pool = injectWorkerPool(new URL('./stats.worker', import.meta.url), {
+    defaultTimeout: 5000,
+  });
 
   computeAverage(samples: number[]): Promise<number> {
-    return this.pool.execute(samples);
+    return this.pool.execute<number>('average', samples);
   }
 }
 ```

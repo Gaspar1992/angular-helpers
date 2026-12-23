@@ -29,7 +29,9 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideSecurity(
       withWebCrypto(),
-      withRateLimiter({ defaults: { login: { maxRequests: 5, windowMs: 60_000 } } }),
+      withRateLimiter({
+        defaults: { login: { type: 'sliding-window', max: 5, windowMs: 60_000 } },
+      }),
       withSessionIdle(),
     ),
   ],
@@ -54,7 +56,7 @@ import { injectRateLimiter, injectSessionIdle } from '@angular-helpers/security'
   `,
 })
 export class SecureActionsComponent {
-  readonly idle = injectSessionIdle({ timeoutMs: 300_000, warningMs: 30_000 });
+  readonly idle = injectSessionIdle({ timeoutMs: 300_000, warningThresholdMs: 30_000 });
   readonly limiter = injectRateLimiter();
 
   async submit(): Promise<void> {
@@ -76,7 +78,8 @@ export class SecureActionsComponent {
 3. **Structured logging (`StorageLogger`) & O(1) entity reactivity**: Replaced direct `console.*` calls with `provideStorage({ logger })` (defaulting to `NOOP_STORAGE_LOGGER`), added reactive `Signal<string>` keys for `injectStorageSignal` / `injectStorageResource`, and shipped surgical O(1) `EntityStore.entitySignal(id)`:
 
 ```typescript
-import { provideStorage, EntityStore, type StorageLogger } from '@angular-helpers/storage';
+import { provideStorage, type StorageLogger } from '@angular-helpers/storage';
+import { EntityStore } from '@angular-helpers/storage/entity-store';
 
 const customLogger: StorageLogger = {
   warn: (msg, ...args) => telemetry.warn(msg, args),
