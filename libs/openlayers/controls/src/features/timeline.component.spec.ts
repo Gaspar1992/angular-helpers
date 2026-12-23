@@ -107,4 +107,31 @@ describe('OlTimelineComponent', () => {
     expect(pauseSpy).toHaveBeenCalled();
     expect(setTimeSpy).toHaveBeenCalledWith(5000);
   });
+
+  it('removes aria-live from time display, binds aria-valuetext, hides decorative SVGs, and announces discrete play/pause transitions', () => {
+    const timeDisplay = result.query('.ol-timeline__time-display') as HTMLElement;
+    expect(timeDisplay.getAttribute('aria-live')).toBeNull();
+
+    const slider = result.query('.ol-timeline__slider') as HTMLInputElement;
+    expect(slider.getAttribute('aria-valuetext')).toBe(component.formattedTime());
+
+    const playSvg = result.query('.ol-timeline__btn svg');
+    expect(playSvg?.getAttribute('aria-hidden')).toBe('true');
+
+    const statusNode = result.query('[role="status"]') as HTMLElement;
+    expect(statusNode).toBeTruthy();
+    expect(statusNode.getAttribute('aria-live')).toBe('polite');
+    expect(statusNode.textContent?.trim()).toBe('');
+
+    component.togglePlay();
+    result.fixture.detectChanges();
+    expect(statusNode.textContent?.trim()).toBe('Playback started');
+
+    const pauseSvg = result.query('.ol-timeline__btn svg');
+    expect(pauseSvg?.getAttribute('aria-hidden')).toBe('true');
+
+    component.togglePlay();
+    result.fixture.detectChanges();
+    expect(statusNode.textContent?.trim()).toBe('Playback paused');
+  });
 });

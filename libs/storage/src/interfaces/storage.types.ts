@@ -1,6 +1,10 @@
 import type { Signal, WritableSignal } from '@angular/core';
-import type { StorageSignalOptions } from './storage-options.types';
-export type { StorageSignalOptions };
+import type {
+  StorageSerializer,
+  StorageSerializerOption,
+  StorageSignalOptions,
+} from './storage-options.types';
+export type { StorageSerializer, StorageSerializerOption, StorageSignalOptions };
 
 export interface StorageSignalState<T> {
   data: T;
@@ -16,6 +20,8 @@ export interface StorageSignalState<T> {
 export interface StorageSignal<T> extends WritableSignal<T> {
   readonly loading: Signal<boolean>;
   readonly error: Signal<Error | null>;
+  remove(): Promise<void>;
+  reset(): Promise<void>;
 }
 
 import type { ResourceRef } from '@angular/core';
@@ -24,6 +30,8 @@ export interface StorageResource<T> {
   resource: ResourceRef<T | undefined>;
   set: (value: T | undefined) => void;
   update: (updater: (current: T | undefined) => T | undefined) => void;
+  remove: () => Promise<void>;
+  reset: () => Promise<void>;
   readonly writeError: Signal<Error | null>;
 }
 

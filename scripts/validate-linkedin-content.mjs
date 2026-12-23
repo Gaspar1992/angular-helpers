@@ -5,15 +5,25 @@
  * Verifies:
  * 1. Bilingual pair completeness (en.md + es.md in every <package>/<release>/ directory)
  * 2. Frontmatter schema and cross-pair metadata consistency
- * 3. Stable-API compliance (rejects @angular-helpers/browser-web-apis/experimental,
- *    unpublished @angular-helpers/schematics, and unknown @angular-helpers/* packages)
- * 4. Educational content guardrails (non-empty body, code snippet, no promotional spam)
- * 5. Package coverage for release targets (--package <pkg> or --require-all-packages)
+ * 3. Stable-API compliance (rejects @angular-helpers/browser-web-apis/experimental
+ *    and unknown @angular-helpers/* packages)
+ * 4. Spotlight image asset verification (frontmatter `image` points to an existing PNG under
+ *    apps/web/public/assets/social/spotlights/) and LinkedIn UTM link compliance
+ * 5. Educational content guardrails (non-empty body, code snippet, no promotional spam)
+ * 6. Package coverage for release targets (--package <pkg> or --require-all-packages)
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CARDS } from './generate-social-code-cards.mjs';
+import {
+  DEFAULT_BLOG_MIN_PUBLISHED_AT,
+  collectBlogSnippets,
+  collectCardSnippets,
+  collectLinkedInSnippets,
+  typeCheckSnippets,
+} from './validate-social-snippets.mjs';
 
 export const PUBLISHED_PACKAGES = Object.freeze([
   'core',
@@ -24,7 +34,10 @@ export const PUBLISHED_PACKAGES = Object.freeze([
   'openlayers',
   'yjs',
   'testing',
+  'schematics',
 ]);
+
+const SPOTLIGHTS_DIR_PREFIX = 'apps/web/public/assets/social/spotlights/';
 
 const ALLOWED_STATUSES = new Set(['draft', 'ready', 'published']);
 
@@ -33,10 +46,6 @@ const FORBIDDEN_PATTERNS = [
     pattern: /@angular-helpers\/browser-web-apis\/experimental\b/,
     reason:
       'References excluded experimental entry point "@angular-helpers/browser-web-apis/experimental"',
-  },
-  {
-    pattern: /@angular-helpers\/schematics\b/,
-    reason: 'References unpublished private package "@angular-helpers/schematics"',
   },
 ];
 
@@ -98,7 +107,39 @@ export function parseFrontmatter(content) {
   return { frontmatter, body };
 }
 
-function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLang, errors }) {
+function validateUtmUrl(rawUrl, label, filePath, errors) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    errors.push(`${filePath}: ${label} must be a valid https:// URL`);
+    return;
+  }
+
+  if (parsed.protocol !== 'https:') {
+    errors.push(`${filePath}: ${label} must be a valid https:// URL`);
+    return;
+  }
+
+  if (parsed.searchParams.get('utm_source') !== 'linkedin') {
+    errors.push(`${filePath}: ${label} must include utm_source=linkedin`);
+  }
+  if (parsed.searchParams.get('utm_medium') !== 'social') {
+    errors.push(`${filePath}: ${label} must include utm_medium=social`);
+  }
+  if (!parsed.searchParams.get('utm_campaign')?.trim()) {
+    errors.push(`${filePath}: ${label} must include a non-empty utm_campaign parameter`);
+  }
+}
+
+function validateDraftFile({
+  filePath,
+  expectedPkg,
+  expectedRelease,
+  expectedLang,
+  repoRoot,
+  errors,
+}) {
   const raw = fs.readFileSync(filePath, 'utf8');
   const { frontmatter, body } = parseFrontmatter(raw);
 
@@ -107,7 +148,16 @@ function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLan
     return null;
   }
 
-  const requiredFields = ['package', 'release', 'lang', 'title', 'status', 'target_url', 'tags'];
+  const requiredFields = [
+    'package',
+    'release',
+    'lang',
+    'title',
+    'status',
+    'target_url',
+    'image',
+    'tags',
+  ];
   for (const field of requiredFields) {
     const value = frontmatter[field];
     const isEmpty =
@@ -147,8 +197,26 @@ function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLan
     );
   }
 
-  if (frontmatter.target_url && !String(frontmatter.target_url).startsWith('https://')) {
-    errors.push(`${filePath}: target_url must be a valid https:// URL`);
+  if (frontmatter.target_url) {
+    validateUtmUrl(String(frontmatter.target_url), 'target_url', filePath, errors);
+  }
+
+  if (frontmatter.image) {
+    const normalizedImage = String(frontmatter.image).replace(/\\/g, '/').replace(/^\.\//, '');
+    if (
+      !normalizedImage.startsWith(SPOTLIGHTS_DIR_PREFIX) ||
+      !normalizedImage.endsWith('.png') ||
+      normalizedImage.includes('..')
+    ) {
+      errors.push(
+        `${filePath}: image "${frontmatter.image}" must point to a .png file under ${SPOTLIGHTS_DIR_PREFIX}`,
+      );
+    } else {
+      const resolvedImagePath = path.resolve(repoRoot, normalizedImage);
+      if (!fs.existsSync(resolvedImagePath)) {
+        errors.push(`${filePath}: image asset not found at "${normalizedImage}"`);
+      }
+    }
   }
 
   if (
@@ -166,6 +234,11 @@ function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLan
     errors.push(`${filePath}: Draft must include at least one fenced code snippet`);
   }
 
+  const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
+  for (const match of bodyUrls) {
+    validateUtmUrl(match[0], `inline URL "${match[0]}"`, filePath, errors);
+  }
+
   for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
     if (pattern.test(raw)) {
       errors.push(`${filePath}: ${reason}`);
@@ -175,7 +248,6 @@ function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLan
   const pkgRefMatches = raw.matchAll(/@angular-helpers\/([a-z0-9-]+)/g);
   for (const match of pkgRefMatches) {
     const referencedPkg = match[1];
-    if (referencedPkg === 'schematics') continue; // already reported by FORBIDDEN_PATTERNS
     if (!PUBLISHED_PACKAGES.includes(referencedPkg)) {
       errors.push(
         `${filePath}: References unknown or unpublished package "@angular-helpers/${referencedPkg}"`,
@@ -197,23 +269,31 @@ function validateDraftFile({ filePath, expectedPkg, expectedRelease, expectedLan
  */
 export function validateContentBank({
   rootDir = path.resolve('docs/social/linkedin'),
+  repoRoot = process.cwd(),
   targetPackage = 'all',
   requireAllPackages = false,
+  checkTypeScript = true,
+  includeCards = false,
+  includeBlogs = false,
+  blogDir = path.resolve('apps/web/public/content/blog'),
+  blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
+  cards = CARDS,
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
   let checkedPairs = 0;
+  let checkedSnippets = 0;
 
   if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedPairs, coveredPackages: [] };
+    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedPairs, coveredPackages: [] };
+    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
   }
 
   const pkgEntries = fs
@@ -224,7 +304,7 @@ export function validateContentBank({
     const pkgName = pkgEntry.name;
     if (!PUBLISHED_PACKAGES.includes(pkgName)) {
       errors.push(
-        `${path.join(rootDir, pkgName)}: Directory "${pkgName}" is not one of the 8 published packages`,
+        `${path.join(rootDir, pkgName)}: Directory "${pkgName}" is not one of the ${PUBLISHED_PACKAGES.length} published packages`,
       );
       continue;
     }
@@ -263,6 +343,7 @@ export function validateContentBank({
         expectedPkg: pkgName,
         expectedRelease: relEntry.name,
         expectedLang: 'en',
+        repoRoot,
         errors,
       });
 
@@ -271,6 +352,7 @@ export function validateContentBank({
         expectedPkg: pkgName,
         expectedRelease: relEntry.name,
         expectedLang: 'es',
+        repoRoot,
         errors,
       });
 
@@ -302,11 +384,26 @@ export function validateContentBank({
     }
   }
 
+  if (checkTypeScript) {
+    const snippets = [...collectLinkedInSnippets(rootDir)];
+    if (includeCards) {
+      snippets.push(...collectCardSnippets(cards));
+    }
+    if (includeBlogs) {
+      snippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
+    }
+
+    const tsResult = typeCheckSnippets(snippets);
+    checkedSnippets = tsResult.checkedSnippets;
+    errors.push(...tsResult.errors);
+  }
+
   return {
     valid: errors.length === 0,
     errors,
     checkedPairs,
     coveredPackages: Array.from(coveredPackages),
+    checkedSnippets,
   };
 }
 
@@ -315,6 +412,8 @@ function parseCliArgs(argv) {
     rootDir: path.resolve('docs/social/linkedin'),
     targetPackage: 'all',
     requireAllPackages: false,
+    includeCards: true,
+    includeBlogs: true,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -327,6 +426,9 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (token === '--require-all-packages') {
       args.requireAllPackages = true;
+    } else if (token === '--linkedin-only') {
+      args.includeCards = false;
+      args.includeBlogs = false;
     }
   }
 
@@ -342,7 +444,7 @@ if (isDirectExecution) {
 
   if (result.valid) {
     console.log(
-      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages).`,
+      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled).`,
     );
     process.exit(0);
   } else {

@@ -111,14 +111,17 @@ describe('BlogPostComponent', () => {
     expect(announceMock).not.toHaveBeenCalled();
   });
 
-  it('renders LinkedIn share link with encoded canonical post URL and maintainer attribution', () => {
+  it('renders LinkedIn share link with UTM parameters while keeping canonicalUrl clean', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
 
     const expectedCanonical =
       'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
-    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedCanonical)}`;
+    const expectedShareTarget = `${expectedCanonical}?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share`;
+    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedShareTarget)}`;
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedCanonical);
 
     const el = fixture.nativeElement as HTMLElement;
     const shareLinks = Array.from(
@@ -422,15 +425,18 @@ describe('BlogPostComponent', () => {
     });
   });
 
-  it('handles null post gracefully and clears pending copy timers on repeated clicks and destroy', async () => {
-    const emptyFixture = TestBed.createComponent(BlogPostComponent);
-    emptyFixture.componentRef.setInput('post', null);
-    emptyFixture.detectChanges();
-    expect(emptyFixture.componentInstance.canonicalUrl()).toBe('');
-    expect(emptyFixture.componentInstance.linkedInShareUrl()).toBe('');
-    emptyFixture.componentInstance.copyPostLink();
-    expect(writeTextMock).not.toHaveBeenCalled();
+  it('returns empty URLs and skips copy when no post is loaded', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', null);
+    fixture.detectChanges();
 
+    expect(fixture.componentInstance.canonicalUrl()).toBe('');
+    expect(fixture.componentInstance.linkedInShareUrl()).toBe('');
+    fixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+  });
+
+  it('replaces an active copy reset timer and clears it on destroy', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
@@ -439,8 +445,8 @@ describe('BlogPostComponent', () => {
     await Promise.resolve();
     fixture.componentInstance.copyPostLink();
     await Promise.resolve();
-    expect(fixture.componentInstance.copiedLink()).toBe(true);
 
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
     fixture.destroy();
   });
 });

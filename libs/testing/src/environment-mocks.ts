@@ -1,9 +1,13 @@
+import { createMockIndexedDB } from './browser-api-mocks';
+
 /**
  * Options for configuring headless browser mocks in test environments.
  */
 export interface HeadlessMocksOptions {
   resizeObserver?: boolean;
   intersectionObserver?: boolean;
+  mutationObserver?: boolean;
+  performanceObserver?: boolean;
   broadcastChannel?: boolean;
   webCrypto?: boolean;
   canvas2D?: boolean;
@@ -107,6 +111,127 @@ export class MockIntersectionObserver implements IntersectionObserver {
 
   static clearInstances(): void {
     MockIntersectionObserver.instances.clear();
+  }
+}
+
+/**
+ * Lightweight mock for MutationObserver.
+ */
+export class MockMutationObserver implements MutationObserver {
+  private static readonly instances = new Set<MockMutationObserver>();
+  readonly targets = new Map<Node, MutationObserverInit | undefined>();
+  private records: MutationRecord[] = [];
+
+  constructor(public readonly callback: MutationCallback) {
+    MockMutationObserver.instances.add(this);
+  }
+
+  observe(target: Node, options?: MutationObserverInit): void {
+    this.targets.set(target, options);
+  }
+
+  disconnect(): void {
+    this.targets.clear();
+    this.records = [];
+    MockMutationObserver.instances.delete(this);
+  }
+
+  takeRecords(): MutationRecord[] {
+    const pending = this.records;
+    this.records = [];
+    return pending;
+  }
+
+  /**
+   * Triggers mutation records on this observer instance.
+   */
+  trigger(records: Partial<MutationRecord>[] = []): void {
+    this.callback(records as MutationRecord[], this);
+  }
+
+  /**
+   * Triggers mutation records on all active observer instances.
+   */
+  static triggerAll(records: Partial<MutationRecord>[] = []): void {
+    for (const instance of MockMutationObserver.instances) {
+      instance.trigger(records);
+    }
+  }
+
+  static clearInstances(): void {
+    MockMutationObserver.instances.clear();
+  }
+}
+
+/**
+ * Lightweight mock for PerformanceObserver.
+ */
+export class MockPerformanceObserver implements PerformanceObserver {
+  private static readonly instances = new Set<MockPerformanceObserver>();
+  static readonly supportedEntryTypes: readonly string[] = [
+    'element',
+    'event',
+    'first-input',
+    'largest-contentful-paint',
+    'layout-shift',
+    'longtask',
+    'mark',
+    'measure',
+    'navigation',
+    'paint',
+    'resource',
+  ];
+
+  readonly observedOptions: PerformanceObserverInit[] = [];
+  private entries: PerformanceEntry[] = [];
+
+  constructor(public readonly callback: PerformanceObserverCallback) {
+    MockPerformanceObserver.instances.add(this);
+  }
+
+  observe(options?: PerformanceObserverInit): void {
+    if (options) {
+      this.observedOptions.push(options);
+    }
+  }
+
+  disconnect(): void {
+    this.observedOptions.length = 0;
+    this.entries = [];
+    MockPerformanceObserver.instances.delete(this);
+  }
+
+  takeRecords(): PerformanceEntryList {
+    const pending = this.entries;
+    this.entries = [];
+    return pending;
+  }
+
+  /**
+   * Triggers performance entries on this observer instance.
+   */
+  trigger(entries: Partial<PerformanceEntry>[] = []): void {
+    const list = entries as PerformanceEntry[];
+    const entryList: PerformanceObserverEntryList = {
+      getEntries: () => [...list],
+      getEntriesByName: (name: string, type?: string) =>
+        list.filter((entry) => entry.name === name && (!type || entry.entryType === type)),
+      getEntriesByType: (type: string) => list.filter((entry) => entry.entryType === type),
+    };
+    this.callback(entryList, this);
+  }
+
+  /**
+   * Triggers performance entries on all active observer instances.
+   */
+  static triggerAll(entries: Partial<PerformanceEntry>[] = []): void {
+    for (const instance of MockPerformanceObserver.instances) {
+      instance.trigger(entries);
+    }
+  }
+
+  static clearInstances(): void {
+    MockPerformanceObserver.instances.clear();
   }
 }
 
@@ -261,6 +386,30 @@ export function mockIntersectionObserver(): () => void {
 }
 
 /**
+ * Installs MockMutationObserver on `globalThis.MutationObserver`.
+ */
+export function mockMutationObserver(): () => void {
+  const original = globalThis.MutationObserver;
+  globalThis.MutationObserver = MockMutationObserver as unknown as typeof MutationObserver;
+  return () => {
+    globalThis.MutationObserver = original;
+    MockMutationObserver.clearInstances();
+  };
+}
+
+/**
+ * Installs MockPerformanceObserver on `globalThis.PerformanceObserver`.
+ */
+export function mockPerformanceObserver(): () => void {
+  const original = globalThis.PerformanceObserver;
+  globalThis.PerformanceObserver = MockPerformanceObserver as unknown as typeof PerformanceObserver;
+  return () => {
+    globalThis.PerformanceObserver = original;
+    MockPerformanceObserver.clearInstances();
+  };
+}
+
+/**
  * Installs MockBroadcastChannel on `globalThis.BroadcastChannel` if not already defined.
  */
 export function mockBroadcastChannel(): () => void {
@@ -323,83 +472,7 @@ export function mockCanvas2D(): () => void {
 export function mockIndexedDB(): () => void {
   const original = globalThis.indexedDB;
   if (typeof globalThis.indexedDB === 'undefined') {
-    const mockFactory: Partial<IDBFactory> = {
-      open: () => {
-        const makeRequest = (result: unknown = undefined) => {
-          const idbReq: Record<string, unknown> = {
-            result,
-            error: null,
-            readyState: 'pending',
-            onsuccess: null,
-            onerror: null,
-            addEventListener: () => {},
-            removeEventListener: () => {},
-          };
-          queueMicrotask(() => {
-            idbReq['readyState'] = 'done';
-            if (typeof idbReq['onsuccess'] === 'function') {
-              (idbReq['onsuccess'] as (ev: unknown) => void)({ target: idbReq });
-            }
-          });
-          return idbReq;
-        };
-        const mockStore = {
-          get: () => makeRequest(undefined),
-          getAll: () => makeRequest([]),
-          getAllKeys: () => makeRequest([]),
-          put: () => makeRequest(undefined),
-          add: () => makeRequest(undefined),
-          delete: () => makeRequest(undefined),
-          clear: () => makeRequest(undefined),
-          count: () => makeRequest(0),
-          openCursor: () => makeRequest(null),
-          openKeyCursor: () => makeRequest(null),
-          createIndex: () => ({}),
-        };
-        const mockDb = {
-          objectStoreNames: { contains: () => false },
-          createObjectStore: () => mockStore,
-          transaction: () => ({
-            objectStore: () => mockStore,
-            oncomplete: null,
-            onerror: null,
-            onabort: null,
-            abort: () => {},
-          }),
-          close: () => {},
-        };
-        const req: Record<string, unknown> = {
-          result: mockDb,
-          error: null,
-          readyState: 'pending',
-          onsuccess: null,
-          onerror: null,
-          onupgradeneeded: null,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          dispatchEvent: () => true,
-        };
-        queueMicrotask(() => {
-          req['readyState'] = 'done';
-          if (typeof req['onupgradeneeded'] === 'function') {
-            (req['onupgradeneeded'] as (ev: unknown) => void)({ target: req });
-          }
-          if (typeof req['onsuccess'] === 'function') {
-            (req['onsuccess'] as (ev: unknown) => void)({ target: req });
-          }
-        });
-        return req as unknown as IDBOpenDBRequest;
-      },
-      deleteDatabase: () => {
-        const req: Record<string, unknown> = {
-          result: undefined,
-          error: null,
-          readyState: 'done',
-        };
-        return req as unknown as IDBOpenDBRequest;
-      },
-      cmp: (a: unknown, b: unknown) => (a === b ? 0 : String(a) > String(b) ? 1 : -1),
-    };
+    const mockFactory = createMockIndexedDB();
     Object.defineProperty(globalThis, 'indexedDB', {
       value: mockFactory,
       configurable: true,
@@ -458,6 +531,12 @@ export function setupHeadlessBrowserMocks(options: HeadlessMocksOptions = {}): (
   }
   if (options.intersectionObserver ?? true) {
     cleanups.push(mockIntersectionObserver());
+  }
+  if (options.mutationObserver ?? false) {
+    cleanups.push(mockMutationObserver());
+  }
+  if (options.performanceObserver ?? false) {
+    cleanups.push(mockPerformanceObserver());
   }
   if (options.broadcastChannel ?? true) {
     cleanups.push(mockBroadcastChannel());
