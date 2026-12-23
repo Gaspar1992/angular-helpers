@@ -4,7 +4,7 @@ import {
   serializeStreamToPort,
 } from '@angular-helpers/worker-http/streams-polyfill';
 
-import type { RequestHandler } from './worker-fetch-executor';
+import type { ProgressEventCallback, RequestHandler } from './worker-fetch-executor';
 
 const STRING_TRANSFER_THRESHOLD_BYTES = 102_400;
 
@@ -140,19 +140,40 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
     const controller = new AbortController();
     controllers.set(requestId, controller);
 
+    const onEvent: ProgressEventCallback | undefined = finalPayload?.reportProgress
+      ? (event) => {
+          if (!controller.signal.aborted) {
+            port.postMessage({ type: 'event', requestId, event });
+          }
+        }
+      : undefined;
+
     try {
-      const response = await chain(finalPayload, controller.signal);
+      const response = await chain(finalPayload, controller.signal, onEvent);
       responseBuffer.push({ type: 'response', requestId, result: response });
       scheduleFlush();
     } catch (error: any) {
+      const serializedError: {
+        message: string;
+        name: string;
+        stack?: string;
+        status?: number;
+        statusText?: string;
+      } = {
+        message: error?.message ?? String(error),
+        name: error?.name ?? 'UnknownError',
+        stack: error?.stack,
+      };
+      if (typeof error?.status === 'number') {
+        serializedError.status = error.status;
+      }
+      if (typeof error?.statusText === 'string') {
+        serializedError.statusText = error.statusText;
+      }
       responseBuffer.push({
         type: 'error',
         requestId,
-        error: {
-          message: error?.message ?? String(error),
-          name: error?.name ?? 'UnknownError',
-          stack: error?.stack,
-        },
+        error: serializedError,
       });
       scheduleFlush();
     } finally {

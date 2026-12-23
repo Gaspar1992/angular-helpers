@@ -4,15 +4,19 @@ import { Injector, signal } from '@angular/core';
 import { DeviceMotionService } from '../services/device-motion.service';
 import { DeviceOrientationService } from '../services/device-orientation.service';
 import { SpeechRecognitionService } from '../services/speech-recognition.service';
+import { injectActiveElement } from './inject-active-element';
 import { injectBarcodeDetector } from './inject-barcode-detector';
 import { injectBatteryResource } from './inject-battery-resource';
 import { injectBattery } from './inject-battery';
 import { injectBluetooth } from './inject-bluetooth';
 import { injectBreakpoints } from './inject-breakpoints';
+import { injectClickOutside } from './inject-click-outside';
 import { injectClipboard } from './inject-clipboard';
 import { injectDeviceMotion } from './inject-device-motion';
 import { injectDeviceOrientation } from './inject-device-orientation';
 import { injectDocumentTitle } from './inject-document-title';
+import { injectElementBounding } from './inject-element-bounding';
+import { injectEventListener } from './inject-event-listener';
 import { injectEyeDropper } from './inject-eye-dropper';
 import { injectFullscreen } from './inject-fullscreen';
 import { injectGamepad } from './inject-gamepad';
@@ -41,6 +45,7 @@ import { injectWakeLock } from './inject-wake-lock';
 import { injectWebShare } from './inject-web-share';
 import { injectWebTransport, injectWebTransportResource } from './inject-web-transport-resource';
 import { injectWindowScroll } from './inject-window-scroll';
+import { injectWindowSize } from './inject-window-size';
 
 interface InjectHelperCase {
   name: string;
@@ -49,6 +54,11 @@ interface InjectHelperCase {
 }
 
 const injectFns: InjectHelperCase[] = [
+  {
+    name: 'injectActiveElement',
+    callWithoutInjector: () => injectActiveElement(),
+    callWithInjector: (injector) => injectActiveElement({ injector }),
+  },
   {
     name: 'injectBarcodeDetector',
     callWithoutInjector: () => injectBarcodeDetector(),
@@ -75,6 +85,11 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectBreakpoints({ sm: '(max-width: 640px)' }, { injector }),
   },
   {
+    name: 'injectClickOutside',
+    callWithoutInjector: () => injectClickOutside(signal(null), () => {}),
+    callWithInjector: (injector) => injectClickOutside(signal(null), () => {}, { injector }),
+  },
+  {
     name: 'injectClipboard',
     callWithoutInjector: () => injectClipboard(),
     callWithInjector: (injector) => injectClipboard({ injector }),
@@ -93,6 +108,17 @@ const injectFns: InjectHelperCase[] = [
     name: 'injectDocumentTitle',
     callWithoutInjector: () => injectDocumentTitle('Test Title'),
     callWithInjector: (injector) => injectDocumentTitle('Test Title', { injector }),
+  },
+  {
+    name: 'injectElementBounding',
+    callWithoutInjector: () => injectElementBounding(signal(null)),
+    callWithInjector: (injector) => injectElementBounding(signal(null), { injector }),
+  },
+  {
+    name: 'injectEventListener',
+    callWithoutInjector: () => injectEventListener(signal(null), 'click', () => {}),
+    callWithInjector: (injector) =>
+      injectEventListener(signal(null), 'click', () => {}, { injector }),
   },
   {
     name: 'injectEyeDropper',
@@ -243,6 +269,11 @@ const injectFns: InjectHelperCase[] = [
     callWithoutInjector: () => injectWindowScroll(),
     callWithInjector: (injector) => injectWindowScroll({ injector }),
   },
+  {
+    name: 'injectWindowSize',
+    callWithoutInjector: () => injectWindowSize(),
+    callWithInjector: (injector) => injectWindowSize({ injector }),
+  },
 ];
 
 describe('Browser Web APIs Injection Context Checks', () => {
@@ -252,8 +283,8 @@ describe('Browser Web APIs Injection Context Checks', () => {
     });
   });
 
-  it('should cover all 38 browser-web-apis inject* helpers', () => {
-    expect(injectFns).toHaveLength(38);
+  it('should cover all 43 browser-web-apis inject* helpers', () => {
+    expect(injectFns).toHaveLength(43);
   });
 
   injectFns.forEach(({ name, callWithoutInjector, callWithInjector }) => {

@@ -1,10 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DestroyRef, Injector, signal } from '@angular/core';
+import { DestroyRef, Injector, PLATFORM_ID, signal } from '@angular/core';
+import { LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import { injectStorageSignal } from './inject-storage-signal';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
-import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
+import { StorageSerializers } from '../utils/storage-serializers';
+import { provideStorage } from '../providers';
+import { withCrypto, withToon, withWebStorage } from '../features';
+import {
+  DefaultStorageTransport,
+  WorkerStorageTransport,
+} from '@angular-helpers/storage/transports';
 
 describe('injectStorageSignal', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -279,7 +286,11 @@ describe('injectStorageSignal', () => {
         crossTabSync: true,
       });
 
-      expect(mockTransport.onChange).toHaveBeenCalledWith('sync-sig-key', expect.any(Function));
+      expect(mockTransport.onChange).toHaveBeenCalledWith('sync-sig-key', expect.any(Function), {
+        storageType: 'local',
+        serializer: 'json',
+        crossTabSync: true,
+      });
       expect(onDestroySpy).toHaveBeenCalled();
 
       // Trigger cross tab change
@@ -489,6 +500,452 @@ describe('injectStorageSignal', () => {
         }),
       ).not.toThrow();
       expect(mockTransport.write).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('inline & built-in serializers, prefix, mergeDefaults, remove/reset, and safe crossTabSync', () => {
+    it('should round-trip built-in StorageSerializers (date, map, set, boolean, number, string, object, any) and custom serializer across memory/local/session/worker transports', async () => {
+      const sampleDate = new Date('2026-05-01T12:34:56.000Z');
+      expect(StorageSerializers.date.read(StorageSerializers.date.write(sampleDate))).toEqual(
+        sampleDate,
+      );
+      expect(StorageSerializers.boolean.read(StorageSerializers.boolean.write(true))).toBe(true);
+      expect(StorageSerializers.boolean.read(StorageSerializers.boolean.write(false))).toBe(false);
+      expect(StorageSerializers.number.read(StorageSerializers.number.write(3.14))).toBe(3.14);
+      expect(StorageSerializers.string.read(StorageSerializers.string.write('abc'))).toBe('abc');
+      expect(StorageSerializers.any.read(StorageSerializers.any.write('xyz'))).toBe('xyz');
+      expect(StorageSerializers.object.read(StorageSerializers.object.write({ a: 1 }))).toEqual({
+        a: 1,
+      });
+
+      const sampleMap = new Map([
+        ['a', 1],
+        ['b', 2],
+      ]);
+      expect(StorageSerializers.map.read(StorageSerializers.map.write(sampleMap))).toEqual(
+        sampleMap,
+      );
+
+      const sampleSet = new Set(['x', 'y']);
+      expect(StorageSerializers.set.read(StorageSerializers.set.write(sampleSet))).toEqual(
+        sampleSet,
+      );
+
+      // Round-trip across memory, local, session via DefaultStorageTransport
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [DefaultStorageTransport],
+      });
+
+      for (const storageType of ['memory', 'local', 'session'] as const) {
+        const sig1 = TestBed.runInInjectionContext(() =>
+          injectStorageSignal<Date>(`date-${storageType}`, new Date(0), {
+            storageType,
+            serializer: StorageSerializers.date,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        sig1.set(sampleDate);
+        await new Promise((r) => setTimeout(r, 0));
+
+        const sig2 = TestBed.runInInjectionContext(() =>
+          injectStorageSignal<Date>(`date-${storageType}`, new Date(0), {
+            storageType,
+            serializer: StorageSerializers.date,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        expect(sig2()).toBeInstanceOf(Date);
+        expect(sig2().toISOString()).toBe(sampleDate.toISOString());
+
+        // Set & Map deep equality triggers writes when contents change
+        const setSig = TestBed.runInInjectionContext(() =>
+          injectStorageSignal<Set<string>>(`set-${storageType}`, new Set(['a']), {
+            storageType,
+            serializer: StorageSerializers.set,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        setSig.set(new Set(['a', 'b']));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(Array.from(setSig())).toEqual(['a', 'b']);
+
+        const mapSig = TestBed.runInInjectionContext(() =>
+          injectStorageSignal<Map<string, number>>(`map-${storageType}`, new Map([['k', 1]]), {
+            storageType,
+            serializer: StorageSerializers.map,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        mapSig.set(new Map([['k', 2]]));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mapSig().get('k')).toBe(2);
+      }
+
+      // Round-trip through WorkerStorageTransport without passing functions over postMessage
+      const workerStore = new Map<string, unknown>();
+      const postedMessages: any[] = [];
+      const mockWorker: any = {
+        onmessage: null,
+        onerror: null,
+        terminate: vi.fn(),
+        postMessage: vi.fn((msg: any) => {
+          // Verify structured-cloneable (no functions in options or payload)
+          expect(() => structuredClone(msg)).not.toThrow();
+          postedMessages.push(msg);
+          setTimeout(() => {
+            if (msg.type === 'write') {
+              workerStore.set(msg.key, msg.payload);
+              mockWorker.onmessage?.({ data: { type: 'response', requestId: msg.requestId } });
+            } else if (msg.type === 'read') {
+              mockWorker.onmessage?.({
+                data: {
+                  type: 'response',
+                  requestId: msg.requestId,
+                  payload: workerStore.get(msg.key),
+                },
+              });
+            }
+          }, 0);
+        }),
+      };
+
+      const workerTransport = WorkerStorageTransport.create(() => mockWorker as Worker);
+      const customSerializer = {
+        read: (raw: string) => ({ tag: raw.replace(/^TAG:/, '') }),
+        write: (val: { tag: string }) => `TAG:${val.tag}`,
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: workerTransport }],
+      });
+
+      const wSig1 = TestBed.runInInjectionContext(() =>
+        injectStorageSignal(
+          'worker-custom',
+          { tag: 'init' },
+          {
+            serializer: customSerializer,
+            validator: (d): d is { tag: string } =>
+              typeof d === 'object' && d !== null && 'tag' in d,
+            mergeDefaults: (stored, defs) => ({ ...defs, ...stored }),
+          },
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 10));
+      wSig1.set({ tag: 'hello' });
+      await new Promise((r) => setTimeout(r, 10));
+
+      expect(workerStore.get('worker-custom')).toBe('TAG:hello');
+
+      const wSig2 = TestBed.runInInjectionContext(() =>
+        injectStorageSignal('worker-custom', { tag: 'init' }, { serializer: customSerializer }),
+      );
+      await new Promise((r) => setTimeout(r, 10));
+      expect(wSig2()).toEqual({ tag: 'hello' });
+    });
+
+    it('should apply prefix consistently to read, write, delete, and onChange', async () => {
+      await TestBed.runInInjectionContext(async () => {
+        const sig = injectStorageSignal('prefs', 'light', {
+          prefix: 'myapp',
+        });
+
+        expect(mockTransport.read).toHaveBeenCalledWith('myapp:prefs', {
+          storageType: 'local',
+          serializer: 'json',
+        });
+        expect(mockTransport.onChange).toHaveBeenCalledWith('myapp:prefs', expect.any(Function), {
+          storageType: 'local',
+          serializer: 'json',
+        });
+
+        sig.set('dark');
+        expect(mockTransport.write).toHaveBeenCalledWith('myapp:prefs', 'dark', {
+          storageType: 'local',
+          serializer: 'json',
+        });
+
+        await sig.remove();
+        expect(mockTransport.delete).toHaveBeenCalledWith('myapp:prefs', {
+          storageType: 'local',
+          serializer: 'json',
+        });
+      });
+    });
+
+    it('should merge plain object defaults with mergeDefaults: true and replace arrays/primitives/instances, or use custom merger', async () => {
+      mockTransport.read = vi.fn().mockResolvedValue({ theme: 'dark' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const prefs = injectStorageSignal(
+          'prefs-merge',
+          { theme: 'light', fontSize: 14, sidebar: true },
+          { mergeDefaults: true },
+        );
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(prefs()).toEqual({ theme: 'dark', fontSize: 14, sidebar: true });
+      });
+
+      // Array should be replaced, not merged
+      mockTransport.read = vi.fn().mockResolvedValue([3]);
+      await TestBed.runInInjectionContext(async () => {
+        const arr = injectStorageSignal('arr-merge', [1, 2], { mergeDefaults: true });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(arr()).toEqual([3]);
+      });
+
+      // Class instance (Date) should be replaced, not merged
+      const storedDate = new Date('2026-06-01T00:00:00.000Z');
+      mockTransport.read = vi.fn().mockResolvedValue(storedDate.toISOString());
+      await TestBed.runInInjectionContext(async () => {
+        const dt = injectStorageSignal('date-merge', new Date(0), {
+          serializer: StorageSerializers.date,
+          mergeDefaults: true,
+        });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(dt()).toEqual(storedDate);
+      });
+
+      // Custom merger function
+      mockTransport.read = vi.fn().mockResolvedValue({ theme: 'dark', nested: { a: 1 } });
+      await TestBed.runInInjectionContext(async () => {
+        const custom = injectStorageSignal(
+          'custom-merge',
+          { theme: 'light', nested: { a: 0, b: 2 } },
+          {
+            mergeDefaults: (stored, defaults) => ({
+              ...defaults,
+              ...stored,
+              nested: { ...defaults.nested, ...stored.nested },
+            }),
+          },
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        expect(custom()).toEqual({ theme: 'dark', nested: { a: 1, b: 2 } });
+      });
+    });
+
+    it('should delete key and reset signal to defaultValue on remove(), reset(), and removeOnNull: true', async () => {
+      await TestBed.runInInjectionContext(async () => {
+        const sig = injectStorageSignal<string | null>('token', 'anon', {
+          removeOnNull: true,
+        });
+
+        sig.set('secret-jwt');
+        expect(sig()).toBe('secret-jwt');
+        expect(mockTransport.write).toHaveBeenCalledWith('token', 'secret-jwt', {
+          storageType: 'local',
+          serializer: 'json',
+        });
+
+        // Writing null with removeOnNull: true deletes instead of writing "null"
+        (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+        sig.set(null);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockTransport.write).not.toHaveBeenCalled();
+        expect(mockTransport.delete).toHaveBeenCalledWith('token', {
+          storageType: 'local',
+          serializer: 'json',
+        });
+        expect(sig()).toBe('anon');
+
+        // update() returning null also deletes
+        sig.set('jwt-2');
+        sig.update(() => null);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockTransport.delete).toHaveBeenCalledTimes(2);
+        expect(sig()).toBe('anon');
+
+        // Explicit remove() and reset()
+        sig.set('jwt-3');
+        await sig.remove();
+        expect(mockTransport.delete).toHaveBeenCalledTimes(3);
+        expect(sig()).toBe('anon');
+
+        sig.set('jwt-4');
+        await sig.reset();
+        expect(mockTransport.delete).toHaveBeenCalledTimes(4);
+        expect(sig()).toBe('anon');
+      });
+    });
+
+    it('should enable crossTabSync by default only for local in browser, allow opt-out, and validate/merge/reset onChange values', async () => {
+      let changeHandler: ((val: unknown) => void) | null = null;
+      mockTransport.onChange = vi.fn().mockImplementation((_key, cb) => {
+        changeHandler = cb;
+        return vi.fn();
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        // Default local -> crossTabSync enabled
+        const sig = injectStorageSignal(
+          'auto-sync',
+          { theme: 'light', fontSize: 14 },
+          {
+            mergeDefaults: true,
+            validator: (d): d is { theme: string; fontSize: number } =>
+              typeof d === 'object' && d !== null && typeof (d as any).theme === 'string',
+          },
+        );
+        expect(mockTransport.onChange).toHaveBeenCalledTimes(1);
+
+        // Valid cross-tab update merges defaults
+        changeHandler?.({ theme: 'dark' });
+        expect(sig()).toEqual({ theme: 'dark', fontSize: 14 });
+        expect(sig.error()).toBeNull();
+
+        // Invalid cross-tab update fails validator and reverts to defaultValue
+        changeHandler?.({ invalid: true });
+        expect(sig()).toEqual({ theme: 'light', fontSize: 14 });
+        expect(sig.error()).toBeInstanceOf(Error);
+
+        // Valid update again, then deletion (undefined) reverts to defaultValue and clears error
+        changeHandler?.({ theme: 'solarized' });
+        expect(sig()).toEqual({ theme: 'solarized', fontSize: 14 });
+        changeHandler?.(undefined);
+        expect(sig()).toEqual({ theme: 'light', fontSize: 14 });
+        expect(sig.error()).toBeNull();
+
+        // Opt-out with crossTabSync: false
+        (mockTransport.onChange as ReturnType<typeof vi.fn>).mockClear();
+        injectStorageSignal('opt-out', 'v', { storageType: 'local', crossTabSync: false });
+        expect(mockTransport.onChange).not.toHaveBeenCalled();
+
+        // Non-local ('session' and 'memory') do not subscribe by default
+        injectStorageSignal('session-key', 'v', { storageType: 'session' });
+        injectStorageSignal('memory-key', 'v', { storageType: 'memory' });
+        expect(mockTransport.onChange).not.toHaveBeenCalled();
+      });
+
+      // SSR must not subscribe to window storage events even for storageType: 'local'
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: STORAGE_TRANSPORT, useValue: mockTransport },
+        ],
+      });
+      (mockTransport.onChange as ReturnType<typeof vi.fn>).mockClear();
+      await TestBed.runInInjectionContext(async () => {
+        injectStorageSignal('ssr-local', 'v', { storageType: 'local' });
+        expect(mockTransport.onChange).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should decrypt encrypted TOON cross-tab events, ignore sessionStorage, run validator, and reset on deletion or clear', async () => {
+      const localStore: Record<string, string> = {};
+      const sessionStore: Record<string, string> = {};
+      const mockWindow = new EventTarget();
+      const mockLocalStorage = {
+        getItem: (k: string) => localStore[k] ?? null,
+        setItem: (k: string, v: string) => {
+          localStore[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete localStore[k];
+        },
+        clear: () => {
+          for (const k of Object.keys(localStore)) delete localStore[k];
+        },
+      } as unknown as Storage;
+      const mockSessionStorage = {
+        getItem: (k: string) => sessionStore[k] ?? null,
+        setItem: (k: string, v: string) => {
+          sessionStore[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete sessionStore[k];
+        },
+        clear: () => {
+          for (const k of Object.keys(sessionStore)) delete sessionStore[k];
+        },
+      } as unknown as Storage;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: WINDOW, useValue: mockWindow },
+          { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+          { provide: SESSION_STORAGE, useValue: mockSessionStorage },
+          provideStorage(withWebStorage(), withCrypto('cross-tab-secret-key'), withToon()),
+        ],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      await TestBed.runInInjectionContext(async () => {
+        const sig = injectStorageSignal(
+          'secure-prefs',
+          { role: 'guest', level: 1 },
+          {
+            storageType: 'local',
+            serializer: 'toon',
+            encrypt: true,
+            mergeDefaults: true,
+            validator: (d): d is { role: string; level: number } =>
+              typeof d === 'object' && d !== null && typeof (d as any).role === 'string',
+          },
+        );
+        await new Promise((r) => setTimeout(r, 10));
+
+        // Write an encrypted TOON payload to get the exact ciphertext
+        await transport.write(
+          'secure-prefs',
+          { role: 'admin' },
+          { storageType: 'local', serializer: 'toon', encrypt: true },
+        );
+        const encryptedCiphertext = localStore['secure-prefs'];
+        expect(encryptedCiphertext).toBeDefined();
+
+        // Dispatch a sessionStorage event for the same key -> MUST be ignored
+        const sessionEvt = new Event('storage') as any;
+        sessionEvt.key = 'secure-prefs';
+        sessionEvt.newValue = encryptedCiphertext;
+        sessionEvt.storageArea = mockSessionStorage;
+        mockWindow.dispatchEvent(sessionEvt);
+        await new Promise((r) => setTimeout(r, 30));
+        expect(sig()).toEqual({ role: 'guest', level: 1 });
+
+        // Dispatch a localStorage event with encrypted TOON payload -> decrypts, deserializes, validates, merges defaults
+        const localEvt = new Event('storage') as any;
+        localEvt.key = 'secure-prefs';
+        localEvt.newValue = encryptedCiphertext;
+        localEvt.storageArea = mockLocalStorage;
+        mockWindow.dispatchEvent(localEvt);
+        await vi.waitFor(
+          () => {
+            expect(sig()).toEqual({ role: 'admin', level: 1 });
+          },
+          { timeout: 3000 },
+        );
+
+        // Cross-tab deletion (newValue: null) -> resets to defaultValue
+        const deleteEvt = new Event('storage') as any;
+        deleteEvt.key = 'secure-prefs';
+        deleteEvt.newValue = null;
+        deleteEvt.storageArea = mockLocalStorage;
+        mockWindow.dispatchEvent(deleteEvt);
+        expect(sig()).toEqual({ role: 'guest', level: 1 });
+
+        // Re-apply and test storage clear (key: null) -> resets to defaultValue
+        mockWindow.dispatchEvent(localEvt);
+        await vi.waitFor(
+          () => {
+            expect(sig()).toEqual({ role: 'admin', level: 1 });
+          },
+          { timeout: 3000 },
+        );
+
+        const clearEvt = new Event('storage') as any;
+        clearEvt.key = null;
+        clearEvt.newValue = null;
+        clearEvt.storageArea = mockLocalStorage;
+        mockWindow.dispatchEvent(clearEvt);
+        expect(sig()).toEqual({ role: 'guest', level: 1 });
+      });
     });
   });
 });
