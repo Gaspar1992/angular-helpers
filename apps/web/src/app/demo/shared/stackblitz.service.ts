@@ -13,7 +13,7 @@ export interface StackBlitzDemoOptions {
 export interface StackBlitzPayload {
   title: string;
   description: string;
-  template: 'angular-cli';
+  template: 'node';
   dependencies: Record<string, string>;
   files: Record<string, string>;
 }
@@ -21,16 +21,61 @@ export interface StackBlitzPayload {
 const STACKBLITZ_RUN_URL = 'https://stackblitz.com/run';
 
 const BASE_ANGULAR_DEPENDENCIES: Readonly<Record<string, string>> = {
-  '@angular/common': '^20.0.0',
-  '@angular/compiler': '^20.0.0',
-  '@angular/core': '^20.0.0',
-  '@angular/forms': '^20.0.0',
-  '@angular/platform-browser': '^20.0.0',
-  '@angular/router': '^20.0.0',
-  rxjs: '^7.8.0',
-  tslib: '^2.8.0',
-  'zone.js': '^0.15.0',
+  '@angular/common': '^22.3.3',
+  '@angular/compiler': '^22.3.3',
+  '@angular/core': '^22.3.3',
+  '@angular/forms': '^22.3.3',
+  '@angular/platform-browser': '^22.3.3',
+  '@angular/router': '^22.3.3',
+  rxjs: '~7.8.2',
+  tslib: '^2.9.1',
 };
+
+const BASE_ANGULAR_DEV_DEPENDENCIES: Readonly<Record<string, string>> = {
+  '@angular-devkit/build-angular': '^22.3.1',
+  '@angular/cli': '^22.3.1',
+  '@angular/compiler-cli': '^22.3.3',
+  typescript: '~6.0.3',
+};
+
+const PACKAGE_PEER_DEPENDENCIES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '@angular-helpers/browser-web-apis': {
+    '@angular-helpers/core': 'latest',
+  },
+  '@angular-helpers/openlayers': {
+    ol: '^10.11.0',
+  },
+  '@angular-helpers/security': {
+    '@angular-helpers/core': 'latest',
+  },
+  '@angular-helpers/storage': {
+    '@angular-helpers/core': 'latest',
+    '@toon-format/toon': '^2.3.1',
+  },
+  '@angular-helpers/testing': {
+    '@angular-helpers/core': 'latest',
+    vitest: '^4.1.12',
+  },
+  '@angular-helpers/worker-http': {
+    '@angular-helpers/core': 'latest',
+    seroval: '^1.7.6',
+    '@toon-format/toon': '^2.3.1',
+    'web-streams-polyfill': '^4.3.0',
+  },
+  '@angular-helpers/yjs': {
+    yjs: '^13.6.31',
+    'y-indexeddb': '^9.0.12',
+    'y-protocols': '^1.0.7',
+    'y-websocket': '^3.0.0',
+  },
+};
+
+const ECHO_WORKER_SOURCE = `/// <reference lib="webworker" />
+
+addEventListener('message', ({ data }) => {
+  postMessage({ id: data?.id, payload: data?.payload ?? data });
+});
+`;
 
 @Injectable({ providedIn: 'root' })
 export class StackBlitzService {
@@ -38,22 +83,27 @@ export class StackBlitzService {
   private readonly platformId = inject(PLATFORM_ID);
 
   buildPayload(options: StackBlitzDemoOptions): StackBlitzPayload {
+    const rootPackageName = this.resolveRootPackageName(options.packageName);
     const dependencies: Record<string, string> = {
       ...BASE_ANGULAR_DEPENDENCIES,
-      [options.packageName]: 'latest',
+      ...PACKAGE_PEER_DEPENDENCIES[rootPackageName],
+      ...(rootPackageName ? { [rootPackageName]: 'latest' } : {}),
       ...options.extraDependencies,
     };
 
     const className = this.extractExportedClassName(options.tsCode) ?? 'AppComponent';
     const selector = this.extractSelector(options.tsCode) ?? 'app-root';
     const normalizedTs = this.normalizeComponentTs(options.tsCode, options.htmlCode);
+    const usesHttpClient = options.tsCode.includes('HttpClient');
 
     const mainTs = [
-      "import 'zone.js';",
       "import { bootstrapApplication } from '@angular/platform-browser';",
+      ...(usesHttpClient ? ["import { provideHttpClient } from '@angular/common/http';"] : []),
       `import { ${className} } from './app/app.component';`,
       '',
-      `bootstrapApplication(${className}).catch((err) => console.error(err));`,
+      usesHttpClient
+        ? `bootstrapApplication(${className}, { providers: [provideHttpClient()] }).catch((err) => console.error(err));`
+        : `bootstrapApplication(${className}).catch((err) => console.error(err));`,
       '',
     ].join('\n');
 
@@ -112,6 +162,7 @@ export class StackBlitzService {
           build: 'ng build',
         },
         dependencies,
+        devDependencies: BASE_ANGULAR_DEV_DEPENDENCIES,
       },
       null,
       2,
@@ -125,7 +176,9 @@ export class StackBlitzService {
           strict: true,
           target: 'ES2022',
           module: 'ES2022',
+          lib: ['ES2022', 'DOM'],
           moduleResolution: 'bundler',
+          skipLibCheck: true,
           experimentalDecorators: true,
         },
       },
@@ -162,22 +215,28 @@ export class StackBlitzService {
       2,
     );
 
+    const files: Record<string, string> = {
+      'package.json': packageJson,
+      'angular.json': angularJson,
+      'tsconfig.json': tsconfigJson,
+      'src/index.html': indexHtml,
+      'src/styles.css': stylesCss,
+      'src/main.ts': mainTs,
+      'src/app/app.component.ts': normalizedTs,
+      'src/app/app.component.html': options.htmlCode,
+    };
+
+    if (options.tsCode.includes('./echo.worker')) {
+      files['src/app/echo.worker.ts'] = ECHO_WORKER_SOURCE;
+    }
+
     return {
       title: `${options.title} — Angular Helpers`,
       description:
         options.description ?? `Interactive Angular Helpers demo for ${options.packageName}`,
-      template: 'angular-cli',
+      template: 'node',
       dependencies,
-      files: {
-        'package.json': packageJson,
-        'angular.json': angularJson,
-        'tsconfig.json': tsconfigJson,
-        'src/index.html': indexHtml,
-        'src/styles.css': stylesCss,
-        'src/main.ts': mainTs,
-        'src/app/app.component.ts': normalizedTs,
-        'src/app/app.component.html': options.htmlCode,
-      },
+      files,
     };
   }
 
@@ -213,6 +272,18 @@ export class StackBlitzService {
     this.document.body.appendChild(form);
     form.submit();
     form.remove();
+  }
+
+  private resolveRootPackageName(packageName: string): string {
+    const trimmed = packageName.trim();
+    if (!trimmed) {
+      return '';
+    }
+    const parts = trimmed.split('/');
+    if (trimmed.startsWith('@')) {
+      return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : trimmed;
+    }
+    return parts[0] ?? '';
   }
 
   private extractExportedClassName(tsCode: string): string | null {
