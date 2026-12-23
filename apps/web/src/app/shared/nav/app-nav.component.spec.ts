@@ -92,7 +92,7 @@ describe('AppNavComponent', () => {
     expect(searchBtn.className).toContain('min-w-11');
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-expanded]',
+      'button[aria-label$="navigation menu"]',
     ) as HTMLButtonElement;
     expect(menuBtn.className).toContain('min-h-11');
     expect(menuBtn.className).toContain('min-w-11');
@@ -103,7 +103,7 @@ describe('AppNavComponent', () => {
     fixture.detectChanges();
 
     const menuBtn = fixture.nativeElement.querySelector(
-      'button[aria-expanded]',
+      'button[aria-label$="navigation menu"]',
     ) as HTMLButtonElement;
     expect(menuBtn).toBeTruthy();
     expect(menuBtn.getAttribute('type')).toBe('button');
@@ -211,7 +211,7 @@ describe('AppNavComponent', () => {
       fixture.detectChanges();
 
       const menuBtn = fixture.nativeElement.querySelector(
-        'button[aria-expanded]',
+        'button[aria-label$="navigation menu"]',
       ) as HTMLButtonElement;
 
       // 1. Backdrop click closes drawer
