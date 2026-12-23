@@ -29,22 +29,91 @@ export class PageVisibilityDemoComponent {
     });
 
     expect(payload.title).toBe('Page Visibility — Angular Helpers');
-    expect(payload.template).toBe('angular-cli');
+    expect(payload.template).toBe('node');
     expect(payload.dependencies['@angular-helpers/browser-web-apis']).toBe('latest');
-    expect(payload.dependencies['@angular/core']).toBeDefined();
+    expect(payload.dependencies['@angular-helpers/core']).toBe('latest');
+    expect(payload.dependencies['@angular/core']).toBe('^22.3.3');
+    expect(payload.dependencies['zone.js']).toBeUndefined();
+    const pkgJson = JSON.parse(payload.files['package.json']) as {
+      devDependencies: Record<string, string>;
+    };
+    expect(pkgJson.devDependencies['@angular/cli']).toBe('^22.3.1');
+    expect(pkgJson.devDependencies['@angular-devkit/build-angular']).toBe('^22.3.1');
+    expect(pkgJson.devDependencies['@angular/compiler-cli']).toBe('^22.3.3');
+    expect(pkgJson.devDependencies['typescript']).toBe('~6.0.3');
     expect(payload.files['src/app/app.component.ts']).toContain(
       "templateUrl: './app.component.html'",
     );
     expect(payload.files['src/app/app.component.html']).toBe(
       '<p>State: {{ visibility.state() }}</p>',
     );
+    expect(payload.files['src/main.ts']).not.toContain("import 'zone.js'");
     expect(payload.files['src/main.ts']).toContain('PageVisibilityDemoComponent');
     expect(payload.files['src/index.html']).toContain(
       '<app-page-visibility-demo></app-page-visibility-demo>',
     );
   });
 
-  it('includes extra peer dependencies when provided', () => {
+  it('automatically injects peer dependencies for each package and normalizes sub-entry points', () => {
+    const baseTs = `@Component({ selector: 'app-demo', template: '' }) export class AppComponent {}`;
+
+    const yjs = service.buildPayload({
+      title: 'Yjs Collab',
+      packageName: '@angular-helpers/yjs',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(yjs.dependencies['@angular-helpers/yjs']).toBe('latest');
+    expect(yjs.dependencies['yjs']).toBe('^13.6.31');
+    expect(yjs.dependencies['y-indexeddb']).toBe('^9.0.12');
+    expect(yjs.dependencies['y-protocols']).toBe('^1.0.7');
+    expect(yjs.dependencies['y-websocket']).toBe('^3.0.0');
+
+    const ol = service.buildPayload({
+      title: 'OpenLayers',
+      packageName: '@angular-helpers/openlayers',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(ol.dependencies['@angular-helpers/openlayers']).toBe('latest');
+    expect(ol.dependencies['ol']).toBe('^10.11.0');
+
+    const workerHttp = service.buildPayload({
+      title: 'Worker HTTP',
+      packageName: '@angular-helpers/worker-http',
+      tsCode: `${baseTs}\nconst w = new URL('./echo.worker', import.meta.url);\n// HttpClient`,
+      htmlCode: '',
+    });
+    expect(workerHttp.dependencies['@angular-helpers/worker-http']).toBe('latest');
+    expect(workerHttp.dependencies['@angular-helpers/core']).toBe('latest');
+    expect(workerHttp.dependencies['seroval']).toBe('^1.7.6');
+    expect(workerHttp.dependencies['@toon-format/toon']).toBe('^2.3.1');
+    expect(workerHttp.dependencies['web-streams-polyfill']).toBe('^4.3.0');
+    expect(workerHttp.files['src/app/echo.worker.ts']).toContain("addEventListener('message'");
+    expect(workerHttp.files['src/main.ts']).toContain('provideHttpClient()');
+
+    const storage = service.buildPayload({
+      title: 'Storage',
+      packageName: '@angular-helpers/storage',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(storage.dependencies['@angular-helpers/storage']).toBe('latest');
+    expect(storage.dependencies['@angular-helpers/core']).toBe('latest');
+    expect(storage.dependencies['@toon-format/toon']).toBe('^2.3.1');
+
+    const signalForms = service.buildPayload({
+      title: 'Signal Forms',
+      packageName: '@angular-helpers/security/signal-forms',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(signalForms.dependencies['@angular-helpers/security']).toBe('latest');
+    expect(signalForms.dependencies['@angular-helpers/core']).toBe('latest');
+    expect(signalForms.dependencies['@angular-helpers/security/signal-forms']).toBeUndefined();
+  });
+
+  it('includes extra peer dependencies when provided and lets them override defaults', () => {
     const payload = service.buildPayload({
       title: 'OpenLayers Map',
       packageName: '@angular-helpers/openlayers',
