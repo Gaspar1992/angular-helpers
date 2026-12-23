@@ -11,6 +11,7 @@ import type {
   WorkerTransport,
   WorkerTransportConfig,
   WorkerErrorResponse,
+  WorkerEventResponse,
   WorkerResponse,
   WorkerMessage,
   WorkerBatchResponse,
@@ -108,7 +109,9 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
       subscriber: any;
       instance: TransportPort;
       cleanup: () => void;
-      onResponse: (data: WorkerResponse<TResponse> | WorkerErrorResponse) => void;
+      onResponse: (
+        data: WorkerResponse<TResponse> | WorkerEventResponse<TResponse> | WorkerErrorResponse,
+      ) => void;
       onError: (event: ErrorEvent) => void;
     }
   >();
@@ -124,7 +127,12 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
   function ensureDemuxListeners(instance: TransportPort) {
     if (instanceDemuxListeners.has(instance)) return;
     const message = (
-      event: MessageEvent<WorkerResponse<TResponse> | WorkerErrorResponse | WorkerBatchResponse>,
+      event: MessageEvent<
+        | WorkerResponse<TResponse>
+        | WorkerEventResponse<TResponse>
+        | WorkerErrorResponse
+        | WorkerBatchResponse
+      >,
     ) => {
       const data = event.data;
       if (!data) return;
@@ -341,7 +349,23 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
 
       const deliverResponse = (data: WorkerResponse<TResponse> | WorkerErrorResponse) => {
         if (data.type === 'error') {
-          subscriber.error(new Error(data.error.message));
+          const err = new Error(data.error.message) as Error & {
+            status?: number;
+            statusText?: string;
+          };
+          if (data.error.name) {
+            err.name = data.error.name;
+          }
+          if (data.error.stack) {
+            err.stack = data.error.stack;
+          }
+          if (typeof data.error.status === 'number') {
+            err.status = data.error.status;
+          }
+          if (typeof data.error.statusText === 'string') {
+            err.statusText = data.error.statusText;
+          }
+          subscriber.error(err);
         } else {
           const result = data.result as any;
           if (result && typeof result === 'object') {
@@ -366,9 +390,17 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
         }
       };
 
-      const handleResponse = (data: WorkerResponse<TResponse> | WorkerErrorResponse) => {
+      const handleResponse = (
+        data: WorkerResponse<TResponse> | WorkerEventResponse<TResponse> | WorkerErrorResponse,
+      ) => {
         if (data.requestId !== requestId) return;
         if (settled) return;
+
+        if (data.type === 'event') {
+          subscriber.next(data.event);
+          return;
+        }
+
         settled = true;
         cleanup();
 
