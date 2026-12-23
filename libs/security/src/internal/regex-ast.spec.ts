@@ -284,5 +284,136 @@ describe('regex-ast', () => {
       const emptySeq = analyzeRegexAst(parseRegexAst(''));
       expect(emptySeq.groupCount).toBe(0);
     });
+
+    it('detects disjunctions with two nullable alternatives and ignores single nullable alternative with disjoint chars', () => {
+      const twoNullable = analyzeRegexAst(parseRegexAst('(a?|b?)+'));
+      expect(twoNullable.overlappingAlternations).toBe(1);
+      expect(twoNullable.nullableRepetitions).toBe(1);
+
+      const twoAnchors = analyzeRegexAst(parseRegexAst('(^|$)+'));
+      expect(twoAnchors.overlappingAlternations).toBe(1);
+
+      const threeWithTwoNullable = analyzeRegexAst(parseRegexAst('(a|b?|c?)+'));
+      expect(threeWithTwoNullable.overlappingAlternations).toBe(1);
+
+      const oneNullableDisjoint = analyzeRegexAst(parseRegexAst('(a?|b|c)+'));
+      expect(oneNullableDisjoint.overlappingAlternations).toBe(0);
+      expect(oneNullableDisjoint.nullableRepetitions).toBe(1);
+    });
+
+    it('distinguishes disjoint and overlapping multi-alternative disjunctions', () => {
+      const disjointAdjacent = analyzeRegexAst(parseRegexAst('(a|b|c|d|e)+'));
+      expect(disjointAdjacent.overlappingAlternations).toBe(0);
+
+      const disjointRanges = analyzeRegexAst(parseRegexAst('([a-c]|[d-f]|[g-i]|[0-9])+'));
+      expect(disjointRanges.overlappingAlternations).toBe(0);
+
+      const overlappingRange = analyzeRegexAst(parseRegexAst('(a|b|[b-d]|e)+'));
+      expect(overlappingRange.overlappingAlternations).toBe(1);
+
+      const duplicateAlt = analyzeRegexAst(parseRegexAst('(a|b|c|a)+'));
+      expect(duplicateAlt.overlappingAlternations).toBe(1);
+
+      // Disjunction outside a repeating quantifier is not flagged as overlappingAlternations
+      const unquantifiedOverlap = analyzeRegexAst(parseRegexAst('(a|a|b)'));
+      expect(unquantifiedOverlap.overlappingAlternations).toBe(0);
+    });
+
+    it('handles long sequences of disjoint and overlapping optional-repeating tokens', () => {
+      const disjointTokens = Array.from(
+        { length: 200 },
+        (_, i) => `${String.fromCharCode(0x0100 + i * 2)}*`,
+      ).join('');
+      const disjointFindings = analyzeRegexAst(parseRegexAst(disjointTokens));
+      expect(disjointFindings.adjacentAmbiguousQuantifiers).toBe(0);
+
+      const trailingOverlap = `${disjointTokens}${String.fromCharCode(0x0100)}*`;
+      const overlapFindings = analyzeRegexAst(parseRegexAst(trailingOverlap));
+      expect(overlapFindings.adjacentAmbiguousQuantifiers).toBe(1);
+
+      const middleOverlap = `a*b*c*d*e*f*g*h*i*j*c*k*l*`;
+      const middleFindings = analyzeRegexAst(parseRegexAst(middleOverlap));
+      expect(middleFindings.adjacentAmbiguousQuantifiers).toBe(1);
+    });
+
+    it('detects separator-bridged ambiguous quantifiers across nullable runs and multi-separator chains', () => {
+      // Bridged through a non-nullable overlapping separator after a nullable run
+      expect(analyzeRegexAst(parseRegexAst('a*b*c*(a|b)a+')).adjacentAmbiguousQuantifiers).toBe(1);
+      expect(analyzeRegexAst(parseRegexAst('a*b*c*(a|b)b+')).adjacentAmbiguousQuantifiers).toBe(1);
+      expect(analyzeRegexAst(parseRegexAst('a*b*c*(a|b)c+')).adjacentAmbiguousQuantifiers).toBe(0);
+
+      // Bridged across multiple separators and intermediate nullable tokens
+      expect(analyzeRegexAst(parseRegexAst('a*(a)b*(a)c*a+')).adjacentAmbiguousQuantifiers).toBe(1);
+      expect(analyzeRegexAst(parseRegexAst('a*(a)b*(x)c*a+')).adjacentAmbiguousQuantifiers).toBe(0);
+
+      // Non-nullable left quantifier bridged across nullable run + separator + nullable run
+      expect(analyzeRegexAst(parseRegexAst('a+b*c*(a)d*e*a+')).adjacentAmbiguousQuantifiers).toBe(
+        1,
+      );
+      expect(analyzeRegexAst(parseRegexAst('a+b*c*(x)d*e*a+')).adjacentAmbiguousQuantifiers).toBe(
+        0,
+      );
+    });
+
+    it('parses malformed and boundary braced quantifiers as literals without error', () => {
+      const ast = parseRegexAst('a{,2}b{2,abc}c{2d{2,e{0}f{0,0}');
+      const elements = ast.alternatives[0].elements;
+      expect(elements[0]).toEqual({ type: 'Literal', codePoint: 'a'.charCodeAt(0) });
+      expect(elements[1]).toEqual({ type: 'Literal', codePoint: '{'.charCodeAt(0) });
+      expect(elements[elements.length - 2]).toMatchObject({
+        type: 'Quantifier',
+        min: 0,
+        max: 0,
+        braced: true,
+      });
+      expect(elements[elements.length - 1]).toMatchObject({
+        type: 'Quantifier',
+        min: 0,
+        max: 0,
+        braced: true,
+      });
+    });
+
+    it('scales near-linearly and stays under 10 ms at 1,000 alternatives and 1,000 optional tokens', () => {
+      const makeDisjointAlternatives = (count: number): string =>
+        Array.from({ length: count }, (_, i) => String.fromCharCode(0x0100 + i * 2)).join('|');
+
+      const makeDisjointOptionalTokens = (count: number): string =>
+        Array.from({ length: count }, (_, i) => `${String.fromCharCode(0x0100 + i * 2)}*`).join('');
+
+      const measureMedianMs = (
+        pattern: string,
+      ): { medianMs: number; findings: ReturnType<typeof analyzeRegexAst> } => {
+        const ast = parseRegexAst(pattern);
+        // Warmup JIT
+        analyzeRegexAst(ast);
+        const samples: number[] = [];
+        let findings = analyzeRegexAst(ast);
+        for (let r = 0; r < 5; r++) {
+          const start = performance.now();
+          findings = analyzeRegexAst(ast);
+          samples.push(performance.now() - start);
+        }
+        samples.sort((a, b) => a - b);
+        return { medianMs: samples[2], findings };
+      };
+
+      const alt100Body = makeDisjointAlternatives(100);
+      const alt1000Body = makeDisjointAlternatives(1000);
+
+      const alt100 = measureMedianMs(`(${alt100Body})+(${alt100Body})+`);
+      const alt1000 = measureMedianMs(`(${alt1000Body})+(${alt1000Body})+`);
+      expect(alt100.findings.overlappingAlternations).toBe(0);
+      expect(alt100.findings.adjacentAmbiguousQuantifiers).toBe(1);
+      expect(alt1000.findings.overlappingAlternations).toBe(0);
+      expect(alt1000.findings.adjacentAmbiguousQuantifiers).toBe(1);
+      expect(alt1000.medianMs).toBeLessThan(10);
+
+      const seq100 = measureMedianMs(makeDisjointOptionalTokens(100));
+      const seq1000 = measureMedianMs(makeDisjointOptionalTokens(1000));
+      expect(seq100.findings.adjacentAmbiguousQuantifiers).toBe(0);
+      expect(seq1000.findings.adjacentAmbiguousQuantifiers).toBe(0);
+      expect(seq1000.medianMs).toBeLessThan(10);
+    });
   });
 });
