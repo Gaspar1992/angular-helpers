@@ -874,6 +874,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
   interface WalkContext {
     inRepeatingQuantifier: boolean;
     inVariableRepeatingQuantifier: boolean;
+    followChars: CharSet;
     groupDepth: number;
   }
 
@@ -948,8 +949,26 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
             }
           }
         }
-        for (const el of elements) {
-          walk(el, ctx);
+        if (ctx.inRepeatingQuantifier && elements.length > 0) {
+          const elementFollows: CharSet[] = Array.from({ length: elements.length });
+          let runningFollow = ctx.followChars;
+          for (let i = elements.length - 1; i >= 0; i--) {
+            elementFollows[i] = runningFollow;
+            const el = elements[i];
+            runningFollow = canMatchEmpty(el)
+              ? unionCharSets(runningFollow, firstChars(el))
+              : firstChars(el);
+          }
+          for (let i = 0; i < elements.length; i++) {
+            walk(elements[i], {
+              ...ctx,
+              followChars: elementFollows[i],
+            });
+          }
+        } else {
+          for (const el of elements) {
+            walk(el, ctx);
+          }
         }
         break;
       }
@@ -971,16 +990,32 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
           (variable || ctx.inVariableRepeatingQuantifier)
         ) {
           findings.nestedQuantifiers++;
+        } else if (
+          !repeating &&
+          variable &&
+          ctx.inRepeatingQuantifier &&
+          node.min === 0 &&
+          node.max >= 1 &&
+          (canMatchEmpty(node.child) || charSetsIntersect(firstChars(node.child), ctx.followChars))
+        ) {
+          findings.nestedQuantifiers++;
         }
 
         if (node.max === Infinity && canMatchEmpty(node.child)) {
           findings.nullableRepetitions++;
         }
 
+        const nextFollowChars = repeating
+          ? ctx.inRepeatingQuantifier
+            ? unionCharSets(ctx.followChars, firstChars(node.child))
+            : firstChars(node.child)
+          : ctx.followChars;
+
         walk(node.child, {
           inRepeatingQuantifier: ctx.inRepeatingQuantifier || repeating,
           inVariableRepeatingQuantifier:
             ctx.inVariableRepeatingQuantifier || (repeating && variable),
+          followChars: nextFollowChars,
           groupDepth: ctx.groupDepth,
         });
         break;
@@ -1020,6 +1055,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
           // Keep repeating context because a lookahead inside a repetition can still backtrack exponentially.
           walk(node.body, {
             ...ctx,
+            followChars: [],
             groupDepth: nextDepth,
           });
         }
@@ -1044,6 +1080,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
   walk(ast, {
     inRepeatingQuantifier: false,
     inVariableRepeatingQuantifier: false,
+    followChars: [],
     groupDepth: 0,
   });
 
