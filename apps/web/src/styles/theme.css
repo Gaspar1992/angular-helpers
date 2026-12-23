@@ -31,6 +31,36 @@
   --radius-box: 1.5rem;
 }
 
+@plugin "daisyui/theme" {
+  name: 'angular-helpers-light';
+  default: false;
+  prefersdark: false;
+  color-scheme: 'light';
+  --color-base-100: #f9f9ff;
+  --color-base-200: #f1f3ff;
+  --color-base-300: #e1e8fd;
+  --color-base-content: #090d16;
+  --color-primary: oklch(48% 0.22 264);
+  --color-primary-content: #ffffff;
+  --color-secondary: oklch(46% 0.2 285);
+  --color-secondary-content: #ffffff;
+  --color-accent: oklch(45% 0.13 205);
+  --color-accent-content: #ffffff;
+  --color-neutral: #dce2f7;
+  --color-neutral-content: #141b2b;
+  --color-info: oklch(46% 0.16 235);
+  --color-info-content: #ffffff;
+  --color-success: oklch(43% 0.14 150);
+  --color-success-content: #ffffff;
+  --color-warning: oklch(48% 0.15 65);
+  --color-warning-content: #ffffff;
+  --color-error: oklch(48% 0.2 25);
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1.5rem;
+}
+
 :root,
 [data-theme='angular-helpers'] {
   /* Native Browser UI */
@@ -112,9 +142,59 @@
   --tab-radius: var(--ah-radius-md);
 }
 
+[data-theme='angular-helpers-light'] {
+  /* Native Browser UI */
+  color-scheme: light;
+
+  /* ── Tier 1: Core Light Palette ── */
+  --ah-bg-main: #f9f9ff;
+  --ah-bg-surface: #f1f3ff;
+  --ah-bg-elevated: #ffffff;
+
+  --ah-text-main: #141b2b;
+  --ah-text-secondary: #464555;
+  --ah-text-muted: #59586b;
+
+  --ah-primary: oklch(48% 0.22 264);
+  --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);
+  --ah-primary-dim: color-mix(in oklab, var(--ah-primary) 10%, transparent);
+  --ah-secondary: oklch(46% 0.2 285);
+  --ah-accent: oklch(45% 0.13 205);
+
+  --ah-info: oklch(46% 0.16 235);
+  --ah-success: oklch(43% 0.14 150);
+  --ah-warning: oklch(48% 0.15 65);
+  --ah-error: oklch(48% 0.2 25);
+
+  /* ── Tier 2: Semantic Surfaces, Borders & Depth ── */
+  --ah-surface-glass: color-mix(in oklab, #ffffff 82%, transparent);
+  --ah-surface-inset: #f1f3ff;
+  --ah-border: color-mix(in oklab, #141b2b 16%, transparent);
+  --ah-border-subtle: color-mix(in oklab, #141b2b 10%, transparent);
+  --ah-border-control: #777587;
+  --ah-border-hover: color-mix(in oklab, var(--ah-primary) 45%, transparent);
+  --ah-highlight-top: color-mix(in oklab, white 75%, transparent);
+
+  --ah-shadow-card: 0 8px 24px -10px rgba(20, 27, 43, 0.1), inset 0 1px 0 var(--ah-highlight-top);
+  --ah-shadow-card-hover:
+    0 16px 32px -12px rgba(20, 27, 43, 0.16),
+    0 0 20px color-mix(in oklab, var(--ah-primary) 12%, transparent),
+    inset 0 1px 0 var(--ah-highlight-top);
+  --ah-shadow-elevated:
+    0 10px 25px -5px rgba(17, 24, 39, 0.1), 0 4px 10px -2px rgba(17, 24, 39, 0.05);
+
+  --ah-scrollbar-track: var(--ah-bg-main);
+  --ah-scrollbar-thumb: color-mix(in oklab, #141b2b 22%, transparent);
+}
+
 ::selection {
   background-color: color-mix(in oklab, var(--ah-primary) 32%, transparent);
   color: #ffffff;
+}
+
+[data-theme='angular-helpers-light'] ::selection {
+  background-color: color-mix(in oklab, var(--ah-primary) 20%, transparent);
+  color: var(--ah-text-main);
 }
 
 @supports not (scrollbar-color: auto) {

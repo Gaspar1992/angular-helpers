@@ -98,7 +98,12 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           overflow-wrap: anywhere;
           line-height: 1.2;
           font-size: var(--ah-fs-h1);
-          background: linear-gradient(to right, white, var(--ah-primary), var(--ah-accent));
+          background: linear-gradient(
+            to right,
+            var(--ah-text-main),
+            var(--ah-primary),
+            var(--ah-accent)
+          );
           -webkit-background-clip: text;
           background-clip: text;
           color: transparent;
@@ -139,7 +144,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           transition: background-color 0.2s;
 
           &:hover {
-            background-color: color-mix(in oklab, white 6%, transparent);
+            background-color: color-mix(in oklab, var(--ah-text-main) 6%, transparent);
           }
         }
 

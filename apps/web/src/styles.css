@@ -1,7 +1,9 @@
 @import 'tailwindcss';
 
 @plugin "daisyui" {
-  themes: angular-helpers --default;
+  themes:
+    angular-helpers --default,
+    angular-helpers-light;
   include:
     rootcolor, svg, button, checkbox, divider, input, label, loading, range, select, table,
     textarea, toggle;
@@ -157,7 +159,7 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
   h3,
   h4 {
     font-weight: 800;
-    color: white;
+    color: var(--ah-text-main);
     margin-block-end: 1rem;
     text-wrap: balance;
   }
@@ -203,9 +205,10 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
   input[type='search'],
   select,
   textarea {
-    @apply bg-black/20 border rounded-xl px-4 py-2 transition-all duration-200;
+    @apply border rounded-xl px-4 py-2 transition-all duration-200;
+    background-color: var(--ah-surface-inset);
     border-color: var(--ah-border-control);
-    color: white;
+    color: var(--ah-text-main);
 
     &:focus {
       @apply border-primary/50 ring-4 ring-primary/10;
@@ -384,6 +387,58 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     }
   }
 
+  [data-theme='angular-helpers-light'] .badge,
+  [data-theme='angular-helpers-light'] .tag {
+    border-color: var(--ah-border-subtle);
+    background: color-mix(in oklab, var(--ah-bg-surface) 85%, white);
+
+    &:hover {
+      background: color-mix(in oklab, var(--ah-bg-surface) 95%, var(--ah-primary) 5%);
+      border-color: var(--ah-border);
+      color: var(--ah-text-main);
+      box-shadow: 0 2px 8px rgba(20, 27, 43, 0.06);
+    }
+
+    &:is(
+      .badge-primary,
+      .badge-secondary,
+      .badge-accent,
+      .badge-info,
+      .badge-success,
+      .badge-warning,
+      .badge-error
+    ) {
+      background: color-mix(in oklab, var(--_badge-accent) 10%, white);
+      border-color: color-mix(in oklab, var(--_badge-accent) 24%, transparent);
+
+      &:hover {
+        background: color-mix(in oklab, var(--_badge-accent) 16%, white);
+        border-color: color-mix(in oklab, var(--_badge-accent) 42%, transparent);
+        color: var(--_badge-accent);
+      }
+    }
+
+    &.badge-outline {
+      background: transparent;
+
+      &:hover {
+        background: color-mix(in oklab, var(--_badge-accent) 10%, transparent);
+        color: var(--_badge-accent);
+      }
+    }
+
+    &.badge-ghost {
+      background: transparent;
+      border-color: transparent;
+
+      &:hover {
+        background: color-mix(in oklab, var(--ah-text-main) 5%, transparent);
+        border-color: var(--ah-border-subtle);
+        color: var(--ah-text-main);
+      }
+    }
+  }
+
   .no-scrollbar {
     scrollbar-width: none;
     &::-webkit-scrollbar {
@@ -452,6 +507,69 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     color: rgba(255, 255, 255, 0.75);
   }
 
+  /* Light-mode syntax highlighting palette (WCAG AA on #f1f3ff / #ffffff) */
+  [data-theme='angular-helpers-light'] {
+    .c-kw,
+    .hljs-keyword,
+    .hljs-selector-tag,
+    .hljs-deletion {
+      color: oklch(45% 0.22 275);
+      font-weight: 600;
+    }
+    .c-fn,
+    .hljs-function,
+    .hljs-title,
+    .hljs-title\.function_ {
+      color: oklch(44% 0.2 260);
+    }
+    .c-typ,
+    .hljs-type,
+    .hljs-built_in,
+    .hljs-title\.class_ {
+      color: oklch(44% 0.14 210);
+    }
+    .c-str,
+    .hljs-string,
+    .hljs-addition,
+    .hljs-regexp {
+      color: oklch(44% 0.16 40);
+    }
+    .c-num,
+    .hljs-number,
+    .hljs-literal,
+    .hljs-symbol {
+      color: oklch(46% 0.19 262);
+    }
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-property,
+    .hljs-variable,
+    .hljs-template-variable {
+      color: oklch(40% 0.14 250);
+    }
+    .hljs-params {
+      color: #2b3245;
+    }
+    .hljs-meta,
+    .hljs-doctag {
+      color: oklch(45% 0.18 335);
+    }
+    .c-cmt,
+    .hljs-comment {
+      color: #54556a;
+      font-style: italic;
+    }
+    .c-tag,
+    .hljs-tag,
+    .hljs-name {
+      color: oklch(46% 0.19 25);
+    }
+    .hljs-punctuation,
+    .hljs-operator {
+      color: #464555;
+    }
+  }
+
   .hljs {
     display: block;
     overflow-x: auto;
@@ -474,6 +592,12 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.85em;
     font-weight: 600;
+  }
+
+  [data-theme='angular-helpers-light'] .docs-inline-code {
+    background: color-mix(in oklab, var(--ah-primary) 10%, white);
+    color: var(--ah-primary);
+    border-color: color-mix(in oklab, var(--ah-primary) 24%, transparent);
   }
 
   /* ─── UNIFIED DEMO LAYOUT & SURFACES ───────────────────── */

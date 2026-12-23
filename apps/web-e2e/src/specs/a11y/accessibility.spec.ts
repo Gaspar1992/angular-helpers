@@ -983,7 +983,17 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await expect(clipboardStatus).toBeVisible();
     await expect(clipboardStatus).not.toHaveClass(/animate-pulse/);
 
-    // Unfocused demo inputs & textarea must use --ah-border-control (#73737c / rgb(115, 115, 124))
+    // Unfocused demo inputs & textarea must use --ah-border-control (dark #73737c or light #777587)
+    const expectedBorderColor = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.borderTopColor = 'var(--ah-border-control)';
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return color;
+    });
+    expect(['rgb(115, 115, 124)', 'rgb(119, 117, 135)']).toContain(expectedBorderColor);
+
     for (const testId of [
       'validators-password',
       'validators-bio',
@@ -992,7 +1002,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     ]) {
       const control = page.getByTestId(testId);
       const borderColor = await control.evaluate((el) => getComputedStyle(el).borderTopColor);
-      expect(borderColor, `Unfocused border color on ${testId}`).toBe('rgb(115, 115, 124)');
+      expect(borderColor, `Unfocused border color on ${testId}`).toBe(expectedBorderColor);
     }
 
     // Keyboard tabbing into password input must display 2px :focus-visible outline with 2px offset

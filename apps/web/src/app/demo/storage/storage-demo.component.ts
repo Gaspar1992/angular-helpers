@@ -523,11 +523,11 @@ export class StorageDemoComponent implements OnInit, OnDestroy {
   protected getLogClasses(type: 'sent' | 'received' | 'error'): string {
     switch (type) {
       case 'sent':
-        return 'bg-purple-500/10 border-purple-500/20 text-purple-300';
+        return 'bg-secondary/10 border-secondary/20 text-secondary';
       case 'received':
-        return 'bg-cyan-500/10 border-cyan-500/20 text-cyan-300';
+        return 'bg-accent/10 border-accent/20 text-accent';
       case 'error':
-        return 'bg-red-500/10 border-red-500/20 text-red-300';
+        return 'bg-error/10 border-error/20 text-error';
     }
   }
 
