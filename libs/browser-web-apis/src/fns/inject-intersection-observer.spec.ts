@@ -178,4 +178,32 @@ describe('injectIntersectionObserver', () => {
     expect(ioUnobserve).toHaveBeenCalledWith(el);
     expect(ioDisconnect).toHaveBeenCalledTimes(1);
   });
+
+  it('should support immediate: false, pause/resume, stop, and isSupported', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const el = document.createElement('div');
+      const ref = injectIntersectionObserver(el, { immediate: false });
+
+      expect(ref.isSupported()).toBe(true);
+      expect(ref.isActive()).toBe(false);
+      expect(ioObserve).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(ioObserve).toHaveBeenCalledTimes(1);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(ioDisconnect).toHaveBeenCalledTimes(1);
+
+      ref.stop();
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(ioObserve).toHaveBeenCalledTimes(1);
+    });
+  });
 });

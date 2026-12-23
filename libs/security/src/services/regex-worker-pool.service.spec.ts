@@ -147,6 +147,9 @@ describe('RegexWorkerPoolService', () => {
       'KChcdyspKSgoXHcrKSk=', // ((\w+))((\w+))
       'KD86XHcrKSg/Olx3Kyk=', // (?:\w+)(?:\w+)
       'KChcdyspKWEoKD86XHcrKSk=', // ((\w+))a((?:\w+))
+      'KGFhPykrYg==', // (aa?)+b
+      'KGE/YSkrYg==', // (a?a)+b
+      'KGFhP2E/KSti', // (aa?a?)+b
     ].map(decodePattern);
     for (const pattern of unsafePatterns) {
       const unsafePattern = await capturedOptions.fallbackExecutor('regex-test', {
