@@ -1,9 +1,16 @@
+import { TransferState } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
-import { fetchBlogPost, parseFrontmatter, sanitizeBlogHtml } from './blog-post.resolver';
+import {
+  createBlogPostStateKey,
+  fetchBlogPost,
+  parseFrontmatter,
+  sanitizeBlogHtml,
+} from './blog-post.resolver';
+import { BlogPostCacheService } from './blog-post-cache.service';
 import { SeoService } from '../../core/services/seo.service';
 
 describe('sanitizeBlogHtml', () => {
@@ -344,5 +351,167 @@ Body content`),
     expect(post?.meta.tags).toEqual(['custom-tag']);
     expect(post?.meta.excerpt).toBe('Custom excerpt');
     expect(post?.meta.package).toBe('none');
+  });
+});
+
+describe('fetchBlogPost TransferState and BlogPostCacheService', () => {
+  it('writes serializable post data to TransferState on the server and disables HTTP transferCache', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const transferState = TestBed.inject(TransferState);
+    const cache = TestBed.inject(BlogPostCacheService);
+    cache.clear();
+
+    const md = `---
+title: SSR Article
+date: 2026-07-10
+description: Rendered on server
+tags: [angular, ssr]
+---
+
+## Server Section
+
+\`\`\`ts
+const ssr = true;
+\`\`\`
+`;
+    const httpGet = vi.fn().mockReturnValueOnce(of(md));
+    const http = { get: httpGet } as unknown as HttpClient;
+
+    const post = await firstValueFrom(
+      fetchBlogPost('ssr-article', http, sanitizer, seo, {
+        cache,
+        transferState,
+        isServer: true,
+      }),
+    );
+
+    expect(post?.meta.title).toBe('SSR Article');
+    expect(httpGet).toHaveBeenCalledWith('content/blog/ssr-article.md', {
+      responseType: 'text',
+      transferCache: false,
+    });
+
+    const key = createBlogPostStateKey('ssr-article');
+    expect(transferState.hasKey(key)).toBe(true);
+    const serialized = transferState.get(key, null);
+    expect(serialized).not.toBeNull();
+    expect(serialized?.meta.title).toBe('SSR Article');
+    expect(typeof serialized?.html).toBe('string');
+    expect(serialized?.html).toContain('hljs language-ts');
+    expect(serialized?.readingTimeMinutes).toBe(1);
+    expect(serialized?.toc).toEqual([{ id: 'server-section', text: 'Server Section', level: 2 }]);
+  });
+
+  it('hydrates from TransferState on the client without HttpClient or markdown parser and caches the result', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const seoSpy = vi.spyOn(seo, 'updateMetadata');
+    const transferState = TestBed.inject(TransferState);
+    const cache = TestBed.inject(BlogPostCacheService);
+    cache.clear();
+
+    const key = createBlogPostStateKey('hydrated-post');
+    transferState.set(key, {
+      meta: {
+        slug: 'hydrated-post',
+        title: 'Hydrated Post',
+        publishedAt: '2026-07-11',
+        tags: ['angular', 'hydration'],
+        excerpt: 'From TransferState',
+      },
+      html: '<h2 id="intro">Intro</h2><p>Fast hydration.</p>',
+      readingTimeMinutes: 3,
+      toc: [{ id: 'intro', text: 'Intro', level: 2 }],
+    });
+
+    const httpGet = vi.fn();
+    const http = { get: httpGet } as unknown as HttpClient;
+    const loadParser = vi.fn();
+
+    const post = await firstValueFrom(
+      fetchBlogPost('hydrated-post', http, sanitizer, seo, {
+        cache,
+        transferState,
+        isServer: false,
+        loadParser,
+      }),
+    );
+
+    expect(post?.meta.title).toBe('Hydrated Post');
+    expect(post?.readingTimeMinutes).toBe(3);
+    expect(post?.toc).toEqual([{ id: 'intro', text: 'Intro', level: 2 }]);
+    expect(String(post?.html)).toContain('Fast hydration.');
+    expect(httpGet).not.toHaveBeenCalled();
+    expect(loadParser).not.toHaveBeenCalled();
+    expect(transferState.hasKey(key)).toBe(false);
+    expect(cache.has('hydrated-post')).toBe(true);
+    expect(seoSpy).toHaveBeenCalledWith({
+      title: 'Hydrated Post',
+      description: 'From TransferState',
+      keywords: 'angular, hydration',
+      url: '/blog/hydrated-post',
+      type: 'article',
+    });
+  });
+
+  it('serves repeat visits from BlogPostCacheService without re-fetching or re-parsing', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const seoSpy = vi.spyOn(seo, 'updateMetadata');
+    const cache = TestBed.inject(BlogPostCacheService);
+    cache.clear();
+
+    const md = `---
+title: Cached Post
+date: 2026-07-12
+description: Parsed once
+tags: [angular, performance]
+---
+
+## Cached Heading
+
+Hello world.
+`;
+    const httpGet = vi.fn().mockReturnValue(of(md));
+    const http = { get: httpGet } as unknown as HttpClient;
+    const loadParser = vi.fn(() => import('./blog-markdown-parser'));
+
+    const first = await firstValueFrom(
+      fetchBlogPost('cached-post', http, sanitizer, seo, { cache, loadParser }),
+    );
+    const second = await firstValueFrom(
+      fetchBlogPost('cached-post', http, sanitizer, seo, { cache, loadParser }),
+    );
+
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    expect(httpGet).toHaveBeenCalledTimes(1);
+    expect(loadParser).toHaveBeenCalledTimes(1);
+    expect(seoSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('strips inline and malformed HTML tags from heading plainText and slugs without leaving tag fragments', async () => {
+    const { renderMarkedWithEnhancements } = await import('./blog-markdown-parser');
+    const { toc } = renderMarkedWithEnhancements(
+      [
+        '## Using `Signal<T>` & **RxJS**',
+        '### <a title=">">Quoted</a> heading',
+        '### Nested <span data-x="<script">Safe</span> Title',
+      ].join('\n\n'),
+    );
+
+    expect(toc).toEqual([
+      { id: 'using-signallttgt-amp-rxjs', text: 'Using Signal&lt;T&gt; &amp; RxJS', level: 2 },
+      { id: 'quoted-heading', text: 'Quoted heading', level: 3 },
+      { id: 'nested-safe-title', text: 'Nested Safe Title', level: 3 },
+    ]);
+    for (const item of toc) {
+      expect(item.text).not.toContain('<');
+      expect(item.id).not.toContain('<');
+    }
   });
 });

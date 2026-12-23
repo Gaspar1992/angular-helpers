@@ -35,4 +35,19 @@ describe('blogPostTitleResolver', () => {
     const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
     expect(slugRoute?.title).toBe(blogPostTitleResolver);
   });
+
+  it('isolates :slug article resolution behind a lazy loadChildren boundary', async () => {
+    const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
+    expect(slugRoute?.resolve).toBeUndefined();
+    expect(typeof slugRoute?.loadChildren).toBe('function');
+
+    const childRoutes = await slugRoute?.loadChildren?.();
+    expect(Array.isArray(childRoutes)).toBe(true);
+    expect((childRoutes as { path?: string; resolve?: Record<string, unknown> }[])[0]?.path).toBe(
+      '',
+    );
+    expect(
+      (childRoutes as { resolve?: Record<string, unknown> }[])[0]?.resolve?.['post'],
+    ).toBeDefined();
+  });
 });

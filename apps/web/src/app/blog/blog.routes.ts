@@ -1,6 +1,5 @@
 import type { ResolveFn, Routes } from '@angular/router';
 import { BLOG_POSTS } from './config/posts.data';
-import { blogPostResolver } from './services/blog-post.resolver';
 
 export const blogPostTitleResolver: ResolveFn<string> = (route) => {
   const slug = route.paramMap.get('slug');
@@ -16,9 +15,8 @@ export const BLOG_ROUTES: Routes = [
   },
   {
     path: ':slug',
-    loadComponent: () =>
-      import('./feature/blog-post/blog-post.component').then((m) => m.BlogPostComponent),
-    resolve: { post: blogPostResolver },
+    loadChildren: () =>
+      import('./feature/blog-post/blog-post.routes').then((m) => m.BLOG_POST_ROUTES),
     title: blogPostTitleResolver,
   },
 ];
