@@ -1,0 +1,292 @@
+#!/usr/bin/env node
+/**
+ * TypeScript Snippet Validator for Social Content
+ *
+ * Extracts fenced `ts` / `typescript` blocks from LinkedIn drafts, December 2026+
+ * blog posts, and spotlight code cards, then type-checks them against the workspace
+ * `tsconfig.json` path mappings using the TypeScript compiler API.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
+
+export const DEFAULT_BLOG_MIN_PUBLISHED_AT = '2026-12-01';
+
+const VIRTUAL_DIR_NAME = '__social_snippets__';
+
+const AMBIENT_STUBS = `
+import type { Signal, Type } from '@angular/core';
+import type { LayerFactory } from '@angular-helpers/openlayers/layers';
+import type * as Y from 'yjs';
+
+declare global {
+  const count: Signal<number>;
+  const search: Signal<string>;
+  const yMap: Y.Map<unknown>;
+  const createCustomLayer: LayerFactory;
+  const MyComponent: Type<unknown>;
+  const telemetry: {
+    warn(message: string, ...args: unknown[]): void;
+    error(message: string, ...args: unknown[]): void;
+  };
+  const runtimeSecret: string;
+  const runtimeConfig: {
+    storagePassphrase: string;
+  };
+  function it(name: string, fn: () => void | Promise<void>): void;
+  function expect(value: unknown): {
+    toBeTruthy(): void;
+    toHaveBeenCalledWith(...args: unknown[]): void;
+  };
+}
+
+export {};
+`;
+
+const PROFILE_CARD_STUB = `
+import type { InputSignal, OutputEmitterRef } from '@angular/core';
+
+export declare class ProfileCardComponent {
+  readonly name: InputSignal<string>;
+  readonly role: InputSignal<string>;
+  readonly saved: OutputEmitterRef<string>;
+}
+`;
+
+const TS_FENCE_REGEX = /```(?:typescript|ts)\r?\n([\s\S]*?)```/gi;
+
+function extractPublishedAt(content) {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!match) return null;
+
+  for (const line of match[1].split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('publishedAt:')) continue;
+    const rawValue = trimmed.slice('publishedAt:'.length).trim();
+    return rawValue.replace(/^['"]|['"]$/g, '');
+  }
+  return null;
+}
+
+/**
+ * Extracts fenced `ts` / `typescript` snippets referencing `@angular-helpers/`
+ * from a Markdown document.
+ */
+export function extractTsSnippetsFromMarkdown(content, sourcePath) {
+  const snippets = [];
+  let blockIndex = 0;
+
+  for (const match of content.matchAll(TS_FENCE_REGEX)) {
+    blockIndex += 1;
+    const code = match[1] ?? '';
+    if (!code.includes('@angular-helpers/')) {
+      continue;
+    }
+    snippets.push({
+      sourcePath,
+      index: blockIndex,
+      code,
+    });
+  }
+
+  return snippets;
+}
+
+function collectMarkdownFilesRecursive(dirPath, files = []) {
+  if (!fs.existsSync(dirPath)) return files;
+
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      collectMarkdownFilesRecursive(fullPath, files);
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+/**
+ * Collects TypeScript snippets from LinkedIn draft markdown files under `rootDir`.
+ */
+export function collectLinkedInSnippets(rootDir = path.resolve('docs/social/linkedin')) {
+  const mdFiles = collectMarkdownFilesRecursive(rootDir).sort();
+  const snippets = [];
+
+  for (const filePath of mdFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    snippets.push(...extractTsSnippetsFromMarkdown(content, filePath));
+  }
+
+  return snippets;
+}
+
+/**
+ * Collects TypeScript snippets from blog posts published on or after `minPublishedAt`.
+ */
+export function collectBlogSnippets({
+  blogDir = path.resolve('apps/web/public/content/blog'),
+  minPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
+} = {}) {
+  if (!fs.existsSync(blogDir)) return [];
+
+  const mdFiles = fs
+    .readdirSync(blogDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => path.join(blogDir, entry.name))
+    .sort();
+
+  const snippets = [];
+  for (const filePath of mdFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    if (minPublishedAt) {
+      const publishedAt = extractPublishedAt(content);
+      if (!publishedAt || publishedAt < minPublishedAt) {
+        continue;
+      }
+    }
+    snippets.push(...extractTsSnippetsFromMarkdown(content, filePath));
+  }
+
+  return snippets;
+}
+
+/**
+ * Converts spotlight card definitions into snippet descriptors.
+ */
+export function collectCardSnippets(
+  cards,
+  sourcePath = path.resolve('scripts/generate-social-code-cards.mjs'),
+) {
+  return cards
+    .filter((card) => !card.language || card.language === 'typescript' || card.language === 'ts')
+    .map((card, idx) => ({
+      sourcePath: `${sourcePath}#${card.slug}`,
+      index: idx + 1,
+      code: card.code,
+    }));
+}
+
+function loadCompilerOptions(repoRoot, tsconfigPath) {
+  const readResult = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
+  if (readResult.error) {
+    const msg = ts.flattenDiagnosticMessageText(readResult.error.messageText, '\n');
+    throw new Error(`Failed to read ${tsconfigPath}: ${msg}`);
+  }
+
+  const parsed = ts.parseJsonConfigFileContent(
+    readResult.config,
+    ts.sys,
+    path.dirname(tsconfigPath),
+  );
+
+  return {
+    ...parsed.options,
+    noEmit: true,
+    skipLibCheck: true,
+    strict: true,
+    verbatimModuleSyntax: false,
+    rootDir: undefined,
+    composite: false,
+    incremental: false,
+    pathsBasePath: repoRoot,
+  };
+}
+
+/**
+ * Type-checks extracted TypeScript snippets in a single in-memory `ts.Program`
+ * using the workspace `tsconfig.json` path mappings.
+ */
+export function typeCheckSnippets(
+  snippets,
+  { repoRoot = process.cwd(), tsconfigPath = path.resolve(repoRoot, 'tsconfig.json') } = {},
+) {
+  if (!snippets || snippets.length === 0) {
+    return { valid: true, errors: [], checkedSnippets: 0 };
+  }
+
+  const compilerOptions = loadCompilerOptions(repoRoot, tsconfigPath);
+  const virtualDir = path.join(repoRoot, VIRTUAL_DIR_NAME);
+  const stubsPath = path.join(virtualDir, 'ambient-stubs.d.ts');
+  const profileCardPath = path.join(virtualDir, 'profile-card.component.ts');
+
+  const virtualFiles = new Map();
+  virtualFiles.set(stubsPath, AMBIENT_STUBS);
+  virtualFiles.set(profileCardPath, PROFILE_CARD_STUB);
+
+  const snippetByVirtualPath = new Map();
+  const rootNames = [stubsPath];
+
+  for (let i = 0; i < snippets.length; i += 1) {
+    const snippet = snippets[i];
+    const virtualPath = path.join(virtualDir, `snippet-${i + 1}.ts`);
+    const hasModuleSyntax = /^\s*(?:import|export)\b/m.test(snippet.code);
+    const sourceText = hasModuleSyntax ? snippet.code : `${snippet.code}\nexport {};\n`;
+
+    virtualFiles.set(virtualPath, sourceText);
+    snippetByVirtualPath.set(virtualPath, snippet);
+    rootNames.push(virtualPath);
+  }
+
+  const baseHost = ts.createCompilerHost(compilerOptions);
+  const host = {
+    ...baseHost,
+    directoryExists(dirName) {
+      if (path.resolve(dirName) === virtualDir) return true;
+      return baseHost.directoryExists ? baseHost.directoryExists(dirName) : true;
+    },
+    fileExists(fileName) {
+      const normalized = path.resolve(fileName);
+      if (virtualFiles.has(normalized)) return true;
+      return baseHost.fileExists(fileName);
+    },
+    readFile(fileName) {
+      const normalized = path.resolve(fileName);
+      if (virtualFiles.has(normalized)) return virtualFiles.get(normalized);
+      return baseHost.readFile(fileName);
+    },
+    getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) {
+      const normalized = path.resolve(fileName);
+      if (virtualFiles.has(normalized)) {
+        return ts.createSourceFile(fileName, virtualFiles.get(normalized), languageVersion, true);
+      }
+      return baseHost.getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+    },
+  };
+
+  const program = ts.createProgram(rootNames, compilerOptions, host);
+  const errors = [];
+
+  for (const [virtualPath, snippet] of snippetByVirtualPath.entries()) {
+    const sourceFile = program.getSourceFile(virtualPath);
+    if (!sourceFile) continue;
+
+    const diagnostics = ts.getPreEmitDiagnostics(program, sourceFile);
+    for (const diagnostic of diagnostics) {
+      if (diagnostic.category !== ts.DiagnosticCategory.Error) continue;
+
+      const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+      let location = '';
+      if (diagnostic.file && diagnostic.start !== undefined) {
+        const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
+        location = `, line ${line + 1}:${character + 1}`;
+      }
+
+      const displayPath = path.isAbsolute(snippet.sourcePath)
+        ? path.relative(repoRoot, snippet.sourcePath)
+        : snippet.sourcePath;
+
+      errors.push(
+        `${displayPath} (snippet #${snippet.index}${location}): TS${diagnostic.code} ${message}`,
+      );
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    checkedSnippets: snippets.length,
+  };
+}

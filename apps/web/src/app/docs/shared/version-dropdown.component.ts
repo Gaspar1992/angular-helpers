@@ -23,7 +23,7 @@ import { DocsVersionService, AngularVersion } from '../services/docs-version.ser
           "
           (click)="toggleDropdown()"
           (keydown)="onKeydown($event)"
-          class="flex items-center justify-between gap-2 bg-base-200/50 backdrop-blur-md text-base-content text-xs font-bold py-1.5 px-3 rounded-lg border border-border-subtle hover:border-border transition-all duration-200 cursor-pointer shadow-sm select-none"
+          class="flex items-center justify-between gap-2 min-h-9 lg:min-h-0 bg-base-200/50 backdrop-blur-md text-base-content text-xs font-bold py-1.5 px-3 rounded-full lg:rounded-lg border border-border-subtle hover:border-border transition-all duration-200 cursor-pointer shadow-sm select-none whitespace-nowrap"
         >
           <span>Angular {{ currentVersionDisplay() }}</span>
           <span class="text-[10px] opacity-60" aria-hidden="true">▼</span>

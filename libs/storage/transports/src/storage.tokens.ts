@@ -136,6 +136,15 @@ export function missingToonError(context: string): Error {
   );
 }
 
+export function missingSerializerError(serializerName: string, context: string): Error {
+  if (serializerName === 'toon') {
+    return missingToonError(context);
+  }
+  return new Error(
+    `[${context}] Serializer "${serializerName}" is not registered in STORAGE_SERIALIZERS.`,
+  );
+}
+
 export function missingStorageTypeError(storageType: string, context = 'Storage'): Error {
   const featureHintMap: Record<string, string> = {
     local: 'withWebStorage()',
@@ -165,14 +174,14 @@ export async function serializeWithStrategies<T>(
   serializers: readonly StorageSerializerStrategy[] | undefined,
   context: string,
 ): Promise<string> {
-  if (serializerName === 'toon') {
-    const toon = findSerializer(serializers, 'toon');
-    if (!toon) {
-      throw missingToonError(context);
-    }
-    return await toon.serialize(data);
+  if (!serializerName || serializerName === 'json') {
+    return JSON.stringify(data);
   }
-  return JSON.stringify(data);
+  const strategy = findSerializer(serializers, serializerName);
+  if (!strategy) {
+    throw missingSerializerError(serializerName, context);
+  }
+  return await strategy.serialize(data);
 }
 
 export async function deserializeWithStrategies<T>(
@@ -181,12 +190,12 @@ export async function deserializeWithStrategies<T>(
   serializers: readonly StorageSerializerStrategy[] | undefined,
   context: string,
 ): Promise<T> {
-  if (serializerName === 'toon') {
-    const toon = findSerializer(serializers, 'toon');
-    if (!toon) {
-      throw missingToonError(context);
-    }
-    return await toon.deserialize<T>(text);
+  if (!serializerName || serializerName === 'json') {
+    return JSON.parse(text) as T;
   }
-  return JSON.parse(text) as T;
+  const strategy = findSerializer(serializers, serializerName);
+  if (!strategy) {
+    throw missingSerializerError(serializerName, context);
+  }
+  return await strategy.deserialize<T>(text);
 }

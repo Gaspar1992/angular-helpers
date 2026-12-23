@@ -35,11 +35,12 @@
           },
           "targetPackage": {
             "type": "string",
-            "description": "Public @angular-helpers/* npm package covered by the post (private @angular-helpers/schematics is excluded).",
+            "description": "Public @angular-helpers/* npm package covered by the post.",
             "enum": [
               "@angular-helpers/browser-web-apis",
               "@angular-helpers/core",
               "@angular-helpers/openlayers",
+              "@angular-helpers/schematics",
               "@angular-helpers/security",
               "@angular-helpers/storage",
               "@angular-helpers/testing",

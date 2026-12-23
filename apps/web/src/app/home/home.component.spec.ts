@@ -65,16 +65,21 @@ describe('HomeComponent', () => {
     expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
   });
 
-  it('synchronizes install command, View Docs link, and Try Live Demo link across all five code tabs', () => {
+  it('synchronizes install command, View Docs link, and Try Live Demo link across all nine code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
     const tabButtons = Array.from(
       fixture.nativeElement.querySelectorAll('app-code-window button[role="tab"]'),
     ) as HTMLButtonElement[];
-    expect(tabButtons).toHaveLength(5);
+    expect(tabButtons).toHaveLength(9);
 
-    const expected = [
+    const expected: Array<{
+      title: string;
+      cmd: string;
+      docs: string;
+      demo: string | null;
+    }> = [
       {
         title: 'geolocation.ts',
         cmd: 'pnpm add @angular-helpers/browser-web-apis',
@@ -105,6 +110,30 @@ describe('HomeComponent', () => {
         docs: '/docs/yjs',
         demo: '/demo/yjs',
       },
+      {
+        title: 'worker-http.ts',
+        cmd: 'pnpm add @angular-helpers/worker-http',
+        docs: '/docs/worker-http',
+        demo: '/demo/worker-http',
+      },
+      {
+        title: 'core.ts',
+        cmd: 'pnpm add @angular-helpers/core',
+        docs: '/docs/core',
+        demo: null,
+      },
+      {
+        title: 'testing.ts',
+        cmd: 'pnpm add @angular-helpers/testing',
+        docs: '/docs/testing',
+        demo: null,
+      },
+      {
+        title: 'schematics.ts',
+        cmd: 'pnpm add @angular-helpers/schematics',
+        docs: '/docs/schematics',
+        demo: null,
+      },
     ];
 
     for (const [index, entry] of expected.entries()) {
@@ -123,7 +152,11 @@ describe('HomeComponent', () => {
       expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
       expect(installCode.textContent?.trim()).toBe(entry.cmd);
       expect(docsLink?.getAttribute('href')).toBe(entry.docs);
-      expect(demoLink?.getAttribute('href')).toBe(entry.demo);
+      if (entry.demo) {
+        expect(demoLink?.getAttribute('href')).toBe(entry.demo);
+      } else {
+        expect(demoLink).toBeUndefined();
+      }
     }
   });
 
@@ -244,41 +277,194 @@ describe('HomeComponent', () => {
     expect(card.textContent).not.toContain('browser-web-apis');
   });
 
-  it('synchronizes package selector changes for both code-tabbed and non-tabbed packages', () => {
+  it('renders only one set of package Docs and Demo links in the hero showcase column and syncs all nine dropdown packages with code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
+
+    const showcaseColumn = fixture.nativeElement.querySelector(
+      '.hero-section .max-width-container > div',
+    ) as HTMLElement;
+    const showcaseLinks = Array.from(showcaseColumn.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(showcaseLinks.map((a) => a.textContent?.trim())).toEqual([
+      'View Docs',
+      'Try Live Demo→',
+    ]);
+    expect(showcaseLinks.filter((a) => a.textContent?.trim() === 'Read Docs')).toHaveLength(0);
 
     const select = fixture.nativeElement.querySelector(
       'app-package-manager-switcher select[aria-label="Select package"]',
     ) as HTMLSelectElement;
     expect(select).toBeTruthy();
 
-    // Selecting a package that has a hero code tab switches the active tab
-    select.value = '@angular-helpers/security';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    const packagesToCheck = [
+      {
+        npmPackage: '@angular-helpers/worker-http',
+        tabTitle: 'worker-http.ts',
+        docsHref: '/docs/worker-http',
+        demoHref: '/demo/worker-http',
+      },
+      {
+        npmPackage: '@angular-helpers/core',
+        tabTitle: 'core.ts',
+        docsHref: '/docs/core',
+        demoHref: null,
+      },
+      {
+        npmPackage: '@angular-helpers/testing',
+        tabTitle: 'testing.ts',
+        docsHref: '/docs/testing',
+        demoHref: null,
+      },
+      {
+        npmPackage: '@angular-helpers/schematics',
+        tabTitle: 'schematics.ts',
+        docsHref: '/docs/schematics',
+        demoHref: null,
+      },
+    ];
 
     const installCode = fixture.nativeElement.querySelector(
       '[data-testid="hero-install-command"]',
     ) as HTMLElement;
-    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/security');
-    const securityTab = Array.from(
-      fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
-        'app-code-window button[role="tab"]',
-      ),
-    ).find((b) => b.textContent?.trim() === 'security.ts');
-    expect(securityTab?.getAttribute('aria-selected')).toBe('true');
 
-    // Selecting a package without a hero code tab updates the install command and docs link directly
-    select.value = '@angular-helpers/core';
-    select.dispatchEvent(new Event('change'));
+    for (const pkg of packagesToCheck) {
+      select.value = pkg.npmPackage;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      expect(installCode.textContent?.trim()).toBe(`pnpm add ${pkg.npmPackage}`);
+      const activeTab = Array.from(
+        fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
+          'app-code-window button[role="tab"]',
+        ),
+      ).find((b) => b.textContent?.trim() === pkg.tabTitle);
+      expect(activeTab?.getAttribute('aria-selected')).toBe('true');
+
+      const footerLinks = Array.from(
+        fixture.nativeElement.querySelectorAll('app-code-window footer a'),
+      ) as HTMLAnchorElement[];
+      expect(
+        footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
+      ).toBe(pkg.docsHref);
+      const demoLink = footerLinks.find((a) => a.textContent?.includes('Try Live Demo'));
+      if (pkg.demoHref) {
+        expect(demoLink?.getAttribute('href')).toBe(pkg.demoHref);
+      } else {
+        expect(demoLink).toBeUndefined();
+      }
+    }
+  });
+
+  it('renders verifiable package facts in the bottom CTA without unverified adoption claims', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
-    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/core');
-    const actionBarLinks = Array.from(
-      fixture.nativeElement.querySelectorAll('.hero-section a'),
-    ) as HTMLAnchorElement[];
-    const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
-    expect(docsLink?.getAttribute('href')).toBe('/docs/core');
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const ctaSection = fixture.nativeElement.querySelector(
+      'section[aria-labelledby="cta-title"]',
+    ) as HTMLElement;
+    expect(ctaSection).toBeTruthy();
+
+    const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(text).toContain('9 MIT-licensed libraries');
+    expect(text).toContain('47 Browser API services');
+    expect(text).toContain('38 signal primitives');
+    expect(text).toContain('Angular 20-22');
+    expect(text).not.toContain('Join hundreds of developers');
+  });
+
+  it('renders single-line tag chips, semantic bulleted highlights, and featured 2-column highlights panel', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const featuredCard = fixture.nativeElement.querySelector(
+      '[data-testid="featured-package-card"]',
+    ) as HTMLElement;
+    expect(featuredCard).toBeTruthy();
+
+    const featuredTags = Array.from(
+      featuredCard.querySelectorAll('[data-testid="package-tag"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(featuredTags).toContain('Signals');
+    expect(featuredTags.length).toBe(2);
+
+    const featuredPanel = featuredCard.querySelector(
+      '[data-testid="featured-highlights-panel"]',
+    ) as HTMLElement;
+    expect(featuredPanel).toBeTruthy();
+    expect(featuredPanel.querySelector('h4')?.textContent?.trim()).toBe('Included services');
+    expect(featuredPanel.querySelectorAll('ul > li')).toHaveLength(5);
+    expect(featuredCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
+
+    const npmBadges = fixture.nativeElement.querySelectorAll('[data-testid="package-npm-badge"]');
+    expect(npmBadges).toHaveLength(9);
+
+    const highlightLists = fixture.nativeElement.querySelectorAll(
+      'ul[data-testid="package-highlights"]',
+    );
+    expect(highlightLists).toHaveLength(9);
+  });
+
+  it('shows 3 highlights by default on standard cards and expands/collapses via accessible toggle', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const standardCards = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="package-card"]'),
+    ) as HTMLElement[];
+    expect(standardCards).toHaveLength(8);
+
+    // security card has 6 highlights -> shows 3 initially and a "+3 more highlights" toggle
+    const securityCard = standardCards.find((card) =>
+      card.querySelector('h3')?.textContent?.includes('security'),
+    ) as HTMLElement;
+    expect(securityCard).toBeTruthy();
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(3);
+
+    const toggleBtn = securityCard.querySelector(
+      '[data-testid="highlights-toggle"]',
+    ) as HTMLButtonElement;
+    expect(toggleBtn).toBeTruthy();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(toggleBtn.getAttribute('aria-controls')).toBe('highlights-security');
+    expect(toggleBtn.textContent?.trim()).toBe('+3 more highlights');
+
+    toggleBtn.click();
+    fixture.detectChanges();
+
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(6);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(toggleBtn.textContent?.trim()).toBe('Show fewer highlights');
+
+    toggleBtn.click();
+    fixture.detectChanges();
+
+    expect(securityCard.querySelectorAll('ul > li')).toHaveLength(3);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // schematics card has exactly 3 highlights -> no toggle button rendered
+    const schematicsCard = standardCards.find((card) =>
+      card.querySelector('h3')?.textContent?.includes('schematics'),
+    ) as HTMLElement;
+    expect(schematicsCard).toBeTruthy();
+    expect(schematicsCard.querySelectorAll('ul > li')).toHaveLength(3);
+    expect(schematicsCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
   });
 });

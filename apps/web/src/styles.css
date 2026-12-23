@@ -2,13 +2,18 @@
 
 @plugin "daisyui" {
   themes: angular-helpers --default;
-  exclude: badge;
+  include:
+    rootcolor, svg, button, checkbox, divider, input, label, loading, range, select, table,
+    textarea, toggle;
 }
 
 @import './styles/theme.css';
 
 /* ─── TAILWIND v4 CONTENT SCANNING ───────────────────── */
 @source "../src/**/*.{html,ts}";
+@source not "../src/**/*.spec.ts";
+@source not "../src/**/*.data.ts";
+@source not "../src/**/*.snippets.ts";
 
 /* ─── TAILWIND v4 THEME ───────────────────── */
 @theme inline {
@@ -88,18 +93,12 @@
 }
 
 :root {
-  --ah-nav-height: 52px;
+  --ah-nav-height: 56px;
   --ah-demo-header-height: 0px;
   --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
   --ah-scroll-padding-bottom: 1rem;
-}
-
-@media (min-width: 640px) {
-  :root {
-    --ah-nav-height: 56px;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -136,7 +135,13 @@
   body {
     overflow-x: clip;
   }
+}
 
+html[data-release-banner-dismissed='1'] app-release-announcement-banner {
+  display: none;
+}
+
+@layer base {
   body {
     background-color: var(--ah-bg-main);
     color: var(--ah-text-main);

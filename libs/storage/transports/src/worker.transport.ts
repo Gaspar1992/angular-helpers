@@ -128,13 +128,40 @@ export class WorkerStorageTransport implements StorageTransport {
     };
   }
 
+  private sanitizeWorkerOptions(options?: StorageSignalOptions): Omit<
+    StorageSignalOptions,
+    'validator' | 'mergeDefaults' | 'prefix' | 'removeOnNull'
+  > & {
+    serializer?: string;
+  } {
+    if (!options) {
+      return {};
+    }
+    const {
+      validator: _validator,
+      mergeDefaults: _mergeDefaults,
+      prefix: _prefix,
+      removeOnNull: _removeOnNull,
+      serializer,
+      ...rest
+    } = options;
+    return {
+      ...rest,
+      ...(typeof serializer === 'string'
+        ? { serializer }
+        : serializer
+          ? { serializer: 'json' }
+          : {}),
+    };
+  }
+
   read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     this.ensureWorker();
     const useToon = options?.serializer === 'toon';
     const passphrase =
       options?.passphrase ?? (options?.encrypt ? this.secretPassphrase : undefined);
     return this.postRequest<T | undefined>('read', key, undefined, {
-      ...options,
+      ...this.sanitizeWorkerOptions(options),
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
     });
@@ -146,7 +173,7 @@ export class WorkerStorageTransport implements StorageTransport {
     const passphrase =
       options?.passphrase ?? (options?.encrypt ? this.secretPassphrase : undefined);
     return this.postRequest<void>('write', key, data, {
-      ...options,
+      ...this.sanitizeWorkerOptions(options),
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
     });
@@ -154,10 +181,19 @@ export class WorkerStorageTransport implements StorageTransport {
 
   delete(key: string, options?: StorageSignalOptions): Promise<void> {
     this.ensureWorker();
-    return this.postRequest<void>('delete', key, undefined, options);
+    return this.postRequest<void>(
+      'delete',
+      key,
+      undefined,
+      options ? this.sanitizeWorkerOptions(options) : undefined,
+    );
   }
 
-  onChange<T>(key: string, callback: (value: T) => void): () => void {
+  onChange<T>(
+    key: string,
+    callback: (value: T | undefined) => void,
+    _options?: StorageSignalOptions,
+  ): () => void {
     if (!this.changeCallbacks.has(key)) {
       this.changeCallbacks.set(key, new Set());
     }

@@ -6,28 +6,11 @@ import { SiteFooterComponent } from '../shared/components/site-footer/site-foote
 import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
 import { SeoService } from '../core/services/seo.service';
 import { BLOG_POSTS } from './config/posts.data';
+import { BLOG_TOPICS, normalizeTopic, type BlogTopic } from './utils/blog-topics';
 
-export const BLOG_TOPICS = [
-  { label: 'All', value: 'all' },
-  { label: 'worker-http', value: 'worker-http' },
-  { label: 'browser-web-apis', value: 'browser-web-apis' },
-  { label: 'storage', value: 'storage' },
-  { label: 'openlayers', value: 'openlayers' },
-  { label: 'security', value: 'security' },
-  { label: 'core', value: 'core' },
-  { label: 'angular', value: 'angular' },
-] as const;
+export { BLOG_TOPICS, type BlogTopic };
 
-export type BlogTopic = (typeof BLOG_TOPICS)[number]['value'];
-
-const VALID_TOPICS = new Set<string>(BLOG_TOPICS.map((t) => t.value));
 const MAX_VISIBLE_TAGS = 4;
-
-function normalizeTopic(raw: string | null): BlogTopic {
-  if (!raw) return 'all';
-  const normalized = raw.trim().toLowerCase();
-  return VALID_TOPICS.has(normalized) ? (normalized as BlogTopic) : 'all';
-}
 
 @Component({
   selector: 'app-blog',
@@ -117,10 +100,11 @@ function normalizeTopic(raw: string | null): BlogTopic {
             @for (topic of topics; track topic.value) {
               <button
                 type="button"
+                [attr.data-topic]="topic.value"
                 [attr.aria-pressed]="selectedTopic() === topic.value"
                 [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
                 (click)="selectTopic(topic.value)"
-                class="px-3.5 py-1.5 rounded-full text-xs border transition-colors cursor-pointer"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer"
                 [class.bg-primary]="selectedTopic() === topic.value"
                 [class.text-primary-content]="selectedTopic() === topic.value"
                 [class.border-primary]="selectedTopic() === topic.value"
@@ -131,7 +115,13 @@ function normalizeTopic(raw: string | null): BlogTopic {
                 [class.hover:border-primary]="selectedTopic() !== topic.value"
                 [class.font-medium]="selectedTopic() !== topic.value"
               >
-                {{ topic.label }}
+                <span>{{ topic.label }}</span>
+                <span
+                  class="font-mono text-[11px] tabular-nums"
+                  [class.opacity-80]="selectedTopic() === topic.value"
+                  [class.text-text-muted]="selectedTopic() !== topic.value"
+                  >{{ topic.count }}</span
+                >
               </button>
             }
           </div>
@@ -139,12 +129,33 @@ function normalizeTopic(raw: string | null): BlogTopic {
 
         @if (filteredPosts().length > 0) {
           <ul role="list" class="list-none p-0 m-0 grid grid-cols-1 md:grid-cols-2 gap-6">
-            @for (post of filteredPosts(); track post.slug) {
-              <li class="min-w-0 animate-in fade-in slide-in-from-bottom-4 duration-300">
+            @for (post of filteredPosts(); track post.slug; let isFirst = $first) {
+              <li
+                class="min-w-0 animate-in fade-in slide-in-from-bottom-4 duration-300"
+                [class.md:col-span-2]="isFirst && isUnfiltered()"
+              >
                 <article
-                  class="demo-card demo-card-interactive h-full p-6 group flex flex-col justify-between bg-base-200 border border-border-subtle rounded-2xl overflow-hidden"
+                  class="demo-card demo-card-interactive h-full p-6 group flex flex-col justify-between bg-base-200 border rounded-2xl overflow-hidden"
+                  [class.sm:p-8]="isFirst && isUnfiltered()"
+                  [class.border-primary/40]="isFirst && isUnfiltered()"
+                  [class.border-border-subtle]="!(isFirst && isUnfiltered())"
+                  [attr.data-featured]="isFirst && isUnfiltered() ? 'true' : null"
                 >
                   <div>
+                    @if (isFirst && isUnfiltered()) {
+                      <div class="flex items-center gap-2 mb-3">
+                        <span
+                          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="w-1.5 h-1.5 rounded-full bg-primary"
+                          ></span>
+                          Latest release &amp; featured
+                        </span>
+                      </div>
+                    }
+
                     <div class="flex flex-wrap items-center gap-1.5 mb-4">
                       @for (tag of post.tags.slice(0, maxVisibleTags); track tag) {
                         <span
@@ -162,7 +173,10 @@ function normalizeTopic(raw: string | null): BlogTopic {
                     </div>
 
                     <h2
-                      class="text-xl font-bold text-base-content m-0 mb-3 leading-snug tracking-tight group-hover:text-primary transition-colors duration-200"
+                      class="font-bold text-base-content m-0 mb-3 leading-snug tracking-tight group-hover:text-primary transition-colors duration-200"
+                      [class.text-2xl]="isFirst && isUnfiltered()"
+                      [class.sm:text-3xl]="isFirst && isUnfiltered()"
+                      [class.text-xl]="!(isFirst && isUnfiltered())"
                     >
                       <a
                         [routerLink]="['/blog', post.slug]"
@@ -172,23 +186,32 @@ function normalizeTopic(raw: string | null): BlogTopic {
                       </a>
                     </h2>
 
-                    <p class="text-sm text-text-muted leading-relaxed m-0 mb-6 line-clamp-3">
+                    <p
+                      class="text-text-muted leading-relaxed m-0 mb-6"
+                      [class.text-base]="isFirst && isUnfiltered()"
+                      [class.max-w-3xl]="isFirst && isUnfiltered()"
+                      [class.text-sm]="!(isFirst && isUnfiltered())"
+                      [class.line-clamp-3]="!(isFirst && isUnfiltered())"
+                    >
                       {{ post.excerpt }}
                     </p>
                   </div>
 
                   <div
-                    class="flex items-center justify-between w-full mt-auto pt-4 border-t border-border-subtle text-xs"
+                    class="flex items-center justify-between w-full mt-auto pt-4 border-t border-border-subtle text-xs gap-3"
                   >
-                    <time
-                      [attr.datetime]="post.publishedAt"
-                      class="text-text-muted font-mono tracking-tight"
-                    >
-                      {{ post.publishedAt }}
-                    </time>
+                    <div class="flex items-center gap-2 text-text-muted font-mono tracking-tight">
+                      <time [attr.datetime]="post.publishedAt">
+                        {{ post.publishedAt }}
+                      </time>
+                      @if (post.readingTimeMinutes) {
+                        <span aria-hidden="true">·</span>
+                        <span>{{ post.readingTimeMinutes }} min read</span>
+                      }
+                    </div>
                     <span
                       aria-hidden="true"
-                      class="text-primary font-semibold group-hover:text-primary-active transition-colors flex items-center gap-1.5"
+                      class="text-primary font-semibold group-hover:text-primary-active transition-colors flex items-center gap-1.5 shrink-0"
                     >
                       <span>Read article</span>
                       <span class="transition-transform duration-200 group-hover:translate-x-1"
@@ -250,6 +273,9 @@ export class BlogComponent {
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
   readonly selectedTopic = signal<BlogTopic>(
     normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
+  );
+  readonly isUnfiltered = computed(
+    () => this.selectedTopic() === 'all' && this.searchQuery().trim() === '',
   );
 
   readonly filteredPosts = computed(() => {
