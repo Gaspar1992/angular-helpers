@@ -4,8 +4,8 @@ import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/st
 import { InMemoryStorageTransport } from './in-memory.transport';
 import {
   missingCryptoError,
+  missingSerializerError,
   missingStorageTypeError,
-  missingToonError,
   NOOP_STORAGE_LOGGER,
   STORAGE_LOGGER,
   type StorageLogger,
@@ -50,8 +50,8 @@ export class DefaultStorageTransport implements StorageTransport {
     if (options?.encrypt) {
       throw missingCryptoError('DefaultStorageTransport');
     }
-    if (options?.serializer === 'toon') {
-      throw missingToonError('DefaultStorageTransport');
+    if (typeof options?.serializer === 'string' && options.serializer !== 'json') {
+      throw missingSerializerError(options.serializer, 'DefaultStorageTransport');
     }
 
     const storageType = options?.storageType ?? 'local';
@@ -116,16 +116,30 @@ export class DefaultStorageTransport implements StorageTransport {
 
   onChange<T>(
     key: string,
-    callback: (value: T) => void,
+    callback: (value: T | undefined) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const storageType = options?.storageType ?? 'local';
     if (storageType === 'memory' || !this.platform.isBrowser || !this.windowRef) {
-      return this.inMemory.onChange<T>(key, callback);
+      return this.inMemory.onChange<T>(key, callback, options);
     }
 
+    const expectedStorage = this.getWebStorage(storageType === 'session' ? 'session' : 'local');
     const globalWindow = this.windowRef;
     const listener = (event: StorageEvent) => {
+      if (
+        expectedStorage !== null &&
+        event.storageArea !== null &&
+        event.storageArea !== expectedStorage
+      ) {
+        return;
+      }
+
+      if (event.key === null || (event.key === key && event.newValue === null)) {
+        callback(undefined);
+        return;
+      }
+
       if (event.key === key && event.newValue !== null) {
         try {
           callback(JSON.parse(event.newValue) as T);

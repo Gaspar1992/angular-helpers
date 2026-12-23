@@ -5,7 +5,7 @@ import {
   deserializeWithStrategies,
   findSerializer,
   missingCryptoError,
-  missingToonError,
+  missingSerializerError,
   NOOP_STORAGE_LOGGER,
   serializeWithStrategies,
   STORAGE_CRYPTO,
@@ -66,13 +66,17 @@ export class WebStorageTransport implements StorageTransport {
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
 
     if (encryptData && !this.crypto) {
       throw missingCryptoError('WebStorageTransport');
     }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('WebStorageTransport');
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'WebStorageTransport');
     }
 
     if (!this.platform.isBrowser) {
@@ -114,13 +118,17 @@ export class WebStorageTransport implements StorageTransport {
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     const encryptData = options?.encrypt ?? false;
-    const serializerName = options?.serializer;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
 
     if (encryptData && !this.crypto) {
       throw missingCryptoError('WebStorageTransport');
     }
-    if (serializerName === 'toon' && !findSerializer(this.serializers, 'toon')) {
-      throw missingToonError('WebStorageTransport');
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'WebStorageTransport');
     }
 
     if (!this.platform.isBrowser) {
@@ -157,23 +165,63 @@ export class WebStorageTransport implements StorageTransport {
     storage?.removeItem(key);
   }
 
-  onChange<T>(key: string, callback: (value: T) => void): () => void {
+  onChange<T>(
+    key: string,
+    callback: (value: T | undefined) => void,
+    options?: StorageSignalOptions,
+  ): () => void {
     if (!this.platform.isBrowser || !this.windowRef) return () => {};
 
+    const storageType = options?.storageType ?? 'local';
+    const expectedStorage = this.getStorage(storageType);
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
     const globalWindow = this.windowRef;
+
     const listener = (event: StorageEvent) => {
-      if (event.key === key && event.newValue !== null) {
-        deserializeWithStrategies<T>(
-          event.newValue,
-          undefined,
+      if (
+        expectedStorage !== null &&
+        event.storageArea !== null &&
+        event.storageArea !== expectedStorage
+      ) {
+        return;
+      }
+
+      if (event.key === null || (event.key === key && event.newValue === null)) {
+        callback(undefined);
+        return;
+      }
+
+      if (event.key !== key || event.newValue === null) {
+        return;
+      }
+
+      const rawValue = event.newValue;
+      const decode = async (): Promise<T> => {
+        let plainText = rawValue;
+        if (encryptData) {
+          if (!this.crypto) {
+            throw missingCryptoError('WebStorageTransport');
+          }
+          const passphrase = options?.passphrase ?? this.secretPassphrase;
+          if (!passphrase) {
+            throw new Error('Encryption passphrase not provided');
+          }
+          plainText = await this.crypto.decrypt(rawValue, passphrase);
+        }
+        return deserializeWithStrategies<T>(
+          plainText,
+          serializerName,
           this.serializers,
           'WebStorageTransport',
-        )
-          .then((val) => callback(val))
-          .catch(() => {
-            // Ignore failed parsing
-          });
-      }
+        );
+      };
+
+      decode()
+        .then((val) => callback(val))
+        .catch(() => {
+          // Ignore failed decryption or parsing
+        });
     };
 
     globalWindow.addEventListener('storage', listener);
