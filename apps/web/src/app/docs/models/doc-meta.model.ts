@@ -114,6 +114,8 @@ export type ServiceCategory =
   | 'experimental'
   | 'security'
   | 'platform'
+  | 'signals'
+  | 'state'
   | 'workers'
   | 'ol-core'
   | 'ol-layers'
