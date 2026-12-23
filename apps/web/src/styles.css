@@ -2,12 +2,18 @@
 
 @plugin "daisyui" {
   themes: angular-helpers --default;
+  include:
+    rootcolor, svg, badge, button, checkbox, divider, input, label, loading, range, select, table,
+    textarea, toggle;
 }
 
 @import './styles/theme.css';
 
 /* ─── TAILWIND v4 CONTENT SCANNING ───────────────────── */
 @source "../src/**/*.{html,ts}";
+@source not "../src/**/*.spec.ts";
+@source not "../src/**/*.data.ts";
+@source not "../src/**/*.snippets.ts";
 
 /* ─── TAILWIND v4 THEME ───────────────────── */
 @theme inline {
