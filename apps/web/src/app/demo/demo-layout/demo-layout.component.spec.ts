@@ -372,4 +372,36 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
         ?.textContent?.trim(),
     ).toBe('pnpm add @angular-helpers/worker-http');
   });
+
+  it('hides duplicate mobile-active-demo label on /demo and shows it on child demo routes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const mobileNav = host.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
+    expect(mobileNav).toBeTruthy();
+
+    // On /demo, the left Home link is active and the center active-demo indicator is hidden
+    const homeLink = mobileNav.querySelector('a[href="/demo"]') as HTMLAnchorElement;
+    expect(homeLink).toBeTruthy();
+    expect(homeLink.getAttribute('aria-current')).toBe('page');
+    expect(homeLink.classList.contains('mobile-switcher__home--active')).toBe(true);
+    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
+
+    // On a child demo route, the center active-demo indicator is rendered
+    await router.navigateByUrl('/demo/browser-apis');
+    fixture.detectChanges();
+    const activeDemo = mobileNav.querySelector('[data-testid="mobile-active-demo"]');
+    expect(activeDemo).toBeTruthy();
+    expect(activeDemo?.textContent).toContain('Browser APIs');
+
+    // Navigating back to /demo with a query string hides it again
+    await router.navigateByUrl('/demo?from=test');
+    fixture.detectChanges();
+    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
+  });
 });

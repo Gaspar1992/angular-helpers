@@ -412,13 +412,15 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             <span>Home</span>
           </a>
 
-          <div
-            class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
-            data-testid="mobile-active-demo"
-          >
-            <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
-            <span class="truncate">{{ activeDemo().label }}</span>
-          </div>
+          @if (!isDemoHome()) {
+            <div
+              class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
+              data-testid="mobile-active-demo"
+            >
+              <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
+              <span class="truncate">{{ activeDemo().label }}</span>
+            </div>
+          }
 
           <button
             #mobileSheetTrigger
@@ -944,6 +946,8 @@ export class DemoLayoutComponent {
     ),
     { initialValue: this.router.url },
   );
+
+  protected readonly isDemoHome = computed(() => matchesRoute(this.currentUrl(), '/demo', true));
 
   protected readonly activePackage = computed<DemoPackageContext>(() =>
     getDemoPackageContext(this.currentUrl()),
