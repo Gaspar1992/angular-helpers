@@ -915,11 +915,11 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const drawer = page.locator('#mobile-nav-panel');
     await expect(drawer).toBeVisible();
 
-    for (const label of ['Docs', 'Demo', 'Blog']) {
-      const link = drawer.getByRole('link', { name: label });
+    for (const label of ['Docs', 'Demo', 'Blog', 'GitHub', 'Releases']) {
+      const link = drawer.getByRole('link', { name: new RegExp(`^${label}`) });
       await expect(link).toBeVisible();
       const box = await link.boundingBox();
-      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(44);
+      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(48);
     }
 
     await waitForFiniteAnimations(page);

@@ -15,41 +15,44 @@ import { NgOptimizedImage } from '@angular/common';
           <span class="tracking-tight">Angular Helpers</span>
         </div>
 
-        <nav class="flex flex-wrap gap-8 justify-center" aria-label="Footer navigation">
+        <nav
+          class="flex flex-wrap gap-x-3 gap-y-1 sm:gap-x-6 justify-center"
+          aria-label="Footer navigation"
+        >
           <a
             routerLink="/docs"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold"
+            class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >Docs</a
           >
           <a
             routerLink="/demo"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold"
+            class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >Demo</a
           >
           <a
             routerLink="/blog"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold"
+            class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >Blog</a
           >
           <a
             href="https://github.com/Gaspar1992/angular-helpers"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >GitHub <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
           <a
             href="https://www.linkedin.com/in/grodriguez1992"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >LinkedIn <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
           <a
             href="rss.xml"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
+            class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             aria-label="RSS feed"
             >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
@@ -57,8 +60,8 @@ import { NgOptimizedImage } from '@angular/common';
             href="https://github.com/Gaspar1992/angular-helpers/issues/new"
             target="_blank"
             rel="noopener noreferrer"
-            class="text-sm text-base-content/75 no-underline transition-colors hover:text-base-content font-bold flex items-center gap-1"
-            >Report Issue <span class="text-xs opacity-75">↗</span></a
+            class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
+            >Report Issue <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
         </nav>
 
