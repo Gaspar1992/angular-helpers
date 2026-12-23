@@ -2,6 +2,8 @@
 title: "Unlocking Angular's Reactivity: Browser Observer Signals & Core Operators"
 date: '2026-06-26'
 author: 'Gaspar'
+tags: ['angular', 'signals', 'reactivity', 'browser-web-apis', 'core', 'performance', 'a11y']
+package: 'browser-web-apis'
 ---
 
 # Unlocking Angular's Reactivity: Browser Observer Signals & Core Operators

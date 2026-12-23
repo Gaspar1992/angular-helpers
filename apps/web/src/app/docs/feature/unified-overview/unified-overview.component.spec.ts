@@ -98,4 +98,33 @@ describe('UnifiedOverviewComponent', () => {
     fixture.destroy();
     expect(markdownService.currentPage()).toBeNull();
   });
+
+  it('renders "On this page:" pills as RouterLink fragment links preserving query parameters', async () => {
+    const { Router } = await import('@angular/router');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    const config: OverviewConfig = {
+      packageName: 'browser-web-apis',
+      npmPackage: '@angular-helpers/browser-web-apis',
+      lead: 'Browser Web APIs.',
+      providerExample: 'provideBrowserWebApis();',
+      serviceGroups: [
+        { label: 'Observers & DOM', icon: '👁️', items: [] },
+        { label: 'Media & Audio', icon: '🎥', items: [] },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const pills = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="On this page"] a',
+      ),
+    );
+    expect(pills.length).toBe(2);
+    expect(pills[0].getAttribute('href')).toBe('/?v=21#group-observers-dom');
+    expect(pills[1].getAttribute('href')).toBe('/?v=21#group-media-audio');
+  });
 });

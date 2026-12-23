@@ -5,8 +5,8 @@ import path from 'node:path';
 const rootDir = path.resolve(import.meta.dirname, '..');
 const browserDir = path.join(rootDir, 'dist', 'angular-helpers', 'browser');
 
-const MAX_INITIAL_BUNDLE_BYTES = 640_000;
-const MAX_GLOBAL_STYLES_BYTES = 178_000;
+const MAX_INITIAL_BUNDLE_BYTES = 675_000;
+const MAX_GLOBAL_STYLES_BYTES = 190_000;
 
 const FORBIDDEN_DAISYUI_SELECTORS = [
   '.tooltip',

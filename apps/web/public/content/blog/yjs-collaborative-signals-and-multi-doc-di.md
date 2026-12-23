@@ -1,6 +1,8 @@
 ---
 title: 'Collaborative Angular Apps with @angular-helpers/yjs: Signals and Multi-Doc DI'
 publishedAt: '2026-12-19'
+tags: ['yjs', 'crdt', 'angular', 'signals', 'collaboration', 'offline-first']
+package: 'yjs'
 excerpt: 'Learn how @angular-helpers/yjs bridges Yjs CRDT shared types directly to Angular Signals, manages multi-document rooms with YjsDocService and provideYjsDoc(), and wires WebSocket sync and IndexedDB persistence.'
 ---
 

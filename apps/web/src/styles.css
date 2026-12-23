@@ -3,7 +3,7 @@
 @plugin "daisyui" {
   themes: angular-helpers --default;
   include:
-    rootcolor, svg, badge, button, checkbox, divider, input, label, loading, range, select, table,
+    rootcolor, svg, button, checkbox, divider, input, label, loading, range, select, table,
     textarea, toggle;
 }
 
@@ -93,18 +93,12 @@
 }
 
 :root {
-  --ah-nav-height: 52px;
+  --ah-nav-height: 56px;
   --ah-demo-header-height: 0px;
   --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
   --ah-scroll-padding-bottom: 1rem;
-}
-
-@media (min-width: 640px) {
-  :root {
-    --ah-nav-height: 56px;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -141,7 +135,13 @@
   body {
     overflow-x: clip;
   }
+}
 
+html[data-release-banner-dismissed='1'] app-release-announcement-banner {
+  display: none;
+}
+
+@layer base {
   body {
     background-color: var(--ah-bg-main);
     color: var(--ah-text-main);
@@ -245,7 +245,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.32rem 0.75rem !important;
+    padding: 0.32rem 0.75rem;
     margin: 0.15rem 0.25rem;
     height: auto;
     font-size: 0.65rem;
@@ -371,6 +371,16 @@
         border-color: rgba(255, 255, 255, 0.06);
         color: var(--ah-text-secondary);
       }
+    }
+    &.badge-sm {
+      padding: 0.22rem 0.55rem;
+      font-size: 0.6rem;
+      gap: 0.3rem;
+    }
+    &.badge-xs {
+      padding: 0.15rem 0.45rem;
+      font-size: 0.55rem;
+      gap: 0.25rem;
     }
   }
 
