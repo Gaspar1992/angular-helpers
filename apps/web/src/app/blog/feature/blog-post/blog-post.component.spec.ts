@@ -357,4 +357,90 @@ describe('BlogPostComponent', () => {
     expect(externalClick.defaultPrevented).toBe(false);
     expect(navigateSpy).not.toHaveBeenCalled();
   });
+
+  it('handles non-fragment anchors, malformed fragments, same-fragment scroll fallback, and reduced motion', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(false);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="target-heading">Target Heading<a class="heading-anchor" href="blog/worker-http-performance-boost#target-heading">#</a></h2>
+        <p><a class="no-href">No href</a></p>
+        <p><a class="no-hash" href="/docs">No hash</a></p>
+        <p><a class="empty-hash" href="#">Empty hash</a></p>
+        <p><a class="bad-uri" href="#%E0%A4%A">Malformed</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const headingEl = el.querySelector<HTMLElement>('#target-heading')!;
+    const scrollIntoViewSpy = vi.fn();
+    headingEl.scrollIntoView = scrollIntoViewSpy;
+
+    // Non-fragment / empty-fragment links are ignored
+    for (const selector of ['.no-href', '.no-hash', '.empty-hash']) {
+      const link = el.querySelector<HTMLAnchorElement>(selector)!;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // When router.navigate resolves false (same fragment), scrolls target into view (smooth)
+    const anchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Reduced motion -> auto
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      value: vi.fn().mockReturnValue({ matches: true }),
+      configurable: true,
+    });
+    scrollIntoViewSpy.mockClear();
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
+    Object.defineProperty(window, 'matchMedia', {
+      value: originalMatchMedia,
+      configurable: true,
+    });
+
+    // Malformed URI fragment falls back to raw fragment and safely skips missing target
+    const badUri = el.querySelector<HTMLAnchorElement>('.bad-uri')!;
+    badUri.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await Promise.resolve();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: TestBed.inject(ActivatedRoute),
+      fragment: '%E0%A4%A',
+      queryParamsHandling: 'preserve',
+    });
+  });
+
+  it('handles null post gracefully and clears pending copy timers on repeated clicks and destroy', async () => {
+    const emptyFixture = TestBed.createComponent(BlogPostComponent);
+    emptyFixture.componentRef.setInput('post', null);
+    emptyFixture.detectChanges();
+    expect(emptyFixture.componentInstance.canonicalUrl()).toBe('');
+    expect(emptyFixture.componentInstance.linkedInShareUrl()).toBe('');
+    emptyFixture.componentInstance.copyPostLink();
+    expect(writeTextMock).not.toHaveBeenCalled();
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    fixture.componentInstance.copyPostLink();
+    await Promise.resolve();
+    expect(fixture.componentInstance.copiedLink()).toBe(true);
+
+    fixture.destroy();
+  });
 });

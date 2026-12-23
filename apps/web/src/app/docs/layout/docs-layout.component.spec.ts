@@ -461,4 +461,38 @@ describe('DocsLayoutComponent', () => {
       block: 'start',
     });
   });
+
+  it('should retry fragment scroll via requestAnimationFrame when target mounts asynchronously and handle document.getElementById', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const cmp = fixture.componentInstance as any;
+    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
+    const rafCallbacks: FrameRequestCallback[] = [];
+    cmp.window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return 1;
+    });
+
+    // Missing fragment triggers rAF retry; malformed URI falls back safely
+    routerEvents$.next(new NavigationEnd(1, '/docs/core#%E0%A4%A', '/docs/core#%E0%A4%A'));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(rafCallbacks.length).toBeGreaterThan(0);
+
+    // Mount target before flushing rAF and resolve via document.getElementById
+    const target = document.createElement('div');
+    target.id = '%E0%A4%A';
+    const scrollIntoViewSpy = vi.fn();
+    target.scrollIntoView = scrollIntoViewSpy;
+    mainEl.appendChild(target);
+    cmp.window.document.getElementById = vi.fn((id: string) => (id === target.id ? target : null));
+
+    rafCallbacks.forEach((cb) => cb(0));
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  });
 });

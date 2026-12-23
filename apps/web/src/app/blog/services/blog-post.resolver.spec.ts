@@ -245,6 +245,37 @@ publishedAt: 2026-12-22
       `<a class="heading-anchor" href="blog/${slug}#whats-new-in-providesecurity-di" aria-label="Link to What&#39;s New in provideSecurity &amp; &quot;DI&quot;">#</a>`,
     );
   });
+
+  it('extracts plain text from heading tokens without regex tag stripping and sanitizes embedded HTML', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const slug = 'token-heading-test';
+    const md = `---
+title: Token Heading Test
+publishedAt: 2026-12-23
+---
+
+## Using **Bold**, *Italic*, [Links](https://angular.dev), and <span>Inline</span>
+
+### Crafted <scr<script>ipt>alert(1)</script> Heading
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const post = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+    expect(post?.toc?.[0]).toEqual({
+      id: 'using-bold-italic-links-and-inline',
+      text: 'Using Bold, Italic, Links, and Inline',
+      level: 2,
+    });
+
+    const htmlStr = String(post?.html ?? '');
+    expect(htmlStr).not.toContain('<script');
+    expect(htmlStr).toContain('id="using-bold-italic-links-and-inline"');
+    expect(htmlStr).toContain('aria-label="Link to Using Bold, Italic, Links, and Inline"');
+  });
 });
 
 describe('decodeHtmlEntities', () => {

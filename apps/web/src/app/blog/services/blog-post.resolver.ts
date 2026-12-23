@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, map, of, type Observable } from 'rxjs';
-import { marked } from 'marked';
+import { marked, type Token } from 'marked';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -93,10 +93,34 @@ function formatCodeRegionLabel(language: string, index: number): string {
   return `${label} code example ${index}`;
 }
 
+function extractPlainTextFromTokens(tokens: readonly Token[]): string {
+  let result = '';
+  for (const token of tokens) {
+    if (token.type === 'html') {
+      continue;
+    }
+    if (token.type === 'br') {
+      result += ' ';
+      continue;
+    }
+    if (token.type === 'codespan' || token.type === 'escape') {
+      result += token.text;
+      continue;
+    }
+    if ('tokens' in token && Array.isArray(token.tokens) && token.tokens.length > 0) {
+      result += extractPlainTextFromTokens(token.tokens);
+      continue;
+    }
+    if ('text' in token && typeof token.text === 'string') {
+      result += decodeHtmlEntities(token.text);
+    }
+  }
+  return result;
+}
+
 function slugifyHeading(text: string): string {
   return text
     .toLowerCase()
-    .replace(/<[^>]+>/g, '')
     .replace(/[^\w\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-');
@@ -148,7 +172,7 @@ function renderMarkedWithEnhancements(
   };
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
-    const plainText = decodeHtmlEntities(htmlContent.replace(/<[^>]+>/g, '')).trim();
+    const plainText = extractPlainTextFromTokens(tokens).trim();
     const id = slugifyHeading(plainText);
     if (depth === 2 || depth === 3) {
       toc.push({ id, text: plainText, level: depth });
