@@ -52,5 +52,62 @@ describe('TestingDemoComponent', () => {
     const assertions = host.querySelector('[data-testid="testing-assertions-list"]') as HTMLElement;
     expect(assertions.textContent).toContain('PASS');
     expect(assertions.textContent).not.toContain('FAIL');
+
+    // Emit -1 triggers non-monotonic FAIL assertion
+    const buttons = Array.from(host.querySelectorAll('button'));
+    const decBtn = buttons.find((btn) => btn.textContent?.trim() === 'Emit -1');
+    decBtn?.click();
+    fixture.detectChanges();
+    expect(assertions.textContent).toContain('FAIL');
+    expect(assertions.textContent).toContain('Detected a decrement in the emission stream');
+
+    // Reset restores initial state
+    const resetBtn = buttons.find((btn) => btn.textContent?.trim() === 'Reset');
+    resetBtn?.click();
+    fixture.detectChanges();
+    expect(emissions.textContent?.trim()).toBe('0');
+  });
+
+  it('updates pathname, ignores empty storage keys, removes individual keys, and clears storage', () => {
+    const fixture = TestBed.createComponent(TestingDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const select = host.querySelector('#testing-pathname-select') as HTMLSelectElement;
+    select.value = '/checkout';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const summary = host.querySelector('[data-testid="testing-mock-summary"]') as HTMLElement;
+    expect(summary.textContent).toContain('path="/checkout"');
+
+    // Blank key should be ignored
+    const keyInput = host.querySelector('input[aria-label="Mock storage key"]') as HTMLInputElement;
+    const valInput = host.querySelector(
+      'input[aria-label="Mock storage value"]',
+    ) as HTMLInputElement;
+    keyInput.value = '   ';
+    keyInput.dispatchEvent(new Event('input'));
+    valInput.value = 'ignored';
+    valInput.dispatchEvent(new Event('input'));
+    (host.querySelector('[data-testid="testing-add-storage"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain('ignored');
+
+    // Remove theme key -> summary falls back to unset
+    const removeThemeBtn = host.querySelector(
+      'button[aria-label="Remove theme"]',
+    ) as HTMLButtonElement;
+    removeThemeBtn.click();
+    fixture.detectChanges();
+    expect(summary.textContent).toContain('storage.theme="unset"');
+
+    // Clear all storage entries
+    const clearBtn = Array.from(host.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Clear all',
+    ) as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Mock storage is empty.');
   });
 });
