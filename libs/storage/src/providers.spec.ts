@@ -230,8 +230,18 @@ describe('provideStorage', () => {
       }
       vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
 
+      const cacheStore = new Map<string, Response>();
+      const mockCache = {
+        match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+        put: vi.fn(async (url: string, res: Response) => {
+          cacheStore.set(url, res.clone());
+        }),
+        delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
       TestBed.configureTestingModule({
-        providers: [provideStorage(withWebStorage(), withCrypto())],
+        providers: [provideStorage(withWebStorage(), withCacheApi(), withCrypto())],
       });
 
       const transport = TestBed.inject(STORAGE_TRANSPORT);
@@ -241,18 +251,30 @@ describe('provideStorage', () => {
         /no custom passphrase/,
       );
 
-      // Memory storageType read/write/delete
+      // Memory storageType read/write/delete (does not post or listen on BroadcastChannel)
       await transport.write('mem-key', { m: 1 }, { storageType: 'memory' });
       expect(await transport.read('mem-key', { storageType: 'memory' })).toEqual({ m: 1 });
       await transport.delete('mem-key', { storageType: 'memory' });
       expect(await transport.read('mem-key', { storageType: 'memory' })).toBeUndefined();
+      expect(postMessage).not.toHaveBeenCalled();
 
-      // onChange + BroadcastChannel write & delete events
-      await transport.write('sync-key', { count: 7 }, { storageType: 'local' });
-      const received: unknown[] = [];
-      const unsub = transport.onChange?.('sync-key', (val) => received.push(val), {
+      // Local storageType skips BroadcastChannel (handled natively by window 'storage')
+      await transport.write('local-sync-key', { count: 1 }, { storageType: 'local' });
+      const unsubLocal = transport.onChange?.('local-sync-key', () => {}, {
         storageType: 'local',
       });
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(listeners.size).toBe(0);
+      unsubLocal?.();
+
+      // CacheAPI onChange + BroadcastChannel write & delete events
+      await transport.write('sync-key', { count: 7 }, { storageType: 'cacheapi' });
+      expect(postMessage).toHaveBeenCalledWith({ type: 'write', key: 'sync-key' });
+      const received: unknown[] = [];
+      const unsub = transport.onChange?.('sync-key', (val) => received.push(val), {
+        storageType: 'cacheapi',
+      });
+      expect(listeners.size).toBe(1);
 
       for (const listener of listeners) {
         listener({ data: { type: 'write', key: 'sync-key' } } as MessageEvent);
@@ -407,6 +429,60 @@ describe('provideStorage', () => {
       const standalone = new DefaultStorageTransport();
       await standalone.write('standalone-k', 'ok');
       expect(await standalone.read('standalone-k')).toBe('ok');
+    });
+
+    it('demuxes N subscriptions onto 1 window storage listener and parses once for K subscribers', () => {
+      const addSpy = vi.spyOn(window, 'addEventListener');
+      const removeSpy = vi.spyOn(window, 'removeEventListener');
+      const parseSpy = vi.spyOn(JSON, 'parse');
+
+      TestBed.configureTestingModule({});
+      const transport = TestBed.inject(DefaultStorageTransport);
+
+      const unsubs: (() => void)[] = [];
+      const callbacks: ReturnType<typeof vi.fn>[] = [];
+
+      for (let i = 0; i < 100; i++) {
+        const key = i < 10 ? 'shared-key' : `other-key-${i}`;
+        const cb = vi.fn();
+        if (i < 10) callbacks.push(cb);
+        unsubs.push(transport.onChange(key, cb));
+      }
+
+      const storageAdds = addSpy.mock.calls.filter(([type]) => type === 'storage');
+      expect(storageAdds).toHaveLength(1);
+
+      parseSpy.mockClear();
+      const payload = { updated: true, count: 42 };
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'shared-key', newValue: JSON.stringify(payload) }),
+      );
+
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      for (const cb of callbacks) {
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(cb).toHaveBeenCalledWith(payload);
+      }
+
+      // Unrelated key does not trigger JSON.parse
+      parseSpy.mockClear();
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'unsubscribed-key', newValue: JSON.stringify(payload) }),
+      );
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // Null newValue is ignored
+      window.dispatchEvent(new StorageEvent('storage', { key: 'shared-key', newValue: null }));
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // Unsubscribe all detaches the single window listener
+      unsubs.forEach((u) => u());
+      const storageRemoves = removeSpy.mock.calls.filter(([type]) => type === 'storage');
+      expect(storageRemoves).toHaveLength(1);
+
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+      parseSpy.mockRestore();
     });
   });
 });

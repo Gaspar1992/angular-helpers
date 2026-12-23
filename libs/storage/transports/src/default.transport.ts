@@ -37,6 +37,36 @@ export class DefaultStorageTransport implements StorageTransport {
     () => NOOP_STORAGE_LOGGER,
   );
   private readonly inMemory = new InMemoryStorageTransport(undefined, this.logger, {});
+  private readonly storageListeners = new Map<string, Set<(value: unknown) => void>>();
+  private storageListenerAttached = false;
+  private readonly handleStorageEvent = (event: StorageEvent): void => {
+    if (event.key === null || event.newValue === null) {
+      return;
+    }
+
+    const callbacks = this.storageListeners.get(event.key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(event.newValue);
+    } catch {
+      // Ignore failed parsing
+      return;
+    }
+
+    for (const cb of Array.from(callbacks)) {
+      if (callbacks.has(cb)) {
+        try {
+          cb(parsed);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
+  };
 
   private resolveToken<T>(token: ProviderToken<T>, fallback: () => T): T {
     try {
@@ -125,17 +155,31 @@ export class DefaultStorageTransport implements StorageTransport {
     }
 
     const globalWindow = this.windowRef;
-    const listener = (event: StorageEvent) => {
-      if (event.key === key && event.newValue !== null) {
-        try {
-          callback(JSON.parse(event.newValue) as T);
-        } catch {
-          // Ignore failed parsing
+    const listener = callback as (value: unknown) => void;
+    let callbacks = this.storageListeners.get(key);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.storageListeners.set(key, callbacks);
+    }
+    callbacks.add(listener);
+
+    if (!this.storageListenerAttached) {
+      globalWindow.addEventListener('storage', this.handleStorageEvent);
+      this.storageListenerAttached = true;
+    }
+
+    return () => {
+      const set = this.storageListeners.get(key);
+      if (set) {
+        set.delete(listener);
+        if (set.size === 0) {
+          this.storageListeners.delete(key);
         }
       }
+      if (this.storageListeners.size === 0 && this.storageListenerAttached) {
+        globalWindow.removeEventListener('storage', this.handleStorageEvent);
+        this.storageListenerAttached = false;
+      }
     };
-
-    globalWindow.addEventListener('storage', listener);
-    return () => globalWindow.removeEventListener('storage', listener);
   }
 }

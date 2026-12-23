@@ -265,4 +265,99 @@ describe('WebStorageTransport', () => {
       unsub();
     });
   });
+
+  it('should attach 1 window storage listener across N subscriptions, parse once, and deliver once per K subscribers', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const addSpy = vi.spyOn(mockWindow, 'addEventListener');
+      const removeSpy = vi.spyOn(mockWindow, 'removeEventListener');
+      const parseSpy = vi.spyOn(JSON, 'parse');
+
+      const transport = new WebStorageTransport();
+      const unsubs: (() => void)[] = [];
+      const callbacks: ReturnType<typeof vi.fn>[] = [];
+
+      for (let i = 0; i < 100; i++) {
+        const key = i < 10 ? 'hot_key' : `cold_key_${i}`;
+        const cb = vi.fn();
+        if (i < 10) callbacks.push(cb);
+        unsubs.push(transport.onChange(key, cb));
+      }
+
+      expect(addSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+
+      parseSpy.mockClear();
+      mockLocalStorage.getItem.mockClear();
+
+      const payload = { version: 2, items: [1, 2, 3] };
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'hot_key',
+          newValue: JSON.stringify(payload),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(mockLocalStorage.getItem).not.toHaveBeenCalled();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      for (const cb of callbacks) {
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(cb).toHaveBeenCalledWith(payload);
+      }
+
+      // Unrelated key does not parse
+      parseSpy.mockClear();
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'not_subscribed',
+          newValue: JSON.stringify(payload),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      // Unsubscribe all detaches the single listener
+      unsubs.forEach((u) => u());
+      // Calling unsubscribe a second time is idempotent
+      unsubs[0]();
+      expect(removeSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
+
+      parseSpy.mockRestore();
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    });
+  });
+
+  it('should isolate callback errors and skip callbacks unsubscribed while async parse is pending', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      const throwingCb = vi.fn(() => {
+        throw new Error('subscriber failure');
+      });
+      const healthyCb = vi.fn();
+      const cancelledCb = vi.fn();
+
+      const unsubThrowing = transport.onChange('resilient_key', throwingCb);
+      const unsubHealthy = transport.onChange('resilient_key', healthyCb);
+      const unsubCancelled = transport.onChange('resilient_key', cancelledCb);
+
+      mockWindow.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'resilient_key',
+          newValue: JSON.stringify({ ok: true }),
+        }),
+      );
+      // Unsubscribe before async deserializeWithStrategies microtask resolves
+      unsubCancelled();
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(throwingCb).toHaveBeenCalledTimes(1);
+      expect(healthyCb).toHaveBeenCalledTimes(1);
+      expect(healthyCb).toHaveBeenCalledWith({ ok: true });
+      expect(cancelledCb).not.toHaveBeenCalled();
+
+      unsubThrowing();
+      unsubHealthy();
+    });
+  });
 });
