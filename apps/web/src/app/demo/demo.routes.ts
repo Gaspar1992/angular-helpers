@@ -23,6 +23,11 @@ export const DEMO_ROUTES: Routes = [
         title: formatDemoDocumentTitle('/demo/browser-apis'),
       },
       {
+        path: 'browser-web-apis',
+        redirectTo: 'browser-apis',
+        pathMatch: 'full',
+      },
+      {
         path: 'security',
         loadChildren: () =>
           import('./security/security.routes').then((m) => m.SECURITY_DEMO_ROUTES),
@@ -84,6 +89,15 @@ export const DEMO_ROUTES: Routes = [
         loadComponent: () => import('./yjs/yjs-demo.component').then((m) => m.YjsDemoComponent),
         resolve: { seo: demoSeoResolver },
         title: formatDemoDocumentTitle('/demo/yjs'),
+      },
+      {
+        path: '**',
+        loadComponent: () =>
+          import('../shared/components/not-found/not-found.component').then(
+            (m) => m.NotFoundComponent,
+          ),
+        title: 'Not Found — Angular Helpers',
+        data: { scoped: true },
       },
     ],
   },

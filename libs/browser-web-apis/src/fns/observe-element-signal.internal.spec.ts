@@ -37,7 +37,7 @@ describe('observeElementSignal', () => {
     const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const el = document.createElement('div');
 
-    const value = runInInjectionContext(envInjector, () =>
+    const ref = runInInjectionContext(envInjector, () =>
       observeElementSignal(el, {
         initialValue: () => 0,
         isSupported: () => true,
@@ -46,16 +46,19 @@ describe('observeElementSignal', () => {
     );
 
     expect(createStream).toHaveBeenCalledWith(el);
-    expect(value()).toBe(0);
+    expect(ref.isSupported()).toBe(true);
+    expect(ref.isActive()).toBe(true);
+    expect(ref.value()).toBe(0);
 
     subject.next(42);
-    expect(value()).toBe(42);
+    expect(ref.value()).toBe(42);
 
     envInjector.destroy();
     expect(teardown).toHaveBeenCalledTimes(1);
+    expect(ref.isActive()).toBe(false);
 
     subject.next(99);
-    expect(value()).toBe(42);
+    expect(ref.value()).toBe(42);
   });
 
   it('should unwrap a static ElementRef<Element>', () => {
@@ -68,7 +71,7 @@ describe('observeElementSignal', () => {
     const el = document.createElement('section');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(new ElementRef(el), {
+      const ref = observeElementSignal(new ElementRef(el), {
         initialValue: () => 'init',
         isSupported: () => true,
         createStream,
@@ -76,7 +79,7 @@ describe('observeElementSignal', () => {
 
       expect(createStream).toHaveBeenCalledWith(el);
       subject.next('updated');
-      expect(value()).toBe('updated');
+      expect(ref.value()).toBe('updated');
     });
   });
 
@@ -105,7 +108,7 @@ describe('observeElementSignal', () => {
     const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const elSignal = signal<Element | ElementRef<Element> | null>(null);
 
-    const value = runInInjectionContext(envInjector, () =>
+    const ref = runInInjectionContext(envInjector, () =>
       observeElementSignal<number[]>(elSignal, {
         initialValue: () => [],
         isSupported: () => true,
@@ -113,7 +116,7 @@ describe('observeElementSignal', () => {
       }),
     );
 
-    const initialRef = value();
+    const initialRef = ref.value();
     expect(initialRef).toEqual([]);
 
     const div1 = document.createElement('div');
@@ -122,7 +125,7 @@ describe('observeElementSignal', () => {
 
     expect(createStream).toHaveBeenCalledWith(div1);
     subjects.get(div1)?.next([1, 2]);
-    expect(value()).toEqual([1, 2]);
+    expect(ref.value()).toEqual([1, 2]);
 
     // Switching to another element unsubscribes the first
     const div2 = document.createElement('span');
@@ -132,14 +135,14 @@ describe('observeElementSignal', () => {
     expect(teardowns.get(div1)).toHaveBeenCalledTimes(1);
     expect(createStream).toHaveBeenCalledWith(div2);
     subjects.get(div2)?.next([3]);
-    expect(value()).toEqual([3]);
+    expect(ref.value()).toEqual([3]);
 
     // Setting signal to null unsubscribes and resets via fresh initialValue()
     elSignal.set(null);
     TestBed.flushEffects();
 
     expect(teardowns.get(div2)).toHaveBeenCalledTimes(1);
-    const resetRef = value();
+    const resetRef = ref.value();
     expect(resetRef).toEqual([]);
     expect(resetRef).not.toBe(initialRef);
 
@@ -163,7 +166,7 @@ describe('observeElementSignal', () => {
     const el = document.createElement('div');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(el, {
+      const ref = observeElementSignal(el, {
         initialValue: () => 0,
         isSupported: () => true,
         createStream: () => subject.asObservable(),
@@ -172,13 +175,13 @@ describe('observeElementSignal', () => {
 
       subject.next(1);
       subject.next(2);
-      expect(value()).toBe(0);
+      expect(ref.value()).toBe(0);
 
       vi.advanceTimersByTime(49);
-      expect(value()).toBe(0);
+      expect(ref.value()).toBe(0);
 
       vi.advanceTimersByTime(1);
-      expect(value()).toBe(2);
+      expect(ref.value()).toBe(2);
     });
   });
 
@@ -192,7 +195,7 @@ describe('observeElementSignal', () => {
     const el = document.createElement('div');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(el, {
+      const ref = observeElementSignal(el, {
         initialValue: () => 0,
         isSupported: () => true,
         createStream: () => subject.asObservable(),
@@ -200,14 +203,14 @@ describe('observeElementSignal', () => {
       });
 
       subject.next(1);
-      expect(value()).toBe(1); // Leading emission
+      expect(ref.value()).toBe(1); // Leading emission
 
       subject.next(2);
       subject.next(3);
-      expect(value()).toBe(1); // Throttled within window
+      expect(ref.value()).toBe(1); // Throttled within window
 
       vi.advanceTimersByTime(50);
-      expect(value()).toBe(3); // Trailing emission
+      expect(ref.value()).toBe(3); // Trailing emission
     });
   });
 
@@ -221,7 +224,7 @@ describe('observeElementSignal', () => {
     const el = document.createElement('div');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(el, {
+      const ref = observeElementSignal(el, {
         initialValue: () => 0,
         isSupported: () => true,
         createStream: () => subject.asObservable(),
@@ -230,10 +233,10 @@ describe('observeElementSignal', () => {
       });
 
       subject.next(10);
-      expect(value()).toBe(0); // Debounced (no leading emission)
+      expect(ref.value()).toBe(0); // Debounced (no leading emission)
 
       vi.advanceTimersByTime(40);
-      expect(value()).toBe(10);
+      expect(ref.value()).toBe(10);
     });
   });
 
@@ -246,13 +249,19 @@ describe('observeElementSignal', () => {
     const el = document.createElement('div');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(el, {
+      const ref = observeElementSignal(el, {
         initialValue: () => 'ssr-default',
         isSupported: () => true,
         createStream,
       });
 
-      expect(value()).toBe('ssr-default');
+      expect(ref.value()).toBe('ssr-default');
+      expect(ref.isSupported()).toBe(false);
+      expect(ref.isActive()).toBe(false);
+      expect(createStream).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
       expect(createStream).not.toHaveBeenCalled();
     });
   });
@@ -266,14 +275,78 @@ describe('observeElementSignal', () => {
     const el = document.createElement('div');
 
     TestBed.runInInjectionContext(() => {
-      const value = observeElementSignal(el, {
+      const ref = observeElementSignal(el, {
         initialValue: () => 'unsupported',
         isSupported: () => false,
         createStream,
       });
 
-      expect(value()).toBe('unsupported');
+      expect(ref.value()).toBe('unsupported');
+      expect(ref.isSupported()).toBe(false);
+      expect(ref.isActive()).toBe(false);
       expect(createStream).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should support immediate: false, pause/resume cycles, and permanent stop', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const subject = new Subject<number>();
+    const teardown = vi.fn();
+    const createStream = vi.fn(
+      () =>
+        new Observable<number>((subscriber) => {
+          const sub = subject.subscribe(subscriber);
+          return () => {
+            sub.unsubscribe();
+            teardown();
+          };
+        }),
+    );
+
+    const el = document.createElement('div');
+
+    TestBed.runInInjectionContext(() => {
+      const ref = observeElementSignal(el, {
+        initialValue: () => 0,
+        isSupported: () => true,
+        createStream,
+        immediate: false,
+      });
+
+      expect(ref.isActive()).toBe(false);
+      expect(createStream).not.toHaveBeenCalled();
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(createStream).toHaveBeenCalledTimes(1);
+
+      subject.next(10);
+      expect(ref.value()).toBe(10);
+
+      ref.pause();
+      expect(ref.isActive()).toBe(false);
+      expect(teardown).toHaveBeenCalledTimes(1);
+
+      subject.next(20);
+      expect(ref.value()).toBe(10);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(true);
+      expect(createStream).toHaveBeenCalledTimes(2);
+
+      subject.next(30);
+      expect(ref.value()).toBe(30);
+
+      ref.stop();
+      expect(ref.isActive()).toBe(false);
+      expect(teardown).toHaveBeenCalledTimes(2);
+
+      ref.resume();
+      expect(ref.isActive()).toBe(false);
+      expect(createStream).toHaveBeenCalledTimes(2);
     });
   });
 });

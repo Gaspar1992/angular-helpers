@@ -18,23 +18,34 @@ export async function getOverviewConfig(
       return {
         packageName: 'core',
         npmPackage: '@angular-helpers/core',
-        lead: 'Shared primitives used across all Angular Helpers packages — platform detection, Transferable helpers, and Worker pooling.',
-        providerExample: `import { injectPlatform, injectWorkerPool, isTransferable } from '@angular-helpers/core';
-  
-  // No provider setup required — all utilities are standalone inject() functions.
-  // pnpm add @angular-helpers/core`,
+        lead: 'Shared primitives used across all Angular Helpers packages — reactive signal operators, lightweight signal state, platform detection, Transferable helpers, and Worker pooling.',
+        providerExample: `import { debouncedSignal, injectPlatform, injectWorkerPool } from '@angular-helpers/core';
+import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+
+// No provider setup required — all utilities are standalone functions.
+// pnpm add @angular-helpers/core`,
         serviceGroups: [
           {
-            label: 'Platform',
+            label: 'Platform & DI',
             icon: '🖥️',
             items: coreServices.filter((s) => s.category === 'platform'),
+          },
+          {
+            label: 'Signal Primitives',
+            icon: '⚡',
+            items: coreServices.filter((s) => s.category === 'signals'),
+          },
+          {
+            label: 'Signal State (@angular-helpers/core/state)',
+            icon: '🧠',
+            items: coreServices.filter((s) => s.category === 'state'),
           },
           {
             label: 'Workers & Transferables',
             icon: '⚙️',
             items: coreServices.filter((s) => s.category === 'workers'),
           },
-        ],
+        ].filter((group) => group.items.length > 0),
       };
     }
     case 'browser-web-apis': {
@@ -127,12 +138,22 @@ export async function getOverviewConfig(
           {
             label: 'Core Primitives',
             icon: '💾',
-            items: storageServices.filter((s) => s.id.startsWith('inject-')),
+            items: storageServices.filter(
+              (s) =>
+                s.id.startsWith('inject-') ||
+                s.id === 'storage-resource' ||
+                s.id === 'offline-sync',
+            ),
           },
           {
             label: 'Transports & Protocols',
             icon: '⚙',
-            items: storageServices.filter((s) => !s.id.startsWith('inject-')),
+            items: storageServices.filter(
+              (s) =>
+                !s.id.startsWith('inject-') &&
+                s.id !== 'storage-resource' &&
+                s.id !== 'offline-sync',
+            ),
           },
         ],
       };

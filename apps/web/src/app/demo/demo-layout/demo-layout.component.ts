@@ -17,6 +17,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 import { DemoStylesComponent } from '../services/demo-styles.component';
 
@@ -89,6 +90,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
+    ShareActionsComponent,
     DemoStylesComponent,
   ],
   host: {
@@ -199,11 +201,18 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             }
           </nav>
 
-          <!-- Contextual Package Docs & Quick Install Actions -->
+          <!-- Contextual Package Docs, Quick Install & Share Actions -->
           <div
             class="relative flex items-center gap-1.5 xl:gap-2 shrink-0"
             data-install-popover-root
           >
+            <app-share-actions
+              [title]="shareTitle()"
+              [url]="currentUrl()"
+              subject="demo"
+              [compact]="true"
+            />
+
             <a
               [routerLink]="activePackage().docsLink"
               class="demo-action-link"
@@ -315,12 +324,18 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             data-testid="mobile-contextual-bar"
           >
             <div
-              class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-base-200/80 border border-base-content/10"
+              class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-base-200/80 border border-base-content/10"
             >
               <code class="text-[11px] font-mono text-primary truncate min-w-0">
                 {{ activePackage().npmPackage }}
               </code>
-              <div class="flex items-center gap-1.5 shrink-0">
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <app-share-actions
+                  [title]="shareTitle()"
+                  [url]="currentUrl()"
+                  subject="demo"
+                  [compact]="true"
+                />
                 <a
                   [routerLink]="activePackage().docsLink"
                   class="demo-action-link"
@@ -940,7 +955,7 @@ export class DemoLayoutComponent {
   private readonly mobileInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileInstallTrigger');
 
-  private readonly currentUrl = toSignal(
+  protected readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects),
@@ -950,6 +965,12 @@ export class DemoLayoutComponent {
 
   protected readonly activePackage = computed<DemoPackageContext>(() =>
     getDemoPackageContext(this.currentUrl()),
+  );
+
+  protected readonly shareTitle = computed(() =>
+    this.activePackage().isPackageDemo
+      ? `${this.activePackage().packageTitle} Demo`
+      : 'Angular Helpers Demos',
   );
 
   protected readonly activeDemo = computed<{ label: string; iconId: string }>(() => {
