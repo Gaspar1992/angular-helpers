@@ -118,12 +118,10 @@ const SIGNUP_PRESETS: readonly SignupPreset[] = [
           { label: 'noScriptInjection', tone: 'secondary' },
         ]"
       >
-        <p
-          class="text-base sm:text-lg text-base-content/70 max-w-2xl mx-auto leading-relaxed font-medium m-0"
-        >
+        <p class="text-xs sm:text-sm text-base-content/70 leading-snug font-medium mt-1 m-0">
           Angular Signal Forms bridge from
           <code
-            class="bg-primary/10 px-2 py-0.5 rounded-lg text-primary font-bold border border-primary/20"
+            class="bg-primary/10 px-1.5 py-0.5 rounded-md text-primary font-bold border border-primary/20"
             >&#64;angular-helpers/security/signal-forms</code
           >
         </p>

@@ -343,6 +343,24 @@ describe('StorageDemoComponent', () => {
     fixture.detectChanges();
 
     expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
+  });
+
+  it('renders a single-row telemetry strip and avoids nested .demo-card wrappers across all tabs', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const telemetryStrip = el.querySelector('[data-testid="storage-telemetry-strip"]');
+    expect(telemetryStrip).toBeTruthy();
+    expect(telemetryStrip?.textContent).toContain('UI Thread Fluency');
+    expect(telemetryStrip?.textContent).toContain('Worker RPC Latency');
+    expect(telemetryStrip?.textContent).toContain('Multi-Tab Sync');
+
+    for (const tab of ['crypto', 'sync', 'toon', 'benchmark', 'entities'] as const) {
+      component.setTab(tab);
+      fixture.detectChanges();
+      const card = el.querySelector('app-demo-card');
+      expect(card).toBeTruthy();
+      expect(card?.querySelector('.demo-card')).toBeNull();
+      expect(card?.querySelectorAll('h2').length).toBe(1);
+    }
     fixture.destroy();
   });
 });

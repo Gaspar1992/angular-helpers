@@ -18,10 +18,6 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
   imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">
-      <ng-container demo-badges>
-        <span class="badge badge-warning font-black">v21.2.0</span>
-      </ng-container>
-
       <div class="flex flex-wrap gap-3 mb-8">
         @for (sample of samples; track sample.id) {
           <button
