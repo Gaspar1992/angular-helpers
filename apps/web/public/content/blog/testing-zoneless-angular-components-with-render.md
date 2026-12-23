@@ -1,6 +1,8 @@
 ---
 title: 'Zoneless Angular 22 Component Testing with @angular-helpers/testing'
 publishedAt: '2026-12-16'
+tags: ['testing', 'angular', 'zoneless', 'signals', 'vitest', 'a11y']
+package: 'testing'
 excerpt: 'Write readable, accessibility-first tests for zoneless Angular 22 standalone components using render(), strongly typed ComponentOutputs<T>, semantic queries (getByRole, getByText, getByLabelText), and rerender().'
 ---
 

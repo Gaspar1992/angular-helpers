@@ -232,4 +232,117 @@ Body content`;
     expect(meta.tags).toEqual(['worker-http', 'browser-web-apis', 'storage']);
     expect(meta.package).toBe('@angular-helpers/worker-http');
   });
+
+  it('parses multiline bracketed YAML tag arrays', () => {
+    const raw = `---
+title: Wrapped Tags
+tags:
+  [
+    'release',
+    'angular',
+    'browser-web-apis',
+  ]
+package: 'browser-web-apis'
+---
+
+Body content`;
+
+    const { meta } = parseFrontmatter(raw);
+    expect(meta.tags).toEqual(['release', 'angular', 'browser-web-apis']);
+    expect(meta.package).toBe('browser-web-apis');
+  });
+});
+
+describe('fetchBlogPost BLOG_POSTS fallback merging', () => {
+  it('merges BLOG_POSTS metadata as fallback when frontmatter omits tags, publishedAt, excerpt, and title', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateMetadataSpy = vi.spyOn(seo, 'updateMetadata');
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of('# Article Body\n\nSome content.')),
+    } as unknown as HttpClient;
+
+    const slug = 'core-signal-primitives-previous-signal-and-worker-pool';
+    const post = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+
+    expect(post?.meta.title).toBe(
+      'Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core',
+    );
+    expect(post?.meta.publishedAt).toBe('2026-12-21');
+    expect(post?.meta.tags).toEqual([
+      'core',
+      'angular',
+      'signals',
+      'previousSignal',
+      'debouncedSignal',
+      'web-workers',
+      'ssr',
+    ]);
+    expect(post?.meta.excerpt).toContain('@angular-helpers/core');
+    expect(updateMetadataSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keywords: 'core, angular, signals, previousSignal, debouncedSignal, web-workers, ssr',
+        url: `/blog/${slug}`,
+      }),
+    );
+  });
+
+  it('falls back to BLOG_POSTS tags when frontmatter declares an empty tags array', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const http = {
+      get: vi.fn().mockReturnValueOnce(
+        of(`---
+title: Custom Frontmatter Title
+tags: []
+---
+
+Body content`),
+      ),
+    } as unknown as HttpClient;
+
+    const slug = 'yjs-collaborative-signals-and-multi-doc-di';
+    const post = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+
+    expect(post?.meta.title).toBe('Custom Frontmatter Title');
+    expect(post?.meta.publishedAt).toBe('2026-12-19');
+    expect(post?.meta.tags).toEqual([
+      'yjs',
+      'crdt',
+      'angular',
+      'signals',
+      'collaboration',
+      'offline-first',
+    ]);
+  });
+
+  it('keeps frontmatter values authoritative over BLOG_POSTS including explicit package opt-out', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const http = {
+      get: vi.fn().mockReturnValueOnce(
+        of(`---
+title: Authoritative Title
+publishedAt: '2026-12-23'
+tags: ['custom-tag']
+excerpt: 'Custom excerpt'
+package: 'none'
+---
+
+Body content`),
+      ),
+    } as unknown as HttpClient;
+
+    const slug = 'core-signal-primitives-previous-signal-and-worker-pool';
+    const post = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+
+    expect(post?.meta.title).toBe('Authoritative Title');
+    expect(post?.meta.publishedAt).toBe('2026-12-23');
+    expect(post?.meta.tags).toEqual(['custom-tag']);
+    expect(post?.meta.excerpt).toBe('Custom excerpt');
+    expect(post?.meta.package).toBe('none');
+  });
 });
