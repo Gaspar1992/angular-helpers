@@ -100,6 +100,7 @@ describe('serviceDetailResolver', () => {
       'openlayers',
       'yjs',
       'testing',
+      'schematics',
     ];
 
     for (const version of ['v21', 'v22'] as const) {
@@ -169,5 +170,49 @@ describe('serviceDetailResolver', () => {
       )) as any;
       expect(stRes.status).toBe('found');
     }
+  });
+
+  it('honors ?v=21 and ?v=22 query params and handles empty section/itemId safely', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    const emptyItemRes = await resolveServiceDetailData('invalid-section', '', 'v22', seoSpy);
+    expect(emptyItemRes.status).toBe('not-found');
+    if (emptyItemRes.status === 'not-found') {
+      expect(emptyItemRes.requestedPath).toBe('/docs/invalid-section');
+    }
+
+    versionService.activeVersionSignal.set('v22');
+    const v21QueryRoute = {
+      url: [{ path: 'core' }],
+      paramMap: { get: () => 'inject-platform' },
+      queryParamMap: { get: (k: string) => (k === 'v' ? '21' : null) },
+    } as any;
+    const v21Res = (await TestBed.runInInjectionContext(() =>
+      serviceDetailResolver(v21QueryRoute, {} as any),
+    )) as any;
+    expect(v21Res.status).toBe('found');
+    expect(v21Res.config.service.description).toContain('[v21 Legacy]');
+
+    versionService.activeVersionSignal.set('v21');
+    const v22QueryRoute = {
+      url: [{ path: 'core' }],
+      paramMap: { get: () => 'inject-platform' },
+      queryParamMap: { get: (k: string) => (k === 'v' ? '22' : null) },
+    } as any;
+    const v22Res = (await TestBed.runInInjectionContext(() =>
+      serviceDetailResolver(v22QueryRoute, {} as any),
+    )) as any;
+    expect(v22Res.status).toBe('found');
+    expect(v22Res.config.service.description).not.toContain('[v21 Legacy]');
+
+    const emptyRoute = {
+      url: [],
+      paramMap: { get: () => null },
+      queryParamMap: { get: () => null },
+    } as any;
+    const emptyRes = (await TestBed.runInInjectionContext(() =>
+      serviceDetailResolver(emptyRoute, {} as any),
+    )) as any;
+    expect(emptyRes.status).toBe('not-found');
   });
 });

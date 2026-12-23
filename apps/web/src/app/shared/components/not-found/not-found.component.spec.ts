@@ -1,3 +1,4 @@
+import { PLATFORM_ID, RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta, Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
@@ -54,6 +55,8 @@ describe('not-found.utils', () => {
     );
     expect(normalizeDisplayPath('unknown-path')).toBe('/unknown-path');
     expect(normalizeDisplayPath('/docs/%E0%A4%A')).toBe('/docs/%E0%A4%A');
+    expect(normalizeDisplayPath('')).toBe('/');
+    expect(normalizeDisplayPath('?foo=bar')).toBe('/');
   });
 
   it('extracts meaningful deduplicated tokens and filters generic route noise', () => {
@@ -200,5 +203,58 @@ describe('NotFoundComponent', () => {
 
     expect(searchSuggestionsMock).toHaveBeenCalledWith('widget', 4);
     expect(searchSuggestionsMock).toHaveBeenCalledWith('browser', 4);
+  });
+
+  it('caps fallback suggestions at 4 items and deduplicates results', async () => {
+    const extraResult: SearchResult = {
+      type: 'docs',
+      kind: 'guide',
+      title: 'Security Overview',
+      description: 'Security utilities.',
+      url: '/docs/security',
+      icon: '🔒',
+    };
+    searchSuggestionsMock.mockImplementation((query: string) =>
+      Promise.resolve(query === 'inject' ? [...MOCK_RESULTS, extraResult] : []),
+    );
+
+    const fixture = TestBed.createComponent(NotFoundComponent);
+    fixture.componentRef.setInput('requestedPathOverride', '/');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(4);
+    });
+  });
+
+  it('sets HTTP 404 on RESPONSE_INIT and skips browser suggestion loading on server platform', () => {
+    const responseInit: ResponseInit = { status: 200 };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [NotFoundComponent],
+      providers: [
+        provideRouter([]),
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: RESPONSE_INIT, useValue: responseInit },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(NotFoundComponent);
+    fixture.componentRef.setInput('requestedPathOverride', '/missing-ssr');
+    fixture.detectChanges();
+
+    expect(responseInit.status).toBe(404);
+    expect(searchSuggestionsMock).not.toHaveBeenCalled();
+
+    fixture.destroy();
   });
 });
