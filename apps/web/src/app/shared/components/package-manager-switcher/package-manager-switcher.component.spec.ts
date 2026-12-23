@@ -101,6 +101,25 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
     ).toBe('pnpm add @angular-helpers/security');
+
+    // Stacked compact layout: controls sit above full-width command box without lg:flex-row or max-w cap
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    expect(container.classList.contains('lg:flex-row')).toBe(false);
+    expect(panel.classList.contains('w-full')).toBe(true);
+    expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
+  });
+
+  it('keeps inline desktop layout for compact single-package mode', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    expect(container.classList.contains('lg:flex-row')).toBe(true);
+    expect(panel.classList.contains('lg:flex-1')).toBe(true);
   });
 
   it('copies the active ng add command and announces confirmation via LiveAnnouncerService', async () => {

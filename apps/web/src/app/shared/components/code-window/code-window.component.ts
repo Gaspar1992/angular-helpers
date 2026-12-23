@@ -1,4 +1,16 @@
-import { Component, computed, inject, input, model, signal } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  signal,
+  viewChildren,
+  type ElementRef,
+} from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
@@ -40,6 +52,7 @@ export interface CodeTab {
           >
             @for (tab of tabs(); track tab.title; let i = $index) {
               <button
+                #tabBtn
                 type="button"
                 role="tab"
                 class="tab-btn"
@@ -246,6 +259,14 @@ export interface CodeTab {
               overflow-x: auto;
               scrollbar-width: none;
               min-inline-size: 0;
+              flex: 1;
+              padding-inline-end: 1.5rem;
+              -webkit-mask-image: linear-gradient(
+                to right,
+                black calc(100% - 1.5rem),
+                transparent 100%
+              );
+              mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent 100%);
 
               &::-webkit-scrollbar {
                 display: none;
@@ -410,9 +431,23 @@ export class CodeWindowComponent {
 
   readonly activeTab = model(0);
   protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
+  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   copied = signal(false);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+
+  constructor() {
+    effect(() => {
+      const idx = this.activeTab();
+      const buttons = this.tabButtons();
+      if (!this.isBrowser) return;
+      const el = buttons[idx]?.nativeElement;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+  }
 
   async copyCode(): Promise<void> {
     const active = this.tabs()[this.activeTab()];

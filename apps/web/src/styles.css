@@ -135,7 +135,13 @@
   body {
     overflow-x: clip;
   }
+}
 
+html[data-release-banner-dismissed='1'] app-release-announcement-banner {
+  display: none;
+}
+
+@layer base {
   body {
     background-color: var(--ah-bg-main);
     color: var(--ah-text-main);

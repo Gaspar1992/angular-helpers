@@ -65,16 +65,21 @@ describe('HomeComponent', () => {
     expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
   });
 
-  it('synchronizes install command, View Docs link, and Try Live Demo link across all five code tabs', () => {
+  it('synchronizes install command, View Docs link, and Try Live Demo link across all nine code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
     const tabButtons = Array.from(
       fixture.nativeElement.querySelectorAll('app-code-window button[role="tab"]'),
     ) as HTMLButtonElement[];
-    expect(tabButtons).toHaveLength(5);
+    expect(tabButtons).toHaveLength(9);
 
-    const expected = [
+    const expected: Array<{
+      title: string;
+      cmd: string;
+      docs: string;
+      demo: string | null;
+    }> = [
       {
         title: 'geolocation.ts',
         cmd: 'pnpm add @angular-helpers/browser-web-apis',
@@ -105,6 +110,30 @@ describe('HomeComponent', () => {
         docs: '/docs/yjs',
         demo: '/demo/yjs',
       },
+      {
+        title: 'worker-http.ts',
+        cmd: 'pnpm add @angular-helpers/worker-http',
+        docs: '/docs/worker-http',
+        demo: '/demo/worker-http',
+      },
+      {
+        title: 'core.ts',
+        cmd: 'pnpm add @angular-helpers/core',
+        docs: '/docs/core',
+        demo: null,
+      },
+      {
+        title: 'testing.ts',
+        cmd: 'pnpm add @angular-helpers/testing',
+        docs: '/docs/testing',
+        demo: null,
+      },
+      {
+        title: 'schematics.ts',
+        cmd: 'pnpm add @angular-helpers/schematics',
+        docs: '/docs/schematics',
+        demo: null,
+      },
     ];
 
     for (const [index, entry] of expected.entries()) {
@@ -123,7 +152,11 @@ describe('HomeComponent', () => {
       expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
       expect(installCode.textContent?.trim()).toBe(entry.cmd);
       expect(docsLink?.getAttribute('href')).toBe(entry.docs);
-      expect(demoLink?.getAttribute('href')).toBe(entry.demo);
+      if (entry.demo) {
+        expect(demoLink?.getAttribute('href')).toBe(entry.demo);
+      } else {
+        expect(demoLink).toBeUndefined();
+      }
     }
   });
 
@@ -244,42 +277,82 @@ describe('HomeComponent', () => {
     expect(card.textContent).not.toContain('browser-web-apis');
   });
 
-  it('synchronizes package selector changes for both code-tabbed and non-tabbed packages', () => {
+  it('renders only one set of package Docs and Demo links in the hero showcase column and syncs all nine dropdown packages with code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
+
+    const showcaseColumn = fixture.nativeElement.querySelector(
+      '.hero-section .max-width-container > div',
+    ) as HTMLElement;
+    const showcaseLinks = Array.from(showcaseColumn.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(showcaseLinks.map((a) => a.textContent?.trim())).toEqual([
+      'View Docs',
+      'Try Live Demo→',
+    ]);
+    expect(showcaseLinks.filter((a) => a.textContent?.trim() === 'Read Docs')).toHaveLength(0);
 
     const select = fixture.nativeElement.querySelector(
       'app-package-manager-switcher select[aria-label="Select package"]',
     ) as HTMLSelectElement;
     expect(select).toBeTruthy();
 
-    // Selecting a package that has a hero code tab switches the active tab
-    select.value = '@angular-helpers/security';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    const packagesToCheck = [
+      {
+        npmPackage: '@angular-helpers/worker-http',
+        tabTitle: 'worker-http.ts',
+        docsHref: '/docs/worker-http',
+        demoHref: '/demo/worker-http',
+      },
+      {
+        npmPackage: '@angular-helpers/core',
+        tabTitle: 'core.ts',
+        docsHref: '/docs/core',
+        demoHref: null,
+      },
+      {
+        npmPackage: '@angular-helpers/testing',
+        tabTitle: 'testing.ts',
+        docsHref: '/docs/testing',
+        demoHref: null,
+      },
+      {
+        npmPackage: '@angular-helpers/schematics',
+        tabTitle: 'schematics.ts',
+        docsHref: '/docs/schematics',
+        demoHref: null,
+      },
+    ];
 
     const installCode = fixture.nativeElement.querySelector(
       '[data-testid="hero-install-command"]',
     ) as HTMLElement;
-    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/security');
-    const securityTab = Array.from(
-      fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
-        'app-code-window button[role="tab"]',
-      ),
-    ).find((b) => b.textContent?.trim() === 'security.ts');
-    expect(securityTab?.getAttribute('aria-selected')).toBe('true');
 
-    // Selecting a package without a hero code tab updates the install command and docs link directly
-    select.value = '@angular-helpers/core';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    for (const pkg of packagesToCheck) {
+      select.value = pkg.npmPackage;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
 
-    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/core');
-    const actionBarLinks = Array.from(
-      fixture.nativeElement.querySelectorAll('.hero-section a'),
-    ) as HTMLAnchorElement[];
-    const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
-    expect(docsLink?.getAttribute('href')).toBe('/docs/core');
+      expect(installCode.textContent?.trim()).toBe(`pnpm add ${pkg.npmPackage}`);
+      const activeTab = Array.from(
+        fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
+          'app-code-window button[role="tab"]',
+        ),
+      ).find((b) => b.textContent?.trim() === pkg.tabTitle);
+      expect(activeTab?.getAttribute('aria-selected')).toBe('true');
+
+      const footerLinks = Array.from(
+        fixture.nativeElement.querySelectorAll('app-code-window footer a'),
+      ) as HTMLAnchorElement[];
+      expect(
+        footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
+      ).toBe(pkg.docsHref);
+      const demoLink = footerLinks.find((a) => a.textContent?.includes('Try Live Demo'));
+      if (pkg.demoHref) {
+        expect(demoLink?.getAttribute('href')).toBe(pkg.demoHref);
+      } else {
+        expect(demoLink).toBeUndefined();
+      }
+    }
   });
 
   it('renders verifiable package facts in the bottom CTA without unverified adoption claims', async () => {

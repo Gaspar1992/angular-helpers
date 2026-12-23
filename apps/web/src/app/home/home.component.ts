@@ -13,7 +13,6 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { ReleaseAnnouncementBannerComponent } from '../shared/components/release-announcement-banner/release-announcement-banner.component';
 
 @Component({
   selector: 'app-home',
@@ -26,12 +25,10 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
     SiteFooterComponent,
     PackageIconComponent,
     PackageManagerSwitcherComponent,
-    ReleaseAnnouncementBannerComponent,
   ],
   template: `
     <!-- MAIN WRAPPER -->
     <main id="main-content" class="min-h-dvh overflow-x-clip">
-      <app-release-announcement-banner />
       <!-- HERO SECTION -->
       <section class="hero-section @container">
         <!-- Ambient Background & Dot Grid -->
@@ -105,33 +102,13 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
               (activeTabChange)="onTabChange($event)"
             />
             <!-- Synchronized Install Command Bar -->
-            <div class="w-full flex flex-col gap-2">
-              <app-package-manager-switcher
-                [pkg]="activeNpmPackage()"
-                [packages]="packageOptions"
-                [compact]="true"
-                commandTestId="hero-install-command"
-                (pkgChange)="onPackageSelect($event)"
-              />
-              <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
-                @if (activeDocsLink(); as docsLink) {
-                  <a
-                    [routerLink]="docsLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Read Docs
-                  </a>
-                }
-                @if (activeDemoLink(); as demoLink) {
-                  <a
-                    [routerLink]="demoLink"
-                    class="inline-flex items-center min-h-11 sm:min-h-0 text-base-content/75 hover:text-primary transition-colors no-underline rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  >
-                    Live Demo
-                  </a>
-                }
-              </div>
-            </div>
+            <app-package-manager-switcher
+              [pkg]="activeNpmPackage()"
+              [packages]="packageOptions"
+              [compact]="true"
+              commandTestId="hero-install-command"
+              (pkgChange)="onPackageSelect($event)"
+            />
           </div>
         </div>
       </section>
@@ -443,15 +420,6 @@ export class HomeComponent {
   );
   protected readonly activeNpmPackage = linkedSignal(
     () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
-  );
-  protected readonly activePackageInfo = computed(() =>
-    this.packages.find((p) => p.npmPackage === this.activeNpmPackage()),
-  );
-  protected readonly activeDocsLink = computed(
-    () => this.activePackageInfo()?.docsLink ?? this.activeTab().docsLink ?? null,
-  );
-  protected readonly activeDemoLink = computed(
-    () => this.activePackageInfo()?.demoLink ?? this.activeTab().demoLink ?? null,
   );
 
   protected onTabChange(index: number): void {
