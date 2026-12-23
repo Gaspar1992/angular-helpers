@@ -1,9 +1,13 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { map, merge, Subscription } from 'rxjs';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 import {
+  type CopyStatus,
   CsrfService,
+  type HibpResult,
   HibpService,
   JwtService,
   RateLimiterService,
@@ -12,7 +16,22 @@ import {
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoFieldComponent } from '../shared/demo-field.component';
+import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
+import { createAsyncAction } from '../shared/demo-async-action';
 import { SECURITY_SNIPPETS } from '../security/security.snippets';
+
+type ClipboardDemoStatus = 'idle' | 'copying' | 'cancelled' | CopyStatus;
+
+const CLIPBOARD_STATUS_CLASSES: Record<ClipboardDemoStatus, string> = {
+  idle: 'text-base-content',
+  copying: 'text-info',
+  copied: 'text-success',
+  cleared: 'text-success',
+  changed: 'text-warning',
+  'read-denied': 'text-warning',
+  cancelled: 'text-warning',
+  error: 'text-error',
+};
 
 interface DemoLog {
   id: number;
@@ -31,6 +50,7 @@ interface DemoLog {
     DemoHeroComponent,
     DemoCardComponent,
     DemoFieldComponent,
+    DemoStatusBannerComponent,
   ],
   host: { class: 'demo-surface' },
   template: `
@@ -64,65 +84,59 @@ interface DemoLog {
           </ng-container>
 
           <form [formGroup]="form" class="space-y-6">
-            <div class="space-y-2">
-              <label for="validators-password">Password (min score 3)</label>
+            <app-demo-field
+              #passwordField
+              fieldId="validators-password"
+              label="Password (min score 3)"
+              [errors]="passwordErrors()"
+              errorTestId="validators-password-weak"
+            >
               <input
                 id="validators-password"
                 type="password"
                 formControlName="password"
+                [attr.aria-invalid]="passwordField.hasError() ? 'true' : null"
+                [attr.aria-describedby]="passwordField.describedBy()"
                 class="demo-input w-full font-mono"
                 data-testid="validators-password"
               />
-              @if (form.controls.password.errors?.['weakPassword']; as weak) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="validators-password-weak"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
-                  Score {{ weak.score }} / required {{ weak.required }}
-                </p>
-              }
-            </div>
+            </app-demo-field>
 
-            <div class="space-y-2">
-              <label for="validators-bio">Bio (safe HTML only)</label>
+            <app-demo-field
+              #bioField
+              fieldId="validators-bio"
+              label="Bio (safe HTML only)"
+              [errors]="bioErrors()"
+              errorTestId="validators-bio-unsafe"
+            >
               <input
                 id="validators-bio"
                 type="text"
                 formControlName="bio"
+                [attr.aria-invalid]="bioField.hasError() ? 'true' : null"
+                [attr.aria-describedby]="bioField.describedBy()"
                 class="demo-input w-full"
                 data-testid="validators-bio"
               />
-              @if (form.controls.bio.errors?.['unsafeHtml']) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="validators-bio-unsafe"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
-                  Unsafe HTML detected
-                </p>
-              }
-            </div>
+            </app-demo-field>
 
-            <div class="space-y-2">
-              <label for="validators-homepage">Homepage (https only)</label>
+            <app-demo-field
+              #homepageField
+              fieldId="validators-homepage"
+              label="Homepage (https only)"
+              [errors]="homepageErrors()"
+              errorTestId="validators-homepage-unsafe"
+            >
               <input
                 id="validators-homepage"
                 type="url"
                 formControlName="homepage"
+                [attr.aria-invalid]="homepageField.hasError() ? 'true' : null"
+                [attr.aria-describedby]="homepageField.describedBy()"
                 class="demo-input w-full font-mono"
                 data-testid="validators-homepage"
               />
-              @if (form.controls.homepage.errors?.['unsafeUrl']) {
-                <p
-                  class="text-[11px] text-error font-black uppercase tracking-widest mt-2 flex items-center gap-2"
-                  data-testid="validators-homepage-unsafe"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-error" aria-hidden="true"></span>
-                  Scheme not allowed
-                </p>
-              }
-            </div>
+            </app-demo-field>
 
             <div
               class="mt-10 p-5 bg-base-content/5 rounded-[2rem] border border-base-content/5 shadow-inner flex items-center justify-between"
@@ -161,8 +175,10 @@ interface DemoLog {
             ></textarea>
           </app-demo-field>
           <button
+            type="button"
             class="btn btn-primary w-full mt-6 font-black"
             (click)="inspectJwt()"
+            [disabled]="!jwtInput().trim()"
             data-testid="jwt-inspect"
           >
             Inspect Token
@@ -220,17 +236,33 @@ interface DemoLog {
               />
             </div>
             <button
+              type="button"
               class="btn btn-accent w-full font-black shadow-xl shadow-accent/10"
               (click)="checkHibp()"
-              [disabled]="hibpStatus() === 'checking'"
+              [disabled]="!hibpInput() || hibpAction.isPending()"
               data-testid="hibp-check"
             >
-              @if (hibpStatus() === 'checking') {
+              @if (hibpAction.isPending()) {
                 <span class="spinner"></span>
               }
               Scan for Breaches
             </button>
           </div>
+
+          @if (hibpAction.error(); as hibpError) {
+            <app-demo-status-banner
+              class="mt-6"
+              tone="error"
+              title="Breach check failed"
+              [message]="hibpError"
+              retryLabel="Retry"
+              [retryDisabled]="!hibpInput() || hibpAction.isPending()"
+              [dismissible]="true"
+              testId="hibp-error-banner"
+              (retry)="checkHibp()"
+              (dismiss)="hibpAction.reset()"
+            />
+          }
 
           @if (hibpResult(); as r) {
             <div class="mt-10 svc-result space-y-4" data-testid="hibp-result">
@@ -251,9 +283,6 @@ interface DemoLog {
                     r.count | number
                   }}</span>
                 </div>
-              }
-              @if (r.error) {
-                <div class="text-xs text-error mt-4 italic font-bold">{{ r.error }}</div>
               }
             </div>
           }
@@ -383,15 +412,19 @@ interface DemoLog {
 
             <div class="flex flex-wrap gap-4">
               <button
+                type="button"
                 class="btn btn-primary font-black flex-1 shadow-lg"
                 (click)="copySensitive(3000)"
+                [disabled]="!clipboardInput() || clipboardStatus() === 'copying'"
                 data-testid="clipboard-copy-3s"
               >
                 Copy (3s Delay)
               </button>
               <button
+                type="button"
                 class="btn btn-secondary border-base-content/10 font-bold flex-1"
                 (click)="cancelClipboard()"
+                [disabled]="!clipboardClearPending()"
                 data-testid="clipboard-cancel"
               >
                 Abort Clear
@@ -402,9 +435,10 @@ interface DemoLog {
           <div class="mt-8 svc-result flex items-center justify-between">
             <span class="kv-key">Status</span>
             <span
-              class="text-xs font-mono font-black text-success uppercase tracking-widest"
+              class="text-xs font-mono font-black uppercase tracking-widest"
+              [class]="clipboardStatusClass()"
               data-testid="clipboard-status"
-              >{{ clipboardStatus() }}</span
+              >{{ clipboardStatusLabel() }}</span
             >
           </div>
         </app-demo-card>
@@ -469,11 +503,42 @@ export class SecurityUtilitiesDemoComponent {
   private readonly csrf = inject(CsrfService);
   private readonly sensitiveClipboard = inject(SensitiveClipboardService);
   private readonly fb = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly form = this.fb.nonNullable.group({
     password: ['', [Validators.required, SecurityValidators.strongPassword({ minScore: 3 })]],
     bio: ['', [SecurityValidators.safeHtml()]],
     homepage: ['', [SecurityValidators.safeUrl({ schemes: ['https:'] })]],
+  });
+
+  private readonly formRevision = toSignal(
+    merge(this.form.valueChanges, this.form.statusChanges).pipe(map((_, index) => index + 1)),
+    { initialValue: 0 },
+  );
+
+  readonly passwordErrors = computed(() => {
+    this.formRevision();
+    const errors = this.form.controls.password.errors;
+    if (!errors) return [];
+    const messages: string[] = [];
+    if (errors['required']) {
+      messages.push('Password is required');
+    }
+    const weak = errors['weakPassword'] as { score: number; required: number } | undefined;
+    if (weak) {
+      messages.push(`Score ${weak.score} / required ${weak.required}`);
+    }
+    return messages;
+  });
+
+  readonly bioErrors = computed(() => {
+    this.formRevision();
+    return this.form.controls.bio.errors?.['unsafeHtml'] ? ['Unsafe HTML detected'] : [];
+  });
+
+  readonly homepageErrors = computed(() => {
+    this.formRevision();
+    return this.form.controls.homepage.errors?.['unsafeUrl'] ? ['Scheme not allowed'] : [];
   });
 
   readonly jwtInput = signal('');
@@ -483,22 +548,33 @@ export class SecurityUtilitiesDemoComponent {
   readonly jwtError = signal<string | null>(null);
 
   readonly hibpInput = signal('');
-  readonly hibpStatus = signal<'idle' | 'checking' | 'done'>('idle');
-  readonly hibpResult = signal<{ leaked: boolean; count: number; error?: string } | null>(null);
+  readonly hibpAction = createAsyncAction<HibpResult>();
+  readonly hibpResult = signal<HibpResult | null>(null);
 
-  readonly rateCanExecute = this.rateLimiter.canExecute('demo');
   readonly rateRemaining = this.rateLimiter.remaining('demo');
   readonly rateAttempts = signal<{ id: number; time: string; ok: boolean; message: string }[]>([]);
 
   readonly csrfToken = signal<string | null>(null);
 
   readonly clipboardInput = signal('');
-  readonly clipboardStatus = signal('idle');
+  readonly clipboardStatus = signal<ClipboardDemoStatus>('idle');
+  readonly clipboardClearPending = signal(false);
+  private readonly clipboardClearDelayMs = signal(3000);
+
+  readonly clipboardStatusClass = computed(() => CLIPBOARD_STATUS_CLASSES[this.clipboardStatus()]);
+  readonly clipboardStatusLabel = computed(() => {
+    const status = this.clipboardStatus();
+    if (status === 'copied' && this.clipboardClearPending()) {
+      return `copied — clearing in ${this.clipboardClearDelayMs()}ms`;
+    }
+    return status;
+  });
 
   readonly logs = signal<DemoLog[]>([]);
 
   private logCounter = 0;
   private rateCounter = 0;
+  private clipboardSub: Subscription | null = null;
 
   constructor() {
     this.rateLimiter.configure('demo', {
@@ -507,6 +583,11 @@ export class SecurityUtilitiesDemoComponent {
       refillPerSecond: 0.05,
     });
     this.csrfToken.set(this.csrf.getToken());
+    this.destroyRef.onDestroy(() => {
+      this.hibpAction.cancel();
+      this.clipboardSub?.unsubscribe();
+      this.clipboardSub = null;
+    });
   }
 
   inspectJwt(): void {
@@ -531,15 +612,21 @@ export class SecurityUtilitiesDemoComponent {
   async checkHibp(): Promise<void> {
     const password = this.hibpInput();
     if (!password) return;
-    this.hibpStatus.set('checking');
-    try {
-      const result = await this.hibp.isPasswordLeaked(password);
+
+    this.hibpResult.set(null);
+    const result = await this.hibpAction.run(async () => {
+      const response = await this.hibp.isPasswordLeaked(password);
+      if (response.error) {
+        throw new Error(this.formatHibpError(response.error));
+      }
+      return response;
+    });
+
+    if (result) {
       this.hibpResult.set(result);
-      this.hibpStatus.set('done');
       this.log('HIBP', `leaked=${result.leaked} count=${result.count}`, 'info');
-    } catch (err) {
-      this.hibpStatus.set('idle');
-      this.log('HIBP', `error: ${err}`, 'error');
+    } else if (this.hibpAction.isError()) {
+      this.log('HIBP', `error: ${this.hibpAction.error()}`, 'error');
     }
   }
 
@@ -582,24 +669,63 @@ export class SecurityUtilitiesDemoComponent {
     this.log('CSRF', 'token cleared', 'info');
   }
 
-  async copySensitive(clearAfterMs: number): Promise<void> {
+  copySensitive(clearAfterMs: number): void {
     const value = this.clipboardInput();
     if (!value) return;
+
+    this.clipboardSub?.unsubscribe();
+    this.clipboardSub = null;
+    this.clipboardClearDelayMs.set(clearAfterMs);
+    this.clipboardClearPending.set(false);
     this.clipboardStatus.set('copying');
-    try {
-      await this.sensitiveClipboard.copy(value, { clearAfterMs });
-      this.clipboardStatus.set(`copied — clearing in ${clearAfterMs}ms`);
-      this.log('Clipboard', `copied, auto-clear ${clearAfterMs}ms`, 'success');
-    } catch (err) {
-      this.clipboardStatus.set('error');
-      this.log('Clipboard', `error: ${err}`, 'error');
+
+    const sub = this.sensitiveClipboard.copy$(value, { clearAfterMs }).subscribe({
+      next: (status) => {
+        this.clipboardStatus.set(status);
+        if (status === 'copied') {
+          this.clipboardClearPending.set(clearAfterMs > 0);
+          this.log('Clipboard', `copied, auto-clear ${clearAfterMs}ms`, 'success');
+        } else {
+          this.clipboardClearPending.set(false);
+          const logType = status === 'cleared' ? 'success' : status === 'error' ? 'error' : 'info';
+          this.log('Clipboard', `status: ${status}`, logType);
+        }
+      },
+      error: (err: unknown) => {
+        this.clipboardSub = null;
+        this.clipboardClearPending.set(false);
+        this.clipboardStatus.set('error');
+        this.log(
+          'Clipboard',
+          `error: ${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      },
+      complete: () => {
+        this.clipboardSub = null;
+        this.clipboardClearPending.set(false);
+      },
+    });
+
+    if (!sub.closed) {
+      this.clipboardSub = sub;
     }
   }
 
   cancelClipboard(): void {
-    this.sensitiveClipboard.cancelPendingClear();
+    if (!this.clipboardClearPending()) return;
+    this.clipboardSub?.unsubscribe();
+    this.clipboardSub = null;
+    this.clipboardClearPending.set(false);
     this.clipboardStatus.set('cancelled');
     this.log('Clipboard', 'pending clear cancelled', 'info');
+  }
+
+  private formatHibpError(code: NonNullable<HibpResult['error']>): string {
+    if (code === 'network') {
+      return 'Unable to reach the Have I Been Pwned API. Check your connection and try again.';
+    }
+    return 'Breach check is unavailable in this browser context (requires Fetch and Web Crypto APIs).';
   }
 
   clearLogs(): void {

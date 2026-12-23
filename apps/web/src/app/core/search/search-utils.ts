@@ -29,6 +29,7 @@ export interface SearchResult {
   description: string;
   snippet?: string;
   url: string;
+  queryParams?: Record<string, string>;
   icon: string;
   tags?: string[];
 }

@@ -230,7 +230,7 @@ describe('BlogPostComponent', () => {
     expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('install command copied'));
   });
 
-  it('omits Open Live Demo button for packages without a demoLink', () => {
+  it('renders Open Live Demo button for core package linking to /demo/core', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -245,7 +245,8 @@ describe('BlogPostComponent', () => {
     const ctaSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(ctaSection?.textContent).toContain('Core Foundation');
     expect(ctaSection?.querySelector('a[href="/docs/core"]')).not.toBeNull();
-    expect(ctaSection?.textContent).not.toContain('Open Live Demo');
+    expect(ctaSection?.querySelector('a[href="/demo/core"]')).not.toBeNull();
+    expect(ctaSection?.textContent).toContain('Open Live Demo');
   });
 
   it('renders fallback Explore Angular Helpers CTA linking to /docs and /demo for general articles', () => {

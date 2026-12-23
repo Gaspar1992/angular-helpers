@@ -11,6 +11,7 @@ import { DecimalPipe } from '@angular/common';
       <div class="p-8">
         <h2 class="text-xl font-bold flex items-center gap-3 mb-6 text-base-content">
           <svg
+            aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             width="20"
             height="20"
@@ -76,6 +77,7 @@ import { DecimalPipe } from '@angular/common';
               class="flex flex-col items-center justify-center h-full text-text-muted italic gap-4"
             >
               <svg
+                aria-hidden="true"
                 xmlns="http://www.w3.org/2000/svg"
                 width="40"
                 height="40"

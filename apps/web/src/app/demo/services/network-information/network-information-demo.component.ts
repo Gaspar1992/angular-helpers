@@ -6,6 +6,7 @@ import {
   type NetworkInformation,
 } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -14,7 +15,12 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 @Component({
   selector: 'app-network-information-demo',
   providers: [NetworkInformationService],
-  imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
+  imports: [
+    DemoCardComponent,
+    CodeBlockComponent,
+    ApiSupportBannerComponent,
+    ApiModeToggleComponent,
+  ],
   host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
@@ -34,26 +40,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         <span apiHeaderBadges class="badge badge-info font-black">{{ apiMode() }}</span>
 
         <div apiControls class="svc-controls mb-8">
-          <div class="segmented" role="group" aria-label="API mode">
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Service'"
-              [attr.aria-pressed]="apiMode() === 'Service'"
-              (click)="setMode('Service')"
-            >
-              Service
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm font-black"
-              [class.active]="apiMode() === 'Signal Fn'"
-              [attr.aria-pressed]="apiMode() === 'Signal Fn'"
-              (click)="setMode('Signal Fn')"
-            >
-              Signal Fn
-            </button>
-          </div>
+          <app-api-mode-toggle [mode]="apiMode()" (modeChange)="setMode($event)" />
           <div
             class="flex items-center gap-2 px-4 py-2 rounded-xl bg-base-content/5 border border-base-content/5 shadow-inner"
           >
@@ -115,22 +102,31 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Signal Composition Example
             </p>
-            <app-code-block
-              code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
 
 readonly net = injectNetworkInformation();
 
 // Access signals directly:
 // net.online(), net.effectiveType(), net.downlink()"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         } @else {
           <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
               Manual RxJS Stream
             </p>
-            <app-code-block
-              code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+            @defer (on viewport) {
+              <app-code-block
+                code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
 
 readonly svc = inject(NetworkInformationService);
 
@@ -138,7 +134,14 @@ ngOnInit() {
   const current = this.svc.getSnapshot();
   this.svc.watch().subscribe(info => { ... });
 }"
-            />
+              />
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
+              >
+                Loading code example…
+              </div>
+            }
           </div>
         }
       </app-api-support-banner>
@@ -151,7 +154,7 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   private readonly subs: Subscription[] = [];
 
   readonly supported = signal(false);
-  readonly apiMode = signal<'Service' | 'Signal Fn'>('Service');
+  readonly apiMode = signal<DemoApiMode>('Service');
   readonly networkInfo = signal<NetworkInformation>({
     online: true,
   });
@@ -184,7 +187,7 @@ export class NetworkInformationDemoComponent implements OnDestroy {
     );
   }
 
-  setMode(mode: 'Service' | 'Signal Fn'): void {
+  setMode(mode: DemoApiMode): void {
     this.apiMode.set(mode);
   }
 

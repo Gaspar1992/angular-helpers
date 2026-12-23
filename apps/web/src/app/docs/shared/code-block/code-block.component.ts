@@ -1,6 +1,7 @@
-import { Component, input, inject, computed, signal } from '@angular/core';
+import { Component, PLATFORM_ID, input, inject, computed, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -149,8 +150,8 @@ export class CodeBlockComponent {
   });
 
   protected copied = signal(false);
+  private readonly platformId = inject(PLATFORM_ID);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
   protected readonly highlightedCode = computed(() => {
@@ -163,11 +164,27 @@ export class CodeBlockComponent {
   });
 
   protected async copy(): Promise<void> {
-    const success = await this.clipboard.writeText(this.code());
+    const success = await this.writeToClipboard(this.code());
     if (success) {
       this.copied.set(true);
       this.liveAnnouncer.announce(`${this.displayLanguage()} code copied to clipboard`);
       setTimeout(() => this.copied.set(false), 2000);
+    }
+  }
+
+  private async writeToClipboard(text: string): Promise<boolean> {
+    if (
+      !isPlatformBrowser(this.platformId) ||
+      typeof navigator === 'undefined' ||
+      !navigator.clipboard?.writeText
+    ) {
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
     }
   }
 }

@@ -50,27 +50,28 @@ export class DialogFocusTrapDirective {
       const container = this.elementRef.nativeElement;
       const selector = this.inertSelector();
       const target = selector ? this.document.querySelector<HTMLElement>(selector) : null;
+      const inertTargets = this.resolveInertTargets(container, target);
 
-      if (target) {
-        const count = inertRefCounts.get(target) ?? 0;
-        inertRefCounts.set(target, count + 1);
-        target.setAttribute('inert', '');
-        if ('inert' in target) {
-          target.inert = true;
+      for (const el of inertTargets) {
+        const count = inertRefCounts.get(el) ?? 0;
+        inertRefCounts.set(el, count + 1);
+        el.setAttribute('inert', '');
+        if ('inert' in el) {
+          el.inert = true;
         }
       }
 
       onCleanup(() => {
-        if (target) {
-          const remaining = Math.max(0, (inertRefCounts.get(target) ?? 1) - 1);
+        for (const el of inertTargets) {
+          const remaining = Math.max(0, (inertRefCounts.get(el) ?? 1) - 1);
           if (remaining === 0) {
-            inertRefCounts.delete(target);
-            target.removeAttribute('inert');
-            if ('inert' in target) {
-              target.inert = false;
+            inertRefCounts.delete(el);
+            el.removeAttribute('inert');
+            if ('inert' in el) {
+              el.inert = false;
             }
           } else {
-            inertRefCounts.set(target, remaining);
+            inertRefCounts.set(el, remaining);
           }
         }
 
@@ -116,6 +117,36 @@ export class DialogFocusTrapDirective {
       event.preventDefault();
       first.focus();
     }
+  }
+
+  private resolveInertTargets(container: HTMLElement, target: HTMLElement | null): HTMLElement[] {
+    if (!target || target === container) {
+      return [];
+    }
+
+    if (!target.contains(container)) {
+      return [target];
+    }
+
+    const targets: HTMLElement[] = [];
+    let current: HTMLElement | null = container;
+    while (current && current !== target) {
+      const parent: HTMLElement | null = current.parentElement;
+      if (!parent) {
+        break;
+      }
+      for (const sibling of Array.from(parent.children)) {
+        if (
+          sibling !== current &&
+          sibling instanceof HTMLElement &&
+          !sibling.hasAttribute('data-dialog-backdrop')
+        ) {
+          targets.push(sibling);
+        }
+      }
+      current = parent;
+    }
+    return targets;
   }
 
   private isElementFocusable(el: HTMLElement): boolean {

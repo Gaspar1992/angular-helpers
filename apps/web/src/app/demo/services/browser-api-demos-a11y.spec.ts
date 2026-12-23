@@ -167,9 +167,31 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
     expect(olHtml).toContain('title="Clear drawings"');
     expect(olHtml).toContain('aria-label="Clear drawings"');
 
-    // Every toolbar/draw/measure/clear SVG is aria-hidden
+    // Heatmap toggle exposes aria-pressed
+    expect(olHtml).toContain(`[attr.aria-pressed]="layerVisibility()['heatmap']"`);
+
+    // Status badges expose role="status" without wrapping the Clear drawings button
+    expect(olHtml).toMatch(/<div\s+role="status"[\s\S]*?selectionCount\(\)/);
+    expect(olHtml).toContain('<span role="status">{{ drawnCount() }} drawn</span>');
+
+    // Clear all button uses full text-error contrast and GPU Active dot has no animate-pulse
+    expect(olHtml).not.toContain('text-error/70');
+    expect(olHtml).toContain('text-error hover:text-error');
+    expect(olHtml).not.toContain('animate-pulse');
+
+    // Every toolbar/draw/measure/clear/section decorative SVG is aria-hidden
     const hiddenSvgCount = (olHtml.match(/<svg\s+aria-hidden="true"/g) ?? []).length;
-    expect(hiddenSvgCount).toBeGreaterThanOrEqual(13);
+    expect(hiddenSvgCount).toBeGreaterThanOrEqual(22);
+  });
+
+  it('avoids nested main, header, and footer landmarks inside LibraryServicesHarnessComponent', () => {
+    const harnessHtml = readDemoFile(
+      '../library-services-harness/library-services-harness.component.html',
+    );
+    expect(harnessHtml).not.toMatch(/<(main|header|footer)\b/);
+    expect(harnessHtml).toContain('<div class="harness-container">');
+    expect(harnessHtml).toContain('<div class="harness-header">');
+    expect(harnessHtml).toContain('<div class="harness-footer">');
   });
 
   it('provides a dynamic aria-label and hides the raw ✕ glyph on the Yjs disconnect button', () => {
