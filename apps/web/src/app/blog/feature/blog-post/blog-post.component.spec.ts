@@ -112,14 +112,17 @@ describe('BlogPostComponent', () => {
     expect(announceMock).not.toHaveBeenCalled();
   });
 
-  it('renders LinkedIn share link with encoded canonical post URL and maintainer attribution', () => {
+  it('renders LinkedIn share link with UTM parameters while keeping canonicalUrl clean', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
 
     const expectedCanonical =
       'https://gaspar1992.github.io/angular-helpers/blog/worker-http-performance-boost';
-    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedCanonical)}`;
+    const expectedShareTarget = `${expectedCanonical}?utm_source=linkedin&utm_medium=social&utm_campaign=blog-share`;
+    const expectedShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(expectedShareTarget)}`;
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedCanonical);
 
     const el = fixture.nativeElement as HTMLElement;
     const shareLinks = Array.from(
@@ -308,6 +311,7 @@ describe('BlogPostComponent', () => {
 
   it('defaults to not-found when post input and route data are null and skips copyPostLink with empty URL', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', null);
     fixture.detectChanges();
 
     expect(fixture.componentInstance.resolution().status).toBe('not-found');

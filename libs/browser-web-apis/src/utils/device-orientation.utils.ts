@@ -32,14 +32,6 @@ function isDeviceSensorSupported(eventCtorName: DeviceSensorEventCtorName): bool
   return typeof window !== 'undefined' && eventCtorName in window;
 }
 
-export function isDeviceOrientationSupported(): boolean {
-  return isDeviceSensorSupported('DeviceOrientationEvent');
-}
-
-export function isDeviceMotionSupported(): boolean {
-  return isDeviceSensorSupported('DeviceMotionEvent');
-}
-
 export async function requestDeviceSensorPermission(
   eventCtor: DeviceSensorEventConstructor | undefined,
 ): Promise<PermissionState> {
@@ -47,22 +39,6 @@ export async function requestDeviceSensorPermission(
     return eventCtor.requestPermission();
   }
   return 'granted';
-}
-
-export function requestDeviceOrientationPermission(): Promise<PermissionState> {
-  return requestDeviceSensorPermission(
-    typeof DeviceOrientationEvent !== 'undefined'
-      ? (DeviceOrientationEvent as unknown as DeviceSensorEventConstructor)
-      : undefined,
-  );
-}
-
-export function requestDeviceMotionPermission(): Promise<PermissionState> {
-  return requestDeviceSensorPermission(
-    typeof DeviceMotionEvent !== 'undefined'
-      ? (DeviceMotionEvent as unknown as DeviceSensorEventConstructor)
-      : undefined,
-  );
 }
 
 export function createDeviceSensorStream<TEvent extends Event, TData>(
