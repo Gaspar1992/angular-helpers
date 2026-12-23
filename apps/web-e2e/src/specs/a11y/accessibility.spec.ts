@@ -1041,4 +1041,78 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       expect(contrastViolations, `Mobile color-contrast violations on ${route}`).toEqual([]);
     }
   });
+
+  test('mobile 320x640 blog posts reflow without overflow, package manager tabs meet 24x24px minimum, and OpenLayers attribution clears toolbar', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    // 1. Blog posts reflow with zero horizontal overflow and wrapped headings
+    for (const route of [
+      '/blog/worker-http-v1-0',
+      '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup',
+    ]) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        headingOverflow: Array.from(
+          document.querySelectorAll<HTMLElement>('.prose-angular h2, .prose-angular h3'),
+        )
+          .filter((h) => h.getBoundingClientRect().right > window.innerWidth + 1)
+          .map((h) => `${h.tagName}:${h.textContent?.trim()}`),
+      }));
+
+      expect(layout.scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(
+        layout.innerWidth,
+      );
+      expect(layout.headingOverflow, `Overflowing headings on ${route}`).toEqual([]);
+    }
+
+    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/) and default (/docs, blog) modes
+    for (const route of ['/', '/docs', '/blog/worker-http-v1-0']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const tabs = page.locator('app-package-manager-switcher [role="tablist"] [role="tab"]');
+      await expect(tabs).toHaveCount(5);
+
+      for (let i = 0; i < 5; i++) {
+        const box = await tabs.nth(i).boundingBox();
+        expect(box?.width ?? 0, `Tab ${i} width on ${route}`).toBeGreaterThanOrEqual(24);
+        expect(box?.height ?? 0, `Tab ${i} height on ${route}`).toBeGreaterThanOrEqual(24);
+      }
+    }
+
+    // 3. OpenLayers attribution button clears floating toolbar and passes axe target-size at 320x640
+    await page.goto('/demo/openlayers');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const attributionBtn = page.locator('button[title="Attributions"]').first();
+    const toolbar = page.locator('.ol-demo-toolbar').first();
+    await expect(attributionBtn).toBeVisible();
+    await expect(toolbar).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const attrBox = await attributionBtn.boundingBox();
+    const toolbarBox = await toolbar.boundingBox();
+    expect(attrBox).not.toBeNull();
+    expect(toolbarBox).not.toBeNull();
+    expect(attrBox!.width).toBeGreaterThanOrEqual(24);
+    expect(attrBox!.height).toBeGreaterThanOrEqual(24);
+
+    const intersects =
+      attrBox!.x < toolbarBox!.x + toolbarBox!.width &&
+      attrBox!.x + attrBox!.width > toolbarBox!.x &&
+      attrBox!.y < toolbarBox!.y + toolbarBox!.height &&
+      attrBox!.y + attrBox!.height > toolbarBox!.y;
+    expect(intersects, 'Attribution button must not intersect .ol-demo-toolbar').toBe(false);
+
+    const olScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
+    expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
+  });
 });

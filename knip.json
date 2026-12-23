@@ -19,7 +19,7 @@
       "project": ["scripts/**/*.js", "scripts/**/*.mjs", "scripts/**/*.ts"],
       "ignoreDependencies": [
         "@analogjs/vitest-angular",
-        "@angular-devkit/*",
+        "@angular-devkit/core",
         "@oxc-project/runtime",
         "@tailwindcss/typography",
         "@toon-format/toon",
@@ -43,6 +43,8 @@
         "src/signal-store/index.ts",
         "schematics/ng-add/index.ts",
         "schematics/ng-add/ng-add.spec.ts",
+        "schematics/migrations/**/index.ts",
+        "schematics/migrations/**/*.spec.ts",
         "src/workers/*.ts",
         "src/**/*.spec.ts",
         "src/**/*.bench.ts",

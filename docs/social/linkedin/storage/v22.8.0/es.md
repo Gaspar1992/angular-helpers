@@ -1,0 +1,43 @@
+---
+package: storage
+release: 22.8.0
+lang: es
+title: 'provideStorage(with*()) composable y entry points secundarios en Angular 22'
+status: ready
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0'
+image: 'apps/web/public/assets/social/spotlights/storage.png'
+tags: ['Angular', 'IndexedDB', 'TreeShaking', 'Signals', 'Arquitectura']
+---
+
+Tres mejoras clave de arquitectura y bundle que lanzamos en `@angular-helpers/storage@22.8.0`:
+
+1. `provideStorage(...)` ahora compone funciones tree-shakables — `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker()`, `withCrypto()` y `withToon()` — evitando arrastrar transportes o WebCrypto que no utilizas.
+2. Las primitivas especializadas pasan a entry points secundarios dedicados: `@angular-helpers/storage/entity-store`, `@angular-helpers/storage/offline-sync` y `@angular-helpers/storage/transports`.
+3. `EntityStore` incorpora signals versionados lazy y seguimiento con `WeakRef`, manteniendo lecturas O(1) con `entitySignal(id)`.
+
+```typescript
+// app.config.ts
+import {
+  provideStorage,
+  withWebStorage,
+  withIndexedDB,
+  withCrypto,
+} from '@angular-helpers/storage';
+
+export const appConfig = {
+  providers: [provideStorage(withWebStorage(), withIndexedDB(), withCrypto())],
+};
+```
+
+```typescript
+// feature-store.ts
+import { EntityStore } from '@angular-helpers/storage/entity-store';
+
+const users = new EntityStore<string, { id: string; name: string }>({ idKey: 'id' });
+const activeUser = users.entitySignal('user-42'); // Solo reacciona si cambia 'user-42'
+```
+
+Notas completas del lanzamiento y guía de migración:
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0
+
+#Angular #IndexedDB #TreeShaking #Signals #Arquitectura

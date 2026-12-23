@@ -240,4 +240,134 @@ describe('mutationSignal', () => {
     expect(mutation.status()).toBe('idle');
     expect(mutation.isPending()).toBe(false);
   });
+
+  it('should pass an AbortSignal and abort previous requests on supersede without updating error callbacks', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const signals: AbortSignal[] = [];
+    const onSuccess = vi.fn();
+    const onError = vi.fn();
+    const onSettled = vi.fn();
+    const secondDeferred = createDeferred<string>();
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal(
+        (id: number, { signal }) => {
+          signals.push(signal);
+          if (id === 1) {
+            return new Promise<string>((_resolve, reject) => {
+              signal.addEventListener('abort', () => {
+                reject(new DOMException('The operation was aborted.', 'AbortError'));
+              });
+            });
+          }
+          return secondDeferred.promise;
+        },
+        { onSuccess, onError, onSettled },
+      ),
+    );
+
+    const p1 = mutation.mutate(1);
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+
+    const p2 = mutation.mutate(2);
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+
+    expect(await p1).toBeUndefined();
+    expect(mutation.status()).toBe('pending');
+    expect(mutation.error()).toBeUndefined();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+
+    secondDeferred.resolve('second-ok');
+    expect(await p2).toBe('second-ok');
+    expect(mutation.status()).toBe('success');
+    expect(mutation.value()).toBe('second-ok');
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledWith('second-ok');
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onSettled).toHaveBeenCalledWith('second-ok', undefined);
+  });
+
+  it('should abort active AbortSignal on reset() and ignore abort rejection', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    let capturedSignal!: AbortSignal;
+    const onError = vi.fn();
+    const onSettled = vi.fn();
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal<string, string>(
+        (_input, { signal }) => {
+          capturedSignal = signal;
+          return new Promise<string>((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+        },
+        { initialValue: 'initial', onError, onSettled },
+      ),
+    );
+
+    const p = mutation.mutate('req');
+    expect(capturedSignal.aborted).toBe(false);
+
+    mutation.reset();
+    expect(capturedSignal.aborted).toBe(true);
+    expect(mutation.status()).toBe('idle');
+    expect(mutation.value()).toBe('initial');
+
+    expect(await p).toBeUndefined();
+    expect(mutation.status()).toBe('idle');
+    expect(mutation.error()).toBeUndefined();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it('should abort active AbortSignal on DestroyRef teardown and ignore abort rejection', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let capturedSignal!: AbortSignal;
+    const onError = vi.fn();
+    const onSettled = vi.fn();
+
+    let mutation!: ReturnType<typeof mutationSignal<void, string>>;
+    runInInjectionContext(childInjector, () => {
+      mutation = mutationSignal(
+        (_input, { signal }) => {
+          capturedSignal = signal;
+          return new Promise<string>((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+        },
+        { onError, onSettled },
+      );
+    });
+
+    const p = mutation.mutate();
+    expect(capturedSignal.aborted).toBe(false);
+
+    childInjector.destroy();
+    expect(capturedSignal.aborted).toBe(true);
+
+    expect(await p).toBeUndefined();
+    expect(mutation.error()).toBeUndefined();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
 });

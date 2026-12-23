@@ -17,10 +17,11 @@ describe('testing ng-add schematic', () => {
   function createWorkspaceTree(options?: {
     inDependencies?: boolean;
     vitestVersion?: string;
+    angularVersion?: string;
   }): Tree {
     const tree = Tree.empty();
     const dependencies: Record<string, string> = {
-      '@angular/core': '^22.0.0',
+      '@angular/core': options?.angularVersion ?? '^22.0.0',
     };
     if (options?.inDependencies) {
       dependencies['@angular-helpers/testing'] = '^22.3.0';
@@ -43,6 +44,33 @@ describe('testing ng-add schematic', () => {
     );
     return tree;
   }
+
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/testing', collectionPath);
+      const tree = createWorkspaceTree({ angularVersion, vitestVersion: '^4.0.0' });
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/testing', collectionPath);
+    const tree = createWorkspaceTree({ angularVersion: '^19.0.0', vitestVersion: '^4.0.0' });
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+  });
 
   it('adds @angular-helpers/testing to devDependencies and verifies Vitest compatibility', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/testing', collectionPath);

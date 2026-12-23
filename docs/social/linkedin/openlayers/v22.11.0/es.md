@@ -1,0 +1,47 @@
+---
+package: openlayers
+release: 22.11.0
+lang: es
+title: 'Extensibilidad GIS Open/Closed e hidratación SSR en Angular 22 con OpenLayers'
+status: ready
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0'
+image: 'apps/web/public/assets/social/spotlights/openlayers.png'
+tags: ['Angular', 'OpenLayers', 'GIS', 'InyeccionDeDependencias', 'TypeScript']
+---
+
+Mantener un `switch (layerConfig.type)` gigante dentro de un servicio de mapas funciona hasta que tu equipo necesita una capa raster personalizada o un formato geoespacial propio.
+
+En `@angular-helpers/openlayers@22.11.0`, las mejoras de SSR e hidratación se suman a nuestros registros basados en DI de Angular — `OL_LAYER_FACTORIES`, `OL_FORMAT_FACTORIES`, `provideLayerFactories()` y `provideFormatFactories()` — para extender capas y formatos sin tocar el código interno de la librería:
+
+```typescript
+import { ApplicationConfig } from '@angular/core';
+import {
+  OL_LAYER_FACTORIES,
+  provideLayerFactories,
+  provideFormatFactories,
+} from '@angular-helpers/openlayers/layers';
+import TileLayer from 'ol/layer/Tile';
+import GeoJSON from 'ol/format/GeoJSON';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideLayerFactories({
+      customRaster: (config) => new TileLayer({ opacity: config.opacity ?? 1 }),
+    }),
+    provideFormatFactories({
+      customGeoJson: (options) => new GeoJSON(options),
+    }),
+  ],
+};
+```
+
+Ventajas de este patrón en aplicaciones GIS:
+
+- Principio Abierto/Cerrado: añade capas o formatos propios sin modificar `OlLayerService`.
+- Los builders por defecto (`vector`, `heatmap`, `tile`, `image`, `geojson`, `topojson`, `kml`) se combinan automáticamente.
+- Comportamiento SSR e hidratación reforzado con tipos estrictos de TypeScript en los servicios de capas.
+
+Resumen completo y guía de migración:
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0
+
+#Angular #OpenLayers #GIS #InyeccionDeDependencias #TypeScript

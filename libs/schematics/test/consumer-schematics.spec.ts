@@ -12,26 +12,32 @@ function createAngularWorkspaceTree(options?: {
   includeAppConfig?: boolean;
   sourceRoot?: string;
   projectName?: string;
+  angularVersion?: string;
+  includePackageJson?: boolean;
 }): Tree {
   const includeAppConfig = options?.includeAppConfig ?? true;
   const sourceRoot = options?.sourceRoot ?? 'src';
   const projectName = options?.projectName ?? 'app';
+  const angularVersion = options?.angularVersion ?? '^22.0.0';
+  const includePackageJson = options?.includePackageJson ?? true;
 
   const tree = Tree.empty();
-  tree.create(
-    'package.json',
-    JSON.stringify(
-      {
-        name: 'consumer-app',
-        dependencies: {
-          '@angular/core': '^22.0.0',
-          '@angular/common': '^22.0.0',
+  if (includePackageJson) {
+    tree.create(
+      'package.json',
+      JSON.stringify(
+        {
+          name: 'consumer-app',
+          dependencies: {
+            '@angular/core': angularVersion,
+            '@angular/common': angularVersion,
+          },
         },
-      },
-      null,
-      2,
-    ) + '\n',
-  );
+        null,
+        2,
+      ) + '\n',
+    );
+  }
   tree.create(
     'angular.json',
     JSON.stringify(
@@ -74,12 +80,45 @@ describe('@angular-helpers/schematics published artifact', () => {
     expect(pkg.publishConfig).toEqual({ access: 'public' });
     expect(pkg.schematics).toBe('./collection.json');
     expect(pkg.devDependencies).toBeUndefined();
+    expect(pkg.peerDependencies).toEqual({
+      '@angular-devkit/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+      '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
+    });
     expect(JSON.stringify(pkg)).not.toContain('catalog:');
     expect(fs.existsSync(path.join(distDir, 'README.md'))).toBe(true);
   });
 });
 
 describe('ng-add schematic', () => {
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+      const tree = createAngularWorkspaceTree({ angularVersion });
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ angularVersion: '^19.0.0' });
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/common'))).toBe(
+      true,
+    );
+  });
   it('installs @angular-helpers/browser-web-apis and wires provideBrowserWebApis() into app.config.ts', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
     const tree = createAngularWorkspaceTree();
@@ -219,9 +258,11 @@ describe('api-service schematic', () => {
 });
 
 describe('signal-store schematic', () => {
-  it('generates a zoneless Angular 22 signal store and spec file', async () => {
+  it('generates a zoneless signal store backed by @angular-helpers/core/state and adds core dependency', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
     const tree = createAngularWorkspaceTree();
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
 
     const result = await runner.runSchematic('signal-store', { name: 'todos' }, tree);
 
@@ -231,19 +272,41 @@ describe('signal-store schematic', () => {
     expect(result.files).toContain(storePath);
     expect(result.files).toContain(specPath);
 
+    const pkg = JSON.parse(result.readContent('package.json'));
+    expect(pkg.dependencies['@angular-helpers/core']).toBeDefined();
+    expect(logs.some((line) => line.includes('@angular-helpers/core'))).toBe(true);
+
     const storeContent = result.readContent(storePath);
+    expect(storeContent).toContain(
+      "import { patchState, signalState } from '@angular-helpers/core/state';",
+    );
     expect(storeContent).toContain('export interface TodosItem');
     expect(storeContent).toContain('export interface TodosState');
     expect(storeContent).toContain("providedIn: 'root'");
     expect(storeContent).toContain('export class TodosStore');
-    expect(storeContent).toContain('this._items.asReadonly()');
+    expect(storeContent).toContain('signalState<TodosState>(initialState)');
+    expect(storeContent).toContain('patchState(this._state');
     expect(storeContent).toContain('readonly count = computed(');
     expect(storeContent).toContain('readonly selectedItem = computed<TodosItem | null>(');
+    expect(storeContent).not.toContain('Angular 22');
     expect(storeContent).not.toContain('.mutate(');
 
     const specContent = result.readContent(specPath);
     expect(specContent).toContain("describe('TodosStore'");
     expect(specContent).toContain('TestBed.inject(TodosStore)');
+    expect(specContent).toContain('expect(store.state()).toEqual(');
+  });
+
+  it('logs clear guidance when package.json is missing', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ includePackageJson: false });
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const result = await runner.runSchematic('signal-store', { name: 'todos' }, tree);
+
+    expect(result.files).toContain('/src/app/stores/todos/todos.store.ts');
+    expect(logs.some((line) => line.includes('@angular-helpers/core'))).toBe(true);
   });
 
   it('supports custom --entity, --flat, --path, and --skipTests options', async () => {

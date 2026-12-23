@@ -53,45 +53,37 @@ export const HOME_CODE_TABS: readonly CodeTab[] = [
     installCmd: 'pnpm add @angular-helpers/browser-web-apis',
     docsLink: '/docs/browser-web-apis',
     demoLink: '/demo/browser-apis',
-    raw: `import { Component, inject } from '@angular/core';
-import { GeolocationService } from '@angular-helpers/browser-web-apis';
+    raw: `import { Component } from '@angular/core';
+import { injectGeolocation } from '@angular-helpers/browser-web-apis';
 
 @Component({
   template: \`
-    @if (geo.loading()) {
+    @if (geo.watching() && !geo.position()) {
       <p>Locating...</p>
-    } @else if (geo.coords()) {
-      <p>You are at: {{ geo.coords().lat }}, {{ geo.coords().lon }}</p>
+    } @else if (geo.position()) {
+      <p>Lat: {{ geo.position()?.coords.latitude }}</p>
+      <p>Lng: {{ geo.position()?.coords.longitude }}</p>
     }
-  \`
+  \`,
 })
 export class MapComponent {
-  // Pure magic: Inject and you get reactive state.
-  geo = inject(GeolocationService);
-
-  constructor() {
-    this.geo.requestPermissionAndWatch();
-  }
+  readonly geo = injectGeolocation({ watch: true });
 }`,
-    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component, inject <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
-<span class="c-kw">import</span> <span class="c-brace">{</span> GeolocationService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/browser-web-apis'</span><span class="c-punc">;</span>
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> injectGeolocation <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/browser-web-apis'</span><span class="c-punc">;</span>
 
 <span class="c-kw">@Component</span><span class="c-punc">({</span>
   template<span class="c-punc">:</span> <span class="c-str">\`
-    @if (geo.loading()) {
+    @if (geo.watching() &amp;&amp; !geo.position()) {
       &lt;p&gt;Locating...&lt;/p&gt;
-    } @else if (geo.coords()) {
-      &lt;p&gt;You are at: {{ geo.coords().lat }}, {{ geo.coords().lon }}&lt;/p&gt;
+    } @else if (geo.position()) {
+      &lt;p&gt;Lat: {{ geo.position()?.coords.latitude }}&lt;/p&gt;
+      &lt;p&gt;Lng: {{ geo.position()?.coords.longitude }}&lt;/p&gt;
     }
-  \`</span>
+  \`</span><span class="c-punc">,</span>
 <span class="c-punc">})</span>
 <span class="c-kw">export class</span> <span class="c-type">MapComponent</span> <span class="c-brace">{</span>
-  <span class="c-com">// Pure magic: Inject and you get reactive state.</span>
-  <span class="c-var bg-base-content/5 px-1 rounded">geo <span class="c-punc">=</span> inject<span class="c-punc">(</span>GeolocationService<span class="c-punc">);</span></span>
-
-  <span class="c-fn">constructor</span><span class="c-punc">() {</span>
-    <span class="c-kw">this</span><span class="c-punc">.</span>geo<span class="c-punc">.</span>requestPermissionAndWatch<span class="c-punc">();</span>
-  <span class="c-punc">}</span>
+  <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">readonly</span> geo <span class="c-punc">=</span> injectGeolocation<span class="c-punc">({</span> watch<span class="c-punc">:</span> <span class="c-kw">true</span> <span class="c-brace">}</span><span class="c-punc">);</span></span>
 <span class="c-brace">}</span>`,
   },
   {
@@ -104,7 +96,7 @@ export class MapComponent {
 import { form, required } from '@angular/forms/signals';
 import { strongPassword, hibpPassword, safeHtml } from '@angular-helpers/security/signal-forms';
 
-@Component({ /* ... */ })
+@Component({ template: \`<form><input type="password" /></form>\` })
 export class SecurityDemoComponent {
   readonly model = signal({ password: '', bio: '' });
 
@@ -119,7 +111,7 @@ export class SecurityDemoComponent {
 <span class="c-kw">import</span> <span class="c-brace">{</span> form, required <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/forms/signals'</span><span class="c-punc">;</span>
 <span class="c-kw">import</span> <span class="c-brace">{</span> strongPassword, hibpPassword, safeHtml <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/security/signal-forms'</span><span class="c-punc">;</span>
 
-<span class="c-kw">@Component</span><span class="c-punc">({</span> <span class="c-com">/* ... */</span> <span class="c-punc">})</span>
+<span class="c-kw">@Component</span><span class="c-punc">({</span> template<span class="c-punc">:</span> <span class="c-str">\`&lt;form&gt;&lt;input type="password" /&gt;&lt;/form&gt;\`</span> <span class="c-punc">})</span>
 <span class="c-kw">export class</span> <span class="c-type">SecurityDemoComponent</span> <span class="c-brace">{</span>
   <span class="c-kw">readonly</span> model <span class="c-punc">=</span> signal<span class="c-punc">({</span> password<span class="c-punc">:</span> <span class="c-str">''</span><span class="c-punc">,</span> bio<span class="c-punc">:</span> <span class="c-str">''</span> <span class="c-brace">}</span><span class="c-punc">);</span>
 
@@ -137,7 +129,8 @@ export class SecurityDemoComponent {
     installCmd: 'pnpm add @angular-helpers/storage',
     docsLink: '/docs/storage',
     demoLink: '/demo/storage',
-    raw: `import { injectStorageSignal } from '@angular-helpers/storage';
+    raw: `import { Component } from '@angular/core';
+import { injectStorageSignal } from '@angular-helpers/storage';
 
 @Component({
   template: \`
@@ -160,7 +153,8 @@ export class PrefsComponent {
     }));
   }
 }`,
-    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> injectStorageSignal <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/storage'</span><span class="c-punc">;</span>
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> injectStorageSignal <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/storage'</span><span class="c-punc">;</span>
 
 <span class="c-kw">@Component</span><span class="c-punc">({</span>
   template<span class="c-punc">:</span> <span class="c-str">\`
@@ -334,9 +328,20 @@ export class PlatformAwareComponent {
     npmPackage: '@angular-helpers/testing',
     installCmd: 'pnpm add @angular-helpers/testing',
     docsLink: '/docs/testing',
-    raw: `import { render, provideMockService } from '@angular-helpers/testing';
-import { UserCardComponent } from './user-card.component';
-import { AnalyticsService } from './analytics.service';
+    raw: `import { Component, Injectable, input } from '@angular/core';
+import { expect, it } from 'vitest';
+import { render, provideMockService } from '@angular-helpers/testing';
+
+@Injectable()
+class AnalyticsService {
+  track(_event: string): void {}
+}
+
+@Component({ template: \`<p>{{ name() }} ({{ role() }})</p>\` })
+class UserCardComponent {
+  readonly name = input.required<string>();
+  readonly role = input('Member');
+}
 
 it('renders user card with typed signal inputs', async () => {
   const { getByText } = await render(UserCardComponent, {
@@ -346,9 +351,20 @@ it('renders user card with typed signal inputs', async () => {
 
   expect(getByText('Alice')).toBeDefined();
 });`,
-    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> render, provideMockService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/testing'</span><span class="c-punc">;</span>
-<span class="c-kw">import</span> <span class="c-brace">{</span> UserCardComponent <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'./user-card.component'</span><span class="c-punc">;</span>
-<span class="c-kw">import</span> <span class="c-brace">{</span> AnalyticsService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'./analytics.service'</span><span class="c-punc">;</span>
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component, Injectable, input <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> expect, it <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'vitest'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> render, provideMockService <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/testing'</span><span class="c-punc">;</span>
+
+<span class="c-kw">@Injectable</span><span class="c-punc">()</span>
+<span class="c-kw">class</span> <span class="c-type">AnalyticsService</span> <span class="c-brace">{</span>
+  <span class="c-fn">track</span><span class="c-punc">(</span>_event<span class="c-punc">:</span> string<span class="c-punc">):</span> <span class="c-kw">void</span> <span class="c-brace">{}</span>
+<span class="c-brace">}</span>
+
+<span class="c-kw">@Component</span><span class="c-punc">({</span> template<span class="c-punc">:</span> <span class="c-str">\`&lt;p&gt;{{ name() }} ({{ role() }})&lt;/p&gt;\`</span> <span class="c-punc">})</span>
+<span class="c-kw">class</span> <span class="c-type">UserCardComponent</span> <span class="c-brace">{</span>
+  <span class="c-kw">readonly</span> name <span class="c-punc">=</span> input<span class="c-punc">.</span>required<span class="c-punc">&lt;</span>string<span class="c-punc">&gt;();</span>
+  <span class="c-kw">readonly</span> role <span class="c-punc">=</span> input<span class="c-punc">(</span><span class="c-str">'Member'</span><span class="c-punc">);</span>
+<span class="c-brace">}</span>
 
 it<span class="c-punc">(</span><span class="c-str">'renders user card with typed signal inputs'</span><span class="c-punc">,</span> <span class="c-kw">async</span> <span class="c-punc">() =&gt; {</span>
   <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">const</span> <span class="c-brace">{</span> getByText <span class="c-brace">}</span> <span class="c-punc">=</span> <span class="c-kw">await</span> render<span class="c-punc">(</span>UserCardComponent<span class="c-punc">, {</span>
