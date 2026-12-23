@@ -1,5 +1,6 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import {
+  checkAngularPeerDependency,
   checkPeerDependencyRange,
   ensureDevDependency,
   schedulePackageInstall,
@@ -17,12 +18,7 @@ const DEFAULT_VERSION = '^22.3.0';
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
-    checkPeerDependencyRange(tree, context, {
-      packageName: '@angular/core',
-      expectedMajors: [22],
-      rangeLabel: '^22.0.0',
-      required: true,
-    });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
     const modified = ensureDevDependency(tree, PACKAGE_NAME, DEFAULT_VERSION);
     if (modified) {

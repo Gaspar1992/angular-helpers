@@ -23,6 +23,8 @@ const CATEGORY_ICONS: Record<ServiceCategory, string> = {
   experimental: '🧪',
   security: '🔐',
   platform: '🖥️',
+  signals: '⚡',
+  state: '🧠',
   workers: '⚙️',
   'ol-core': '🗺️',
   'ol-layers': '📐',
@@ -43,6 +45,8 @@ const CATEGORY_LABELS: Record<ServiceCategory, string> = {
   experimental: 'Experimental APIs',
   security: 'Security & Permissions',
   platform: 'Platform',
+  signals: 'Signal Primitives',
+  state: 'Signal State',
   workers: 'Workers & Transferables',
   'ol-core': 'Core',
   'ol-layers': 'Layers',
@@ -99,6 +103,8 @@ export function generateServiceGroups(
   // Convert to ServiceGroup array with deterministic order
   const categoryOrder: ServiceCategory[] = [
     'platform',
+    'signals',
+    'state',
     'workers',
     'media-device',
     'observer',

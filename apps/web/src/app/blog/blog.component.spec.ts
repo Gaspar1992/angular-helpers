@@ -65,10 +65,11 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const workerHttpBtn = Array.from(
-      el.querySelectorAll<HTMLButtonElement>('[role="group"] button'),
-    ).find((btn) => btn.textContent?.trim() === 'worker-http');
+    const workerHttpBtn = el.querySelector<HTMLButtonElement>(
+      '[role="group"] button[data-topic="worker-http"]',
+    );
     expect(workerHttpBtn).toBeDefined();
+    expect(workerHttpBtn).not.toBeNull();
 
     workerHttpBtn?.click();
     fixture.detectChanges();
@@ -77,12 +78,46 @@ describe('BlogComponent', () => {
     const expectedCount = BLOG_POSTS.filter((p) =>
       p.tags.some((t) => t.toLowerCase() === 'worker-http'),
     ).length;
+    expect(workerHttpBtn?.textContent).toContain(String(expectedCount));
     expect(el.querySelectorAll('article').length).toBe(expectedCount);
     expect(workerHttpBtn?.getAttribute('aria-pressed')).toBe('true');
     expect(router.url).toContain('topic=worker-http');
     expect(announceMock).toHaveBeenCalledWith(
       expect.stringContaining(`Filtered by worker-http. Showing ${expectedCount}`),
     );
+  });
+
+  it('renders dynamic topic chips with counts, featured lead card when unfiltered, and reading times on every card', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[role="group"] button[data-topic]'),
+    );
+    const topicValues = new Set(topicButtons.map((btn) => btn.getAttribute('data-topic')));
+    for (const expected of ['all', 'signals', 'release', 'yjs', 'testing']) {
+      expect(topicValues.has(expected)).toBe(true);
+    }
+
+    // Featured lead card in unfiltered state
+    const featuredCards = el.querySelectorAll('article[data-featured="true"]');
+    expect(featuredCards.length).toBe(1);
+    expect(featuredCards[0].textContent).toContain(BLOG_POSTS[0].title);
+
+    // Every card displays reading time
+    const cards = Array.from(el.querySelectorAll('article'));
+    for (const card of cards) {
+      expect(card.textContent).toMatch(/\d+\s+min read/);
+    }
+
+    // Filtering removes featured lead card treatment
+    const signalsBtn = el.querySelector<HTMLButtonElement>(
+      '[role="group"] button[data-topic="signals"]',
+    );
+    signalsBtn?.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
   });
 
   it('filters by search query, shows empty state when none match, and clears filters', async () => {

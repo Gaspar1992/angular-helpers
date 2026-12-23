@@ -1,6 +1,8 @@
 ---
 title: 'Collaborative Angular Apps with @angular-helpers/yjs: Signals and Multi-Doc DI'
 publishedAt: '2026-12-19'
+tags: ['yjs', 'crdt', 'angular', 'signals', 'collaboration', 'offline-first']
+package: 'yjs'
 excerpt: 'Learn how @angular-helpers/yjs bridges Yjs CRDT shared types directly to Angular Signals, manages multi-document rooms with YjsDocService and provideYjsDoc(), and wires WebSocket sync and IndexedDB persistence.'
 ---
 
@@ -22,7 +24,7 @@ Use `provideYjsDoc(name?)` at the component or route level to bind `YJS_DOC` to 
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { YJS_DOC, provideYjsDoc, yjsMapSignal } from '@angular-helpers/yjs';
+import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
 
 interface NoteMeta {
   title: string;
@@ -40,7 +42,7 @@ interface NoteMeta {
 })
 export class CollabNoteComponent {
   private readonly doc = inject(YJS_DOC);
-  readonly meta = yjsMapSignal<NoteMeta>(this.doc.getMap('meta'), {
+  readonly meta = yjsSignal<NoteMeta>(this.doc.getMap('meta'), {
     initialValue: { title: 'Untitled Note', updatedBy: 'anonymous' },
     batching: 'microtask',
   });
@@ -63,7 +65,7 @@ export class CollabNoteComponent {
 
 `@angular-helpers/yjs` also ships:
 
-- `yjsArraySignal(yArray)` and `yjsTextSignal(yText)` for lists and rich/plain text.
+- `yjsSignal(yArray)` and `yjsSignal(yText)` for lists and rich/plain text.
 - `yjsUndoSignal(scope)` wrapping `Y.UndoManager` with reactive `canUndo()` and `canRedo()` signals plus `undo()` / `redo()` methods.
 - `YjsTextDirective` for binding collaborative `Y.Text` directly to `<input>` and `<textarea>` elements while preserving cursor positions.
 

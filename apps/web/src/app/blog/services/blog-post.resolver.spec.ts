@@ -1,8 +1,8 @@
 import { TransferState } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
-import { of, firstValueFrom } from 'rxjs';
+import { of, throwError, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import {
   createBlogPostStateKey,
@@ -78,12 +78,47 @@ describe('sanitizeBlogHtml', () => {
         ),
     } as unknown as HttpClient;
 
-    expect(await firstValueFrom(fetchBlogPost('bad slug!', http, sanitizer, seo))).toBeNull();
-    expect(await firstValueFrom(fetchBlogPost('missing', http, sanitizer, seo))).toBeNull();
+    const badSlugRes = await firstValueFrom(fetchBlogPost('bad slug!', http, sanitizer, seo));
+    expect(badSlugRes).toEqual({ status: 'not-found', slug: 'bad slug!' });
 
-    const post = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
-    expect(post?.meta.title).toBe('Test Post');
-    expect(post?.meta.tags).toEqual(['angular', 'signals']);
+    const html404Res = await firstValueFrom(fetchBlogPost('missing', http, sanitizer, seo));
+    expect(html404Res).toEqual({ status: 'not-found', slug: 'missing' });
+
+    const res = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    if (res.status === 'found') {
+      expect(res.post.meta.title).toBe('Test Post');
+      expect(res.post.meta.tags).toEqual(['angular', 'signals']);
+    }
+  });
+
+  it('fetchBlogPost distinguishes HTTP 500 and offline errors from HTTP 404 not-found', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const serverError = new HttpErrorResponse({ status: 500, statusText: 'Server Error' });
+    const offlineError = new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' });
+    const notFoundError = new HttpErrorResponse({ status: 404, statusText: 'Not Found' });
+
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => serverError))
+        .mockReturnValueOnce(throwError(() => offlineError))
+        .mockReturnValueOnce(throwError(() => notFoundError)),
+    } as unknown as HttpClient;
+
+    const res500 = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(res500.status).toBe('error');
+    if (res500.status === 'error') {
+      expect(res500.error).toBe(serverError);
+    }
+
+    const resOffline = await firstValueFrom(fetchBlogPost('valid-slug', http, sanitizer, seo));
+    expect(resOffline.status).toBe('error');
+
+    const res404 = await firstValueFrom(fetchBlogPost('missing-slug', http, sanitizer, seo));
+    expect(res404).toEqual({ status: 'not-found', slug: 'missing-slug' });
   });
 
   it('fetchBlogPost strips leading H1, parses multiline tags, GFM callouts, TOC and reading time', async () => {
@@ -114,7 +149,9 @@ tags:
       get: vi.fn().mockReturnValueOnce(of(md)),
     } as unknown as HttpClient;
 
-    const post = await firstValueFrom(fetchBlogPost('modern-angular', http, sanitizer, seo));
+    const res = await firstValueFrom(fetchBlogPost('modern-angular', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const post = res.status === 'found' ? res.post : null;
     expect(post?.meta.publishedAt).toBe('2026-07-01');
     expect(post?.meta.excerpt).toBe('Short desc');
     expect(post?.meta.tags).toEqual(['angular', 'dx']);
@@ -187,8 +224,9 @@ fn main() {}
       get: vi.fn().mockReturnValueOnce(of(md)),
     } as unknown as HttpClient;
 
-    const post = await firstValueFrom(fetchBlogPost('multi-regions', http, sanitizer, seo));
-    const htmlStr = String(post?.html ?? '');
+    const res = await firstValueFrom(fetchBlogPost('multi-regions', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const htmlStr = res.status === 'found' ? String(res.post.html ?? '') : '';
 
     expect(htmlStr).toContain(
       '<pre tabindex="0" role="region" aria-label="TypeScript code example 1">',
@@ -199,6 +237,48 @@ fn main() {}
     );
     expect(htmlStr).toContain(
       '<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table 2">',
+    );
+  });
+
+  it('passes publishedTime, author, tags, imageAlt, and BlogPosting JSON-LD to SeoService', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: Signal Primitives
+publishedAt: 2026-12-21
+tags: [core, angular, signals]
+excerpt: Practical tour of core signal primitives.
+---
+
+Body content.`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    await firstValueFrom(fetchBlogPost('signal-primitives', http, sanitizer, seo));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Signal Primitives',
+        description: 'Practical tour of core signal primitives.',
+        url: '/blog/signal-primitives',
+        type: 'article',
+        publishedTime: '2026-12-21',
+        author: 'Gaspar Rodriguez',
+        tags: ['core', 'angular', 'signals'],
+        imageAlt: 'Signal Primitives — Angular Helpers',
+        jsonLd: expect.objectContaining({
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: 'Signal Primitives',
+          description: 'Practical tour of core signal primitives.',
+          datePublished: '2026-12-21',
+          url: 'https://gaspar1992.github.io/angular-helpers/blog/signal-primitives',
+          keywords: ['core', 'angular', 'signals'],
+        }),
+      }),
     );
   });
 });
@@ -239,6 +319,125 @@ Body content`;
     expect(meta.tags).toEqual(['worker-http', 'browser-web-apis', 'storage']);
     expect(meta.package).toBe('@angular-helpers/worker-http');
   });
+
+  it('parses multiline bracketed YAML tag arrays', () => {
+    const raw = `---
+title: Wrapped Tags
+tags:
+  [
+    'release',
+    'angular',
+    'browser-web-apis',
+  ]
+package: 'browser-web-apis'
+---
+
+Body content`;
+
+    const { meta } = parseFrontmatter(raw);
+    expect(meta.tags).toEqual(['release', 'angular', 'browser-web-apis']);
+    expect(meta.package).toBe('browser-web-apis');
+  });
+});
+
+describe('fetchBlogPost BLOG_POSTS fallback merging', () => {
+  it('merges BLOG_POSTS metadata as fallback when frontmatter omits tags, publishedAt, excerpt, and title', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateMetadataSpy = vi.spyOn(seo, 'updateMetadata');
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of('# Article Body\n\nSome content.')),
+    } as unknown as HttpClient;
+
+    const slug = 'core-signal-primitives-previous-signal-and-worker-pool';
+    const result = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+    expect(result.status).toBe('found');
+    const post = result.status === 'found' ? result.post : null;
+
+    expect(post?.meta.title).toBe(
+      'Signal Primitives, SSR Platform Guards, and Worker Pools in @angular-helpers/core',
+    );
+    expect(post?.meta.publishedAt).toBe('2026-12-21');
+    expect(post?.meta.tags).toEqual([
+      'core',
+      'angular',
+      'signals',
+      'previousSignal',
+      'debouncedSignal',
+      'web-workers',
+      'ssr',
+    ]);
+    expect(post?.meta.excerpt).toContain('@angular-helpers/core');
+    expect(updateMetadataSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keywords: 'core, angular, signals, previousSignal, debouncedSignal, web-workers, ssr',
+        url: `/blog/${slug}`,
+      }),
+    );
+  });
+
+  it('falls back to BLOG_POSTS tags when frontmatter declares an empty tags array', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const http = {
+      get: vi.fn().mockReturnValueOnce(
+        of(`---
+title: Custom Frontmatter Title
+tags: []
+---
+
+Body content`),
+      ),
+    } as unknown as HttpClient;
+
+    const slug = 'yjs-collaborative-signals-and-multi-doc-di';
+    const result = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+    expect(result.status).toBe('found');
+    const post = result.status === 'found' ? result.post : null;
+
+    expect(post?.meta.title).toBe('Custom Frontmatter Title');
+    expect(post?.meta.publishedAt).toBe('2026-12-19');
+    expect(post?.meta.tags).toEqual([
+      'yjs',
+      'crdt',
+      'angular',
+      'signals',
+      'collaboration',
+      'offline-first',
+    ]);
+  });
+
+  it('keeps frontmatter values authoritative over BLOG_POSTS including explicit package opt-out', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const http = {
+      get: vi.fn().mockReturnValueOnce(
+        of(`---
+title: Authoritative Title
+publishedAt: '2026-12-23'
+tags: ['custom-tag']
+excerpt: 'Custom excerpt'
+package: 'none'
+---
+
+Body content`),
+      ),
+    } as unknown as HttpClient;
+
+    const slug = 'core-signal-primitives-previous-signal-and-worker-pool';
+    const result = await firstValueFrom(fetchBlogPost(slug, http, sanitizer, seo));
+    expect(result.status).toBe('found');
+    const post = result.status === 'found' ? result.post : null;
+
+    expect(post?.meta.title).toBe('Authoritative Title');
+    expect(post?.meta.publishedAt).toBe('2026-12-23');
+    expect(post?.meta.tags).toEqual(['custom-tag']);
+    expect(post?.meta.excerpt).toBe('Custom excerpt');
+    expect(post?.meta.package).toBe('none');
+  });
 });
 
 describe('fetchBlogPost TransferState and BlogPostCacheService', () => {
@@ -266,13 +465,15 @@ const ssr = true;
     const httpGet = vi.fn().mockReturnValueOnce(of(md));
     const http = { get: httpGet } as unknown as HttpClient;
 
-    const post = await firstValueFrom(
+    const result = await firstValueFrom(
       fetchBlogPost('ssr-article', http, sanitizer, seo, {
         cache,
         transferState,
         isServer: true,
       }),
     );
+    expect(result.status).toBe('found');
+    const post = result.status === 'found' ? result.post : null;
 
     expect(post?.meta.title).toBe('SSR Article');
     expect(httpGet).toHaveBeenCalledWith('content/blog/ssr-article.md', {
@@ -318,7 +519,7 @@ const ssr = true;
     const http = { get: httpGet } as unknown as HttpClient;
     const loadParser = vi.fn();
 
-    const post = await firstValueFrom(
+    const result = await firstValueFrom(
       fetchBlogPost('hydrated-post', http, sanitizer, seo, {
         cache,
         transferState,
@@ -326,6 +527,8 @@ const ssr = true;
         loadParser,
       }),
     );
+    expect(result.status).toBe('found');
+    const post = result.status === 'found' ? result.post : null;
 
     expect(post?.meta.title).toBe('Hydrated Post');
     expect(post?.readingTimeMinutes).toBe(3);
@@ -335,13 +538,15 @@ const ssr = true;
     expect(loadParser).not.toHaveBeenCalled();
     expect(transferState.hasKey(key)).toBe(false);
     expect(cache.has('hydrated-post')).toBe(true);
-    expect(seoSpy).toHaveBeenCalledWith({
-      title: 'Hydrated Post',
-      description: 'From TransferState',
-      keywords: 'angular, hydration',
-      url: '/blog/hydrated-post',
-      type: 'article',
-    });
+    expect(seoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Hydrated Post',
+        description: 'From TransferState',
+        keywords: 'angular, hydration',
+        url: '/blog/hydrated-post',
+        type: 'article',
+      }),
+    );
   });
 
   it('serves repeat visits from BlogPostCacheService without re-fetching or re-parsing', async () => {
@@ -374,8 +579,11 @@ Hello world.
       fetchBlogPost('cached-post', http, sanitizer, seo, { cache, loadParser }),
     );
 
-    expect(first).not.toBeNull();
-    expect(second).toBe(first);
+    expect(first.status).toBe('found');
+    expect(second.status).toBe('found');
+    expect(second.status === 'found' && first.status === 'found' && second.post).toBe(
+      first.status === 'found' ? first.post : null,
+    );
     expect(httpGet).toHaveBeenCalledTimes(1);
     expect(loadParser).toHaveBeenCalledTimes(1);
     expect(seoSpy).toHaveBeenCalledTimes(2);
@@ -392,12 +600,12 @@ Hello world.
     );
 
     expect(toc).toEqual([
-      { id: 'using-signallttgt-amp-rxjs', text: 'Using Signal&lt;T&gt; &amp; RxJS', level: 2 },
+      { id: 'using-signalt-rxjs', text: 'Using Signal<T> & RxJS', level: 2 },
       { id: 'quoted-heading', text: 'Quoted heading', level: 3 },
       { id: 'nested-safe-title', text: 'Nested Safe Title', level: 3 },
     ]);
     for (const item of toc) {
-      expect(item.text).not.toContain('<');
+      expect(item.text).not.toMatch(/<\/?(?:a|span|script)\b/i);
       expect(item.id).not.toContain('<');
     }
   });

@@ -59,6 +59,66 @@ describe('SeoService', () => {
     expect(meta.getTag('name="keywords"')?.content).toBe('angular, security');
   });
 
+  it('writes default 1200x627 dimensions when config.image explicitly resolves to /og-card.png', () => {
+    service.updateMetadata({
+      title: 'Interactive Demos',
+      url: '/demo',
+      image: '/og-card.png',
+    });
+
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+  });
+
+  it('removes stale og:image dimensions for custom images without explicit dimensions and restores defaults on return', () => {
+    service.updateMetadata({
+      title: 'Home',
+      url: '/',
+    });
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+
+    service.updateMetadata({
+      title: 'Custom',
+      url: '/custom',
+      image: '/icon.png',
+    });
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/icon.png',
+    );
+    expect(meta.getTag('property="og:image:width"')).toBeNull();
+    expect(meta.getTag('property="og:image:height"')).toBeNull();
+
+    service.updateMetadata({
+      title: 'Back to Default',
+      url: '/docs',
+    });
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+  });
+
+  it('writes explicit og:image dimensions when provided for a custom image', () => {
+    service.updateMetadata({
+      title: 'Icon Preview',
+      url: '/icon-preview',
+      image: '/icon.png',
+      imageWidth: '512',
+      imageHeight: '512',
+    });
+
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/icon.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('512');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('512');
+  });
+
   it('strips query parameters, hash fragments, and trailing slashes from explicit URLs', () => {
     service.updateMetadata({
       url: '/docs/worker-http/?v=22#entry-points',
@@ -121,5 +181,106 @@ describe('SeoService', () => {
     expect(routerDoc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://gaspar1992.github.io/angular-helpers/docs/storage',
     );
+  });
+
+  it('sets Not Found title and noindex robots tag via setNotFound and clears robots on subsequent valid pages', () => {
+    service.setNotFound('/nonexistent-route-test');
+
+    expect(title.getTitle()).toBe('Not Found — Angular Helpers');
+    expect(meta.getTag('name="robots"')?.content).toBe('noindex, nofollow');
+    expect(meta.getTag('property="og:url"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/nonexistent-route-test',
+    );
+
+    service.updateMetadata({
+      title: 'Core',
+      description: 'Core utilities',
+      url: '/docs/core',
+    });
+
+    expect(title.getTitle()).toBe('Core — Angular Helpers');
+    expect(meta.getTag('name="robots"')).toBeNull();
+  });
+
+  it('emits og:locale and og:image:alt on all routes with defaults and custom overrides', () => {
+    service.updateMetadata({
+      title: 'Core',
+      description: 'Core utilities',
+      url: '/docs/core',
+    });
+
+    expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
+    expect(meta.getTag('property="og:image:alt"')?.content).toBe('Core — Angular Helpers');
+
+    service.updateMetadata({
+      title: 'Core',
+      url: '/docs/core',
+      locale: 'es_ES',
+      imageAlt: 'Custom Core OG image alt',
+    });
+
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(meta.getTag('property="og:image:alt"')?.content).toBe('Custom Core OG image alt');
+  });
+
+  it('emits article:* tags and route-scoped JSON-LD on article routes and cleans them up on non-article routes', () => {
+    const staticScript = doc.createElement('script');
+    staticScript.setAttribute('type', 'application/ld+json');
+    staticScript.textContent = JSON.stringify({ '@type': 'SoftwareApplication' });
+    doc.head.appendChild(staticScript);
+
+    service.updateMetadata({
+      title: 'Worker Pool Deep Dive',
+      description: 'Off-main-thread work in Angular.',
+      url: '/blog/worker-pool',
+      type: 'article',
+      publishedTime: '2026-12-21',
+      author: 'Gaspar Rodriguez',
+      tags: ['angular', 'web-workers', 'angular', ' '],
+      imageAlt: 'Worker Pool Deep Dive — Angular Helpers',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'BlogPosting',
+        headline: 'Worker Pool Deep Dive',
+      },
+    });
+
+    expect(meta.getTag('property="og:type"')?.content).toBe('article');
+    expect(meta.getTag('property="article:published_time"')?.content).toBe('2026-12-21');
+    expect(meta.getTag('property="article:author"')?.content).toBe('Gaspar Rodriguez');
+
+    const articleTags = Array.from(doc.head.querySelectorAll('meta[property="article:tag"]')).map(
+      (el) => el.getAttribute('content'),
+    );
+    expect(articleTags).toEqual(['angular', 'web-workers']);
+
+    const routeJsonLd = doc.head.querySelector(
+      'script[type="application/ld+json"][data-seo-jsonld="route"]',
+    );
+    expect(routeJsonLd).not.toBeNull();
+    expect(JSON.parse(routeJsonLd?.textContent ?? '{}')).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: 'Worker Pool Deep Dive',
+    });
+
+    // Navigate to a non-article route: article:* tags and route JSON-LD must be removed
+    service.updateMetadata({
+      title: 'Documentation',
+      description: 'Docs overview',
+      url: '/docs',
+      type: 'website',
+    });
+
+    expect(meta.getTag('property="article:published_time"')).toBeNull();
+    expect(meta.getTag('property="article:author"')).toBeNull();
+    expect(doc.head.querySelectorAll('meta[property="article:tag"]')).toHaveLength(0);
+    expect(
+      doc.head.querySelector('script[type="application/ld+json"][data-seo-jsonld="route"]'),
+    ).toBeNull();
+
+    // Static SoftwareApplication JSON-LD script must remain intact
+    expect(doc.head.contains(staticScript)).toBe(true);
+    staticScript.remove();
   });
 });
