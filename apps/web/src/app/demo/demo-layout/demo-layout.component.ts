@@ -19,6 +19,7 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
+import { DemoStylesComponent } from '../services/demo-styles.component';
 
 interface DemoSubItem {
   path: string;
@@ -90,12 +91,14 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    DemoStylesComponent,
   ],
   host: {
     '(document:keydown.escape)': 'onDocumentEscape()',
     '(document:click)': 'onDocumentClick($event)',
   },
   template: `
+    <app-demo-styles />
     <div
       class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
     >

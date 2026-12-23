@@ -31,7 +31,7 @@ interface SignupModel {
     DemoCardComponent,
     ScrollableRegionDirective,
   ],
-  styleUrls: ['../services/demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <div class="demo-page">
       <app-demo-hero

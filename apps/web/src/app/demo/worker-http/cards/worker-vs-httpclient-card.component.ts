@@ -98,7 +98,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       }
     </app-demo-card>
   `,
-  styleUrl: '../../services/demo.styles.css',
+  host: { class: 'demo-surface' },
 })
 export class WorkerVsHttpClientCardComponent implements OnDestroy {
   protected readonly demo = WORKER_HTTP_SNIPPETS.workerVsHttpClient;

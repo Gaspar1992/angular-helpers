@@ -11,7 +11,7 @@ type VibrationPattern = 'success' | 'error' | 'notification' | 'doubleTap';
   selector: 'app-vibration-demo',
   providers: [VibrationService],
   imports: [DemoCardComponent, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner

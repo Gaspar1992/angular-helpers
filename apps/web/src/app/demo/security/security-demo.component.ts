@@ -36,7 +36,7 @@ interface LogEntry {
     DemoCardComponent,
     DemoFieldComponent,
   ],
-  styleUrls: ['../services/demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <div class="demo-page">
       <app-demo-hero

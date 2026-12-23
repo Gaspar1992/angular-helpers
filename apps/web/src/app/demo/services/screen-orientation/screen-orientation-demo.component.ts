@@ -22,7 +22,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
   ],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner
