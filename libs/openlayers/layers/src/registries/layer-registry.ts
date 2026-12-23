@@ -1,7 +1,5 @@
-import { InjectionToken, type Provider } from '@angular/core';
+import { InjectionToken, Optional, Self, SkipSelf, type Provider } from '@angular/core';
 import GeoJSON from 'ol/format/GeoJSON';
-import TopoJSON from 'ol/format/TopoJSON';
-import KML from 'ol/format/KML';
 import type FeatureFormat from 'ol/format/Feature';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
@@ -11,17 +9,11 @@ import { getCenter } from 'ol/extent';
 import { Point } from 'ol/geom';
 import type {
   AnyLayerConfig,
-  HeatmapLayerConfig,
   ImageLayerConfig,
   TileLayerConfig,
   VectorLayerConfig,
 } from '../models/layer.types';
-import {
-  buildHeatmapLayer,
-  buildImageLayer,
-  buildTileLayer,
-  buildVectorLayer,
-} from '../utils/layer-builders.util';
+import { buildImageLayer, buildTileLayer, buildVectorLayer } from '../utils/layer-builders.util';
 import { buildImageSource, buildTileSource } from '../utils/source-builders.util';
 import { syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import type { SpiderficationManager } from '../utils/spiderfication.manager';
@@ -37,9 +29,11 @@ export type FormatFactoryRegistry = Record<string, FeatureFormatFactory>;
 
 export const DEFAULT_FORMAT_FACTORIES: FormatFactoryRegistry = {
   geojson: (options) => new GeoJSON(options),
-  topojson: (options) => new TopoJSON(options),
-  kml: () => new KML(),
 };
+
+const OL_FORMAT_FACTORY_OVERRIDES = new InjectionToken<FormatFactoryRegistry[]>(
+  'OL_FORMAT_FACTORY_OVERRIDES',
+);
 
 export const OL_FORMAT_FACTORIES = new InjectionToken<FormatFactoryRegistry>(
   'OL_FORMAT_FACTORIES',
@@ -77,7 +71,7 @@ export function buildClusterSource(
   });
 }
 
-export const DEFAULT_LAYER_FACTORIES: LayerFactoryRegistry = {
+export const CORE_LAYER_FACTORIES: LayerFactoryRegistry = {
   vector: (config, ctx) => {
     const vConfig = config as VectorLayerConfig;
     const vectorSource = ctx.createVectorSource(vConfig, ctx.map);
@@ -107,7 +101,6 @@ export const DEFAULT_LAYER_FACTORIES: LayerFactoryRegistry = {
     }
     return layer;
   },
-  heatmap: (config) => buildHeatmapLayer(config as HeatmapLayerConfig),
   tile: (config) => {
     const tConfig = config as TileLayerConfig;
     return buildTileLayer(tConfig, buildTileSource(tConfig.source));
@@ -118,9 +111,11 @@ export const DEFAULT_LAYER_FACTORIES: LayerFactoryRegistry = {
   },
 };
 
+export const DEFAULT_LAYER_FACTORIES: LayerFactoryRegistry = CORE_LAYER_FACTORIES;
+
 export const OL_LAYER_FACTORIES = new InjectionToken<LayerFactoryRegistry>('OL_LAYER_FACTORIES', {
   providedIn: 'root',
-  factory: () => DEFAULT_LAYER_FACTORIES,
+  factory: () => CORE_LAYER_FACTORIES,
 });
 
 export function provideLayerFactories(factories: LayerFactoryRegistry): Provider {
@@ -131,8 +126,22 @@ export function provideLayerFactories(factories: LayerFactoryRegistry): Provider
 }
 
 export function provideFormatFactories(factories: FormatFactoryRegistry): Provider {
-  return {
-    provide: OL_FORMAT_FACTORIES,
-    useValue: { ...DEFAULT_FORMAT_FACTORIES, ...factories },
-  };
+  return [
+    {
+      provide: OL_FORMAT_FACTORY_OVERRIDES,
+      multi: true,
+      useValue: factories,
+    },
+    {
+      provide: OL_FORMAT_FACTORIES,
+      useFactory: (
+        parent: FormatFactoryRegistry | null,
+        overrides: FormatFactoryRegistry[] | null,
+      ) => Object.assign({}, parent ?? DEFAULT_FORMAT_FACTORIES, ...(overrides ?? [])),
+      deps: [
+        [new Optional(), new SkipSelf(), OL_FORMAT_FACTORIES],
+        [new Optional(), new Self(), OL_FORMAT_FACTORY_OVERRIDES],
+      ],
+    },
+  ];
 }
