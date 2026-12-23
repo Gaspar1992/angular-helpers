@@ -82,6 +82,7 @@ export class PaymentRequestService extends BrowserApiBaseService {
     return result;
   }
 
+  /** Aborts an active payment request flow if the Payment Request API is supported. */
   async abort(methods: PaymentMethodConfig[], details: PaymentDetailsInit): Promise<void> {
     if (!this.isSupported()) return;
     const request = new PaymentRequest(

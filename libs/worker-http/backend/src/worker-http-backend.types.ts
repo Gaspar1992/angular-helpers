@@ -70,6 +70,58 @@ export interface WorkerRoute {
 export type WorkerFallbackStrategy = 'main-thread' | 'error';
 
 /**
+ * Structured-clone-safe entry for a serialized `FormData` body.
+ */
+export interface SerializedFormDataEntry {
+  readonly name: string;
+  readonly value: string | Blob;
+  readonly filename?: string;
+}
+
+/**
+ * Structured-clone-safe descriptor for a `FormData` request body.
+ */
+export interface SerializedFormDataBody {
+  readonly __workerHttpBodyType: 'form-data';
+  readonly entries: readonly SerializedFormDataEntry[];
+}
+
+/**
+ * Structured-clone-safe descriptor for a `URLSearchParams` request body.
+ */
+export interface SerializedUrlSearchParamsBody {
+  readonly __workerHttpBodyType: 'url-search-params';
+  readonly value: string;
+}
+
+/**
+ * Non-terminal progress event emitted by the worker when `reportProgress` is enabled.
+ */
+export interface SerializableSentEvent {
+  readonly kind: 'sent';
+}
+
+export interface SerializableHeaderEvent {
+  readonly kind: 'response-header';
+  readonly status: number;
+  readonly statusText: string;
+  readonly headers: Record<string, string[]>;
+  readonly url: string;
+}
+
+export interface SerializableDownloadProgressEvent {
+  readonly kind: 'download-progress';
+  readonly loaded: number;
+  readonly total?: number;
+  readonly partialText?: string;
+}
+
+export type SerializableProgressEvent =
+  | SerializableSentEvent
+  | SerializableHeaderEvent
+  | SerializableDownloadProgressEvent;
+
+/**
  * Serializable HTTP request — POJO version of Angular's HttpRequest.
  * Structured-clone safe: no classes, no functions, no prototype chains.
  */
@@ -81,6 +133,7 @@ export interface SerializableRequest {
   body: unknown;
   responseType: 'json' | 'text' | 'blob' | 'arraybuffer';
   withCredentials: boolean;
+  reportProgress?: boolean;
   context: Record<string, unknown>;
 }
 
@@ -93,4 +146,10 @@ export interface SerializableResponse {
   headers: Record<string, string[]>;
   body: unknown;
   url: string;
+  /**
+   * Explicitly indicates whether the response succeeded.
+   * When omitted, defaults to `status >= 200 && status < 300`.
+   * Set to `false` on 2xx JSON parse failures so `WorkerHttpBackend` emits `HttpErrorResponse`.
+   */
+  ok?: boolean;
 }

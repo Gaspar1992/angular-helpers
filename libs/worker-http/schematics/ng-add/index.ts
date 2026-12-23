@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   addProviderToAppConfig,
+  checkAngularPeerDependency,
   getDefaultProject,
   readJson,
   schedulePackageInstall,
@@ -17,14 +18,18 @@ const PACKAGE_NAME = '@angular-helpers/worker-http';
  * ng-add schematic for @angular-helpers/worker-http
  *
  * Performs the following setup:
- * 1. Copies http-api.worker.ts template to workerPath
- * 2. Creates tsconfig.worker.json without polluting root tsconfig.json
- * 3. Adds provideWorkerHttpClient() to app.config.ts
- * 4. Optionally configures esbuild plugin in angular.json
- * 5. Schedules package installation
+ * 1. Verifies optional @angular/core and @angular/common (Angular 20-22) peer compatibility
+ * 2. Copies http-api.worker.ts template to workerPath
+ * 3. Creates tsconfig.worker.json without polluting root tsconfig.json
+ * 4. Adds provideWorkerHttpClient() to app.config.ts
+ * 5. Optionally configures esbuild plugin in angular.json
+ * 6. Schedules package installation
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: false });
+    checkAngularPeerDependency(tree, context, { packageName: '@angular/common', required: false });
+
     const workerPath = options.workerPath ?? 'src/app/workers/http-api.worker.ts';
     const project = options.project ?? getDefaultProject(tree);
 

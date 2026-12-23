@@ -1,8 +1,8 @@
 import '@angular/compiler';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, HttpContext } from '@angular/common/http';
-import { of } from 'rxjs';
+import { HttpClient, HttpContext, type HttpEvent, type HttpResponse } from '@angular/common/http';
+import { Observable, of } from 'rxjs';
 import { WorkerHttpClient } from './worker-http-client';
 import { WORKER_TARGET, WORKER_HTTP_SIGNAL, WORKER_HTTP_TIMEOUT } from './worker-http-tokens';
 
@@ -146,5 +146,258 @@ describe('WorkerHttpClient', () => {
     expect(() => legacyClient.query('/api/search', { q: 'angular' })).toThrow(
       /WorkerHttpClient\.query\(\) requires Angular 22 or newer/,
     );
+  });
+
+  it('provides full TypeScript overloads for observe x responseType across all HTTP methods', () => {
+    interface User {
+      id: number;
+    }
+
+    // get
+    expectTypeOf(client.get<User>('/u')).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.get<User>('/u', { observe: 'body', responseType: 'json' })).toEqualTypeOf<
+      Observable<User>
+    >();
+    expectTypeOf(client.get('/u', { responseType: 'text' })).toEqualTypeOf<Observable<string>>();
+    expectTypeOf(client.get('/u', { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.get('/u', { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.get<User>('/u', { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(client.get('/u', { observe: 'response', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpResponse<string>>
+    >();
+    expectTypeOf(client.get('/u', { observe: 'response', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpResponse<Blob>>
+    >();
+    expectTypeOf(
+      client.get('/u', { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.get<User>('/u', { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.get('/u', { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.get('/u', { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.get('/u', { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // post
+    expectTypeOf(client.post<User>('/u', {})).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.post('/u', {}, { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.post('/u', {}, { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.post('/u', {}, { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.post<User>('/u', {}, { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(
+      client.post('/u', {}, { observe: 'response', responseType: 'text' }),
+    ).toEqualTypeOf<Observable<HttpResponse<string>>>();
+    expectTypeOf(
+      client.post('/u', {}, { observe: 'response', responseType: 'blob' }),
+    ).toEqualTypeOf<Observable<HttpResponse<Blob>>>();
+    expectTypeOf(
+      client.post('/u', {}, { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.post<User>('/u', {}, { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.post('/u', {}, { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.post('/u', {}, { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.post('/u', {}, { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // put
+    expectTypeOf(client.put<User>('/u', {})).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.put('/u', {}, { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.put('/u', {}, { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.put('/u', {}, { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.put<User>('/u', {}, { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(client.put('/u', {}, { observe: 'response', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpResponse<string>>
+    >();
+    expectTypeOf(client.put('/u', {}, { observe: 'response', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpResponse<Blob>>
+    >();
+    expectTypeOf(
+      client.put('/u', {}, { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.put<User>('/u', {}, { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.put('/u', {}, { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.put('/u', {}, { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.put('/u', {}, { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // patch
+    expectTypeOf(client.patch<User>('/u', {})).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.patch('/u', {}, { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.patch('/u', {}, { responseType: 'blob' })).toEqualTypeOf<
+      Observable<Blob>
+    >();
+    expectTypeOf(client.patch('/u', {}, { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.patch<User>('/u', {}, { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(
+      client.patch('/u', {}, { observe: 'response', responseType: 'text' }),
+    ).toEqualTypeOf<Observable<HttpResponse<string>>>();
+    expectTypeOf(
+      client.patch('/u', {}, { observe: 'response', responseType: 'blob' }),
+    ).toEqualTypeOf<Observable<HttpResponse<Blob>>>();
+    expectTypeOf(
+      client.patch('/u', {}, { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.patch<User>('/u', {}, { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.patch('/u', {}, { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.patch('/u', {}, { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.patch('/u', {}, { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // delete
+    expectTypeOf(client.delete<User>('/u')).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.delete('/u', { responseType: 'text' })).toEqualTypeOf<Observable<string>>();
+    expectTypeOf(client.delete('/u', { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.delete('/u', { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.delete<User>('/u', { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(client.delete('/u', { observe: 'response', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpResponse<string>>
+    >();
+    expectTypeOf(client.delete('/u', { observe: 'response', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpResponse<Blob>>
+    >();
+    expectTypeOf(
+      client.delete('/u', { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.delete<User>('/u', { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.delete('/u', { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.delete('/u', { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.delete('/u', { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // head
+    expectTypeOf(client.head<User>('/u')).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.head('/u', { responseType: 'text' })).toEqualTypeOf<Observable<string>>();
+    expectTypeOf(client.head('/u', { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.head('/u', { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.head<User>('/u', { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(client.head('/u', { observe: 'response', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpResponse<string>>
+    >();
+    expectTypeOf(client.head('/u', { observe: 'response', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpResponse<Blob>>
+    >();
+    expectTypeOf(
+      client.head('/u', { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.head<User>('/u', { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.head('/u', { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.head('/u', { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.head('/u', { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // query
+    expectTypeOf(client.query<User>('/u', {})).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.query('/u', {}, { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.query('/u', {}, { responseType: 'blob' })).toEqualTypeOf<
+      Observable<Blob>
+    >();
+    expectTypeOf(client.query('/u', {}, { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.query<User>('/u', {}, { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(
+      client.query('/u', {}, { observe: 'response', responseType: 'text' }),
+    ).toEqualTypeOf<Observable<HttpResponse<string>>>();
+    expectTypeOf(
+      client.query('/u', {}, { observe: 'response', responseType: 'blob' }),
+    ).toEqualTypeOf<Observable<HttpResponse<Blob>>>();
+    expectTypeOf(
+      client.query('/u', {}, { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.query<User>('/u', {}, { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.query('/u', {}, { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.query('/u', {}, { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.query('/u', {}, { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    expect(mockHttpClient.get).toHaveBeenCalledTimes(13);
+    expect(mockHttpClient.post).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.put).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.patch).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.delete).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.head).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.query).toHaveBeenCalledTimes(12);
   });
 });

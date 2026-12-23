@@ -685,6 +685,71 @@ const sseClient = new WorkerSseClient(worker, {
 
 sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
   },
+  {
+    id: 'worker-http-resource',
+    name: 'workerHttpResource',
+    description:
+      'Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`. Automatically merges `WORKER_TARGET` and `WORKER_HTTP_TIMEOUT` into a fresh `HttpContext` without mutating caller-supplied contexts.',
+    scope: 'provided',
+    importPath: '@angular-helpers/worker-http/backend',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers with Web Workers support + SSR fallback',
+    notes: [
+      'Imported from @angular-helpers/worker-http/backend and requires provideWorkerHttpClient() in application providers.',
+      'Accepts either a static URL string or a reactive factory returning a URL string, WorkerHttpResourceRequest, or undefined (keeping the resource idle).',
+      'Per-request worker and timeout fields override resource-level options and transport defaults; timeout: 0 disables the timeout for that request.',
+      'Preserves full Angular httpResource reactivity, defaultValue typing, and never mutates caller-supplied HttpContext instances.',
+    ],
+    methods: [
+      {
+        name: 'workerHttpResource',
+        signature:
+          'workerHttpResource<TResult = unknown>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult>): HttpResourceRef<TResult | undefined>',
+        description:
+          'Creates a reactive Angular HttpResourceRef routed through the configured Web Worker HTTP backend.',
+        returns: 'HttpResourceRef<TResult | undefined>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { workerHttpResource } from '@angular-helpers/worker-http/backend';
+
+interface User {
+  id: number;
+  name: string;
+}
+
+@Component({
+  selector: 'app-user-directory',
+  template: \`
+    @if (users.isLoading()) {
+      <p>Loading users in Web Worker...</p>
+    } @else {
+      @for (user of users.value(); track user.id) {
+        <button (click)="selectedId.set(user.id)">{{ user.name }}</button>
+      }
+    }
+    @if (selectedUser.value(); as detail) {
+      <p>Selected: {{ detail.name }}</p>
+    }
+  \`,
+})
+export class UserDirectoryComponent {
+  readonly selectedId = signal<number | null>(null);
+
+  // Static URL with defaultValue and explicit worker/timeout routing
+  readonly users = workerHttpResource<User[]>('/api/users', {
+    worker: 'http',
+    timeout: 5000,
+    defaultValue: [],
+  });
+
+  // Reactive factory — stays idle while selectedId() is null
+  readonly selectedUser = workerHttpResource<User>(() => {
+    const id = this.selectedId();
+    return id ? { url: \`/api/users/\${id}\`, worker: 'http', timeout: 3000 } : undefined;
+  });
+}`,
+  },
 ];
 
 export const WORKER_HTTP_INTERFACES = [
