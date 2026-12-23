@@ -112,6 +112,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@angular-helpers/core/router': here('./libs/core/router/src/index.ts'),
+      '@angular-helpers/core/rxjs-interop': here('./libs/core/rxjs-interop/src/index.ts'),
       '@angular-helpers/core/state': here('./libs/core/state/src/index.ts'),
       '@angular-helpers/core/utils': here('./libs/core/utils/src/index.ts'),
       '@angular-helpers/core': here('./libs/core/src/index.ts'),

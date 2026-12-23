@@ -63,10 +63,16 @@ import { VERSION, signal, Component, provideZonelessChangeDetection } from '@ang
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { HttpClient, provideHttpClient } from '@angular/common/http';
-import { of } from 'rxjs';
+import { of, pipe, tap } from 'rxjs';
 import * as Y from 'yjs';
 
-import { debouncedSignal, previousSignal, injectPlatform } from '@angular-helpers/core';
+import {
+  debouncedSignal,
+  previousSignal,
+  injectPlatform,
+  mutationSignal,
+} from '@angular-helpers/core';
+import { rxMethod, rxMutationSignal } from '@angular-helpers/core/rxjs-interop';
 import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';
 import {
   provideSecurity,
@@ -115,10 +121,28 @@ describe('Angular ${major} LTS compatibility', () => {
       const prev = previousSignal(source);
       const debounced = debouncedSignal(source, 50);
       const platform = injectPlatform();
+      const mutation = mutationSignal(async (v: string, { signal: abortSignal }) =>
+        abortSignal.aborted ? '' : v,
+      );
       expect(prev()).toBeUndefined();
       expect(debounced()).toBe('initial');
       expect(typeof platform.isBrowser).toBe('boolean');
+      expect(mutation.status()).toBe('idle');
     });
+  });
+
+  it('supports @angular-helpers/core/rxjs-interop primitives', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const seen: string[] = [];
+    const { run, rxMutation } = TestBed.runInInjectionContext(() => ({
+      run: rxMethod<string>(pipe(tap((v) => seen.push(v)))),
+      rxMutation: rxMutationSignal((v: string) => of(\`ok:\${v}\`)),
+    }));
+    run('hello');
+    expect(seen).toEqual(['hello']);
+    expect(await rxMutation.mutate('world')).toBe('ok:world');
+    expect(rxMutation.value()).toBe('ok:world');
+    run.destroy();
   });
 
   it('supports @angular-helpers/browser-web-apis providers', () => {
