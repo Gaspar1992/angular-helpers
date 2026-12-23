@@ -30,12 +30,20 @@ export interface CheckPeerOptions {
   required?: boolean;
 }
 
-interface AngularJsonProject {
+export interface AngularJsonProject {
   root?: string;
   sourceRoot?: string;
+  architect?: {
+    build?: {
+      options?: {
+        styles?: Array<string | { input?: string }>;
+        plugins?: Array<{ path?: string; options?: Record<string, unknown> }>;
+      };
+    };
+  };
 }
 
-interface AngularJson {
+export interface AngularJson {
   defaultProject?: string;
   projects?: Record<string, AngularJsonProject>;
 }
