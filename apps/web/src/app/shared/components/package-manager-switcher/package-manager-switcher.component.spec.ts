@@ -206,4 +206,40 @@ describe('PackageManagerSwitcherComponent', () => {
     await fixture.componentInstance.copy();
     expect(() => fixture.destroy()).not.toThrow();
   });
+
+  it('stacks controls above an unclipped command panel in compact mode when multiple packages are provided', () => {
+    const options: PackageInstallOption[] = [
+      { label: 'Core Foundation', npmPackage: '@angular-helpers/core' },
+      { label: 'Browser Web APIs', npmPackage: '@angular-helpers/browser-web-apis' },
+    ];
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/core');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('packages', options);
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    const code = panel.querySelector('code') as HTMLElement;
+
+    expect(container.classList.contains('flex-col')).toBe(true);
+    expect(container.classList.contains('lg:flex-row')).toBe(false);
+    expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
+    expect(code.classList.contains('overflow-x-auto')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+  });
+
+  it('keeps single-package compact mode inline on large screens without a 420px cap', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+
+    expect(container.classList.contains('lg:flex-row')).toBe(true);
+    expect(panel.classList.contains('lg:flex-1')).toBe(true);
+    expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
+  });
 });

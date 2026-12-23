@@ -123,4 +123,34 @@ describe('DocsLandingComponent', () => {
     fixture.destroy();
     expect(markdownService.currentPage()).toBeNull();
   });
+
+  it('uses a two-column desktop grid, wider switcher wrapper, and non-truncated scrollable card commands in catalog order', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    const switcherWrapper = el.querySelector('app-package-manager-switcher')?.parentElement;
+    expect(switcherWrapper?.classList.contains('max-w-4xl')).toBe(true);
+    expect(switcherWrapper?.classList.contains('max-w-3xl')).toBe(false);
+
+    const grid = el.querySelector('section[aria-labelledby="packages-title"]');
+    expect(grid?.classList.contains('md:grid-cols-2')).toBe(true);
+    expect(grid?.classList.contains('lg:grid-cols-3')).toBe(false);
+    expect(grid?.classList.contains('gap-6')).toBe(true);
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards[0].querySelector('h3')?.textContent?.trim()).toBe('Core Foundation');
+    expect(cards[1].querySelector('h3')?.textContent?.trim()).toBe('Browser Web APIs');
+
+    for (const card of cards) {
+      expect(card.classList.contains('p-5')).toBe(true);
+      expect(card.classList.contains('sm:p-6')).toBe(true);
+      expect(card.classList.contains('sm:p-10')).toBe(false);
+
+      const code = card.querySelector('code');
+      expect(code).toBeTruthy();
+      expect(code?.classList.contains('truncate')).toBe(false);
+      expect(code?.classList.contains('overflow-x-auto')).toBe(true);
+      expect(code?.classList.contains('whitespace-nowrap')).toBe(true);
+      expect(code?.classList.contains('flex-1')).toBe(true);
+    }
+  });
 });
