@@ -5,8 +5,17 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
-import { patchState, signalState, type StateStorageAdapter, withStorageSync } from './index';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+  type AsyncStateStorageAdapter,
+  type AsyncStorageSyncRef,
+  patchState,
+  signalState,
+  type StateStorageAdapter,
+  type StateStorageTransport,
+  type StorageSyncRef,
+  withStorageSync,
+} from './index';
 
 function createMemoryStorage(initial: Record<string, string> = {}): {
   adapter: StateStorageAdapter;
@@ -298,6 +307,292 @@ describe('withStorageSync', () => {
       expect(() => sync.clear()).not.toThrow();
       expect(() => sync.destroy()).not.toThrow();
       expect(mem.removeItem).not.toHaveBeenCalled();
+    });
+  });
+
+  it('supports AsyncStateStorageAdapter for async hydration, persistence, manual operations, and teardown', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const store = new Map<string, string>([['app:async', JSON.stringify({ theme: 'dark' })]]);
+    const getItem = vi.fn(async (key: string) => store.get(key) ?? null);
+    const setItem = vi.fn(async (key: string, value: string) => {
+      store.set(key, value);
+    });
+    const removeItem = vi.fn(async (key: string) => {
+      store.delete(key);
+    });
+
+    const asyncAdapter: AsyncStateStorageAdapter = { getItem, setItem, removeItem };
+    const syncAdapter = createMemoryStorage().adapter;
+
+    await TestBed.runInInjectionContext(async () => {
+      const syncState = signalState({ theme: 'light' });
+      const syncRef = withStorageSync(syncState, { key: 'app:sync-type', storage: syncAdapter });
+      expectTypeOf(syncRef).toEqualTypeOf<StorageSyncRef>();
+
+      const state = signalState({ theme: 'light', pageSize: 25 });
+      const sync = withStorageSync(state, { key: 'app:async', storage: asyncAdapter });
+      expectTypeOf(sync).toEqualTypeOf<AsyncStorageSyncRef>();
+
+      // Wait for initial async hydration to complete
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(state()).toEqual({ theme: 'dark', pageSize: 25 });
+      expect(getItem).toHaveBeenCalledWith('app:async');
+
+      // Flushing effects after hydration does not redundantly rewrite hydrated state
+      TestBed.flushEffects();
+      await Promise.resolve();
+      expect(setItem).not.toHaveBeenCalled();
+
+      // Subsequent patchState persists asynchronously
+      patchState(state, { pageSize: 50 });
+      TestBed.flushEffects();
+      await Promise.resolve();
+      expect(setItem).toHaveBeenCalledTimes(1);
+      expect(store.get('app:async')).toBe(JSON.stringify({ theme: 'dark', pageSize: 50 }));
+
+      // Manual hydrate from external update
+      store.set('app:async', JSON.stringify({ theme: 'nord', pageSize: 100 }));
+      await expect(sync.hydrate()).resolves.toBe(true);
+      expect(state()).toEqual({ theme: 'nord', pageSize: 100 });
+
+      // Manual persist
+      await expect(sync.persist()).resolves.toBe(true);
+
+      // Manual clear
+      await sync.clear();
+      expect(removeItem).toHaveBeenCalledWith('app:async');
+      expect(store.has('app:async')).toBe(false);
+
+      // Destroy stops automatic persistence
+      sync.destroy();
+      setItem.mockClear();
+      patchState(state, { pageSize: 999 });
+      TestBed.flushEffects();
+      await Promise.resolve();
+      expect(setItem).not.toHaveBeenCalled();
+    });
+  });
+
+  it('supports structural StateStorageTransport matching @angular-helpers/storage StorageTransport', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    // Matches StorageTransport shape (generic read/write + delete + optional options)
+    const store = new Map<string, unknown>([['app:transport', { theme: 'dark' }]]);
+    const readSpy = vi.fn();
+    const writeSpy = vi.fn();
+    const deleteSpy = vi.fn();
+
+    interface StorageTransportLike {
+      read<T>(key: string, options?: Record<string, unknown>): Promise<T | undefined>;
+      write<T>(key: string, data: T, options?: Record<string, unknown>): Promise<void>;
+      delete(key: string, options?: Record<string, unknown>): Promise<void>;
+    }
+
+    const transport: StorageTransportLike = {
+      async read<T>(key: string): Promise<T | undefined> {
+        readSpy(key);
+        return store.get(key) as T | undefined;
+      },
+      async write<T>(key: string, data: T): Promise<void> {
+        writeSpy(key, data);
+        store.set(key, data);
+      },
+      async delete(key: string): Promise<void> {
+        deleteSpy(key);
+        store.delete(key);
+      },
+    };
+
+    const state = signalState({ theme: 'light', count: 1 });
+    const sync = TestBed.runInInjectionContext(() =>
+      withStorageSync(state, { key: 'app:transport', storage: transport }),
+    );
+    expectTypeOf(sync).toEqualTypeOf<AsyncStorageSyncRef>();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readSpy).toHaveBeenCalledWith('app:transport');
+    expect(state()).toEqual({ theme: 'dark', count: 1 });
+
+    // Does not rewrite hydrated state
+    TestBed.flushEffects();
+    await Promise.resolve();
+    expect(writeSpy).not.toHaveBeenCalled();
+
+    // Persists plain object payload directly without double JSON-encoding
+    patchState(state, { count: 2 });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    expect(writeSpy).toHaveBeenCalledWith('app:transport', { theme: 'dark', count: 2 });
+    expect(store.get('app:transport')).toEqual({ theme: 'dark', count: 2 });
+
+    // Clear invokes delete
+    await sync.clear();
+    expect(deleteSpy).toHaveBeenCalledWith('app:transport');
+    expect(store.has('app:transport')).toBe(false);
+  });
+
+  it('routes rejected Promises from async adapters and transports to onError', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const readError = new Error('ReadFailed');
+    const writeError = new Error('WriteFailed');
+    const clearError = new Error('ClearFailed');
+    const onError = vi.fn();
+
+    const failingAsyncAdapter: AsyncStateStorageAdapter = {
+      getItem: vi.fn(async () => {
+        throw readError;
+      }),
+      setItem: vi.fn(async () => {
+        throw writeError;
+      }),
+      removeItem: vi.fn(async () => {
+        throw clearError;
+      }),
+    };
+
+    const failingTransport: StateStorageTransport = {
+      read: vi.fn(async () => {
+        throw readError;
+      }),
+      write: vi.fn(async () => {
+        throw writeError;
+      }),
+      delete: vi.fn(async () => {
+        throw clearError;
+      }),
+    };
+
+    const state1 = signalState({ count: 0 });
+    const sync1 = TestBed.runInInjectionContext(() =>
+      withStorageSync(state1, {
+        key: 'app:fail-async',
+        storage: failingAsyncAdapter,
+        onError,
+      }),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onError).toHaveBeenCalledWith(readError, 'read');
+
+    await expect(sync1.persist()).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledWith(writeError, 'write');
+
+    await expect(sync1.clear()).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledWith(clearError, 'clear');
+
+    onError.mockClear();
+    const state2 = signalState({ count: 0 });
+    const sync2 = TestBed.runInInjectionContext(() =>
+      withStorageSync(state2, {
+        key: 'app:fail-transport',
+        storage: failingTransport,
+        onError,
+      }),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onError).toHaveBeenCalledWith(readError, 'read');
+
+    await expect(sync2.persist()).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledWith(writeError, 'write');
+
+    await expect(sync2.clear()).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledWith(clearError, 'clear');
+  });
+
+  it('ignores late async hydration results after destroy() or concurrent patchState()', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    // 1. Teardown via destroy() before hydration resolves
+    let resolveDestroyHydrate!: (value: string | null) => void;
+    const deferredDestroyAdapter: AsyncStateStorageAdapter = {
+      getItem: () =>
+        new Promise<string | null>((resolve) => {
+          resolveDestroyHydrate = resolve;
+        }),
+      setItem: vi.fn(async () => {}),
+    };
+
+    // 2. Concurrent patchState() before hydration resolves
+    let resolveRaceHydrate!: (value: string | null) => void;
+    const deferredRaceAdapter: AsyncStateStorageAdapter = {
+      getItem: () =>
+        new Promise<string | null>((resolve) => {
+          resolveRaceHydrate = resolve;
+        }),
+      setItem: vi.fn(async () => {}),
+    };
+
+    const state1 = signalState({ theme: 'light' });
+    const sync1 = TestBed.runInInjectionContext(() =>
+      withStorageSync(state1, {
+        key: 'app:deferred-destroy',
+        storage: deferredDestroyAdapter,
+      }),
+    );
+
+    sync1.destroy();
+    resolveDestroyHydrate(JSON.stringify({ theme: 'stale-dark' }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state1.theme()).toBe('light');
+
+    const state2 = signalState({ theme: 'light' });
+    TestBed.runInInjectionContext(() =>
+      withStorageSync(state2, {
+        key: 'app:deferred-race',
+        storage: deferredRaceAdapter,
+      }),
+    );
+
+    // Local update happens before async hydration resolves
+    patchState(state2, { theme: 'local-override' });
+    resolveRaceHydrate(JSON.stringify({ theme: 'stale-dark' }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state2.theme()).toBe('local-override');
+  });
+
+  it('returns an async no-op ref during SSR for StateStorageTransport without touching storage', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const read = vi.fn(async () => ({ theme: 'dark' }));
+    const write = vi.fn(async () => {});
+    const del = vi.fn(async () => {});
+    const transport: StateStorageTransport = { read, write, delete: del };
+
+    const injector = TestBed.inject(EnvironmentInjector);
+    await runInInjectionContext(injector, async () => {
+      const state = signalState({ theme: 'light' });
+      const sync = withStorageSync(state, { key: 'app:ssr-transport', storage: transport });
+
+      expect(state.theme()).toBe('light');
+      expect(read).not.toHaveBeenCalled();
+
+      await expect(sync.hydrate()).resolves.toBe(false);
+      await expect(sync.persist()).resolves.toBe(false);
+      await expect(sync.clear()).resolves.toBeUndefined();
+      expect(() => sync.destroy()).not.toThrow();
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      expect(del).not.toHaveBeenCalled();
     });
   });
 });
