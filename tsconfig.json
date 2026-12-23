@@ -50,6 +50,7 @@
       "@angular-helpers/openlayers": ["./libs/openlayers/src/public-api.ts"],
       "@angular-helpers/openlayers/core": ["./libs/openlayers/core/src/index.ts"],
       "@angular-helpers/openlayers/layers": ["./libs/openlayers/layers/src/index.ts"],
+      "@angular-helpers/openlayers/webgl": ["./libs/openlayers/webgl/src/index.ts"],
       "@angular-helpers/openlayers/controls": ["./libs/openlayers/controls/src/index.ts"],
       "@angular-helpers/openlayers/interactions": ["./libs/openlayers/interactions/src/index.ts"],
       "@angular-helpers/openlayers/overlays": ["./libs/openlayers/overlays/src/index.ts"],

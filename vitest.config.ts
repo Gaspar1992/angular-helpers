@@ -148,6 +148,7 @@ export default defineConfig({
       '@angular-helpers/security': here('./libs/security/src/index.ts'),
       '@angular-helpers/openlayers/core': here('./libs/openlayers/core/src/index.ts'),
       '@angular-helpers/openlayers/layers': here('./libs/openlayers/layers/src/index.ts'),
+      '@angular-helpers/openlayers/webgl': here('./libs/openlayers/webgl/src/index.ts'),
       '@angular-helpers/openlayers/controls': here('./libs/openlayers/controls/src/index.ts'),
       '@angular-helpers/openlayers/interactions': here(
         './libs/openlayers/interactions/src/index.ts',
