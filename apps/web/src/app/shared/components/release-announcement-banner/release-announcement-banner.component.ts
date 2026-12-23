@@ -16,9 +16,9 @@ export const RELEASE_MIGRATION_GUIDE_URL =
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
         <div
-          class="max-width-container py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm"
+          class="max-width-container py-2.5 flex items-start sm:items-center justify-between gap-3 text-xs sm:text-sm"
         >
-          <div class="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <span
               class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-warning/20 text-base-content border border-warning/40 shrink-0"
             >

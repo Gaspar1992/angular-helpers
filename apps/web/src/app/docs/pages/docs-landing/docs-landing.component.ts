@@ -9,7 +9,6 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { ReleaseAnnouncementBannerComponent } from '../../../shared/components/release-announcement-banner/release-announcement-banner.component';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
   DocsMarkdownService,
@@ -27,15 +26,8 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 
 @Component({
   selector: 'app-docs-landing',
-  imports: [
-    RouterLink,
-    PackageIconComponent,
-    CodeBlockComponent,
-    PackageManagerSwitcherComponent,
-    ReleaseAnnouncementBannerComponent,
-  ],
+  imports: [RouterLink, PackageIconComponent, CodeBlockComponent, PackageManagerSwitcherComponent],
   template: `
-    <app-release-announcement-banner />
     <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
       <div class="mb-16">
