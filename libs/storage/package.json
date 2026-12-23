@@ -3,6 +3,9 @@
   "version": "22.8.0",
   "description": "Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "typescript",
