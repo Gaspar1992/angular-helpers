@@ -1,5 +1,6 @@
 import {
   assertInInjectionContext,
+  DestroyRef,
   effect,
   inject,
   type Injector,
@@ -22,7 +23,28 @@ export interface StateStorageAdapter {
 }
 
 /**
- * Configuration options for `withStorageSync`.
+ * Minimal, dependency-free asynchronous storage adapter interface.
+ */
+export interface AsyncStateStorageAdapter {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem?(key: string): Promise<void>;
+}
+
+/**
+ * Structural contract matching `@angular-helpers/storage`'s `StorageTransport`
+ * without introducing a package dependency from `@angular-helpers/core`.
+ */
+export interface StateStorageTransport {
+  read(key: string): Promise<unknown>;
+  write(key: string, data: unknown): Promise<void>;
+  delete?(key: string): Promise<void>;
+}
+
+type AnyStorageBackend = StateStorageAdapter | AsyncStateStorageAdapter | StateStorageTransport;
+
+/**
+ * Configuration options for `withStorageSync` with synchronous storage adapters.
  */
 export interface StorageSyncOptions<T extends object> {
   /** Storage key under which the serialized state is persisted. */
@@ -54,7 +76,25 @@ export interface StorageSyncOptions<T extends object> {
 }
 
 /**
- * Handle returned by `withStorageSync` for manual hydration, persistence, cleanup, and teardown.
+ * Configuration options for `withStorageSync` with asynchronous storage adapters
+ * or `StorageTransport` instances.
+ */
+export interface AsyncStorageSyncOptions<T extends object> extends Omit<
+  StorageSyncOptions<T>,
+  'storage'
+> {
+  /**
+   * Async storage adapter, `StateStorageTransport`, or lazy factory returning one.
+   * Ignored during SSR.
+   */
+  readonly storage:
+    | AsyncStateStorageAdapter
+    | StateStorageTransport
+    | (() => AsyncStateStorageAdapter | StateStorageTransport | null | undefined);
+}
+
+/**
+ * Handle returned by `withStorageSync` for synchronous storage adapters.
  */
 export interface StorageSyncRef {
   /** Re-hydrates state from storage. Returns `true` if a valid payload was loaded. */
@@ -67,6 +107,20 @@ export interface StorageSyncRef {
   readonly destroy: () => void;
 }
 
+/**
+ * Handle returned by `withStorageSync` for asynchronous storage adapters and transports.
+ */
+export interface AsyncStorageSyncRef {
+  /** Re-hydrates state from async storage. Resolves to `true` if a valid payload was loaded. */
+  readonly hydrate: () => Promise<boolean>;
+  /** Persists the current state to async storage immediately. Resolves to `true` if write succeeded. */
+  readonly persist: () => Promise<boolean>;
+  /** Removes the persisted key from async storage. */
+  readonly clear: () => Promise<void>;
+  /** Stops the automatic persistence effect and cancels pending hydration updates. */
+  readonly destroy: () => void;
+}
+
 function isBrowserEnvironment(platformId: unknown): boolean {
   if (platformId !== null && platformId !== undefined) {
     return platformId === 'browser';
@@ -74,11 +128,42 @@ function isBrowserEnvironment(platformId: unknown): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined';
 }
 
-function resolveStorageAdapter<T extends object>(
-  storageOption: StorageSyncOptions<T>['storage'],
+function isPromiseLike<T = unknown>(value: unknown): value is PromiseLike<T> {
+  return (
+    (typeof value === 'object' || typeof value === 'function') &&
+    value !== null &&
+    typeof (value as PromiseLike<T>).then === 'function'
+  );
+}
+
+function isStorageTransport(value: unknown): value is StateStorageTransport {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as StateStorageTransport).read === 'function' &&
+    typeof (value as StateStorageTransport).write === 'function'
+  );
+}
+
+function isLikelyAsyncStorage(value: unknown): boolean {
+  if (isStorageTransport(value)) {
+    return true;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const adapter = value as Partial<AsyncStateStorageAdapter>;
+    return (
+      adapter.getItem?.constructor?.name === 'AsyncFunction' ||
+      adapter.setItem?.constructor?.name === 'AsyncFunction'
+    );
+  }
+  return false;
+}
+
+function resolveStorageBackend<T extends object>(
+  storageOption: StorageSyncOptions<T>['storage'] | AsyncStorageSyncOptions<T>['storage'],
   onError: StorageSyncOptions<T>['onError'],
   operation: 'read' | 'write' | 'clear',
-): StateStorageAdapter | null {
+): AnyStorageBackend | null {
   try {
     if (typeof storageOption === 'function') {
       return storageOption() ?? null;
@@ -103,12 +188,23 @@ const NOOP_SYNC_REF: StorageSyncRef = {
   destroy: () => {},
 };
 
+const NOOP_ASYNC_SYNC_REF: AsyncStorageSyncRef = {
+  hydrate: () => Promise.resolve(false),
+  persist: () => Promise.resolve(false),
+  clear: () => Promise.resolve(),
+  destroy: () => {},
+};
+
 /**
  * Hydrates a `SignalState` from a storage adapter on initialization and automatically
  * persists subsequent state updates via an Angular `effect()`.
  *
+ * Supports synchronous `StateStorageAdapter` (`localStorage`, `sessionStorage`),
+ * asynchronous `AsyncStateStorageAdapter`, and Promise-based `StateStorageTransport`
+ * instances (such as `@angular-helpers/storage` transports).
+ *
  * Safe under SSR: when running on the server, storage is never touched and a no-op
- * `StorageSyncRef` is returned.
+ * sync ref is returned.
  *
  * @example
  * ```ts
@@ -122,16 +218,27 @@ const NOOP_SYNC_REF: StorageSyncRef = {
 export function withStorageSync<T extends object>(
   state: WritableStateSource<T>,
   options: StorageSyncOptions<T>,
-): StorageSyncRef {
+): StorageSyncRef;
+export function withStorageSync<T extends object>(
+  state: WritableStateSource<T>,
+  options: AsyncStorageSyncOptions<T>,
+): AsyncStorageSyncRef;
+export function withStorageSync<T extends object>(
+  state: WritableStateSource<T>,
+  options: StorageSyncOptions<T> | AsyncStorageSyncOptions<T>,
+): StorageSyncRef | AsyncStorageSyncRef {
   const {
     key,
     storage,
-    serialize = (value) => JSON.stringify(value),
-    deserialize = (raw) => JSON.parse(raw) as Partial<T>,
+    serialize: customSerialize,
+    deserialize: customDeserialize,
     select,
     onError,
     injector,
   } = options;
+
+  const serialize = customSerialize ?? ((value: Partial<T>) => JSON.stringify(value));
+  const deserialize = customDeserialize ?? ((raw: string) => JSON.parse(raw) as Partial<T>);
 
   if (!injector) {
     assertInInjectionContext(withStorageSync);
@@ -143,80 +250,244 @@ export function withStorageSync<T extends object>(
   const platformId = executeInContext(() => inject(PLATFORM_ID, { optional: true }));
 
   if (!isBrowserEnvironment(platformId)) {
-    return NOOP_SYNC_REF;
+    return isLikelyAsyncStorage(storage) ? NOOP_ASYNC_SYNC_REF : NOOP_SYNC_REF;
   }
 
+  let destroyed = false;
+  let isAsyncMode = isLikelyAsyncStorage(storage);
   let lastSerialized: string | null = null;
+  let hydrationToken = 0;
+  let lastSeenState = untracked(state[STATE_SOURCE]);
 
-  const hydrate = (): boolean => {
-    const adapter = resolveStorageAdapter(storage, onError, 'read');
-    if (!adapter) {
+  const destroyRef = executeInContext(() => inject(DestroyRef, { optional: true }));
+  destroyRef?.onDestroy(() => {
+    destroyed = true;
+  });
+
+  const parseStoredPayload = (raw: unknown, allowPlainObject: boolean): Partial<T> | null => {
+    if (raw === null || raw === undefined) {
+      return null;
+    }
+
+    let parsed: unknown;
+    if (typeof raw === 'string') {
+      parsed = deserialize(raw);
+    } else if (allowPlainObject && !customDeserialize && isPlainRecord(raw)) {
+      parsed = raw;
+    } else {
+      onError?.(
+        new TypeError(`Stored value for key "${key}" did not deserialize to a plain object.`),
+        'read',
+      );
+      return null;
+    }
+
+    if (!isPlainRecord(parsed)) {
+      onError?.(
+        new TypeError(`Stored value for key "${key}" did not deserialize to a plain object.`),
+        'read',
+      );
+      return null;
+    }
+
+    return parsed as Partial<T>;
+  };
+
+  const applyHydratedPayload = (
+    raw: unknown,
+    allowPlainObject: boolean,
+    stateBeforeHydrate: T,
+    token: number,
+  ): boolean => {
+    if (destroyed || token !== hydrationToken) {
+      return false;
+    }
+    if (!Object.is(untracked(state[STATE_SOURCE]), stateBeforeHydrate)) {
       return false;
     }
 
+    const parsed = parseStoredPayload(raw, allowPlainObject);
+    if (!parsed) {
+      return false;
+    }
+
+    patchState(state, parsed);
+    lastSeenState = untracked(state[STATE_SOURCE]);
+    return true;
+  };
+
+  const hydrate = (): boolean | Promise<boolean> => {
+    if (destroyed) {
+      return isAsyncMode ? Promise.resolve(false) : false;
+    }
+
+    const backend = resolveStorageBackend(storage, onError, 'read');
+    if (!backend) {
+      return isAsyncMode ? Promise.resolve(false) : false;
+    }
+
+    const token = ++hydrationToken;
+    const stateBeforeHydrate = untracked(state[STATE_SOURCE]);
+
+    if (isStorageTransport(backend)) {
+      isAsyncMode = true;
+      try {
+        return Promise.resolve(backend.read(key))
+          .then((raw) => applyHydratedPayload(raw, true, stateBeforeHydrate, token))
+          .catch((error: unknown) => {
+            if (!destroyed) {
+              onError?.(error, 'read');
+            }
+            return false;
+          });
+      } catch (error) {
+        if (!destroyed) {
+          onError?.(error, 'read');
+        }
+        return Promise.resolve(false);
+      }
+    }
+
     try {
-      const raw = adapter.getItem(key);
-      if (raw === null || raw === undefined) {
-        return false;
+      const rawOrPromise = backend.getItem(key);
+      if (isPromiseLike<string | null>(rawOrPromise)) {
+        isAsyncMode = true;
+        return Promise.resolve(rawOrPromise)
+          .then((raw) => applyHydratedPayload(raw, false, stateBeforeHydrate, token))
+          .catch((error: unknown) => {
+            if (!destroyed) {
+              onError?.(error, 'read');
+            }
+            return false;
+          });
       }
 
-      const parsed = deserialize(raw);
-      if (!isPlainRecord(parsed)) {
-        onError?.(
-          new TypeError(`Stored value for key "${key}" did not deserialize to a plain object.`),
-          'read',
-        );
-        return false;
-      }
-
-      patchState(state, parsed as Partial<T>);
-      return true;
+      const applied = applyHydratedPayload(rawOrPromise, false, stateBeforeHydrate, token);
+      return isAsyncMode ? Promise.resolve(applied) : applied;
     } catch (error) {
       onError?.(error, 'read');
-      return false;
+      return isAsyncMode ? Promise.resolve(false) : false;
     }
   };
 
-  const writeState = (currentState: T, force: boolean): boolean => {
-    const adapter = resolveStorageAdapter(storage, onError, 'write');
-    if (!adapter) {
-      return false;
+  const writeState = (currentState: T, force: boolean): boolean | Promise<boolean> => {
+    const backend = resolveStorageBackend(storage, onError, 'write');
+    if (!backend) {
+      return isAsyncMode ? Promise.resolve(false) : false;
     }
 
+    let payload: Partial<T>;
+    let serialized: string;
     try {
-      const payload = select ? select(currentState) : currentState;
-      const serialized = serialize(payload);
-      if (!force && serialized === lastSerialized) {
-        return true;
-      }
-      adapter.setItem(key, serialized);
-      lastSerialized = serialized;
-      return true;
+      payload = select ? select(currentState) : currentState;
+      serialized = serialize(payload);
     } catch (error) {
       onError?.(error, 'write');
-      return false;
+      return isAsyncMode ? Promise.resolve(false) : false;
     }
-  };
 
-  const persist = (): boolean => writeState(untracked(state[STATE_SOURCE]), true);
+    if (!force && serialized === lastSerialized) {
+      return isAsyncMode ? Promise.resolve(true) : true;
+    }
 
-  const clear = (): void => {
-    const adapter = resolveStorageAdapter(storage, onError, 'clear');
-    if (!adapter?.removeItem) {
-      return;
+    if (isStorageTransport(backend)) {
+      isAsyncMode = true;
+      const dataToWrite: unknown = customSerialize ? serialized : payload;
+      try {
+        return Promise.resolve(backend.write(key, dataToWrite))
+          .then(() => {
+            lastSerialized = serialized;
+            return true;
+          })
+          .catch((error: unknown) => {
+            onError?.(error, 'write');
+            return false;
+          });
+      } catch (error) {
+        onError?.(error, 'write');
+        return Promise.resolve(false);
+      }
     }
 
     try {
-      adapter.removeItem(key);
-      lastSerialized = null;
+      const result = backend.setItem(key, serialized);
+      if (isPromiseLike<void>(result)) {
+        isAsyncMode = true;
+        return Promise.resolve(result)
+          .then(() => {
+            lastSerialized = serialized;
+            return true;
+          })
+          .catch((error: unknown) => {
+            onError?.(error, 'write');
+            return false;
+          });
+      }
+
+      lastSerialized = serialized;
+      return isAsyncMode ? Promise.resolve(true) : true;
     } catch (error) {
-      onError?.(error, 'clear');
+      onError?.(error, 'write');
+      return isAsyncMode ? Promise.resolve(false) : false;
     }
   };
 
-  hydrate();
+  const persist = (): boolean | Promise<boolean> =>
+    writeState(untracked(state[STATE_SOURCE]), true);
 
-  let lastSeenState = untracked(state[STATE_SOURCE]);
+  const clear = (): void | Promise<void> => {
+    const backend = resolveStorageBackend(storage, onError, 'clear');
+    if (!backend) {
+      return isAsyncMode ? Promise.resolve() : undefined;
+    }
+
+    if (isStorageTransport(backend)) {
+      isAsyncMode = true;
+      if (!backend.delete) {
+        return Promise.resolve();
+      }
+      try {
+        return Promise.resolve(backend.delete(key))
+          .then(() => {
+            lastSerialized = null;
+          })
+          .catch((error: unknown) => {
+            onError?.(error, 'clear');
+          });
+      } catch (error) {
+        onError?.(error, 'clear');
+        return Promise.resolve();
+      }
+    }
+
+    if (!backend.removeItem) {
+      return isAsyncMode ? Promise.resolve() : undefined;
+    }
+
+    try {
+      const result = backend.removeItem(key);
+      if (isPromiseLike<void>(result)) {
+        isAsyncMode = true;
+        return Promise.resolve(result)
+          .then(() => {
+            lastSerialized = null;
+          })
+          .catch((error: unknown) => {
+            onError?.(error, 'clear');
+          });
+      }
+
+      lastSerialized = null;
+      return isAsyncMode ? Promise.resolve() : undefined;
+    } catch (error) {
+      onError?.(error, 'clear');
+      return isAsyncMode ? Promise.resolve() : undefined;
+    }
+  };
+
+  void hydrate();
+
+  lastSeenState = untracked(state[STATE_SOURCE]);
 
   const effectRef = executeInContext(() =>
     effect(
@@ -226,7 +497,7 @@ export function withStorageSync<T extends object>(
           return;
         }
         lastSeenState = currentState;
-        writeState(currentState, false);
+        void writeState(currentState, false);
       },
       { injector },
     ),
@@ -236,6 +507,9 @@ export function withStorageSync<T extends object>(
     hydrate,
     persist,
     clear,
-    destroy: () => effectRef.destroy(),
-  };
+    destroy: () => {
+      destroyed = true;
+      effectRef.destroy();
+    },
+  } as StorageSyncRef | AsyncStorageSyncRef;
 }

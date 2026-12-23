@@ -1,19 +1,12 @@
 import VectorLayer from 'ol/layer/Vector';
-import HeatmapLayer from 'ol/layer/Heatmap';
 import TileLayer from 'ol/layer/Tile';
 import ImageLayer from 'ol/layer/Image';
-import VectorSource from 'ol/source/Vector';
-import ClusterSource from 'ol/source/Cluster';
-import OLFeature from 'ol/Feature';
+import type VectorSource from 'ol/source/Vector';
+import type ClusterSource from 'ol/source/Cluster';
+import type OLFeature from 'ol/Feature';
 import { Style, Circle as CircleStyle, Fill, Stroke, Icon } from 'ol/style';
 import { createClusterStyleFn } from './cluster-style.util';
-import { featureToOlFeature } from '@angular-helpers/openlayers/core';
-import type {
-  VectorLayerConfig,
-  HeatmapLayerConfig,
-  TileLayerConfig,
-  ImageLayerConfig,
-} from '../models/layer.types';
+import type { VectorLayerConfig, TileLayerConfig, ImageLayerConfig } from '../models/layer.types';
 
 const STYLE_PROP = '__angular_helpers_style__';
 const MAX_ABSTRACT_STYLE_CACHE_SIZE = 256;
@@ -144,30 +137,6 @@ export function buildVectorLayer(config: VectorLayerConfig, source: VectorSource
   layer.set('style-fn', styleFn);
   layer.set('coordinate-projection', config.coordinateProjection);
 
-  return layer;
-}
-
-export function buildHeatmapLayer(config: HeatmapLayerConfig) {
-  const vectorSource = new VectorSource();
-
-  if (config.features && config.features.length > 0) {
-    const olFeatures = config.features.map((f) => featureToOlFeature(f));
-    vectorSource.addFeatures(olFeatures);
-  }
-
-  const layer = new HeatmapLayer({
-    source: vectorSource,
-    visible: config.visible ?? true,
-    opacity: config.opacity ?? 1,
-    zIndex: config.zIndex,
-    ...(config.blur !== undefined && { blur: config.blur }),
-    ...(config.radius !== undefined && { radius: config.radius }),
-    ...(config.weight !== undefined && {
-      weight: config.weight as string | ((feature: OLFeature) => number),
-    }),
-  });
-
-  layer.set('id', config.id);
   return layer;
 }
 

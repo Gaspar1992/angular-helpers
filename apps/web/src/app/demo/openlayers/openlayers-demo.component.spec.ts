@@ -125,20 +125,33 @@ describe('OpenLayersDemoComponent', () => {
     expect(animateViewSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('manages view, layers, interactions, measurement, WebGL points, and feature styling', () => {
+  it('manages view, layers, interactions, measurement, WebGL points, and feature styling', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
 
     const layerService = fixture.debugElement.injector.get(OlLayerService);
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
     const stateService = fixture.debugElement.injector.get(InteractionStateService);
-    const measurementService = fixture.debugElement.injector.get(MeasurementInteractionService);
 
-    vi.spyOn(measurementService, 'startMeasuring').mockImplementation(() => undefined);
-    vi.spyOn(measurementService, 'stopMeasuring').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => undefined);
-    vi.spyOn(interactionService, 'enableModify').mockImplementation(() => undefined);
+    const measurementProto = Object.getPrototypeOf(
+      MeasurementInteractionService.prototype,
+    ) as MeasurementInteractionService;
+    const startMeasuringSpy = vi
+      .spyOn(measurementProto, 'startMeasuring')
+      .mockImplementation(() => undefined);
+    const stopMeasuringSpy = vi
+      .spyOn(measurementProto, 'stopMeasuring')
+      .mockImplementation(() => undefined);
+    vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
+    vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => ({
+      cleanup: vi.fn(),
+      isActive: () => true,
+    }));
+    vi.spyOn(interactionService, 'enableModify').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
     vi.spyOn(interactionService, 'disableInteraction').mockImplementation(() => undefined);
 
     // View & navigation
@@ -170,16 +183,21 @@ describe('OpenLayersDemoComponent', () => {
     expect(component.selectedCityInfo()?.name).toBe('Barcelona Centro');
     component.clearSelection();
 
-    // Interactions & measurement toggles
+    // Interactions & lazy measurement toggles
     component.toggleSelect();
     component.toggleDraw();
     component.toggleModify();
     component.toggleMeasure();
     expect(component.measureActive()).toBe(true);
+    await vi.waitFor(() => {
+      expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
+    });
     component.onMeasureTypeClick('Polygon');
     expect(component.measureType()).toBe('Polygon');
+    expect(startMeasuringSpy).toHaveBeenCalledWith('Polygon');
     component.toggleMeasure();
     expect(component.measureActive()).toBe(false);
+    expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
     component.onMeasureTypeClick('LineString');
 
     // Toggle when already active
@@ -235,6 +253,29 @@ describe('OpenLayersDemoComponent', () => {
     component.updateSelectedFeatureStyle('f1', { fillColor: 'invalid-color' });
     component.updateSelectedFeatureStyle('f1', {});
     expect(olFeature.changed).toHaveBeenCalledTimes(4);
+
+    startMeasuringSpy.mockRestore();
+    stopMeasuringSpy.mockRestore();
+  });
+
+  it('cancels in-flight lazy MeasurementInteractionService start when toggled off rapidly', async () => {
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+
+    const startMeasuringSpy = vi
+      .spyOn(MeasurementInteractionService.prototype, 'startMeasuring')
+      .mockImplementation(() => undefined);
+
+    // Rapidly toggle on then off before dynamic import resolves
+    component.toggleMeasure();
+    expect(component.measureActive()).toBe(true);
+    component.toggleMeasure();
+    expect(component.measureActive()).toBe(false);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(startMeasuringSpy).not.toHaveBeenCalled();
+
+    startMeasuringSpy.mockRestore();
   });
 
   it('defaults activeLayerId to cities and webglActive to true', () => {
@@ -247,28 +288,31 @@ describe('OpenLayersDemoComponent', () => {
     expect(component.activeToolHint()).toBeNull();
   });
 
-  it('enforces exclusive tool modes and allows Select alongside Modify only in modify mode', () => {
+  it('enforces exclusive tool modes and allows Select alongside Modify only in modify mode', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
 
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
-    const measurementService = fixture.debugElement.injector.get(MeasurementInteractionService);
+    const measurementProto = Object.getPrototypeOf(
+      MeasurementInteractionService.prototype,
+    ) as MeasurementInteractionService;
 
     const startMeasuringSpy = vi
-      .spyOn(measurementService, 'startMeasuring')
+      .spyOn(measurementProto, 'startMeasuring')
       .mockImplementation(() => undefined);
     const stopMeasuringSpy = vi
-      .spyOn(measurementService, 'stopMeasuring')
+      .spyOn(measurementProto, 'stopMeasuring')
       .mockImplementation(() => undefined);
-    const enableSelectSpy = vi
-      .spyOn(interactionService, 'enableSelect')
-      .mockImplementation(() => undefined);
-    const enableDrawSpy = vi
-      .spyOn(interactionService, 'enableDraw')
-      .mockImplementation(() => undefined);
-    const enableModifySpy = vi
-      .spyOn(interactionService, 'enableModify')
-      .mockImplementation(() => undefined);
+    const enableSelectSpy = vi.spyOn(interactionService, 'enableSelect').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
+    const enableDrawSpy = vi.spyOn(interactionService, 'enableDraw').mockImplementation(() => ({
+      cleanup: vi.fn(),
+      isActive: () => true,
+    }));
+    const enableModifySpy = vi.spyOn(interactionService, 'enableModify').mockImplementation(() => ({
+      cleanup: vi.fn(),
+    }));
     const disableInteractionSpy = vi
       .spyOn(interactionService, 'disableInteraction')
       .mockImplementation(() => undefined);
@@ -302,14 +346,16 @@ describe('OpenLayersDemoComponent', () => {
     expect(enableSelectSpy).toHaveBeenCalledTimes(2);
     expect(enableModifySpy).toHaveBeenCalledTimes(1);
 
-    // Modify -> Measure disables Modify and Select, starts Measure
+    // Modify -> Measure disables Modify and Select, starts Measure lazily
     component.toggleMeasure();
     expect(component.activeTool()).toBe('measure');
     expect(component.modifyActive()).toBe(false);
     expect(component.measureActive()).toBe(true);
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-modify');
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-select');
-    expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
+    await vi.waitFor(() => {
+      expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
+    });
     expect(component.activeToolHint()).toBe(
       'Click points to measure distance, double-click to finish',
     );
@@ -325,6 +371,9 @@ describe('OpenLayersDemoComponent', () => {
     expect(component.measureActive()).toBe(false);
     expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
     expect(component.activeToolHint()).toBeNull();
+
+    startMeasuringSpy.mockRestore();
+    stopMeasuringSpy.mockRestore();
   });
 
   it('tracks generation time, FPS loop lifecycle, caution state, and clears benchmark points', () => {

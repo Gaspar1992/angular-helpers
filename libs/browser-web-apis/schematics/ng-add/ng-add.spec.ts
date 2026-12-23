@@ -17,7 +17,7 @@ describe('browser-web-apis ng-add schematic', () => {
     });
   });
 
-  function createWorkspaceTree(includeAppConfig = true): Tree {
+  function createWorkspaceTree(includeAppConfig = true, angularVersion = '^22.0.0'): Tree {
     const tree = Tree.empty();
     tree.create(
       'package.json',
@@ -25,8 +25,8 @@ describe('browser-web-apis ng-add schematic', () => {
         {
           name: 'test-app',
           dependencies: {
-            '@angular/core': '^22.0.0',
-            '@angular/common': '^22.0.0',
+            '@angular/core': angularVersion,
+            '@angular/common': angularVersion,
           },
         },
         null,
@@ -45,6 +45,36 @@ describe('browser-web-apis ng-add schematic', () => {
     }
     return tree;
   }
+
+  it.each(['^20.0.0', '^21.0.0', '^22.0.0'])(
+    'emits zero warnings on Angular %s workspaces',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', collectionPath);
+      const tree = createWorkspaceTree(true, angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('warns on incompatible Angular 19 workspaces', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', collectionPath);
+    const tree = createWorkspaceTree(true, '^19.0.0');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/core'))).toBe(
+      true,
+    );
+    expect(logs.some((line) => line.startsWith('warn:') && line.includes('@angular/common'))).toBe(
+      true,
+    );
+  });
 
   it('wires provideBrowserWebApis() into app.config.ts and schedules install', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', collectionPath);

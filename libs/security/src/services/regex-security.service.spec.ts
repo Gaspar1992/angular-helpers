@@ -204,5 +204,36 @@ describe('RegexSecurityService', () => {
         expect(elapsed).toBeLessThan(100);
       }
     });
+
+    it('rejects overlapping optional quantifiers inside repeating groups while allowing disjoint optional tokens', async () => {
+      const unsafePatterns = [
+        'KGFhPykrYg==', // (aa?)+b
+        'KGE/YSkrYg==', // (a?a)+b
+        'KGFhP2E/KSti', // (aa?a?)+b
+      ].map(decodePattern);
+
+      for (const pattern of unsafePatterns) {
+        const analysis = await regexSecurity.analyzePatternSecurity(pattern);
+        expect(analysis.safe, `expected "${pattern}" to be unsafe`).toBe(false);
+        expect(analysis.risk, `expected "${pattern}" to be high risk`).toBe('high');
+
+        const start = performance.now();
+        const res = await regexSecurity.testRegex(pattern, 'a'.repeat(18) + '!');
+        const elapsed = performance.now() - start;
+
+        expect(res.match).toBe(false);
+        expect(res.timeout).toBe(false);
+        expect(res.error).toMatch(/^Pattern rejected:/);
+        expect(elapsed).toBeLessThan(100);
+      }
+
+      const safeMatch = await regexSecurity.testRegex('(ab?)+c', 'ababac');
+      expect(safeMatch.match).toBe(true);
+      expect(safeMatch.error).toBeUndefined();
+
+      const safeHyphen = await regexSecurity.testRegex('([a-z]-?)+$', 'a-b-c');
+      expect(safeHyphen.match).toBe(true);
+      expect(safeHyphen.error).toBeUndefined();
+    });
   });
 });
