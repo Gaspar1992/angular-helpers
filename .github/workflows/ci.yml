@@ -127,6 +127,9 @@ jobs:
       - name: Verify docs consistency
         run: pnpm exec tsx scripts/verify-docs-consistency.ts
 
+      - name: Verify demo registry
+        run: pnpm exec tsx scripts/verify-demo-registry.ts
+
       - name: Validate bilingual LinkedIn content bank
         run: pnpm run validate:social && pnpm run test:social
 

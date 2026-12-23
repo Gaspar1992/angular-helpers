@@ -12,6 +12,9 @@ export const OPENLAYERS_SNIPPETS = {
     packageName: PKG,
     docsRoute: '/docs/openlayers',
     sourcePath: 'libs/openlayers/core/src/index.ts',
+    extraDependencies: {
+      ol: '^10.11.0',
+    },
     tsCode: `import { Component, signal } from '@angular/core';
 import { OlMapComponent, OlMapService } from '@angular-helpers/openlayers/core';
 import { OlVectorLayerComponent, OlClusterComponent } from '@angular-helpers/openlayers/layers';
