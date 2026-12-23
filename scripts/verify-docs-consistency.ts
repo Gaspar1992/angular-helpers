@@ -2,17 +2,21 @@
 /**
  * Documentation Consistency Check Script
  *
- * Run with: npx tsx scripts/verify-docs-consistency.ts
+ * Run with: pnpm exec tsx scripts/verify-docs-consistency.ts
  *
  * This script validates that documentation matches the actual library state:
  * - Service counts match exported services
  * - Inject function counts match exports
- * - All services in navigation have documentation entries
- * - No deprecated API patterns in examples
+ * - Bi-directional nav-to-data parity across all 9 workspace libraries
+ * - Public runtime export coverage across all primary & secondary entry points
+ * - Inject function consistency, experimental flags, and overview categories
  */
 
 /* oxlint-disable no-console */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import ts from 'typescript';
 import {
   PACKAGES,
   TOTAL_SERVICE_COUNT,
@@ -20,8 +24,20 @@ import {
   INJECT_FN_COUNT,
 } from '../apps/web/src/app/core/config/packages.data';
 import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
-import { DOCS_NAV_SECTIONS } from '../apps/web/src/app/docs/config/docs-nav.data';
+import {
+  DOCS_NAV_LIBRARIES,
+  DOCS_NAV_SECTIONS,
+} from '../apps/web/src/app/docs/config/docs-nav.data';
+import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
+import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
+import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/v22/security.data';
+import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/v22/worker-http.data';
+import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/v22/storage.data';
+import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/v22/openlayers.data';
+import { YJS_SERVICES } from '../apps/web/src/app/docs/data/v22/yjs.data';
+import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/v22/testing.data';
+import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/v22/schematics.data';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -35,6 +51,314 @@ function assert(condition: boolean, message: string, file?: string): void {
   if (!condition) {
     errors.push({ type: 'error', message, file });
   }
+}
+
+const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
+  core: {
+    file: 'apps/web/src/app/docs/data/core.data.ts',
+    docs: CORE_SERVICES,
+  },
+  'browser-web-apis': {
+    file: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    docs: BROWSER_WEB_APIS_SERVICES,
+  },
+  security: {
+    file: 'apps/web/src/app/docs/data/security.data.ts',
+    docs: SECURITY_SERVICES,
+  },
+  'worker-http': {
+    file: 'apps/web/src/app/docs/data/worker-http.data.ts',
+    docs: WORKER_HTTP_ENTRIES,
+  },
+  storage: {
+    file: 'apps/web/src/app/docs/data/storage.data.ts',
+    docs: STORAGE_SERVICES,
+  },
+  openlayers: {
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+    docs: OPENLAYERS_SERVICES,
+  },
+  yjs: {
+    file: 'apps/web/src/app/docs/data/yjs.data.ts',
+    docs: YJS_SERVICES,
+  },
+  testing: {
+    file: 'apps/web/src/app/docs/data/testing.data.ts',
+    docs: TESTING_SERVICES,
+  },
+  schematics: {
+    file: 'apps/web/src/app/docs/data/schematics.data.ts',
+    docs: SCHEMATICS_SERVICES,
+  },
+};
+
+/**
+ * Explicit allowlist of internal tokens, low-level plumbing helpers, companion provider
+ * factories, and legacy secondary exports that do not require standalone ServiceDoc pages.
+ *
+ * Adding a new public runtime export in any workspace library without documenting it in
+ * `apps/web/src/app/docs/data/*.data.ts` (or explicitly allowlisting it here with justification)
+ * will fail CI.
+ */
+const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
+  // Internal state token linking SignalState -> WritableSignal
+  'core/state': new Set(['STATE_SOURCE']),
+  // Pure low-level binary/id/websocket protocol utilities shared internally across packages
+  'core/utils': new Set([
+    'detectTransferables',
+    'isPlatformServer',
+    'getGlobalWindow',
+    'toArrayBuffer',
+    'bufferToHex',
+    'hexToBytes',
+    'bytesToBase64',
+    'base64ToBytes',
+    'bytesToBase64Url',
+    'base64UrlToBytes',
+    'generateId',
+    'generateWebSocketId',
+    'parseWebSocketMessage',
+    'computeBackoffDelay',
+    'WebSocketCorrelationManager',
+    'WebSocketReconnectController',
+    'WebSocketHeartbeatScheduler',
+  ]),
+  // Low-level base classes, internal guards/directives, and companion inject*/provide* wrappers
+  'browser-web-apis': new Set([
+    'WebTransportService',
+    'VoiceInputDirective',
+    'warnExperimental',
+    'createBrowserSignal',
+    'injectIsBrowser',
+    'BrowserApiBaseService',
+    'ConnectionRegistryBaseService',
+    'injectGeolocationResource',
+    'injectEyeDropper',
+    'injectBarcodeDetector',
+    'injectSpeechRecognition',
+    'injectDeviceOrientation',
+    'injectDeviceMotion',
+    'injectWebTransport',
+    'injectBluetooth',
+    'injectSerial',
+    'injectHid',
+    'VibrateFeedbackDirective',
+    'FullscreenFocusDirective',
+    'CopyButtonDirective',
+    'injectIdleBatterySaver',
+    'injectMediaQuery',
+    'injectBreakpoints',
+    'injectPreferredColorScheme',
+    'injectReducedMotion',
+    'injectDocumentTitle',
+    'injectMousePosition',
+    'injectWindowScroll',
+    'injectPermissionState',
+    'injectFullscreen',
+    'injectNotifications',
+    'injectWebShare',
+    'version',
+    'BrowserSupportUtil',
+    'permissionGuard',
+    'createPermissionGuard',
+  ]),
+  'browser-web-apis/experimental': new Set(['defaultExperimentalWebApisConfig']),
+  // Internal OpenLayers plumbing, companion services, and secondary interaction/layer components
+  'openlayers/controls': new Set([
+    'OlRotateControlComponent',
+    'OlGeolocationControlComponent',
+    'OlControlService',
+  ]),
+  'openlayers/core': new Set([
+    'OlMapService',
+    'OlZoneHelper',
+    'createVectorResource',
+    'olFeatureToFeature',
+    'featureToOlFeature',
+  ]),
+  'openlayers/interactions': new Set([
+    'OlInteractionService',
+    'InteractionStateService',
+    'SelectInteractionService',
+    'DrawInteractionService',
+    'ModifyInteractionService',
+    'MeasurementInteractionService',
+    'OlDrawInteractionComponent',
+    'OlModifyInteractionComponent',
+  ]),
+  'openlayers/layers': new Set(['OlImageLayerComponent', 'OlLayerService']),
+  'openlayers/overlays': new Set(['OlPopupService']),
+  // Security low-level helpers, error classes, and secondary services
+  security: new Set([
+    'assessPasswordStrength',
+    'containsScriptInjection',
+    'containsSqlInjectionHints',
+    'isHtmlSafe',
+    'isUrlSafe',
+    'ClipboardUnsupportedError',
+    'SessionIdleService',
+    'SecureMessageService',
+    'defaultSecurityConfig',
+    'injectSessionIdle',
+    'injectRateLimiter',
+    'RegexAnalyzerService',
+    'RegexWorkerPoolService',
+    'serializeCsp',
+    'parseCsp',
+    'CspPolicyBuilder',
+    'CspService',
+    'SafeHtmlDirective',
+    'WebAuthnService',
+  ]),
+  // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
+  storage: new Set(['resolveStorageTransport']),
+  'storage/entity-store': new Set(['EntityStore']),
+  'storage/transports': new Set([
+    'resolveStorageLogger',
+    'isPlaceholderPassphrase',
+    'missingCryptoError',
+    'missingToonError',
+    'missingStorageTypeError',
+    'findSerializer',
+    'serializeWithStrategies',
+    'deserializeWithStrategies',
+    'WebStorageTransport',
+    'CacheApiTransport',
+    'StorageTransportRouter',
+  ]),
+  'storage/worker': new Set([
+    'IndexedDBTransport',
+    'encrypt',
+    'decrypt',
+    'serializeData',
+    'deserializeData',
+    'createStorageWorkerHandler',
+  ]),
+  // Testing utility class/helper re-exports covered alongside render() and flushEffects()
+  testing: new Set(['RenderResult', 'withFlushedEffects']),
+  // Worker-HTTP internal backend adapters, worker-side interceptor builders, and error classes
+  'worker-http/backend': new Set([
+    'WorkerHttpBackend',
+    'toSerializableRequest',
+    'toHttpResponse',
+    'matchWorkerRoute',
+  ]),
+  'worker-http/interceptors': new Set([
+    'createConfigurableWorkerPipeline',
+    'registerInterceptor',
+    'resolveSpec',
+    'attachRequestLoop',
+    'attachPortLoop',
+    'workerLogging',
+    'workerRetry',
+    'workerCache',
+    'workerHmacSigning',
+    'workerRateLimit',
+    'workerContentIntegrity',
+    'workerCustom',
+    'IndexedDBQueueStore',
+    'InMemoryQueueStore',
+  ]),
+  'worker-http/serializer': new Set(['createToonSerializer', 'isUniformObjectArray']),
+  'worker-http/streams-polyfill': new Set(['serializeStreamToPort', 'deserializePortToStream']),
+  'worker-http/transport': new Set([
+    'WorkerHttpTimeoutError',
+    'WorkerHttpAbortError',
+    'detectTransferables',
+    'wrapWorker',
+  ]),
+  // Yjs internal snapshot helper
+  yjs: new Set(['getSnapshot']),
+};
+
+/**
+ * Returns true if a symbol should be excluded from public docs coverage checks because it is:
+ * - An UPPER_SNAKE_CASE DI token or internal constant (e.g., `STATE_SOURCE`, `ERROR_BOUNDARY`, `WINDOW`)
+ * - A mock fixture / universal browser mock factory (e.g., `Mock*`, `mock*`, `createMock*`, `createUniversal*`)
+ * - A composable `provide*` or `with*` provider factory (except documented primitives like `withStorageSync`)
+ */
+function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): boolean {
+  if (entryPoint.endsWith('/testing')) {
+    return true;
+  }
+  if (/^[A-Z][A-Z0-9_]+$/.test(symbolName)) {
+    return true;
+  }
+  if (
+    symbolName.startsWith('Mock') ||
+    symbolName.startsWith('mock') ||
+    symbolName.startsWith('createMock') ||
+    symbolName.startsWith('createUniversal') ||
+    symbolName === 'provideUniversalBrowserMocks' ||
+    symbolName === 'provideBrowserApiMocks'
+  ) {
+    return true;
+  }
+  // Composable Angular DI provider/feature factories (e.g., provideCamera, withWebCrypto)
+  // Note: core/state's `withStorageSync` is NOT excluded so removing its docs fails CI.
+  if (
+    (symbolName.startsWith('provide') || symbolName.startsWith('with')) &&
+    symbolName !== 'withStorageSync' &&
+    symbolName !== 'provideWorkerHttpClient' &&
+    symbolName !== 'provideMockService' &&
+    symbolName !== 'provideMockRouter' &&
+    symbolName !== 'provideMockActivatedRoute' &&
+    symbolName !== 'provideMockHttp'
+  ) {
+    return true;
+  }
+  return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
+}
+
+function findNgPackages(dir: string): string[] {
+  const results: string[] = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!['node_modules', 'dist', 'coverage'].includes(entry.name)) {
+        results.push(...findNgPackages(full));
+      }
+    } else if (entry.name === 'ng-package.json') {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+function collectDocumentedCorpus(docs: ServiceDoc[]): string {
+  return docs
+    .map((d) =>
+      [
+        d.id,
+        d.name,
+        d.apiName ?? '',
+        d.description,
+        d.fnVersion?.name ?? '',
+        d.fnVersion?.description ?? '',
+        ...(d.methods ?? []).map((m) => `${m.name} ${m.signature}`),
+        ...(d.notes ?? []),
+        d.example ?? '',
+      ].join('\n'),
+    )
+    .join('\n');
+}
+
+function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
+  let resolved = sym;
+  while (resolved.flags & ts.SymbolFlags.Alias) {
+    const next = checker.getAliasedSymbol(resolved);
+    if (!next || next === resolved) break;
+    resolved = next;
+  }
+  const valueFlags =
+    ts.SymbolFlags.Function |
+    ts.SymbolFlags.Class |
+    ts.SymbolFlags.RegularEnum |
+    ts.SymbolFlags.ConstEnum |
+    ts.SymbolFlags.BlockScopedVariable |
+    ts.SymbolFlags.FunctionScopedVariable;
+  return (resolved.flags & valueFlags) !== 0;
 }
 
 console.log('🔍 Checking documentation consistency...\n');
@@ -76,46 +400,51 @@ assert(
 
 console.log('✅ Package metadata checks passed\n');
 
-// 2. Check service documentation coverage (browser-web-apis only)
-console.log('📚 Checking service documentation coverage...');
-const browserNav = DOCS_NAV_SECTIONS.find((s) => s.label === 'browser-web-apis');
-const navServiceIds = new Set(
-  browserNav?.serviceItems.map((item) => {
-    const parts = item.route.split('/');
-    return parts[parts.length - 1];
-  }) ?? [],
-);
+// 2. Check bi-directional nav-to-data parity across ALL workspace libraries
+console.log('📚 Checking nav-to-data parity across all libraries...');
+for (const lib of DOCS_NAV_LIBRARIES) {
+  const dataset = DOCS_BY_LIBRARY[lib.id];
+  assert(
+    Boolean(dataset),
+    `Library "${lib.id}" in DOCS_NAV_LIBRARIES has no registered docs dataset in verify-docs-consistency.ts`,
+    'scripts/verify-docs-consistency.ts',
+  );
+  if (!dataset) continue;
 
-const docIds = new Set(BROWSER_WEB_APIS_SERVICES.map((s) => s.id));
+  const navIds = new Set(
+    lib.sections.flatMap((section) =>
+      section.items.map((item) => {
+        const parts = item.route.split('/');
+        return parts[parts.length - 1];
+      }),
+    ),
+  );
+  const docIds = new Set(dataset.docs.map((d) => d.id));
 
-// Every browser-web-apis nav item should have documentation
-for (const navId of navServiceIds) {
-  // Skip non-browser-web-apis items (security, worker-http have their own data files)
-  if (!docIds.has(navId)) {
+  for (const navId of navIds) {
     assert(
-      false,
-      `Service "${navId}" in browser-web-apis navigation missing from browser-web-apis.data.ts`,
-      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+      docIds.has(navId),
+      `Navigation entry "${navId}" in "${lib.id}" is missing from ${dataset.file}`,
+      dataset.file,
+    );
+  }
+
+  for (const doc of dataset.docs) {
+    assert(
+      navIds.has(doc.id),
+      `Documented entry "${doc.id}" in "${lib.id}" is missing from docs-nav.data.ts`,
+      'apps/web/src/app/docs/config/docs-nav.data.ts',
     );
   }
 }
 
-// Every documented browser-web-apis service should be in navigation
-for (const doc of BROWSER_WEB_APIS_SERVICES) {
-  assert(
-    navServiceIds.has(doc.id),
-    `Documented service "${doc.id}" not found in browser-web-apis navigation`,
-    'apps/web/src/app/docs/config/docs-nav.data.ts',
-  );
-}
+console.log(`✅ Nav-to-data parity checked across ${DOCS_NAV_LIBRARIES.length} libraries\n`);
 
-console.log('✅ Service documentation coverage passed\n');
-
-// 3. Check inject function consistency (reuses browserNav from section 2)
+// 3. Check inject function consistency (browser-web-apis)
 console.log('⚡ Checking inject function consistency...');
+const browserNav = DOCS_NAV_SECTIONS.find((s) => s.label === 'browser-web-apis');
 const navItems = browserNav?.serviceItems ?? [];
 
-// Services with fnVersion should have hasFn: true
 for (const doc of BROWSER_WEB_APIS_SERVICES) {
   if (doc.fnVersion) {
     const navItem = navItems.find((item) => {
@@ -131,7 +460,6 @@ for (const doc of BROWSER_WEB_APIS_SERVICES) {
   }
 }
 
-// Check v21.11 inject functions are documented
 const v2111Functions = ['injectBattery', 'injectClipboard', 'injectGeolocation', 'injectWakeLock'];
 const documentedFns = BROWSER_WEB_APIS_SERVICES.filter((s) => s.fnVersion).map(
   (s) => s.fnVersion?.name,
@@ -196,12 +524,75 @@ if (servicesWithoutCategory.length > 0) {
 
 console.log('✅ Service category checks passed\n');
 
-// 6. Check for deprecated API patterns
-console.log('🚫 Checking for deprecated API patterns...');
-const _deprecatedPatterns = ['enableCamera:', 'enableGeolocation:', 'enableWebStorage:'];
+// 6. Check public runtime export coverage across all workspace libraries & secondary entry points
+console.log('🔎 Checking public runtime export coverage across all workspace libraries...');
+const configPath = path.resolve('tsconfig.base.json');
+const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, process.cwd());
 
-// This would need file content checking - simplified version
-// In production, this would scan all .ts files in apps/web/src/app
+const entryPoints: Array<{ pkg: string; entryPoint: string; file: string }> = [];
+for (const pkgPath of findNgPackages('libs').sort()) {
+  const cfg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { lib?: { entryFile?: string } };
+  const entryRel = cfg.lib?.entryFile;
+  if (!entryRel) continue;
+  const entryAbs = path.resolve(path.dirname(pkgPath), entryRel);
+  const relDir = path.relative('libs', path.dirname(pkgPath)).replace(/\\/g, '/');
+  const pkg = relDir.split('/')[0];
+  entryPoints.push({ pkg, entryPoint: relDir, file: entryAbs });
+}
+
+const program = ts.createProgram(
+  entryPoints.map((e) => e.file),
+  {
+    ...parsedConfig.options,
+    noEmit: true,
+    skipLibCheck: true,
+  },
+);
+const checker = program.getTypeChecker();
+
+const corpusByPkg = new Map<string, string>();
+for (const [pkg, dataset] of Object.entries(DOCS_BY_LIBRARY)) {
+  corpusByPkg.set(pkg, collectDocumentedCorpus(dataset.docs));
+}
+
+let checkedRuntimeExports = 0;
+for (const ep of entryPoints) {
+  const dataset = DOCS_BY_LIBRARY[ep.pkg];
+  if (!dataset) continue;
+
+  const sf = program.getSourceFile(ep.file);
+  if (!sf) {
+    assert(false, `Could not load entry point source file: ${ep.file}`, ep.file);
+    continue;
+  }
+
+  const modSym = checker.getSymbolAtLocation(sf);
+  if (!modSym) continue;
+
+  const corpus = corpusByPkg.get(ep.pkg) ?? '';
+  for (const exp of checker.getExportsOfModule(modSym)) {
+    if (!isRuntimeSymbol(checker, exp)) continue;
+
+    const symbolName = exp.getName();
+    if (isExcludedInternalOrFixture(ep.entryPoint, symbolName)) {
+      continue;
+    }
+
+    checkedRuntimeExports++;
+    const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const symbolPattern = new RegExp(`\\b${escaped}\\b`);
+    assert(
+      symbolPattern.test(corpus),
+      `Public runtime export "${symbolName}" from "@angular-helpers/${ep.entryPoint}" is not documented in ${dataset.file}`,
+      dataset.file,
+    );
+  }
+}
+
+console.log(
+  `✅ Verified ${checkedRuntimeExports} public runtime exports across ${entryPoints.length} entry points\n`,
+);
 
 // Summary
 console.log('='.repeat(50));

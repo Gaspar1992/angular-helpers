@@ -190,4 +190,636 @@ export class DataLoaderComponent {
   }
 }`,
   },
+  {
+    id: 'assert-injector',
+    name: 'assertInjector',
+    description:
+      'Asserts that an Angular injection context is available — either via an explicit `Injector` or the active injection context — and optionally executes a runner callback inside `runInInjectionContext`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'platform',
+    notes: [
+      'Calls Angular assertInInjectionContext(fn) when no explicit injector is passed, preserving accurate error messages naming your helper.',
+      'Accepts an optional runner callback and returns its result executed inside runInInjectionContext(assertedInjector, runner).',
+      'Pairs with the exported InjectorOptions interface so custom inject* helpers can accept { injector?: Injector }.',
+      'Fully zoneless and SSR safe.',
+    ],
+    methods: [
+      {
+        name: 'assertInjector',
+        signature: 'assertInjector(fn: Function, injector?: Injector | null): Injector',
+        description:
+          'Resolves and returns the active or explicitly provided Injector, throwing a descriptive error if neither is available.',
+        returns: 'Injector',
+      },
+      {
+        name: 'assertInjector (with runner)',
+        signature:
+          'assertInjector<T>(fn: Function, injector: Injector | undefined | null, runner: () => T): T',
+        description:
+          'Resolves the Injector and executes runner inside runInInjectionContext, returning its result.',
+        returns: 'T',
+      },
+    ],
+    example: `import { inject, Injector } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
+
+export function injectFeatureFlag(key: string, options?: InjectorOptions): boolean {
+  return assertInjector(injectFeatureFlag, options?.injector, () => {
+    const injector = inject(Injector);
+    return Boolean(injector.get(key, false));
+  });
+}`,
+  },
+  {
+    id: 'create-injection-token',
+    name: 'createInjectionToken',
+    description:
+      'Creates a strongly typed Angular `InjectionToken` together with matching `inject` and `provide` helper functions, returning a readonly `[injectFn, provideFn, token]` tuple.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'platform',
+    notes: [
+      'Root-provided by default (isRoot: true) unless multi: true or isRoot: false is configured.',
+      'The generated injectFn accepts standard Angular InjectOptions (optional, self, skipSelf, host) plus an explicit { injector } option.',
+      'Supports factory dependencies via deps, wrapping an existing token, multi-providers, and extraProviders returned alongside the token provider.',
+      'Zoneless and SSR safe.',
+    ],
+    methods: [
+      {
+        name: 'createInjectionToken',
+        signature:
+          'createInjectionToken<TFactory, TMulti = false>(factory: TFactory, options?: CreateInjectionTokenOptions<TFactory, Parameters<TFactory>, TMulti>): CreateInjectionTokenReturn<ReturnType<TFactory>, TMulti>',
+        description:
+          'Creates a typed [injectFn, provideFn, token] tuple from a factory function and optional configuration.',
+        returns: 'readonly [InjectTokenFn, ProvideTokenFn, InjectionToken]',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { createInjectionToken } from '@angular-helpers/core';
+
+export interface ApiConfig {
+  baseUrl: string;
+  timeoutMs: number;
+}
+
+export const [injectApiConfig, provideApiConfig, API_CONFIG] = createInjectionToken(
+  (): ApiConfig => ({ baseUrl: '/api', timeoutMs: 5000 }),
+  { description: 'API_CONFIG' },
+);
+
+@Component({
+  selector: 'app-status',
+  template: '<p>Endpoint: {{ config.baseUrl }}</p>',
+  providers: [provideApiConfig({ baseUrl: 'https://api.example.com', timeoutMs: 3000 })],
+})
+export class StatusComponent {
+  protected readonly config = injectApiConfig();
+}`,
+  },
+  {
+    id: 'debounced-signal',
+    name: 'debouncedSignal',
+    description:
+      'Creates a readonly `Signal<T>` that delays propagating updates from a source signal until no new changes occur for `timeMs` milliseconds. Supports reactive delay signals, custom equality, and automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'SSR safe: on the server, returns a computed() mirror of the source signal immediately without scheduling timers.',
+      'Accepts either a static number or a reactive Signal<number> for timeMs.',
+      'Automatically clears pending timers when the owning DestroyRef is destroyed.',
+      'Accepts optional { equal, injector } options.',
+    ],
+    methods: [
+      {
+        name: 'debouncedSignal',
+        signature:
+          'debouncedSignal<T>(source: Signal<T>, timeMs: number | Signal<number>, options?: DebouncedSignalOptions<T>): Signal<T>',
+        description:
+          'Returns a readonly signal that emits the latest source value after timeMs of inactivity.',
+        returns: 'Signal<T>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { debouncedSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-search-input',
+  template: \`
+    <input [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Search..." />
+    <p>Debounced query: {{ debouncedQuery() }}</p>
+  \`,
+})
+export class SearchInputComponent {
+  readonly query = signal('');
+  readonly debouncedQuery = debouncedSignal(this.query, 300);
+}`,
+  },
+  {
+    id: 'throttled-signal',
+    name: 'throttledSignal',
+    description:
+      'Creates a readonly `Signal<T>` that rate-limits emissions from a source signal to at most once per `timeMs` cooldown window, with configurable `leading` and `trailing` edges.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Both leading and trailing default to true; configure { leading: false } or { trailing: false } as needed.',
+      'SSR safe: on the server, returns a computed() mirror of the source signal without scheduling timers.',
+      'Supports a reactive Signal<number> for timeMs and dynamically reschedules active cooldowns.',
+      'Automatically cleans up timers via DestroyRef.',
+    ],
+    methods: [
+      {
+        name: 'throttledSignal',
+        signature:
+          'throttledSignal<T>(source: Signal<T>, timeMs: number | Signal<number>, options?: ThrottledSignalOptions<T>): Signal<T>',
+        description:
+          'Returns a readonly signal that limits source updates to at most once per timeMs window.',
+        returns: 'Signal<T>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { throttledSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-scroll-tracker',
+  template: '<p>Throttled scroll Y: {{ throttledY() }}px</p>',
+})
+export class ScrollTrackerComponent {
+  readonly scrollY = signal(0);
+  readonly throttledY = throttledSignal(this.scrollY, 100, { leading: true, trailing: true });
+}`,
+  },
+  {
+    id: 'timer-signal',
+    name: 'timerSignal',
+    description:
+      'Creates a readonly `Signal<number>` that emits `0` initially, increments to `1` after `delay` milliseconds, and optionally continues incrementing every `interval` milliseconds with automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'SSR safe: returns a readonly signal stuck at 0 on the server without scheduling setTimeout or setInterval.',
+      'Omit interval (or pass 0) for a one-shot delayed timer that emits 1 once after delay ms.',
+      'Automatically clears both timeout and interval timers when the injection context is destroyed.',
+      'Accepts optional { injector } when invoked outside an injection context.',
+    ],
+    methods: [
+      {
+        name: 'timerSignal',
+        signature:
+          'timerSignal(delay: number, interval?: number, options?: InjectorOptions): Signal<number>',
+        description:
+          'Creates a reactive timer signal starting at 0, firing after delay ms and repeating every interval ms if specified.',
+        returns: 'Signal<number>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { timerSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-elapsed-ticks',
+  template: '<p>Ticks (every second): {{ ticks() }}</p>',
+})
+export class ElapsedTicksComponent {
+  readonly ticks = timerSignal(1000, 1000);
+}`,
+  },
+  {
+    id: 'previous-signal',
+    name: 'previousSignal',
+    description:
+      'Tracks the previous emitted value of a source `Signal<T>` purely with `linkedSignal` and `computed` — no `effect()` or injection context required.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Returns undefined until the source signal changes, unless { initialValue } is provided.',
+      'Supports custom { equal } comparators to ignore redundant consecutive updates.',
+      'Pure reactive derivation using linkedSignal — does not require an injection context or effect().',
+      'Zoneless and SSR safe.',
+    ],
+    methods: [
+      {
+        name: 'previousSignal',
+        signature:
+          'previousSignal<T>(source: Signal<T>, options?: PreviousSignalOptions<T>): Signal<T | undefined>',
+        description:
+          'Returns a readonly signal containing the previous distinct value of source (or initialValue when configured).',
+        returns: 'Signal<T | undefined>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { previousSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-counter-diff',
+  template: \`
+    <p>Current: {{ count() }} (Previous: {{ previousCount() }})</p>
+    <button (click)="count.set(count() + 1)">Increment</button>
+  \`,
+})
+export class CounterDiffComponent {
+  readonly count = signal(1);
+  readonly previousCount = previousSignal(this.count, { initialValue: 0 });
+}`,
+  },
+  {
+    id: 'signal-method',
+    name: 'signalMethod',
+    description:
+      'Creates a typed side-effect runner that accepts either a plain value or a reactive `Signal<Input>`. When invoked with a signal, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'SSR safe: skips effect scheduling and side effects when not running in a browser platform.',
+      'Each invocation returns a SignalMethodRef with a destroy() method to stop tracking that individual signal.',
+      'Calling runner.destroy() stops all active reactive effects created by the signalMethod.',
+      'Executes processingFn inside untracked() so nested signal reads do not create unintended dependencies.',
+    ],
+    methods: [
+      {
+        name: 'signalMethod',
+        signature:
+          'signalMethod<Input>(processingFn: (input: Input) => void, options?: SignalMethodOptions): SignalMethod<Input>',
+        description:
+          'Creates a callable side-effect runner accepting plain values or Signal<Input> with automatic lifecycle cleanup.',
+        returns: 'SignalMethod<Input>',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description: 'Destroys all active reactive effects created by this signalMethod.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { signalMethod } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-analytics-tracker',
+  template: '<button (click)="page.set(page() + 1)">Next Page</button>',
+})
+export class AnalyticsTrackerComponent {
+  readonly page = signal(1);
+
+  private readonly trackPage = signalMethod<number>((pageNumber) => {
+    console.log('Tracked page view:', pageNumber);
+  });
+
+  constructor() {
+    // Re-runs automatically whenever page() changes
+    this.trackPage(this.page);
+  }
+}`,
+  },
+  {
+    id: 'mutation-signal',
+    name: 'mutationSignal',
+    description:
+      'Wraps an imperative async `Promise` workflow with reactive Angular signals (`status`, `isPending`, `value`, `error`) and automatic race-condition protection so stale requests never overwrite newer state.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically ignored.',
+      'SSR safe: mutate() resolves to undefined without invoking mutationFn on the server.',
+      'Supports initialValue, custom equal comparator, and lifecycle callbacks (onSuccess, onError, onSettled).',
+      'Status transitions through idle -> pending -> success | error.',
+    ],
+    methods: [
+      {
+        name: 'mutate',
+        signature: 'mutate(input: TInput): Promise<TResult | undefined>',
+        description:
+          'Triggers the async mutation and resolves with the result, or undefined if failed, superseded, or destroyed.',
+        returns: 'Promise<TResult | undefined>',
+      },
+      {
+        name: 'reset',
+        signature: 'reset(): void',
+        description:
+          'Cancels tracking of any in-flight mutation and resets status, value, and error to their initial state.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { mutationSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-save-profile',
+  template: \`
+    <button [disabled]="saveMutation.isPending()" (click)="save()">
+      {{ saveMutation.isPending() ? 'Saving...' : 'Save Profile' }}
+    </button>
+    @if (saveMutation.status() === 'success') {
+      <p>Saved: {{ saveMutation.value()?.name }}</p>
+    }
+  \`,
+})
+export class SaveProfileComponent {
+  readonly saveMutation = mutationSignal(
+    async (name: string) => {
+      const response = await fetch('/api/profile', {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      });
+      return response.json() as Promise<{ name: string }>;
+    },
+    { onError: (err) => console.error('Save failed:', err) },
+  );
+
+  save(): void {
+    void this.saveMutation.mutate('Ada Lovelace');
+  }
+}`,
+  },
+  {
+    id: 'history-signal',
+    name: 'historySignal',
+    description:
+      'Wraps a `WritableSignal<T>` with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Default maxSize is 100 entries for both undo and redo stacks.',
+      'Exposes readonly value, canUndo, canRedo, undoSize, and redoSize signals.',
+      'Tracks direct set()/update() calls everywhere and also tracks external writes to source via effect() in browser environments.',
+      'Supports custom { equal, maxSize, injector } options.',
+    ],
+    methods: [
+      {
+        name: 'set',
+        signature: 'set(value: T): void',
+        description:
+          'Updates the underlying signal and pushes the previous value onto the undo stack.',
+        returns: 'void',
+      },
+      {
+        name: 'update',
+        signature: 'update(updateFn: (value: T) => T): void',
+        description: 'Updates the underlying signal via an updater function and records history.',
+        returns: 'void',
+      },
+      {
+        name: 'undo',
+        signature: 'undo(): void',
+        description:
+          'Reverts to the most recent value in the undo stack and pushes current to redo.',
+        returns: 'void',
+      },
+      {
+        name: 'redo',
+        signature: 'redo(): void',
+        description: 'Re-applies the most recently undone value from the redo stack.',
+        returns: 'void',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description: 'Clears both undo and redo stacks without altering the current signal value.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { historySignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-draft-editor',
+  template: \`
+    <input [value]="history.value()" (input)="history.set($any($event.target).value)" />
+    <button [disabled]="!history.canUndo()" (click)="history.undo()">Undo</button>
+    <button [disabled]="!history.canRedo()" (click)="history.redo()">Redo</button>
+  \`,
+})
+export class DraftEditorComponent {
+  private readonly draft = signal('Initial draft');
+  readonly history = historySignal(this.draft, { maxSize: 50 });
+}`,
+  },
+  {
+    id: 'select-signal',
+    name: 'selectSignal',
+    description:
+      'Derives a memoized readonly slice from a single `Signal<T>` or a tuple of signals with an optional custom `ValueEqualityFn<R>` comparator.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Pure computed() wrapper — requires no injection context and is fully zoneless and SSR safe.',
+      'Accepts either a single Signal<T> or a non-empty tuple of signals with strongly typed projector arguments.',
+      'Pass { equal } to prevent downstream notifications when projected objects or arrays remain structurally equal.',
+    ],
+    methods: [
+      {
+        name: 'selectSignal',
+        signature:
+          'selectSignal<T, R>(source: Signal<T>, projector: (value: T) => R, options?: SelectSignalOptions<R>): Signal<R>',
+        description: 'Derives a memoized readonly slice from a single source signal.',
+        returns: 'Signal<R>',
+      },
+      {
+        name: 'selectSignal (multi-source)',
+        signature:
+          'selectSignal<Sources, R>(sources: Sources, projector: (...values: SignalValues<Sources>) => R, options?: SelectSignalOptions<R>): Signal<R>',
+        description:
+          'Combines and projects multiple signals into a single memoized readonly slice.',
+        returns: 'Signal<R>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { selectSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-user-summary',
+  template: '<p>{{ summary() }}</p>',
+})
+export class UserSummaryComponent {
+  readonly user = signal({ firstName: 'Ada', lastName: 'Lovelace', role: 'Admin' });
+  readonly activeCount = signal(3);
+
+  readonly fullName = selectSignal(this.user, (u) => \`\${u.firstName} \${u.lastName}\`);
+  readonly summary = selectSignal(
+    [this.fullName, this.activeCount],
+    (name, count) => \`\${name} (\${count} active tasks)\`,
+  );
+}`,
+  },
+  {
+    id: 'signal-state',
+    name: 'signalState',
+    description:
+      'Creates a lightweight, deeply reactive readonly state container (`SignalState<T>`) exposing nested `DeepSignal` properties for plain object trees. Updates are applied immutably and atomically via `patchState`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    notes: [
+      'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
+      'Every nested plain-object property is lazily exposed as a fine-grained readonly Signal (e.g. state.pagination.page()).',
+      'Keeps state readonly to direct callers; mutate only through patchState(state, ...) or synchronize with withStorageSync(state, ...).',
+      'Requires no injection context and is fully zoneless and SSR safe.',
+    ],
+    methods: [
+      {
+        name: 'signalState',
+        signature: 'signalState<T extends object>(initialState: T): SignalState<T>',
+        description:
+          'Creates a deeply reactive readonly SignalState container from an initial plain state object.',
+        returns: 'SignalState<T>',
+      },
+    ],
+    example: `import { Injectable } from '@angular/core';
+import { signalState, patchState } from '@angular-helpers/core/state';
+
+interface FilterState {
+  query: string;
+  pagination: { page: number; pageSize: number };
+}
+
+@Injectable({ providedIn: 'root' })
+export class FilterStore {
+  readonly state = signalState<FilterState>({
+    query: '',
+    pagination: { page: 1, pageSize: 25 },
+  });
+
+  // Fine-grained nested signal reads:
+  // this.state.query()
+  // this.state.pagination.page()
+
+  setQuery(query: string): void {
+    patchState(this.state, { query }, (s) => ({
+      pagination: { ...s.pagination, page: 1 },
+    }));
+  }
+}`,
+  },
+  {
+    id: 'patch-state',
+    name: 'patchState',
+    description:
+      'Applies one or more partial state objects or pure updater functions to a `SignalState` immutably and atomically in a single signal update.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    notes: [
+      'Imported from @angular-helpers/core/state.',
+      'Accepts any sequence of Partial<T> objects and (state: T) => Partial<T> updater functions.',
+      'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
+      'Multiple updaters are folded sequentially within a single atomic signal update.',
+    ],
+    methods: [
+      {
+        name: 'patchState',
+        signature:
+          'patchState<T extends object>(state: WritableStateSource<T>, ...updaters: ReadonlyArray<StateUpdater<T>>): void',
+        description:
+          'Applies one or more partial objects or updater functions to a SignalState in a single atomic update.',
+        returns: 'void',
+      },
+    ],
+    example: `import { signalState, patchState } from '@angular-helpers/core/state';
+
+const counterState = signalState({ count: 0, label: 'Clicks' });
+
+// Combine static partial patches and functional updaters atomically
+patchState(
+  counterState,
+  { label: 'Total Clicks' },
+  (state) => ({ count: state.count + 1 }),
+);`,
+  },
+  {
+    id: 'with-storage-sync',
+    name: 'withStorageSync',
+    description:
+      'Hydrates a `SignalState` from a synchronous storage adapter on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    notes: [
+      'Imported from @angular-helpers/core/state.',
+      'Defaults to globalThis.localStorage in browser environments; accepts any { getItem, setItem, removeItem? } adapter or lazy factory.',
+      'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned.',
+      'Supports select (persist a subset of state), custom serialize/deserialize, onError, and explicit injector options.',
+    ],
+    methods: [
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): boolean',
+        description:
+          'Re-hydrates the SignalState from storage. Returns true if a valid plain-object payload was loaded.',
+        returns: 'boolean',
+      },
+      {
+        name: 'persist',
+        signature: 'persist(): boolean',
+        description:
+          'Persists the current state to storage immediately. Returns true if the write succeeded.',
+        returns: 'boolean',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description:
+          'Removes the persisted key from storage if the configured adapter implements removeItem.',
+        returns: 'void',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description: 'Stops the automatic persistence effect.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Injectable } from '@angular/core';
+import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+
+@Injectable({ providedIn: 'root' })
+export class PreferencesStore {
+  readonly state = signalState({ theme: 'light' as 'light' | 'dark', pageSize: 25 });
+
+  readonly sync = withStorageSync(this.state, {
+    key: 'app:preferences',
+    select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
+    onError: (err, op) => console.warn(\`Storage sync \${op} failed:\`, err),
+  });
+
+  toggleTheme(): void {
+    patchState(this.state, (s) => ({
+      theme: s.theme === 'light' ? 'dark' : 'light',
+    }));
+  }
+}`,
+  },
 ];
