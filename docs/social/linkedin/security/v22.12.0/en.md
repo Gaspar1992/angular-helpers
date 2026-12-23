@@ -1,16 +1,17 @@
 ---
 package: security
-release: 22.11.0
+release: 22.12.0
 lang: en
-title: 'Tree-shakable client security in Angular 22 with provideSecurity(with*())'
+title: 'Pure tree-shakable client security in Angular 22 with provideSecurity(with*())'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-7-to-22-11-architecture-and-dx'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0'
+image: 'apps/web/public/assets/social/spotlights/security.png'
 tags: ['Angular', 'Security', 'TreeShaking', 'Signals', 'TypeScript']
 ---
 
 Flag-bag configuration objects (`provideSecurity({ enableWebCrypto: true, ... })`) look convenient, but they silently defeat tree-shaking because the provider function still references every service class in the package.
 
-In `@angular-helpers/security@22.11.0`, we shipped **14 composable `with*()` feature helpers** alongside two zoneless, signal-first primitives: `injectSessionIdle()` and `injectRateLimiter()`.
+In `@angular-helpers/security@22.12.0`, `provideSecurity(...features)` is now 100% pure feature-based with **zero static references** to unused security services or `REGEX_WORKER_INLINE`, paired with zoneless signal primitives `injectSessionIdle()` and `injectRateLimiter()`:
 
 ```typescript
 import { ApplicationConfig, Component } from '@angular/core';
@@ -58,11 +59,11 @@ export class LoginGuardComponent {
 
 Why this architecture matters:
 
-- Unused security services (WebAuthn, HIBP, ReDoS worker pool) are tree-shaken out of your bundle.
+- Unused security services (WebAuthn, HIBP, ReDoS worker pool) are completely tree-shaken out of your bundle.
 - `SessionIdleService` no longer requires `NgZone` — fully zoneless compatible.
 - `injectSessionIdle()` automatically stops monitoring on `DestroyRef`.
 
-Full breakdown & interactive security demo:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-7-to-22-11-architecture-and-dx
+Full breakdown & migration guide:
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0
 
 #Angular #Security #TreeShaking #Signals #TypeScript

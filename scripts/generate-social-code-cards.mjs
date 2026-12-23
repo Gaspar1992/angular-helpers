@@ -120,6 +120,21 @@ const CARDS = [
       `const notes = yjsSignal(yMap, 'notes');`,
     ].join('\n'),
   },
+  {
+    slug: 'schematics',
+    filename: 'schematics-cli.sh',
+    language: 'bash',
+    code: [
+      `# One-command onboarding into app.config.ts`,
+      `ng add @angular-helpers/schematics`,
+      ``,
+      `# Generate an SSR-safe Browser Web API wrapper service`,
+      `ng g @angular-helpers/schematics:api user-location --api=geolocation`,
+      ``,
+      `# Generate a zoneless Angular 22 signal store`,
+      `ng g @angular-helpers/schematics:signal-store todos --entity=Todo`,
+    ].join('\n'),
+  },
 ];
 
 function escapeHtml(text) {
@@ -127,7 +142,9 @@ function escapeHtml(text) {
 }
 
 function buildHtml(card) {
-  const highlighted = hljs.highlight(card.code, { language: 'typescript' }).value;
+  const highlighted = hljs.highlight(card.code, {
+    language: card.language ?? 'typescript',
+  }).value;
   const lines = highlighted.split('\n');
   const codeRows = lines
     .map(
@@ -298,9 +315,32 @@ function buildHtml(card) {
 </html>`;
 }
 
+async function launchBrowser() {
+  const envExecutable = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
+  if (envExecutable && fs.existsSync(envExecutable)) {
+    return chromium.launch({ executablePath: envExecutable, args: ['--no-sandbox'] });
+  }
+
+  try {
+    return await chromium.launch();
+  } catch (error) {
+    const systemChromeCandidates = [
+      '/usr/bin/google-chrome',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+    ];
+    for (const candidate of systemChromeCandidates) {
+      if (fs.existsSync(candidate)) {
+        return chromium.launch({ executablePath: candidate, args: ['--no-sandbox'] });
+      }
+    }
+    throw error;
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await launchBrowser();
   try {
     const context = await browser.newContext({
       viewport: { width: 1200, height: 675 },

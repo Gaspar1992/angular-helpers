@@ -1,16 +1,17 @@
 ---
 package: testing
-release: 22.3.0
+release: 22.4.0
 lang: es
 title: 'Tests en Angular 22 zoneless con render() tipado, getByRole y rerender()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0'
+image: 'apps/web/public/assets/social/spotlights/testing.png'
 tags: ['Angular', 'Testing', 'Vitest', 'Zoneless', 'Accesibilidad']
 ---
 
 Escribir specs con `TestBed` puro para componentes zoneless en Angular 22 suele llenar los archivos de boilerplate: llamadas manuales a `fixture.componentRef.setInput()`, suscripciones sin tipado a outputs y selectores CSS frágiles.
 
-`@angular-helpers/testing` ofrece un helper `render()` ligero y zoneless-first con `ComponentOutputs<T>` tipado, consultas semánticas de accesibilidad (`getByRole`, `getByText`, `getByLabelText`) y `rerender()`:
+`@angular-helpers/testing@22.4.0` ofrece un helper `render()` ligero y zoneless-first con `ComponentOutputs<T>` tipado, consultas semánticas de accesibilidad (`getByRole`, `getByText`, `getByLabelText`), `rerender()` y compatibilidad alineada para Angular 20–22:
 
 ```typescript
 import { provideZonelessChangeDetection } from '@angular/core';
@@ -44,6 +45,6 @@ Por qué mejora tus tests:
 - `await view.rerender(...)` ejecuta `setInput()` y estabiliza el fixture zoneless en una sola línea.
 
 Guía completa y patrones para probar Signals:
-https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render
+https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0
 
 #Angular #Testing #Vitest #Zoneless #Accesibilidad

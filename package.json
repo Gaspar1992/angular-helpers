@@ -27,6 +27,7 @@
     "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",
     "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages",
     "test:social": "node --test scripts/validate-linkedin-content.test.mjs",
+    "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",
     "release:publish": "node scripts/publish-packages.mjs",
