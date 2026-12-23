@@ -187,4 +187,18 @@ describe('PackageManagerSwitcherComponent', () => {
     await fixture.componentInstance.copy();
     expect(() => fixture.destroy()).not.toThrow();
   });
+
+  it('wraps install commands cleanly with whitespace-normal and break-words instead of clipping', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.detectChanges();
+
+    const code = fixture.nativeElement.querySelector(
+      '[data-testid="install-command"]',
+    ) as HTMLElement;
+    expect(code).toBeTruthy();
+    expect(code.classList.contains('whitespace-normal')).toBe(true);
+    expect(code.classList.contains('break-words')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(false);
+  });
 });

@@ -16,7 +16,6 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
-import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
 export interface PackageInstallOption {
   label: string;
@@ -25,7 +24,7 @@ export interface PackageInstallOption {
 
 @Component({
   selector: 'app-package-manager-switcher',
-  imports: [RovingFocusDirective, ScrollableRegionDirective],
+  imports: [RovingFocusDirective],
   template: `
     <div
       class="flex flex-col gap-2.5 bg-base-200 border border-border-subtle min-w-0 max-w-full"
@@ -42,7 +41,7 @@ export interface PackageInstallOption {
     >
       <div class="flex flex-wrap items-center gap-2 min-w-0 shrink-0">
         <div
-          class="flex items-center shrink-0"
+          class="flex flex-wrap items-center shrink-0"
           [class.gap-0.5]="compact()"
           [class.gap-1.5]="!compact()"
           role="tablist"
@@ -110,8 +109,7 @@ export interface PackageInstallOption {
         [class.sm:text-sm]="!compact()"
       >
         <code
-          class="text-base-content/90 select-all overflow-x-auto whitespace-nowrap no-scrollbar min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
-          [appScrollableRegion]="'Install command'"
+          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >

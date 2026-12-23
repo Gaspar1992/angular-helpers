@@ -14,8 +14,8 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--ah-border-subtle);
-  border-radius: var(--ah-radius-3xl);
-  padding: 1.5rem;
+  border-radius: var(--ah-radius-2xl);
+  padding: 1rem;
   margin-bottom: 0;
   transition:
     border-color 250ms ease,
@@ -27,7 +27,7 @@
 
 @media (min-width: 640px) {
   .svc-card {
-    padding: 1.75rem;
+    padding: 1.25rem;
   }
 }
 

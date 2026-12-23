@@ -32,151 +32,113 @@ let nextCardInstanceId = 0;
       [id]="resolvedDemoId() || null"
       [attr.aria-labelledby]="headingId"
     >
-      <!-- Card Title Row -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2
-          [id]="headingId"
-          class="text-base sm:text-lg font-bold tracking-tight text-base-content m-0 flex items-center gap-2.5"
-        >
-          @if (resolvedIcon()) {
-            <span class="text-xl leading-none" aria-hidden="true">{{ resolvedIcon() }}</span>
-          }
-          <span>{{ resolvedTitle() }}</span>
-        </h2>
-        <div class="flex items-center gap-2 flex-wrap">
-          <ng-content select="[demo-badges]" />
+      <!-- Compact Combined Card Header Row -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-base-content/10"
+      >
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <h2
+            [id]="headingId"
+            class="text-sm sm:text-base font-bold tracking-tight text-base-content m-0 flex items-center gap-2"
+          >
+            @if (resolvedIcon()) {
+              <span class="text-base leading-none shrink-0" aria-hidden="true">{{
+                resolvedIcon()
+              }}</span>
+            }
+            <span>{{ resolvedTitle() }}</span>
+          </h2>
+          <div class="flex items-center gap-1.5 flex-wrap empty:hidden">
+            <ng-content select="[demo-badges]" />
+          </div>
+        </div>
+
+        <!-- Right: Segmented Pill Tab Control + Utility Actions -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div
+            class="inline-flex items-center rounded-lg border border-base-content/10 bg-base-100/70 p-0.5"
+            role="tablist"
+            [attr.aria-label]="resolvedTitle() + ' view modes'"
+            appRovingFocus="horizontal"
+            (activeIndexChange)="selectTabByIndex($event)"
+          >
+            @for (tab of tabs; track tab.id) {
+              <button
+                type="button"
+                role="tab"
+                [id]="tabId(tab.id)"
+                [attr.aria-selected]="activeTab() === tab.id"
+                [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
+                [attr.aria-controls]="panelId(tab.id)"
+                class="rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer border-0"
+                [class.bg-primary]="activeTab() === tab.id"
+                [class.text-primary-content]="activeTab() === tab.id"
+                [class.shadow-sm]="activeTab() === tab.id"
+                [class.bg-transparent]="activeTab() !== tab.id"
+                [class.text-base-content/75]="activeTab() !== tab.id"
+                [class.hover:text-base-content]="activeTab() !== tab.id"
+                (click)="setTab(tab.id)"
+              >
+                {{ tab.label }}
+              </button>
+            }
+          </div>
+
+          <div
+            class="flex flex-wrap items-center gap-1 text-[11px] font-medium text-base-content/75"
+          >
+            @if (resolvedDocsRoute()) {
+              <a
+                [routerLink]="resolvedDocsRoute()"
+                class="inline-flex items-center gap-1 rounded-md border border-base-content/10 bg-base-100/40 px-2 py-0.5 text-base-content/75 hover:text-base-content hover:bg-base-content/10 no-underline transition-colors"
+                [attr.aria-label]="'Docs for ' + resolvedTitle()"
+              >
+                <span>Docs</span>
+              </a>
+            }
+            <a
+              [href]="sourceUrl()"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-md border border-base-content/10 bg-base-100/40 px-2 py-0.5 text-base-content/75 hover:text-base-content hover:bg-base-content/10 no-underline transition-colors"
+              [attr.aria-label]="'Source for ' + resolvedTitle() + ' on GitHub'"
+            >
+              <span>Source</span>
+            </a>
+            <a
+              [href]="issueUrl()"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-md border border-base-content/10 bg-base-100/40 px-2 py-0.5 text-base-content/75 hover:text-base-content hover:bg-base-content/10 no-underline transition-colors"
+              [attr.aria-label]="'Report Issue for ' + resolvedTitle()"
+            >
+              <span>Issue</span>
+            </a>
+            <button
+              type="button"
+              (click)="openInStackBlitz()"
+              class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+              [attr.aria-label]="'Open in StackBlitz: ' + resolvedTitle()"
+            >
+              <svg
+                class="h-2.5 w-2.5 shrink-0"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+              </svg>
+              <span>StackBlitz</span>
+            </button>
+          </div>
         </div>
       </div>
 
       @if (resolvedDescription(); as desc) {
-        <p class="mt-2 mb-0 text-xs sm:text-sm text-base-content/70 leading-relaxed">
+        <p class="mt-0 mb-3 text-xs text-base-content/65 leading-snug">
           {{ desc }}
         </p>
       }
-
-      <!-- Card Action Bar (Segmented Tabs + Utility Actions) -->
-      <div
-        class="mt-4 mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-base-content/10 pb-3.5"
-      >
-        <!-- Left: Segmented Pill Tab Control -->
-        <div
-          class="inline-flex items-center rounded-lg border border-base-content/10 bg-base-100/70 p-0.5"
-          role="tablist"
-          [attr.aria-label]="resolvedTitle() + ' view modes'"
-          appRovingFocus="horizontal"
-          (activeIndexChange)="selectTabByIndex($event)"
-        >
-          @for (tab of tabs; track tab.id) {
-            <button
-              type="button"
-              role="tab"
-              [id]="tabId(tab.id)"
-              [attr.aria-selected]="activeTab() === tab.id"
-              [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-              [attr.aria-controls]="panelId(tab.id)"
-              class="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer border-0"
-              [class.bg-primary]="activeTab() === tab.id"
-              [class.text-primary-content]="activeTab() === tab.id"
-              [class.shadow-sm]="activeTab() === tab.id"
-              [class.bg-transparent]="activeTab() !== tab.id"
-              [class.text-base-content/75]="activeTab() !== tab.id"
-              [class.hover:text-base-content]="activeTab() !== tab.id"
-              (click)="setTab(tab.id)"
-            >
-              {{ tab.label }}
-            </button>
-          }
-        </div>
-
-        <!-- Right: Compact Contextual Actions + StackBlitz -->
-        <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/75">
-          @if (resolvedDocsRoute()) {
-            <a
-              [routerLink]="resolvedDocsRoute()"
-              class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-              [attr.aria-label]="'Docs for ' + resolvedTitle()"
-            >
-              <svg
-                class="h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span>Docs</span>
-            </a>
-          }
-          <a
-            [href]="sourceUrl()"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-            [attr.aria-label]="'Source for ' + resolvedTitle() + ' on GitHub'"
-          >
-            <svg
-              class="h-3.5 w-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <span>Source</span>
-          </a>
-          <a
-            [href]="issueUrl()"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-            [attr.aria-label]="'Report Issue for ' + resolvedTitle()"
-          >
-            <svg
-              class="h-3.5 w-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <span>Report Issue</span>
-          </a>
-          <button
-            type="button"
-            (click)="openInStackBlitz()"
-            class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer"
-            [attr.aria-label]="'Open in StackBlitz: ' + resolvedTitle()"
-          >
-            <svg
-              class="h-3 w-3 shrink-0"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
-            </svg>
-            <span>Open in StackBlitz</span>
-          </button>
-        </div>
-      </div>
 
       <!-- Preview Panel (kept mounted to preserve live demo state) -->
       <div
@@ -229,8 +191,8 @@ let nextCardInstanceId = 0;
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         border: 1px solid var(--ah-border-subtle);
-        border-radius: var(--ah-radius-3xl);
-        padding: 1.5rem;
+        border-radius: var(--ah-radius-2xl);
+        padding: 1rem;
         transition:
           border-color 250ms ease,
           box-shadow 250ms ease;
@@ -242,7 +204,7 @@ let nextCardInstanceId = 0;
 
       @media (min-width: 640px) {
         .demo-viewer-card {
-          padding: 1.75rem;
+          padding: 1.25rem;
         }
       }
 

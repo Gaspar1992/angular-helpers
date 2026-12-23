@@ -282,4 +282,34 @@ describe('YjsDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('omits stale v22.0.0 badge, avoids duplicate headings and online badges, and uses readable disabled toolbar buttons', () => {
+    mockDbRefFactory.create = () =>
+      createMockDbRef({ isSupported: true, initialHydrated: true }).ref;
+
+    const fixture = TestBed.createComponent(YjsDemoComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).not.toContain('v22.0.0');
+
+    const collabCard = el.querySelector('#yjs-collaborative-doc') as HTMLElement;
+    expect(collabCard).toBeTruthy();
+    expect(collabCard.querySelectorAll('h2').length).toBe(1);
+    expect(collabCard.querySelector('.demo-card')).toBeNull();
+
+    const awarenessCard = el.querySelector('#yjs-awareness') as HTMLElement;
+    expect(awarenessCard).toBeTruthy();
+    const onlineMatches = awarenessCard.textContent?.match(/\bonline\b/g) ?? [];
+    expect(onlineMatches.length).toBe(1);
+
+    const redoBtn = Array.from(collabCard.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Redo'),
+    ) as HTMLButtonElement;
+    expect(redoBtn).toBeTruthy();
+    expect(redoBtn.classList.contains('btn-ghost')).toBe(false);
+    expect(redoBtn.classList.contains('border')).toBe(true);
+
+    fixture.destroy();
+  });
 });

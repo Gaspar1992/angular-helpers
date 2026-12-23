@@ -15,10 +15,6 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
   imports: [DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">
-      <ng-container demo-badges>
-        <span class="badge badge-warning font-black">New in v21.1.0</span>
-      </ng-container>
-
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <button
           type="button"
