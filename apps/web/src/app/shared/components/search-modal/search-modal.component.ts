@@ -615,18 +615,18 @@ export class SearchModalComponent {
   getKindBadgeClass(res: SearchResult): string {
     switch (res.kind) {
       case 'function':
-        return 'bg-sky-500/20 text-sky-300 border-sky-500/35';
+        return 'bg-info/10 text-info border-info/30';
       case 'service':
-        return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/35';
+        return 'bg-primary/10 text-primary border-primary/30';
       case 'method':
       case 'input':
       case 'output':
-        return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35';
+        return 'bg-success/10 text-success border-success/30';
       case 'demo':
-        return 'bg-amber-500/20 text-amber-300 border-amber-500/35';
+        return 'bg-warning/10 text-warning border-warning/30';
       case 'guide':
       case 'blog':
-        return 'bg-purple-500/20 text-purple-300 border-purple-500/35';
+        return 'bg-secondary/10 text-secondary border-secondary/30';
       default:
         return this.getTypeClass(res.type);
     }

@@ -25,7 +25,7 @@
         ></span>
       </div>
       <div class="flex items-baseline gap-1.5">
-        <span class="text-3xl font-black text-green-400 font-mono">{{ fps() }}</span>
+        <span class="text-3xl font-black text-success font-mono">{{ fps() }}</span>
         <span class="text-xs font-bold text-text-muted">FPS</span>
       </div>
       <p class="text-[11px] text-text-muted mt-1">
@@ -46,7 +46,7 @@
         ></span>
       </div>
       <div class="flex items-baseline gap-1.5">
-        <span class="text-3xl font-black text-purple-400 font-mono">
+        <span class="text-3xl font-black text-secondary font-mono">
           {{ rpcLatency() !== null ? rpcLatency() + 'ms' : '--' }}
         </span>
         <span class="text-xs font-bold text-text-muted">Round-Trip Time</span>
@@ -72,7 +72,7 @@
       <div class="flex items-baseline gap-1.5">
         <span
           class="text-3xl font-black font-mono"
-          [class.text-cyan-400]="isBroadcastChannelSupported()"
+          [class.text-accent]="isBroadcastChannelSupported()"
           [class.text-warning]="!isBroadcastChannelSupported()"
           data-testid="multi-tab-sync-status"
         >
@@ -274,7 +274,7 @@
                   </div>
                   <pre
                     appScrollableRegion="RPC log payload"
-                    class="overflow-x-auto select-all p-1.5 rounded bg-black/30 max-h-24 leading-snug no-scrollbar"
+                    class="overflow-x-auto select-all p-1.5 rounded bg-base-200/70 max-h-24 leading-snug no-scrollbar"
                     >{{ log.payload | json }}</pre>
                 </div>
               } @empty {
@@ -412,14 +412,14 @@
             >
               {{ activeProfile().name ? activeProfile().name.charAt(0).toUpperCase() : '?' }}
             </div>
-            <h3 class="text-xl font-black tracking-tight text-white mt-4">
+            <h3 class="text-xl font-black tracking-tight text-base-content mt-4">
               {{ activeProfile().name || 'Guest' }}
             </h3>
             <span class="text-xs font-bold uppercase tracking-widest text-primary mt-1">{{
               activeProfile().role || 'No Role Defined'
             }}</span>
             <div
-              class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-wider text-white/50"
+              class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-base-content/5 border border-border-subtle text-[10px] font-black uppercase tracking-wider text-text-secondary"
             >
               <span
                 class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] animate-pulse bg-cyan-400"
@@ -516,15 +516,15 @@
               <!-- JSON size -->
               <div class="flex flex-col gap-1.5">
                 <div
-                  class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-400"
+                  class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-text-secondary"
                 >
                   <span>Standard JSON</span>
-                  <span class="font-mono text-slate-300" data-testid="toon-json-bytes">
+                  <span class="font-mono text-base-content" data-testid="toon-json-bytes">
                     {{ toonParseError() ? '--' : jsonBytes() + ' bytes' }}
                   </span>
                 </div>
                 <div
-                  class="w-full h-3 rounded-full bg-slate-900/50 border border-white/5 overflow-hidden"
+                  class="w-full h-3 rounded-full bg-base-content/10 border border-border-subtle overflow-hidden"
                 >
                   <div
                     class="h-full bg-gradient-to-r from-slate-400 to-slate-500 transition-all duration-300"
@@ -678,7 +678,7 @@
               <!-- IndexedDB Engine -->
               <div class="flex flex-col gap-1.5">
                 <div
-                  class="flex justify-between text-xs font-black uppercase tracking-wider text-purple-400"
+                  class="flex justify-between text-xs font-black uppercase tracking-wider text-secondary"
                 >
                   <span>IndexedDB (Recommended)</span>
                   <span class="font-mono">{{
@@ -698,7 +698,7 @@
               <!-- Cache API Engine -->
               <div class="flex flex-col gap-1.5">
                 <div
-                  class="flex justify-between text-xs font-black uppercase tracking-wider text-cyan-400"
+                  class="flex justify-between text-xs font-black uppercase tracking-wider text-accent"
                 >
                   <span>Cache API</span>
                   <span class="font-mono">{{
@@ -718,10 +718,10 @@
               <!-- LocalStorage Engine -->
               <div class="flex flex-col gap-1.5">
                 <div
-                  class="flex justify-between text-xs font-black uppercase tracking-wider text-amber-500"
+                  class="flex justify-between text-xs font-black uppercase tracking-wider text-warning"
                 >
                   <span>LocalStorage (Simulated)</span>
-                  <span class="font-mono text-amber-400 font-bold">{{
+                  <span class="font-mono text-warning font-bold">{{
                     benchmarkResults()?.local
                       ? benchmarkResults()?.local + 'ms'
                       : 'Awaiting test...'
@@ -788,7 +788,7 @@
                     <input
                       id="task-id"
                       type="text"
-                      class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-black/10"
+                      class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1"
                       [formField]="taskForm.id"
                       placeholder="task_123"
                     />
@@ -890,7 +890,7 @@
                 </button>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm font-bold text-xs text-red-400 hover:bg-red-500/10"
+                  class="btn btn-ghost btn-sm font-bold text-xs text-error hover:bg-error/10"
                   (click)="taskStore.clear()"
                 >
                   🗑️ Clear Store
@@ -929,10 +929,10 @@
             @for (task of taskStore.list(); track task.id) {
               <div
                 class="p-4 rounded-2xl border transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-3"
-                [class.bg-purple-500\/5]="selectedTaskId() === task.id"
-                [class.border-purple-500\/40]="selectedTaskId() === task.id"
-                [class.bg-white\/2]="selectedTaskId() !== task.id"
-                [class.border-white\/5]="selectedTaskId() !== task.id"
+                [class.bg-secondary\/5]="selectedTaskId() === task.id"
+                [class.border-secondary\/40]="selectedTaskId() === task.id"
+                [class.bg-base-content\/\[0\.02\]]="selectedTaskId() !== task.id"
+                [class.border-border-subtle]="selectedTaskId() !== task.id"
               >
                 <input
                   type="checkbox"
@@ -954,24 +954,24 @@
                     class="text-xs font-bold block"
                     [class.line-through]="task.completed"
                     [class.text-text-muted]="task.completed"
-                    [class.text-white]="!task.completed"
+                    [class.text-base-content]="!task.completed"
                   >
                     {{ task.title }}
                   </span>
                   <div class="flex items-center gap-2 mt-1">
                     <span
-                      class="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-base-content/60 font-mono"
+                      class="text-[10px] px-2 py-0.5 rounded bg-base-content/5 border border-border-subtle text-text-secondary font-mono"
                     >
                       {{ task.category }}
                     </span>
                     <span
                       class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded"
-                      [class.bg-red-500\/10]="task.priority === 'high'"
-                      [class.text-red-400]="task.priority === 'high'"
-                      [class.bg-amber-500\/10]="task.priority === 'medium'"
-                      [class.text-amber-400]="task.priority === 'medium'"
-                      [class.bg-blue-500\/10]="task.priority === 'low'"
-                      [class.text-blue-400]="task.priority === 'low'"
+                      [class.bg-error\/10]="task.priority === 'high'"
+                      [class.text-error]="task.priority === 'high'"
+                      [class.bg-warning\/10]="task.priority === 'medium'"
+                      [class.text-warning]="task.priority === 'medium'"
+                      [class.bg-info\/10]="task.priority === 'low'"
+                      [class.text-info]="task.priority === 'low'"
                     >
                       {{ task.priority }}
                     </span>
@@ -980,7 +980,7 @@
 
                 <button
                   type="button"
-                  class="btn btn-ghost btn-xs btn-circle a11y-target-min text-text-muted hover:text-red-400 shrink-0"
+                  class="btn btn-ghost btn-xs btn-circle a11y-target-min text-text-muted hover:text-error shrink-0"
                   [attr.aria-label]="'Delete task ' + task.title"
                   (click)="deleteTask(task.id)"
                 >
@@ -996,24 +996,22 @@
 
           <!-- Granular Telemetry Card -->
           @if (selectedTaskId(); as activeId) {
-            <div
-              class="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 animate-fade-in"
-            >
+            <div class="p-4 rounded-2xl bg-secondary/10 border border-secondary/20 animate-fade-in">
               <div class="flex items-center justify-between mb-2">
-                <span class="text-[11px] font-black uppercase tracking-wider text-purple-300">
+                <span class="text-[11px] font-black uppercase tracking-wider text-secondary">
                   📡 Live Granular Signal Telemetry
                 </span>
                 <span
-                  class="text-[10px] font-mono text-purple-400 font-bold bg-purple-500/10 px-2 py-0.5 rounded-full"
+                  class="text-[10px] font-mono text-secondary font-bold bg-secondary/10 px-2 py-0.5 rounded-full"
                 >
                   entitySignal('{{ activeId }}')
                 </span>
               </div>
               <pre
                 appScrollableRegion="Selected entity telemetry JSON"
-                class="text-[11px] font-mono text-purple-200 bg-black/40 p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
+                class="text-[11px] font-mono text-base-content bg-base-200/80 p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
                 >{{ selectedTaskSignal() | json }}</pre>
-              <p class="text-[10px] text-purple-300/60 mt-2 leading-tight">
+              <p class="text-[10px] text-text-secondary mt-2 leading-tight">
                 Only this specific signal fires when you mutate this task! The parent list signal is
                 not re-evaluated, maintaining premium UX performance.
               </p>
@@ -1044,11 +1042,11 @@
             </p>
 
             <!-- Instructions Block -->
-            <div class="p-4 rounded-2xl bg-slate-900/60 border border-white/5 mb-6">
+            <div class="p-4 rounded-2xl bg-base-200/70 border border-border-subtle mb-6">
               <span class="text-xs font-black uppercase text-accent tracking-wide block mb-1"
                 >How to inspect:</span
               >
-              <ol class="text-[11px] text-base-content/65 list-decimal pl-4 space-y-1">
+              <ol class="text-[11px] text-text-secondary list-decimal pl-4 space-y-1">
                 <li>Open <strong>DevTools</strong> (F12 or Ctrl+Shift+I).</li>
                 <li>Go to the <strong>Application</strong> (or <strong>Storage</strong>) tab.</li>
                 <li>Select <strong>IndexedDB</strong> -> <code>ah_db</code> -> <code>kv</code>.</li>
@@ -1073,14 +1071,14 @@
                     class="p-3 rounded-xl bg-cyan-500/5 border border-cyan-500/25 flex flex-col gap-1.5 animate-fade-in"
                   >
                     <div
-                      class="flex items-center justify-between font-black text-cyan-300 text-[10px]"
+                      class="flex items-center justify-between font-black text-accent text-[10px]"
                     >
                       <span class="uppercase">KEY: {{ entry.key }}</span>
-                      <span class="opacity-80">IndexedDB</span>
+                      <span class="text-text-secondary">IndexedDB</span>
                     </div>
                     <pre
                       appScrollableRegion="IndexedDB entry value JSON"
-                      class="overflow-x-auto p-2 rounded bg-black/40 text-[10px] leading-snug no-scrollbar select-all text-cyan-200"
+                      class="overflow-x-auto p-2 rounded bg-base-200/80 text-[10px] leading-snug no-scrollbar select-all text-base-content"
                       >{{ entry.value | json }}</pre>
                   </div>
                 } @empty {
@@ -1168,10 +1166,10 @@
       >
         <span class="text-xl" aria-hidden="true">🔔</span>
         <div class="flex flex-col gap-0.5">
-          <span class="text-xs font-black uppercase tracking-wider text-white"
+          <span class="text-xs font-black uppercase tracking-wider text-base-content"
             >Background Synchronization</span
           >
-          <span class="text-[11px] text-white/70">{{ toast.message }}</span>
+          <span class="text-[11px] text-text-secondary">{{ toast.message }}</span>
         </div>
       </div>
     }
