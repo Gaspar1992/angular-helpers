@@ -1,5 +1,6 @@
-import { getNavLibrariesForVersion } from './docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
+import { PACKAGES } from '../../core/config/packages.data';
 
 describe('docs-nav.data versioning', () => {
   it('should return all libraries for v22', () => {
@@ -55,5 +56,9 @@ describe('docs-nav.data versioning', () => {
 
     const allLabels = workerHttp!.sections.flatMap((s) => s.items.map((i) => i.label));
     expect(allLabels).toContain('Realtime Clients');
+  });
+
+  it('should match PACKAGES order with DOCS_NAV_LIBRARIES order', () => {
+    expect(PACKAGES.map((pkg) => pkg.name)).toEqual(DOCS_NAV_LIBRARIES.map((lib) => lib.id));
   });
 });

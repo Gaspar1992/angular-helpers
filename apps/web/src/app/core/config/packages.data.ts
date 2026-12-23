@@ -20,6 +20,30 @@ export interface PackageInfo {
 
 export const PACKAGES: readonly PackageInfo[] = [
   {
+    icon: '⚡',
+    name: 'core',
+    title: 'Core Foundation',
+    npmPackage: '@angular-helpers/core',
+    tagline: 'Injection context utilities, worker pools, and SSR platform detection.',
+    description:
+      'The foundational core of the Angular Helpers ecosystem. Provides type-safe worker pooling with DI lifecycle management, SSR-safe platform tokens, and injection context assertions.',
+    highlights: [
+      'injectWorkerPool: Multi-threaded worker pool with DI lifecycle',
+      'previousSignal() & debouncedSignal(): pure signal operators without effect()',
+      'injectPlatform: SSR-safe window, document, and navigator tokens',
+      'assertInInjectionContext: Clean diagnostics for custom inject functions',
+      'Zero external runtime dependencies',
+    ],
+    highlightsLabel: 'Core primitives',
+    installCmd: 'ng add @angular-helpers/core',
+    docsLink: '/docs/core',
+    demoLink: null,
+    badge: null,
+    tags: ['Workers', 'Platform', 'Signals'],
+    promise: 'lightweight',
+    serviceCount: 4,
+  },
+  {
     icon: '🌐',
     name: 'browser-web-apis',
     title: 'Browser Web APIs',
@@ -158,30 +182,6 @@ export const PACKAGES: readonly PackageInfo[] = [
     tags: ['CRDT', 'Signals'],
     promise: 'performance',
     serviceCount: 6,
-  },
-  {
-    icon: '⚡',
-    name: 'core',
-    title: 'Core Foundation',
-    npmPackage: '@angular-helpers/core',
-    tagline: 'Injection context utilities, worker pools, and SSR platform detection.',
-    description:
-      'The foundational core of the Angular Helpers ecosystem. Provides type-safe worker pooling with DI lifecycle management, SSR-safe platform tokens, and injection context assertions.',
-    highlights: [
-      'injectWorkerPool: Multi-threaded worker pool with DI lifecycle',
-      'previousSignal() & debouncedSignal(): pure signal operators without effect()',
-      'injectPlatform: SSR-safe window, document, and navigator tokens',
-      'assertInInjectionContext: Clean diagnostics for custom inject functions',
-      'Zero external runtime dependencies',
-    ],
-    highlightsLabel: 'Core primitives',
-    installCmd: 'ng add @angular-helpers/core',
-    docsLink: '/docs/core',
-    demoLink: null,
-    badge: null,
-    tags: ['Workers', 'Platform', 'Signals'],
-    promise: 'lightweight',
-    serviceCount: 4,
   },
   {
     icon: '🧪',

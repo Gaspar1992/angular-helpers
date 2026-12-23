@@ -31,16 +31,19 @@ export interface PackageInstallOption {
       class="flex flex-col gap-2.5 bg-base-200 border border-border-subtle min-w-0 max-w-full"
       [class.p-2.5]="compact()"
       [class.rounded-xl]="compact()"
-      [class.lg:flex-row]="compact()"
-      [class.lg:items-center]="compact()"
-      [class.lg:justify-between]="compact()"
+      [class.lg:flex-row]="isInlineCompact()"
+      [class.lg:items-center]="isInlineCompact()"
+      [class.lg:justify-between]="isInlineCompact()"
       [class.p-4]="!compact()"
       [class.rounded-2xl]="!compact()"
       [class.sm:flex-row]="!compact()"
       [class.sm:items-center]="!compact()"
       [class.sm:justify-between]="!compact()"
     >
-      <div class="flex flex-wrap items-center gap-2 min-w-0 shrink-0">
+      <div
+        class="flex flex-wrap items-center gap-2 min-w-0 shrink-0"
+        [class.justify-between]="compact() && packages().length > 1"
+      >
         <div
           class="flex items-center shrink-0"
           [class.gap-0.5]="compact()"
@@ -101,8 +104,7 @@ export interface PackageInstallOption {
         [class.py-1.5]="compact()"
         [class.rounded-lg]="compact()"
         [class.text-xs]="compact()"
-        [class.lg:flex-1]="compact()"
-        [class.lg:max-w-[420px]]="compact()"
+        [class.lg:flex-1]="isInlineCompact()"
         [class.px-3.5]="!compact()"
         [class.py-2]="!compact()"
         [class.rounded-xl]="!compact()"
@@ -144,6 +146,9 @@ export class PackageManagerSwitcherComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
+  protected readonly isInlineCompact = computed(
+    () => this.compact() && this.packages().length <= 1,
+  );
   protected readonly selectedPkg = linkedSignal(() => this.pkg());
   protected readonly copied = signal(false);
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.selectedPkg()));

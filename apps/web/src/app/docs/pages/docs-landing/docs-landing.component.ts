@@ -10,6 +10,7 @@ import {
   type PackageInstallOption,
 } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ReleaseAnnouncementBannerComponent } from '../../../shared/components/release-announcement-banner/release-announcement-banner.component';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
   DocsMarkdownService,
@@ -33,12 +34,13 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
     CodeBlockComponent,
     PackageManagerSwitcherComponent,
     ReleaseAnnouncementBannerComponent,
+    ScrollableRegionDirective,
   ],
   template: `
     <app-release-announcement-banner />
-    <div class="max-width-container py-12 sm:py-20 animate-in fade-in duration-700">
+    <div class="max-w-7xl mx-auto py-4 sm:py-8 animate-in fade-in duration-700">
       <!-- Premium Hero Header -->
-      <div class="mb-16">
+      <div class="mb-8 sm:mb-10">
         <h1
           class="text-[2.5rem] sm:text-[3.5rem] font-black text-base-content tracking-tighter leading-none m-0 mb-6"
         >
@@ -49,7 +51,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
           premier choice for modern, high-performance web applications.
         </p>
 
-        <div class="mt-8 max-w-3xl">
+        <div class="mt-8 max-w-4xl">
           <app-package-manager-switcher
             [pkg]="packages[0].npmPackage"
             [packages]="packageOptions"
@@ -60,19 +62,19 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 
       <!-- Grid of Packages -->
       <section
-        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10 mt-16"
+        class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8 sm:mt-10"
         aria-labelledby="packages-title"
       >
         <h2 id="packages-title" class="sr-only">Available Packages</h2>
 
         @for (pkg of packages; track pkg.npmPackage) {
           <article
-            class="bg-base-200 border border-base-content/5 rounded-3xl p-6 sm:p-10 flex flex-col gap-6 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group"
+            class="bg-base-200 border border-base-content/5 rounded-3xl p-5 sm:p-6 flex flex-col gap-4 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group"
           >
             <a
               [routerLink]="pkg.docsLink"
               queryParamsHandling="merge"
-              class="flex flex-col gap-6 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
+              class="flex flex-col gap-4 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
             >
               <div class="flex flex-col gap-4 items-start">
                 <div
@@ -105,7 +107,10 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
             <div
               class="bg-base-content/5 border border-base-content/10 rounded-xl px-3.5 py-2.5 mt-auto flex items-center justify-between gap-2 min-w-0"
             >
-              <code class="text-xs text-base-content/80 font-mono truncate select-all">
+              <code
+                class="text-xs text-base-content/80 font-mono select-all overflow-x-auto whitespace-nowrap no-scrollbar min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+                [appScrollableRegion]="'Install command for ' + (pkg.title ?? pkg.name)"
+              >
                 {{ pmService.getInstallCommand(pkg.npmPackage) }}
               </code>
               <button
