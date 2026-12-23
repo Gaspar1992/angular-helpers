@@ -281,4 +281,27 @@ describe('HomeComponent', () => {
     const docsLink = actionBarLinks.find((a) => a.textContent?.trim() === 'Read Docs');
     expect(docsLink?.getAttribute('href')).toBe('/docs/core');
   });
+
+  it('renders verifiable package facts in the bottom CTA without unverified adoption claims', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const ctaSection = fixture.nativeElement.querySelector(
+      'section[aria-labelledby="cta-title"]',
+    ) as HTMLElement;
+    expect(ctaSection).toBeTruthy();
+
+    const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(text).toContain('9 MIT-licensed libraries');
+    expect(text).toContain('47 Browser API services');
+    expect(text).toContain('38 signal primitives');
+    expect(text).toContain('Angular 20-22');
+    expect(text).not.toContain('Join hundreds of developers');
+  });
 });

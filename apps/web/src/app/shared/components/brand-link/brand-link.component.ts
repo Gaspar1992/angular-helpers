@@ -24,7 +24,7 @@ import { RouterLink } from '@angular/router';
     } @else {
       <a
         routerLink="/"
-        class="flex items-center gap-2 min-w-0 shrink no-underline text-base-content transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary focus-visible:rounded-sm"
+        class="flex items-center gap-2 min-h-11 min-w-11 shrink no-underline text-base-content transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary focus-visible:rounded-sm"
         [attr.aria-label]="ariaLabel()"
       >
         <img

@@ -2,6 +2,7 @@ import { Component, computed, inject, linkedSignal, signal, viewChild } from '@a
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { SeoService } from '../core/services/seo.service';
+import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
 import { CodeWindowComponent } from '../shared/components/code-window/code-window.component';
 import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
@@ -310,8 +311,8 @@ import { ReleaseAnnouncementBannerComponent } from '../shared/components/release
             <p
               class="text-base sm:text-lg text-base-content/70 leading-relaxed font-medium m-0 max-w-xl text-balance relative z-10"
             >
-              Join hundreds of developers building robust, high-performance Angular applications
-              with our specialized helper suite.
+              {{ packages.length }} MIT-licensed libraries, {{ browserApiServiceCount }} Browser API
+              services, and {{ signalPrimitiveCount }} signal primitives built for Angular 20-22.
             </p>
             <div class="flex flex-wrap gap-3 sm:gap-4 justify-center mt-2 relative z-10">
               <a
@@ -428,6 +429,8 @@ export class HomeComponent {
   protected readonly features = HOME_FEATURES;
   protected readonly stats = HOME_STATS;
   protected readonly packages = HOME_PACKAGES;
+  protected readonly browserApiServiceCount = GENERATED_METADATA.browserWebApis.serviceCount;
+  protected readonly signalPrimitiveCount = GENERATED_METADATA.browserWebApis.injectFnCount;
   protected readonly codeTabs = HOME_CODE_TABS;
   protected readonly packageOptions: readonly PackageInstallOption[] = HOME_PACKAGES.map((p) => ({
     label: p.title ?? p.name,

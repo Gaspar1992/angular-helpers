@@ -53,7 +53,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
   ],
   template: `
     <div
-      class="flex h-[calc(100dvh-52px)] sm:h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="flex h-[calc(100dvh-56px)] overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- Unified Documentation Sidebar -->
       <aside
