@@ -4,6 +4,9 @@
   "description": "Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores",
   "type": "commonjs",
   "schematics": "./collection.json",
+  "ng-update": {
+    "migrations": "./migrations.json"
+  },
   "keywords": [
     "angular",
     "schematics",
@@ -29,6 +32,7 @@
   },
   "files": [
     "collection.json",
+    "migrations.json",
     "ng-add/",
     "api-service/",
     "signal-store/",

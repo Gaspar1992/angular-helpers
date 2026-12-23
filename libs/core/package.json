@@ -3,6 +3,9 @@
   "version": "22.8.0",
   "description": "Shared internal utilities and core logic for Angular Helpers packages",
   "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
   "keywords": [
     "angular",
     "typescript",
@@ -23,12 +26,17 @@
     "url": "https://github.com/Gaspar1992/angular-helpers/issues"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./state": "./state/src/index.ts",
+    "./utils": "./utils/src/index.ts"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core && pnpm run build:schematics",
-    "build:prod": "ng-packagr -p ng-package.json -c ../../tsconfig.build.json && node ../../scripts/post-build.js ../../dist/core && pnpm run build:schematics",
+    "build": "nx run @angular-helpers/core:build",
+    "build:prod": "nx run @angular-helpers/core:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs core",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/core",

@@ -100,14 +100,14 @@ angular-helpers/
 
 ## Common Workspace Commands
 
-| Command                    | Description                                                        |
-| :------------------------- | :----------------------------------------------------------------- |
-| `pnpm test:ci`             | Run full Vitest suite across libraries and `apps/web`              |
-| `pnpm build:packages:prod` | Build all publishable packages in production mode (`ng-packagr`)   |
-| `pnpm lint:packages`       | Validate package exports and TypeScript types (`publint` + `attw`) |
-| `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                 |
-| `pnpm nx serve web`        | Start local docs & demo dev server                                 |
-| `pnpm format:check`        | Verify formatting with `oxfmt`                                     |
+| Command                    | Description                                                                  |
+| :------------------------- | :--------------------------------------------------------------------------- |
+| `pnpm test:ci`             | Run full Vitest suite across libraries and `apps/web`                        |
+| `pnpm build:packages:prod` | Build all publishable packages in production mode (`@angular/build:library`) |
+| `pnpm lint:packages`       | Validate package exports and TypeScript types (`publint` + `attw`)           |
+| `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                           |
+| `pnpm nx serve web`        | Start local docs & demo dev server                                           |
+| `pnpm format:check`        | Verify formatting with `oxfmt`                                               |
 
 ---
 
