@@ -1,49 +1,73 @@
-import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { assertInjector, type InjectorOptions, WINDOW } from '@angular-helpers/core';
+import { type Signal } from '@angular/core';
+import { assertInjector } from '@angular-helpers/core';
+import {
+  createSharedWindowSignal,
+  type SharedWindowEventOptions,
+  type SharedWindowEventRef,
+} from './shared-window-signal.internal';
 
 export interface ScrollPosition {
   x: number;
   y: number;
 }
 
-/**
- * Tracks window scroll coordinates reactively with a passive scroll listener.
- * SSR-safe: returns zeros on the server.
- */
-export function injectWindowScroll(options?: InjectorOptions): Signal<ScrollPosition> {
-  return assertInjector(injectWindowScroll, options?.injector, () => {
-    const platformId = inject(PLATFORM_ID);
-    const win = inject(WINDOW);
-    const isBrowser = isPlatformBrowser(platformId);
+export type WindowScrollOptions = SharedWindowEventOptions;
 
-    const initialVal: ScrollPosition = {
-      x: 0,
-      y: 0,
+export type WindowScrollRef = SharedWindowEventRef<ScrollPosition>;
+
+function readScrollPosition(win: Window): ScrollPosition {
+  return {
+    x: win.scrollX !== undefined ? win.scrollX : (win.pageXOffset ?? 0),
+    y: win.scrollY !== undefined ? win.scrollY : (win.pageYOffset ?? 0),
+  };
+}
+
+/**
+ * Tracks window scroll coordinates reactively with a shared passive `scroll` listener per `Window`.
+ *
+ * By default, the window listener and `requestAnimationFrame` scheduling run outside `NgZone`
+ * and coalesce rapid scroll bursts to at most one signal update per display frame (re-entering
+ * `NgZone` once per flushed frame when `NgZone` is present). Callers that require synchronous
+ * updates inside each raw event tick can opt out via `{ coalesce: false }` or `{ runOutsideAngular: false }`.
+ * Pass `{ controls: true }` to receive a `WindowScrollRef` with `Pausable` lifecycle controls.
+ *
+ * SSR-safe: returns zeros on the server without accessing `window`.
+ */
+export function injectWindowScroll(
+  options: WindowScrollOptions & { controls: true },
+): WindowScrollRef;
+export function injectWindowScroll(
+  options?: WindowScrollOptions & { controls?: false },
+): Signal<ScrollPosition>;
+export function injectWindowScroll(
+  options?: WindowScrollOptions,
+): Signal<ScrollPosition> | WindowScrollRef {
+  return assertInjector(injectWindowScroll, options?.injector, () => {
+    const config = {
+      eventName: 'scroll' as const,
+      getServerInitialValue: () => ({ x: 0, y: 0 }),
+      getBrowserInitialValue: readScrollPosition,
+      createSnapshotter: (win: Window) => ({
+        captureEvent: () => {
+          // Scroll offsets are read once per flushed animation frame in resolveIfChanged.
+        },
+        resolveIfChanged: (previous: ScrollPosition): ScrollPosition | null => {
+          const x = win.scrollX !== undefined ? win.scrollX : (win.pageXOffset ?? 0);
+          const y = win.scrollY !== undefined ? win.scrollY : (win.pageYOffset ?? 0);
+          if (x === previous.x && y === previous.y) {
+            return null;
+          }
+          return { x, y };
+        },
+      }),
     };
 
-    const pos = signal<ScrollPosition>(initialVal);
-
-    if (isBrowser && win && typeof win.addEventListener === 'function') {
-      const getScrollPosition = (): ScrollPosition => ({
-        x: win.scrollX !== undefined ? win.scrollX : win.pageXOffset,
-        y: win.scrollY !== undefined ? win.scrollY : win.pageYOffset,
-      });
-
-      pos.set(getScrollPosition());
-
-      const listener = () => {
-        pos.set(getScrollPosition());
-      };
-
-      win.addEventListener('scroll', listener, { passive: true });
-
-      const destroyRef = inject(DestroyRef);
-      destroyRef.onDestroy(() => {
-        win.removeEventListener('scroll', listener);
-      });
+    if (options?.controls) {
+      return createSharedWindowSignal(config, { ...options, controls: true });
     }
-
-    return pos.asReadonly();
+    return createSharedWindowSignal(
+      config,
+      options as (SharedWindowEventOptions & { controls?: false }) | undefined,
+    );
   });
 }
