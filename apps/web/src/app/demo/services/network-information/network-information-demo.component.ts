@@ -15,7 +15,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   selector: 'app-network-information-demo',
   providers: [NetworkInformationService],
   imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner

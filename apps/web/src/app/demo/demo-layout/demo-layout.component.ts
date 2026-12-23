@@ -18,6 +18,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
+import { DemoStylesComponent } from '../services/demo-styles.component';
 
 interface DemoSubItem {
   path: string;
@@ -88,12 +89,14 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
+    DemoStylesComponent,
   ],
   host: {
     '(document:keydown.escape)': 'onDocumentEscape()',
     '(document:click)': 'onDocumentClick($event)',
   },
   template: `
+    <app-demo-styles />
     <div
       class="min-h-dvh bg-base-100 text-base-content flex flex-col font-sans selection:bg-primary/30"
     >

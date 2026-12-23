@@ -193,7 +193,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
       </section>
     </div>
   `,
-  styleUrl: '../services/demo.styles.css',
+  host: { class: 'demo-surface' },
 })
 export class WorkerHttpDemoComponent {
   private readonly logService = inject(WorkerHttpDemoLogService);

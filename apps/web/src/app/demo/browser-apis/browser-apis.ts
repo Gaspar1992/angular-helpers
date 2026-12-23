@@ -57,7 +57,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
     WidgetErrorFallbackComponent,
     RovingFocusDirective,
   ],
-  styleUrls: ['../services/demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <div [class.demo-page]="!embedded()" [class.demo-embedded]="embedded()">
       @if (!embedded()) {
@@ -387,6 +387,13 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
   `,
 })
 export class BrowserApisComponent {
+  /**
+   * Hides the standalone demo hero and footer when embedded inside another view.
+   *
+   * Note: `BrowserApisComponent` is routed inside `DemoLayoutComponent`, which renders
+   * `DemoStylesComponent` to load the shared `.demo-surface` stylesheet once. Any embedded
+   * usage outside `/demo` must also render `DemoStylesComponent` (`<app-demo-styles />`).
+   */
   readonly embedded = input<boolean>(false);
 
   private readonly route = inject(ActivatedRoute, { optional: true });

@@ -16,7 +16,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
   selector: 'app-screen-orientation-demo',
   providers: [ScreenOrientationService],
   imports: [DemoCardComponent, CodeBlockComponent, ApiSupportBannerComponent],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner

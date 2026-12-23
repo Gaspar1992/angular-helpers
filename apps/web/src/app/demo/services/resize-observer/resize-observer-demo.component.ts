@@ -29,7 +29,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
     DemoFieldComponent,
     ApiSupportBannerComponent,
   ],
-  styleUrls: ['../demo.styles.css'],
+  host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
       <app-api-support-banner
