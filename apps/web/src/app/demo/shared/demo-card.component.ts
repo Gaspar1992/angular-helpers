@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, InjectionToken, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -18,6 +18,8 @@ export interface DemoCardConfig {
   readonly tsCode: string;
   readonly htmlCode: string;
 }
+
+export const DEMO_CARD_HIDE_DOCS_LINK = new InjectionToken<boolean>('DEMO_CARD_HIDE_DOCS_LINK');
 
 const GITHUB_REPO_BASE = 'https://github.com/Gaspar1992/angular-helpers';
 
@@ -90,7 +92,7 @@ let nextCardInstanceId = 0;
 
         <!-- Right: Compact Contextual Actions + StackBlitz -->
         <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/75">
-          @if (resolvedDocsRoute()) {
+          @if (shouldShowDocsLink()) {
             <a
               [routerLink]="resolvedDocsRoute()"
               class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
@@ -265,6 +267,10 @@ export class DemoCardComponent {
   readonly packageName = input<string>('');
   readonly extraDependencies = input<Readonly<Record<string, string>>>({});
   readonly cardClass = input<string>('');
+  readonly hideDocsLink = input<boolean>(false);
+
+  private readonly hideDocsLinkFromContext =
+    inject(DEMO_CARD_HIDE_DOCS_LINK, { optional: true }) ?? false;
 
   protected readonly resolvedDemoId = computed(() => this.demoId() || this.demo()?.id || '');
   protected readonly resolvedTitle = computed(() => this.title() || this.demo()?.title || '');
@@ -276,6 +282,10 @@ export class DemoCardComponent {
   );
   protected readonly resolvedDocsRoute = computed(
     () => this.docsRoute() || this.demo()?.docsRoute || '',
+  );
+  protected readonly shouldShowDocsLink = computed(
+    () =>
+      Boolean(this.resolvedDocsRoute()) && !this.hideDocsLink() && !this.hideDocsLinkFromContext,
   );
   protected readonly resolvedSourcePath = computed(
     () => this.sourcePath() || this.demo()?.sourcePath || '',

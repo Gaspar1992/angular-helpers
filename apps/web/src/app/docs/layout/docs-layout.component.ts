@@ -311,9 +311,12 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
             @if (activeDemoLink(); as demoUrl) {
               <a
                 [routerLink]="demoUrl"
-                class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors whitespace-nowrap"
+                [queryParams]="activeDemoQueryParams()"
+                [fragment]="activeDemoFragment()"
+                data-testid="topbar-live-demo-link"
+                class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors whitespace-nowrap"
               >
-                <span>▶</span>
+                <span aria-hidden="true">▶</span>
                 <span>Live Demo</span>
               </a>
             }
@@ -453,6 +456,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
                       <a
                         [routerLink]="demoLink"
                         [queryParams]="activeDemoQueryParams()"
+                        [fragment]="activeDemoFragment()"
                         class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
                       >
                         Try Live Demo →
@@ -554,46 +558,61 @@ export class DocsLayoutComponent {
     return pkg?.demoLink ?? null;
   });
 
-  readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
-    const lib = this.activeLibrary();
+  readonly activeDemoQueryParams = computed<Record<string, string> | null>(
+    (): Record<string, string> | null => {
+      const lib = this.activeLibrary();
+      const item = this.activeItem();
+      if (!lib || !item) return null;
+      const slug = item.route.split('/').pop() ?? '';
+      if (!slug) return null;
+
+      if (lib.id !== 'browser-web-apis') {
+        return this.activeDemoLink() ? { service: slug } : null;
+      }
+
+      if (
+        [
+          'page-visibility',
+          'network-information',
+          'resize-observer',
+          'intersection-observer',
+        ].includes(slug)
+      ) {
+        return { tab: 'observers', service: slug };
+      }
+      if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
+        return { tab: 'media', service: slug };
+      }
+      if (
+        [
+          'screen-wake-lock',
+          'screen-orientation',
+          'fullscreen',
+          'vibration',
+          'eye-dropper',
+          'idle-detector',
+        ].includes(slug)
+      ) {
+        return { tab: 'system', service: slug };
+      }
+      if (['clipboard', 'file-system-access'].includes(slug)) {
+        return { tab: 'storage', service: slug };
+      }
+      if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
+        return { tab: 'realtime', service: slug };
+      }
+      if (['geolocation', 'notification'].includes(slug)) {
+        return { tab: 'location', service: slug };
+      }
+      return null;
+    },
+  );
+
+  readonly activeDemoFragment = computed<string | undefined>(() => {
     const item = this.activeItem();
-    if (!lib || lib.id !== 'browser-web-apis' || !item) return null;
-    const slug = item.route.split('/').pop() ?? '';
-    if (
-      [
-        'page-visibility',
-        'network-information',
-        'resize-observer',
-        'intersection-observer',
-      ].includes(slug)
-    ) {
-      return { tab: 'observers' };
-    }
-    if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
-      return { tab: 'media' };
-    }
-    if (
-      [
-        'screen-wake-lock',
-        'screen-orientation',
-        'fullscreen',
-        'vibration',
-        'eye-dropper',
-        'idle-detector',
-      ].includes(slug)
-    ) {
-      return { tab: 'system' };
-    }
-    if (['clipboard', 'file-system-access'].includes(slug)) {
-      return { tab: 'storage' };
-    }
-    if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
-      return { tab: 'realtime' };
-    }
-    if (['geolocation', 'notification'].includes(slug)) {
-      return { tab: 'location' };
-    }
-    return null;
+    if (!item || !this.activeDemoLink()) return undefined;
+    const slug = item.route.split('/').pop();
+    return slug || undefined;
   });
 
   readonly librarySourceUrl = computed(() => {

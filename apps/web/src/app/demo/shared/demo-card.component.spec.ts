@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DemoCardComponent } from './demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK, DemoCardComponent } from './demo-card.component';
 import { StackBlitzService } from './stackblitz.service';
 
 @Component({
@@ -146,5 +146,43 @@ describe('DemoCardComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Standalone Demo');
     expect(el.textContent).toContain('standalone-demo.component.ts');
+  });
+
+  it('hides the Docs link when hideDocsLink input is true while preserving Source, Report Issue, and StackBlitz', () => {
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demoId', 'clipboard');
+    fixture.componentRef.setInput('title', 'Clipboard API');
+    fixture.componentRef.setInput('docsRoute', '/docs/browser-web-apis/clipboard');
+    fixture.componentRef.setInput(
+      'sourcePath',
+      'apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts',
+    );
+    fixture.componentRef.setInput('packageName', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('tsCode', 'export class ClipboardDemoComponent {}');
+    fixture.componentRef.setInput('htmlCode', '<p>ok</p>');
+    fixture.componentRef.setInput('hideDocsLink', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
+    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
+  });
+
+  it('hides the Docs link when DEMO_CARD_HIDE_DOCS_LINK token is provided as true', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [provideRouter([]), { provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true }],
+    });
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
   });
 });

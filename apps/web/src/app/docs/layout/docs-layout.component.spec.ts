@@ -396,4 +396,52 @@ describe('DocsLayoutComponent', () => {
     expect(el.querySelectorAll('header').length).toBe(0);
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
   });
+
+  it('keeps topbar Live Demo link visible on mobile and forwards queryParams and service fragment', async () => {
+    const { provideRouter } = await import('@angular/router');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        provideRouter([{ path: '**', component: DocsLayoutComponent }]),
+        { provide: DocsHistoryService, useValue: mockHistoryService },
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            matchMedia: vi.fn().mockReturnValue({
+              matches: false,
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+            }),
+          },
+        },
+      ],
+    });
+
+    const routedRouter = TestBed.inject(Router);
+    await routedRouter.navigateByUrl('/docs/browser-web-apis/geolocation');
+    const routedFixture = TestBed.createComponent(DocsLayoutComponent);
+    routedFixture.detectChanges();
+
+    const routedCmp = routedFixture.componentInstance;
+    expect(routedCmp.activeDemoQueryParams()).toEqual({
+      tab: 'location',
+      service: 'geolocation',
+    });
+    expect(routedCmp.activeDemoFragment()).toBe('geolocation');
+
+    const topbarLink = routedFixture.nativeElement.querySelector(
+      '[data-testid="topbar-live-demo-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(topbarLink).toBeTruthy();
+    expect(topbarLink?.className).toContain('inline-flex');
+    expect(topbarLink?.className).not.toContain('hidden');
+    expect(topbarLink?.getAttribute('href')).toBe(
+      '/demo/browser-apis?tab=location&service=geolocation#geolocation',
+    );
+    routedFixture.destroy();
+  });
 });
