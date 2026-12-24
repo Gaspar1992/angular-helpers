@@ -19,10 +19,8 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
   selector: 'app-demo-hero',
   template: `
     <header class="demo-hero relative text-left py-1">
-      <div
-        class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-4"
-      >
-        <div class="min-w-0 flex-1">
+      <div class="relative z-10 flex flex-col gap-2.5">
+        <div class="min-w-0">
           <!-- Eyebrow Pill (hidden below lg when mobile contextual bar already shows the package name) -->
           <div
             class="items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold tracking-wide border border-primary/25 mb-1.5"
@@ -46,7 +44,7 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
 
           <!-- Gradient Display Title -->
           <h1
-            class="demo-hero__title text-xl sm:text-2xl lg:text-3xl font-black tracking-tight leading-tight bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent m-0"
+            class="demo-hero__title text-xl sm:text-2xl lg:text-3xl font-black tracking-tight leading-tight ah-title-gradient m-0"
           >
             {{ title() }}
           </h1>
@@ -54,7 +52,7 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
           <!-- Concise Subtitle -->
           @if (subtitle()) {
             <p
-              class="text-xs sm:text-sm text-base-content/70 leading-snug font-medium mt-1 m-0 max-w-3xl line-clamp-2 sm:line-clamp-1"
+              class="text-xs sm:text-sm text-base-content/70 leading-snug font-medium mt-1 m-0 max-w-3xl line-clamp-2"
             >
               {{ subtitle() }}
             </p>
@@ -62,10 +60,10 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
           <ng-content />
         </div>
 
-        <!-- Single-Row Feature Tags -->
+        <!-- Feature Tags -->
         @if (tags().length > 0) {
           <div
-            class="demo-hero__tags flex flex-nowrap items-center gap-1.5 max-w-full lg:max-w-[46%] lg:justify-end shrink-0 py-0.5"
+            class="demo-hero__tags flex flex-wrap items-center justify-start gap-1.5 max-w-full py-0.5"
             aria-hidden="true"
             data-testid="demo-hero-tags"
           >
@@ -104,15 +102,6 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
         filter: blur(28px);
         pointer-events: none;
         z-index: 0;
-      }
-
-      .demo-hero__tags {
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
-
-      .demo-hero__tags::-webkit-scrollbar {
-        display: none;
       }
 
       @media (forced-colors: active) {
