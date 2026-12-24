@@ -113,6 +113,17 @@ describe('VoiceInputDirective', () => {
     });
     inputElement.dispatchEvent(stopEvent);
     expect(mockStop).toHaveBeenCalledTimes(1);
+
+    // Repeated keydown events should be deduplicated
+    const repeatEvent = new KeyboardEvent('keydown', {
+      altKey: true,
+      code: 'KeyV',
+      repeat: true,
+      cancelable: true,
+    });
+    inputElement.dispatchEvent(repeatEvent);
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(mockStart).toHaveBeenCalledTimes(1);
   });
 
   it('should update native input value and dispatch input event when used without NgControl', async () => {

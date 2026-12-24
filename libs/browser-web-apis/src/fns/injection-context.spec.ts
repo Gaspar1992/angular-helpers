@@ -26,6 +26,9 @@ import { injectHid } from './inject-hid';
 import { injectIdleBatterySaver } from './inject-idle-battery-saver';
 import { injectIdleDetector } from './inject-idle-detector';
 import { injectIntersectionObserver } from './inject-intersection-observer';
+import { injectKeyModifier } from './inject-key-modifier';
+import { injectKeyStroke } from './inject-key-stroke';
+import { injectMagicKeys } from './inject-magic-keys';
 import { injectMediaQuery } from './inject-media-query';
 import { injectMousePosition } from './inject-mouse-position';
 import { injectMutationObserver } from './inject-mutation-observer';
@@ -166,6 +169,21 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectIntersectionObserver(signal(null), { injector }),
   },
   {
+    name: 'injectKeyModifier',
+    callWithoutInjector: () => injectKeyModifier('Shift'),
+    callWithInjector: (injector) => injectKeyModifier('Shift', { injector }),
+  },
+  {
+    name: 'injectKeyStroke',
+    callWithoutInjector: () => injectKeyStroke('Escape', () => {}),
+    callWithInjector: (injector) => injectKeyStroke('Escape', () => {}, { injector }),
+  },
+  {
+    name: 'injectMagicKeys',
+    callWithoutInjector: () => injectMagicKeys(),
+    callWithInjector: (injector) => injectMagicKeys({ injector }),
+  },
+  {
     name: 'injectMediaQuery',
     callWithoutInjector: () => injectMediaQuery('(min-width: 768px)'),
     callWithInjector: (injector) => injectMediaQuery('(min-width: 768px)', { injector }),
@@ -283,8 +301,8 @@ describe('Browser Web APIs Injection Context Checks', () => {
     });
   });
 
-  it('should cover all 43 browser-web-apis inject* helpers', () => {
-    expect(injectFns).toHaveLength(43);
+  it('should cover all 46 browser-web-apis inject* helpers', () => {
+    expect(injectFns).toHaveLength(46);
   });
 
   injectFns.forEach(({ name, callWithoutInjector, callWithInjector }) => {

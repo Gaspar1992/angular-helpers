@@ -29,8 +29,8 @@ export type EventListenerCleanup = () => void;
  */
 export type EventTargetInput<T extends EventTarget = EventTarget> =
   | T
-  | (T extends Element ? ElementRef<T> : never)
-  | Signal<T | (T extends Element ? ElementRef<T> : never) | null | undefined>
+  | ElementRef<T extends Element ? T : Element>
+  | Signal<T | ElementRef<T extends Element ? T : Element> | null | undefined>
   | null
   | undefined;
 
