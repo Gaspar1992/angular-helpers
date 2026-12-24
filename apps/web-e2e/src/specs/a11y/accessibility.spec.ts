@@ -1139,3 +1139,193 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
   });
 });
+
+const DUAL_THEMES = [
+  { name: 'angular-helpers', preference: 'dark' },
+  { name: 'angular-helpers-light', preference: 'light' },
+] as const;
+
+async function applyThemePreference(
+  page: Page,
+  theme: (typeof DUAL_THEMES)[number],
+): Promise<void> {
+  await page.addInitScript((pref: string) => {
+    window.localStorage.setItem('ah-theme-preference', pref);
+  }, theme.preference);
+}
+
+async function expectActiveTheme(page: Page, themeName: string): Promise<void> {
+  await expect
+    .poll(async () => page.evaluate(() => document.documentElement.dataset['theme']))
+    .toBe(themeName);
+}
+
+test.describe('Dual-Theme Contrast & Forced-Colors Guardrails (WCAG 2.2 AA)', () => {
+  for (const theme of DUAL_THEMES) {
+    test.describe(`theme=${theme.name}`, () => {
+      test('core, docs, and demo routes pass axe-core on desktop (1280x800) and mobile (320x640)', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+
+        const routes = [
+          '/',
+          '/demo/library-services',
+          '/demo/storage',
+          '/demo/worker-http',
+          '/demo/openlayers',
+          '/docs/browser-web-apis/clipboard',
+        ];
+
+        for (const viewport of [
+          { label: 'desktop', width: 1280, height: 800 },
+          { label: 'mobile', width: 320, height: 640 },
+        ]) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          for (const route of routes) {
+            await page.goto(route);
+            await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+            await expectActiveTheme(page, theme.name);
+            await waitForFiniteAnimations(page);
+
+            const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+            const contrastViolations = scanResults.violations.filter(
+              (v) => v.id === 'color-contrast',
+            );
+            expect(
+              contrastViolations,
+              `${theme.name} (${viewport.label}) color-contrast violations on ${route}`,
+            ).toEqual([]);
+            expect(
+              scanResults.violations,
+              `${theme.name} (${viewport.label}) WCAG violations on ${route}`,
+            ).toEqual([]);
+          }
+        }
+      });
+
+      test('storage interactive states (TOON savings, Entity Store telemetry, status toast) pass axe-core', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/demo/storage');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        // 1. TOON tab savings card
+        await page.getByRole('tab', { name: /TOON/i }).click();
+        await expect(page.getByTestId('toon-savings-card')).toBeVisible();
+        await waitForFiniteAnimations(page);
+        const toonScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(toonScan.violations, `${theme.name} violations on /demo/storage TOON tab`).toEqual(
+          [],
+        );
+
+        // 2. Entity Store tab: sample tasks, granular telemetry card, and status toast
+        await page.getByRole('tab', { name: /Entity Store/i }).click();
+        await page.getByRole('button', { name: /Load Sample Tasks/i }).click();
+        const firstTaskBtn = page.locator('#storage-panel-entities button[aria-pressed]').first();
+        await expect(firstTaskBtn).toBeVisible();
+        await firstTaskBtn.click();
+        await expect(page.getByText(/Live Granular Signal Telemetry/i)).toBeVisible();
+
+        await page.getByRole('button', { name: /Write 5 Independent Rows/i }).click();
+        const toast = page.locator('app-storage-demo [role="status"][aria-live="polite"]');
+        await expect(toast).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await waitForFiniteAnimations(page);
+
+        const entityScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          entityScan.violations,
+          `${theme.name} violations on /demo/storage Entity Store interactive states`,
+        ).toEqual([]);
+      });
+
+      test('SearchModalComponent GUIDE and BLOG badges pass axe-core', async ({ page }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        await page.getByRole('button', { name: /search/i }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+
+        const combobox = dialog.getByRole('combobox');
+        await combobox.fill('worker');
+        await dialog.getByRole('button', { name: /Guides & Blog/i }).click();
+        await expect(dialog.getByRole('option').first()).toBeVisible();
+        await waitForFiniteAnimations(page);
+
+        const searchScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          searchScan.violations,
+          `${theme.name} violations in SearchModalComponent results`,
+        ).toEqual([]);
+      });
+
+      test('mobile ThemeSwitcherComponent segmented active pill passes axe-core at 320x640', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.goto('/');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        await page.getByRole('button', { name: 'Open navigation menu' }).click();
+        const drawer = page.locator('#mobile-nav-panel');
+        await expect(drawer).toBeVisible();
+        const radiogroup = drawer.getByRole('radiogroup');
+        await expect(radiogroup).toBeVisible();
+        await expect(radiogroup.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+        await waitForFiniteAnimations(page);
+
+        const drawerScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          drawerScan.violations,
+          `${theme.name} violations in mobile ThemeSwitcherComponent`,
+        ).toEqual([]);
+      });
+    });
+  }
+
+  test('forced-colors mode renders .ah-title-gradient and .ah-stat-gradient in visible CanvasText', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.emulateMedia({ forcedColors: 'active' });
+
+    const gradientStyles = await page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>('.ah-title-gradient');
+      const stat = document.querySelector<HTMLElement>('.ah-stat-gradient');
+      const read = (el: HTMLElement | null) => {
+        if (!el) return null;
+        const style = getComputedStyle(el);
+        return {
+          backgroundImage: style.backgroundImage,
+          color: style.color,
+          textFill: style.webkitTextFillColor,
+        };
+      };
+      return { title: read(title), stat: read(stat) };
+    });
+
+    expect(gradientStyles.title).not.toBeNull();
+    expect(gradientStyles.title!.backgroundImage).toBe('none');
+    expect(gradientStyles.title!.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(gradientStyles.title!.textFill).not.toBe('rgba(0, 0, 0, 0)');
+
+    expect(gradientStyles.stat).not.toBeNull();
+    expect(gradientStyles.stat!.backgroundImage).toBe('none');
+    expect(gradientStyles.stat!.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(gradientStyles.stat!.textFill).not.toBe('rgba(0, 0, 0, 0)');
+
+    await page.emulateMedia({ forcedColors: 'none' });
+  });
+});

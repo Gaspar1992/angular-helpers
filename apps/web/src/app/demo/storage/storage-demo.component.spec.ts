@@ -2,10 +2,141 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
+import { serializeData } from '@angular-helpers/storage/worker';
 import { StorageDemoComponent } from './storage-demo.component';
+
+function createFakeIndexedDb() {
+  const databases = new Map<string, Map<string, Map<string, unknown>>>();
+
+  const createRequest = <T>(executor: () => T) => {
+    const req: {
+      result?: T;
+      error?: unknown;
+      onsuccess: ((ev?: unknown) => void) | null;
+      onerror: ((ev?: unknown) => void) | null;
+      onupgradeneeded?: ((ev?: unknown) => void) | null;
+    } = {
+      onsuccess: null,
+      onerror: null,
+      onupgradeneeded: null,
+    };
+    queueMicrotask(() => {
+      try {
+        req.result = executor();
+        req.onsuccess?.({});
+      } catch (err) {
+        req.error = err;
+        req.onerror?.({});
+      }
+    });
+    return req;
+  };
+
+  const indexedDBMock = {
+    databases,
+    open: vi.fn((dbName: string, version = 1) => {
+      const req: {
+        result?: unknown;
+        error?: unknown;
+        onsuccess: ((ev?: unknown) => void) | null;
+        onerror: ((ev?: unknown) => void) | null;
+        onupgradeneeded: ((ev?: unknown) => void) | null;
+      } = {
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+      };
+      queueMicrotask(() => {
+        let stores = databases.get(dbName);
+        const needsUpgrade = !stores;
+        if (!stores) {
+          stores = new Map();
+          databases.set(dbName, stores);
+        }
+        const db = {
+          version,
+          objectStoreNames: {
+            contains: (name: string) => stores!.has(name),
+          },
+          createObjectStore: (name: string) => {
+            if (!stores!.has(name)) {
+              stores!.set(name, new Map());
+            }
+          },
+          transaction: (storeName: string) => ({
+            objectStore: (name: string) => {
+              const store = stores!.get(name) ?? stores!.get(storeName)!;
+              return {
+                put: (value: unknown, key: string) =>
+                  createRequest(() => {
+                    store.set(key, value);
+                    return key;
+                  }),
+                get: (key: string) => createRequest(() => store.get(key)),
+                delete: (key: string) =>
+                  createRequest(() => {
+                    store.delete(key);
+                    return undefined;
+                  }),
+              };
+            },
+          }),
+          close: vi.fn(),
+          onversionchange: null,
+          onclose: null,
+          onerror: null,
+        };
+        req.result = db;
+        if (needsUpgrade || !stores.has('bench_kv')) {
+          req.onupgradeneeded?.({});
+        }
+        req.onsuccess?.({});
+      });
+      return req;
+    }),
+  };
+
+  return indexedDBMock;
+}
+
+function createFakeCacheStorage() {
+  const cachesMap = new Map<string, Map<string, Response>>();
+
+  const cacheStorage = {
+    cachesMap,
+    open: vi.fn(async (cacheName: string) => {
+      let bucket = cachesMap.get(cacheName);
+      if (!bucket) {
+        bucket = new Map<string, Response>();
+        cachesMap.set(cacheName, bucket);
+      }
+      return {
+        put: vi.fn(async (url: string, response: Response) => {
+          bucket!.set(url, response);
+        }),
+        match: vi.fn(async (url: string) => {
+          const hit = bucket!.get(url);
+          return hit ? hit.clone() : undefined;
+        }),
+        delete: vi.fn(async (url: string) => bucket!.delete(url)),
+      };
+    }),
+    delete: vi.fn(async (cacheName: string) => cachesMap.delete(cacheName)),
+  };
+
+  return cacheStorage;
+}
+
+async function flushAsync(ticks = 6): Promise<void> {
+  for (let i = 0; i < ticks; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
 
 describe('StorageDemoComponent', () => {
   const originalBroadcastChannel = globalThis.BroadcastChannel;
+  const originalIndexedDB = globalThis.indexedDB;
+  const originalCaches = globalThis.caches;
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
@@ -18,6 +149,24 @@ describe('StorageDemoComponent', () => {
       delete (globalThis as Record<string, unknown>)['BroadcastChannel'];
     } else {
       globalThis.BroadcastChannel = originalBroadcastChannel;
+    }
+    if (originalIndexedDB === undefined) {
+      delete (globalThis as Record<string, unknown>)['indexedDB'];
+    } else {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: originalIndexedDB,
+        configurable: true,
+        writable: true,
+      });
+    }
+    if (originalCaches === undefined) {
+      delete (globalThis as Record<string, unknown>)['caches'];
+    } else {
+      Object.defineProperty(globalThis, 'caches', {
+        value: originalCaches,
+        configurable: true,
+        writable: true,
+      });
     }
   });
 
@@ -142,7 +291,7 @@ describe('StorageDemoComponent', () => {
     fixture.destroy();
   });
 
-  it('shows inline parse error and hides stale metrics for invalid JSON in TOON tab', () => {
+  it('shows inline parse error and hides stale metrics for invalid JSON in TOON tab', async () => {
     const { fixture } = setup();
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
@@ -152,6 +301,8 @@ describe('StorageDemoComponent', () => {
 
     component.setTab('toon');
     fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
 
     const panel = el.querySelector('#storage-panel-toon');
     expect(panel?.classList.contains('animate-fade-in-up')).toBe(true);
@@ -160,6 +311,8 @@ describe('StorageDemoComponent', () => {
 
     // Simple primitive / small JSON object
     component.toonModel.set('{"a":1}');
+    fixture.detectChanges();
+    await flushAsync();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeNull();
 
@@ -181,6 +334,163 @@ describe('StorageDemoComponent', () => {
     component.toonModel.set('   ');
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeTruthy();
+
+    fixture.destroy();
+  });
+
+  it('computes real UTF-8 byte counts matching serializeData(data, true) for flat objects, tabular arrays, and TOON overhead', async () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      toonModel: { set(v: string): void };
+      jsonBytes(): number;
+      toonBytes(): number;
+      toonRatio(): number;
+      savingPercent(): number;
+    };
+
+    component.setTab('toon');
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const encoder = new TextEncoder();
+
+    const flatPayload = { a: 1, b: 2 };
+    component.toonModel.set(JSON.stringify(flatPayload));
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const expectedFlatJson = encoder.encode(JSON.stringify(flatPayload)).length;
+    const expectedFlatToon = encoder.encode(await serializeData(flatPayload, true)).length;
+    expect(component.jsonBytes()).toBe(expectedFlatJson);
+    expect(component.toonBytes()).toBe(expectedFlatToon);
+
+    const tabularPayload = {
+      users: [
+        { id: 1, name: 'Ada Lovelace', role: 'Architect', active: true },
+        { id: 2, name: 'Grace Hopper', role: 'Compiler Lead', active: true },
+        { id: 3, name: 'Alan Turing', role: 'Researcher', active: false },
+        { id: 4, name: 'Margaret Hamilton', role: 'Director', active: true },
+      ],
+    };
+    component.toonModel.set(JSON.stringify(tabularPayload));
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const expectedTabJson = encoder.encode(JSON.stringify(tabularPayload)).length;
+    const expectedTabToon = encoder.encode(await serializeData(tabularPayload, true)).length;
+    expect(component.jsonBytes()).toBe(expectedTabJson);
+    expect(component.toonBytes()).toBe(expectedTabToon);
+    expect(expectedTabToon).toBeLessThan(expectedTabJson);
+    expect(expectedTabToon).not.toBe(expectedFlatToon);
+    expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeTruthy();
+
+    // Verify overhead is not clamped when TOON output is larger than compact JSON
+    vi.spyOn(
+      component as unknown as { serializeToon(data: unknown): Promise<string> },
+      'serializeToon',
+    ).mockResolvedValueOnce('overhead: true\nextra_padding: "larger than json"');
+
+    component.toonModel.set('{"x":1}');
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    expect(component.toonRatio()).toBeGreaterThan(100);
+    expect(component.savingPercent()).toBeLessThan(0);
+    expect(el.querySelector('[data-testid="toon-overhead-card"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeNull();
+
+    fixture.destroy();
+  });
+
+  it('ignores stale async TOON results when rapid typing resolves out of order', async () => {
+    const { fixture } = setup();
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      toonModel: { set(v: string): void };
+      jsonBytes(): number;
+      toonBytes(): number;
+      serializeToon(data: unknown): Promise<string>;
+    };
+
+    component.setTab('toon');
+    fixture.detectChanges();
+    await flushAsync();
+
+    let resolveFirst!: (val: string) => void;
+    let resolveSecond!: (val: string) => void;
+    const spy = vi
+      .spyOn(component, 'serializeToon')
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    component.toonModel.set('{"first":"slow-payload"}');
+    fixture.detectChanges();
+
+    component.toonModel.set('{"second":"fast"}');
+    fixture.detectChanges();
+
+    expect(spy).toHaveBeenCalledTimes(2);
+
+    // Second (latest) resolves first
+    resolveSecond('second: fast');
+    await flushAsync();
+    fixture.detectChanges();
+
+    const latestJsonBytes = new TextEncoder().encode('{"second":"fast"}').length;
+    const latestToonBytes = new TextEncoder().encode('second: fast').length;
+    expect(component.jsonBytes()).toBe(latestJsonBytes);
+    expect(component.toonBytes()).toBe(latestToonBytes);
+
+    // First (stale) resolves later and must be ignored
+    resolveFirst('first: slow-payload-that-should-be-ignored');
+    await flushAsync();
+    fixture.detectChanges();
+
+    expect(component.jsonBytes()).toBe(latestJsonBytes);
+    expect(component.toonBytes()).toBe(latestToonBytes);
+
+    fixture.destroy();
+  });
+
+  it('displays an explicit fallback notice when serializeData falls back to JSON', async () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      toonModel: { set(v: string): void };
+      serializeToon(data: unknown): Promise<string>;
+    };
+
+    component.setTab('toon');
+    fixture.detectChanges();
+    await flushAsync();
+
+    vi.spyOn(component, 'serializeToon').mockImplementation(async (data) => JSON.stringify(data));
+
+    component.toonModel.set('{"fallback":true,"items":[1,2,3]}');
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="toon-fallback-banner"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeNull();
+    expect(el.querySelector('[data-testid="toon-equal-card"]')).toBeNull();
 
     fixture.destroy();
   });
@@ -319,15 +629,208 @@ describe('StorageDemoComponent', () => {
     // Benchmark tab
     expect(component.getEnginePercent('indexeddb')).toBe(0);
     await component.runBenchmark();
-    vi.advanceTimersByTime(1800);
     fixture.detectChanges();
-    expect(component.getEnginePercent('indexeddb')).toBeGreaterThan(0);
+    expect(component.getEnginePercent('local')).toBeGreaterThan(0);
 
     // Toast auto-dismiss timer
     vi.advanceTimersByTime(4000);
     fixture.detectChanges();
 
     fixture.destroy();
+  });
+
+  it('executes real benchmark loops across IndexedDB, Cache API, and LocalStorage and cleans up all temporary keys', async () => {
+    const fakeIdb = createFakeIndexedDb();
+    const fakeCaches = createFakeCacheStorage();
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: fakeIdb,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, 'caches', {
+      value: fakeCaches,
+      configurable: true,
+      writable: true,
+    });
+
+    globalThis.localStorage.setItem('user_profile', '{"preserved":true}');
+
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      runBenchmark(): Promise<void>;
+      getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
+    };
+
+    component.setTab('benchmark');
+    fixture.detectChanges();
+
+    expect(el.textContent).not.toContain('LocalStorage (Simulated)');
+
+    await component.runBenchmark();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="benchmark-value-indexeddb"]')?.textContent).toContain(
+      'ms',
+    );
+    expect(el.querySelector('[data-testid="benchmark-value-cacheapi"]')?.textContent).toContain(
+      'ms',
+    );
+    expect(el.querySelector('[data-testid="benchmark-value-local"]')?.textContent).toContain('ms');
+    expect(component.getEnginePercent('indexeddb')).toBeGreaterThan(0);
+    expect(component.getEnginePercent('cacheapi')).toBeGreaterThan(0);
+    expect(component.getEnginePercent('local')).toBeGreaterThan(0);
+
+    // Verify isolated namespaces and cleanup
+    const idbStore = fakeIdb.databases.get('ah_benchmark_db')?.get('bench_kv');
+    expect(idbStore?.size).toBe(0);
+    expect(fakeIdb.databases.has('ah_db')).toBe(false);
+
+    expect(fakeCaches.delete).toHaveBeenCalledWith('ah_benchmark_cache');
+    expect(fakeCaches.cachesMap.has('ah_benchmark_cache')).toBe(false);
+
+    const remainingLocalBenchKeys = Object.keys(globalThis.localStorage).filter((k) =>
+      k.startsWith('ah_bench_local_'),
+    );
+    expect(remainingLocalBenchKeys).toEqual([]);
+    expect(globalThis.localStorage.getItem('user_profile')).toBe('{"preserved":true}');
+    globalThis.localStorage.removeItem('user_profile');
+
+    fixture.destroy();
+  });
+
+  it('shows explicit capability labels when IndexedDB or Cache API is unavailable without failing remaining engines', async () => {
+    delete (globalThis as Record<string, unknown>)['indexedDB'];
+    delete (globalThis as Record<string, unknown>)['caches'];
+
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      runBenchmark(): Promise<void>;
+      getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
+    };
+
+    component.setTab('benchmark');
+    fixture.detectChanges();
+
+    await component.runBenchmark();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="benchmark-unavailable-indexeddb"]')?.textContent).toBe(
+      'Unavailable',
+    );
+    expect(el.querySelector('[data-testid="benchmark-reason-indexeddb"]')?.textContent).toContain(
+      'IndexedDB',
+    );
+    expect(el.querySelector('[data-testid="benchmark-unavailable-cacheapi"]')?.textContent).toBe(
+      'Unavailable',
+    );
+    expect(el.querySelector('[data-testid="benchmark-reason-cacheapi"]')?.textContent).toContain(
+      'Cache API',
+    );
+    expect(el.querySelector('[data-testid="benchmark-value-local"]')?.textContent).toContain('ms');
+
+    expect(component.getEnginePercent('indexeddb')).toBe(0);
+    expect(component.getEnginePercent('cacheapi')).toBe(0);
+    expect(component.getEnginePercent('local')).toBeGreaterThan(0);
+
+    fixture.destroy();
+  });
+
+  it('surfaces explicit capability labels on QuotaExceededError or SecurityError without failing other engines', async () => {
+    delete (globalThis as Record<string, unknown>)['indexedDB'];
+
+    const securityError = new Error('Cache access blocked');
+    securityError.name = 'SecurityError';
+    Object.defineProperty(globalThis, 'caches', {
+      value: {
+        open: vi.fn().mockRejectedValue(securityError),
+        delete: vi.fn().mockResolvedValue(false),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const quotaError = new Error('Storage full');
+    quotaError.name = 'QuotaExceededError';
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw quotaError;
+    });
+
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      runBenchmark(): Promise<void>;
+    };
+
+    component.setTab('benchmark');
+    fixture.detectChanges();
+
+    await component.runBenchmark();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="benchmark-unavailable-cacheapi"]')?.textContent).toBe(
+      'Unavailable',
+    );
+    expect(el.querySelector('[data-testid="benchmark-reason-cacheapi"]')?.textContent).toContain(
+      'security',
+    );
+    expect(el.querySelector('[data-testid="benchmark-unavailable-local"]')?.textContent).toBe(
+      'Unavailable',
+    );
+    expect(el.querySelector('[data-testid="benchmark-reason-local"]')?.textContent).toContain(
+      'quota',
+    );
+
+    fixture.destroy();
+  });
+
+  it('ignores in-flight benchmark results if destroyed during execution', async () => {
+    let releaseOpen!: () => void;
+    const mockCache = {
+      put: vi.fn().mockResolvedValue(undefined),
+      match: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(true),
+    } as unknown as Cache;
+
+    const hangingCaches = {
+      open: vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<Cache>((resolve) => {
+              releaseOpen = () => resolve(mockCache);
+            }),
+        )
+        .mockResolvedValue(mockCache),
+      delete: vi.fn().mockResolvedValue(true),
+    };
+
+    delete (globalThis as Record<string, unknown>)['indexedDB'];
+    Object.defineProperty(globalThis, 'caches', {
+      value: hangingCaches,
+      configurable: true,
+      writable: true,
+    });
+
+    const { fixture } = setup();
+    const component = fixture.componentInstance as unknown as {
+      runBenchmark(): Promise<void>;
+      benchmarkResults(): unknown;
+    };
+
+    const runPromise = component.runBenchmark();
+    await flushAsync(2);
+
+    fixture.destroy();
+    releaseOpen();
+    await runPromise;
+
+    expect(component.benchmarkResults()).toBeNull();
   });
 
   it('does not apply infinite animate-pulse to static status dots across telemetry cards and sync profile badge', () => {

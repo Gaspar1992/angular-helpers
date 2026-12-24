@@ -36,9 +36,11 @@
     "sharedGlobals": [
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/pnpm-workspace.yaml",
       "{workspaceRoot}/tsconfig.json",
       "{workspaceRoot}/tsconfig.build.json",
-      "{workspaceRoot}/scripts/post-build.js"
+      "{workspaceRoot}/scripts/post-build.js",
+      "{workspaceRoot}/scripts/schematics/**/*"
     ],
     "default": ["{projectRoot}/**/*", "sharedGlobals"],
     "production": [
