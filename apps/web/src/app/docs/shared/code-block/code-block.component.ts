@@ -1,4 +1,4 @@
-import { Component, PLATFORM_ID, input, inject, computed, signal } from '@angular/core';
+import { Component, PLATFORM_ID, input, output, inject, computed, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -44,19 +44,39 @@ const LANGUAGE_ALIASES: Record<string, string> = {
             >
           }
         </div>
-        <button
-          type="button"
-          class="copy-btn"
-          [class.copied]="copied()"
-          (click)="copy()"
-          [attr.aria-label]="
-            copied()
-              ? 'Copied! ' + displayLanguage() + ' code'
-              : 'Copy ' + displayLanguage() + ' code'
-          "
-        >
-          {{ copied() ? 'Copied!' : 'Copy' }}
-        </button>
+        <div class="code-actions">
+          @if (showStackBlitz()) {
+            <button
+              type="button"
+              class="stackblitz-btn"
+              (click)="stackBlitzClick.emit()"
+              [attr.aria-label]="resolvedStackBlitzAriaLabel()"
+            >
+              <svg
+                class="h-3 w-3 shrink-0"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+              </svg>
+              <span>Open in StackBlitz</span>
+            </button>
+          }
+          <button
+            type="button"
+            class="copy-btn"
+            [class.copied]="copied()"
+            (click)="copy()"
+            [attr.aria-label]="
+              copied()
+                ? 'Copied! ' + displayLanguage() + ' code'
+                : 'Copy ' + displayLanguage() + ' code'
+            "
+          >
+            {{ copied() ? 'Copied!' : 'Copy' }}
+          </button>
+        </div>
       </header>
       <pre
         [appScrollableRegion]="(filename() || displayLanguage()) + ' code example'"
@@ -78,11 +98,27 @@ const LANGUAGE_ALIASES: Record<string, string> = {
         box-shadow: var(--ah-shadow-card);
 
         .code-header {
-          @apply flex justify-between items-center gap-3 px-4 py-2.5 border-b border-border-subtle;
+          @apply flex flex-wrap justify-between items-center gap-3 px-4 py-2.5 border-b border-border-subtle;
           background: color-mix(in oklab, var(--ah-bg-main) 50%, transparent);
 
           .lang-badge {
             @apply text-[0.65rem] font-bold text-primary uppercase tracking-wider bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/25 font-mono shrink-0;
+          }
+
+          .code-actions {
+            @apply flex items-center gap-2 shrink-0;
+          }
+
+          .stackblitz-btn {
+            @apply inline-flex items-center gap-1.5 text-[0.7rem] font-semibold px-3 py-1 bg-primary/10 border border-primary/40 rounded-full text-primary cursor-pointer tracking-wide transition-all duration-150 shrink-0;
+
+            &:hover {
+              @apply bg-primary/20 border-primary/60;
+            }
+
+            &:focus-visible {
+              @apply outline-2 outline-primary outline-offset-2;
+            }
           }
 
           .copy-btn {
@@ -136,6 +172,18 @@ export class CodeBlockComponent {
   readonly code = input.required<string>();
   readonly language = input<string>('typescript');
   readonly filename = input<string | undefined>(undefined);
+  readonly showStackBlitz = input<boolean>(false);
+  readonly stackBlitzLabel = input<string | undefined>(undefined);
+  readonly stackBlitzClick = output<void>();
+
+  protected readonly resolvedStackBlitzAriaLabel = computed(() => {
+    const customLabel = this.stackBlitzLabel()?.trim();
+    if (customLabel) {
+      return customLabel;
+    }
+    const target = this.filename() || this.displayLanguage();
+    return `Open ${target} in StackBlitz`;
+  });
 
   protected normalizedLanguage = computed(() => {
     const lang = this.language();

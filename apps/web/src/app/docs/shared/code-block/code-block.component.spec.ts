@@ -149,4 +149,41 @@ describe('CodeBlockComponent', () => {
       });
     }
   });
+
+  it('should hide Open in StackBlitz button by default and show it when showStackBlitz is true', () => {
+    const fixture = createFixture('browser');
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.componentRef.setInput('filename', 'usage.example.ts');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.stackblitz-btn')).toBeNull();
+
+    fixture.componentRef.setInput('showStackBlitz', true);
+    fixture.detectChanges();
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '.stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    expect(sbBtn?.textContent?.trim()).toContain('Open in StackBlitz');
+    expect(sbBtn?.getAttribute('aria-label')).toBe('Open usage.example.ts in StackBlitz');
+
+    fixture.componentRef.setInput('stackBlitzLabel', 'Open in StackBlitz: injectPlatform');
+    fixture.detectChanges();
+    expect(sbBtn?.getAttribute('aria-label')).toBe('Open in StackBlitz: injectPlatform');
+  });
+
+  it('should emit stackBlitzClick when Open in StackBlitz button is clicked', () => {
+    const fixture = createFixture('browser');
+    fixture.componentRef.setInput('showStackBlitz', true);
+    fixture.detectChanges();
+
+    const clickSpy = vi.fn();
+    fixture.componentInstance.stackBlitzClick.subscribe(clickSpy);
+
+    const sbBtn = fixture.nativeElement.querySelector('.stackblitz-btn') as HTMLButtonElement;
+    sbBtn.click();
+
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
 });

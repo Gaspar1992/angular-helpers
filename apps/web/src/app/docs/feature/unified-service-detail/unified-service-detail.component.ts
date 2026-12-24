@@ -37,6 +37,10 @@ import { PackageManagerSwitcherComponent } from '../../../shared/components/pack
 import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import {
+  StackBlitzService,
+  type StackBlitzDemoOptions,
+} from '../../../demo/shared/stackblitz.service';
 import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../services/docs-demo-registry';
 import {
   DocsMarkdownService,
@@ -51,6 +55,7 @@ import {
   FN_FIELDS_COLUMNS,
   INPUTS_COLUMNS,
   OUTPUTS_COLUMNS,
+  type GuideDoc,
   type GuideFile,
 } from '../../../docs/models/doc-meta.model';
 
@@ -431,6 +436,9 @@ const INTERFACE_COLUMNS = [
                       language="ts"
                       filename="usage.example.ts"
                       [code]="exampleCode()"
+                      [showStackBlitz]="canOpenExampleInStackBlitz()"
+                      [stackBlitzLabel]="'Open in StackBlitz: ' + s.name"
+                      (stackBlitzClick)="openExampleInStackBlitz()"
                     />
                   </div>
                 }
@@ -536,6 +544,9 @@ const INTERFACE_COLUMNS = [
                                   [language]="getActiveFile(idx, guide.files).language"
                                   [filename]="getActiveFile(idx, guide.files).name"
                                   [code]="getActiveFile(idx, guide.files).content"
+                                  [showStackBlitz]="canOpenGuideInStackBlitz(guide)"
+                                  [stackBlitzLabel]="'Open in StackBlitz: ' + guide.title"
+                                  (stackBlitzClick)="openGuideInStackBlitz(guide)"
                                 />
                               </div>
                             </div>
@@ -545,6 +556,9 @@ const INTERFACE_COLUMNS = [
                             language="ts"
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="guide.code || ''"
+                            [showStackBlitz]="canOpenGuideInStackBlitz(guide)"
+                            [stackBlitzLabel]="'Open in StackBlitz: ' + guide.title"
+                            (stackBlitzClick)="openGuideInStackBlitz(guide)"
                           />
                         }
                       </div>
@@ -586,6 +600,7 @@ export class UnifiedServiceDetailComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly demoResolver = inject(DOCS_DEMO_RESOLVER);
+  private readonly stackBlitz = inject(StackBlitzService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private registeredPage?: ServiceDetailMarkdownData;
   private activeDemoInjector: EnvironmentInjector | null = null;
@@ -912,6 +927,123 @@ export class UnifiedServiceDetailComponent {
     }
     return s.example;
   });
+
+  private readonly resolvedPackageName = computed(
+    () => this.npmPackage() ?? this.service()?.importPath ?? null,
+  );
+
+  protected readonly canOpenExampleInStackBlitz = computed(() => {
+    return (
+      Boolean(this.resolvedPackageName()) && this.isRunnableComponentSnippet(this.exampleCode())
+    );
+  });
+
+  protected canOpenGuideInStackBlitz(guide: GuideDoc): boolean {
+    if (!this.resolvedPackageName()) {
+      return false;
+    }
+    if (guide.files && guide.files.length > 0) {
+      return guide.files.some(
+        (file) => this.isTypeScriptFile(file) && this.isRunnableComponentSnippet(file.content),
+      );
+    }
+    return this.isRunnableComponentSnippet(guide.code ?? '');
+  }
+
+  protected openExampleInStackBlitz(): void {
+    const options = this.buildExampleStackBlitzOptions();
+    if (options) {
+      this.stackBlitz.openDemo(options);
+    }
+  }
+
+  protected openGuideInStackBlitz(guide: GuideDoc): void {
+    const options = this.buildGuideStackBlitzOptions(guide);
+    if (options) {
+      this.stackBlitz.openDemo(options);
+    }
+  }
+
+  private buildExampleStackBlitzOptions(): StackBlitzDemoOptions | null {
+    const s = this.service();
+    const packageName = this.resolvedPackageName();
+    const tsCode = this.exampleCode();
+    if (!s || !packageName || !this.isRunnableComponentSnippet(tsCode)) {
+      return null;
+    }
+    return {
+      title: s.name,
+      description: s.description,
+      packageName,
+      tsCode,
+      htmlCode: '',
+    };
+  }
+
+  private buildGuideStackBlitzOptions(guide: GuideDoc): StackBlitzDemoOptions | null {
+    const s = this.service();
+    const packageName = this.resolvedPackageName();
+    if (!s || !packageName) {
+      return null;
+    }
+
+    if (guide.files && guide.files.length > 0) {
+      const primaryTsFile = guide.files.find(
+        (file) => this.isTypeScriptFile(file) && this.isRunnableComponentSnippet(file.content),
+      );
+      if (!primaryTsFile) {
+        return null;
+      }
+
+      const expectedHtmlName = primaryTsFile.name.replace(/\.ts$/, '.html');
+      const primaryHtmlFile =
+        guide.files.find((file) => file.name === expectedHtmlName) ??
+        guide.files.find((file) => this.isHtmlFile(file));
+
+      const extraFiles: Record<string, string> = {};
+      for (const file of guide.files) {
+        if (file !== primaryTsFile && file !== primaryHtmlFile) {
+          extraFiles[`src/app/${file.name}`] = file.content;
+        }
+      }
+
+      return {
+        title: `${s.name} — ${guide.title}`,
+        description: guide.description,
+        packageName,
+        tsCode: primaryTsFile.content,
+        htmlCode: primaryHtmlFile?.content ?? '',
+        ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
+      };
+    }
+
+    const tsCode = guide.code ?? '';
+    if (!this.isRunnableComponentSnippet(tsCode)) {
+      return null;
+    }
+
+    return {
+      title: `${s.name} — ${guide.title}`,
+      description: guide.description,
+      packageName,
+      tsCode,
+      htmlCode: '',
+    };
+  }
+
+  private isRunnableComponentSnippet(code: string): boolean {
+    return /@Component\s*\(/.test(code);
+  }
+
+  private isTypeScriptFile(file: GuideFile): boolean {
+    const lang = file.language.toLowerCase();
+    return lang === 'ts' || lang === 'typescript' || file.name.endsWith('.ts');
+  }
+
+  private isHtmlFile(file: GuideFile): boolean {
+    const lang = file.language.toLowerCase();
+    return lang === 'html' || file.name.endsWith('.html');
+  }
 
   protected readonly activeTocId = this.tocScrollSpy.activeId;
 

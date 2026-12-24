@@ -177,7 +177,9 @@ describe('docs-demo-registry', () => {
   });
 
   it('lazily loads demo components for core, testing, and schematics sections', async () => {
-    const coreEntry = resolveDocsDemo('core', 'worker-pool');
+    expect(resolveDocsDemo('core', 'worker-pool')).not.toBeNull();
+
+    const coreEntry = resolveDocsDemo('core', 'inject-platform');
     expect(coreEntry).not.toBeNull();
     const coreLoaded = await coreEntry!.load();
     expect(coreLoaded.component.name).toBe('CoreDemoComponent');
