@@ -10,6 +10,7 @@ Tiered, encrypted reactive storage for Angular 22+. Combines synchronous L1 Sign
 
 ```bash
 pnpm add @angular-helpers/storage
+ng add @angular-helpers/storage
 ```
 
 ### 2. Tree-Shakable Provider Setup

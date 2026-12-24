@@ -10,6 +10,7 @@ Tree-shakable client-side security suite for Angular 22+ — ReDoS-safe Web Work
 
 ```bash
 pnpm add @angular-helpers/security
+ng add @angular-helpers/security
 ```
 
 ### 2. Tree-Shakable Provider Setup
