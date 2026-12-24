@@ -4,7 +4,7 @@ release: 1.0.0-lts-migrations
 lang: en
 title: 'Angular 20-22 LTS compatibility and automated ng-update migrations across @angular-helpers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/schematics.png'
 tags: ['Angular', 'AngularLTS', 'AngularCLI', 'Schematics', 'Migrations']
 ---
@@ -31,6 +31,6 @@ What this guarantees for your upgrade path:
 - Identical zoneless signal store and Browser API service generators work across Angular 20, 21, and 22.
 
 Full LTS & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations
+https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=en
 
 #Angular #AngularLTS #AngularCLI #Schematics #Migrations
