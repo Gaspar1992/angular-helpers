@@ -44,6 +44,7 @@
 
   --color-border: var(--ah-border);
   --color-border-subtle: var(--ah-border-subtle);
+  --color-border-control: var(--ah-border-control);
 }
 
 @theme {
@@ -98,8 +99,8 @@
 
 :root {
   --ah-nav-height: 56px;
+  --app-header-offset: var(--ah-nav-height, 56px);
   --ah-demo-header-height: 0px;
-  --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);
   --ah-scroll-padding-bottom: 1rem;
@@ -108,7 +109,6 @@
 @media (min-width: 1024px) {
   :root {
     --ah-demo-header-height: 44px;
-    --ah-demo-bottom-nav-height: 0px;
   }
 }
 
@@ -132,7 +132,6 @@
 
   html:has(app-demo-layout) {
     scroll-padding-top: calc(var(--ah-nav-height) + var(--ah-demo-header-height) + 1rem);
-    scroll-padding-bottom: calc(var(--ah-demo-bottom-nav-height) + 1rem);
   }
 
   html,
@@ -238,9 +237,23 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
 }
 
 @layer components {
-  .input,
-  .select,
-  .textarea {
+  .input:not(.input-ghost, :focus, :focus-within, :disabled),
+  .select:not(.select-ghost, :focus, :focus-within, :open, :disabled),
+  .textarea:not(.textarea-ghost, :focus, :focus-within, :disabled),
+  .checkbox:not(:checked, :indeterminate, :disabled),
+  .toggle:not(:checked, :indeterminate, :disabled),
+  .btn-outline:not(
+    .btn-primary,
+    .btn-secondary,
+    .btn-accent,
+    .btn-info,
+    .btn-success,
+    .btn-warning,
+    .btn-error,
+    :disabled,
+    .btn-disabled
+  ),
+  .btn-secondary:not(:disabled, .btn-disabled) {
     border-color: var(--ah-border-control);
   }
 
@@ -735,6 +748,83 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
 }
 
 @layer utilities {
+  /* Unify resting control borders inside DaisyUI v5's utilities sublayer so WCAG 2.2 SC 1.4.11
+     (>= 3:1) boundaries apply globally while preserving focus, checked, disabled, semantic
+     color variants, and explicit Tailwind utility overrides. */
+  @layer daisyui.l1.l2 {
+    .input:not(
+      .input-ghost,
+      .input-primary,
+      .input-secondary,
+      .input-accent,
+      .input-info,
+      .input-success,
+      .input-warning,
+      .input-error,
+      :focus,
+      :focus-within,
+      :disabled
+    ),
+    .select:not(
+      .select-ghost,
+      .select-primary,
+      .select-secondary,
+      .select-accent,
+      .select-info,
+      .select-success,
+      .select-warning,
+      .select-error,
+      :focus,
+      :focus-within,
+      :open,
+      :disabled
+    ),
+    .textarea:not(
+      .textarea-ghost,
+      .textarea-primary,
+      .textarea-secondary,
+      .textarea-accent,
+      .textarea-info,
+      .textarea-success,
+      .textarea-warning,
+      .textarea-error,
+      :focus,
+      :focus-within,
+      :disabled
+    ) {
+      --input-color: var(--ah-border-control);
+      border-color: var(--ah-border-control);
+    }
+
+    .checkbox:not(:checked, :indeterminate, :disabled) {
+      border-color: var(--ah-border-control);
+    }
+
+    .toggle:not(:checked, :indeterminate, :disabled) {
+      --input-color: var(--ah-border-control);
+      border-color: var(--ah-border-control);
+    }
+
+    .range:not(:disabled) {
+      border: var(--border, 1px) solid var(--ah-border-control);
+    }
+
+    .btn-outline:not(
+      .btn-primary,
+      .btn-secondary,
+      .btn-accent,
+      .btn-info,
+      .btn-success,
+      .btn-warning,
+      .btn-error,
+      :disabled,
+      .btn-disabled
+    ) {
+      --btn-border: var(--ah-border-control);
+      border-color: var(--ah-border-control);
+    }
+  }
+
   .a11y-target-min {
     min-inline-size: 24px;
     min-block-size: 24px;

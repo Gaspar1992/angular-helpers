@@ -115,4 +115,54 @@ describe('OlBasemapSwitcherComponent', () => {
     expect(result.query('.ol-basemap-switcher__panel')).toBeNull();
     expect(document.activeElement).toBe(toggleBtn);
   });
+
+  it('places toggle button before panel in DOM order and restores focus after selecting a basemap (WCAG 2.4.3)', async () => {
+    let selectedBasemap: string | null = null;
+
+    const result = await render(OlBasemapSwitcherComponent, {
+      inputs: {
+        basemaps: sampleBasemaps,
+        activeBasemap: 'osm',
+      },
+      outputs: {
+        basemapChange: (id) => (selectedBasemap = id),
+      },
+    });
+
+    const toggleBtn = result.query('.ol-basemap-switcher__toggle') as HTMLButtonElement;
+    result.click('.ol-basemap-switcher__toggle');
+
+    const panel = result.query('.ol-basemap-switcher__panel') as HTMLElement;
+    expect(panel).toBeTruthy();
+
+    // Toggle button must precede the panel in DOM order so Tab moves naturally into the panel
+    expect(
+      toggleBtn.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const items = Array.from(
+      result.fixture.nativeElement.querySelectorAll(
+        '.ol-basemap-switcher__item',
+      ) as NodeListOf<HTMLButtonElement>,
+    );
+    items[1].focus();
+    items[1].click();
+    result.fixture.detectChanges();
+
+    expect(selectedBasemap).toBe('satellite');
+    expect(result.query('.ol-basemap-switcher__panel')).toBeNull();
+    expect(document.activeElement).toBe(toggleBtn);
+  });
+
+  it('uses shared --ol-control-* CSS custom properties with WCAG AA fallbacks', () => {
+    const styles = ((OlBasemapSwitcherComponent as any).ɵcmp?.styles ?? [])
+      .join('\n')
+      .replaceAll('--%NS%', '--');
+
+    expect(styles).toContain('var(--ol-control-bg, rgba(255, 255, 255, 0.95))');
+    expect(styles).toContain('var(--ol-control-color, #333333)');
+    expect(styles).toContain('var(--ol-control-active-color, #1d4ed8)');
+    expect(styles).toContain('var(--ol-control-focus-ring, #0b57d0)');
+    expect(styles).toContain('var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))');
+  });
 });

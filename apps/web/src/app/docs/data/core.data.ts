@@ -1263,6 +1263,113 @@ export class SaveProfileComponent {
 }`,
   },
   {
+    id: 'pausable',
+    name: 'Pausable & createPausable',
+    apiName: 'createPausable',
+    description:
+      'Shared lifecycle control contract (`Pausable`) and factory (`createPausable`) for pausable observers, listeners, and timers with idempotent `pause()`/`resume()`/`stop()` transitions, SSR guardrails, and automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Used across @angular-helpers/browser-web-apis primitives (such as injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, and injectPermissionState) to provide a consistent Pausable contract.',
+      'pause(), resume(), and stop() are idempotent; once stop() or DestroyRef teardown runs, subsequent resume() calls are safe no-ops.',
+      'Set enabled: false on SSR or unsupported runtimes so isActive() remains false without registering listeners.',
+      'Accepts an optional destroyRef override when invoked outside the active injection context.',
+    ],
+    methods: [
+      {
+        name: 'createPausable',
+        signature: 'createPausable(config: PausableControllerConfig): Pausable',
+        description:
+          'Creates a reusable Pausable lifecycle controller with automatic DestroyRef disposal and optional immediate activation.',
+        returns: 'Pausable',
+      },
+      {
+        name: 'pause',
+        signature: 'pause(): void',
+        description:
+          'Temporarily pauses the controller, invoking any teardown returned by onStart() and setting isActive() to false.',
+        returns: 'void',
+      },
+      {
+        name: 'resume',
+        signature: 'resume(): void',
+        description:
+          'Starts or resumes the controller by invoking onStart() unless disabled, already active, or permanently stopped.',
+        returns: 'void',
+      },
+      {
+        name: 'stop',
+        signature: 'stop(): void',
+        description:
+          'Permanently disposes the controller, runs cleanup and onDispose(), and turns future resume() calls into no-ops.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'createPausable',
+      importPath: '@angular-helpers/core',
+      returnType: 'Pausable',
+      description:
+        'Creates a Pausable lifecycle controller with reactive isActive signal and idempotent pause/resume/stop controls.',
+      fields: [
+        {
+          name: 'isActive',
+          type: 'Signal<boolean>',
+          description: 'Readonly signal indicating whether the underlying subscription is active.',
+        },
+        {
+          name: 'pause',
+          type: '() => void',
+          description: 'Temporarily suspends the active subscription and runs teardown.',
+        },
+        {
+          name: 'resume',
+          type: '() => void',
+          description: 'Resumes a paused subscription unless permanently stopped.',
+        },
+        {
+          name: 'stop',
+          type: '() => void',
+          description: 'Permanently stops and disposes the subscription.',
+        },
+      ],
+      example: `const poller = createPausable({
+  onStart: () => {
+    const id = setInterval(() => console.log('tick'), 1000);
+    return () => clearInterval(id);
+  },
+});`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { createPausable, injectPlatform } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-heartbeat',
+  template: \`
+    <p>Ticks: {{ ticks() }} ({{ controller.isActive() ? 'active' : 'paused' }})</p>
+    <button (click)="controller.pause()">Pause</button>
+    <button (click)="controller.resume()">Resume</button>
+    <button (click)="controller.stop()">Stop</button>
+  \`,
+})
+export class HeartbeatComponent {
+  private readonly platform = injectPlatform();
+  readonly ticks = signal(0);
+
+  readonly controller = createPausable({
+    enabled: this.platform.isBrowser,
+    onStart: () => {
+      const id = setInterval(() => this.ticks.update((n) => n + 1), 1000);
+      return () => clearInterval(id);
+    },
+  });
+}`,
+  },
+  {
     id: 'derived-async',
     name: 'derivedAsync',
     description:

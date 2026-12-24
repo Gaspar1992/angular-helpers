@@ -1,7 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { DOCUMENT, Directive, ElementRef, PLATFORM_ID, inject, input, output } from '@angular/core';
 
-export type RovingFocusOrientation = 'horizontal' | 'vertical';
+export type RovingFocusOrientation = 'horizontal' | 'vertical' | 'both';
 
 @Directive({
   selector: '[appRovingFocus]',
@@ -12,7 +12,7 @@ export type RovingFocusOrientation = 'horizontal' | 'vertical';
 export class RovingFocusDirective {
   readonly orientation = input<RovingFocusOrientation, RovingFocusOrientation | ''>('horizontal', {
     alias: 'appRovingFocus',
-    transform: (value) => (value === 'vertical' ? 'vertical' : 'horizontal'),
+    transform: (value) => (value === 'vertical' || value === 'both' ? value : 'horizontal'),
   });
 
   readonly itemSelector = input<string>('[role="tab"], [role="menuitem"]');
@@ -44,16 +44,15 @@ export class RovingFocusDirective {
     const items = this.getItems();
     if (!items.length) return;
 
-    const isHorizontal = this.orientation() === 'horizontal';
-    const nextKey = isHorizontal ? 'ArrowRight' : 'ArrowDown';
-    const prevKey = isHorizontal ? 'ArrowLeft' : 'ArrowUp';
+    const orientation = this.orientation();
+    const isNext =
+      (orientation !== 'vertical' && event.key === 'ArrowRight') ||
+      (orientation !== 'horizontal' && event.key === 'ArrowDown');
+    const isPrev =
+      (orientation !== 'vertical' && event.key === 'ArrowLeft') ||
+      (orientation !== 'horizontal' && event.key === 'ArrowUp');
 
-    if (
-      event.key !== nextKey &&
-      event.key !== prevKey &&
-      event.key !== 'Home' &&
-      event.key !== 'End'
-    ) {
+    if (!isNext && !isPrev && event.key !== 'Home' && event.key !== 'End') {
       return;
     }
 
@@ -67,9 +66,9 @@ export class RovingFocusDirective {
     }
 
     let nextIndex = currentIndex;
-    if (event.key === nextKey) {
+    if (isNext) {
       nextIndex = (currentIndex + 1) % items.length;
-    } else if (event.key === prevKey) {
+    } else if (isPrev) {
       nextIndex = (currentIndex - 1 + items.length) % items.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
