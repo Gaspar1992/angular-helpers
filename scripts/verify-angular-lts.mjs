@@ -432,6 +432,7 @@ function main() {
       devDependencies: {
         '@angular-devkit/core': `^${major}.0.0`,
         '@angular-devkit/schematics': `^${major}.0.0`,
+        '@schematics/angular': `^${major}.0.0`,
         jsdom: '^29.1.1',
         typescript: getTypeScriptRange(major),
         vitest: '^4.1.12',

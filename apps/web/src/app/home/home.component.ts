@@ -149,7 +149,7 @@ import {
             </div>
             <h2
               id="packages-title"
-              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1"
+              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance ah-title-gradient pb-1"
             >
               Nine packages. <br class="sm:hidden" />Zero bloat.
             </h2>
@@ -447,7 +447,7 @@ import {
             </div>
             <h2
               id="cta-title"
-              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1 relative z-10"
+              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance ah-title-gradient pb-1 relative z-10"
             >
               Ready to scale?
             </h2>

@@ -18,7 +18,7 @@ export default [
     },
   },
   {
-    files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
+    files: ['**/*.ts', '**/*.mts', '**/*.tsx', '**/*.js', '**/*.jsx'],
     languageOptions: {
       parser: tsparser,
     },
@@ -89,7 +89,12 @@ export default [
     },
   },
   {
-    files: ['**/vitest.setup.ts', '**/vitest.config.ts', '**/test-setup.ts'],
+    files: [
+      '**/vitest.setup.ts',
+      '**/vitest.config.ts',
+      '**/vitest.*.config.mts',
+      '**/test-setup.ts',
+    ],
     rules: {
       '@nx/enforce-module-boundaries': 'off',
     },
