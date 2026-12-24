@@ -1,4 +1,4 @@
-import { ENVIRONMENT_INITIALIZER, inject } from '@angular/core';
+import { inject, provideEnvironmentInitializer } from '@angular/core';
 import type { OlFeature } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import { OlInteractionService } from '../services/interaction.service';
@@ -50,13 +50,9 @@ export function withSelectInteraction(
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableSelect(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableSelect(id, config);
+      }),
     ],
   };
 }
@@ -71,13 +67,9 @@ export function withDrawInteraction(id: string, config: DrawConfig): OlFeature<'
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableDraw(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableDraw(id, config);
+      }),
     ],
   };
 }
@@ -95,13 +87,9 @@ export function withModifyInteraction(
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableModify(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableModify(id, config);
+      }),
     ],
   };
 }
@@ -114,13 +102,9 @@ export function withMeasurementInteraction(): OlFeature<'interactions'> {
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(MeasurementInteractionService);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(MeasurementInteractionService);
+      }),
     ],
   };
 }
