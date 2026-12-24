@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { SeoService } from '../../../core/services/seo.service';
+import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
@@ -52,10 +52,12 @@ export interface OverviewConfig {
       <div class="xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start">
         <div class="min-w-0">
           <app-docs-page-header
-            [title]="config().packageName"
+            [title]="config().npmPackage"
             badge="npm"
             badgeVariant="npm"
             [lead]="config().lead"
+            [showShareActions]="true"
+            [shareUrl]="'/docs/' + config().packageName"
           />
 
           <div class="mt-6 mb-8">
@@ -172,10 +174,15 @@ export class UnifiedOverviewComponent {
   constructor() {
     effect(() => {
       const cfg = this.config();
+      const spotlight = getPackageSpotlightImage(
+        cfg.packageName,
+        `${cfg.npmPackage} — Angular Helpers`,
+      );
       this.seo.updateMetadata({
-        title: cfg.packageName,
+        title: cfg.npmPackage,
         description: cfg.lead,
         url: `/docs/${cfg.packageName}`,
+        ...spotlight,
       });
       const entry: OverviewMarkdownData = { kind: 'overview', config: cfg };
       this.registeredPage = entry;

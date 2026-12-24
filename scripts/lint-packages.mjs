@@ -234,6 +234,136 @@ function validateNgUpdate(pkg, distDir) {
   return ok;
 }
 
+function validateSchematicsPackage(distDir) {
+  let ok = true;
+
+  // 1. Validate dist/schematics/package.json has "ng-add": { "save": "devDependencies" }
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/schematics at ${pkgJsonPath}.`);
+    return false;
+  }
+
+  let pkgJson;
+  try {
+    pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${pkgJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  if (pkgJson['ng-add']?.save !== 'devDependencies') {
+    console.error(
+      `❌ @angular-helpers/schematics package.json must declare "ng-add": { "save": "devDependencies" } (found ${JSON.stringify(pkgJson['ng-add'])}).`,
+    );
+    ok = false;
+  }
+
+  if (pkgJson.devDependencies !== undefined) {
+    console.error(
+      `❌ @angular-helpers/schematics dist package.json must not include devDependencies.`,
+    );
+    ok = false;
+  }
+
+  if (JSON.stringify(pkgJson).includes('catalog:')) {
+    console.error(
+      `❌ @angular-helpers/schematics dist package.json must not contain catalog: protocol strings.`,
+    );
+    ok = false;
+  }
+
+  // 2. Validate dist/schematics/collection.json has no single-version Angular 22 text
+  const collectionJsonPath = path.join(distDir, 'collection.json');
+  if (!fs.existsSync(collectionJsonPath)) {
+    console.error(
+      `❌ Missing collection.json for @angular-helpers/schematics at ${collectionJsonPath}.`,
+    );
+    ok = false;
+  } else {
+    try {
+      const collectionJson = JSON.parse(fs.readFileSync(collectionJsonPath, 'utf8'));
+      const schematics = collectionJson?.schematics;
+      if (!schematics || typeof schematics !== 'object') {
+        console.error(
+          `❌ Invalid collection.json (missing "schematics" object) in ${collectionJsonPath}.`,
+        );
+        ok = false;
+      } else {
+        for (const [name, def] of Object.entries(schematics)) {
+          const description = typeof def?.description === 'string' ? def.description : '';
+          if (/\bAngular\s+22\b/i.test(description)) {
+            console.error(
+              `❌ Schematic "${name}" description in ${collectionJsonPath} references single-version "Angular 22" instead of Angular 20-22: "${description}".`,
+            );
+            ok = false;
+          }
+        }
+        for (const generatorName of ['api-service', 'signal-store']) {
+          const description =
+            typeof schematics[generatorName]?.description === 'string'
+              ? schematics[generatorName].description
+              : '';
+          if (!/Angular\s+20[-–]22/i.test(description)) {
+            console.error(
+              `❌ Schematic "${generatorName}" description in ${collectionJsonPath} must state Angular 20-22 support (found "${description}").`,
+            );
+            ok = false;
+          }
+        }
+      }
+    } catch (err) {
+      console.error(
+        `❌ Failed to parse ${collectionJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      ok = false;
+    }
+  }
+
+  // 3. Validate generated dist/schematics/utils/versions.json matches workspace library versions
+  const versionsJsonPath = path.join(distDir, 'utils', 'versions.json');
+  if (!fs.existsSync(versionsJsonPath)) {
+    console.error(
+      `❌ Missing generated version manifest for @angular-helpers/schematics at ${versionsJsonPath}.`,
+    );
+    ok = false;
+  } else {
+    try {
+      const versionsJson = JSON.parse(fs.readFileSync(versionsJsonPath, 'utf8'));
+      const expectedPackages = [
+        ['@angular-helpers/browser-web-apis', path.resolve('libs/browser-web-apis/package.json')],
+        ['@angular-helpers/core', path.resolve('libs/core/package.json')],
+      ];
+
+      for (const [pkgName, workspacePkgPath] of expectedPackages) {
+        if (!fs.existsSync(workspacePkgPath)) {
+          console.error(`❌ Workspace package.json not found at ${workspacePkgPath}.`);
+          ok = false;
+          continue;
+        }
+        const workspacePkg = JSON.parse(fs.readFileSync(workspacePkgPath, 'utf8'));
+        const expectedRange = `^${workspacePkg.version}`;
+        const actualRange = versionsJson[pkgName];
+        if (actualRange !== expectedRange) {
+          console.error(
+            `❌ Schematics version manifest drift for "${pkgName}": expected "${expectedRange}" (from ${workspacePkgPath}), found "${actualRange ?? 'undefined'}".`,
+          );
+          ok = false;
+        }
+      }
+    } catch (err) {
+      console.error(
+        `❌ Failed to parse ${versionsJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      ok = false;
+    }
+  }
+
+  return ok;
+}
+
 function validateMetadataAndReadme(pkg) {
   const manifestRes = validatePackageManifestMetadata(pkg);
   const readmeRes = validatePackageReadmeVersion(pkg);
@@ -321,7 +451,7 @@ for (const pkg of PACKAGES) {
   });
 }
 
-// Also validate @angular-helpers/schematics ng-update manifest, metadata & README
+// Also validate @angular-helpers/schematics ng-update manifest, metadata, README, and generated version manifest
 const schematicsDistDir = path.resolve('dist/schematics');
 const schematicsMetadataOk = validateMetadataAndReadme('schematics');
 if (!schematicsMetadataOk) {
@@ -339,12 +469,14 @@ if (!fs.existsSync(schematicsDistDir)) {
     peers: 'N/A',
     ngUpdate: 'MISSING',
     metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+    schematics: 'MISSING',
   });
   hasError = true;
 } else {
-  console.log('\n📦 Validating @angular-helpers/schematics ng-update manifest...');
+  console.log('\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...');
   const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
-  if (!schematicsNgUpdateOk) {
+  const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
+  if (!schematicsNgUpdateOk || !schematicsMetaOk) {
     hasError = true;
   }
   results.push({
@@ -354,6 +486,7 @@ if (!fs.existsSync(schematicsDistDir)) {
     peers: 'N/A',
     ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
     metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+    schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
   });
 }
 
@@ -378,10 +511,12 @@ for (const r of results) {
     (r.attw === 'PASS' || r.attw === 'N/A') &&
     (r.peers === 'PASS' || r.peers === 'N/A') &&
     r.ngUpdate === 'PASS' &&
-    r.metadata === 'PASS';
+    r.metadata === 'PASS' &&
+    (r.schematics === undefined || r.schematics === 'PASS');
   const status = isOk ? '✅' : '❌';
+  const extra = r.schematics ? ` | schematics: ${r.schematics}` : '';
   console.log(
-    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate.padEnd(4)} | metadata: ${r.metadata}`,
+    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate.padEnd(4)} | metadata: ${r.metadata}${extra}`,
   );
 }
 console.log('========================================');

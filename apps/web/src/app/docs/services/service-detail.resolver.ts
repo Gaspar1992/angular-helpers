@@ -7,7 +7,7 @@ import {
   type InterfaceDoc,
 } from '../feature/unified-service-detail/unified-service-detail.component';
 import type { ServiceDoc } from '../models/doc-meta.model';
-import { SeoService } from '../../core/services/seo.service';
+import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';
 
 const BASE_TITLE = 'Angular Helpers';
 const FALLBACK_DOCS_TITLE = `Documentation — ${BASE_TITLE}`;
@@ -200,10 +200,15 @@ export async function resolveServiceDetailData(
   const item = sectionData.dataSource.find((s) => s.id === itemId);
 
   if (item) {
+    const spotlight = getPackageSpotlightImage(
+      section,
+      `${item.name} — @angular-helpers/${section} — Angular Helpers`,
+    );
     seo.updateMetadata({
       title: item.name,
       description: item.description,
       url: `${sectionData.backRoute}/${itemId}`,
+      ...spotlight,
     });
 
     return {
@@ -235,10 +240,15 @@ export async function resolveServiceDetailData(
     const itemName = alternateItem?.name ?? navItem?.label ?? itemId;
     const sectionLabel = lib?.label ?? sectionData.backLabel;
 
+    const spotlight = getPackageSpotlightImage(
+      section,
+      `${itemName} (${availableVersion}) — @angular-helpers/${section} — Angular Helpers`,
+    );
     seo.updateMetadata({
       title: `${itemName} (${availableVersion})`,
       description: `${itemName} is available starting in Angular ${availableVersion}.`,
       url: routePath,
+      ...spotlight,
     });
 
     return {

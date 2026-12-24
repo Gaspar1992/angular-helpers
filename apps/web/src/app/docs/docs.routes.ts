@@ -15,6 +15,12 @@ export const DOCS_ROUTES: Routes = [
         title: 'Documentation — Angular Helpers',
       },
       {
+        path: 'api',
+        loadComponent: () =>
+          import('./pages/api-explorer/api-explorer.component').then((m) => m.ApiExplorerComponent),
+        title: 'API Explorer — Angular Helpers',
+      },
+      {
         path: 'core',
         loadComponent: () =>
           import('./feature/unified-overview/unified-overview.component').then(
@@ -22,7 +28,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'core — Angular Helpers',
+        title: '@angular-helpers/core — Angular Helpers',
       },
       {
         path: 'core/:entry',
@@ -42,7 +48,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'browser-web-apis — Angular Helpers',
+        title: '@angular-helpers/browser-web-apis — Angular Helpers',
       },
       {
         path: 'browser-web-apis/:service',
@@ -62,7 +68,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'security — Angular Helpers',
+        title: '@angular-helpers/security — Angular Helpers',
       },
       {
         path: 'security/:service',
@@ -82,7 +88,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'worker-http — Angular Helpers',
+        title: '@angular-helpers/worker-http — Angular Helpers',
       },
       {
         path: 'worker-http/:entry',
@@ -102,7 +108,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'storage — Angular Helpers',
+        title: '@angular-helpers/storage — Angular Helpers',
       },
       {
         path: 'storage/:service',
@@ -122,7 +128,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'openlayers — Angular Helpers',
+        title: '@angular-helpers/openlayers — Angular Helpers',
       },
       {
         path: 'openlayers/:component',
@@ -142,7 +148,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'yjs — Angular Helpers',
+        title: '@angular-helpers/yjs — Angular Helpers',
       },
       {
         path: 'yjs/:service',
@@ -162,7 +168,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'testing — Angular Helpers',
+        title: '@angular-helpers/testing — Angular Helpers',
       },
       {
         path: 'testing/:service',
@@ -182,7 +188,7 @@ export const DOCS_ROUTES: Routes = [
           ),
         resolve: { config: overviewResolver },
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-        title: 'schematics — Angular Helpers',
+        title: '@angular-helpers/schematics — Angular Helpers',
       },
       {
         path: 'schematics/:entry',

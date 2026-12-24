@@ -19,6 +19,9 @@ export const demoSeoResolver: ResolveFn<DemoRouteMetadata | null> = (route) => {
       description: metadata.description,
       url: metadata.path,
       image: metadata.image,
+      imageWidth: metadata.imageWidth,
+      imageHeight: metadata.imageHeight,
+      imageAlt: metadata.imageAlt,
       keywords: metadata.keywords,
     });
   }

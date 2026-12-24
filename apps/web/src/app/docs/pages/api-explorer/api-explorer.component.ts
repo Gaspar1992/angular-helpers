@@ -1,0 +1,545 @@
+import { isPlatformBrowser } from '@angular/common';
+import { Component, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { SeoService } from '../../../core/services/seo.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
+import {
+  buildApiCatalogForVersion,
+  buildPackageOptionsForVersion,
+  parseSortOption,
+  sortApiEntries,
+  type ApiCatalogEntry,
+  type ApiSortOption,
+} from './api-explorer.models';
+
+@Component({
+  selector: 'app-api-explorer',
+  imports: [RouterLink],
+  template: `
+    <div class="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300">
+      <!-- Compact Header -->
+      <header class="space-y-1.5">
+        <h1
+          class="text-3xl sm:text-4xl font-black text-base-content tracking-tight leading-tight m-0"
+        >
+          API Explorer
+        </h1>
+        <p class="text-sm sm:text-base text-base-content/70 m-0">
+          Browse and filter {{ totalCount() }} documented APIs across {{ packageOptions().length }}
+          Angular packages.
+        </p>
+      </header>
+
+      <!-- Unified Filter Bar -->
+      <section
+        aria-label="API catalog filters"
+        class="bg-base-200/70 border border-border-subtle rounded-2xl p-4 space-y-3"
+      >
+        <!-- Top Row: Search + FN/EXP + Sort -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div class="relative flex-1 min-w-[240px]">
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="text"
+              id="api-explorer-search"
+              data-testid="api-explorer-search"
+              [value]="query()"
+              (input)="onSearchInput($event)"
+              (keydown.escape)="onSearchEscape($event)"
+              placeholder="Filter APIs by name, package, or capability..."
+              aria-label="Filter APIs by name, package, or capability"
+              class="w-full min-h-10 pl-9 pr-9 py-2 rounded-xl bg-base-100 border border-border-subtle text-sm text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
+            />
+            @if (query().length > 0) {
+              <button
+                type="button"
+                aria-label="Clear search query"
+                (click)="clearSearch()"
+                class="absolute right-2 top-1/2 -translate-y-1/2 min-h-7 min-w-7 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-base-content hover:bg-base-content/10 transition-colors cursor-pointer bg-transparent border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <svg
+                  aria-hidden="true"
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            }
+          </div>
+
+          <!-- Capability & Status Toggles -->
+          <div class="flex items-center gap-2" role="group" aria-label="Capability filters">
+            <button
+              type="button"
+              data-testid="api-toggle-fn"
+              [attr.aria-pressed]="fnOnly() ? 'true' : 'false'"
+              (click)="toggleFn()"
+              title="Filter to signal-based inject() and functional helpers"
+              class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-info]="fnOnly()"
+              [class.bg-info/15]="fnOnly()"
+              [class.text-info]="fnOnly()"
+              [class.border-border-subtle]="!fnOnly()"
+              [class.bg-base-100]="!fnOnly()"
+              [class.text-base-content/75]="!fnOnly()"
+              [class.hover:text-base-content]="!fnOnly()"
+              [class.hover:border-border]="!fnOnly()"
+            >
+              FN
+            </button>
+            <button
+              type="button"
+              data-testid="api-toggle-exp"
+              [attr.aria-pressed]="expOnly() ? 'true' : 'false'"
+              (click)="toggleExp()"
+              title="Filter to experimental Web Platform APIs"
+              class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-warning]="expOnly()"
+              [class.bg-warning/15]="expOnly()"
+              [class.text-warning]="expOnly()"
+              [class.border-border-subtle]="!expOnly()"
+              [class.bg-base-100]="!expOnly()"
+              [class.text-base-content/75]="!expOnly()"
+              [class.hover:text-base-content]="!expOnly()"
+              [class.hover:border-border]="!expOnly()"
+            >
+              EXP
+            </button>
+          </div>
+
+          <!-- Sort Selector -->
+          <label
+            class="inline-flex items-center gap-2 min-h-10 px-3 rounded-xl border border-border-subtle bg-base-100 text-xs text-text-muted focus-within:border-primary focus-within:outline-2 focus-within:outline-primary"
+          >
+            <span class="shrink-0 font-medium">Sort:</span>
+            <select
+              id="api-explorer-sort"
+              data-testid="api-explorer-sort"
+              aria-label="Sort APIs"
+              [value]="sortBy()"
+              (change)="onSortChange($event)"
+              class="bg-transparent border-none text-xs font-semibold text-base-content focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="package" class="bg-base-200 text-base-content">Package</option>
+              <option value="az" class="bg-base-200 text-base-content">A–Z</option>
+              <option value="section" class="bg-base-200 text-base-content">Section</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Second Row: Multi-select Package Filter Chips -->
+        <div
+          class="flex flex-wrap items-center gap-2 pt-0.5"
+          role="group"
+          aria-label="Filter APIs by package"
+        >
+          <button
+            type="button"
+            data-testid="api-pkg-all"
+            [attr.aria-pressed]="selectedPackages().length === 0 ? 'true' : 'false'"
+            (click)="selectAllPackages()"
+            class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            [class.border-primary]="selectedPackages().length === 0"
+            [class.bg-primary/15]="selectedPackages().length === 0"
+            [class.text-primary]="selectedPackages().length === 0"
+            [class.font-semibold]="selectedPackages().length === 0"
+            [class.border-border-subtle]="selectedPackages().length > 0"
+            [class.bg-base-100]="selectedPackages().length > 0"
+            [class.text-base-content/75]="selectedPackages().length > 0"
+            [class.hover:text-base-content]="selectedPackages().length > 0"
+            [class.hover:border-border]="selectedPackages().length > 0"
+          >
+            All Packages
+          </button>
+
+          @for (pkg of packageOptions(); track pkg.id) {
+            @let active = isPackageSelected(pkg.id);
+            <button
+              type="button"
+              [attr.data-testid]="'api-pkg-' + pkg.id"
+              [attr.aria-pressed]="active ? 'true' : 'false'"
+              (click)="togglePackage(pkg.id)"
+              class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-primary]="active"
+              [class.bg-primary/15]="active"
+              [class.text-primary]="active"
+              [class.font-semibold]="active"
+              [class.border-border-subtle]="!active"
+              [class.bg-base-100]="!active"
+              [class.text-base-content/75]="!active"
+              [class.hover:text-base-content]="!active"
+              [class.hover:border-border]="!active"
+            >
+              {{ pkg.label }}
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- Status Line -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p
+          data-testid="api-explorer-count"
+          class="text-xs sm:text-sm text-text-muted m-0 font-medium"
+        >
+          Showing {{ filteredEntries().length }} of {{ totalCount() }} APIs · Angular
+          {{ activeVersionLabel() }}
+        </p>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            data-testid="api-reset-filters"
+            (click)="resetFilters()"
+            class="min-h-7 px-2 py-1 text-xs sm:text-sm font-semibold text-primary hover:underline bg-transparent border-none cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            Reset filters
+          </button>
+        }
+      </div>
+
+      <!-- API Cards Grid -->
+      @if (filteredEntries().length > 0) {
+        <section
+          aria-label="Filtered API results"
+          data-testid="api-explorer-grid"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+        >
+          @for (entry of filteredEntries(); track entry.id) {
+            <a
+              [routerLink]="entry.route"
+              [queryParams]="cardQueryParams()"
+              class="group block bg-base-200/70 border border-border-subtle rounded-2xl p-4 hover:border-primary/50 hover:bg-base-200 transition-all duration-150 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              <div class="flex items-start justify-between gap-2 mb-1.5">
+                <h2
+                  class="font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors truncate m-0 leading-snug"
+                >
+                  {{ getCardTitle(entry) }}
+                </h2>
+                @if (entry.hasFn || entry.experimental) {
+                  <span class="flex items-center gap-1 shrink-0">
+                    @if (entry.experimental) {
+                      <span
+                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none leading-none"
+                        >EXP</span
+                      >
+                    }
+                    @if (entry.hasFn) {
+                      <span
+                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none leading-none"
+                        >FN</span
+                      >
+                    }
+                  </span>
+                }
+              </div>
+
+              <div class="font-mono text-xs text-text-muted mb-2 truncate">
+                {{ entry.npmPackage }}
+                @if (entry.fnName && entry.fnName !== getCardTitle(entry)) {
+                  <span class="text-base-content/50"> · {{ entry.fnName }}()</span>
+                }
+              </div>
+
+              <p class="text-sm text-base-content/75 m-0 truncate leading-relaxed">
+                {{ entry.description }}
+              </p>
+            </a>
+          }
+        </section>
+      } @else {
+        <!-- Empty State -->
+        <section
+          data-testid="api-explorer-empty"
+          class="bg-base-200/50 border border-border-subtle rounded-2xl p-10 text-center space-y-3"
+        >
+          <p class="text-base font-bold text-base-content m-0">
+            No APIs match your current filters
+          </p>
+          <p class="text-sm text-text-muted max-w-md mx-auto m-0">
+            @if (expOnly() && versionService.version() === AngularVersion.v21) {
+              Experimental Web Platform APIs are only documented in Angular v22. Clear filters or
+              switch to Angular v22 to view them.
+            } @else {
+              Try a broader search term, select additional packages, or reset your active filters.
+            }
+          </p>
+          <div class="pt-1">
+            <button
+              type="button"
+              (click)="resetFilters()"
+              class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              Reset filters
+            </button>
+          </div>
+        </section>
+      }
+    </div>
+  `,
+})
+export class ApiExplorerComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly seo = inject(SeoService);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly platformId = inject(PLATFORM_ID);
+  protected readonly versionService = inject(DocsVersionService);
+  protected readonly AngularVersion = AngularVersion;
+
+  readonly query = signal('');
+  readonly selectedPackages = signal<readonly string[]>([]);
+  readonly fnOnly = signal(false);
+  readonly expOnly = signal(false);
+  readonly sortBy = signal<ApiSortOption>('package');
+  private readonly hasUserInteracted = signal(false);
+  private readonly activeVersionQueryParam = signal<string | null>(null);
+
+  readonly packageOptions = computed(() =>
+    buildPackageOptionsForVersion(this.versionService.version()),
+  );
+
+  readonly allEntries = computed(() => buildApiCatalogForVersion(this.versionService.version()));
+
+  readonly totalCount = computed(() => this.allEntries().length);
+
+  readonly activeVersionLabel = computed(() =>
+    this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
+  );
+
+  readonly cardQueryParams = computed<Record<string, string> | null>(() => {
+    const v = this.activeVersionQueryParam();
+    if (v === '21' || v === '22') {
+      return { v };
+    }
+    return null;
+  });
+
+  readonly hasActiveFilters = computed(
+    () =>
+      this.query().trim().length > 0 ||
+      this.selectedPackages().length > 0 ||
+      this.fnOnly() ||
+      this.expOnly() ||
+      this.sortBy() !== 'package',
+  );
+
+  readonly filteredEntries = computed<readonly ApiCatalogEntry[]>(() => {
+    const entries = this.allEntries();
+    const rawQuery = this.query().trim().toLowerCase();
+    const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+    const selectedPkgs = this.selectedPackages();
+    const pkgSet = selectedPkgs.length > 0 ? new Set(selectedPkgs) : null;
+    const requireFn = this.fnOnly();
+    const requireExp = this.expOnly();
+
+    const matches = entries.filter((entry) => {
+      if (pkgSet && !pkgSet.has(entry.packageId)) {
+        return false;
+      }
+      if (requireFn && !entry.hasFn) {
+        return false;
+      }
+      if (requireExp && !entry.experimental) {
+        return false;
+      }
+      if (tokens.length > 0 && !tokens.every((token) => entry.searchHaystack.includes(token))) {
+        return false;
+      }
+      return true;
+    });
+
+    return sortApiEntries(matches, this.sortBy());
+  });
+
+  constructor() {
+    this.seo.updateMetadata({
+      title: 'API Explorer',
+      description:
+        'Browse and filter all documented Angular Helpers APIs by keyword, package, functional inject() support, and experimental status.',
+      keywords: 'Angular, API Explorer, Signals, Browser Web APIs, Security, Storage, Worker HTTP',
+      url: '/docs/api',
+    });
+
+    this.applyQueryParams(this.route.snapshot.queryParamMap);
+
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((paramMap) => {
+      this.applyQueryParams(paramMap);
+    });
+
+    effect(() => {
+      const count = this.filteredEntries().length;
+      const total = this.totalCount();
+      const interacted = untracked(() => this.hasUserInteracted());
+      if (!interacted || !isPlatformBrowser(this.platformId)) {
+        return;
+      }
+      const noun = count === 1 ? 'API' : 'APIs';
+      this.liveAnnouncer.announce(`Showing ${count} of ${total} ${noun}`);
+    });
+  }
+
+  protected isPackageSelected(packageId: string): boolean {
+    return this.selectedPackages().includes(packageId);
+  }
+
+  protected getCardTitle(entry: ApiCatalogEntry): string {
+    if (this.fnOnly() && entry.fnName) {
+      return entry.fnName;
+    }
+    return entry.label;
+  }
+
+  protected onSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement | null)?.value ?? '';
+    this.hasUserInteracted.set(true);
+    this.query.set(value);
+    this.syncFiltersToUrl();
+  }
+
+  protected onSearchEscape(event: Event): void {
+    if (this.query().length > 0) {
+      event.stopPropagation();
+      this.clearSearch();
+    }
+  }
+
+  protected clearSearch(): void {
+    this.hasUserInteracted.set(true);
+    this.query.set('');
+    this.syncFiltersToUrl();
+  }
+
+  protected toggleFn(): void {
+    this.hasUserInteracted.set(true);
+    this.fnOnly.update((val) => !val);
+    this.syncFiltersToUrl();
+  }
+
+  protected toggleExp(): void {
+    this.hasUserInteracted.set(true);
+    this.expOnly.update((val) => !val);
+    this.syncFiltersToUrl();
+  }
+
+  protected onSortChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement | null)?.value;
+    this.hasUserInteracted.set(true);
+    this.sortBy.set(parseSortOption(value));
+    this.syncFiltersToUrl();
+  }
+
+  protected selectAllPackages(): void {
+    if (this.selectedPackages().length === 0) {
+      return;
+    }
+    this.hasUserInteracted.set(true);
+    this.selectedPackages.set([]);
+    this.syncFiltersToUrl();
+  }
+
+  protected togglePackage(packageId: string): void {
+    this.hasUserInteracted.set(true);
+    const current = this.selectedPackages();
+    const next = current.includes(packageId)
+      ? current.filter((id) => id !== packageId)
+      : [...current, packageId];
+    this.selectedPackages.set(next);
+    this.syncFiltersToUrl();
+  }
+
+  protected resetFilters(): void {
+    this.hasUserInteracted.set(true);
+    this.query.set('');
+    this.selectedPackages.set([]);
+    this.fnOnly.set(false);
+    this.expOnly.set(false);
+    this.sortBy.set('package');
+    this.syncFiltersToUrl();
+  }
+
+  private applyQueryParams(paramMap: ParamMap): void {
+    const validIds = new Set(this.packageOptions().map((p) => p.id));
+
+    const v = paramMap.get('v');
+    this.activeVersionQueryParam.set(v === '21' || v === '22' ? v : null);
+
+    const q = paramMap.get('q') ?? '';
+    const rawPkgs = paramMap
+      .getAll('pkg')
+      .flatMap((entry) => entry.split(','))
+      .map((entry) => entry.trim())
+      .filter((entry) => validIds.has(entry));
+    const uniquePkgs = Array.from(new Set(rawPkgs));
+    const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
+    const exp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
+    const sort = parseSortOption(paramMap.get('sort'));
+
+    if (this.query() !== q) {
+      this.query.set(q);
+    }
+    if (!this.sameStringList(this.selectedPackages(), uniquePkgs)) {
+      this.selectedPackages.set(uniquePkgs);
+    }
+    if (this.fnOnly() !== fn) {
+      this.fnOnly.set(fn);
+    }
+    if (this.expOnly() !== exp) {
+      this.expOnly.set(exp);
+    }
+    if (this.sortBy() !== sort) {
+      this.sortBy.set(sort);
+    }
+  }
+
+  private syncFiltersToUrl(): void {
+    const trimmedQuery = this.query().trim();
+    const pkgs = this.selectedPackages();
+    const sort = this.sortBy();
+
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: trimmedQuery.length > 0 ? trimmedQuery : null,
+        pkg: pkgs.length > 0 ? pkgs.join(',') : null,
+        fn: this.fnOnly() ? '1' : null,
+        exp: this.expOnly() ? '1' : null,
+        sort: sort !== 'package' ? sort : null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private sameStringList(a: readonly string[], b: readonly string[]): boolean {
+    if (a.length !== b.length) return false;
+    return a.every((val, idx) => val === b[idx]);
+  }
+}

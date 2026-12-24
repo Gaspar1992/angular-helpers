@@ -139,16 +139,35 @@ const NON_WORD_RANGES: CharSet = complementRanges(WORD_RANGES);
 const NON_SPACE_RANGES: CharSet = complementRanges(SPACE_RANGES);
 
 function normalizeRanges(ranges: readonly CharRange[]): CharRange[] {
-  if (ranges.length === 0) return [];
-  const sorted = [...ranges].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const len = ranges.length;
+  if (len === 0) return [];
+  if (len === 1) return [ranges[0]];
+
+  let alreadyNormalized = true;
+  let prevEnd = ranges[0][1];
+  for (let i = 1; i < len; i++) {
+    const r = ranges[i];
+    if (r[0] <= prevEnd + 1) {
+      alreadyNormalized = false;
+      break;
+    }
+    prevEnd = r[1];
+  }
+  if (alreadyNormalized) {
+    return ranges.slice();
+  }
+
+  const sorted = ranges.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const merged: CharRange[] = [sorted[0]];
   for (let i = 1; i < sorted.length; i++) {
     const [start, end] = sorted[i];
     const last = merged[merged.length - 1];
     if (start <= last[1] + 1) {
-      merged[merged.length - 1] = [last[0], Math.max(last[1], end)];
+      if (end > last[1]) {
+        merged[merged.length - 1] = [last[0], end];
+      }
     } else {
-      merged.push([start, end]);
+      merged.push(sorted[i]);
     }
   }
   return merged;
@@ -179,10 +198,27 @@ function appendRanges(target: CharRange[], source: CharSet): void {
 function unionCharSets(a: CharSet, b: CharSet): CharSet {
   if (a.length === 0) return b;
   if (b.length === 0) return a;
-  const combined: CharRange[] = [];
-  appendRanges(combined, a);
-  appendRanges(combined, b);
-  return normalizeRanges(combined);
+  if (a === b) return a;
+  const merged: CharRange[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    let next: CharRange;
+    if (j >= b.length || (i < a.length && a[i][0] <= b[j][0])) {
+      next = a[i++];
+    } else {
+      next = b[j++];
+    }
+    const lastIdx = merged.length - 1;
+    if (lastIdx >= 0 && next[0] <= merged[lastIdx][1] + 1) {
+      if (next[1] > merged[lastIdx][1]) {
+        merged[lastIdx] = [merged[lastIdx][0], next[1]];
+      }
+    } else {
+      merged.push(next);
+    }
+  }
+  return merged;
 }
 
 function charSetsIntersect(a: CharSet, b: CharSet): boolean {
@@ -854,12 +890,35 @@ function markNullableRunOverlaps(
 }
 
 function hasOverlappingIntervals(ranges: CharRange[]): boolean {
-  if (ranges.length <= 1) {
+  const len = ranges.length;
+  if (len <= 1) {
     return false;
   }
-  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+  let isSorted = true;
+  let prevStart = ranges[0][0];
   let maxEnd = ranges[0][1];
-  for (let i = 1; i < ranges.length; i++) {
+  for (let i = 1; i < len; i++) {
+    const [start, end] = ranges[i];
+    if (start < prevStart) {
+      isSorted = false;
+      break;
+    }
+    if (start <= maxEnd) {
+      return true;
+    }
+    prevStart = start;
+    if (end > maxEnd) {
+      maxEnd = end;
+    }
+  }
+  if (isSorted) {
+    return false;
+  }
+
+  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  maxEnd = ranges[0][1];
+  for (let i = 1; i < len; i++) {
     const [start, end] = ranges[i];
     if (start <= maxEnd) {
       return true;
@@ -905,12 +964,26 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     }
     let result: boolean;
     switch (node.type) {
-      case 'Disjunction':
-        result = node.alternatives.some((alt) => canMatchEmpty(alt));
+      case 'Disjunction': {
+        result = false;
+        for (let i = 0; i < node.alternatives.length; i++) {
+          if (canMatchEmpty(node.alternatives[i])) {
+            result = true;
+            break;
+          }
+        }
         break;
-      case 'Sequence':
-        result = node.elements.every((el) => canMatchEmpty(el));
+      }
+      case 'Sequence': {
+        result = true;
+        for (let i = 0; i < node.elements.length; i++) {
+          if (!canMatchEmpty(node.elements[i])) {
+            result = false;
+            break;
+          }
+        }
         break;
+      }
       case 'Quantifier':
         result = node.min === 0 || canMatchEmpty(node.child);
         break;
@@ -954,6 +1027,10 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
         break;
       }
       case 'Sequence': {
+        if (node.elements.length === 1) {
+          result = firstChars(node.elements[0]);
+          break;
+        }
         let single: CharSet | undefined;
         let ranges: CharRange[] | undefined;
         for (let i = 0; i < node.elements.length; i++) {
@@ -1033,6 +1110,10 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
         break;
       }
       case 'Sequence': {
+        if (node.elements.length === 1) {
+          result = lastChars(node.elements[0]);
+          break;
+        }
         let single: CharSet | undefined;
         let ranges: CharRange[] | undefined;
         for (let i = node.elements.length - 1; i >= 0; i--) {
@@ -1344,6 +1425,10 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
               const leftQuantifiers = extractTrailingVariableRepeatingQuantifiers(el);
               if (leftQuantifiers.length === 0) {
                 leftCombinedByIndex.push(null);
+              } else if (leftQuantifiers.length === 1) {
+                anyLeftQuantifier = true;
+                const q = leftQuantifiers[0];
+                leftCombinedByIndex.push(unionCharSets(lastChars(q), firstChars(q)));
               } else {
                 anyLeftQuantifier = true;
                 const ranges: CharRange[] = [];
@@ -1483,7 +1568,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
             }
           }
         }
-        if (ctx.inRepeatingQuantifier && elements.length > 0) {
+        if (ctx.inRepeatingQuantifier && elements.length > 1) {
           const elementFollows: CharSet[] = Array.from({ length: elements.length });
           let runningFollow = ctx.followChars;
           for (let i = elements.length - 1; i >= 0; i--) {
@@ -1500,8 +1585,8 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
             });
           }
         } else {
-          for (const el of elements) {
-            walk(el, ctx);
+          for (let i = 0; i < elements.length; i++) {
+            walk(elements[i], ctx);
           }
         }
         break;
