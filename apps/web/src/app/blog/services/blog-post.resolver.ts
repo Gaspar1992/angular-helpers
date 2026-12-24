@@ -4,9 +4,10 @@ import { inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core'
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, of, switchMap, type Observable } from 'rxjs';
-import { SeoService } from '../../core/services/seo.service';
+import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';
 import { BLOG_POSTS } from '../config/posts.data';
 import type { BlogPost } from '../models/blog-post.model';
+import { resolveRelatedPackage } from '../utils/resolve-related-package';
 import { BlogPostCacheService } from './blog-post-cache.service';
 
 function escapeHtml(text: string): string {
@@ -310,13 +311,18 @@ export function createBlogPostStateKey(slug: string) {
 function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void {
   const canonicalUrl = `https://gaspar1992.github.io/angular-helpers/blog/${encodeURIComponent(slug)}`;
   const authorName = 'Gaspar Rodriguez';
+  const relatedPackage = resolveRelatedPackage(meta);
+  const imageAlt = `${meta.title} — Angular Helpers`;
+  const spotlight = getPackageSpotlightImage(relatedPackage?.name, imageAlt);
+  const ogImageUrl = `https://gaspar1992.github.io/angular-helpers${spotlight?.image ?? '/og-card.png'}`;
   seo.updateMetadata({
     title: meta.title,
     description: meta.excerpt,
     keywords: meta.tags.join(', '),
     url: `/blog/${slug}`,
     type: 'article',
-    imageAlt: `${meta.title} — Angular Helpers`,
+    ...spotlight,
+    imageAlt: spotlight?.imageAlt ?? imageAlt,
     publishedTime: meta.publishedAt || undefined,
     author: authorName,
     tags: meta.tags,
@@ -331,7 +337,7 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
         '@type': 'WebPage',
         '@id': canonicalUrl,
       },
-      image: 'https://gaspar1992.github.io/angular-helpers/og-card.png',
+      image: ogImageUrl,
       author: {
         '@type': 'Person',
         name: authorName,
