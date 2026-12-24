@@ -85,9 +85,10 @@ Options:
 
 ---
 
-## Interactive Documentation
+## Interactive Documentation & Demo
 
 👉 **[Schematics Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)**
+👉 **[Schematics Live Demo](https://gaspar1992.github.io/angular-helpers/demo/schematics)**
 
 ## License
 
