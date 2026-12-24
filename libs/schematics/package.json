@@ -48,11 +48,13 @@
   },
   "peerDependencies": {
     "@angular-devkit/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
-    "@angular-devkit/schematics": "^20.0.0 || ^21.0.0 || ^22.0.0"
+    "@angular-devkit/schematics": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@schematics/angular": "^20.0.0 || ^21.0.0 || ^22.0.0"
   },
   "devDependencies": {
     "@angular-devkit/core": "catalog:",
     "@angular-devkit/schematics": "catalog:",
+    "@schematics/angular": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }
