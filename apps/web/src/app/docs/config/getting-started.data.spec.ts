@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { PACKAGES } from '../../core/config/packages.data';
+import { DOCS_NAV_LIBRARIES } from './docs-nav.data';
+import { AngularVersion } from '../models/angular-version.model';
 import {
   ANGULAR_VERSION_MATRIX,
   GETTING_STARTED_GUIDE_ITEMS,
@@ -54,6 +56,7 @@ describe('getting-started.data', () => {
             !dep.startsWith('@angular/') &&
             !dep.startsWith('@angular-devkit/') &&
             !dep.startsWith('@angular-helpers/') &&
+            !dep.startsWith('@schematics/') &&
             dep !== 'rxjs',
         )
         .map(([name, range]) => ({
@@ -69,10 +72,14 @@ describe('getting-started.data', () => {
     }
   });
 
-  it('collects the 30 APIs introduced in Angular v22 dynamically from DOCS_NAV_LIBRARIES', () => {
+  it('collects all APIs introduced in Angular v22 dynamically from DOCS_NAV_LIBRARIES', () => {
     const groups = getV22NewApisByLibrary();
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    const expectedTotal = DOCS_NAV_LIBRARIES.flatMap((lib) => lib.sections)
+      .flatMap((section) => section.items)
+      .filter((item) => item.since === AngularVersion.v22).length;
     expect(groups.length).toBeGreaterThan(0);
-    expect(total).toBe(30);
+    expect(total).toBe(expectedTotal);
+    expect(total).toBeGreaterThanOrEqual(34);
   });
 });

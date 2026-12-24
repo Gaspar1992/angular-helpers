@@ -15,7 +15,12 @@
     "cartography",
     "standalone",
     "signals",
-    "modular"
+    "modular",
+    "controls",
+    "interactions",
+    "layers",
+    "overlays",
+    "webgl"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",

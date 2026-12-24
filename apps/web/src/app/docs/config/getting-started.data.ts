@@ -73,12 +73,17 @@ export const GETTING_STARTED_GUIDE_ITEMS: readonly GuideNavItem[] = [
   },
 ];
 
+const V22_NEW_API_COUNT = getV22NewApisByLibrary().reduce(
+  (sum, group) => sum + group.items.length,
+  0,
+);
+
 export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
   {
     angular: 'Angular v22',
     status: 'Recommended',
     packageSupport: 'All 9 packages (full API surface)',
-    notes: 'Includes all 30 signal, platform, storage, security, and testing APIs added in v22.',
+    notes: `Includes all ${V22_NEW_API_COUNT} signal, forms, platform, storage, security, and testing APIs added in v22.`,
   },
   {
     angular: 'Angular v21',

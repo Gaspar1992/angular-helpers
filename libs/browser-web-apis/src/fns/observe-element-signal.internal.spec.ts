@@ -121,7 +121,7 @@ describe('observeElementSignal', () => {
 
     const div1 = document.createElement('div');
     elSignal.set(new ElementRef(div1));
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(createStream).toHaveBeenCalledWith(div1);
     subjects.get(div1)?.next([1, 2]);
@@ -130,7 +130,7 @@ describe('observeElementSignal', () => {
     // Switching to another element unsubscribes the first
     const div2 = document.createElement('span');
     elSignal.set(div2);
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(teardowns.get(div1)).toHaveBeenCalledTimes(1);
     expect(createStream).toHaveBeenCalledWith(div2);
@@ -139,7 +139,7 @@ describe('observeElementSignal', () => {
 
     // Setting signal to null unsubscribes and resets via fresh initialValue()
     elSignal.set(null);
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(teardowns.get(div2)).toHaveBeenCalledTimes(1);
     const resetRef = ref.value();
@@ -149,7 +149,7 @@ describe('observeElementSignal', () => {
     // Re-attaching and destroying cleans up active subscription
     const div3 = document.createElement('article');
     elSignal.set(div3);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(createStream).toHaveBeenCalledWith(div3);
 
     envInjector.destroy();
