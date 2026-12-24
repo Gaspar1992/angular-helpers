@@ -331,8 +331,65 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       <main
         id="main-content"
         tabindex="-1"
-        class="flex-1 w-full pb-20 lg:pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pb-[calc(var(--ah-demo-bottom-nav-height)+1rem)]"
+        class="flex-1 w-full pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)]"
       >
+        <!-- Mobile Inline Switcher Bar (child demo routes only) -->
+        @if (!isDemoHome()) {
+          <nav class="lg:hidden max-width-container px-4 pt-3" aria-label="Mobile demo navigation">
+            <div
+              class="flex items-center justify-between gap-2 min-h-[40px] px-2 py-1.5 rounded-2xl bg-base-200/80 border border-base-content/10"
+            >
+              <a
+                routerLink="/demo"
+                routerLinkActive="mobile-switcher__home--active"
+                ariaCurrentWhenActive="page"
+                [routerLinkActiveOptions]="{ exact: true }"
+                class="mobile-switcher__btn shrink-0"
+              >
+                <app-package-icon pkg="home" [size]="16" />
+                <span>Home</span>
+              </a>
+
+              <div
+                class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
+                data-testid="mobile-active-demo"
+              >
+                <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
+                <span class="truncate">{{ activeDemo().label }}</span>
+              </div>
+
+              <button
+                #mobileSheetTrigger
+                type="button"
+                class="mobile-switcher__trigger shrink-0"
+                [attr.aria-expanded]="mobileSheetOpen()"
+                [attr.aria-controls]="mobileSheetOpen() ? 'mobile-demos-sheet' : null"
+                aria-haspopup="dialog"
+                (click)="openMobileSheet()"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="7" height="7" x="3" y="3" rx="1" />
+                  <rect width="7" height="7" x="14" y="3" rx="1" />
+                  <rect width="7" height="7" x="14" y="14" rx="1" />
+                  <rect width="7" height="7" x="3" y="14" rx="1" />
+                </svg>
+                <span>All Demos</span>
+              </button>
+            </div>
+          </nav>
+        }
+
         <!-- Mobile Non-Sticky Contextual Action Bar (package demo routes only) -->
         @if (activePackage().isPackageDemo) {
           <div
@@ -435,64 +492,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           </div>
         }
       </main>
-
-      <!-- Mobile Compact Bottom Switcher Bar (outside demo-header so backdrop-filter does not trap position: fixed) -->
-      <nav
-        class="fixed bottom-0 left-0 right-0 bg-base-200/95 backdrop-blur-lg border-t border-base-content/10 lg:hidden z-100 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl"
-        aria-label="Mobile demo navigation"
-      >
-        <div class="flex items-center justify-between gap-2 min-h-[40px]">
-          <a
-            routerLink="/demo"
-            routerLinkActive="mobile-switcher__home--active"
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="mobile-switcher__btn shrink-0"
-          >
-            <app-package-icon pkg="home" [size]="16" />
-            <span>Home</span>
-          </a>
-
-          @if (!isDemoHome()) {
-            <div
-              class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
-              data-testid="mobile-active-demo"
-            >
-              <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
-              <span class="truncate">{{ activeDemo().label }}</span>
-            </div>
-          }
-
-          <button
-            #mobileSheetTrigger
-            type="button"
-            class="mobile-switcher__trigger shrink-0"
-            [attr.aria-expanded]="mobileSheetOpen()"
-            [attr.aria-controls]="mobileSheetOpen() ? 'mobile-demos-sheet' : null"
-            aria-haspopup="dialog"
-            (click)="openMobileSheet()"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect width="7" height="7" x="3" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="14" rx="1" />
-              <rect width="7" height="7" x="3" y="14" rx="1" />
-            </svg>
-            <span>All Demos</span>
-          </button>
-        </div>
-      </nav>
 
       <!-- Mobile All Demos Slide-Up Sheet -->
       @if (mobileSheetOpen()) {
@@ -815,7 +814,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         box-shadow: 0 0 8px color-mix(in oklab, var(--ah-primary), transparent 50%);
       }
 
-      /* ─── Mobile Bottom Switcher ───────────────────── */
+      /* ─── Mobile Inline Switcher ───────────────────── */
       .mobile-switcher__btn {
         display: inline-flex;
         align-items: center;
@@ -1113,7 +1112,10 @@ export class DemoLayoutComponent {
     this.mobileSheetOpen.set(false);
     afterNextRender(
       () => {
-        this.mobileSheetTrigger()?.nativeElement.focus();
+        const trigger = this.mobileSheetTrigger()?.nativeElement;
+        if (trigger?.isConnected) {
+          trigger.focus();
+        }
       },
       { injector: this.injector },
     );

@@ -779,7 +779,9 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
           docsHeader ? docsHeader.getBoundingClientRect().bottom : 0,
         );
         const bottomObstruction =
-          mobileBottomNav && getComputedStyle(mobileBottomNav).display !== 'none'
+          mobileBottomNav &&
+          getComputedStyle(mobileBottomNav).display !== 'none' &&
+          getComputedStyle(mobileBottomNav).position === 'fixed'
             ? mobileBottomNav.getBoundingClientRect().top
             : window.innerHeight;
 
