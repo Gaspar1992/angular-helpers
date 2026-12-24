@@ -29,6 +29,7 @@
   --radius-selector: 0.5rem;
   --radius-field: 0.75rem;
   --radius-box: 1.5rem;
+  --border: 1px;
 }
 
 @plugin "daisyui/theme" {
@@ -59,6 +60,7 @@
   --radius-selector: 0.5rem;
   --radius-field: 0.75rem;
   --radius-box: 1.5rem;
+  --border: 1px;
 }
 
 :root,

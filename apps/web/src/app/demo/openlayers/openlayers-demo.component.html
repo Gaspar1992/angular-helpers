@@ -683,7 +683,7 @@
                 </button>
                 <input
                   type="checkbox"
-                  class="checkbox checkbox-primary border-base-content/20 a11y-target-min relative z-20 cursor-pointer shrink-0"
+                  class="checkbox checkbox-primary a11y-target-min relative z-20 cursor-pointer shrink-0"
                   aria-label="Toggle Cities layer visibility"
                   [checked]="layerVisibility()['cities']"
                   (change)="toggleLayerVisibility('cities')"
@@ -699,7 +699,7 @@
               <div class="flex gap-3 relative z-20">
                 <button
                   type="button"
-                  class="btn btn-sm btn-outline border-base-content/10 hover:bg-base-content/5 hover:border-base-content/20 text-base-content/70 font-bold px-4 rounded-xl transition-all"
+                  class="btn btn-sm btn-outline hover:bg-base-content/5 hover:border-primary text-base-content/70 font-bold px-4 rounded-xl transition-all"
                   (click)="fitToCities()"
                 >
                   Fit View
@@ -759,7 +759,7 @@
                 </button>
                 <input
                   type="checkbox"
-                  class="checkbox checkbox-secondary border-base-content/20 a11y-target-min relative z-20 cursor-pointer shrink-0"
+                  class="checkbox checkbox-secondary a11y-target-min relative z-20 cursor-pointer shrink-0"
                   aria-label="Toggle Sketches layer visibility"
                   [checked]="layerVisibility()['drawn-features']"
                   (change)="toggleLayerVisibility('drawn-features')"
@@ -814,19 +814,19 @@
                 </h3>
                 <div class="flex flex-wrap gap-3">
                   <button
-                    class="btn btn-sm btn-outline border-base-content/5 hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
+                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
                     (click)="jumpTo([2.17, 41.38], 12)"
                   >
                     Barcelona
                   </button>
                   <button
-                    class="btn btn-sm btn-outline border-base-content/5 hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
+                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
                     (click)="jumpTo([-3.7, 40.42], 12)"
                   >
                     Madrid
                   </button>
                   <button
-                    class="btn btn-sm btn-outline border-base-content/5 hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
+                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
                     (click)="jumpTo([-0.38, 39.47], 12)"
                   >
                     Valencia
@@ -1024,7 +1024,7 @@
               </button>
               <button
                 type="button"
-                class="btn btn-outline border-base-content/15 hover:bg-base-content/10 text-base-content font-bold px-5 rounded-2xl transition-all"
+                class="btn btn-outline hover:bg-base-content/10 text-base-content font-bold px-5 rounded-2xl transition-all"
                 [disabled]="webglFeatures().length === 0"
                 (click)="clearWebGLPoints()"
               >
