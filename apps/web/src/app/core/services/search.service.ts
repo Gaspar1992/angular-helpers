@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -11,6 +11,8 @@ import {
   tap,
 } from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
+import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
+import { AngularVersion, DocsVersionService } from '../../docs/services/docs-version.service';
 import type {
   SearchFilterCategory,
   SearchIndexEntry,
@@ -19,6 +21,16 @@ import type {
 } from '../search/search-index';
 
 export type { SearchFilterCategory, SearchResult, SearchResultKind };
+
+const V21_EXCLUDED_DOC_ROUTES: ReadonlySet<string> = new Set(
+  DOCS_NAV_LIBRARIES.flatMap((lib) =>
+    lib.sections.flatMap((section) =>
+      section.items
+        .filter((item) => item.experimental || item.since === AngularVersion.v22)
+        .map((item) => item.route),
+    ),
+  ),
+);
 
 interface LoadedSearchEngine {
   index: SearchIndexEntry[];
@@ -33,6 +45,8 @@ interface LoadedSearchEngine {
   providedIn: 'root',
 })
 export class SearchService {
+  private readonly docsVersion = inject(DocsVersionService);
+
   readonly isOpen = signal(false);
   readonly query = signal('');
   readonly searching = signal(false);
@@ -76,7 +90,7 @@ export class SearchService {
     });
   })();
 
-  readonly results = toSignal(
+  private readonly rawResults = toSignal(
     toObservable(this.query).pipe(
       debounceTime(150),
       distinctUntilChanged(),
@@ -98,6 +112,10 @@ export class SearchService {
       }),
     ),
     { initialValue: [] },
+  );
+
+  readonly results = computed<SearchResult[]>(() =>
+    this.filterResultsForVersion(this.rawResults(), this.docsVersion.version()),
   );
 
   open(): void {
@@ -124,9 +142,20 @@ export class SearchService {
       return [];
     }
     try {
-      return await this.pool.execute<SearchResult[]>('search', { q: query, limit });
+      const results = await this.pool.execute<SearchResult[]>('search', { q: query, limit });
+      return this.filterResultsForVersion(results, this.docsVersion.version());
     } catch {
       return [];
     }
+  }
+
+  private filterResultsForVersion(
+    items: readonly SearchResult[],
+    version: AngularVersion,
+  ): SearchResult[] {
+    if (version !== AngularVersion.v21) {
+      return items as SearchResult[];
+    }
+    return items.filter((item) => !V21_EXCLUDED_DOC_ROUTES.has(item.url));
   }
 }

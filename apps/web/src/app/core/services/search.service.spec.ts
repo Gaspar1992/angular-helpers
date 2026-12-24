@@ -380,4 +380,60 @@ describe('SearchService', () => {
     expect(engine).toBeDefined();
     expect(await (service as any).loadSearchEngine()).toBe(engine);
   });
+
+  it('hides Angular v22-only and experimental results when DocsVersionService is set to v21', async () => {
+    const { AngularVersion, DocsVersionService } =
+      await import('../../docs/services/docs-version.service');
+
+    const mockResults = [
+      {
+        type: 'docs' as const,
+        title: 'injectPlatform()',
+        description: 'v21+ compatible',
+        url: '/docs/core/inject-platform',
+        icon: '⚡',
+      },
+      {
+        type: 'docs' as const,
+        title: 'debouncedSignal()',
+        description: 'v22 only',
+        url: '/docs/core/debounced-signal',
+        icon: '⚡',
+      },
+      {
+        type: 'docs' as const,
+        title: 'Web Bluetooth',
+        description: 'experimental',
+        url: '/docs/browser-web-apis/web-bluetooth',
+        icon: '🌐',
+      },
+    ];
+    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+          warmUp: vi.fn(),
+        }) as any,
+    );
+
+    const versionService = TestBed.inject(DocsVersionService);
+    const service = TestBed.inject(SearchService);
+    service.query.set('signal');
+
+    TestBed.flushEffects();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    // Under v22 (default), all 3 results are returned
+    expect(service.results().length).toBe(3);
+
+    // Switching to v21 hides debounced-signal (since: v22) and web-bluetooth (experimental)
+    versionService.setVersion(AngularVersion.v21);
+    expect(service.results().map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+
+    // searchSuggestions also respects v21
+    const suggestions = await service.searchSuggestions('signal');
+    expect(suggestions.map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+  });
 });
