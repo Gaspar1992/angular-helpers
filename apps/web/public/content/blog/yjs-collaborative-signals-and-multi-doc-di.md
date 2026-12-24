@@ -20,7 +20,7 @@ Real collaborative applications rarely live inside a single global `Y.Doc`. User
 
 `YjsDocService` manages both a default shared document and named room documents (`getDoc(name)`, `hasDoc(name)`, `destroyDoc(name)`), and automatically destroys all managed documents in `ngOnDestroy()`.
 
-Use `provideYjsDoc(name?)` at the component or route level to bind `YJS_DOC` to a specific room:
+Use `provideYjsDoc(name?, options?)` at the component or route level to bind `YJS_DOC` to a specific room. Active injectors sharing the same room name are reference-counted automatically—the underlying `Y.Doc` stays alive while any consumer injector is active and is destroyed and evicted from `YjsDocService` when the last injector tears down (pass `{ autoDestroy: false }` to keep a room alive across navigations):
 
 ```typescript
 import { Component, inject } from '@angular/core';
@@ -66,7 +66,7 @@ export class CollabNoteComponent {
 `@angular-helpers/yjs` also ships:
 
 - `yjsSignal(yArray)` and `yjsSignal(yText)` for lists and rich/plain text.
-- `yjsUndoSignal(scope)` wrapping `Y.UndoManager` with reactive `canUndo()` and `canRedo()` signals plus `undo()` / `redo()` methods.
+- `injectYjsUndoManager(scope)` wrapping `Y.UndoManager` with reactive `canUndo()` and `canRedo()` signals plus `undo()` / `redo()` methods.
 - `YjsTextDirective` for binding collaborative `Y.Text` directly to `<input>` and `<textarea>` elements while preserving cursor positions.
 
 ---
@@ -75,9 +75,9 @@ export class CollabNoteComponent {
 
 Sync transports and persistence adapters live in dedicated tree-shakable secondary entry points so you only ship what you use:
 
-- `@angular-helpers/yjs/websocket` — `YjsWebsocketService` with exponential backoff and connection status signals.
-- `@angular-helpers/yjs/indexeddb` — `YjsIndexeddbService` for offline-first local CRDT persistence.
-- `@angular-helpers/yjs/awareness` — `YjsAwarenessService` for live user presence and cursor state.
+- `@angular-helpers/yjs/websocket` — `injectYjsWebsocket` with connection status and sync signals.
+- `@angular-helpers/yjs/indexeddb` — `injectYjsIndexeddb` for offline-first local CRDT persistence and hydration signals.
+- `@angular-helpers/yjs/awareness` — `injectYjsAwareness` for SSR-safe live user presence and cursor state.
 
 ---
 

@@ -1,6 +1,5 @@
 import type { ResolveFn } from '@angular/router';
-import { inject } from '@angular/core';
-import { DocsVersionService } from '../services/docs-version.service';
+import { resolveDocsVersion } from '../services/docs-version.service';
 import type { OverviewConfig } from '../feature/unified-overview/unified-overview.component';
 import { generateServiceGroups } from './overview.utils';
 
@@ -259,8 +258,7 @@ const { getByText } = await render(MyComponent, {
 }
 
 export const overviewResolver: ResolveFn<OverviewConfig> = (route) => {
-  const versionService = inject(DocsVersionService);
-  const version = versionService.version();
+  const version = resolveDocsVersion(route.queryParamMap);
   const section = route.url[0]?.path ?? 'browser-web-apis';
   return getOverviewConfig(section, version);
 };

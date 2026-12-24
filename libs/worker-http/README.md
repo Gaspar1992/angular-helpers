@@ -1,6 +1,6 @@
 # 🚀 @angular-helpers/worker-http
 
-Off-main-thread Angular `HttpClient` and `httpResource` transport powered by Web Workers — keeping JSON parsing, retries, caching, and WebCrypto HMAC signing off the UI thread.
+Off-main-thread Angular 20–22 `HttpClient` and `httpResource` transport powered by Web Workers — keeping JSON parsing, retries, caching, and WebCrypto HMAC signing off the UI thread.
 
 ---
 
