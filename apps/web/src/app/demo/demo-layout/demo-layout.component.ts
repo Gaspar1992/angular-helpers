@@ -222,6 +222,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               [url]="currentUrl()"
               subject="demo"
               [compact]="true"
+              utmCampaign="demo-share"
             />
 
             <a
@@ -409,6 +410,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                   [url]="currentUrl()"
                   subject="demo"
                   [compact]="true"
+                  utmCampaign="demo-share"
                 />
                 <a
                   [routerLink]="activePackage().docsLink"
