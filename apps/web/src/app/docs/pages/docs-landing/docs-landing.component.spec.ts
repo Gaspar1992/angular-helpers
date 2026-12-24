@@ -152,6 +152,28 @@ describe('DocsLandingComponent', () => {
     }
   });
 
+  it('renders a Getting Started callout banner above the package grid and npmjs.com links on every package card', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('[data-testid="getting-started-banner"]');
+    expect(banner).toBeTruthy();
+    const bannerLink = banner?.querySelector<HTMLAnchorElement>('a[href="/docs/getting-started"]');
+    expect(bannerLink).toBeTruthy();
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(PACKAGES.length);
+    for (const card of cards) {
+      const npmLink = card.querySelector<HTMLAnchorElement>(
+        'a[href^="https://www.npmjs.com/package/@angular-helpers/"]',
+      );
+      expect(npmLink).toBeTruthy();
+      expect(npmLink?.getAttribute('target')).toBe('_blank');
+      expect(npmLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+
+    // Ensure no anchor is nested inside another anchor (WCAG / Axe compliance)
+    expect(el.querySelectorAll('a a').length).toBe(0);
+  });
+
   it('renders a prominent link to /docs/api in the hero header', () => {
     const el = fixture.nativeElement as HTMLElement;
     const explorerLink = el.querySelector(

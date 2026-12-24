@@ -15,9 +15,22 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           </h1>
 
           @if (badge()) {
-            <span class="badge badge-primary font-mono select-none">
-              {{ badge() }}
-            </span>
+            @if (badgeHref(); as href) {
+              <a
+                [href]="href"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.aria-label]="badgeAriaLabel() ?? badge() + ' (opens in a new tab)'"
+                class="badge badge-primary font-mono no-underline min-h-6 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <span>{{ badge() }}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            } @else {
+              <span class="badge badge-primary font-mono select-none">
+                {{ badge() }}
+              </span>
+            }
           }
         </div>
 
@@ -185,6 +198,8 @@ export class DocsPageHeaderComponent {
   readonly titleMono = input(false);
   readonly badge = input<string>();
   readonly badgeVariant = input<'npm' | 'import'>('npm');
+  readonly badgeHref = input<string>();
+  readonly badgeAriaLabel = input<string>();
   readonly lead = input.required<string>();
   readonly scope = input<string>();
   readonly requiresSecureContext = input(false);

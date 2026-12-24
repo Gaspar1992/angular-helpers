@@ -10,6 +10,7 @@ import {
   type PackageInstallOption,
 } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
+import { getNpmPackageUrl } from '../../config/getting-started.data';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
@@ -86,6 +87,40 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
         </div>
       </div>
 
+      <!-- Getting Started Callout Banner -->
+      <section
+        aria-labelledby="getting-started-callout-title"
+        class="mb-8 sm:mb-10 rounded-2xl bg-base-200 border border-primary/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+        data-testid="getting-started-banner"
+      >
+        <div class="space-y-1.5 min-w-0">
+          <div
+            class="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-widest text-primary"
+          >
+            <span>New to Angular Helpers?</span>
+          </div>
+          <h2
+            id="getting-started-callout-title"
+            class="text-lg sm:text-xl font-bold text-base-content tracking-tight m-0"
+          >
+            Start with the Getting Started Guide
+          </h2>
+          <p class="text-sm text-base-content/75 leading-relaxed m-0 max-w-2xl">
+            Step-by-step installation with <code class="docs-inline-code">ng add</code> or manual
+            package managers, Angular v20–v22 peer dependency matrix, SSR &amp; zoneless setup, and
+            v21 → v22 migration notes.
+          </p>
+        </div>
+        <a
+          routerLink="/docs/getting-started"
+          queryParamsHandling="merge"
+          class="inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2.5 rounded-xl bg-primary text-primary-content text-sm font-bold no-underline whitespace-nowrap shrink-0 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        >
+          <span>Getting Started</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </section>
+
       <!-- Grid of Packages -->
       <section
         class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8 sm:mt-10"
@@ -139,6 +174,17 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               >
                 {{ pmService.getInstallCommand(pkg.npmPackage) }}
               </code>
+              <a
+                [href]="npmUrl(pkg.npmPackage)"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.aria-label]="
+                  'npm — view ' + pkg.npmPackage + ' on npmjs.com (opens in a new tab)'
+                "
+                class="inline-flex items-center min-h-7 px-2.5 py-1 rounded-lg text-[0.7rem] font-mono font-bold border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                npm <span aria-hidden="true" class="ml-0.5">↗</span>
+              </a>
               <button
                 type="button"
                 class="px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -236,6 +282,10 @@ export class DocsLandingComponent {
       }
       this.docsMarkdown.clear(pageData);
     });
+  }
+
+  protected npmUrl(npmPackage: string): string {
+    return getNpmPackageUrl(npmPackage);
   }
 
   protected async copyInstallCommand(pkg: PackageInfo): Promise<void> {

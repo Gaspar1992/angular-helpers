@@ -58,6 +58,38 @@ describe('DocsPageHeaderComponent', () => {
     expect(mockHistoryService.toggleBookmark).toHaveBeenCalledWith('/docs/core/worker-pool');
   });
 
+  it('should render badge as a static span when badgeHref is not provided', () => {
+    fixture.componentRef.setInput('badge', 'npm');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('span.badge')?.textContent?.trim()).toBe('npm');
+    expect(el.querySelector('a.badge')).toBeNull();
+  });
+
+  it('should render badge as an external link when badgeHref is provided', () => {
+    fixture.componentRef.setInput('badge', 'npm');
+    fixture.componentRef.setInput(
+      'badgeHref',
+      'https://www.npmjs.com/package/@angular-helpers/core',
+    );
+    fixture.componentRef.setInput(
+      'badgeAriaLabel',
+      'npm — view @angular-helpers/core on npmjs.com (opens in a new tab)',
+    );
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a.badge') as HTMLAnchorElement | null;
+    expect(link).toBeTruthy();
+    expect(link?.getAttribute('href')).toBe('https://www.npmjs.com/package/@angular-helpers/core');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('aria-label')).toBe(
+      'npm — view @angular-helpers/core on npmjs.com (opens in a new tab)',
+    );
+    expect(link?.classList.contains('gap-1')).toBe(false);
+  });
+
   it('renders share actions with utm_campaign=docs-share when showShareActions is enabled', () => {
     fixture.componentRef.setInput('showShareActions', true);
     fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');

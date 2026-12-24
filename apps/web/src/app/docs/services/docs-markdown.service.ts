@@ -2,6 +2,12 @@ import { Injectable, signal } from '@angular/core';
 import type { PackageInfo } from '../../core/config/packages.data';
 import type { OverviewConfig } from '../feature/unified-overview/unified-overview.component';
 import type { ServiceDetailConfig } from '../feature/unified-service-detail/unified-service-detail.component';
+import {
+  getNpmPackageUrl,
+  type AngularVersionSupportRow,
+  type PackageCompatibilityEntry,
+  type V22ApiGroup,
+} from '../config/getting-started.data';
 
 export interface LandingMarkdownData {
   readonly kind: 'landing';
@@ -24,10 +30,25 @@ export interface ServiceDetailMarkdownData {
   readonly config: ServiceDetailConfig;
 }
 
+export interface GettingStartedMarkdownData {
+  readonly kind: 'getting-started';
+  readonly title: string;
+  readonly description: string;
+  readonly activeVersion: string;
+  readonly installCommand: string;
+  readonly appConfigCode: string;
+  readonly angularVersions: readonly AngularVersionSupportRow[];
+  readonly compatibilityMatrix: readonly PackageCompatibilityEntry[];
+  readonly ssrZonelessCode: string;
+  readonly migrationCode: string;
+  readonly v22ApiGroups: readonly V22ApiGroup[];
+}
+
 export type DocsMarkdownPage =
   | LandingMarkdownData
   | OverviewMarkdownData
-  | ServiceDetailMarkdownData;
+  | ServiceDetailMarkdownData
+  | GettingStartedMarkdownData;
 
 function stripHtmlAnchors(text: string): string {
   return text.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1');
@@ -316,6 +337,92 @@ function serializeServiceDetail(data: ServiceDetailMarkdownData, url?: string): 
   return `${sections.join('\n')}\n`;
 }
 
+function serializeGettingStarted(data: GettingStartedMarkdownData, url?: string): string {
+  const totalV22Apis = data.v22ApiGroups.reduce((sum, group) => sum + group.items.length, 0);
+  const sections: string[] = [
+    `# ${data.title}`,
+    '',
+    data.description,
+    '',
+    `- Active Documentation Version: Angular ${data.activeVersion}`,
+  ];
+
+  if (url) {
+    sections.push(`- URL: ${url}`);
+  }
+
+  sections.push(
+    '',
+    '## Installation',
+    '',
+    '```bash',
+    data.installCommand,
+    '```',
+    '',
+    '### `app.config.ts`',
+    '',
+    '```ts',
+    data.appConfigCode.trim(),
+    '```',
+    '',
+    '## Angular Version Support',
+    '',
+    buildMarkdownTable(
+      ['Angular', 'Status', 'Package Support', 'Notes'],
+      data.angularVersions.map((row) => [row.angular, row.status, row.packageSupport, row.notes]),
+    ),
+    '',
+    '## Compatibility & Peer Dependencies',
+    '',
+    buildMarkdownTable(
+      ['Package', 'Angular', 'External Peers', 'Registry'],
+      data.compatibilityMatrix.map((entry) => {
+        const peers =
+          entry.externalPeers.length === 0
+            ? 'None'
+            : entry.externalPeers
+                .map(
+                  (peer) => `\`${peer.name} ${peer.range}\`${peer.optional ? ' (optional)' : ''}`,
+                )
+                .join(', ');
+        return [
+          `\`${entry.npmPackage}\``,
+          entry.angularRange,
+          peers,
+          getNpmPackageUrl(entry.npmPackage),
+        ];
+      }),
+    ),
+    '',
+    '## SSR & Zoneless Setup',
+    '',
+    'Every browser helper uses `injectPlatform()` for SSR safety and runs without Zone.js in zoneless Angular applications.',
+    '',
+    '```ts',
+    data.ssrZonelessCode.trim(),
+    '```',
+    '',
+    '## Angular v21 to v22 Migration',
+    '',
+    `Angular v22 introduces ${totalV22Apis} new signal, platform, storage, security, and testing APIs with zero breaking changes for existing standalone providers.`,
+    '',
+    '```bash',
+    data.migrationCode.trim(),
+    '```',
+  );
+
+  for (const group of data.v22ApiGroups) {
+    sections.push(
+      '',
+      `### New in v22 — ${group.libraryLabel}`,
+      '',
+      ...group.items.map((item) => `- \`${item.label}\` (${item.route})`),
+    );
+  }
+
+  return `${sections.join('\n')}\n`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DocsMarkdownService {
   private readonly page = signal<DocsMarkdownPage | null>(null);
@@ -341,6 +448,8 @@ export class DocsMarkdownService {
         return serializeOverview(active, url);
       case 'service-detail':
         return serializeServiceDetail(active, url);
+      case 'getting-started':
+        return serializeGettingStarted(active, url);
     }
   }
 }

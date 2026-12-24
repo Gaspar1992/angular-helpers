@@ -26,6 +26,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { getNavLibrariesForVersion, type NavSection } from '../config/docs-nav.data';
+import { GETTING_STARTED_GUIDE_ITEMS, type GuideNavItem } from '../config/getting-started.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
@@ -309,8 +310,48 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
           </nav>
         } @else {
+          <!-- Guide Navigation above Packages on /docs, /docs/getting-started, and /docs/api -->
+          <nav
+            class="flex-none pt-4 pb-1 px-3 flex flex-col gap-0.5 border-b border-border-subtle/60"
+            aria-label="Guide"
+          >
+            <div
+              class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-1"
+            >
+              Guide
+            </div>
+            <ul class="list-none p-0 m-0 flex flex-col gap-0.5 pb-3">
+              @for (item of guideItems; track item.id) {
+                <li>
+                  <a
+                    [routerLink]="item.route"
+                    [fragment]="item.fragment"
+                    queryParamsHandling="merge"
+                    [attr.aria-current]="isGuideItemActive(item) ? 'page' : null"
+                    [class.bg-primary/10]="isGuideItemActive(item)"
+                    [class.text-primary]="isGuideItemActive(item)"
+                    [class.font-bold]="isGuideItemActive(item)"
+                    [class.text-text-muted]="!isGuideItemActive(item)"
+                    [class.hover:text-base-content]="!isGuideItemActive(item)"
+                    [class.hover:bg-base-content/5]="!isGuideItemActive(item)"
+                    class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                    (click)="closeSidebar()"
+                  >
+                    <span
+                      class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
+                      [class.bg-primary]="isGuideItemActive(item)"
+                      [class.bg-transparent]="!isGuideItemActive(item)"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="truncate">{{ item.label }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          </nav>
+
           <!-- API Explorer Link on Root Catalog -->
-          <div class="px-3 pt-4 pb-1">
+          <div class="px-3 pt-3 pb-1">
             <a
               routerLink="/docs/api"
               queryParamsHandling="merge"
@@ -453,11 +494,18 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
               <a
                 routerLink="/docs"
                 queryParamsHandling="merge"
-                [attr.aria-current]="!activeLibrary() && !isApiExplorer() ? 'page' : null"
+                [attr.aria-current]="
+                  !activeLibrary() && !isGettingStarted() && !isApiExplorer() ? 'page' : null
+                "
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
               >
-              @if (activeLibrary(); as lib) {
+              @if (isGettingStarted()) {
+                <span class="text-text-muted shrink-0">/</span>
+                <span aria-current="page" class="text-base-content truncate drop-shadow-sm"
+                  >Getting Started</span
+                >
+              } @else if (activeLibrary(); as lib) {
                 <span class="text-text-muted shrink-0">/</span>
                 <a
                   [routerLink]="lib.overviewRoute"
@@ -709,6 +757,7 @@ export class DocsLayoutComponent {
   private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
+  readonly guideItems = GETTING_STARTED_GUIDE_ITEMS;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
 
   // Reactive signal that updates on every navigation (including same-fragment re-clicks)
@@ -719,6 +768,28 @@ export class DocsLayoutComponent {
     ),
     { initialValue: this.router.url, equal: () => false },
   );
+
+  readonly isGettingStarted = computed(() => {
+    const url = this.currentUrl().split(/[?#]/)[0];
+    return url === '/docs/getting-started';
+  });
+
+  private readonly currentFragment = computed(() => {
+    const url = this.currentUrl();
+    const hashIdx = url.indexOf('#');
+    return hashIdx === -1 ? null : this.decodeFragment(url.slice(hashIdx + 1));
+  });
+
+  protected isGuideItemActive(item: GuideNavItem): boolean {
+    if (!this.isGettingStarted()) {
+      return false;
+    }
+    const fragment = this.currentFragment();
+    if (!item.fragment) {
+      return !fragment || fragment === 'installation' || fragment === 'getting-started';
+    }
+    return fragment === item.fragment;
+  }
 
   private readonly childDocStatus = toSignal(
     this.router.events.pipe(

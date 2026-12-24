@@ -8,6 +8,7 @@ import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { type DocsTocItem, deduplicateTocItems } from '../../../docs/shared/toc/docs-toc.utils';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { getNpmPackageUrl } from '../../config/getting-started.data';
 import {
   DocsMarkdownService,
   type OverviewMarkdownData,
@@ -55,6 +56,10 @@ export interface OverviewConfig {
             [title]="config().npmPackage"
             badge="npm"
             badgeVariant="npm"
+            [badgeHref]="npmUrl()"
+            [badgeAriaLabel]="
+              'npm — view ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'
+            "
             [lead]="config().lead"
             [showShareActions]="true"
             [shareUrl]="'/docs/' + config().packageName"
@@ -140,6 +145,7 @@ export interface OverviewConfig {
 })
 export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
+  protected readonly npmUrl = computed(() => getNpmPackageUrl(this.config().npmPackage));
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
