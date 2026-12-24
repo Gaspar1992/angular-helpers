@@ -113,15 +113,17 @@ describe('prerendered demo HTML verification', () => {
         const tags = extractSeoTags(html);
         const expectedTitle = formatDemoDocumentTitle(entry.path);
         const expectedUrl = `${BASE_URL}${entry.path}`;
-        const expectedImage = `${BASE_URL}/og-card.png`;
+        const expectedImage = `${BASE_URL}${entry.image}`;
+        const expectedWidth = entry.imageWidth ?? '1200';
+        const expectedHeight = entry.imageHeight ?? '627';
 
         expect(tags.title).toBe(expectedTitle);
         expect(tags.ogTitle).toBe(expectedTitle);
         expect(tags.ogDescription).toBe(entry.description);
         expect(tags.ogUrl).toBe(expectedUrl);
         expect(tags.ogImage).toBe(expectedImage);
-        expect(tags.ogImageWidth).toBe('1200');
-        expect(tags.ogImageHeight).toBe('627');
+        expect(tags.ogImageWidth).toBe(expectedWidth);
+        expect(tags.ogImageHeight).toBe(expectedHeight);
         expect(tags.twitterTitle).toBe(expectedTitle);
         expect(tags.twitterDescription).toBe(entry.description);
         expect(tags.twitterImage).toBe(expectedImage);

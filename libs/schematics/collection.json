@@ -7,13 +7,13 @@
       "schema": "./ng-add/schema.json"
     },
     "api-service": {
-      "description": "Generate a typed standalone Angular 22 Browser Web API wrapper service with unit tests",
+      "description": "Generate a typed standalone Angular 20-22 Browser Web API wrapper service with unit tests",
       "factory": "./api-service/index.cjs#apiService",
       "schema": "./api-service/schema.json",
       "aliases": ["api"]
     },
     "signal-store": {
-      "description": "Generate a zoneless Angular 22 signal-based store with computed selectors and unit tests",
+      "description": "Generate a zoneless Angular 20-22 signal-based store with computed selectors and unit tests",
       "factory": "./signal-store/index.cjs#signalStore",
       "schema": "./signal-store/schema.json",
       "aliases": ["store"]

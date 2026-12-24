@@ -242,7 +242,7 @@ export class StorageEntitiesState {
           </form>
         </div>
 
-        <div class="border-t border-white/5 mt-6 pt-6 flex flex-col gap-2">
+        <div class="border-t border-border-subtle mt-6 pt-6 flex flex-col gap-2">
           <span class="text-xs font-black uppercase tracking-wider text-text-muted"
             >Batch operations</span
           >
@@ -265,7 +265,7 @@ export class StorageEntitiesState {
         </div>
 
         @if (showInlineList()) {
-          <div class="border-t border-white/5 mt-5 pt-4 flex flex-col gap-2">
+          <div class="border-t border-border-subtle mt-5 pt-4 flex flex-col gap-2">
             <span class="text-xs font-black uppercase tracking-wider text-text-muted">
               Live Entities ({{ current().taskStore.size() }})
             </span>
