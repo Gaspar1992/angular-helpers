@@ -1,23 +1,36 @@
 # @angular-helpers
 
-> Open Source Angular 22+ libraries for Signals, Zoneless reactivity, Web Browser APIs, SSR-safety, Cryptography, Reactive Storage, and Web Workers.
+> Open Source Angular 20-22+ libraries for Signals, Zoneless reactivity, Web Browser APIs, SSR-safety, Cryptography, Reactive Storage, OpenLayers GIS, Yjs CRDT, Web Workers, and Angular CLI Schematics.
 
-@angular-helpers is a modular suite of lightweight, high-performance libraries built specifically for modern Angular (v22+). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
+@angular-helpers is a modular suite of 9 lightweight, high-performance libraries with 30 secondary entry points built specifically for modern Angular (v20-v22+ LTS). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
 
-## Packages
+## Packages (9 Primary Packages, 30 Secondary Entry Points)
 
-- [Core](https://gaspar1992.github.io/angular-helpers/docs/core): Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
-- [Browser Web APIs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis): Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, etc.) with native Signal<ElementRef | Element> support and debouncing/throttling.
-- [Storage](https://gaspar1992.github.io/angular-helpers/docs/storage): Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.
-- [Security](https://gaspar1992.github.io/angular-helpers/docs/security): ReDoS prevention offloading regular expression testing to reusable Web Worker pools with timeouts, WebCrypto API helpers (AES encryption, HMAC signing), and reactive security validators.
-- [Worker HTTP](https://gaspar1992.github.io/angular-helpers/docs/worker-http): Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, and cryptographic request signing.
-- [OpenLayers](https://gaspar1992.github.io/angular-helpers/docs/openlayers): Zoneless reactive Angular components, directives, and signal bindings for OpenLayers interactive maps, layers, controls, and vector overlays.
-- [Testing](https://gaspar1992.github.io/angular-helpers/docs/testing): Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities.
-- [Yjs](https://gaspar1992.github.io/angular-helpers/docs/yjs): Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with automatic synchronization.
-- [Schematics](https://gaspar1992.github.io/angular-helpers/docs/schematics): Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 22 signal stores.
+- [Core (`@angular-helpers/core`)](https://gaspar1992.github.io/angular-helpers/docs/core): Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal, Pausable/createPausable), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), @angular-helpers/core/router, @angular-helpers/core/rxjs-interop, SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
+  - Secondary entry points: `@angular-helpers/core/router`, `@angular-helpers/core/rxjs-interop`, `@angular-helpers/core/state`, `@angular-helpers/core/utils`
+- [Browser Web APIs (`@angular-helpers/browser-web-apis`)](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis): Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, injectActiveElement, injectClickOutside, injectElementBounding, injectEventListener, injectWindowSize, injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, injectPermissionState, etc.) with native Signal<ElementRef | Element> support, Pausable controls, and /a11y LiveAnnouncerService.
+  - Secondary entry points: `@angular-helpers/browser-web-apis/a11y`, `@angular-helpers/browser-web-apis/experimental`
+- [Storage (`@angular-helpers/storage`)](https://gaspar1992.github.io/angular-helpers/docs/storage): Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, Cache API, SSR transferState hydration, AES-GCM encryption, TOON compression, and dedicated /entity-store, /offline-sync, /transports, and /worker entry points.
+  - Secondary entry points: `@angular-helpers/storage/entity-store`, `@angular-helpers/storage/offline-sync`, `@angular-helpers/storage/transports`, `@angular-helpers/storage/worker`
+- [Security (`@angular-helpers/security`)](https://gaspar1992.github.io/angular-helpers/docs/security): ReDoS prevention offloading regular expression testing to reusable Web Worker pools with timeouts, WebCrypto API helpers (AES-GCM, HMAC signing), encrypted storage, and reactive /forms and /signal-forms security validators.
+  - Secondary entry points: `@angular-helpers/security/forms`, `@angular-helpers/security/signal-forms`
+- [Worker HTTP (`@angular-helpers/worker-http`)](https://gaspar1992.github.io/angular-helpers/docs/worker-http): Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, cryptographic request signing, TOON serialization, and realtime WebSocket/SSE clients.
+  - Secondary entry points: `@angular-helpers/worker-http/backend`, `@angular-helpers/worker-http/crypto`, `@angular-helpers/worker-http/esbuild-plugin`, `@angular-helpers/worker-http/interceptors`, `@angular-helpers/worker-http/realtime`, `@angular-helpers/worker-http/serializer`, `@angular-helpers/worker-http/streams-polyfill`, `@angular-helpers/worker-http/transport`
+- [OpenLayers (`@angular-helpers/openlayers`)](https://gaspar1992.github.io/angular-helpers/docs/openlayers): Zoneless reactive Angular components, directives, and signal bindings for OpenLayers interactive maps across modular entry points (/core, /layers, /webgl, /controls, /interactions, /overlays, /testing).
+  - Secondary entry points: `@angular-helpers/openlayers/controls`, `@angular-helpers/openlayers/core`, `@angular-helpers/openlayers/interactions`, `@angular-helpers/openlayers/layers`, `@angular-helpers/openlayers/overlays`, `@angular-helpers/openlayers/testing`, `@angular-helpers/openlayers/webgl`
+- [Testing (`@angular-helpers/testing`)](https://gaspar1992.github.io/angular-helpers/docs/testing): Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities (render, flushEffects).
+- [Yjs (`@angular-helpers/yjs`)](https://gaspar1992.github.io/angular-helpers/docs/yjs): Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with dedicated /awareness, /indexeddb, and /websocket entry points.
+  - Secondary entry points: `@angular-helpers/yjs/awareness`, `@angular-helpers/yjs/indexeddb`, `@angular-helpers/yjs/websocket`
+- [Schematics (`@angular-helpers/schematics`)](https://gaspar1992.github.io/angular-helpers/docs/schematics): Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, zoneless Angular 20-22 signal stores, and automated ng-update migrations.
+
+## Interactive Demos, Blog & Feeds
+
+- [Interactive Demos](https://gaspar1992.github.io/angular-helpers/demo): Live interactive playgrounds for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, Core, Testing, and Schematics.
+- [Engineering Blog](https://gaspar1992.github.io/angular-helpers/blog): Release notes, architecture deep-dives, migration guides, and Angular 20-22 LTS spotlights.
+- [RSS Feed](https://gaspar1992.github.io/angular-helpers/rss.xml): Subscribe to new @angular-helpers articles and release announcements.
 
 ## Technical Specifications & Documentation
 
-- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, TypeScript interfaces, and canonical Angular 22 examples for all packages.
+- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, all 30 secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all 9 packages.
 - [GitHub Repository](https://github.com/Gaspar1992/angular-helpers): Source code, issues, and contributions.
 - [Online Documentation](https://gaspar1992.github.io/angular-helpers): Live interactive documentation and API reference.
