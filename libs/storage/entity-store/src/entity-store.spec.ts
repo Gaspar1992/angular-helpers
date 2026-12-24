@@ -7,7 +7,12 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EntityStore, injectEntityStore } from './entity-store';
-import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '@angular-helpers/storage';
+import {
+  DefaultStorageTransport,
+  STORAGE_LOGGER,
+  STORAGE_TRANSPORT,
+  type StorageSerializer,
+} from '@angular-helpers/storage';
 import { InMemoryStorageTransport } from '@angular-helpers/storage/transports';
 import type { StorageTransport } from '@angular-helpers/storage/worker';
 
@@ -1022,16 +1027,581 @@ describe('EntityStore Hardening & Ergonomics', () => {
     });
   });
 
+  describe('Storage Option Parity & Lazy Transport', () => {
+    it('should not inject STORAGE_TRANSPORT or resolve DefaultStorageTransport when persistKey is omitted', () => {
+      const transportFactory = vi.fn();
+      const defaultTransportFactory = vi.fn();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: STORAGE_TRANSPORT, useFactory: transportFactory },
+          { provide: DefaultStorageTransport, useFactory: defaultTransportFactory },
+        ],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () => new EntityStore<string, User>({ idKey: 'id' }),
+      );
+
+      expect(transportFactory).not.toHaveBeenCalled();
+      expect(defaultTransportFactory).not.toHaveBeenCalled();
+      expect((store as any)._transport).toBeUndefined();
+
+      store.setOne({ id: '1', name: 'InMemory', age: 21 });
+      expect(store.get('1')).toEqual({ id: '1', name: 'InMemory', age: 21 });
+    });
+
+    it('should apply prefix on read, write, and onChange while stripping prefix from transport options', async () => {
+      const unsubscribe = vi.fn();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([{ id: '1', name: 'Prefixed', age: 28 }]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn().mockReturnValue(unsubscribe),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'users',
+            storageOptions: {
+              storageType: 'local',
+              prefix: 'featureA',
+            },
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(mockTransport.read).toHaveBeenCalledWith('featureA:users', { storageType: 'local' });
+      expect(mockTransport.onChange).toHaveBeenCalledWith('featureA:users', expect.any(Function), {
+        storageType: 'local',
+      });
+      expect(store.get('1')).toEqual({ id: '1', name: 'Prefixed', age: 28 });
+
+      store.setOne({ id: '2', name: 'Second', age: 31 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'featureA:users',
+        [
+          { id: '1', name: 'Prefixed', age: 28 },
+          { id: '2', name: 'Second', age: 31 },
+        ],
+        { storageType: 'local' },
+      );
+
+      // Verify prefix is stripped from every transport options object
+      const readOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls[0][1];
+      const onChangeOpts = (mockTransport.onChange as ReturnType<typeof vi.fn>).mock.calls[0][2];
+      const writeOpts = (mockTransport.write as ReturnType<typeof vi.fn>).mock.calls[0][2];
+      expect(readOpts).not.toHaveProperty('prefix');
+      expect(onChangeOpts).not.toHaveProperty('prefix');
+      expect(writeOpts).not.toHaveProperty('prefix');
+    });
+
+    it('should isolate two stores sharing the same persistKey under different prefixes', async () => {
+      const backingMap = new Map<string, unknown>();
+      const mockTransport: StorageTransport = {
+        read: vi.fn(async <T>(key: string) => backingMap.get(key) as T | undefined),
+        write: vi.fn(async (key: string, data: unknown) => {
+          backingMap.set(key, data);
+        }),
+        delete: vi.fn(async (key: string) => {
+          backingMap.delete(key);
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const storeA = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'items',
+            storageOptions: { prefix: 'alpha' },
+          }),
+      );
+      const storeB = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'items',
+            storageOptions: { prefix: 'beta' },
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      storeA.setOne({ id: '1', name: 'Alpha User', age: 20 });
+      storeB.setOne({ id: '1', name: 'Beta User', age: 40 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(backingMap.get('alpha:items')).toEqual([{ id: '1', name: 'Alpha User', age: 20 }]);
+      expect(backingMap.get('beta:items')).toEqual([{ id: '1', name: 'Beta User', age: 40 }]);
+    });
+
+    it('should enable crossTabSync by default for local storage in browser, reconcile remote changes without echo writes, filter invalid items, and clear on undefined', async () => {
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const unsubscribe = vi.fn();
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([{ id: '1', name: 'Alice', age: 25 }]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          onChangeCallback = cb;
+          return unsubscribe;
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'sync_users',
+            storageOptions: {
+              validator: (data: unknown): data is User =>
+                typeof data === 'object' &&
+                data !== null &&
+                typeof (data as User).id === 'string' &&
+                typeof (data as User).name === 'string',
+            },
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(mockTransport.onChange).toHaveBeenCalledTimes(1);
+      expect(onChangeCallback).toBeDefined();
+
+      const sig1 = store.entitySignal('1');
+      const sig2 = store.entitySignal('2');
+      expect(sig1()).toEqual({ id: '1', name: 'Alice', age: 25 });
+      expect(sig2()).toBeUndefined();
+
+      // Remote tab updates '1', adds '2', and includes an invalid item
+      onChangeCallback!([
+        { id: '1', name: 'Alice Remote', age: 26 },
+        { id: '2', name: 'Bob Remote', age: 30 },
+        { id: '3', corrupted: true },
+      ]);
+
+      expect(store.size()).toBe(2);
+      expect(store.list()).toEqual([
+        { id: '1', name: 'Alice Remote', age: 26 },
+        { id: '2', name: 'Bob Remote', age: 30 },
+      ]);
+      expect(store.entities().get('1')).toEqual({ id: '1', name: 'Alice Remote', age: 26 });
+      expect(store.entities().get('2')).toEqual({ id: '2', name: 'Bob Remote', age: 30 });
+      expect(Object.isFrozen(store.get('1'))).toBe(true);
+      expect(sig1()).toEqual({ id: '1', name: 'Alice Remote', age: 26 });
+      expect(sig2()).toEqual({ id: '2', name: 'Bob Remote', age: 30 });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '[EntityStore] Schema drift detected for item in store: sync_users',
+        ),
+      );
+
+      // Must NOT trigger echo writes back to storage
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      // Remote tab removes entity '1'
+      onChangeCallback!([{ id: '2', name: 'Bob Remote', age: 30 }]);
+      expect(store.size()).toBe(1);
+      expect(sig1()).toBeUndefined();
+      expect(sig2()).toEqual({ id: '2', name: 'Bob Remote', age: 30 });
+
+      // Remote tab removes the key (undefined) -> clears collection without echo write
+      onChangeCallback!(undefined);
+      expect(store.size()).toBe(0);
+      expect(store.list()).toEqual([]);
+      expect(sig2()).toBeUndefined();
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('should honor crossTabSync: false and disable crossTabSync on non-browser SSR or session storage by default', () => {
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn().mockReturnValue(vi.fn()),
+      };
+
+      // 1. Explicit crossTabSync: false
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+      TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'no_sync',
+            storageOptions: { storageType: 'local', crossTabSync: false },
+          }),
+      );
+      expect(mockTransport.onChange).not.toHaveBeenCalled();
+
+      // 2. Session storage defaults to disabled
+      TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'session_no_sync',
+            storageOptions: { storageType: 'session' },
+          }),
+      );
+      expect(mockTransport.onChange).not.toHaveBeenCalled();
+
+      // 3. SSR disables crossTabSync
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: STORAGE_TRANSPORT, useValue: mockTransport },
+        ],
+      });
+      TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'ssr_no_sync',
+            storageOptions: { storageType: 'local' },
+          }),
+      );
+      expect(mockTransport.onChange).not.toHaveBeenCalled();
+    });
+
+    it('should safely reconcile onChange arriving during active hydration without losing local mutations', async () => {
+      const deferred = createDeferred<User[]>();
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockReturnValue(deferred.promise),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          onChangeCallback = cb;
+          return vi.fn();
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'restore_sync_store',
+          }),
+      );
+
+      // Local uncommitted mutations while restoring
+      store.setOne({ id: '1', name: 'Local Alice', age: 29 });
+      store.deleteOne('2');
+
+      // Remote cross-tab update arrives before initial read settles
+      onChangeCallback!([
+        { id: '1', name: 'Remote Alice', age: 25 },
+        { id: '2', name: 'Remote Bob', age: 30 },
+        { id: '3', name: 'Remote Charlie', age: 35 },
+      ]);
+
+      // Local mutations win for '1' and '2', while remote '3' is incorporated
+      expect(store.get('1')).toEqual({ id: '1', name: 'Local Alice', age: 29 });
+      expect(store.has('2')).toBe(false);
+      expect(store.get('3')).toEqual({ id: '3', name: 'Remote Charlie', age: 35 });
+
+      // Stale read resolves later — must not clobber fresher remote or local state
+      deferred.resolve([
+        { id: '1', name: 'Stale Alice', age: 20 },
+        { id: '2', name: 'Stale Bob', age: 20 },
+        { id: '3', name: 'Stale Charlie', age: 20 },
+        { id: '4', name: 'Stale Dana', age: 20 },
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(store.get('1')).toEqual({ id: '1', name: 'Local Alice', age: 29 });
+      expect(store.has('2')).toBe(false);
+      expect(store.get('3')).toEqual({ id: '3', name: 'Remote Charlie', age: 35 });
+      expect(store.has('4')).toBe(false);
+      // Local mutations still flush once hydration completes
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle non-array and throwing cross-tab payloads gracefully', async () => {
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          onChangeCallback = cb;
+          return vi.fn();
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'bad_payload_store',
+            storageOptions: {
+              serializer: {
+                write: (v) => JSON.stringify(v),
+                read: (raw) => {
+                  if (raw === 'CORRUPT') throw new Error('decode boom');
+                  return JSON.parse(raw);
+                },
+              },
+            },
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      store.setOne({ id: '1', name: 'Keep Me', age: 25 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      (mockTransport.write as ReturnType<typeof vi.fn>).mockClear();
+
+      // Throwing serializer.read
+      onChangeCallback!('CORRUPT');
+      expect(store.error()?.message).toBe('decode boom');
+      expect(store.get('1')).toEqual({ id: '1', name: 'Keep Me', age: 25 });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[EntityStore] Failed to decode cross-tab payload'),
+      );
+
+      // Non-array JSON payload
+      onChangeCallback!(JSON.stringify({ notAnArray: true }));
+      expect(store.get('1')).toEqual({ id: '1', name: 'Keep Me', age: 25 });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[EntityStore] Invalid cross-tab payload'),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('should encode on write and decode on read and cross-tab onChange with inline StorageSerializer', async () => {
+      interface EventEntity {
+        id: string;
+        title: string;
+        occurredAt: Date;
+      }
+
+      const dateSerializer: StorageSerializer<EventEntity[]> = {
+        write: (items) =>
+          JSON.stringify(
+            items.map((item) => ({
+              ...item,
+              occurredAt: item.occurredAt.toISOString(),
+            })),
+          ),
+        read: (raw) =>
+          (JSON.parse(raw) as Array<{ id: string; title: string; occurredAt: string }>).map(
+            (item) => ({
+              ...item,
+              occurredAt: new Date(item.occurredAt),
+            }),
+          ),
+      };
+
+      const initialEncoded = dateSerializer.write([
+        { id: 'e1', title: 'Launch', occurredAt: new Date('2026-01-15T10:00:00.000Z') },
+      ]);
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue(initialEncoded),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          onChangeCallback = cb;
+          return vi.fn();
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, EventEntity>({
+            idKey: 'id',
+            persistKey: 'events',
+            storageOptions: {
+              storageType: 'local',
+              serializer: dateSerializer,
+            },
+          }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // Transport options must receive serializer: 'json', never the inline functions
+      expect(mockTransport.read).toHaveBeenCalledWith('events', {
+        storageType: 'local',
+        serializer: 'json',
+      });
+      expect(store.get('e1')?.occurredAt).toBeInstanceOf(Date);
+      expect(store.get('e1')?.occurredAt.toISOString()).toBe('2026-01-15T10:00:00.000Z');
+
+      // Writing encodes via inline serializer.write
+      store.setOne({
+        id: 'e2',
+        title: 'Release',
+        occurredAt: new Date('2026-02-20T12:30:00.000Z'),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      const expectedWritePayload = dateSerializer.write([
+        { id: 'e1', title: 'Launch', occurredAt: new Date('2026-01-15T10:00:00.000Z') },
+        { id: 'e2', title: 'Release', occurredAt: new Date('2026-02-20T12:30:00.000Z') },
+      ]);
+      expect(mockTransport.write).toHaveBeenCalledWith('events', expectedWritePayload, {
+        storageType: 'local',
+        serializer: 'json',
+      });
+
+      // Cross-tab onChange decodes via inline serializer.read
+      const remoteEncoded = dateSerializer.write([
+        { id: 'e3', title: 'Remote Event', occurredAt: new Date('2026-03-01T08:00:00.000Z') },
+      ]);
+      onChangeCallback!(remoteEncoded);
+
+      expect(store.size()).toBe(1);
+      expect(store.get('e3')?.occurredAt).toBeInstanceOf(Date);
+      expect(store.get('e3')?.occurredAt.toISOString()).toBe('2026-03-01T08:00:00.000Z');
+    });
+
+    it('should unsubscribe onChange and cancel pending writes on DestroyRef teardown and explicit destroy()', async () => {
+      // 1. DestroyRef teardown
+      let diOnChange: ((value: unknown) => void) | undefined;
+      const diUnsubscribe = vi.fn();
+      const diTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          diOnChange = cb;
+          return diUnsubscribe;
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector(
+        [{ provide: STORAGE_TRANSPORT, useValue: diTransport }],
+        parentInjector,
+      );
+
+      const diStore = injectEntityStore<string, User>(
+        { idKey: 'id', persistKey: 'di_teardown' },
+        { injector: childInjector },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      diStore.setOne({ id: '1', name: 'Pending', age: 20 });
+      childInjector.destroy();
+
+      expect(diUnsubscribe).toHaveBeenCalledTimes(1);
+
+      // Late onChange event after teardown must be ignored
+      diOnChange!([{ id: '2', name: 'Ghost', age: 99 }]);
+      expect(diStore.has('2')).toBe(false);
+
+      // Pending write must have been cancelled
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(diTransport.write).not.toHaveBeenCalled();
+
+      // 2. Explicit store.destroy() outside DI (or manual teardown)
+      let manualOnChange: ((value: unknown) => void) | undefined;
+      const manualUnsubscribe = vi.fn();
+      const manualTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn((_key, cb) => {
+          manualOnChange = cb;
+          return manualUnsubscribe;
+        }),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: manualTransport }],
+      });
+
+      const manualStore = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'manual_teardown',
+          }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      manualStore.setOne({ id: '1', name: 'Pending Manual', age: 25 });
+      manualStore.destroy();
+      manualStore.destroy(); // Idempotent
+
+      expect(manualUnsubscribe).toHaveBeenCalledTimes(1);
+
+      manualOnChange!([{ id: '3', name: 'Ghost Manual', age: 88 }]);
+      expect(manualStore.has('3')).toBe(false);
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(manualTransport.write).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Compile-time Type Safety', () => {
     it('should enforce idKey assignability to Id and typed storageOptions.validator', () => {
       interface Other {
         code: number;
       }
 
-      // Valid usages
+      // Valid usages including prefix, crossTabSync, validator, and inline serializer
       const validStore = new EntityStore<string, User>({
         idKey: 'id',
         storageOptions: {
+          prefix: 'app',
+          crossTabSync: true,
+          serializer: {
+            read: (raw: string) => JSON.parse(raw) as User[],
+            write: (users: User[]) => JSON.stringify(users),
+          },
           validator: (data: unknown): data is User =>
             typeof data === 'object' && data !== null && 'id' in data,
         },
@@ -1063,9 +1633,40 @@ describe('EntityStore Hardening & Ergonomics', () => {
           },
         });
 
+      // Scalar-only options must be rejected on EntityStoreStorageOptions
+      const invalidMergeDefaults = () =>
+        new EntityStore<string, User>({
+          idKey: 'id',
+          storageOptions: {
+            // @ts-expect-error mergeDefaults is not valid on EntityStoreStorageOptions
+            mergeDefaults: true,
+          },
+        });
+
+      const invalidRemoveOnNull = () =>
+        new EntityStore<string, User>({
+          idKey: 'id',
+          storageOptions: {
+            // @ts-expect-error removeOnNull is not valid on EntityStoreStorageOptions
+            removeOnNull: true,
+          },
+        });
+
+      const invalidInjector = () =>
+        new EntityStore<string, User>({
+          idKey: 'id',
+          storageOptions: {
+            // @ts-expect-error injector is not valid on EntityStoreStorageOptions
+            injector: undefined,
+          },
+        });
+
       expect(typeof invalidIdKey).toBe('function');
       expect(typeof invalidNumericIdKey).toBe('function');
       expect(typeof invalidValidator).toBe('function');
+      expect(typeof invalidMergeDefaults).toBe('function');
+      expect(typeof invalidRemoveOnNull).toBe('function');
+      expect(typeof invalidInjector).toBe('function');
     });
   });
 });
