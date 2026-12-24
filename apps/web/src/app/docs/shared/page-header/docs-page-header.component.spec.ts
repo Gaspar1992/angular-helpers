@@ -57,4 +57,55 @@ describe('DocsPageHeaderComponent', () => {
 
     expect(mockHistoryService.toggleBookmark).toHaveBeenCalledWith('/docs/core/worker-pool');
   });
+
+  it('should apply responsive stacking classes to header-top and header-actions', () => {
+    fixture.detectChanges();
+
+    const headerTop = fixture.nativeElement.querySelector('.header-top') as HTMLElement;
+    const headerActions = fixture.nativeElement.querySelector('.header-actions') as HTMLElement;
+
+    expect(headerTop.classList.contains('flex')).toBe(true);
+    expect(headerTop.classList.contains('flex-col')).toBe(true);
+    expect(headerTop.classList.contains('sm:flex-row')).toBe(true);
+    expect(headerTop.classList.contains('sm:items-start')).toBe(true);
+    expect(headerActions.classList.contains('sm:ms-auto')).toBe(true);
+  });
+
+  it.each([
+    ['root', "providedIn: 'root'", true],
+    ['component', 'Component Scoped', false],
+    ['provided', 'Injection Context', false],
+    ['injection-context', 'Injection Context', false],
+    ['helper', 'Standalone Helper', false],
+    ['Custom Provider', 'Custom Provider', false],
+  ])('should render semantic scope badge "%s" as "%s"', (scopeValue, expectedLabel, expectMono) => {
+    fixture.componentRef.setInput('scope', scopeValue);
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('.scope-badge') as HTMLElement | null;
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent?.trim()).toBe(expectedLabel);
+    expect(badge?.classList.contains('font-mono')).toBe(expectMono);
+  });
+
+  it('should omit scope badge and header-meta when scope is undefined or blank', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.scope-badge')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.header-meta')).toBeNull();
+
+    fixture.componentRef.setInput('scope', '   ');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.scope-badge')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.header-meta')).toBeNull();
+  });
+
+  it('should preserve Requires HTTPS badge without scope', () => {
+    fixture.componentRef.setInput('requiresSecureContext', true);
+    fixture.detectChanges();
+
+    const headerMeta = fixture.nativeElement.querySelector('.header-meta') as HTMLElement | null;
+    expect(headerMeta).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.scope-badge')).toBeNull();
+    expect(headerMeta?.textContent).toContain('Requires HTTPS');
+  });
 });

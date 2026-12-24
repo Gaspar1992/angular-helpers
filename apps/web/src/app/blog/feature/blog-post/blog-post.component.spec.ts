@@ -4,8 +4,25 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import {
+  PACKAGE_MANAGERS,
+  PackageManagerService,
+  type PackageManager,
+} from '../../../core/services/package-manager.service';
+import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { BlogPostComponent } from './blog-post.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
+
+const MOCK_SUGGESTIONS: SearchResult[] = [
+  {
+    type: 'blog',
+    kind: 'blog',
+    title: 'Boosting Angular Web Worker HTTP Performance',
+    description: 'Zero-copy transferables and smart routing.',
+    url: '/blog/worker-http-performance-boost',
+    icon: '📝',
+  },
+];
 
 const MOCK_POST: BlogPostData = {
   meta: {
@@ -24,11 +41,16 @@ describe('BlogPostComponent', () => {
   const originalClipboard = navigator.clipboard;
   let announceMock: ReturnType<typeof vi.fn>;
   let writeTextMock: ReturnType<typeof vi.fn>;
+  let searchOpenMock: ReturnType<typeof vi.fn>;
+  let searchSuggestionsMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.useFakeTimers();
+    window.localStorage.removeItem('ah-preferred-pm');
     announceMock = vi.fn();
     writeTextMock = vi.fn().mockResolvedValue(undefined);
+    searchOpenMock = vi.fn();
+    searchSuggestionsMock = vi.fn().mockResolvedValue(MOCK_SUGGESTIONS);
 
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: writeTextMock },
@@ -43,6 +65,13 @@ describe('BlogPostComponent', () => {
           provide: LiveAnnouncerService,
           useValue: { announce: announceMock, clear: vi.fn() },
         },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
       ],
     });
   });
@@ -50,6 +79,7 @@ describe('BlogPostComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    window.localStorage.removeItem('ah-preferred-pm');
     Object.defineProperty(navigator, 'clipboard', {
       value: originalClipboard,
       configurable: true,
@@ -97,6 +127,45 @@ describe('BlogPostComponent', () => {
 
     vi.advanceTimersByTime(2000);
     expect(copyBtn.textContent).toBe('Copy');
+  });
+
+  it('guards rapid clicks on .copy-btn so the label restores to Copy instead of locking on Copied!', async () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', createPostData());
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    expect(copyBtn.textContent).toBe('Copy');
+
+    // First click
+    copyBtn.click();
+    await Promise.resolve();
+    expect(copyBtn.textContent).toBe('Copied!');
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+
+    // Second click 500ms later (while label is already "Copied!")
+    vi.advanceTimersByTime(500);
+    copyBtn.click();
+    await Promise.resolve();
+    expect(copyBtn.textContent).toBe('Copied!');
+    expect(writeTextMock).toHaveBeenCalledTimes(2);
+    expect(announceMock).toHaveBeenCalledTimes(2);
+
+    // 1500ms later (2000ms since first click, 1500ms since second): still Copied!
+    vi.advanceTimersByTime(1500);
+    expect(copyBtn.textContent).toBe('Copied!');
+
+    // 500ms later (2000ms since second click): restores original "Copy" label
+    vi.advanceTimersByTime(500);
+    expect(copyBtn.textContent).toBe('Copy');
+
+    // Clicking again and destroying before timeout clears active timers cleanly
+    copyBtn.click();
+    await Promise.resolve();
+    expect(copyBtn.textContent).toBe('Copied!');
+    fixture.destroy();
+    vi.advanceTimersByTime(2000);
+    expect(copyBtn.textContent).toBe('Copied!');
   });
 
   it('ignores clicks outside .copy-btn', async () => {
@@ -442,7 +511,7 @@ describe('BlogPostComponent', () => {
     expect(errorView).not.toBeNull();
     expect(errorView?.getAttribute('role')).toBe('alert');
     expect(errorView?.textContent).toContain("Couldn't load this article");
-    expect(el.querySelector('[data-testid="blog-post-not-found"]')).toBeNull();
+    expect(el.querySelector('[data-testid="not-found-view"]')).toBeNull();
 
     const retryBtn = el.querySelector<HTMLButtonElement>('[data-testid="blog-post-retry-btn"]');
     expect(retryBtn?.textContent?.trim()).toBe('Retry');
@@ -453,19 +522,50 @@ describe('BlogPostComponent', () => {
     });
   });
 
-  it('renders Article not found state when resolution is not-found', () => {
+  it('renders scoped NotFoundComponent with requested path, Search Docs, and suggestions when resolution is not-found', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       status: 'not-found',
       slug: 'unknown-slug',
     });
     fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const notFoundView = el.querySelector('[data-testid="blog-post-not-found"]');
+    const notFoundView = el.querySelector('[data-testid="not-found-view"]');
     expect(notFoundView).not.toBeNull();
-    expect(notFoundView?.textContent).toContain('Article not found');
+    // Scoped mode avoids duplicate <main> inside BlogPostComponent's <main>
+    expect(el.querySelectorAll('main').length).toBe(1);
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/blog/unknown-slug',
+    );
+    expect(el.querySelector('[data-testid="not-found-search-btn"]')?.textContent?.trim()).toBe(
+      'Search Docs',
+    );
+    expect(el.querySelector('[data-testid="suggested-matches-card"]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(1);
     expect(el.querySelector('[data-testid="blog-post-error"]')).toBeNull();
+
+    // Clicking Search Docs triggers SearchService.open()
+    el.querySelector<HTMLButtonElement>('[data-testid="not-found-search-btn"]')?.click();
+    expect(searchOpenMock).toHaveBeenCalledTimes(1);
+
+    // Updating to a second missing slug updates the requested URL pill and reloads suggestions
+    fixture.componentRef.setInput('post', {
+      status: 'not-found',
+      slug: 'another-missing-slug',
+    });
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/blog/another-missing-slug',
+    );
+    expect(searchSuggestionsMock).toHaveBeenCalledWith('another slug', 4);
   });
 
   it('defaults to not-found when post input and route data are null and skips copyPostLink with empty URL', () => {
@@ -490,6 +590,13 @@ describe('BlogPostComponent', () => {
         {
           provide: LiveAnnouncerService,
           useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
         },
         { provide: RESPONSE_INIT, useValue: responseInit },
       ],
@@ -540,7 +647,7 @@ describe('BlogPostComponent', () => {
     expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=zero-copy');
   });
 
-  it('renders compact sidebar and mobile install cards with one-click copy and LiveAnnouncer feedback', async () => {
+  it('renders compact sidebar and mobile install cards synced with PackageManagerService and LiveAnnouncer feedback', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -557,8 +664,13 @@ describe('BlogPostComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
     expect(sidebarCard).not.toBeNull();
-    expect(sidebarCard?.textContent).toContain('npm i @angular-helpers/worker-http');
+    expect(mobileBar).not.toBeNull();
+    expect(sidebarCard?.textContent).toContain('pnpm');
+    expect(sidebarCard?.textContent).toContain('pnpm add @angular-helpers/worker-http');
+    expect(mobileBar?.textContent).toContain('pnpm add @angular-helpers/worker-http');
+    expect(mobileBar?.querySelector('button')?.textContent?.trim()).toBe('Copy pnpm');
     expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
     expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
 
@@ -568,8 +680,8 @@ describe('BlogPostComponent', () => {
     await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith('npm i @angular-helpers/worker-http');
-    expect(announceMock).toHaveBeenCalledWith('npm install command copied to clipboard');
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/worker-http');
+    expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
     expect(fixture.componentInstance.copiedInstall()).toBe(true);
 
     vi.advanceTimersByTime(2000);
@@ -585,6 +697,89 @@ describe('BlogPostComponent', () => {
     const desktopToc = el.querySelector('aside nav[aria-label="On this page"]');
     expect(desktopToc).not.toBeNull();
     expect(desktopToc?.querySelectorAll('a').length).toBe(2);
+  });
+
+  it('syncs mobile bar, desktop sidebar, clipboard payload, and announcements across all package managers and resets copied state on switch', async () => {
+    const pmService = TestBed.inject(PackageManagerService);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'performance'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const expectedCommands: Record<PackageManager, string> = {
+      'ng add': 'ng add @angular-helpers/worker-http',
+      pnpm: 'pnpm add @angular-helpers/worker-http',
+      npm: 'npm install @angular-helpers/worker-http',
+      yarn: 'yarn add @angular-helpers/worker-http',
+      bun: 'bun add @angular-helpers/worker-http',
+    };
+
+    for (const pm of PACKAGE_MANAGERS) {
+      pmService.setPackageManager(pm);
+      fixture.detectChanges();
+
+      const expectedCommand = expectedCommands[pm];
+      const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
+      const mobileCode = mobileBar?.querySelector('code');
+      const mobileBtn = mobileBar?.querySelector<HTMLButtonElement>('button');
+      const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+      const sidebarCode = sidebarCard?.querySelector('code');
+      const sidebarBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+
+      expect(fixture.componentInstance.copiedInstall()).toBe(false);
+      expect(mobileCode?.textContent?.trim()).toBe(expectedCommand);
+      expect(mobileBtn?.textContent?.trim()).toBe(`Copy ${pm}`);
+      expect(mobileBtn?.getAttribute('aria-label')).toBe(
+        `Copy ${pm} install command for @angular-helpers/worker-http`,
+      );
+      expect(sidebarCard?.textContent).toContain(pm);
+      expect(sidebarCode?.textContent?.trim()).toBe(expectedCommand);
+      expect(sidebarBtn?.getAttribute('aria-label')).toBe(
+        `Copy ${pm} install command for @angular-helpers/worker-http`,
+      );
+
+      writeTextMock.mockClear();
+      announceMock.mockClear();
+
+      mobileBtn?.click();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(writeTextMock).toHaveBeenCalledWith(expectedCommand);
+      expect(announceMock).toHaveBeenCalledWith(`${pm} install command copied to clipboard`);
+      expect(fixture.componentInstance.copiedInstall()).toBe(true);
+    }
+
+    // Switching package manager resets copiedInstall immediately
+    pmService.setPackageManager('yarn');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+
+    // Copying and then switching to a post with a different related package also resets copiedInstall
+    el.querySelector<HTMLButtonElement>('aside [data-purpose="install-card"] button')?.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copiedInstall()).toBe(true);
+
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-post',
+        tags: ['core', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+    expect(el.querySelector('aside [data-purpose="install-card"] code')?.textContent?.trim()).toBe(
+      'yarn add @angular-helpers/core',
+    );
   });
 
   it('renders Continue reading section below Share footer with links to adjacent and related posts', () => {

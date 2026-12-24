@@ -16,7 +16,13 @@
     "hmac",
     "serialization",
     "toon",
-    "performance"
+    "performance",
+    "backend",
+    "esbuild-plugin",
+    "realtime",
+    "serializer",
+    "streams-polyfill",
+    "transport"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",
