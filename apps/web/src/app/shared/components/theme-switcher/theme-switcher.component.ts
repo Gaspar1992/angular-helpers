@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { type ThemePreference, ThemeService } from '../../../core/services/theme.service';
+import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
+import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 interface ThemeOption {
   readonly id: ThemePreference;
@@ -25,11 +27,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
 
 @Component({
   selector: 'app-theme-switcher',
-  imports: [NgTemplateOutlet],
-  host: {
-    '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'onEscapeKey()',
-  },
+  imports: [NgTemplateOutlet, PopupDismissDirective, RovingFocusDirective],
   template: `
     @if (variant() === 'segmented') {
       <div class="px-5 py-4 border-t border-border-subtle">
@@ -42,6 +40,9 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
         <div
           role="radiogroup"
           aria-labelledby="mobile-theme-label"
+          appRovingFocus="both"
+          itemSelector="[role='radio']"
+          (activeIndexChange)="onRadioIndexChange($event)"
           class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-base-content/[0.04] border border-border-subtle"
         >
           @for (option of options; track option.id) {
@@ -49,9 +50,10 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
               type="button"
               role="radio"
               [attr.aria-checked]="theme.preference() === option.id"
+              [attr.tabindex]="theme.preference() === option.id ? 0 : -1"
               class="flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
               [class.bg-primary/15]="theme.preference() === option.id"
-              [class.text-primary]="theme.preference() === option.id"
+              [class.text-pill-active-text]="theme.preference() === option.id"
               [class.shadow-xs]="theme.preference() === option.id"
               [class.text-base-content/75]="theme.preference() !== option.id"
               [class.hover:text-base-content]="theme.preference() !== option.id"
@@ -68,7 +70,12 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
         </div>
       </div>
     } @else {
-      <div class="relative">
+      <div
+        class="relative"
+        [appPopupDismiss]="menuOpen()"
+        [restoreFocusTarget]="triggerButton"
+        (popupDismiss)="closeMenu(false)"
+      >
         <button
           #triggerButton
           type="button"
@@ -84,7 +91,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
           [attr.aria-label]="triggerAriaLabel()"
           aria-haspopup="menu"
           [attr.aria-expanded]="menuOpen()"
-          aria-controls="theme-switcher-menu"
+          [attr.aria-controls]="menuOpen() ? 'theme-switcher-menu' : null"
           (click)="toggleMenu()"
           (keydown)="onTriggerKeydown($event)"
         >
@@ -106,10 +113,11 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
                 #menuItem
                 type="button"
                 role="menuitemradio"
+                tabindex="-1"
                 [attr.aria-checked]="theme.preference() === option.id"
                 class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
                 [class.bg-primary/10]="theme.preference() === option.id"
-                [class.text-primary]="theme.preference() === option.id"
+                [class.text-pill-active-text]="theme.preference() === option.id"
                 [class.text-base-content/75]="theme.preference() !== option.id"
                 [class.hover:bg-base-content/[0.06]]="theme.preference() !== option.id"
                 [class.hover:text-base-content]="theme.preference() !== option.id"
@@ -217,7 +225,6 @@ export class ThemeSwitcherComponent {
 
   protected readonly theme = inject(ThemeService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   protected readonly options = THEME_OPTIONS;
   protected readonly menuOpen = signal(false);
@@ -307,18 +314,11 @@ export class ThemeSwitcherComponent {
     }
   }
 
-  protected onDocumentClick(event: MouseEvent): void {
-    if (!this.menuOpen()) {
-      return;
+  protected onRadioIndexChange(index: number): void {
+    const option = this.options[index];
+    if (option) {
+      this.selectTheme(option.id, false);
     }
-    const target = event.target as Node | null;
-    if (target && !this.hostRef.nativeElement.contains(target)) {
-      this.closeMenu(false);
-    }
-  }
-
-  protected onEscapeKey(): void {
-    this.closeMenu(true);
   }
 
   private openMenuAndFocus(targetIndex?: number): void {

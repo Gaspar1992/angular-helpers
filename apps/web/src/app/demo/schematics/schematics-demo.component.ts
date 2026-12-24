@@ -272,7 +272,7 @@ function toPascalCase(dasherized: string): string {
             </code>
             <button
               type="button"
-              class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-base-content/15 text-xs font-bold text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+              class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-xs font-bold text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
               [class.text-success]="copied()"
               data-testid="schematics-copy-command"
               (click)="copyCliCommand()"

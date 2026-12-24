@@ -91,7 +91,7 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
                 <path d="m21 21-4.3-4.3" />
               </svg>
               <div
-                class="flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:border-primary transition-colors"
+                class="search-input-container flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary transition-colors"
               >
                 <input
                   #searchInput
@@ -174,7 +174,7 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
             }
           </div>
 
-          @if (search.searching()) {
+          @if (search.searching() || isPendingQuery()) {
             <div class="search-progress-bar"></div>
           }
 
@@ -270,6 +270,27 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
                     >
                   </a>
                 }
+              </div>
+            } @else if (hasQuery && isPendingQuery()) {
+              <div class="py-2 px-1.5 space-y-2" aria-busy="true" data-search-loading>
+                <div class="pb-1 flex items-center justify-between">
+                  <span
+                    class="text-[11px] font-semibold tracking-[0.08em] uppercase text-base-content/70"
+                  >
+                    Searching…
+                  </span>
+                </div>
+                <div class="space-y-1.5" aria-hidden="true">
+                  @for (row of [1, 2, 3]; track row) {
+                    <div class="p-3 rounded-xl border border-base-content/10 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <div class="h-4 w-36 rounded bg-base-content/10 animate-pulse"></div>
+                        <div class="h-4 w-14 rounded bg-base-content/10 animate-pulse"></div>
+                      </div>
+                      <div class="h-3 w-4/5 rounded bg-base-content/10 animate-pulse"></div>
+                    </div>
+                  }
+                </div>
               </div>
             } @else if (hasQuery) {
               <div class="py-6 px-2 space-y-6">
@@ -477,6 +498,12 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
           background-position: -200% 0;
         }
       }
+      @media (forced-colors: active) {
+        .search-input-container:focus-within {
+          outline: 2px solid Highlight;
+          outline-offset: 2px;
+        }
+      }
     `,
   ],
 })
@@ -495,6 +522,14 @@ export class SearchModalComponent {
   readonly selectedCategory = linkedSignal({
     source: () => this.search.isOpen(),
     computation: (): SearchFilterCategory => 'all',
+  });
+
+  readonly isPendingQuery = computed(() => {
+    const normalizedQuery = this.search.query().toLowerCase().trim();
+    if (!normalizedQuery) {
+      return false;
+    }
+    return this.search.searching() || this.search.settledQuery() !== normalizedQuery;
   });
 
   readonly filteredResults = computed<SearchResult[]>(() => {
@@ -522,7 +557,7 @@ export class SearchModalComponent {
 
     // Announce search result counts and empty states via role="status"
     effect(() => {
-      if (!this.search.isOpen() || this.search.searching()) {
+      if (!this.search.isOpen() || this.isPendingQuery()) {
         return;
       }
       const query = this.search.query().trim();
@@ -632,7 +667,7 @@ export class SearchModalComponent {
         return 'bg-warning/10 text-warning border-warning/30';
       case 'guide':
       case 'blog':
-        return 'bg-secondary/10 text-secondary border-secondary/30';
+        return 'bg-secondary/10 text-badge-secondary-text border-secondary/30';
       default:
         return this.getTypeClass(res.type);
     }

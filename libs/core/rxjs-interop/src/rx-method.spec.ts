@@ -46,18 +46,18 @@ describe('rxMethod', () => {
       // Signal input
       const count = signal(10);
       const sigRef = runner(count);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10]);
 
       count.set(20);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
 
       sigRef.destroy();
       // Second destroy is safe
       sigRef.destroy();
       count.set(30);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
 
       // Observable input
@@ -168,15 +168,15 @@ describe('rxMethod', () => {
       );
 
       runner(query);
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(50);
 
       query.set('ab');
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(50);
 
       query.set('abc');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([]);
 
       vi.advanceTimersByTime(100);
@@ -203,15 +203,15 @@ describe('rxMethod', () => {
       );
 
       runner(source);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       unrelated.set(1);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       source.set('b');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0', 'b:1']);
     });
   });
@@ -252,11 +252,11 @@ describe('rxMethod', () => {
       );
 
       runner(source);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1]);
 
       source.set(2);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1]);
 
       // Synchronous completion inside generator before effect runs
@@ -300,12 +300,12 @@ describe('rxMethod', () => {
 
     const src = signal('hello');
     runner(src, { injector: sigCallInjector });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
 
     sigCallInjector.destroy();
     src.set('after-sig-destroy');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
 
     const obs$ = new Subject<string>();
@@ -344,14 +344,14 @@ describe('rxMethod', () => {
     runner(sig);
     runner(obs$);
     runner(3);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual([2, 3, 1]);
 
     childInjector.destroy();
     expect(obsUnsubscribed).toBe(true);
 
     sig.set(10);
-    TestBed.flushEffects();
+    TestBed.tick();
 
     const postDestroyRef = runner(99);
     postDestroyRef.destroy();
@@ -373,9 +373,9 @@ describe('rxMethod', () => {
       const stream$ = new Subject<string>();
       const ref3 = runner(stream$);
 
-      TestBed.flushEffects();
+      TestBed.tick();
       src.set('updated');
-      TestBed.flushEffects();
+      TestBed.tick();
       stream$.next('emitted');
 
       ref1.destroy();
