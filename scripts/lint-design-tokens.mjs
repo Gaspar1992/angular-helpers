@@ -173,7 +173,7 @@ function lintFile(absPath) {
           file: relPath,
           line: lineNum,
           rule: 'no-unthemed-white-gradient',
-          message: `Unthemed white gradient stop "${match[0]}" found; use shared ".ah-title-gradient" or ".ah-stat-gradient" utilities instead.`,
+          message: `Unthemed white gradient stop "${match[0]}" found; use shared ".text-gradient-display" or ".text-gradient-stat" utilities instead.`,
         });
       }
       for (const match of line.matchAll(DARK_ONLY_PASTEL_TEXT_RE)) {

@@ -643,8 +643,13 @@ export function resolveDocsDemo(
   }
 
   const sectionMap = SECTION_DEMO_LOADER_MAPS[section];
-  const load = sectionMap?.[serviceId] ?? SECTION_DEMO_LOADERS[section];
-  return load ? { id: serviceId, section, load } : null;
+  if (sectionMap) {
+    const load = sectionMap[serviceId];
+    return load ? { id: serviceId, section, load } : null;
+  }
+
+  const sectionLoader = SECTION_DEMO_LOADERS[section];
+  return sectionLoader ? { id: serviceId, section, load: sectionLoader } : null;
 }
 
 export const DOCS_DEMO_RESOLVER = new InjectionToken<DocsDemoResolver>('DOCS_DEMO_RESOLVER', {

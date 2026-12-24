@@ -56,10 +56,7 @@ import {
               class="text-4xl sm:text-5xl lg:text-[3.25rem] font-black leading-[1.08] tracking-tight text-balance text-base-content m-0"
             >
               The Modular Toolkit for
-              <span
-                class="hero-accent block text-transparent bg-clip-text bg-gradient-to-r from-base-content via-primary to-accent mt-1"
-                >Modern Angular.</span
-              >
+              <span class="hero-accent block text-gradient-display mt-1">Modern Angular.</span>
             </h1>
 
             <p
@@ -149,7 +146,7 @@ import {
             </div>
             <h2
               id="packages-title"
-              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance ah-title-gradient pb-1"
+              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance text-gradient-display pb-1"
             >
               Nine packages. <br class="sm:hidden" />Zero bloat.
             </h2>
@@ -447,7 +444,7 @@ import {
             </div>
             <h2
               id="cta-title"
-              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance ah-title-gradient pb-1 relative z-10"
+              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance text-gradient-display pb-1 relative z-10"
             >
               Ready to scale?
             </h2>
@@ -544,13 +541,6 @@ import {
       .ambient-glow,
       .cta-glow {
         display: none;
-      }
-      .hero-accent,
-      .bento-title,
-      .cta-title {
-        background: none;
-        color: CanvasText;
-        -webkit-text-fill-color: CanvasText;
       }
     }
   `,
