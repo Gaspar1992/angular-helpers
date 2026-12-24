@@ -360,4 +360,237 @@ describe('validate-linkedin-content', () => {
       `Expected TS2345 for injectWorkerPool(() => ...), got: ${tsResult.errors.join('; ')}`,
     );
   });
+
+  it('accepts valid package docs routes and demo routes from packages.data.ts', () => {
+    const dir = createTempDir();
+    const demoUrl =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0';
+
+    writeDraft(
+      dir,
+      'browser-web-apis',
+      'v22.11.0',
+      'en',
+      `${makeValidDraft({
+        pkg: 'browser-web-apis',
+        release: 'v22.11.0',
+        lang: 'en',
+        targetUrl: demoUrl,
+      })}\nDemo: ${demoUrl}\n`,
+    );
+    writeDraft(
+      dir,
+      'browser-web-apis',
+      'v22.11.0',
+      'es',
+      `${makeValidDraft({
+        pkg: 'browser-web-apis',
+        release: 'v22.11.0',
+        lang: 'es',
+        targetUrl: demoUrl,
+      })}\nDemo: ${demoUrl}\n`,
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('accepts valid single-package blog routes whose frontmatter package matches the draft', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'security-deep-dive.md'),
+      "---\ntitle: 'Security Deep Dive'\npackage: 'security'\ntags: ['security', 'angular']\n---\n\n# Security\n",
+      'utf8',
+    );
+    const blogUrl =
+      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
+
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'en',
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: blogUrl }),
+    );
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'es',
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'es', targetUrl: blogUrl }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('rejects drafts targeting a wrong-package docs route or inline site URL', () => {
+    const dir = createTempDir();
+    const wrongDocsUrl =
+      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
+    const validSecurityUrl =
+      'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
+
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'en',
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: wrongDocsUrl }),
+    );
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'es',
+      `${makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0',
+        lang: 'es',
+        targetUrl: validSecurityUrl,
+      })}\nDocs: ${wrongDocsUrl}\n`,
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('target_url') && e.includes('/docs/storage')),
+      `Expected wrong-package target_url error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('inline URL') && e.includes('/docs/storage')),
+      `Expected wrong-package inline URL error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts targeting a blog post bound to a different package', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'browser-apis-post.md'),
+      "---\ntitle: 'Browser APIs'\npackage: 'browser-web-apis'\ntags: ['browser-web-apis']\n---\n\n# Post\n",
+      'utf8',
+    );
+    const mismatchedBlogUrl =
+      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0';
+
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl: mismatchedBlogUrl,
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl: mismatchedBlogUrl,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('/blog/browser-apis-post') &&
+          e.includes('bound to package "browser-web-apis"') &&
+          e.includes('expected "storage"'),
+      ),
+      `Expected mismatched blog package error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts targeting an opted-out umbrella blog post (package: none)', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'umbrella-release.md'),
+      "---\ntitle: 'Umbrella Release'\npackage: 'none'\ntags:\n  [\n    'release',\n    'browser-web-apis',\n    'security',\n  ]\n---\n\n# Release\n",
+      'utf8',
+    );
+    const umbrellaUrl =
+      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0';
+
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.11.0',
+      'en',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.11.0',
+        lang: 'en',
+        targetUrl: umbrellaUrl,
+      }),
+    );
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.11.0',
+      'es',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.11.0',
+        lang: 'es',
+        targetUrl: umbrellaUrl,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('/blog/umbrella-release') && e.includes('package: none'),
+      ),
+      `Expected opted-out umbrella blog error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects bilingual pairs when en.md and es.md target different normalized paths', () => {
+    const dir = createTempDir();
+    const docsUrl =
+      'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0';
+    const demoUrl =
+      'https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0';
+
+    writeDraft(
+      dir,
+      'worker-http',
+      'v22.8.0',
+      'en',
+      makeValidDraft({ pkg: 'worker-http', release: 'v22.8.0', lang: 'en', targetUrl: docsUrl }),
+    );
+    writeDraft(
+      dir,
+      'worker-http',
+      'v22.8.0',
+      'es',
+      makeValidDraft({ pkg: 'worker-http', release: 'v22.8.0', lang: 'es', targetUrl: demoUrl }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('Target URL path mismatch') &&
+          e.includes('/docs/worker-http') &&
+          e.includes('/demo/worker-http'),
+      ),
+      `Expected target URL path mismatch error, got: ${result.errors.join('; ')}`,
+    );
+  });
 });

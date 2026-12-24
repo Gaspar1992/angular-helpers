@@ -4,7 +4,7 @@ release: 22.8.0
 lang: en
 title: 'Composable provideStorage(with*()) and secondary entry points in Angular 22'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0'
 image: 'apps/web/public/assets/social/spotlights/storage.png'
 tags: ['Angular', 'IndexedDB', 'TreeShaking', 'Signals', 'Architecture']
 ---
@@ -37,7 +37,7 @@ const users = new EntityStore<string, { id: string; name: string }>({ idKey: 'id
 const activeUser = users.entitySignal('user-42'); // Only triggers when 'user-42' changes
 ```
 
-Full release notes & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0
+Full Storage documentation & API reference:
+https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0
 
 #Angular #IndexedDB #TreeShaking #Signals #Architecture

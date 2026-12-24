@@ -38,6 +38,10 @@ export const PUBLISHED_PACKAGES = Object.freeze([
 ]);
 
 const SPOTLIGHTS_DIR_PREFIX = 'apps/web/public/assets/social/spotlights/';
+const SITE_ORIGIN = 'https://gaspar1992.github.io';
+const SITE_BASE_PATH = '/angular-helpers';
+const PACKAGE_OPT_OUT = 'none';
+const PACKAGES_DATA_REL_PATH = 'apps/web/src/app/core/config/packages.data.ts';
 
 const ALLOWED_STATUSES = new Set(['draft', 'ready', 'published']);
 
@@ -107,6 +111,235 @@ export function parseFrontmatter(content) {
   return { frontmatter, body };
 }
 
+function normalizePackageIdentifier(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@angular-helpers\//, '');
+}
+
+function normalizeRoutePath(routePath) {
+  const trimmed = String(routePath ?? '').trim();
+  if (!trimmed) return null;
+  const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (withLeadingSlash.length > 1 && withLeadingSlash.endsWith('/')) {
+    return withLeadingSlash.replace(/\/+$/, '');
+  }
+  return withLeadingSlash;
+}
+
+export function extractNormalizedSitePath(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  if (
+    parsed.origin !== SITE_ORIGIN ||
+    (parsed.pathname !== SITE_BASE_PATH && !parsed.pathname.startsWith(`${SITE_BASE_PATH}/`))
+  ) {
+    return { isSiteUrl: false, routePath: null };
+  }
+
+  const relativePath = parsed.pathname.slice(SITE_BASE_PATH.length) || '/';
+  return {
+    isSiteUrl: true,
+    routePath: normalizeRoutePath(relativePath),
+  };
+}
+
+export function loadPackageRoutes(repoRoot = process.cwd()) {
+  const routesByPackage = new Map();
+  const packagesDataPath = path.resolve(repoRoot, PACKAGES_DATA_REL_PATH);
+
+  if (fs.existsSync(packagesDataPath)) {
+    const content = fs.readFileSync(packagesDataPath, 'utf8');
+    const entryPattern =
+      /name:\s*['"]([a-z0-9-]+)['"][\s\S]*?docsLink:\s*['"]([^'"]+)['"][\s\S]*?demoLink:\s*(?:['"]([^'"]+)['"]|null)/g;
+    for (const match of content.matchAll(entryPattern)) {
+      const [, pkgName, docsLink, demoLink] = match;
+      routesByPackage.set(pkgName, {
+        docsLink: normalizeRoutePath(docsLink),
+        demoLink: demoLink ? normalizeRoutePath(demoLink) : null,
+      });
+    }
+  }
+
+  for (const pkg of PUBLISHED_PACKAGES) {
+    if (!routesByPackage.has(pkg)) {
+      routesByPackage.set(pkg, {
+        docsLink: `/docs/${pkg}`,
+        demoLink: pkg === 'browser-web-apis' ? '/demo/browser-apis' : `/demo/${pkg}`,
+      });
+    }
+  }
+
+  return routesByPackage;
+}
+
+function parseBlogFrontmatter(raw) {
+  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    return { hasFrontmatter: false, tags: [], package: undefined };
+  }
+
+  const lines = match[1].split(/\r?\n/);
+  let tags = [];
+  let pkg;
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+
+    const key = line.slice(0, colonIdx).trim();
+    const value = line.slice(colonIdx + 1).trim();
+
+    if (key === 'tags') {
+      if (value === '') {
+        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
+          const bracketLines = [];
+          while (idx + 1 < lines.length) {
+            idx += 1;
+            bracketLines.push(lines[idx].trim());
+            if (lines[idx].includes(']')) break;
+          }
+          tags = bracketLines
+            .join(' ')
+            .replace(/^\[|\]$/g, '')
+            .split(',')
+            .map((t) => stripQuotes(t))
+            .filter(Boolean);
+        } else {
+          const listTags = [];
+          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
+            idx += 1;
+            const tag = stripQuotes(lines[idx].replace(/^\s*-\s+/, ''));
+            if (tag) listTags.push(tag);
+          }
+          tags = listTags;
+        }
+      } else {
+        tags = value
+          .replace(/^\[|\]$/g, '')
+          .split(',')
+          .map((t) => stripQuotes(t))
+          .filter(Boolean);
+      }
+    } else if (key === 'package') {
+      pkg = stripQuotes(value);
+    }
+  }
+
+  return { hasFrontmatter: true, tags, package: pkg };
+}
+
+function resolveBlogPostPackage(frontmatter) {
+  const normalizedPkg = frontmatter.package ? normalizePackageIdentifier(frontmatter.package) : '';
+  if (normalizedPkg === PACKAGE_OPT_OUT) {
+    return { optedOut: true, resolvedPkg: null };
+  }
+
+  if (normalizedPkg) {
+    return { optedOut: false, resolvedPkg: normalizedPkg };
+  }
+
+  for (const tag of frontmatter.tags ?? []) {
+    const candidate = normalizePackageIdentifier(tag);
+    if (PUBLISHED_PACKAGES.includes(candidate)) {
+      return { optedOut: false, resolvedPkg: candidate };
+    }
+  }
+
+  return { optedOut: false, resolvedPkg: null };
+}
+
+function matchesRoutePrefix(routePath, baseRoute) {
+  if (!baseRoute) return false;
+  return routePath === baseRoute || routePath.startsWith(`${baseRoute}/`);
+}
+
+function validateTargetRoute(
+  rawUrl,
+  label,
+  expectedPkg,
+  filePath,
+  { packageRoutes, blogDir },
+  errors,
+) {
+  if (!expectedPkg || !PUBLISHED_PACKAGES.includes(expectedPkg)) {
+    return;
+  }
+
+  const siteInfo = extractNormalizedSitePath(rawUrl);
+  if (!siteInfo) {
+    return;
+  }
+
+  const routes = packageRoutes.get(expectedPkg) ?? {
+    docsLink: `/docs/${expectedPkg}`,
+    demoLink: expectedPkg === 'browser-web-apis' ? '/demo/browser-apis' : `/demo/${expectedPkg}`,
+  };
+
+  if (!siteInfo.isSiteUrl || !siteInfo.routePath) {
+    errors.push(
+      `${filePath}: ${label} must target ${SITE_ORIGIN}${SITE_BASE_PATH}${routes.docsLink}, ${routes.demoLink ?? `/demo/${expectedPkg}`}, or a blog post for "${expectedPkg}"`,
+    );
+    return;
+  }
+
+  const { routePath } = siteInfo;
+  if (
+    matchesRoutePrefix(routePath, routes.docsLink) ||
+    matchesRoutePrefix(routePath, routes.demoLink)
+  ) {
+    return;
+  }
+
+  const blogMatch = routePath.match(/^\/blog\/([a-z0-9-]+)$/);
+  if (blogMatch) {
+    const slug = blogMatch[1];
+    const blogPostPath = path.join(blogDir, `${slug}.md`);
+    if (!fs.existsSync(blogPostPath)) {
+      errors.push(
+        `${filePath}: ${label} targets blog post "/blog/${slug}" which does not exist at "${blogPostPath}"`,
+      );
+      return;
+    }
+
+    const blogRaw = fs.readFileSync(blogPostPath, 'utf8');
+    const blogFrontmatter = parseBlogFrontmatter(blogRaw);
+    const { optedOut, resolvedPkg } = resolveBlogPostPackage(blogFrontmatter);
+
+    if (optedOut) {
+      errors.push(
+        `${filePath}: ${label} targets opted-out umbrella blog post "/blog/${slug}" (package: none), expected a "${expectedPkg}" landing page`,
+      );
+      return;
+    }
+
+    if (resolvedPkg !== expectedPkg) {
+      errors.push(
+        `${filePath}: ${label} targets blog post "/blog/${slug}" bound to package "${resolvedPkg ?? 'none'}", expected "${expectedPkg}"`,
+      );
+    }
+    return;
+  }
+
+  const allowedTargets = [routes.docsLink, routes.demoLink, `/blog/<${expectedPkg}-post>`]
+    .filter(Boolean)
+    .join(', ');
+  errors.push(
+    `${filePath}: ${label} targets route "${routePath}" which does not match package "${expectedPkg}" (allowed: ${allowedTargets})`,
+  );
+}
+
 function validateUtmUrl(rawUrl, label, filePath, errors) {
   let parsed;
   try {
@@ -138,6 +371,8 @@ function validateDraftFile({
   expectedRelease,
   expectedLang,
   repoRoot,
+  packageRoutes,
+  blogDir,
   errors,
 }) {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -198,7 +433,16 @@ function validateDraftFile({
   }
 
   if (frontmatter.target_url) {
-    validateUtmUrl(String(frontmatter.target_url), 'target_url', filePath, errors);
+    const targetUrl = String(frontmatter.target_url);
+    validateUtmUrl(targetUrl, 'target_url', filePath, errors);
+    validateTargetRoute(
+      targetUrl,
+      'target_url',
+      expectedPkg,
+      filePath,
+      { packageRoutes, blogDir },
+      errors,
+    );
   }
 
   if (frontmatter.image) {
@@ -237,6 +481,14 @@ function validateDraftFile({
   const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
   for (const match of bodyUrls) {
     validateUtmUrl(match[0], `inline URL "${match[0]}"`, filePath, errors);
+    validateTargetRoute(
+      match[0],
+      `inline URL "${match[0]}"`,
+      expectedPkg,
+      filePath,
+      { packageRoutes, blogDir },
+      errors,
+    );
   }
 
   for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
@@ -281,6 +533,7 @@ export function validateContentBank({
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
+  const packageRoutes = loadPackageRoutes(repoRoot);
   let checkedPairs = 0;
   let checkedSnippets = 0;
 
@@ -344,6 +597,8 @@ export function validateContentBank({
         expectedRelease: relEntry.name,
         expectedLang: 'en',
         repoRoot,
+        packageRoutes,
+        blogDir,
         errors,
       });
 
@@ -353,6 +608,8 @@ export function validateContentBank({
         expectedRelease: relEntry.name,
         expectedLang: 'es',
         repoRoot,
+        packageRoutes,
+        blogDir,
         errors,
       });
 
@@ -362,6 +619,15 @@ export function validateContentBank({
         }
         if (enMeta.release !== esMeta.release) {
           errors.push(`${releaseDir}: Release mismatch between en.md and es.md`);
+        }
+        if (enMeta.target_url && esMeta.target_url) {
+          const enSite = extractNormalizedSitePath(String(enMeta.target_url));
+          const esSite = extractNormalizedSitePath(String(esMeta.target_url));
+          if (enSite?.routePath && esSite?.routePath && enSite.routePath !== esSite.routePath) {
+            errors.push(
+              `${releaseDir}: Target URL path mismatch between en.md ("${enSite.routePath}") and es.md ("${esSite.routePath}")`,
+            );
+          }
         }
       }
 

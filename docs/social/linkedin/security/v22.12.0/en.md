@@ -4,7 +4,7 @@ release: 22.12.0
 lang: en
 title: 'Pure tree-shakable client security in Angular 22 with provideSecurity(with*())'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0'
 image: 'apps/web/public/assets/social/spotlights/security.png'
 tags: ['Angular', 'Security', 'TreeShaking', 'Signals', 'TypeScript']
 ---
@@ -65,7 +65,7 @@ Why this architecture matters:
 - `SessionIdleService` no longer requires `NgZone` — fully zoneless compatible.
 - `injectSessionIdle()` automatically stops monitoring on `DestroyRef`.
 
-Full breakdown & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0
+Full Security documentation & API reference:
+https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0
 
 #Angular #Security #TreeShaking #Signals #TypeScript

@@ -4,14 +4,14 @@ release: 22.11.0
 lang: en
 title: 'SSR-safe Browser Web APIs and accessible live announcements in Angular 22'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0'
 image: 'apps/web/public/assets/social/spotlights/browser-web-apis.png'
 tags: ['Angular', 'BrowserAPIs', 'Signals', 'Accessibility', 'SSR', 'TypeScript']
 ---
 
 Browser APIs like Geolocation, Fullscreen, and ARIA live announcements are notoriously awkward in Angular SSR apps: you end up scattering `isPlatformBrowser()` checks, manual DOM listeners, and `ngOnDestroy` cleanups across components.
 
-In `@angular-helpers/browser-web-apis@22.11.0`, we removed legacy deprecated wrappers, added `{ injector }` support across all 40 helpers, introduced structured `BrowserApiError`, and shipped the dedicated `@angular-helpers/browser-web-apis/a11y` entry point:
+In `@angular-helpers/browser-web-apis@22.11.0`, we removed legacy deprecated wrappers, added `{ injector }` support across all 43 helpers, introduced structured `BrowserApiError`, and shipped the dedicated `@angular-helpers/browser-web-apis/a11y` entry point:
 
 ```typescript
 import { Component, inject } from '@angular/core';
@@ -49,7 +49,7 @@ Why this pattern works well in zoneless Angular 22:
 - Server renders safely (`isSupported() === false`) with zero `window`/`document` crashes.
 - `@angular-helpers/browser-web-apis/a11y` keeps screen-reader announcements tree-shakable and SSR-safe.
 
-Read the December 2026 release wave & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0
+Full Browser Web APIs documentation & API reference:
+https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0
 
 #Angular #BrowserAPIs #Signals #Accessibility #SSR #TypeScript
