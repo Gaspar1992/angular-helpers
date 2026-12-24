@@ -51,7 +51,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('angular');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(executeMock).toHaveBeenCalledWith('search', { q: 'angular' });
@@ -71,7 +71,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('   ');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(executeMock).not.toHaveBeenCalled();
@@ -109,11 +109,11 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
 
     service.query.set('a');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     service.query.set('ab');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     await secondPromise;
@@ -149,7 +149,7 @@ describe('SearchService', () => {
     expect(service.searching()).toBe(false);
 
     service.query.set('angular');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(service.searching()).toBe(true);
@@ -175,7 +175,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('security');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     // Wait for debounce and awaited fallback index loading to complete
     await vi.waitFor(() => {
       expect(service.results().length).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('test-error');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(consoleSpy).toHaveBeenCalled();

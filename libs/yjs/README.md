@@ -1,6 +1,6 @@
 # 🤝 @angular-helpers/yjs
 
-Reactive Angular 22+ Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
+Reactive Angular 20–22 Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
 
 ---
 
@@ -10,26 +10,29 @@ Reactive Angular 22+ Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, a
 
 ```bash
 pnpm add @angular-helpers/yjs yjs
+ng add @angular-helpers/yjs
 ```
 
 ### 2. Multi-Doc Provider & Signal Usage
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { JsonPipe } from '@angular/common';
-import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
+import { YJS_DOC, provideYjsDoc, yjsSignal, injectYjsUndoManager } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-collab-note',
-  imports: [JsonPipe],
   providers: [provideYjsDoc('room-42')],
-  template: `<pre>{{ state() | json }}</pre>`,
+  template: `
+    <p>{{ title() }}</p>
+    <button type="button" (click)="undo.undo()" [disabled]="!undo.canUndo()">Undo</button>
+  `,
 })
 export class CollabNoteComponent {
   private readonly doc = inject(YJS_DOC);
-  readonly state = yjsSignal<{ title: string }>(this.doc.getMap('meta'), {
-    initialValue: { title: 'Untitled' },
-  });
+  private readonly meta = this.doc.getMap<string>('meta');
+
+  readonly title = yjsSignal<string>(this.meta, { key: 'title', initialValue: 'Untitled' });
+  readonly undo = injectYjsUndoManager(this.meta);
 }
 ```
 
