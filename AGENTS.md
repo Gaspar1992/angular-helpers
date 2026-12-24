@@ -85,8 +85,9 @@ Prerequisites and notes:
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm run test:ci`.
 - `pnpm run lint` enforces `oxlint --deny-warnings .` and `nx run-many -t lint`.
 - `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
-- `pnpm nx e2e web-e2e --configuration ci` requires a prior `pnpm nx build web --configuration production` build and installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
-- Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox webkit` followed by `pnpm nx e2e web-e2e --configuration cross` (after building `web` with `--configuration production`).
+- `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
+- Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` (as in CI) populates the Nx cache so `web-e2e` reuses the cached production build without rebuilding twice.
+- Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox webkit` followed by `pnpm nx e2e web-e2e --configuration cross`.
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->
