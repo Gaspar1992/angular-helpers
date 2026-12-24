@@ -3,7 +3,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
 import { execSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import * as ts from 'typescript';
 
 describe('worker-http ng-add schematic', () => {
   const collectionPath = path.resolve(process.cwd(), 'dist/worker-http/schematics/collection.json');
@@ -17,6 +20,16 @@ describe('worker-http ng-add schematic', () => {
   function createWorkspaceTree(
     includeAppConfig = true,
     angularVersion: string | null = '^22.0.0',
+    angularJson: Record<string, unknown> | null = {
+      projects: {
+        app: {
+          architect: {
+            build: { options: {} },
+            test: { options: {} },
+          },
+        },
+      },
+    },
   ): Tree {
     const tree = Tree.empty();
     const dependencies: Record<string, string> = {};
@@ -25,11 +38,9 @@ describe('worker-http ng-add schematic', () => {
       dependencies['@angular/common'] = angularVersion;
     }
     tree.create('package.json', JSON.stringify({ name: 'test-app', dependencies }, null, 2) + '\n');
-    tree.create(
-      'angular.json',
-      JSON.stringify({ projects: { app: { architect: { build: { options: {} } } } } }, null, 2) +
-        '\n',
-    );
+    if (angularJson !== null) {
+      tree.create('angular.json', JSON.stringify(angularJson, null, 2) + '\n');
+    }
     tree.create('tsconfig.json', JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }));
     if (includeAppConfig) {
       tree.create(
@@ -81,7 +92,7 @@ describe('worker-http ng-add schematic', () => {
     );
   });
 
-  it('ng-add creates tsconfig.worker.json without polluting root tsconfig.json and handles nested providers', async () => {
+  it('creates tsconfig.worker.json, registers webWorkerTsConfig on build and test, and scaffolds a valid worker', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
     const tree = createWorkspaceTree();
 
@@ -95,6 +106,15 @@ describe('worker-http ng-add schematic', () => {
     const rootTs = JSON.parse(resultTree.readContent('tsconfig.json'));
     expect(rootTs.compilerOptions.lib).not.toContain('webworker');
 
+    const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+    expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.test.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.build.options.plugins).toBeUndefined();
+
     const appConfig = resultTree.readContent('src/app/app.config.ts');
     expect(appConfig).toContain("new URL('./custom/my.worker', import.meta.url)");
     expect(appConfig).toContain('withWorkerRoutes');
@@ -102,7 +122,59 @@ describe('worker-http ng-add schematic', () => {
     expect(appConfig).toContain('provideRouter([])');
 
     const workerFile = resultTree.readContent('src/app/custom/my.worker.ts');
-    expect(workerFile).toContain('@angular-helpers/worker-http/backend');
+    expect(workerFile).toContain('/// <reference lib="webworker" />');
+    expect(workerFile).toContain('@angular-helpers/worker-http/interceptors');
+    expect(workerFile).toContain('createWorkerPipeline([])');
+    expect(workerFile).not.toContain('@angular-helpers/worker-http/backend');
+    expect(workerFile).not.toContain('createWorkerMessageLoop');
+  });
+
+  it('preserves existing webWorkerTsConfig values in angular.json', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0', {
+      projects: {
+        app: {
+          architect: {
+            build: { options: { webWorkerTsConfig: 'custom.worker.json' } },
+            test: { options: { webWorkerTsConfig: 'custom.test.worker.json' } },
+          },
+        },
+      },
+    });
+
+    const resultTree = await runner.runSchematic('ng-add', {}, tree);
+    const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+    expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+      'custom.worker.json',
+    );
+    expect(angularJson.projects.app.architect.test.options.webWorkerTsConfig).toBe(
+      'custom.test.worker.json',
+    );
+  });
+
+  it('skips angular.json updates cleanly when angular.json or architect.test is absent', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+
+    const noAngularJsonTree = createWorkspaceTree(true, '^22.0.0', null);
+    const resultWithoutAngularJson = await runner.runSchematic('ng-add', {}, noAngularJsonTree);
+    expect(resultWithoutAngularJson.exists('angular.json')).toBe(false);
+    expect(resultWithoutAngularJson.exists('tsconfig.worker.json')).toBe(true);
+
+    const noTestTargetTree = createWorkspaceTree(true, '^22.0.0', {
+      projects: {
+        app: {
+          architect: {
+            build: { options: {} },
+          },
+        },
+      },
+    });
+    const resultWithoutTest = await runner.runSchematic('ng-add', {}, noTestTargetTree);
+    const angularJson = JSON.parse(resultWithoutTest.readContent('angular.json'));
+    expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.test).toBeUndefined();
   });
 
   it('is idempotent when run a second time', async () => {
@@ -113,11 +185,71 @@ describe('worker-http ng-add schematic', () => {
     const configAfterFirst = firstRun.readContent('src/app/app.config.ts');
     const pkgAfterFirst = firstRun.readContent('package.json');
     const angularAfterFirst = firstRun.readContent('angular.json');
+    const workerAfterFirst = firstRun.readContent('src/app/workers/http-api.worker.ts');
+
+    const angularJson = JSON.parse(angularAfterFirst);
+    expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.test.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.build.options.plugins).toHaveLength(1);
 
     const secondRun = await runner.runSchematic('ng-add', { installEsbuildPlugin: true }, firstRun);
     expect(secondRun.readContent('src/app/app.config.ts')).toBe(configAfterFirst);
     expect(secondRun.readContent('package.json')).toBe(pkgAfterFirst);
     expect(secondRun.readContent('angular.json')).toBe(angularAfterFirst);
+    expect(secondRun.readContent('src/app/workers/http-api.worker.ts')).toBe(workerAfterFirst);
+  });
+
+  it('scaffolds a worker file that compiles cleanly with TypeScript', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree();
+
+    const resultTree = await runner.runSchematic('ng-add', {}, tree);
+    const workerContent = resultTree.readContent('src/app/workers/http-api.worker.ts');
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-http-ng-add-tsc-'));
+    try {
+      const workerFilePath = path.join(tempDir, 'http-api.worker.ts');
+      fs.writeFileSync(workerFilePath, workerContent, 'utf8');
+
+      const program = ts.createProgram([workerFilePath], {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ES2024,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        lib: ['lib.es2024.d.ts', 'lib.webworker.d.ts'],
+        types: [],
+        paths: {
+          '@angular-helpers/worker-http/interceptors': [
+            path.resolve(process.cwd(), 'libs/worker-http/interceptors/src/index.ts'),
+          ],
+          '@angular-helpers/worker-http/transport': [
+            path.resolve(process.cwd(), 'libs/worker-http/transport/src/index.ts'),
+          ],
+          '@angular-helpers/worker-http/serializer': [
+            path.resolve(process.cwd(), 'libs/worker-http/serializer/src/index.ts'),
+          ],
+          '@angular-helpers/worker-http/crypto': [
+            path.resolve(process.cwd(), 'libs/worker-http/crypto/src/index.ts'),
+          ],
+        },
+      });
+
+      const sourceFile = program.getSourceFile(workerFilePath);
+      expect(sourceFile).toBeDefined();
+      const diagnostics = ts.getPreEmitDiagnostics(program, sourceFile);
+      const formatted = diagnostics.map((d) =>
+        ts.flattenDiagnosticMessageText(d.messageText, '\n'),
+      );
+      expect(formatted).toEqual([]);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it('handles missing app.config.ts gracefully without throwing', async () => {

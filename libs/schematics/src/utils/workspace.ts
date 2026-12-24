@@ -46,6 +46,12 @@ export interface AngularJsonProject {
       options?: {
         styles?: Array<string | { input?: string }>;
         plugins?: Array<{ path?: string; options?: Record<string, unknown> }>;
+        webWorkerTsConfig?: string;
+      };
+    };
+    test?: {
+      options?: {
+        webWorkerTsConfig?: string;
       };
     };
   };
