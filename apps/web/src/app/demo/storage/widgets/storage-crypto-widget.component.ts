@@ -1,4 +1,14 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  PLATFORM_ID,
+  inject,
+  input,
+  type OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
 import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { createAsyncAction, extractErrorMessage } from '../../shared/demo-async-action';
@@ -238,9 +248,11 @@ export class StorageCryptoState {
     </app-demo-card>
   `,
 })
-export class StorageCryptoWidgetComponent {
+export class StorageCryptoWidgetComponent implements OnInit {
   protected readonly demo = STORAGE_SNIPPETS.crypto;
   private readonly workerTransport = inject(WorkerStorageTransport);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly state = input<StorageCryptoState | undefined>(undefined);
   readonly fps = input<number>(60);
@@ -249,6 +261,16 @@ export class StorageCryptoWidgetComponent {
   private readonly fallbackState = new StorageCryptoState(this.workerTransport, (event) =>
     this.rpcEvent.emit(event),
   );
+
+  private readonly preHydrationMessage = this.isBrowser
+    ? (this.hostEl.nativeElement.querySelector<HTMLTextAreaElement>('#crypto-input')?.value ?? '')
+    : '';
+
+  ngOnInit(): void {
+    if (this.preHydrationMessage && !this.current().cryptoModel()) {
+      this.current().cryptoModel.set(this.preHydrationMessage);
+    }
+  }
 
   protected current(): StorageCryptoState {
     return this.state() ?? this.fallbackState;
