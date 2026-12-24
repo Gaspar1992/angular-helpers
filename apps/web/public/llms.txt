@@ -2,12 +2,12 @@
 
 > Open Source Angular 20-22+ libraries for Signals, Zoneless reactivity, Web Browser APIs, SSR-safety, Cryptography, Reactive Storage, OpenLayers GIS, Yjs CRDT, Web Workers, and Angular CLI Schematics.
 
-@angular-helpers is a modular suite of 9 lightweight, high-performance libraries with 30 secondary entry points built specifically for modern Angular (v20-v22+ LTS). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
+@angular-helpers is a modular suite of 9 lightweight, high-performance libraries with 31 secondary entry points built specifically for modern Angular (v20-v22+ LTS). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
 
-## Packages (9 Primary Packages, 30 Secondary Entry Points)
+## Packages (9 Primary Packages, 31 Secondary Entry Points)
 
 - [Core (`@angular-helpers/core`)](https://gaspar1992.github.io/angular-helpers/docs/core): Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal, Pausable/createPausable), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), @angular-helpers/core/router, @angular-helpers/core/rxjs-interop, SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
-  - Secondary entry points: `@angular-helpers/core/router`, `@angular-helpers/core/rxjs-interop`, `@angular-helpers/core/state`, `@angular-helpers/core/utils`
+  - Secondary entry points: `@angular-helpers/core/forms`, `@angular-helpers/core/router`, `@angular-helpers/core/rxjs-interop`, `@angular-helpers/core/state`, `@angular-helpers/core/utils`
 - [Browser Web APIs (`@angular-helpers/browser-web-apis`)](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis): Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, injectActiveElement, injectClickOutside, injectElementBounding, injectEventListener, injectWindowSize, injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, injectPermissionState, etc.) with native Signal<ElementRef | Element> support, Pausable controls, and /a11y LiveAnnouncerService.
   - Secondary entry points: `@angular-helpers/browser-web-apis/a11y`, `@angular-helpers/browser-web-apis/experimental`
 - [Storage (`@angular-helpers/storage`)](https://gaspar1992.github.io/angular-helpers/docs/storage): Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, Cache API, SSR transferState hydration, AES-GCM encryption, TOON compression, and dedicated /entity-store, /offline-sync, /transports, and /worker entry points.
@@ -31,6 +31,6 @@
 
 ## Technical Specifications & Documentation
 
-- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, all 30 secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all 9 packages.
+- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, all 31 secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all 9 packages.
 - [GitHub Repository](https://github.com/Gaspar1992/angular-helpers): Source code, issues, and contributions.
 - [Online Documentation](https://gaspar1992.github.io/angular-helpers): Live interactive documentation and API reference.

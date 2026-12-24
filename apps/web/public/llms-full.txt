@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 9 primary packages, all 30 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 9 primary packages, all 31 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,8 +24,9 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (30 Entry Points)
+## Complete Secondary Entry Point Index (31 Entry Points)
 
+- `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
 - `@angular-helpers/core/rxjs-interop` (source: `libs/core/rxjs-interop/src/index.ts`)
 - `@angular-helpers/core/state` (source: `libs/core/state/src/index.ts`)
@@ -67,6 +68,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ### Secondary Entry Points
 
+- `@angular-helpers/core/forms` (`libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (`libs/core/router/src/index.ts`)
 - `@angular-helpers/core/rxjs-interop` (`libs/core/rxjs-interop/src/index.ts`)
 - `@angular-helpers/core/state` (`libs/core/state/src/index.ts`)
