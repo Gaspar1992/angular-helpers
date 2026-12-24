@@ -257,4 +257,21 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(code.classList.contains('whitespace-normal')).toBe(false);
     expect(code.classList.contains('break-words')).toBe(false);
   });
+
+  it('makes the install command keyboard-focusable via ScrollableRegionDirective when overflowing', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+
+    const code = fixture.nativeElement.querySelector('code') as HTMLElement;
+    Object.defineProperty(code, 'scrollWidth', { value: 420, configurable: true });
+    Object.defineProperty(code, 'clientWidth', { value: 240, configurable: true });
+
+    fixture.detectChanges();
+
+    expect(code.getAttribute('tabindex')).toBe('0');
+    expect(code.getAttribute('role')).toBe('region');
+    expect(code.getAttribute('aria-label')).toBe(
+      'Install command for @angular-helpers/browser-web-apis',
+    );
+  });
 });
