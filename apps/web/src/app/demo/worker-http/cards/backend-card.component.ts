@@ -49,7 +49,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                 class="text-success font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
               >
                 <span>RESPONSE</span>
-                <span class="text-[10px] opacity-75 font-mono">{{ elapsedMs() }}ms</span>
+                <span class="text-[10px] font-mono">{{ elapsedMs() }}ms</span>
               </div>
               <pre class="text-success whitespace-pre-wrap font-mono text-[11px] leading-relaxed">{{
                 result()
