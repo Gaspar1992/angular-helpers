@@ -3,13 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { Injector, signal } from '@angular/core';
 import { DeviceMotionService } from '../services/device-motion.service';
 import { DeviceOrientationService } from '../services/device-orientation.service';
-import { SpeechRecognitionService } from '../services/speech-recognition.service';
 import { injectActiveElement } from './inject-active-element';
 import { injectBarcodeDetector } from './inject-barcode-detector';
 import { injectBatteryResource } from './inject-battery-resource';
 import { injectBattery } from './inject-battery';
 import { injectBluetooth } from './inject-bluetooth';
 import { injectBreakpoints } from './inject-breakpoints';
+import { injectBroadcastChannel } from './inject-broadcast-channel';
 import { injectClickOutside } from './inject-click-outside';
 import { injectClipboard } from './inject-clipboard';
 import { injectDeviceMotion } from './inject-device-motion';
@@ -40,9 +40,12 @@ import { injectReducedMotion } from './inject-reduced-motion';
 import { injectResizeObserver } from './inject-resize-observer';
 import { injectScreenOrientation } from './inject-screen-orientation';
 import { injectSerial } from './inject-serial';
+import { injectServerSentEvents } from './inject-server-sent-events';
 import { injectSpeechRecognition } from './inject-speech-recognition';
+import { injectSpeechSynthesis } from './inject-speech-synthesis';
 import { injectWakeLock } from './inject-wake-lock';
 import { injectWebShare } from './inject-web-share';
+import { injectWebSocket } from './inject-web-socket';
 import { injectWebTransport, injectWebTransportResource } from './inject-web-transport-resource';
 import { injectWindowScroll } from './inject-window-scroll';
 import { injectWindowSize } from './inject-window-size';
@@ -83,6 +86,11 @@ const injectFns: InjectHelperCase[] = [
     name: 'injectBreakpoints',
     callWithoutInjector: () => injectBreakpoints({ sm: '(max-width: 640px)' }),
     callWithInjector: (injector) => injectBreakpoints({ sm: '(max-width: 640px)' }, { injector }),
+  },
+  {
+    name: 'injectBroadcastChannel',
+    callWithoutInjector: () => injectBroadcastChannel('test-channel'),
+    callWithInjector: (injector) => injectBroadcastChannel('test-channel', { injector }),
   },
   {
     name: 'injectClickOutside',
@@ -237,9 +245,20 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectSerial({ injector }),
   },
   {
+    name: 'injectServerSentEvents',
+    callWithoutInjector: () => injectServerSentEvents('/events', { autoConnect: false }),
+    callWithInjector: (injector) =>
+      injectServerSentEvents('/events', { autoConnect: false, injector }),
+  },
+  {
     name: 'injectSpeechRecognition',
     callWithoutInjector: () => injectSpeechRecognition(),
     callWithInjector: (injector) => injectSpeechRecognition({ injector }),
+  },
+  {
+    name: 'injectSpeechSynthesis',
+    callWithoutInjector: () => injectSpeechSynthesis(),
+    callWithInjector: (injector) => injectSpeechSynthesis({ injector }),
   },
   {
     name: 'injectWakeLock',
@@ -250,6 +269,12 @@ const injectFns: InjectHelperCase[] = [
     name: 'injectWebShare',
     callWithoutInjector: () => injectWebShare(),
     callWithInjector: (injector) => injectWebShare({ injector }),
+  },
+  {
+    name: 'injectWebSocket',
+    callWithoutInjector: () => injectWebSocket({ url: 'wss://example.com', autoConnect: false }),
+    callWithInjector: (injector) =>
+      injectWebSocket({ url: 'wss://example.com', autoConnect: false, injector }),
   },
   {
     name: 'injectWebTransportResource',
@@ -279,12 +304,12 @@ const injectFns: InjectHelperCase[] = [
 describe('Browser Web APIs Injection Context Checks', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [DeviceMotionService, DeviceOrientationService, SpeechRecognitionService],
+      providers: [DeviceMotionService, DeviceOrientationService],
     });
   });
 
-  it('should cover all 43 browser-web-apis inject* helpers', () => {
-    expect(injectFns).toHaveLength(43);
+  it('should cover all 47 browser-web-apis inject* helpers', () => {
+    expect(injectFns).toHaveLength(47);
   });
 
   injectFns.forEach(({ name, callWithoutInjector, callWithInjector }) => {

@@ -87,4 +87,15 @@ describe('injectSpeechRecognition', () => {
       expect(ref.error()?.message).toContain('Speech Recognition API is not supported');
     });
   });
+
+  it('should resolve SpeechRecognitionService zero-config without manual providers (no NG0201)', () => {
+    TestBed.configureTestingModule({});
+
+    const ref = TestBed.runInInjectionContext(() => injectSpeechRecognition());
+
+    expect(ref).toBeDefined();
+    expect(ref.transcript()).toBe('');
+    expect(ref.isListening()).toBe(false);
+    expect(ref.error()).toBeNull();
+  });
 });
