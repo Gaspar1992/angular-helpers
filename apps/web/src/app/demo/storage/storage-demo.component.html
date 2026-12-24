@@ -213,20 +213,21 @@
           <div
             class="w-full rounded-[20px] bg-white/2 backdrop-blur-3xl backdrop-saturate-150 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.3),0_0_0_1px_rgba(255,255,255,0.02),inset_0_1px_0_rgba(255,255,255,0.08)] p-8 flex flex-col items-center max-w-sm text-center relative z-10"
           >
+            <!-- design-token-allow: text-white (dynamic avatar background) -->
             <div
               class="w-[72px] h-[72px] rounded-[24px] transition-all duration-400 ease-out border-2 border-white/10 shadow-2xl flex items-center justify-center text-2xl font-black text-white"
               [style.background-color]="activeProfile().avatarColor"
             >
               {{ activeProfile().name ? activeProfile().name.charAt(0).toUpperCase() : '?' }}
             </div>
-            <h3 class="text-xl font-black tracking-tight text-white mt-4">
+            <h3 class="text-xl font-black tracking-tight text-text-main mt-4">
               {{ activeProfile().name || 'Guest' }}
             </h3>
             <span class="text-xs font-bold uppercase tracking-widest text-primary mt-1">{{
               activeProfile().role || 'No Role Defined'
             }}</span>
             <div
-              class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-wider text-white/50"
+              class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-base-content/5 border border-border-subtle text-[10px] font-black uppercase tracking-wider text-text-secondary"
             >
               <span
                 class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-cyan-400"
@@ -340,7 +341,7 @@
                   class="text-5xl font-black text-primary font-mono leading-none tracking-tight mb-2"
                   >{{ savingPercent() }}%</span
                 >
-                <span class="text-xs text-base-content/60 max-w-xs">
+                <span class="text-xs text-text-secondary max-w-xs">
                   Consumes significantly fewer characters from storage quotas for the same
                   relational schema.
                 </span>
@@ -352,7 +353,7 @@
                 <span class="text-xs font-black uppercase tracking-wider text-text-muted mb-1"
                   >Simple Structure</span
                 >
-                <span class="text-sm text-base-content/60 max-w-xs mt-2">
+                <span class="text-sm text-text-secondary max-w-xs mt-2">
                   For very simple flat objects, TOON keeps sizes equivalent to standard JSON.
                   Compression efficiency scales up with deeply nested, repeated, or circular
                   references.
@@ -551,7 +552,7 @@
                     class="text-xs font-bold block"
                     [class.line-through]="task.completed"
                     [class.text-text-muted]="task.completed"
-                    [class.text-white]="!task.completed"
+                    [class.text-text-main]="!task.completed"
                   >
                     {{ task.title }}
                   </span>
@@ -593,15 +594,15 @@
 
           <!-- Granular Telemetry Card -->
           @if (selectedTaskId(); as activeId) {
-            <div
-              class="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 animate-fade-in"
-            >
+            <div class="p-4 rounded-2xl bg-secondary/10 border border-secondary/20 animate-fade-in">
               <div class="flex items-center justify-between mb-2">
-                <span class="text-[11px] font-black uppercase tracking-wider text-purple-300">
+                <span
+                  class="text-[11px] font-black uppercase tracking-wider text-badge-secondary-text"
+                >
                   📡 Live Granular Signal Telemetry
                 </span>
                 <span
-                  class="text-[10px] font-mono text-secondary font-bold bg-secondary/10 px-2 py-0.5 rounded-full"
+                  class="text-[10px] font-mono text-badge-secondary-text font-bold bg-secondary/10 px-2 py-0.5 rounded-full"
                 >
                   entitySignal('{{ activeId }}')
                 </span>
@@ -610,7 +611,7 @@
                 appScrollableRegion="Selected entity telemetry JSON"
                 class="text-[11px] font-mono text-base-content bg-base-200 border border-border-subtle p-3 rounded-xl overflow-x-auto leading-relaxed max-h-36 no-scrollbar"
                 >{{ selectedTaskSignal() | json }}</pre>
-              <p class="text-[10px] text-purple-300/60 mt-2 leading-tight">
+              <p class="text-[10px] text-text-secondary mt-2 leading-tight">
                 Only this specific signal fires when you mutate this task! The parent list signal is
                 not re-evaluated, maintaining premium UX performance.
               </p>
@@ -765,10 +766,10 @@
       >
         <span class="text-xl" aria-hidden="true">🔔</span>
         <div class="flex flex-col gap-0.5">
-          <span class="text-xs font-black uppercase tracking-wider text-white"
+          <span class="text-xs font-black uppercase tracking-wider text-text-main"
             >Background Synchronization</span
           >
-          <span class="text-[11px] text-white/70">{{ toast.message }}</span>
+          <span class="text-[11px] text-text-secondary">{{ toast.message }}</span>
         </div>
       </div>
     }

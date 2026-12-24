@@ -43,6 +43,7 @@ const AVATAR_COLOR_HEXES = [
           Local Presence
         </span>
         <div class="flex items-center gap-3">
+          <!-- design-token-allow: text-white (dynamic avatar background) -->
           <div
             class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
             [style.background-color]="isBrowser() ? presence.localState()?.color : fallbackColor"
@@ -92,6 +93,7 @@ const AVATAR_COLOR_HEXES = [
               class="flex items-center justify-between p-3 rounded-2xl bg-base-100/60 border border-base-300 animate-in fade-in zoom-in-95 duration-200"
             >
               <div class="flex items-center gap-3">
+                <!-- design-token-allow: text-white (dynamic avatar background) -->
                 <div
                   class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm"
                   [style.background-color]="user.state.color"

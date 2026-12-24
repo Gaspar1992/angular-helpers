@@ -632,7 +632,7 @@ export class SearchModalComponent {
         return 'bg-warning/10 text-warning border-warning/30';
       case 'guide':
       case 'blog':
-        return 'bg-secondary/10 text-secondary border-secondary/30';
+        return 'bg-secondary/10 text-badge-secondary-text border-secondary/30';
       default:
         return this.getTypeClass(res.type);
     }
