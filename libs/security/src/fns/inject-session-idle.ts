@@ -1,5 +1,15 @@
 import { DestroyRef, inject, type Signal } from '@angular/core';
+import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { SessionIdleService, type SessionIdleConfig } from '../services/session-idle.service';
+
+export interface SessionIdleOptions extends InjectorOptions {
+  /**
+   * When `true`, forces `SessionIdleService.stop()` when this consumer is destroyed,
+   * even if it is an observer or other active owners remain mounted.
+   * Default: `false`.
+   */
+  stopOnDestroy?: boolean;
+}
 
 export interface SessionIdleRef {
   readonly isIdle: Signal<boolean>;
@@ -12,24 +22,58 @@ export interface SessionIdleRef {
 
 /**
  * Signal-first injection primitive for {@link SessionIdleService}.
- * Optionally auto-starts monitoring when `initialConfig` is provided and stops on destroy.
+ *
+ * Uses reference-counted owner leases so observer consumers (calling `injectSessionIdle()`
+ * without `initialConfig`) do not stop the shared singleton when they unmount.
+ * Owners (passing `initialConfig` or calling `start()`) stop the singleton only when the
+ * last active owner unmounts, unless `options.stopOnDestroy` is explicitly enabled.
  */
-export function injectSessionIdle(initialConfig?: SessionIdleConfig): SessionIdleRef {
-  const service = inject(SessionIdleService);
-  const destroyRef = inject(DestroyRef);
+export function injectSessionIdle(
+  initialConfig?: SessionIdleConfig,
+  options?: SessionIdleOptions,
+): SessionIdleRef {
+  return assertInjector(injectSessionIdle, options?.injector, () => {
+    const service = inject(SessionIdleService);
+    const destroyRef = inject(DestroyRef);
+    const ownerToken = Symbol('session-idle-owner');
+    let isOwner = false;
 
-  if (initialConfig) {
-    service.start(initialConfig);
-  }
+    const startAsOwner = (config: SessionIdleConfig): void => {
+      if (!isOwner) {
+        isOwner = true;
+        service.acquireLease(ownerToken);
+      }
+      service.start(config);
+    };
 
-  destroyRef.onDestroy(() => service.stop());
+    if (initialConfig) {
+      startAsOwner(initialConfig);
+    }
 
-  return {
-    isIdle: service.isIdle,
-    isWarning: service.isWarning,
-    timeRemaining: service.timeRemaining,
-    start: (config) => service.start(config),
-    stop: () => service.stop(),
-    reset: () => service.reset(),
-  };
+    destroyRef.onDestroy(() => {
+      if (options?.stopOnDestroy) {
+        isOwner = false;
+        service.releaseLease(ownerToken);
+        service.stop();
+        return;
+      }
+
+      if (isOwner) {
+        isOwner = false;
+        service.releaseLease(ownerToken);
+      }
+    });
+
+    return {
+      isIdle: service.isIdle,
+      isWarning: service.isWarning,
+      timeRemaining: service.timeRemaining,
+      start: (config) => startAsOwner(config),
+      stop: () => {
+        isOwner = false;
+        service.stop();
+      },
+      reset: () => service.reset(),
+    };
+  });
 }
