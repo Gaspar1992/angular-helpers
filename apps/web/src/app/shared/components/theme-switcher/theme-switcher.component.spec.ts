@@ -58,6 +58,11 @@ describe('ThemeSwitcherComponent', () => {
     expect(trigger.getAttribute('aria-label')).toContain('System');
     expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
 
+    const triggerIcon = trigger.querySelector('svg');
+    expect(triggerIcon?.getAttribute('width')).toBe('16');
+    expect(triggerIcon?.getAttribute('height')).toBe('16');
+    expect(triggerIcon?.getAttribute('aria-hidden')).toBe('true');
+
     // Open menu via click
     trigger.click();
     fixture.detectChanges();
@@ -73,6 +78,13 @@ describe('ThemeSwitcherComponent', () => {
     expect(items.map((item) => item.textContent?.trim())).toEqual(['System', 'Light', 'Dark']);
     expect(items[0].getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(items[0]);
+
+    for (const item of items) {
+      const icon = item.querySelector('span svg');
+      expect(icon?.getAttribute('width')).toBe('15');
+      expect(icon?.getAttribute('height')).toBe('15');
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    }
 
     // ArrowDown moves to Light, End moves to Dark, Home moves to System
     items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -140,6 +152,13 @@ describe('ThemeSwitcherComponent', () => {
     const radios = Array.from(radiogroup.querySelectorAll('[role="radio"]')) as HTMLButtonElement[];
     expect(radios.map((radio) => radio.textContent?.trim())).toEqual(['System', 'Light', 'Dark']);
     expect(radios[0].getAttribute('aria-checked')).toBe('true');
+
+    for (const radio of radios) {
+      const icon = radio.querySelector('svg');
+      expect(icon?.getAttribute('width')).toBe('15');
+      expect(icon?.getAttribute('height')).toBe('15');
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    }
 
     radios[2].click();
     fixture.detectChanges();
