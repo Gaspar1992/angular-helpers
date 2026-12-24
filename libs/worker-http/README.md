@@ -44,10 +44,12 @@ export const appConfig: ApplicationConfig = {
 ### 3. Worker Entry (`app.worker.ts`)
 
 ```typescript
+/// <reference lib="webworker" />
+
 import {
   createWorkerPipeline,
-  retryInterceptor,
   loggingInterceptor,
+  retryInterceptor,
 } from '@angular-helpers/worker-http/interceptors';
 
 createWorkerPipeline([loggingInterceptor(), retryInterceptor({ maxRetries: 2 })]);
