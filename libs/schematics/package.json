@@ -46,15 +46,18 @@
   "scripts": {
     "build": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
     "build:prod": "node -e \"import('node:fs').then(fs => fs.rmSync('../../dist/schematics', { recursive: true, force: true }))\" && tsc -p tsconfig.json && node scripts/rename-to-cjs.mjs",
-    "clean": "node ../../scripts/clean.js"
+    "clean": "node ../../scripts/clean.js",
+    "lint": "eslint --max-warnings=0 ."
   },
   "peerDependencies": {
     "@angular-devkit/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
-    "@angular-devkit/schematics": "^20.0.0 || ^21.0.0 || ^22.0.0"
+    "@angular-devkit/schematics": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@schematics/angular": "^20.0.0 || ^21.0.0 || ^22.0.0"
   },
   "devDependencies": {
     "@angular-devkit/core": "catalog:",
     "@angular-devkit/schematics": "catalog:",
+    "@schematics/angular": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

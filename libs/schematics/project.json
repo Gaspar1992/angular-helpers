@@ -24,6 +24,13 @@
     "test": {
       "dependsOn": ["build"],
       "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/libs/*/schematics/**/*",
+        "{workspaceRoot}/libs/*/tsconfig.schematics.json",
+        "{workspaceRoot}/libs/*/package.json"
+      ],
       "options": {
         "command": "vitest run -c libs/schematics/test/vitest.schematics.config.mts"
       }

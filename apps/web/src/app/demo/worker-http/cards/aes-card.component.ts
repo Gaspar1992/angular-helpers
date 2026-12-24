@@ -36,11 +36,11 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           </div>
         }
         @if (decryptedText()) {
-          <div class="mono-block break-all border border-green-500/20 bg-green-500/5">
-            <div class="text-green-400 font-black mb-2 uppercase tracking-widest text-[9px]">
+          <div class="mono-block break-all border border-success/20 bg-success/5">
+            <div class="text-success font-black mb-2 uppercase tracking-widest text-[9px]">
               Decrypted Content
             </div>
-            <span class="text-green-400 font-bold">{{ decryptedText() }}</span>
+            <span class="text-success font-bold">{{ decryptedText() }}</span>
           </div>
         }
       </div>
