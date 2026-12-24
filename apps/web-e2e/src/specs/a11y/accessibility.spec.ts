@@ -1126,6 +1126,118 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
     expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
   });
+
+  test('DaisyUI --border token and interactive controls meet WCAG 2.2 SC 1.4.11 (>= 3:1) contrast in light and dark themes', async ({
+    page,
+  }) => {
+    const controlChecks: ReadonlyArray<{ route: string; selector: string }> = [
+      { route: '/', selector: 'app-package-manager-switcher select' },
+      { route: '/docs', selector: 'app-package-manager-switcher select' },
+      { route: '/blog', selector: '#blog-article-search' },
+      { route: '/demo/schematics', selector: '#ng-add-project' },
+      { route: '/demo/schematics', selector: 'input[type="checkbox"].checkbox' },
+      { route: '/demo/core', selector: '#core-signal-query' },
+      { route: '/demo/testing', selector: '#testing-pathname-select' },
+      { route: '/demo/storage', selector: '#crypto-input' },
+      { route: '/demo/yjs', selector: '#yjs-doc-title' },
+      { route: '/demo/yjs', selector: '#yjs-doc-body' },
+      { route: '/demo/browser-apis', selector: '#resize-demo-width' },
+      { route: '/demo/security', selector: 'button.btn-secondary' },
+      { route: '/demo/worker-http', selector: 'button.btn-secondary' },
+    ];
+
+    for (const theme of ['angular-helpers-light', 'angular-helpers'] as const) {
+      for (const { route, selector } of controlChecks) {
+        await page.goto(route);
+        await page.evaluate((nextTheme) => {
+          document.documentElement.setAttribute('data-theme', nextTheme);
+        }, theme);
+        await waitForFiniteAnimations(page);
+
+        const target = page.locator(selector).first();
+        await expect(target, `Expected ${selector} visible on ${route}`).toBeVisible();
+
+        const metrics = await target.evaluate((el) => {
+          const rootBorder = getComputedStyle(document.documentElement)
+            .getPropertyValue('--border')
+            .trim();
+          const style = getComputedStyle(el);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 1;
+          canvas.height = 1;
+          const ctx = canvas.getContext('2d')!;
+          const toRgba = (color: string): [number, number, number, number] => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = '#000000';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
+          const blend = (
+            fg: [number, number, number, number],
+            bg: [number, number, number, number],
+          ): [number, number, number, number] => [
+            fg[0] * fg[3] + bg[0] * (1 - fg[3]),
+            fg[1] * fg[3] + bg[1] * (1 - fg[3]),
+            fg[2] * fg[3] + bg[2] * (1 - fg[3]),
+            1,
+          ];
+          const luminance = (c: [number, number, number, number]): number => {
+            const lin = (v: number) => {
+              const s = v / 255;
+              return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+          };
+
+          const layers: Array<[number, number, number, number]> = [];
+          let cur = el.parentElement;
+          while (cur) {
+            const bg = toRgba(getComputedStyle(cur).backgroundColor);
+            if (bg[3] > 0) {
+              layers.push(bg);
+              if (bg[3] >= 1) break;
+            }
+            cur = cur.parentElement;
+          }
+
+          let surface: [number, number, number, number] =
+            document.documentElement.getAttribute('data-theme') === 'angular-helpers-light'
+              ? [249, 249, 255, 1]
+              : [9, 9, 11, 1];
+          for (let i = layers.length - 1; i >= 0; i--) {
+            surface = blend(layers[i], surface);
+          }
+
+          const borderColor = blend(toRgba(style.borderTopColor), surface);
+          const l1 = luminance(borderColor);
+          const l2 = luminance(surface);
+          const contrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+
+          return {
+            rootBorder,
+            borderWidth: style.borderTopWidth,
+            borderStyle: style.borderTopStyle,
+            contrast,
+          };
+        });
+
+        expect(metrics.rootBorder, `--border token on ${route} (${theme})`).toBe('1px');
+        expect(metrics.borderWidth, `border-width on ${selector} at ${route} (${theme})`).toBe(
+          '1px',
+        );
+        expect(metrics.borderStyle, `border-style on ${selector} at ${route} (${theme})`).toBe(
+          'solid',
+        );
+        expect(
+          metrics.contrast,
+          `contrast on ${selector} at ${route} (${theme})`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
 });
 
 const DUAL_THEMES = [
