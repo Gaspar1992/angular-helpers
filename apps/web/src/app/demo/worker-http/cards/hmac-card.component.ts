@@ -29,9 +29,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       <div class="space-y-4 mt-auto">
         @if (signature()) {
           <div class="mono-block break-all">
-            <div
-              class="text-secondary font-black mb-2 uppercase tracking-widest text-[9px] opacity-70"
-            >
+            <div class="text-secondary font-black mb-2 uppercase tracking-widest text-[9px]">
               Signature
             </div>
             {{ signature() }}

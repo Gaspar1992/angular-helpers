@@ -23,6 +23,10 @@ const SVG_BRAND_ICON_FILES = new Set([
 const DEPRECATED_PREFIX_RE = /--c-[a-z0-9-]+/g;
 const SLATE_950_RE = /\bbg-slate-950(?:\/\d+)?\b/g;
 const BG_BLACK_RE = /\bbg-black(?![/\w-])/g;
+const TEXT_WHITE_RE = /\btext-white(?:\/[\d.[\]]+)?(?![\w-])/g;
+const BRIGHT_STATUS_TEXT_RE =
+  /\btext-(?:green|yellow|red|blue|orange|purple)-(?:300|400)(?:\/[\d.[\]]+)?(?![\w-])/g;
+const HOVER_BG_WHITE_RE = /\bhover:bg-white\/[\d.[\]]+/g;
 const CSS_HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const TAILWIND_ARBITRARY_HEX_RE =
   /\b[a-z-]+-\[[^\]]*(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
@@ -83,6 +87,16 @@ function isInSyntaxHighlightingBlock(relPath, lines, lineIndex) {
   return inBlock;
 }
 
+function hasIgnoreDirective(lines, idx) {
+  for (let offset = 0; offset <= 2; offset++) {
+    const candidate = lines[idx - offset];
+    if (candidate && candidate.includes('lint-tokens-ignore')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function lintFile(absPath) {
   const relPath = toPosixRelative(absPath);
   const ext = path.extname(absPath);
@@ -127,6 +141,33 @@ function lintFile(absPath) {
           rule: 'no-off-palette-surface',
           message: `Off-palette canvas class "${match[0]}" found; use semantic "bg-base-100" instead.`,
         });
+      }
+
+      if (!hasIgnoreDirective(lines, idx)) {
+        for (const match of line.matchAll(TEXT_WHITE_RE)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-hardcoded-white-text',
+            message: `Hardcoded white text class "${match[0]}" found; use semantic "text-text-main", "text-text-secondary", or "text-base-content" tokens.`,
+          });
+        }
+        for (const match of line.matchAll(BRIGHT_STATUS_TEXT_RE)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-hardcoded-status-colors',
+            message: `Hardcoded bright status class "${match[0]}" found; use semantic "text-success", "text-warning", "text-error", "text-info", "text-secondary", or "text-text-secondary" tokens.`,
+          });
+        }
+        for (const match of line.matchAll(HOVER_BG_WHITE_RE)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-white-hover-overlay',
+            message: `Hardcoded white hover overlay "${match[0]}" found; use theme-aware "hover:bg-base-content/5" or "hover:bg-base-content/10".`,
+          });
+        }
       }
     }
 
