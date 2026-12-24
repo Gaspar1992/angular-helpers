@@ -21,6 +21,7 @@
         "@analogjs/vitest-angular",
         "@angular-devkit/core",
         "@oxc-project/runtime",
+        "@schematics/angular",
         "@toon-format/toon",
         "daisyui",
         "seroval",

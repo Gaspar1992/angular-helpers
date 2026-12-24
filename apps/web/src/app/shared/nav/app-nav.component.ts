@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   PLATFORM_ID,
@@ -17,6 +18,7 @@ import { GENERATED_METADATA } from '../../core/config/packages.generated';
 import { BrandLinkComponent } from '../components/brand-link/brand-link.component';
 import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge.component';
 import { ThemeSwitcherComponent } from '../components/theme-switcher/theme-switcher.component';
+import { DialogFocusTrapDirective } from '../directives/dialog-focus-trap.directive';
 
 const DESKTOP_NAV_BREAKPOINT_PX = 640;
 const GITHUB_REPO_URL = 'https://github.com/Gaspar1992/angular-helpers';
@@ -42,6 +44,7 @@ function formatReleaseTag(version: string): string {
     BrandLinkComponent,
     OfflineBadgeComponent,
     ThemeSwitcherComponent,
+    DialogFocusTrapDirective,
   ],
   host: {
     '(document:keydown.escape)': 'onEscapeKey()',
@@ -115,6 +118,7 @@ function formatReleaseTag(version: string): string {
                 <a
                   [routerLink]="item.path"
                   routerLinkActive="bg-primary/10 text-base-content"
+                  ariaCurrentWhenActive="page"
                   [routerLinkActiveOptions]="{ exact: false }"
                   class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content hover:bg-base-content/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
                 >
@@ -197,89 +201,92 @@ function formatReleaseTag(version: string): string {
       </div>
     </header>
 
-    <!-- Mobile Navigation Disclosure Drawer (outside header so backdrop-filter does not trap position: fixed) -->
+    <!-- Mobile Navigation Modal Drawer (outside header so backdrop-filter does not trap position: fixed) -->
     @if (mobileMenuOpen()) {
       <div
         aria-hidden="true"
+        data-dialog-backdrop
         class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
-        (click)="closeMobileMenu()"
+        (click)="closeMobileMenu(true)"
       ></div>
 
-      <nav
+      <div
+        #mobileNavPanel
         id="mobile-nav-panel"
+        role="dialog"
+        aria-modal="true"
         aria-label="Mobile navigation"
+        [appDialogFocusTrap]="mobileMenuOpen()"
         class="sm:hidden fixed top-[56px] left-0 right-0 z-[110] bg-bg-elevated/95 backdrop-blur-xl border-b border-border shadow-2xl"
       >
-        <ul role="list" class="list-none m-0 p-0 divide-y divide-border-subtle">
-          @for (item of navItems; track item.path) {
+        <div class="flex items-center justify-between px-5 py-2 border-b border-border-subtle">
+          <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">
+            Navigation
+          </span>
+          <button
+            #mobileMenuClose
+            type="button"
+            aria-label="Close mobile navigation"
+            class="min-w-11 min-h-11 w-11 h-11 -mr-2 rounded-lg flex items-center justify-center text-base-content/75 hover:text-base-content hover:bg-base-content/[0.06] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+            (click)="closeMobileMenu(true)"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <nav aria-label="Mobile navigation">
+          <ul role="list" class="list-none m-0 p-0 divide-y divide-border-subtle">
+            @for (item of navItems; track item.path) {
+              <li>
+                <a
+                  [routerLink]="item.path"
+                  routerLinkActive="bg-primary/10 text-base-content"
+                  ariaCurrentWhenActive="page"
+                  [routerLinkActiveOptions]="{ exact: false }"
+                  class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  (click)="closeMobileMenu()"
+                >
+                  <span>{{ item.label }}</span>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    class="text-base-content/50 shrink-0"
+                  >
+                    <path d="m9 5 7 7-7 7" />
+                  </svg>
+                </a>
+              </li>
+            }
             <li>
               <a
-                [routerLink]="item.path"
-                routerLinkActive="bg-primary/10 text-base-content"
-                [routerLinkActiveOptions]="{ exact: false }"
+                [href]="githubUrl"
+                target="_blank"
+                rel="noopener noreferrer"
                 class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 (click)="closeMobileMenu()"
               >
-                <span>{{ item.label }}</span>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                  class="text-base-content/50 shrink-0"
-                >
-                  <path d="m9 5 7 7-7 7" />
-                </svg>
-              </a>
-            </li>
-          }
-          <li>
-            <a
-              [href]="githubUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
-              (click)="closeMobileMenu()"
-            >
-              <span>GitHub</span>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                class="text-base-content/50 shrink-0"
-              >
-                <path d="M7 17 17 7M7 7h10v10" />
-              </svg>
-            </a>
-          </li>
-          <li>
-            <a
-              [href]="releasesUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
-              (click)="closeMobileMenu()"
-            >
-              <span>Releases</span>
-              <span class="inline-flex items-center gap-2 shrink-0">
-                <span
-                  class="px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-xs text-base-content/75"
-                >
-                  {{ releaseLabel }}
-                </span>
+                <span>GitHub</span>
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="16"
@@ -295,24 +302,60 @@ function formatReleaseTag(version: string): string {
                 >
                   <path d="M7 17 17 7M7 7h10v10" />
                 </svg>
-              </span>
-            </a>
-          </li>
-        </ul>
+              </a>
+            </li>
+            <li>
+              <a
+                [href]="releasesUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                (click)="closeMobileMenu()"
+              >
+                <span>Releases</span>
+                <span class="inline-flex items-center gap-2 shrink-0">
+                  <span
+                    class="px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-xs text-base-content/75"
+                  >
+                    {{ releaseLabel }}
+                  </span>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    class="text-base-content/50 shrink-0"
+                  >
+                    <path d="M7 17 17 7M7 7h10v10" />
+                  </svg>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </nav>
 
         <app-theme-switcher variant="segmented" />
-      </nav>
+      </div>
     }
   `,
 })
 export class AppNavComponent {
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly search = inject(SearchService);
   protected readonly mobileMenuOpen = signal(false);
   private readonly mobileMenuTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileMenuTrigger');
+  private readonly mobileNavPanel = viewChild<ElementRef<HTMLElement>>('mobileNavPanel');
+  private readonly mobileMenuClose = viewChild<ElementRef<HTMLButtonElement>>('mobileMenuClose');
   private readonly desktopThemeSwitcher = viewChild<ThemeSwitcherComponent>('desktopThemeSwitcher');
 
   protected readonly isMac =
@@ -341,6 +384,21 @@ export class AppNavComponent {
       if (this.search.isOpen()) {
         this.mobileMenuOpen.set(false);
         this.desktopThemeSwitcher()?.closeMenu(false);
+      }
+    });
+
+    effect(() => {
+      if (this.mobileMenuOpen() && isPlatformBrowser(this.platformId)) {
+        queueMicrotask(() => {
+          if (!this.mobileMenuOpen()) {
+            return;
+          }
+          const panel = this.mobileNavPanel()?.nativeElement;
+          const activeEl = this.document.activeElement;
+          if (panel && (!activeEl || !panel.contains(activeEl))) {
+            this.mobileMenuClose()?.nativeElement.focus();
+          }
+        });
       }
     });
 
@@ -373,6 +431,11 @@ export class AppNavComponent {
     this.mobileMenuOpen.set(false);
     if (restoreFocus) {
       this.mobileMenuTrigger()?.nativeElement.focus();
+      queueMicrotask(() => {
+        if (!this.mobileMenuOpen()) {
+          this.mobileMenuTrigger()?.nativeElement.focus();
+        }
+      });
     }
   }
 

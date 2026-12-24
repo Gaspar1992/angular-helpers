@@ -74,7 +74,7 @@ const MAX_VISIBLE_TAGS = 4;
                 [value]="searchQuery()"
                 (input)="onSearchInput($event)"
                 placeholder="Filter articles by title, tag, or package..."
-                class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-subtle rounded-xl text-base-content placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
+                class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-control rounded-xl text-base-content placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
               />
             </div>
 

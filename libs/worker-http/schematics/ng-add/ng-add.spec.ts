@@ -123,9 +123,130 @@ describe('worker-http ng-add schematic', () => {
   it('handles missing app.config.ts gracefully without throwing', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
     const tree = createWorkspaceTree(false);
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
 
     const resultTree = await runner.runSchematic('ng-add', {}, tree);
     expect(resultTree.exists('src/app/app.config.ts')).toBe(false);
     expect(resultTree.exists('src/app/workers/http-api.worker.ts')).toBe(true);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(true);
   });
+
+  function createFullWorkspaceTree(
+    topology: 'app-config' | 'custom-config' | 'inline-main' | 'merge-config' | 'ngmodule',
+  ): Tree {
+    const tree = Tree.empty();
+    tree.create(
+      'package.json',
+      JSON.stringify(
+        {
+          name: 'test-app',
+          dependencies: { '@angular/core': '^22.0.0', '@angular/common': '^22.0.0' },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    tree.create('tsconfig.json', JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }));
+    tree.create(
+      'angular.json',
+      JSON.stringify(
+        {
+          version: 1,
+          projects: {
+            app: {
+              root: '',
+              sourceRoot: 'src',
+              projectType: 'application',
+              architect: {
+                build:
+                  topology === 'ngmodule'
+                    ? {
+                        builder: '@angular-devkit/build-angular:browser',
+                        options: { main: 'src/main.ts' },
+                      }
+                    : {
+                        builder: '@angular/build:application',
+                        options: { browser: 'src/main.ts' },
+                      },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+
+    if (topology === 'app-config') {
+      tree.create(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, appConfig);\n`,
+      );
+      tree.create(
+        'src/app/app.config.ts',
+        `import { ApplicationConfig } from '@angular/core';\nexport const appConfig: ApplicationConfig = { providers: [] };\n`,
+      );
+    } else if (topology === 'custom-config') {
+      tree.create(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { nestedConfig } from './app/config/nested.config';\nimport { App } from './app/app';\nbootstrapApplication(App, nestedConfig);\n`,
+      );
+      tree.create(
+        'src/app/config/nested.config.ts',
+        `import { ApplicationConfig } from '@angular/core';\nexport const nestedConfig: ApplicationConfig = { providers: [] };\n`,
+      );
+    } else if (topology === 'inline-main') {
+      tree.create(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { App } from './app/app';\nbootstrapApplication(App, { providers: [] });\n`,
+      );
+    } else if (topology === 'merge-config') {
+      tree.create(
+        'src/main.ts',
+        `import { mergeApplicationConfig } from '@angular/core';\nimport { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, mergeApplicationConfig(appConfig, { providers: [] }));\n`,
+      );
+      tree.create(
+        'src/app/app.config.ts',
+        `import { ApplicationConfig } from '@angular/core';\nexport const appConfig: ApplicationConfig = { providers: [] };\n`,
+      );
+    } else {
+      tree.create(
+        'src/main.ts',
+        `import { platformBrowserDynamic } from '@angular/platform-browser-dynamic';\nimport { AppModule } from './app/app.module';\nplatformBrowserDynamic().bootstrapModule(AppModule);\n`,
+      );
+      tree.create(
+        'src/app/app.module.ts',
+        `import { NgModule } from '@angular/core';\n@NgModule({ providers: [] })\nexport class AppModule {}\n`,
+      );
+    }
+    return tree;
+  }
+
+  it.each([
+    ['app-config', 'src/app/app.config.ts', './workers/http-api.worker'],
+    ['custom-config', 'src/app/config/nested.config.ts', '../workers/http-api.worker'],
+    ['inline-main', 'src/main.ts', './app/workers/http-api.worker'],
+    ['merge-config', 'src/main.ts', './app/workers/http-api.worker'],
+    ['ngmodule', 'src/app/app.module.ts', './workers/http-api.worker'],
+  ] as const)(
+    'wires provideWorkerHttpClient with valid relative workerUrl for %s topology idempotently',
+    async (topology, expectedFile, expectedWorkerSpec) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = createFullWorkspaceTree(topology);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const firstRun = await runner.runSchematic('ng-add', {}, tree);
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const afterFirst = firstRun.readContent(expectedFile);
+      expect(afterFirst).toContain(
+        "import { provideWorkerHttpClient, withWorkerConfigs, withWorkerRoutes } from '@angular-helpers/worker-http/backend';",
+      );
+      expect(afterFirst).toContain(`new URL('${expectedWorkerSpec}', import.meta.url)`);
+
+      const secondRun = await runner.runSchematic('ng-add', {}, firstRun);
+      expect(secondRun.readContent(expectedFile)).toBe(afterFirst);
+    },
+  );
 });
