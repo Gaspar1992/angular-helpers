@@ -74,6 +74,8 @@
   --ah-text-main: rgba(255, 255, 255, 0.92);
   --ah-text-secondary: rgba(255, 255, 255, 0.65);
   --ah-text-muted: #a1a1aa;
+  --ah-badge-secondary-text: oklch(76% 0.15 285);
+  --ah-pill-active-text: oklch(78% 0.14 254);
 
   --ah-primary: oklch(69% 0.18 254);
   --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);
@@ -161,6 +163,8 @@
   --ah-text-main: #141b2b;
   --ah-text-secondary: #464555;
   --ah-text-muted: #59586b;
+  --ah-badge-secondary-text: var(--ah-secondary);
+  --ah-pill-active-text: var(--ah-primary);
 
   --ah-primary: oklch(48% 0.22 264);
   --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);

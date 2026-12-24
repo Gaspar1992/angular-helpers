@@ -39,6 +39,8 @@
   --color-text-main: var(--ah-text-main);
   --color-text-secondary: var(--ah-text-secondary);
   --color-text-muted: var(--ah-text-muted);
+  --color-badge-secondary-text: var(--ah-badge-secondary-text);
+  --color-pill-active-text: var(--ah-pill-active-text);
 
   --color-border: var(--ah-border);
   --color-border-subtle: var(--ah-border-subtle);

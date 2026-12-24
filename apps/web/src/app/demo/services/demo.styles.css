@@ -213,14 +213,14 @@
 
   :is(.btn-danger, .btn-error) {
     background-color: color-mix(in oklab, var(--ah-error) 12%, transparent);
-    color: color-mix(in oklab, var(--ah-error) 75%, white);
+    color: var(--ah-error);
     border: 1px solid color-mix(in oklab, var(--ah-error) 25%, transparent);
   }
 
   :is(.btn-danger, .btn-error):hover:not(:disabled) {
     background-color: color-mix(in oklab, var(--ah-error) 22%, transparent);
     border-color: var(--ah-error);
-    color: white;
+    color: var(--ah-error);
   }
 
   /* Small Variants */
