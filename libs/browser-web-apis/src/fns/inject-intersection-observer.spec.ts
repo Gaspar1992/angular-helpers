@@ -74,7 +74,7 @@ describe('injectIntersectionObserver', () => {
       elSignal.set(div);
 
       // Allow effect to run
-      TestBed.flushEffects();
+      TestBed.tick();
 
       ioCallback([{ isIntersecting: true }]);
       expect(ref.isIntersecting()).toBe(true);
@@ -92,14 +92,14 @@ describe('injectIntersectionObserver', () => {
 
       const div = document.createElement('div');
       elSignal.set(div);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       ioCallback([{ isIntersecting: true }]);
       expect(ref.isIntersecting()).toBe(true);
       expect(ref.isVisible()).toBe(true);
 
       elSignal.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(ref.isIntersecting()).toBe(false);
       expect(ref.isVisible()).toBe(false);

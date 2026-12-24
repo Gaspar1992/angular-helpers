@@ -11,6 +11,7 @@ describe('SearchModalComponent', () => {
   const isOpen = signal(true);
   const query = signal('storage');
   const searching = signal(false);
+  const settledQuery = signal('storage');
   const results = signal<SearchResult[]>([
     {
       type: 'docs',
@@ -35,6 +36,7 @@ describe('SearchModalComponent', () => {
     isOpen.set(true);
     query.set('storage');
     searching.set(false);
+    settledQuery.set('storage');
     results.set([
       {
         type: 'docs',
@@ -64,6 +66,7 @@ describe('SearchModalComponent', () => {
             isOpen,
             query,
             searching,
+            settledQuery,
             results,
             close: closeSpy,
           },
@@ -103,12 +106,45 @@ describe('SearchModalComponent', () => {
   it('announces empty state when query yields no results', () => {
     results.set([]);
     query.set('zzzz-missing');
+    settledQuery.set('zzzz-missing');
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
     expect(announceSpy).toHaveBeenCalledWith('No results for "zzzz-missing"');
+  });
+
+  it('hides empty state and suppresses announcements while a query is pending', () => {
+    results.set([]);
+    query.set('angular');
+    searching.set(false);
+    settledQuery.set('');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const textWhileDebouncing = fixture.nativeElement.textContent as string;
+    expect(fixture.nativeElement.querySelector('[data-search-loading]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.search-progress-bar')).toBeTruthy();
+    expect(textWhileDebouncing).not.toContain('No results for');
+    expect(textWhileDebouncing).not.toContain('Suggested searches');
+    expect(announceSpy).not.toHaveBeenCalled();
+
+    // Also stays in loading state while worker is actively searching
+    searching.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-search-loading]')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).not.toContain('No results for');
+    expect(announceSpy).not.toHaveBeenCalled();
+
+    // Once query settles with empty results, empty state renders and announces
+    searching.set(false);
+    settledQuery.set('angular');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-search-loading]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No results for "angular"');
+    expect(announceSpy).toHaveBeenCalledWith('No results for "angular"');
   });
 
   it('announces singular result count and skips announcing while searching or closed or empty', () => {
@@ -122,6 +158,7 @@ describe('SearchModalComponent', () => {
       },
     ]);
     query.set('release');
+    settledQuery.set('release');
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
@@ -228,6 +265,7 @@ describe('SearchModalComponent', () => {
             isOpen: signal(true),
             query: signal(''),
             searching: signal(false),
+            settledQuery: signal(''),
             results: signal([]),
             close: closeSpy,
           },
@@ -310,6 +348,7 @@ describe('SearchModalComponent', () => {
       },
     ]);
     query.set('battery');
+    settledQuery.set('battery');
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
@@ -357,6 +396,7 @@ describe('SearchModalComponent', () => {
   it('renders suggested searches and 9 package quick-jump links on zero-result queries', () => {
     results.set([]);
     query.set('zzzz-unmatched-symbol');
+    settledQuery.set('zzzz-unmatched-symbol');
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
@@ -397,6 +437,7 @@ describe('SearchModalComponent', () => {
       },
     ]);
     query.set('injectClipboard');
+    settledQuery.set('injectclipboard');
 
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
@@ -412,5 +453,18 @@ describe('SearchModalComponent', () => {
       queryParams: { variant: 'fn' },
     });
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a visible 2px focus-within outline on the search input container', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const inputContainer = fixture.nativeElement.querySelector(
+      '.search-input-container',
+    ) as HTMLElement;
+    expect(inputContainer).toBeTruthy();
+    expect(inputContainer.className).toContain('focus-within:outline-2');
+    expect(inputContainer.className).toContain('focus-within:outline-offset-2');
+    expect(inputContainer.className).toContain('focus-within:outline-primary');
   });
 });

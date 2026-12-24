@@ -13,7 +13,10 @@
     "crdt",
     "signals",
     "collaboration",
-    "realtime"
+    "realtime",
+    "awareness",
+    "indexeddb",
+    "websocket"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",

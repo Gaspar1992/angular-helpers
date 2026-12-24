@@ -187,7 +187,7 @@ describe('injectKeyStroke', () => {
         passive: true,
         capture: true,
       });
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(addSpy).toHaveBeenCalledWith('keydown', expect.any(Function), {
         passive: true,
@@ -198,7 +198,7 @@ describe('injectKeyStroke', () => {
       expect(handler).toHaveBeenCalledTimes(1);
 
       targetSignal.set(new ElementRef(el2));
-      TestBed.flushEffects();
+      TestBed.tick();
 
       el1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       expect(handler).toHaveBeenCalledTimes(1);
