@@ -27,7 +27,7 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
         </button>
         <button
           type="button"
-          class="btn btn-secondary border-base-content/10 font-bold flex-1"
+          class="btn btn-secondary font-bold flex-1"
           (click)="clearCsrf()"
           data-testid="csrf-clear"
         >

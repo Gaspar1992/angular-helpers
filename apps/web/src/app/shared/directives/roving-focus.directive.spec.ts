@@ -154,4 +154,71 @@ describe('RovingFocusDirective', () => {
     ) as HTMLButtonElement[];
     expect(document.activeElement).toBe(enabledTabs[1]);
   });
+
+  it('supports both orientation mode with ArrowRight/ArrowDown and ArrowLeft/ArrowUp', () => {
+    @Component({
+      imports: [RovingFocusDirective],
+      template: `
+        <div
+          role="radiogroup"
+          appRovingFocus="both"
+          itemSelector="[role='radio']"
+          (activeIndexChange)="activeIndex.set($event)"
+        >
+          @for (item of items; track item; let i = $index) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="activeIndex() === i"
+              [attr.tabindex]="activeIndex() === i ? 0 : -1"
+            >
+              {{ item }}
+            </button>
+          }
+        </div>
+      `,
+    })
+    class RadioGroupHostComponent {
+      readonly items = ['System', 'Light', 'Dark'];
+      readonly activeIndex = signal(0);
+    }
+
+    const fixture = TestBed.createComponent(RadioGroupHostComponent);
+    fixture.detectChanges();
+
+    const radios = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="radio"]'),
+    ) as HTMLButtonElement[];
+
+    radios[0].focus();
+    radios[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(1);
+    expect(document.activeElement).toBe(radios[1]);
+
+    radios[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(2);
+    expect(document.activeElement).toBe(radios[2]);
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(1);
+    expect(document.activeElement).toBe(radios[1]);
+
+    radios[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(0);
+    expect(document.activeElement).toBe(radios[0]);
+
+    radios[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(2);
+    expect(document.activeElement).toBe(radios[2]);
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeIndex()).toBe(0);
+    expect(document.activeElement).toBe(radios[0]);
+  });
 });

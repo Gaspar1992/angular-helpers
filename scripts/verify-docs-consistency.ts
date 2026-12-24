@@ -44,6 +44,8 @@ import {
   isPackageOptOut,
   resolveRelatedPackage,
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
+import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
+import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -338,22 +340,6 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
 }
 
-function findNgPackages(dir: string): string[] {
-  const results: string[] = [];
-  if (!fs.existsSync(dir)) return results;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!['node_modules', 'dist', 'coverage'].includes(entry.name)) {
-        results.push(...findNgPackages(full));
-      }
-    } else if (entry.name === 'ng-package.json') {
-      results.push(full);
-    }
-  }
-  return results;
-}
-
 function collectDocumentedCorpus(docs: ServiceDoc[]): string {
   return docs
     .map((d) =>
@@ -370,23 +356,6 @@ function collectDocumentedCorpus(docs: ServiceDoc[]): string {
       ].join('\n'),
     )
     .join('\n');
-}
-
-function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
-  let resolved = sym;
-  while (resolved.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(resolved);
-    if (!next || next === resolved) break;
-    resolved = next;
-  }
-  const valueFlags =
-    ts.SymbolFlags.Function |
-    ts.SymbolFlags.Class |
-    ts.SymbolFlags.RegularEnum |
-    ts.SymbolFlags.ConstEnum |
-    ts.SymbolFlags.BlockScopedVariable |
-    ts.SymbolFlags.FunctionScopedVariable;
-  return (resolved.flags & valueFlags) !== 0;
 }
 
 console.log('🔍 Checking documentation consistency...\n');
@@ -633,81 +602,6 @@ const blogContentDir = path.resolve(
   'content',
   'blog',
 );
-
-function parseBlogFrontmatter(raw: string): {
-  hasFrontmatter: boolean;
-  tags: string[];
-  package?: string;
-} {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return { hasFrontmatter: false, tags: [] };
-  }
-
-  const lines = match[1].split(/\r?\n/);
-  let tags: string[] = [];
-  let pkg: string | undefined;
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim();
-
-    if (key === 'tags') {
-      if (value === '') {
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines: string[] = [];
-          while (idx + 1 < lines.length) {
-            idx++;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          tags = bracketLines
-            .join(' ')
-            .replace(/^\[|\]$/g, '')
-            .split(',')
-            .map((t) =>
-              t
-                .trim()
-                .replace(/^['"]|['"]$/g, '')
-                .trim(),
-            )
-            .filter(Boolean);
-        } else {
-          const listTags: string[] = [];
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx++;
-            const tag = lines[idx]
-              .replace(/^\s*-\s+/, '')
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim();
-            if (tag) listTags.push(tag);
-          }
-          tags = listTags;
-        }
-      } else {
-        tags = value
-          .replace(/^\[|\]$/g, '')
-          .split(',')
-          .map((t) =>
-            t
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim(),
-          )
-          .filter(Boolean);
-      }
-    } else if (key === 'package') {
-      pkg = value.replace(/^['"]|['"]$/g, '').trim();
-    }
-  }
-
-  return { hasFrontmatter: true, tags, package: pkg };
-}
 
 const validPackageNames = new Set(PACKAGES.map((p) => p.name.toLowerCase()));
 
