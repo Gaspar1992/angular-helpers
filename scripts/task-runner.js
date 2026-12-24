@@ -1,6 +1,7 @@
 /* oxlint-disable no-console */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { argv, env, exit } from 'node:process';
 
 const task = argv[2];
@@ -69,6 +70,14 @@ const tasks = {
     const mode = argv[3];
     let cmd = 'playwright test --config=apps/web-e2e/playwright.config.ts';
     const envVars = {};
+    const ssrServerPath = resolve(process.cwd(), 'dist/angular-helpers/server/server.mjs');
+    const assertSsrBundleExists = () => {
+      if (!existsSync(ssrServerPath)) {
+        throw new Error(
+          `Missing SSR server bundle at "${ssrServerPath}". Run "pnpm nx build web" first.`,
+        );
+      }
+    };
 
     if (mode === 'headed') {
       cmd += ' --headed';
@@ -76,23 +85,29 @@ const tasks = {
       cmd += ' --debug';
     } else if (mode === 'smoke') {
       // Serve the pre-built SSR bundle for fast smoke checks (no Angular dev-server compile).
+      assertSsrBundleExists();
       envVars.BROWSER_TEST_USE_HTTPS = 'false';
-      envVars.BROWSER_TEST_SERVER_CMD = `node ${process.cwd()}/dist/angular-helpers/server/server.mjs`;
+      if (!env.BROWSER_TEST_PORT) {
+        envVars.BROWSER_TEST_PORT = '4300';
+      }
+      envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
       cmd += ' --project=chromium';
     } else if (mode === 'ci') {
+      assertSsrBundleExists();
       envVars.CI = '1';
       // In CI we always serve the pre-built SSR bundle over plain HTTP.
       // This avoids starting the Angular dev-server (which needs to compile
       // the whole app on the fly and can time out inside the 180 s window).
       // Use absolute path so Playwright resolves it correctly regardless of
-      // where playwright.config.ts lives (apps/web/).
+      // where playwright.config.ts lives (apps/web-e2e/).
       envVars.BROWSER_TEST_USE_HTTPS = 'false';
-      envVars.BROWSER_TEST_SERVER_CMD = `node ${process.cwd()}/dist/angular-helpers/server/server.mjs`;
+      envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
       cmd += ' --project=chromium --workers=1';
     } else if (mode === 'cross') {
+      assertSsrBundleExists();
       envVars.CI = '1';
       envVars.BROWSER_TEST_USE_HTTPS = 'false';
-      envVars.BROWSER_TEST_SERVER_CMD = `node ${process.cwd()}/dist/angular-helpers/server/server.mjs`;
+      envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
       // WebKitGTK 27.2 on Ubuntu 24.04 headless runners repeatedly crashes/hangs;
       // keep webkit-smoke available for local runs via --project=webkit-smoke.
       cmd += ' --project=firefox-smoke --workers=1';

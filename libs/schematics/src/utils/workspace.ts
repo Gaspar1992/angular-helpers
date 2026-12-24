@@ -1,5 +1,14 @@
-import type { SchematicContext, Tree } from '@angular-devkit/schematics';
+import { noop, type Rule, type SchematicContext, type Tree } from '@angular-devkit/schematics';
 import { NodePackageInstallTask } from '@angular-devkit/schematics/tasks';
+import {
+  addRootProvider,
+  AngularBuilder,
+  readWorkspace,
+  type ProjectDefinition,
+  type WorkspaceDefinition,
+} from '@schematics/angular/utility';
+import * as path from 'node:path';
+import * as ts from 'typescript';
 
 export type DependencyType = 'dependencies' | 'devDependencies';
 
@@ -14,6 +23,14 @@ export interface AddProviderOptions {
   importPath: string;
   importSymbols: string[];
   providerExpression: string;
+  alreadyConfiguredToken: string;
+}
+
+export interface AddRootProviderRuleOptions {
+  project?: string;
+  importPath: string;
+  importSymbols: string[];
+  providerExpression: string | ((targetFilePath: string) => string);
   alreadyConfiguredToken: string;
 }
 
@@ -263,6 +280,10 @@ export function findAppConfigPath(tree: Tree, project?: string): string | null {
 
 /**
  * Idempotently adds an import statement and provider call to app.config.ts.
+ *
+ * @deprecated Prefer {@link addRootProviderRule} which delegates to `@schematics/angular/utility`
+ * `addRootProvider` for standalone `app.config.ts`, inline `main.ts`, `mergeApplicationConfig`,
+ * and `NgModule` apps.
  */
 export function addProviderToAppConfig(
   tree: Tree,
@@ -390,6 +411,363 @@ export function insertProviderExpression(content: string, providerExpression: st
   }
 
   return content;
+}
+
+/**
+ * Resolves the target project name from an Angular workspace definition.
+ */
+function resolveWorkspaceProjectName(
+  workspace: WorkspaceDefinition,
+  requestedProject?: string,
+): string | null {
+  if (requestedProject) {
+    return workspace.projects.has(requestedProject) ? requestedProject : null;
+  }
+
+  const defaultProject = workspace.extensions['defaultProject'];
+  if (typeof defaultProject === 'string' && workspace.projects.has(defaultProject)) {
+    return defaultProject;
+  }
+
+  for (const [name, project] of workspace.projects.entries()) {
+    if (project.extensions['projectType'] === 'application') {
+      return name;
+    }
+  }
+
+  const first = workspace.projects.keys().next();
+  return first.done ? null : first.value;
+}
+
+/**
+ * Resolves the project's main entry file path matching `@schematics/angular` `getMainFilePath`.
+ */
+function resolveMainFilePathFromProject(project: ProjectDefinition): string | null {
+  const buildTarget = project.targets.get('build');
+  if (!buildTarget) {
+    return null;
+  }
+
+  const options = buildTarget.options;
+  if (
+    buildTarget.builder === AngularBuilder.Application ||
+    buildTarget.builder === AngularBuilder.BuildApplication
+  ) {
+    const browser = options?.['browser'];
+    if (typeof browser === 'string' && browser.trim().length > 0) {
+      return browser;
+    }
+    const sourceRoot = project.sourceRoot ?? path.posix.join(project.root, 'src');
+    return path.posix.join(sourceRoot, 'main.ts');
+  }
+
+  const main = options?.['main'];
+  return typeof main === 'string' && main.trim().length > 0 ? main : null;
+}
+
+function findImportLocalName(
+  sourceFile: ts.SourceFile,
+  symbolName: string,
+  moduleName: string,
+): string | null {
+  for (const stmt of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier) ||
+      stmt.moduleSpecifier.text !== moduleName ||
+      !stmt.importClause?.namedBindings ||
+      !ts.isNamedImports(stmt.importClause.namedBindings)
+    ) {
+      continue;
+    }
+    for (const element of stmt.importClause.namedBindings.elements) {
+      if ((element.propertyName ?? element.name).text === symbolName) {
+        return element.name.text;
+      }
+    }
+  }
+  return null;
+}
+
+function findBootstrapApplicationCall(sourceFile: ts.SourceFile): ts.CallExpression | null {
+  const localName = findImportLocalName(
+    sourceFile,
+    'bootstrapApplication',
+    '@angular/platform-browser',
+  );
+  if (!localName) {
+    return null;
+  }
+
+  let result: ts.CallExpression | null = null;
+  const walk = (node: ts.Node): void => {
+    if (result) {
+      return;
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === localName
+    ) {
+      result = node;
+      return;
+    }
+    node.forEachChild(walk);
+  };
+  sourceFile.forEachChild(walk);
+  return result;
+}
+
+function findBootstrapModuleCall(sourceFile: ts.SourceFile): ts.CallExpression | null {
+  let result: ts.CallExpression | null = null;
+  const walk = (node: ts.Node): void => {
+    if (result) {
+      return;
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'bootstrapModule') ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'bootstrapModule'))
+    ) {
+      result = node;
+      return;
+    }
+    node.forEachChild(walk);
+  };
+  sourceFile.forEachChild(walk);
+  return result;
+}
+
+function hasObjectLiteralVariable(sourceFile: ts.SourceFile, variableName: string): boolean {
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) {
+      continue;
+    }
+    for (const decl of stmt.declarationList.declarations) {
+      if (
+        ts.isIdentifier(decl.name) &&
+        decl.name.text === variableName &&
+        decl.initializer &&
+        ts.isObjectLiteralExpression(decl.initializer)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function findAppConfigFileFromIdentifier(
+  identifier: ts.Identifier,
+  tree: Tree,
+  mainFilePath: string,
+): string | null {
+  const sourceFile = identifier.getSourceFile();
+  for (const stmt of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !stmt.importClause?.namedBindings ||
+      !ts.isNamedImports(stmt.importClause.namedBindings) ||
+      !ts.isStringLiteralLike(stmt.moduleSpecifier) ||
+      !stmt.moduleSpecifier.text.startsWith('.')
+    ) {
+      continue;
+    }
+    for (const specifier of stmt.importClause.namedBindings.elements) {
+      if (specifier.name.text !== identifier.text) {
+        continue;
+      }
+      const importedPath = path.posix.join(
+        path.posix.dirname(mainFilePath),
+        `${stmt.moduleSpecifier.text}.ts`,
+      );
+      const importedContent = tree.read(importedPath)?.toString('utf8');
+      if (!importedContent) {
+        continue;
+      }
+      const importedSource = ts.createSourceFile(
+        importedPath,
+        importedContent,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      const targetVarName = (specifier.propertyName ?? specifier.name).text;
+      if (hasObjectLiteralVariable(importedSource, targetVarName)) {
+        return importedPath;
+      }
+    }
+  }
+
+  return hasObjectLiteralVariable(sourceFile, identifier.text) ? mainFilePath : null;
+}
+
+function isMergeAppConfigCall(node: ts.Node, sourceFile: ts.SourceFile): boolean {
+  if (!ts.isCallExpression(node)) {
+    return false;
+  }
+  const localName = findImportLocalName(sourceFile, 'mergeApplicationConfig', '@angular/core');
+  return (
+    Boolean(localName) && ts.isIdentifier(node.expression) && node.expression.text === localName
+  );
+}
+
+/**
+ * Resolves the TypeScript file that `@schematics/angular`'s `addRootProvider` will edit
+ * for a given `main.ts` entry point (standalone `app.config.ts`, custom config, inline
+ * `main.ts`, `mergeApplicationConfig`, or `AppModule`).
+ */
+function resolveProviderTargetPath(tree: Tree, mainFilePath: string): string | null {
+  const mainContent = tree.read(mainFilePath)?.toString('utf8');
+  if (!mainContent) {
+    return null;
+  }
+
+  const sourceFile = ts.createSourceFile(mainFilePath, mainContent, ts.ScriptTarget.Latest, true);
+
+  const bootstrapAppCall = findBootstrapApplicationCall(sourceFile);
+  if (bootstrapAppCall) {
+    if (bootstrapAppCall.arguments.length === 0) {
+      return null;
+    }
+    if (bootstrapAppCall.arguments.length === 1) {
+      return mainFilePath;
+    }
+    const configArg = bootstrapAppCall.arguments[1];
+    if (ts.isObjectLiteralExpression(configArg)) {
+      return mainFilePath;
+    }
+    if (ts.isIdentifier(configArg)) {
+      return findAppConfigFileFromIdentifier(configArg, tree, mainFilePath);
+    }
+    if (isMergeAppConfigCall(configArg, sourceFile)) {
+      return mainFilePath;
+    }
+    return null;
+  }
+
+  const bootstrapModuleCall = findBootstrapModuleCall(sourceFile);
+  if (bootstrapModuleCall && bootstrapModuleCall.arguments.length > 0) {
+    const moduleArg = bootstrapModuleCall.arguments[0];
+    const moduleName = ts.isIdentifier(moduleArg)
+      ? moduleArg.text
+      : moduleArg.getText(sourceFile).trim();
+
+    for (const stmt of sourceFile.statements) {
+      if (
+        !ts.isImportDeclaration(stmt) ||
+        !stmt.importClause?.namedBindings ||
+        !ts.isNamedImports(stmt.importClause.namedBindings) ||
+        !ts.isStringLiteralLike(stmt.moduleSpecifier)
+      ) {
+        continue;
+      }
+      const matches = stmt.importClause.namedBindings.elements.some(
+        (el) => el.name.text === moduleName,
+      );
+      if (matches) {
+        const modulePath = path.posix.join(
+          path.posix.dirname(mainFilePath),
+          `${stmt.moduleSpecifier.text}.ts`,
+        );
+        return tree.exists(modulePath) ? modulePath : null;
+      }
+    }
+  }
+
+  return null;
+}
+
+function resolveProviderExpression(
+  providerExpression: string | ((targetFilePath: string) => string),
+  targetFilePath: string,
+): string {
+  return typeof providerExpression === 'function'
+    ? providerExpression(targetFilePath)
+    : providerExpression;
+}
+
+/**
+ * Returns a schematic `Rule` that idempotently wires a root provider across standalone
+ * (`app.config.ts`, custom config files, inline `main.ts`, `mergeApplicationConfig`) and
+ * `NgModule` (`AppModule`) Angular applications via `@schematics/angular/utility`
+ * `addRootProvider`.
+ *
+ * Falls back to `app.config.ts` detection or a clear manual-setup warning when `angular.json`
+ * lacks a valid build entry point.
+ */
+export function addRootProviderRule(options: AddRootProviderRuleOptions): Rule {
+  return async (tree: Tree, context: SchematicContext): Promise<Rule> => {
+    let projectName: string | null = null;
+    let mainFilePath: string | null = null;
+
+    try {
+      const workspace = await readWorkspace(tree);
+      projectName = resolveWorkspaceProjectName(workspace, options.project);
+      if (projectName) {
+        const project = workspace.projects.get(projectName);
+        if (project) {
+          mainFilePath = resolveMainFilePathFromProject(project);
+        }
+      }
+    } catch {
+      // Minimal workspace without full angular.json schema; handled by fallback below.
+    }
+
+    if (projectName && mainFilePath && tree.exists(mainFilePath)) {
+      const targetFilePath = resolveProviderTargetPath(tree, mainFilePath);
+      if (targetFilePath && tree.exists(targetFilePath)) {
+        const targetContent = tree.read(targetFilePath)?.toString('utf8') ?? '';
+        if (targetContent.includes(options.alreadyConfiguredToken)) {
+          context.logger.info(
+            `Skipping ${targetFilePath} - ${options.alreadyConfiguredToken} already configured.`,
+          );
+          return noop();
+        }
+
+        const resolvedExpression = resolveProviderExpression(
+          options.providerExpression,
+          targetFilePath,
+        );
+        const uniqueSymbols = [...new Set(options.importSymbols)];
+        const symbolsByLengthDesc = [...uniqueSymbols].sort((a, b) => b.length - a.length);
+
+        context.logger.info(`Updated ${targetFilePath} with ${options.alreadyConfiguredToken}.`);
+        return addRootProvider(projectName, ({ code, external }) => {
+          const placeholders = new Map<string, string>();
+          for (const symbol of uniqueSymbols) {
+            placeholders.set(symbol, external(symbol, options.importPath));
+          }
+
+          let expressionWithPlaceholders = resolvedExpression;
+          for (const symbol of symbolsByLengthDesc) {
+            const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const placeholder = placeholders.get(symbol) ?? symbol;
+            expressionWithPlaceholders = expressionWithPlaceholders.replace(
+              new RegExp(`\\b${escaped}\\b`, 'g'),
+              () => placeholder,
+            );
+          }
+
+          return code`${expressionWithPlaceholders}`;
+        });
+      }
+    }
+
+    const fallbackConfigPath = findAppConfigPath(tree, options.project);
+    const resolvedExpression = resolveProviderExpression(
+      options.providerExpression,
+      fallbackConfigPath ?? 'src/app/app.config.ts',
+    );
+    addProviderToAppConfig(tree, context, {
+      project: options.project,
+      importPath: options.importPath,
+      importSymbols: options.importSymbols,
+      providerExpression: resolvedExpression,
+      alreadyConfiguredToken: options.alreadyConfiguredToken,
+    });
+    return noop();
+  };
 }
 
 /**

@@ -1,8 +1,8 @@
-import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
+import { chain, type Rule, type SchematicContext, type Tree } from '@angular-devkit/schematics';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  addProviderToAppConfig,
+  addRootProviderRule,
   checkAngularPeerDependency,
   getDefaultProject,
   readJson,
@@ -15,37 +15,16 @@ import type { Schema } from './schema';
 const PACKAGE_NAME = '@angular-helpers/worker-http';
 const WORKER_TSCONFIG_PATH = 'tsconfig.worker.json';
 
-/**
- * ng-add schematic for @angular-helpers/worker-http
- *
- * Performs the following setup:
- * 1. Verifies optional @angular/core and @angular/common (Angular 20-22) peer compatibility
- * 2. Copies http-api.worker.ts template to workerPath
- * 3. Creates tsconfig.worker.json without polluting root tsconfig.json and registers webWorkerTsConfig in angular.json
- * 4. Adds provideWorkerHttpClient() to app.config.ts
- * 5. Optionally configures esbuild plugin in angular.json
- * 6. Schedules package installation
- */
-export function ngAdd(options: Schema = {}): Rule {
-  return (tree: Tree, context: SchematicContext) => {
-    checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: false });
-    checkAngularPeerDependency(tree, context, { packageName: '@angular/common', required: false });
+function computeRelativeWorkerSpec(workerPath: string, targetFilePath: string): string {
+  const normalizedWorker = workerPath.replace(/^\/+/, '').replace(/\.ts$/, '');
+  const normalizedTargetDir = path.posix.dirname(targetFilePath.replace(/^\/+/, ''));
+  const rel = path.posix.relative(normalizedTargetDir, normalizedWorker);
+  return rel.startsWith('.') ? rel : `./${rel}`;
+}
 
-    const workerPath = options.workerPath ?? 'src/app/workers/http-api.worker.ts';
-    const project = options.project ?? getDefaultProject(tree);
-
-    copyWorkerTemplate(tree, workerPath);
-    updateTsConfig(tree);
-
-    const normalizedWorkerImport = workerPath
-      .replace(/^src\/app\//, './')
-      .replace(/^projects\/[^/]+\/src\/app\//, './')
-      .replace(/\.ts$/, '');
-    const relativeWorkerSpec = normalizedWorkerImport.startsWith('.')
-      ? normalizedWorkerImport
-      : `./${normalizedWorkerImport}`;
-
-    const providerExpression = `provideWorkerHttpClient(
+function buildWorkerProviderExpression(workerPath: string, targetFilePath: string): string {
+  const relativeWorkerSpec = computeRelativeWorkerSpec(workerPath, targetFilePath);
+  return `provideWorkerHttpClient(
     withWorkerConfigs([
       {
         id: 'http',
@@ -60,30 +39,60 @@ export function ngAdd(options: Schema = {}): Rule {
       },
     ]),
   )`;
+}
 
-    addProviderToAppConfig(tree, context, {
-      project,
+/**
+ * ng-add schematic for @angular-helpers/worker-http
+ *
+ * Performs the following setup:
+ * 1. Verifies optional @angular/core and @angular/common (Angular 20-22) peer compatibility
+ * 2. Copies http-api.worker.ts template to workerPath
+ * 3. Creates tsconfig.worker.json without polluting root tsconfig.json and registers webWorkerTsConfig in angular.json
+ * 4. Adds provideWorkerHttpClient() to the application root
+ * 5. Optionally configures esbuild plugin in angular.json
+ * 6. Schedules package installation
+ */
+export function ngAdd(options: Schema = {}): Rule {
+  const workerPath = options.workerPath ?? 'src/app/workers/http-api.worker.ts';
+
+  return chain([
+    (tree: Tree, context: SchematicContext) => {
+      checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: false });
+      checkAngularPeerDependency(tree, context, {
+        packageName: '@angular/common',
+        required: false,
+      });
+
+      copyWorkerTemplate(tree, workerPath);
+      updateTsConfig(tree);
+      return tree;
+    },
+    addRootProviderRule({
+      project: options.project,
       importPath: '@angular-helpers/worker-http/backend',
       importSymbols: ['provideWorkerHttpClient', 'withWorkerConfigs', 'withWorkerRoutes'],
-      providerExpression,
+      providerExpression: (targetFilePath) =>
+        buildWorkerProviderExpression(workerPath, targetFilePath),
       alreadyConfiguredToken: 'provideWorkerHttpClient',
-    });
+    }),
+    (tree: Tree, context: SchematicContext) => {
+      const project = options.project ?? getDefaultProject(tree);
+      if (project) {
+        updateAngularJson(tree, project, Boolean(options.installEsbuildPlugin));
+      }
 
-    if (project) {
-      updateAngularJson(tree, project, Boolean(options.installEsbuildPlugin));
-    }
+      schedulePackageInstall(context, false, PACKAGE_NAME);
 
-    schedulePackageInstall(context, false, PACKAGE_NAME);
+      context.logger.info(`✓ ${PACKAGE_NAME} setup complete!`);
+      context.logger.info('  Worker created at: ' + workerPath);
+      context.logger.info('  Next steps:');
+      context.logger.info('  1. Import WorkerHttpClient in your components');
+      context.logger.info('  2. Use provideWorkerHttpClient() with interceptors if needed');
+      context.logger.info('  3. Build and test with ng serve');
 
-    context.logger.info(`✓ ${PACKAGE_NAME} setup complete!`);
-    context.logger.info('  Worker created at: ' + workerPath);
-    context.logger.info('  Next steps:');
-    context.logger.info('  1. Import WorkerHttpClient in your components');
-    context.logger.info('  2. Use provideWorkerHttpClient() with interceptors if needed');
-    context.logger.info('  3. Build and test with ng serve');
-
-    return tree;
-  };
+      return tree;
+    },
+  ]);
 }
 
 function copyWorkerTemplate(tree: Tree, workerPath: string): void {
