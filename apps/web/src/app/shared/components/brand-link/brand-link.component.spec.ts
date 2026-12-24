@@ -31,12 +31,17 @@ describe('BrandLinkComponent', () => {
     expect(link.getAttribute('href')).toBe('/');
     expect(link.className).toContain('min-h-11');
     expect(link.className).toContain('min-w-11');
+    expect(link.classList.contains('shrink-0')).toBe(true);
 
     const img = link.querySelector('img') as HTMLImageElement;
     expect(img).toBeTruthy();
     expect(img.getAttribute('aria-hidden')).toBe('true');
     expect(img.getAttribute('alt')).toBe('');
     expect(link.textContent?.trim()).toBe('Angular Helpers');
+
+    const label = link.querySelector('span') as HTMLSpanElement;
+    expect(label.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(label.classList.contains('truncate')).toBe(false);
   });
 
   it('renders demo variant with accessible name and aria-hidden lightning emoji', () => {

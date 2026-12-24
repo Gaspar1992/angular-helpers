@@ -415,7 +415,8 @@ describe('UnifiedServiceDetailComponent', () => {
 
     const el: HTMLElement = fixture.nativeElement;
     const headerMeta = el.querySelector('.header-meta');
-    expect(headerMeta?.textContent).toContain('providedIn: provided');
+    expect(headerMeta?.textContent).toContain('Injection Context');
+    expect(headerMeta?.textContent).not.toContain('providedIn: provided');
     expect(headerMeta?.textContent).toContain('Requires HTTPS');
 
     const browserSupportCard = el.querySelector('[data-testid="browser-support-card"]');
@@ -450,7 +451,7 @@ describe('UnifiedServiceDetailComponent', () => {
 
     const el: HTMLElement = fixture.nativeElement;
     const headerMeta = el.querySelector('.header-meta');
-    expect(headerMeta?.textContent).toContain('providedIn: root');
+    expect(headerMeta?.textContent).toContain("providedIn: 'root'");
     expect(headerMeta?.textContent).not.toContain('Requires HTTPS');
     expect(el.querySelector('[data-testid="browser-support-card"]')).toBeNull();
     expect(el.querySelector('[data-testid="usage-notes-card"]')).toBeNull();
@@ -974,5 +975,67 @@ describe('UnifiedServiceDetailComponent', () => {
         'src/app/product.model.ts': modelTs,
       },
     });
+  });
+
+  it('renders focused widget inside chromeless embedded frame with a single h1 and no demo hero', async () => {
+    const { resolveDocsDemo } = await import('../../services/docs-demo-registry');
+    const workerHttpConfig: ServiceDetailConfig = {
+      service: {
+        ...mockServiceDoc,
+        id: 'transport',
+        name: 'WorkerTransport',
+        importPath: '@angular-helpers/worker-http/transport',
+      },
+      section: 'worker-http',
+      backRoute: '/docs/worker-http',
+      backLabel: 'worker-http',
+    };
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+        {
+          provide: DOCS_DEMO_RESOLVER,
+          useValue: resolveDocsDemo,
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', workerHttpConfig);
+    localFixture.detectChanges();
+
+    const demoTabBtn = localFixture.nativeElement.querySelector(
+      '#tab-demo',
+    ) as HTMLButtonElement | null;
+    expect(demoTabBtn).toBeTruthy();
+    demoTabBtn?.click();
+
+    const root = localFixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      localFixture.detectChanges();
+      const frame = root.querySelector('[data-testid="docs-demo-frame"]') as HTMLElement | null;
+      expect(frame?.querySelector('.docs-demo-widget-frame')).toBeTruthy();
+    });
+
+    const frame = root.querySelector('[data-testid="docs-demo-frame"]') as HTMLElement | null;
+    expect(frame).toBeTruthy();
+    expect(frame?.classList.contains('demo-embedded-frame')).toBe(true);
+    expect(root.querySelectorAll('h1').length).toBe(1);
+    expect(frame?.querySelector('app-demo-hero')).toBeNull();
+    expect(frame?.querySelectorAll('app-demo-card').length).toBe(1);
+
+    localFixture.destroy();
   });
 });

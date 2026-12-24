@@ -823,6 +823,160 @@ export class PreferencesStore {
 }`,
   },
   {
+    id: 'control-value-signal',
+    name: 'controlValueSignal',
+    description:
+      'Bridges an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls) to a strongly typed readonly `Signal<T>`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
+      'Supports custom ValueEqualityFn<T> via equal and explicit injection via { injector }.',
+      'Automatically unsubscribes from AbstractControl.events on DestroyRef teardown.',
+    ],
+    methods: [
+      {
+        name: 'controlValueSignal',
+        signature:
+          'controlValueSignal<TValue, TRawValue>(control: AbstractControl<TValue, TRawValue>, options?: ControlValueSignalOptions<TValue | TRawValue>): Signal<TValue | TRawValue>',
+        description:
+          'Returns a readonly Signal synchronized with control.value or control.getRawValue().',
+        returns: 'Signal<TValue | TRawValue>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { controlValueSignal } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-search-input',
+  template: \`<p>Query: {{ query() }}</p>\`,
+})
+export class SearchInputComponent {
+  readonly queryControl = new FormControl('', { nonNullable: true });
+  readonly query = controlValueSignal(this.queryControl);
+}`,
+  },
+  {
+    id: 'control-status-signal',
+    name: 'controlStatusSignal',
+    description:
+      'Bridges `AbstractControl.status` to a readonly `Signal<FormControlStatus>` initialized synchronously and updated on validation or disabled status changes.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Initializes synchronously from control.status and tracks VALID, INVALID, PENDING, and DISABLED transitions.',
+      'Automatically unsubscribes on DestroyRef teardown.',
+    ],
+    methods: [
+      {
+        name: 'controlStatusSignal',
+        signature:
+          'controlStatusSignal(control: AbstractControl, options?: ControlStatusSignalOptions): Signal<FormControlStatus>',
+        description: 'Returns a readonly Signal tracking the current FormControlStatus.',
+        returns: 'Signal<FormControlStatus>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl, Validators } from '@angular/forms';
+import { controlStatusSignal } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-email-status',
+  template: \`<span>Status: {{ status() }}</span>\`,
+})
+export class EmailStatusComponent {
+  readonly email = new FormControl('', [Validators.required, Validators.email]);
+  readonly status = controlStatusSignal(this.email);
+}`,
+  },
+  {
+    id: 'control-state-signal',
+    name: 'controlStateSignal',
+    description:
+      'Exposes a complete readonly signal bundle (value, rawValue, status, validity/interaction flags, errors, resetCount, submittedCount) backed by a single `AbstractControl.events` subscription.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Uses a single AbstractControl.events subscription with computed() derived flags.',
+      'Tracks resetCount and submittedCount in addition to value, rawValue, status, dirty/pristine, touched/untouched, and errors.',
+    ],
+    methods: [
+      {
+        name: 'controlStateSignal',
+        signature:
+          'controlStateSignal<TValue, TRawValue>(control: AbstractControl<TValue, TRawValue>, options?: ControlStateSignalOptions<TValue, TRawValue>): ControlStateSignal<TValue, TRawValue>',
+        description:
+          'Returns a readonly signal bundle for all reactive state properties of an AbstractControl.',
+        returns: 'ControlStateSignal<TValue, TRawValue>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { controlStateSignal } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-signup-summary',
+  template: \`<p>Valid: {{ state.valid() }} · Dirty: {{ state.dirty() }}</p>\`,
+})
+export class SignupSummaryComponent {
+  readonly form = new FormGroup({
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
+  readonly state = controlStateSignal(this.form);
+}`,
+  },
+  {
+    id: 'control-events-signal',
+    name: 'controlEventsSignal',
+    description:
+      'Exposes the latest `ControlEvent` emitted by `AbstractControl.events` as a readonly `Signal<ControlEvent<TValue> | undefined>`, initialized to `undefined`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Initializes to undefined and updates on every ControlEvent emitted by AbstractControl.events.',
+      'Automatically unsubscribes on DestroyRef teardown.',
+    ],
+    methods: [
+      {
+        name: 'controlEventsSignal',
+        signature:
+          'controlEventsSignal<TValue, TRawValue>(control: AbstractControl<TValue, TRawValue>, options?: ControlEventsSignalOptions): Signal<ControlEvent<TValue> | undefined>',
+        description:
+          'Returns a readonly Signal emitting the latest ControlEvent from control.events.',
+        returns: 'Signal<ControlEvent<TValue> | undefined>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { controlEventsSignal } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-event-watcher',
+  template: \`<p>Last event: {{ latestEvent()?.constructor?.name ?? 'none' }}</p>\`,
+})
+export class EventWatcherComponent {
+  readonly control = new FormControl('');
+  readonly latestEvent = controlEventsSignal(this.control);
+}`,
+  },
+  {
     id: 'inject-params',
     name: 'injectParams',
     description:
@@ -1106,6 +1260,113 @@ export class SaveProfileComponent {
   readonly save = rxMutationSignal((payload: { name: string }) =>
     this.http.post<{ ok: boolean }>('/api/profile', payload),
   );
+}`,
+  },
+  {
+    id: 'pausable',
+    name: 'Pausable & createPausable',
+    apiName: 'createPausable',
+    description:
+      'Shared lifecycle control contract (`Pausable`) and factory (`createPausable`) for pausable observers, listeners, and timers with idempotent `pause()`/`resume()`/`stop()` transitions, SSR guardrails, and automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Used across @angular-helpers/browser-web-apis primitives (such as injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, and injectPermissionState) to provide a consistent Pausable contract.',
+      'pause(), resume(), and stop() are idempotent; once stop() or DestroyRef teardown runs, subsequent resume() calls are safe no-ops.',
+      'Set enabled: false on SSR or unsupported runtimes so isActive() remains false without registering listeners.',
+      'Accepts an optional destroyRef override when invoked outside the active injection context.',
+    ],
+    methods: [
+      {
+        name: 'createPausable',
+        signature: 'createPausable(config: PausableControllerConfig): Pausable',
+        description:
+          'Creates a reusable Pausable lifecycle controller with automatic DestroyRef disposal and optional immediate activation.',
+        returns: 'Pausable',
+      },
+      {
+        name: 'pause',
+        signature: 'pause(): void',
+        description:
+          'Temporarily pauses the controller, invoking any teardown returned by onStart() and setting isActive() to false.',
+        returns: 'void',
+      },
+      {
+        name: 'resume',
+        signature: 'resume(): void',
+        description:
+          'Starts or resumes the controller by invoking onStart() unless disabled, already active, or permanently stopped.',
+        returns: 'void',
+      },
+      {
+        name: 'stop',
+        signature: 'stop(): void',
+        description:
+          'Permanently disposes the controller, runs cleanup and onDispose(), and turns future resume() calls into no-ops.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'createPausable',
+      importPath: '@angular-helpers/core',
+      returnType: 'Pausable',
+      description:
+        'Creates a Pausable lifecycle controller with reactive isActive signal and idempotent pause/resume/stop controls.',
+      fields: [
+        {
+          name: 'isActive',
+          type: 'Signal<boolean>',
+          description: 'Readonly signal indicating whether the underlying subscription is active.',
+        },
+        {
+          name: 'pause',
+          type: '() => void',
+          description: 'Temporarily suspends the active subscription and runs teardown.',
+        },
+        {
+          name: 'resume',
+          type: '() => void',
+          description: 'Resumes a paused subscription unless permanently stopped.',
+        },
+        {
+          name: 'stop',
+          type: '() => void',
+          description: 'Permanently stops and disposes the subscription.',
+        },
+      ],
+      example: `const poller = createPausable({
+  onStart: () => {
+    const id = setInterval(() => console.log('tick'), 1000);
+    return () => clearInterval(id);
+  },
+});`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { createPausable, injectPlatform } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-heartbeat',
+  template: \`
+    <p>Ticks: {{ ticks() }} ({{ controller.isActive() ? 'active' : 'paused' }})</p>
+    <button (click)="controller.pause()">Pause</button>
+    <button (click)="controller.resume()">Resume</button>
+    <button (click)="controller.stop()">Stop</button>
+  \`,
+})
+export class HeartbeatComponent {
+  private readonly platform = injectPlatform();
+  readonly ticks = signal(0);
+
+  readonly controller = createPausable({
+    enabled: this.platform.isBrowser,
+    onStart: () => {
+      const id = setInterval(() => this.ticks.update((n) => n + 1), 1000);
+      return () => clearInterval(id);
+    },
+  });
 }`,
   },
 ];

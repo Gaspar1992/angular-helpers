@@ -66,4 +66,56 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
 
     fixture.destroy();
   });
+
+  it('uses semantic theme tokens instead of hardcoded white chrome in demo.styles.css', () => {
+    const css = readFileSync(STYLES_CSS_PATH, 'utf8');
+    const themeCss = readFileSync(resolve(DEMO_ROOT, '../../styles/theme.css'), 'utf8');
+
+    for (const selector of [
+      /\.svc-card-head\s*\{[^}]*\}/,
+      /\.control-group\s*\{[^}]*\}/,
+      /\.btn-secondary\s*\{[^}]*\}/,
+      /\.btn-secondary:hover:not\(:disabled\)\s*\{[^}]*\}/,
+      /\.kv-row\s*\{[^}]*\}/,
+      /\.segmented\s*\{[^}]*\}/,
+      /\.segmented \.btn:hover\s*\{[^}]*\}/,
+    ]) {
+      const match = css.match(selector);
+      expect(match, `Expected selector ${selector} to exist`).not.toBeNull();
+      expect(match?.[0]).not.toContain('color-mix(in oklab, white');
+    }
+
+    const selectBlock = css.match(/\.demo-select\s*\{[^}]*\}/);
+    expect(selectBlock).not.toBeNull();
+    expect(selectBlock?.[0]).toContain('var(--ah-select-chevron)');
+    expect(selectBlock?.[0]).not.toContain("stroke='white'");
+
+    const lightThemeStart = themeCss.indexOf("[data-theme='angular-helpers-light']");
+    expect(lightThemeStart).toBeGreaterThan(-1);
+    const darkThemeSection = themeCss.slice(0, lightThemeStart);
+    const lightThemeSection = themeCss.slice(lightThemeStart);
+
+    for (const token of [
+      '--ah-surface-control:',
+      '--ah-surface-control-hover:',
+      '--ah-border-control-subtle:',
+      '--ah-border-control-hover:',
+      '--ah-select-chevron:',
+    ]) {
+      expect(darkThemeSection).toContain(token);
+      expect(lightThemeSection).toContain(token);
+    }
+  });
+
+  it('uses semantic divider and hover utilities in Worker HTTP cards', () => {
+    for (const relPath of [
+      'worker-http/cards/serializer-comparison-card.component.ts',
+      'worker-http/cards/worker-vs-httpclient-card.component.ts',
+      'worker-http/cards/backend-card.component.ts',
+    ]) {
+      const src = readFileSync(join(DEMO_ROOT, relPath), 'utf8');
+      expect(src, relPath).not.toContain('divide-white/5');
+      expect(src, relPath).not.toContain('hover:bg-white/5');
+    }
+  });
 });

@@ -1,7 +1,7 @@
 {
   "name": "@angular-helpers/core",
   "version": "22.8.0",
-  "description": "Shared internal utilities and core logic for Angular Helpers packages",
+  "description": "Zoneless Angular core primitives — signal utilities, lightweight signalState, router and RxJS interop, worker pools, error boundaries, and SSR-safe platform helpers",
   "schematics": "./schematics/collection.json",
   "ng-update": {
     "migrations": "./schematics/migrations.json"
@@ -10,6 +10,13 @@
     "angular",
     "typescript",
     "signals",
+    "forms",
+    "state-management",
+    "signal-state",
+    "forms",
+    "router",
+    "rxjs-interop",
+    "zoneless",
     "web-worker",
     "utilities",
     "ssr"
@@ -28,6 +35,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/public-api.ts",
+    "./forms": "./forms/src/index.ts",
     "./router": "./router/src/index.ts",
     "./rxjs-interop": "./rxjs-interop/src/index.ts",
     "./state": "./state/src/index.ts",
@@ -50,10 +58,14 @@
   "peerDependencies": {
     "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular/forms": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@angular/router": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "rxjs": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
+    "@angular/forms": {
+      "optional": true
+    },
     "@angular/router": {
       "optional": true
     },

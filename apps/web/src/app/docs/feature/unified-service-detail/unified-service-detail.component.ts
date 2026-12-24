@@ -329,7 +329,8 @@ const INTERFACE_COLUMNS = [
                 id="panel-demo"
                 role="tabpanel"
                 aria-labelledby="tab-demo"
-                class="demo-surface mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+                data-testid="docs-demo-frame"
+                class="demo-surface demo-embedded-frame mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
               >
                 <app-demo-styles />
                 @if (!isBrowser) {
@@ -362,9 +363,11 @@ const INTERFACE_COLUMNS = [
                   />
                 } @else if (loadedDemoComponent(); as demoComp) {
                   @boundary {
-                    <ng-container
-                      *ngComponentOutlet="demoComp; injector: loadedDemoInjector() ?? undefined"
-                    />
+                    <div class="docs-demo-widget-frame w-full">
+                      <ng-container
+                        *ngComponentOutlet="demoComp; injector: loadedDemoInjector() ?? undefined"
+                      />
+                    </div>
                   } @error (let err) {
                     <app-widget-error-fallback
                       [error]="err"
@@ -467,12 +470,12 @@ const INTERFACE_COLUMNS = [
                               >
                                 @if (file.name.endsWith('.ts')) {
                                   <span
-                                    class="text-[0.55rem] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1 py-0.5 rounded font-black tracking-wide"
+                                    class="text-[0.55rem] bg-info/10 text-info border border-info/20 px-1 py-0.5 rounded font-black tracking-wide"
                                     >TS</span
                                   >
                                 } @else if (file.name.endsWith('.html')) {
                                   <span
-                                    class="text-[0.55rem] bg-orange-500/10 text-orange-400 border border-orange-500/20 px-1 py-0.5 rounded font-black tracking-wide"
+                                    class="text-[0.55rem] bg-warning/10 text-warning border border-warning/20 px-1 py-0.5 rounded font-black tracking-wide"
                                     >HTML</span
                                   >
                                 } @else {
