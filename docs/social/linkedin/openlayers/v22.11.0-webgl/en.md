@@ -4,7 +4,7 @@ release: 22.11.0-webgl
 lang: en
 title: 'Render 10,000+ OpenLayers map features at 60 FPS with @angular-helpers/openlayers/webgl'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/openlayers.png'
 tags: ['Angular', 'OpenLayers', 'WebGL', 'GIS', 'Performance']
 ---
@@ -53,6 +53,6 @@ Why the dedicated `/webgl` entry point matters:
 - Automatic GPU buffer disposal via `DestroyRef` when the layer unmounts.
 
 Full walkthrough & API reference:
-https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl
+https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl&utm_content=en
 
 #Angular #OpenLayers #WebGL #GIS #Performance

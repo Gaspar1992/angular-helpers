@@ -4,7 +4,7 @@ release: 22.8.0-rxjs-interop
 lang: es
 title: 'Orquestación limpia de Signals + RxJS con rxMethod() y rxMutationSignal()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-rxjs-interop'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-rxjs-interop&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core.png'
 tags: ['Angular', 'Angular22', 'Signals', 'RxJS', 'TypeScript']
 ---
@@ -46,6 +46,6 @@ Puntos clave de arquitectura:
 - Mantiene `rxjs` como dependencia opcional para proyectos que solo usan `@angular-helpers/core`.
 
 Guía completa y ejemplos:
-https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-rxjs-interop
+https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-rxjs-interop&utm_content=es
 
 #Angular #Angular22 #Signals #RxJS #TypeScript

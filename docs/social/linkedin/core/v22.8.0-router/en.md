@@ -4,7 +4,7 @@ release: 22.8.0-router
 lang: en
 title: 'Signal-first Angular routing without ActivatedRoute boilerplate'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/core.png'
 tags: ['Angular', 'Angular22', 'Signals', 'Router', 'TypeScript']
 ---
@@ -41,6 +41,6 @@ Why teams adopt `@angular-helpers/core/router`:
 - Works seamlessly across Angular 20, 21, and 22 LTS.
 
 Full guide & examples:
-https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router
+https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=en
 
 #Angular #Angular22 #Signals #Router #TypeScript
