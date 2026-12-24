@@ -4,7 +4,7 @@ release: 22.8.0
 lang: es
 title: 'Cómo rastrear el valor anterior de un Signal en Angular 22 sin effect()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core.png'
 tags: ['Angular', 'Angular22', 'Signals', 'TypeScript', 'DesarrolloWeb']
 ---
@@ -46,6 +46,6 @@ Puntos clave de arquitectura:
 - Limpieza automática con `DestroyRef` para temporizadores e `injectWorkerPool()`, más soporte explícito de `{ injector }`.
 
 Guía completa y ejemplos:
-https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0
+https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es
 
 #Angular #Angular22 #Signals #TypeScript #DesarrolloWeb

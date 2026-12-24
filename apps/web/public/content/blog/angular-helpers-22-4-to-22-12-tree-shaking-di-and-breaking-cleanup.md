@@ -12,7 +12,7 @@ tags:
     'core',
     'migration',
   ]
-package: 'browser-web-apis'
+package: 'none'
 excerpt: 'Everything in the December 2026 release wave across all 8 @angular-helpers/* packages: why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.'
 ---
 

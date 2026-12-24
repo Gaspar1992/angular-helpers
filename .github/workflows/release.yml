@@ -71,6 +71,9 @@ jobs:
       - name: Validate bilingual LinkedIn content bank
         run: pnpm run validate:social -- --package "${{ github.event.inputs.package || 'all' }}"
 
+      - name: Verify LinkedIn post registry (offline)
+        run: pnpm run verify:linkedin
+
       - name: Upload built packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -125,7 +128,7 @@ jobs:
             echo "Follow [docs/social/linkedin/release-checklist.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/social/linkedin/release-checklist.md) after publishing:"
             echo ""
             echo "- [ ] Verify paired English (\`en.md\`) and Spanish (\`es.md\`) drafts under \`docs/social/linkedin/\` for the released package(s)."
-            echo "- [ ] Confirm all snippets use only stable public exports (no \`@angular-helpers/browser-web-apis/experimental\` or \`@angular-helpers/schematics\`)."
+            echo "- [ ] Confirm all snippets use only stable public exports (no \`@angular-helpers/browser-web-apis/experimental\`)."
             echo "- [ ] Review and publish approved bilingual LinkedIn posts manually."
             echo "- [ ] Update \`status: published\` in the draft frontmatter once posted."
           } >> "$GITHUB_STEP_SUMMARY"

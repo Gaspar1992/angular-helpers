@@ -1,7 +1,7 @@
-import { PLATFORM_ID, RESPONSE_INIT } from '@angular/core';
+import { Component, PLATFORM_ID, RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta, Title } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { NotFoundComponent } from './not-found.component';
@@ -254,6 +254,68 @@ describe('NotFoundComponent', () => {
 
     expect(responseInit.status).toBe(404);
     expect(searchSuggestionsMock).not.toHaveBeenCalled();
+
+    fixture.destroy();
+  });
+
+  it('updates requestedPath and refreshes suggestions across consecutive 404 navigations while mounted', async () => {
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class HostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([{ path: '**', component: NotFoundComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigateByUrl('/docs/missing-first');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const firstNotFoundEl = el.querySelector('app-not-found');
+    expect(firstNotFoundEl).not.toBeNull();
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/docs/missing-first',
+    );
+
+    await vi.waitFor(() => {
+      expect(searchSuggestionsMock).toHaveBeenCalledWith('first', 4);
+    });
+
+    searchSuggestionsMock.mockClear();
+    searchSuggestionsMock.mockResolvedValue([MOCK_RESULTS[3]]);
+
+    await router.navigateByUrl('/blog/missing-second');
+    fixture.detectChanges();
+
+    // Same NotFoundComponent host stays mounted across consecutive wildcard 404 navigations
+    expect(el.querySelector('app-not-found')).toBe(firstNotFoundEl);
+    expect(el.querySelector('[data-testid="requested-url-pill"]')?.textContent?.trim()).toBe(
+      '/blog/missing-second',
+    );
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(searchSuggestionsMock).toHaveBeenCalledWith('second', 4);
+      const rows = el.querySelectorAll('[data-testid="suggested-match-row"]');
+      expect(rows.length).toBe(1);
+      expect(rows[0]?.textContent).toContain('Modern Angular Signals');
+    });
 
     fixture.destroy();
   });

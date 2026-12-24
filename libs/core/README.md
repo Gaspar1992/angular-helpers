@@ -10,6 +10,7 @@ Shared signal primitives, worker pools, error boundaries, and platform utilities
 
 ```bash
 pnpm add @angular-helpers/core
+ng add @angular-helpers/core
 ```
 
 ### 2. Signal & Utility Primitives
@@ -179,9 +180,10 @@ export class FilterStore {
 
 ---
 
-## Interactive Documentation
+## Interactive Documentation & Demo
 
 👉 **[Angular Helpers Core Docs](https://gaspar1992.github.io/angular-helpers/docs/core)**
+👉 **[Core Live Demo](https://gaspar1992.github.io/angular-helpers/demo/core)**
 
 ## License
 

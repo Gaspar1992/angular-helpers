@@ -27,6 +27,8 @@ export interface OverviewConfig {
   npmPackage: string;
   lead: string;
   providerExample: string;
+  providerLanguage?: string;
+  providerFilename?: string;
   serviceGroups: ServiceGroup[];
 }
 
@@ -71,7 +73,11 @@ export interface OverviewConfig {
       }
 
       <div class="my-10">
-        <app-code-block language="ts" filename="main.ts" [code]="config().providerExample" />
+        <app-code-block
+          [language]="config().providerLanguage ?? 'ts'"
+          [filename]="config().providerFilename ?? 'main.ts'"
+          [code]="config().providerExample"
+        />
       </div>
 
       @for (group of config().serviceGroups; track group.label) {
