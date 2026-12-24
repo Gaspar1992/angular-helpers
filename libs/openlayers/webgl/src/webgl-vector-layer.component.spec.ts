@@ -74,12 +74,16 @@ describe('OlWebGLVectorLayerComponent (@angular-helpers/openlayers/webgl)', () =
     fixture.componentInstance.updateVariables({ radius: 10 });
     expect(updateVarsSpy).toHaveBeenCalledWith({ radius: 10 });
 
+    const setStyleSpy = vi.spyOn(layer, 'setStyle');
+    const updatedStyle = { 'circle-radius': 12, 'circle-fill-color': 'blue' };
+    fixture.componentRef.setInput('flatStyle', updatedStyle);
     fixture.componentRef.setInput('visible', false);
     fixture.componentRef.setInput('opacity', 0.5);
     fixture.componentRef.setInput('zIndex', 9);
     fixture.detectChanges();
     TestBed.flushEffects();
 
+    expect(setStyleSpy).toHaveBeenCalledWith(updatedStyle);
     expect(layer.getVisible()).toBe(false);
     expect(layer.getOpacity()).toBe(0.5);
     expect(layer.getZIndex()).toBe(9);

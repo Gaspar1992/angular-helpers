@@ -5,7 +5,10 @@ export { OlClusterComponent } from './features/cluster.component';
 export { OlTileLayerComponent } from './features/tile-layer.component';
 export { OlImageLayerComponent } from './features/image-layer.component';
 export { OlHeatmapLayerComponent } from './features/heatmap-layer.component';
-export { OlWebGLVectorLayerComponent } from './features/webgl-vector-layer.component';
+export {
+  OlWebGLVectorLayerComponent,
+  DEFAULT_WEBGL_FLAT_STYLE,
+} from '@angular-helpers/openlayers/webgl';
 export { OlWebGLTileLayerComponent } from './features/webgl-tile-layer.component';
 export { OlLayerService, type LayerInfo } from './services/layer.service';
 export {
@@ -28,13 +31,16 @@ export {
   provideTopoJsonFormat,
 } from './registries/optional-formats';
 export { withLayers, provideLayers } from './config/providers';
-export { clearFeatureSyncCache, syncVectorSourceFeatures } from './utils/feature-sync.util';
-export { resolveVectorSourceConfig } from './utils/source-builders.util';
+export {
+  clearFeatureSyncCache,
+  syncVectorSourceFeatures,
+  resolveVectorSourceConfig,
+  type AutoFitOptions,
+  type VectorSourceConfig,
+} from '@angular-helpers/openlayers/core';
 export type {
-  AutoFitOptions,
   LayerConfig,
   VectorLayerConfig,
-  VectorSourceConfig,
   TileLayerConfig,
   ImageLayerConfig,
   HeatmapLayerConfig,

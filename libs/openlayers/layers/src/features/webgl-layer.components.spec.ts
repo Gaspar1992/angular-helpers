@@ -10,8 +10,8 @@ import {
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 
-vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+vi.mock('../../../core/src/utils/feature-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/src/utils/feature-utils')>();
   return {
     ...actual,
     featureToOlFeature: vi.fn(actual.featureToOlFeature),
@@ -19,8 +19,12 @@ vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
 });
 
 import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import { DEFAULT_WEBGL_FLAT_STYLE, OlWebGLVectorLayerComponent } from '../index';
+import {
+  DEFAULT_WEBGL_FLAT_STYLE as WebGLDefaultFlatStyle,
+  OlWebGLVectorLayerComponent as WebGLVectorLayerFromWebglEntry,
+} from '@angular-helpers/openlayers/webgl';
 import { OlWebGLTileLayerComponent } from './webgl-tile-layer.component';
-import { OlWebGLVectorLayerComponent } from './webgl-vector-layer.component';
 import XYZ from 'ol/source/XYZ';
 import WebGLTileLayer from 'ol/layer/WebGLTile';
 import VectorSource from 'ol/source/Vector';
@@ -106,6 +110,71 @@ describe('WebGL Layer Components', () => {
   });
 
   describe('OlWebGLVectorLayerComponent', () => {
+    it('re-exports the exact same OlWebGLVectorLayerComponent and DEFAULT_WEBGL_FLAT_STYLE from layers and webgl', () => {
+      expect(OlWebGLVectorLayerComponent).toBe(WebGLVectorLayerFromWebglEntry);
+      expect(DEFAULT_WEBGL_FLAT_STYLE).toBe(WebGLDefaultFlatStyle);
+    });
+
+    it('tracks flatStyle, opacity, visible, and zIndex eagerly before layer init for both entry points', async () => {
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [
+          { provide: OlMapService, useValue: mapServiceMock },
+          { provide: OlZoneHelper, useValue: passthroughZone },
+        ],
+        parent,
+      );
+
+      const appRef = parent.get(ApplicationRef);
+
+      for (const ComponentType of [OlWebGLVectorLayerComponent, WebGLVectorLayerFromWebglEntry]) {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+
+        const componentRef = createComponent(ComponentType, {
+          environmentInjector: env,
+          hostElement: host,
+        });
+
+        componentRef.setInput('id', 'eager-tracking-layer');
+        componentRef.setInput('flatStyle', { 'circle-radius': 4, 'circle-fill-color': 'green' });
+        componentRef.setInput('opacity', 0.9);
+        componentRef.setInput('visible', true);
+        componentRef.setInput('zIndex', 2);
+
+        // Do NOT pre-seed this.layer — effects run initially while this.layer is still null
+        appRef.attachView(componentRef.hostView);
+        componentRef.changeDetectorRef.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        const spyLayer = {
+          setStyle: vi.fn(),
+          setOpacity: vi.fn(),
+          setVisible: vi.fn(),
+          setZIndex: vi.fn(),
+          updateStyleVariables: vi.fn(),
+          dispose: vi.fn(),
+        };
+        (componentRef.instance as any).layer = spyLayer;
+
+        const nextStyle = { 'circle-radius': 12, 'circle-fill-color': 'orange' };
+        componentRef.setInput('flatStyle', nextStyle);
+        componentRef.setInput('opacity', 0.4);
+        componentRef.setInput('visible', false);
+        componentRef.setInput('zIndex', 15);
+        componentRef.changeDetectorRef.detectChanges();
+        appRef.tick();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(spyLayer.setStyle).toHaveBeenCalledWith(nextStyle);
+        expect(spyLayer.setOpacity).toHaveBeenCalledWith(0.4);
+        expect(spyLayer.setVisible).toHaveBeenCalledWith(false);
+        expect(spyLayer.setZIndex).toHaveBeenCalledWith(15);
+
+        componentRef.destroy();
+      }
+    });
+
     it('disposes of the layer and source on destroy', async () => {
       const parent = await ensureRootInjector();
       const env = createEnvironmentInjector(

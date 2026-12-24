@@ -1,6 +1,7 @@
 import { bench, describe } from 'vitest';
 import VectorSource from 'ol/source/Vector';
-import { featureToOlFeature, type Feature } from '@angular-helpers/openlayers/core';
+import { featureToOlFeature } from './feature-utils';
+import type { Feature } from '../models/types';
 import { clearFeatureSyncCache, syncVectorSourceFeatures } from './feature-sync.util';
 
 const DATASET_SIZE = 10_000;

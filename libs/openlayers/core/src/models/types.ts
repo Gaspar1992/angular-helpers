@@ -1,5 +1,7 @@
 // Core types for @angular-helpers/openlayers/core
 
+import type FeatureFormat from 'ol/format/Feature';
+
 export type Coordinate = [number, number];
 export type Extent = [number, number, number, number];
 export type Pixel = [number, number];
@@ -70,4 +72,20 @@ export interface MapConfig {
   target?: string | HTMLElement;
   view?: Partial<ViewState>;
   projection?: ProjectionCode;
+}
+
+export interface AutoFitOptions {
+  padding?: number[];
+  duration?: number;
+}
+
+export interface VectorSourceConfig {
+  features?: Feature[];
+  url?: string;
+  format?: 'geojson' | 'topojson' | 'kml' | FeatureFormat;
+  coordinateProjection?: string;
+  autoFit?: boolean | AutoFitOptions;
+  onError?: (error: Error) => void;
+  onFeaturesLoaded?: (features: Feature[]) => void;
+  throttleTime?: number;
 }
