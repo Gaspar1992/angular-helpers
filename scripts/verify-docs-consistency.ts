@@ -109,8 +109,8 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
  * will fail CI.
  */
 const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
-  // Low-level internal utilities re-exported from @angular-helpers/core/utils and shared pausable controller plumbing
-  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables', 'createPausable']),
+  // Low-level internal utilities re-exported from @angular-helpers/core/utils
+  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables']),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
@@ -156,22 +156,12 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'FullscreenFocusDirective',
     'CopyButtonDirective',
     'injectIdleBatterySaver',
-    'injectMediaQuery',
     'injectBreakpoints',
     'injectPreferredColorScheme',
     'injectReducedMotion',
-    'injectDocumentTitle',
-    'injectMousePosition',
-    'injectWindowScroll',
-    'injectWindowSize',
-    'injectEventListener',
     'injectKeyStroke',
     'injectMagicKeys',
     'injectKeyModifier',
-    'injectClickOutside',
-    'injectElementBounding',
-    'injectActiveElement',
-    'injectPermissionState',
     'injectFullscreen',
     'injectNotifications',
     'injectWebShare',
