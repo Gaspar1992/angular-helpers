@@ -103,7 +103,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 <path d="m21 21-4.3-4.3" />
               </svg>
               <div
-                class="flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:border-primary transition-colors"
+                class="search-input-container flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary transition-colors"
               >
                 <input
                   #searchInput
@@ -549,6 +549,12 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
         }
         100% {
           background-position: -200% 0;
+        }
+      }
+      @media (forced-colors: active) {
+        .search-input-container:focus-within {
+          outline: 2px solid Highlight;
+          outline-offset: 2px;
         }
       }
     `,

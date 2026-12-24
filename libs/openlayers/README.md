@@ -10,6 +10,7 @@ Modular, signal-first Angular 20–22 wrapper for OpenLayers — standalone map,
 
 ```bash
 pnpm add @angular-helpers/openlayers ol
+ng add @angular-helpers/openlayers
 ```
 
 ### 2. Provider Setup (`app.config.ts`)
