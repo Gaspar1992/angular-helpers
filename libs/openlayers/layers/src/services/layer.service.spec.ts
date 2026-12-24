@@ -11,8 +11,8 @@ import GeoJSON from 'ol/format/GeoJSON';
 import type OLMap from 'ol/Map';
 import type BaseLayer from 'ol/layer/Base';
 
-vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+vi.mock('../../../core/src/utils/feature-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../core/src/utils/feature-utils')>();
   return {
     ...actual,
     featureToOlFeature: vi.fn(actual.featureToOlFeature),

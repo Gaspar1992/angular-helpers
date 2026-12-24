@@ -12,14 +12,22 @@ export { OlGeometryService } from './services/geometry.service';
 export { OlTimeService } from './services/time.service';
 export { createVectorResource, type VectorResourceOptions } from './services/vector-resource';
 export { olFeatureToFeature, featureToOlFeature } from './utils/feature-utils';
+export {
+  clearFeatureSyncCache,
+  syncVectorSourceFeatures,
+  type SyncFeaturesOptions,
+} from './utils/feature-sync.util';
+export { resolveVectorSourceConfig } from './utils/vector-source.util';
 export { provideOpenLayers, type OlFeature, type OlFeatureKind } from './config/providers';
 export { withProjections, type Proj4Definition } from './config/with-projections';
 export type {
+  AutoFitOptions,
   Coordinate,
   Extent,
   Pixel,
   Feature,
   Layer,
+  VectorSourceConfig,
   ViewState,
   GeometryType,
   Geometry,
