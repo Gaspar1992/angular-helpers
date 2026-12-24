@@ -10,6 +10,7 @@
     "angular",
     "typescript",
     "signals",
+    "forms",
     "state-management",
     "signal-state",
     "router",
