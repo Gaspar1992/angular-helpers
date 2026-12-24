@@ -226,7 +226,7 @@ function formatReleaseTag(version: string): string {
           <button
             #mobileMenuClose
             type="button"
-            aria-label="Close navigation menu"
+            aria-label="Close mobile navigation"
             class="min-w-11 min-h-11 w-11 h-11 -mr-2 rounded-lg flex items-center justify-center text-base-content/75 hover:text-base-content hover:bg-base-content/[0.06] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
             (click)="closeMobileMenu(true)"
           >

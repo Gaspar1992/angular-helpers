@@ -304,7 +304,7 @@ describe('AppNavComponent', () => {
     const backdrop = fixture.nativeElement.querySelector('[data-dialog-backdrop]') as HTMLElement;
     const dialog = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
     const closeBtn = dialog.querySelector(
-      'button[aria-label="Close navigation menu"]',
+      'button[aria-label="Close mobile navigation"]',
     ) as HTMLButtonElement;
 
     expect(backdrop).toBeTruthy();
