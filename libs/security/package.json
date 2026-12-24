@@ -41,6 +41,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./crypto": "./crypto/src/index.ts",
+    "./auth": "./auth/src/index.ts",
+    "./sanitization": "./sanitization/src/index.ts",
+    "./regex": "./regex/src/index.ts",
+    "./session": "./session/src/index.ts",
     "./forms": "./forms/src/index.ts",
     "./signal-forms": "./signal-forms/src/index.ts"
   },

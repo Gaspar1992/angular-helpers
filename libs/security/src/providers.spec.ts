@@ -20,22 +20,22 @@ import {
   provideCsp,
 } from './providers';
 import { withWebCrypto, withRegexSecurity, withRateLimiter } from './features';
-import { RegexSecurityService, REGEX_SECURITY_DEFAULTS } from './services/regex-security.service';
-import { RegexAnalyzerService } from './services/regex-analyzer.service';
-import { RegexWorkerPoolService } from './services/regex-worker-pool.service';
-import { WebCryptoService } from './services/web-crypto.service';
-import { SecureStorageService, SECURE_STORAGE_CONFIG } from './services/secure-storage.service';
-import { InputSanitizerService, SANITIZER_CONFIG } from './services/input-sanitizer.service';
-import { PasswordStrengthService } from './services/password-strength.service';
-import { JwtService } from './services/jwt.service';
-import { SensitiveClipboardService } from './services/sensitive-clipboard.service';
-import { HibpService, HIBP_CONFIG } from './services/hibp.service';
-import { RateLimiterService, RATE_LIMITER_CONFIG } from './services/rate-limiter.service';
-import { CsrfService, CSRF_CONFIG } from './services/csrf.service';
-import { SessionIdleService } from './services/session-idle.service';
-import { SecureMessageService } from './services/secure-message.service';
-import { WebAuthnService } from './services/web-authn.service';
-import { CspService } from './services/csp.service';
+import { RegexSecurityService, REGEX_SECURITY_DEFAULTS } from '@angular-helpers/security/regex';
+import { RegexAnalyzerService } from '@angular-helpers/security/regex';
+import { RegexWorkerPoolService } from '@angular-helpers/security/regex';
+import { WebCryptoService } from '@angular-helpers/security/crypto';
+import { SecureStorageService, SECURE_STORAGE_CONFIG } from '@angular-helpers/security/crypto';
+import { InputSanitizerService, SANITIZER_CONFIG } from '@angular-helpers/security/sanitization';
+import { PasswordStrengthService } from '@angular-helpers/security/auth';
+import { JwtService } from '@angular-helpers/security/auth';
+import { SensitiveClipboardService } from '@angular-helpers/security/crypto';
+import { HibpService, HIBP_CONFIG } from '@angular-helpers/security/auth';
+import { RateLimiterService, RATE_LIMITER_CONFIG } from '@angular-helpers/security/session';
+import { CsrfService, CSRF_CONFIG } from '@angular-helpers/security/auth';
+import { SessionIdleService } from '@angular-helpers/security/session';
+import { SecureMessageService } from '@angular-helpers/security/crypto';
+import { WebAuthnService } from '@angular-helpers/security/auth';
+import { CspService } from '@angular-helpers/security/sanitization';
 
 describe('Security Providers', () => {
   describe('provideSecurity', () => {

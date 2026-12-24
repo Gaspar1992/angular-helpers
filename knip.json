@@ -46,7 +46,9 @@
         "schematics/migrations/**/index.ts",
         "schematics/migrations/**/*.spec.ts",
         "src/workers/*.ts",
+        "**/src/workers/*.ts",
         "src/**/*.spec.ts",
+        "**/src/**/*.spec.ts",
         "src/**/*.bench.ts",
         "**/src/**/*.bench.ts",
         "test/**/*.spec.ts"
