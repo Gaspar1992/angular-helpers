@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
+  DestroyRef,
   Injector,
   PLATFORM_ID,
   RESPONSE_INIT,
@@ -16,6 +17,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
@@ -37,6 +39,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
     SiteFooterComponent,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    NotFoundComponent,
   ],
   styleUrl: './blog-post.component.css',
   host: {
@@ -530,23 +533,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
           </div>
         </div>
       } @else {
-        <div
-          data-testid="blog-post-not-found"
-          class="max-width-container py-32 text-center flex flex-col items-center gap-8"
-        >
-          <div
-            class="w-20 h-20 rounded-3xl bg-base-200 flex items-center justify-center border border-base-content/5 shadow-inner"
-          >
-            <span class="text-3xl" aria-hidden="true">📄</span>
-          </div>
-          <h1 class="text-3xl font-black text-base-content m-0 tracking-tight">
-            Article not found
-          </h1>
-          <p class="text-text-muted m-0 max-w-md font-medium">
-            The post you are looking for doesn't exist or has been moved.
-          </p>
-          <a routerLink="/blog" class="btn btn-primary font-bold px-8 rounded-xl">Back to Blog</a>
-        </div>
+        <app-not-found [scoped]="true" [requestedPathOverride]="notFoundPath()" />
       }
     </main>
 
@@ -563,8 +550,15 @@ export class BlogPostComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly shareActions = viewChild(ShareActionsComponent);
+  private readonly codeCopyStates = new WeakMap<
+    HTMLElement,
+    { timer: ReturnType<typeof setTimeout>; originalText: string }
+  >();
+  private readonly activeCodeCopyTimers = new Set<ReturnType<typeof setTimeout>>();
+  private isDestroyed = false;
 
   readonly copiedLink = computed(() => this.shareActions()?.copied() ?? false);
 
@@ -595,6 +589,12 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly notFoundPath = computed(() => {
+    const res = this.resolution();
+    if (res.status !== 'not-found') return undefined;
+    return res.slug ? `/blog/${res.slug}` : undefined;
+  });
 
   readonly continueReadingPosts = computed(() => {
     const meta = this.data()?.meta;
@@ -635,6 +635,14 @@ export class BlogPostComponent {
         { injector: this.injector },
       );
     });
+
+    this.destroyRef.onDestroy(() => {
+      this.isDestroyed = true;
+      for (const timer of this.activeCodeCopyTimers) {
+        clearTimeout(timer);
+      }
+      this.activeCodeCopyTimers.clear();
+    });
   }
 
   protected getTagQueryParams(tag: string): { topic: string } | { q: string } {
@@ -657,12 +665,22 @@ export class BlogPostComponent {
       const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         void navigator.clipboard.writeText(codeText).then(() => {
-          const originalText = copyBtn.textContent ?? 'Copy';
+          if (this.isDestroyed) return;
+          const existing = this.codeCopyStates.get(copyBtn);
+          const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
+          if (existing) {
+            clearTimeout(existing.timer);
+            this.activeCodeCopyTimers.delete(existing.timer);
+          }
           copyBtn.textContent = 'Copied!';
           this.liveAnnouncer.announce('Code copied to clipboard');
-          setTimeout(() => {
+          const timer = setTimeout(() => {
             copyBtn.textContent = originalText;
+            this.codeCopyStates.delete(copyBtn);
+            this.activeCodeCopyTimers.delete(timer);
           }, 2000);
+          this.activeCodeCopyTimers.add(timer);
+          this.codeCopyStates.set(copyBtn, { timer, originalText });
         });
       }
       return;

@@ -4,7 +4,7 @@ release: 22.11.0
 lang: en
 title: 'Open/Closed GIS extensibility and SSR hydration in Angular 22 with OpenLayers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/openlayers.png'
 tags: ['Angular', 'OpenLayers', 'GIS', 'DependencyInjection', 'TypeScript']
 ---
@@ -42,6 +42,6 @@ Why DI registries shine for GIS apps:
 - Hardened SSR and hydration behavior with narrowed TypeScript types across layer services.
 
 Full release overview & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en
 
 #Angular #OpenLayers #GIS #DependencyInjection #TypeScript
