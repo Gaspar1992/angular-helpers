@@ -56,7 +56,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
   ],
   template: `
     <div
-      class="flex min-h-[calc(100dvh-56px)] lg:h-[calc(100dvh-56px)] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="flex min-h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- Unified Documentation Sidebar -->
       <aside
@@ -68,7 +68,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[52px] sm:top-[56px] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--app-header-offset,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
