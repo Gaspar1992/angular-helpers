@@ -10,6 +10,7 @@ Lightweight, zoneless-first Angular 20–22 component and signal testing utiliti
 
 ```bash
 pnpm add -D @angular-helpers/testing
+ng add @angular-helpers/testing
 ```
 
 ### 2. Rendering & Semantic Queries
@@ -42,19 +43,20 @@ it('renders inputs, handles semantic queries, and emits typed outputs', async ()
 
 ## Core Primitives
 
-| Primitive                                    | Description                                                                                       |
-| :------------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `render(component, options?)`                | Renders standalone components with typed `inputs`, `outputs`, and optional projection `template`. |
-| `getByText` / `getByRole` / `getByLabelText` | Semantic, accessibility-friendly DOM queries on `RenderResult<T>`.                                |
-| `rerender(inputs)`                           | Updates signal inputs via `ComponentRef.setInput()` and stabilizes the fixture.                   |
-| `createSignalHarness()`                      | Reactive signal testing harness and `flushMicrotasks()` utilities.                                |
-| `mockBrowserApis()`                          | SSR/Vitest-safe mocks for `matchMedia`, observers, clipboard, and storage.                        |
+| Primitive                                                        | Description                                                                                                |
+| :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `render(component, options?)`                                    | Renders standalone components with typed `inputs`, `outputs`, and optional projection `template`.          |
+| `getByText` / `getByRole` / `getByLabelText`                     | Semantic, accessibility-friendly DOM queries on `RenderResult<T>`.                                         |
+| `rerender(inputs)`                                               | Updates signal inputs via `ComponentRef.setInput()` and stabilizes the fixture.                            |
+| `flushEffects()` / `createMockSignal()` / `withFlushedEffects()` | Signal testing utilities for creating mock signals and flushing pending Angular effects.                   |
+| `provideMockService()` / `MockComponent()` / `MockPipe()`        | Service, component, and pipe mocking helpers (plus `provideBrowserApiMocks()` for browser DI token mocks). |
 
 ---
 
-## Interactive Documentation
+## Interactive Documentation & Demo
 
 👉 **[Testing Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)**
+👉 **[Testing Live Demo](https://gaspar1992.github.io/angular-helpers/demo/testing)**
 
 ## License
 
