@@ -73,8 +73,8 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                   </td>
                   <td
                     class="p-4 text-right font-mono text-xs font-bold"
-                    [class.text-green-400]="row.bytes < jsonReferenceBytes()"
-                    [class.text-red-400]="
+                    [class.text-success]="row.bytes < jsonReferenceBytes()"
+                    [class.text-error]="
                       row.bytes > jsonReferenceBytes() && jsonReferenceBytes() > 0
                     "
                   >

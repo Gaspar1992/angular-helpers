@@ -1,0 +1,284 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const INTERNAL_DESCRIPTION_PATTERN = /\b(internal|private)\b/i;
+const EXCLUDED_SUB_ENTRIES = new Set(['utils', 'testing', 'experimental', 'core']);
+
+/**
+ * Extracts sorted unique Angular major versions from a semver peerDependencies range.
+ * Example: "^20.0.0 || ^21.0.0 || ^22.0.0" -> { minMajor: 20, maxMajor: 22, majors: [20, 21, 22] }
+ */
+export function parseAngularMajorRange(peerRange) {
+  if (typeof peerRange !== 'string' || peerRange.trim().length === 0) {
+    return null;
+  }
+
+  const majors = new Set();
+  for (const match of peerRange.matchAll(/(?:^|[\s|^~>=<])(\d+)\.\d+\.\d+/g)) {
+    majors.add(Number(match[1]));
+  }
+
+  if (majors.size === 0) {
+    return null;
+  }
+
+  const sorted = [...majors].sort((a, b) => a - b);
+  return {
+    majors: sorted,
+    minMajor: sorted[0],
+    maxMajor: sorted[sorted.length - 1],
+  };
+}
+
+function getReadmeHeader(content) {
+  const headingIdx = content.search(/^##\s+/m);
+  return headingIdx === -1 ? content : content.slice(0, headingIdx);
+}
+
+/**
+ * Validates that `libs/<pkg>/README.md` advertises the Angular major version range
+ * declared in `libs/<pkg>/package.json`'s peerDependencies.
+ */
+export function validatePackageReadmeVersion(pkg, repoRoot = process.cwd()) {
+  const errors = [];
+  const pkgJsonPath = path.join(repoRoot, 'libs', pkg, 'package.json');
+  const readmePath = path.join(repoRoot, 'libs', pkg, 'README.md');
+
+  if (!fs.existsSync(pkgJsonPath)) {
+    return {
+      ok: false,
+      errors: [`Missing source package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`],
+    };
+  }
+  if (!fs.existsSync(readmePath)) {
+    return {
+      ok: false,
+      errors: [`Missing README.md for @angular-helpers/${pkg} at ${readmePath}.`],
+    };
+  }
+
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  const peerKey = pkgJson.peerDependencies?.['@angular/core']
+    ? '@angular/core'
+    : pkgJson.peerDependencies?.['@angular-devkit/core']
+      ? '@angular-devkit/core'
+      : null;
+
+  if (!peerKey) {
+    return { ok: true, errors: [] };
+  }
+
+  const peerRange = pkgJson.peerDependencies[peerKey];
+  const parsed = parseAngularMajorRange(peerRange);
+  if (!parsed) {
+    return {
+      ok: false,
+      errors: [
+        `Could not parse Angular major version range from peerDependencies["${peerKey}"] ("${peerRange}") in libs/${pkg}/package.json.`,
+      ],
+    };
+  }
+
+  const { minMajor, maxMajor } = parsed;
+  const readmeContent = fs.readFileSync(readmePath, 'utf8');
+  const header = getReadmeHeader(readmeContent);
+
+  if (minMajor < maxMajor) {
+    const plusMatches = [...header.matchAll(/Angular\s+(\d+)\+/gi)];
+    for (const match of plusMatches) {
+      errors.push(
+        `README for ${pkgJson.name} (libs/${pkg}/README.md) advertises "${match[0]}" instead of Angular ${minMajor}–${maxMajor} (from peerDependencies["${peerKey}"]: "${peerRange}").`,
+      );
+    }
+
+    const expectedRangePattern = new RegExp(
+      `Angular\\s+${minMajor}\\s*[–-]\\s*${maxMajor}\\b`,
+      'i',
+    );
+    if (!expectedRangePattern.test(header)) {
+      errors.push(
+        `README for ${pkgJson.name} (libs/${pkg}/README.md) header must state Angular ${minMajor}–${maxMajor} support to match peerDependencies["${peerKey}"] ("${peerRange}").`,
+      );
+    }
+  } else {
+    const expectedSinglePattern = new RegExp(`Angular\\s+${minMajor}\\b`, 'i');
+    if (!expectedSinglePattern.test(header)) {
+      errors.push(
+        `README for ${pkgJson.name} (libs/${pkg}/README.md) header must state Angular ${minMajor} support to match peerDependencies["${peerKey}"] ("${peerRange}").`,
+      );
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+function keywordCoversSubEntry(keywords, subEntry) {
+  const normalizedTarget = subEntry.toLowerCase();
+  return keywords.some((rawKw) => {
+    const kw = rawKw.toLowerCase().trim();
+    if (kw === normalizedTarget) return true;
+    if (kw.split('-').includes(normalizedTarget)) return true;
+    return kw.includes(normalizedTarget);
+  });
+}
+
+/**
+ * Validates that `libs/<pkg>/package.json` contains public-facing discovery metadata:
+ * - non-empty `description` without internal-only wording
+ * - non-empty HTTPS `homepage`
+ * - non-empty `keywords` covering declared public sub-entry exports
+ */
+export function validatePackageManifestMetadata(pkg, repoRoot = process.cwd()) {
+  const errors = [];
+  const pkgJsonPath = path.join(repoRoot, 'libs', pkg, 'package.json');
+
+  if (!fs.existsSync(pkgJsonPath)) {
+    return {
+      ok: false,
+      errors: [`Missing source package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`],
+    };
+  }
+
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  const pkgName = pkgJson.name ?? `@angular-helpers/${pkg}`;
+
+  const description = typeof pkgJson.description === 'string' ? pkgJson.description.trim() : '';
+  if (description.length === 0) {
+    errors.push(
+      `Package ${pkgName} (libs/${pkg}/package.json) is missing a non-empty "description".`,
+    );
+  } else if (INTERNAL_DESCRIPTION_PATTERN.test(description)) {
+    errors.push(
+      `Package ${pkgName} (libs/${pkg}/package.json) has internal-only wording in "description": "${description}". Use a public-facing description.`,
+    );
+  }
+
+  const homepage = typeof pkgJson.homepage === 'string' ? pkgJson.homepage.trim() : '';
+  if (!homepage.startsWith('https://')) {
+    errors.push(
+      `Package ${pkgName} (libs/${pkg}/package.json) must declare a non-empty HTTPS "homepage" URL.`,
+    );
+  }
+
+  const keywords = Array.isArray(pkgJson.keywords)
+    ? pkgJson.keywords.filter((kw) => typeof kw === 'string' && kw.trim().length > 0)
+    : [];
+
+  if (keywords.length === 0) {
+    errors.push(`Package ${pkgName} (libs/${pkg}/package.json) must declare non-empty "keywords".`);
+  }
+
+  if (pkgJson.exports && typeof pkgJson.exports === 'object' && !Array.isArray(pkgJson.exports)) {
+    const publicSubEntries = Object.keys(pkgJson.exports)
+      .filter((key) => key.startsWith('./') && key !== './package.json')
+      .map((key) => key.slice(2))
+      .filter((subEntry) => !EXCLUDED_SUB_ENTRIES.has(subEntry));
+
+    for (const subEntry of publicSubEntries) {
+      if (!keywordCoversSubEntry(keywords, subEntry)) {
+        errors.push(
+          `Package ${pkgName} (libs/${pkg}/package.json) exports public sub-entry "./${subEntry}" without matching coverage in "keywords".`,
+        );
+      }
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+function extractAngularVersionRanges(text) {
+  const ranges = [];
+  for (const match of text.matchAll(/Angular\s+(\d+)\s*[–-]\s*(\d+)\b/gi)) {
+    ranges.push(`${match[1]}-${match[2]}`);
+  }
+  return ranges;
+}
+
+function extractListedTablePackages(markdown) {
+  const packages = new Set();
+  for (const line of markdown.split(/\r?\n/)) {
+    if (!line.trim().startsWith('|')) continue;
+    const match = line.match(/^\|\s*\[`(@angular-helpers\/[^`]+)`\]/);
+    if (match) {
+      packages.add(match[1]);
+    }
+  }
+  return packages;
+}
+
+function extractNgAddPackages(markdown) {
+  const packages = new Set();
+  for (const match of markdown.matchAll(/^\s*ng\s+add\s+(@angular-helpers\/[^\s]+)/gm)) {
+    packages.add(match[1]);
+  }
+  return packages;
+}
+
+/**
+ * Validates that `README.es.md` lists the same published packages and Angular version range
+ * as `README.md`, without stale `Angular <N>+` claims.
+ */
+export function validateReadmeLocaleParity(repoRoot = process.cwd()) {
+  const errors = [];
+  const enPath = path.join(repoRoot, 'README.md');
+  const esPath = path.join(repoRoot, 'README.es.md');
+
+  if (!fs.existsSync(enPath)) {
+    return { ok: false, errors: [`Missing README.md at ${enPath}.`] };
+  }
+  if (!fs.existsSync(esPath)) {
+    return { ok: false, errors: [`Missing README.es.md at ${esPath}.`] };
+  }
+
+  const enContent = fs.readFileSync(enPath, 'utf8');
+  const esContent = fs.readFileSync(esPath, 'utf8');
+
+  const enHeader = getReadmeHeader(enContent);
+  const esHeader = getReadmeHeader(esContent);
+
+  const enHeaderRanges = extractAngularVersionRanges(enHeader);
+  const esHeaderRanges = extractAngularVersionRanges(esHeader);
+
+  if (enHeaderRanges.length === 0) {
+    errors.push('README.md header is missing an Angular major version range (e.g. Angular 20–22).');
+  } else if (esHeaderRanges.length === 0) {
+    errors.push(
+      `README.es.md header is missing an Angular major version range matching README.md (Angular ${enHeaderRanges[0].replace('-', '–')}).`,
+    );
+  } else if (enHeaderRanges[0] !== esHeaderRanges[0]) {
+    errors.push(
+      `README.es.md header declares Angular ${esHeaderRanges[0].replace('-', '–')} while README.md declares Angular ${enHeaderRanges[0].replace('-', '–')}.`,
+    );
+  }
+
+  for (const match of esContent.matchAll(/Angular\s+(\d+)\+/gi)) {
+    errors.push(
+      `README.es.md contains outdated compatibility claim "${match[0]}"; align it with README.md.`,
+    );
+  }
+
+  const enTablePackages = extractListedTablePackages(enContent);
+  const esTablePackages = extractListedTablePackages(esContent);
+
+  for (const pkg of [...enTablePackages].sort()) {
+    if (!esTablePackages.has(pkg)) {
+      errors.push(`README.es.md packages table is missing "${pkg}" (listed in README.md).`);
+    }
+  }
+  for (const pkg of [...esTablePackages].sort()) {
+    if (!enTablePackages.has(pkg)) {
+      errors.push(`README.es.md packages table lists "${pkg}" which is not in README.md.`);
+    }
+  }
+
+  const enNgAdd = extractNgAddPackages(enContent);
+  const esNgAdd = extractNgAddPackages(esContent);
+
+  for (const pkg of [...enNgAdd].sort()) {
+    if (!esNgAdd.has(pkg)) {
+      errors.push(`README.es.md Quick Start is missing "ng add ${pkg}" (listed in README.md).`);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
