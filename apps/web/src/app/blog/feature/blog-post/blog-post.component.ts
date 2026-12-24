@@ -153,7 +153,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                           : 'Copy npm install command for ' + pkg.npmPackage
                       "
                     >
-                      {{ copiedInstall() ? 'Copied' : 'Copy npm i' }}
+                      {{ copiedInstall() ? 'Copied' : 'Copy' }}
                     </button>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
