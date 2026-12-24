@@ -16,6 +16,13 @@
     "geolocation",
     "media",
     "sensors",
+    "common",
+    "router",
+    "observers",
+    "clipboard",
+    "realtime",
+    "hardware",
+    "dom",
     "a11y",
     "accessibility"
   ],

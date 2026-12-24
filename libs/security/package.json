@@ -26,6 +26,7 @@
     "postmessage",
     "iframe",
     "secure-channel",
+    "auth",
     "forms",
     "signal-forms"
   ],
