@@ -12,7 +12,7 @@ import type { Stat } from '../../models/stat.model';
             class="flex flex-col items-center py-9 px-4 gap-1.5 border-r border-base-content/8 even:border-r-0 sm:even:border-r sm:[&:last-child]:border-r-0 [&:nth-child(n+3)]:border-t border-base-content/8 sm:[&:nth-child(n+3)]:border-t-0"
           >
             <span
-              class="stat-value text-3xl sm:text-4xl font-black tracking-tighter leading-none bg-gradient-to-b from-white to-base-content/70 bg-clip-text text-transparent"
+              class="stat-value text-3xl sm:text-4xl font-black tracking-tighter leading-none text-gradient-stat"
             >
               {{ s.value }}
             </span>
@@ -25,15 +25,6 @@ import type { Stat } from '../../models/stat.model';
         }
       </div>
     </div>
-  `,
-  styles: `
-    @media (forced-colors: active) {
-      .stat-value {
-        background: none;
-        color: CanvasText;
-        -webkit-text-fill-color: CanvasText;
-      }
-    }
   `,
 })
 export class StatsBarComponent {

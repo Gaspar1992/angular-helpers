@@ -718,6 +718,42 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     margin-inline: auto;
     padding-inline: 1.5rem;
   }
+
+  .text-gradient-display,
+  .text-gradient-stat {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    -webkit-background-clip: text;
+  }
+
+  .text-gradient-display {
+    background-image: linear-gradient(
+      to right,
+      var(--ah-gradient-display-start),
+      var(--ah-gradient-display-mid),
+      var(--ah-gradient-display-end)
+    );
+  }
+
+  .text-gradient-stat {
+    background-image: linear-gradient(
+      to bottom,
+      var(--ah-gradient-stat-start),
+      var(--ah-gradient-stat-end)
+    );
+  }
+
+  @media (forced-colors: active) {
+    .text-gradient-display,
+    .text-gradient-stat {
+      background-image: none;
+      background-clip: border-box;
+      -webkit-background-clip: border-box;
+      color: CanvasText;
+      -webkit-text-fill-color: CanvasText;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

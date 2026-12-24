@@ -114,6 +114,13 @@
   --ah-border-hover: color-mix(in oklab, var(--ah-primary) 42%, transparent);
   --ah-highlight-top: color-mix(in oklab, white 7%, transparent);
 
+  /* Display & stat gradient text stops */
+  --ah-gradient-display-start: var(--color-base-content);
+  --ah-gradient-display-mid: var(--ah-primary);
+  --ah-gradient-display-end: var(--ah-accent);
+  --ah-gradient-stat-start: var(--color-base-content);
+  --ah-gradient-stat-end: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+
   --ah-shadow-card: 0 12px 36px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ah-highlight-top);
   --ah-shadow-card-hover:
     0 20px 44px -14px rgba(0, 0, 0, 0.55),
@@ -174,6 +181,13 @@
   --ah-border-control: #777587;
   --ah-border-hover: color-mix(in oklab, var(--ah-primary) 45%, transparent);
   --ah-highlight-top: color-mix(in oklab, white 75%, transparent);
+
+  /* Display & stat gradient text stops */
+  --ah-gradient-display-start: var(--ah-text-main);
+  --ah-gradient-display-mid: var(--ah-primary);
+  --ah-gradient-display-end: var(--ah-accent);
+  --ah-gradient-stat-start: var(--ah-text-main);
+  --ah-gradient-stat-end: color-mix(in oklab, var(--ah-text-main) 72%, var(--ah-primary));
 
   --ah-shadow-card: 0 8px 24px -10px rgba(20, 27, 43, 0.1), inset 0 1px 0 var(--ah-highlight-top);
   --ah-shadow-card-hover:

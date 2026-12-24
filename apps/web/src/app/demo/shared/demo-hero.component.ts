@@ -46,7 +46,7 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
 
           <!-- Gradient Display Title -->
           <h1
-            class="demo-hero__title text-xl sm:text-2xl lg:text-3xl font-black tracking-tight leading-tight bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent m-0"
+            class="demo-hero__title text-xl sm:text-2xl lg:text-3xl font-black tracking-tight leading-tight text-gradient-display m-0"
           >
             {{ title() }}
           </h1>
@@ -118,12 +118,6 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
       @media (forced-colors: active) {
         .demo-hero::before {
           display: none;
-        }
-
-        .demo-hero__title {
-          background: none;
-          color: CanvasText;
-          -webkit-text-fill-color: CanvasText;
         }
       }
     `,
