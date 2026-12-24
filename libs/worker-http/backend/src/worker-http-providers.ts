@@ -12,6 +12,7 @@ import { WorkerHttpBackend } from './worker-http-backend';
 import { WorkerHttpClient } from './worker-http-client';
 import {
   WORKER_HTTP_CONFIGS_TOKEN,
+  WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
   WORKER_HTTP_FALLBACK_TOKEN,
   WORKER_HTTP_INTERCEPTORS_TOKEN,
   WORKER_HTTP_ROUTES_TOKEN,
@@ -26,6 +27,7 @@ import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
 import type { WorkerInterceptorSpec } from '@angular-helpers/worker-http/interceptors';
 import type {
   WorkerConfig,
+  WorkerContextSerializer,
   WorkerFallbackStrategy,
   WorkerHttpFeature,
   WorkerHttpFeatureKind,
@@ -309,5 +311,37 @@ export function withMinPayloadSizeForWorker(size: number): WorkerHttpFeature<'Mi
   return {
     kind: 'MinPayloadSize',
     providers: [{ provide: WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN, useValue: size }],
+  };
+}
+
+/**
+ * Registers serializers that map existing Angular `HttpContextToken` instances
+ * to string keys in `SerializableRequest.context`.
+ *
+ * Repeatable: calling `withWorkerContextSerializers(...)` multiple times
+ * appends all registered mappings in order.
+ *
+ * @example
+ * ```typescript
+ * const SKIP_CACHE = new HttpContextToken<boolean>(() => false);
+ *
+ * provideWorkerHttpClient(
+ *   withWorkerConfigs([...]),
+ *   withWorkerContextSerializers([
+ *     { token: SKIP_CACHE, key: 'cacheBypass' },
+ *   ]),
+ * );
+ * ```
+ */
+export function withWorkerContextSerializers(
+  serializers: readonly WorkerContextSerializer[],
+): WorkerHttpFeature<'WorkerContextSerializers'> {
+  return {
+    kind: 'WorkerContextSerializers',
+    providers: serializers.map((serializer) => ({
+      provide: WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
+      useValue: serializer,
+      multi: true,
+    })),
   };
 }

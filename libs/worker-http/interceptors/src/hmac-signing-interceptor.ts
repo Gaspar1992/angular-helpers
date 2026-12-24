@@ -54,6 +54,18 @@ export function hmacSigningInterceptor(config: HmacInterceptorConfig): WorkerInt
   }
 
   return async (req: SerializableRequest, next) => {
+    const ctx = req.context;
+    if (
+      ctx &&
+      (ctx['hmacBypass'] === true || ctx['skipHmac'] === true || ctx['hmacSigning'] === false)
+    ) {
+      return next(req);
+    }
+
+    const rawHeaderName = ctx?.['hmacHeaderName'];
+    const effectiveHeaderName =
+      typeof rawHeaderName === 'string' && rawHeaderName.length > 0 ? rawHeaderName : headerName;
+
     const key = await getCryptoKey();
     const payload = payloadBuilder(req);
     const signatureBuffer = await crypto.subtle.sign(
@@ -67,7 +79,7 @@ export function hmacSigningInterceptor(config: HmacInterceptorConfig): WorkerInt
       ...req,
       headers: {
         ...req.headers,
-        [headerName]: [signatureHex],
+        [effectiveHeaderName]: [signatureHex],
       },
     };
 

@@ -1,10 +1,21 @@
 import '@angular/compiler';
 import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, HttpContext, type HttpEvent, type HttpResponse } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpRequest,
+  type HttpEvent,
+  type HttpResponse,
+} from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { WorkerHttpClient } from './worker-http-client';
-import { WORKER_TARGET, WORKER_HTTP_SIGNAL, WORKER_HTTP_TIMEOUT } from './worker-http-tokens';
+import {
+  WORKER_TARGET,
+  WORKER_HTTP_SIGNAL,
+  WORKER_HTTP_TIMEOUT,
+  WORKER_HTTP_CONTEXT,
+} from './worker-http-tokens';
 
 describe('WorkerHttpClient', () => {
   let client: WorkerHttpClient;
@@ -16,6 +27,9 @@ describe('WorkerHttpClient', () => {
     patch: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
     head: ReturnType<typeof vi.fn>;
+    options: ReturnType<typeof vi.fn>;
+    request: ReturnType<typeof vi.fn>;
+    jsonp: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -27,6 +41,9 @@ describe('WorkerHttpClient', () => {
       patch: vi.fn().mockReturnValue(of({ data: 'patched' })),
       delete: vi.fn().mockReturnValue(of({ data: 'deleted' })),
       head: vi.fn().mockReturnValue(of({ data: 'head' })),
+      options: vi.fn().mockReturnValue(of({ data: 'options' })),
+      request: vi.fn().mockReturnValue(of({ data: 'request' })),
+      jsonp: vi.fn().mockReturnValue(of({ data: 'jsonp' })),
     };
 
     TestBed.configureTestingModule({
@@ -125,6 +142,83 @@ describe('WorkerHttpClient', () => {
     expect(url).toBe('/api/search');
     expect(body).toEqual({ q: 'angular' });
     expect(options.context.get(WORKER_TARGET)).toBe('api');
+  });
+
+  it('forwards workerContext and merges with existing WORKER_HTTP_CONTEXT on options.context', () => {
+    const existingCtx = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+      traceId: 'abc',
+      cacheBypass: false,
+    });
+    client
+      .get('/api/users', {
+        worker: 'api',
+        context: existingCtx,
+        workerContext: { cacheBypass: true, retryMaxRetries: 1 },
+      })
+      .subscribe();
+
+    const [, options] = mockHttpClient.get.mock.calls[0];
+    expect(options.workerContext).toBeUndefined();
+    expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({
+      traceId: 'abc',
+      cacheBypass: true,
+      retryMaxRetries: 1,
+    });
+  });
+
+  it('delegates options() with WorkerRequestOptions', () => {
+    const controller = new AbortController();
+    client
+      .options('/api/items', {
+        worker: 'api',
+        signal: controller.signal,
+        timeout: 2500,
+        workerContext: { cacheBypass: true },
+      })
+      .subscribe();
+
+    expect(mockHttpClient.options).toHaveBeenCalledTimes(1);
+    const [url, options] = mockHttpClient.options.mock.calls[0];
+    expect(url).toBe('/api/items');
+    expect(options.context.get(WORKER_TARGET)).toBe('api');
+    expect(options.context.get(WORKER_HTTP_SIGNAL)).toBe(controller.signal);
+    expect(options.context.get(WORKER_HTTP_TIMEOUT)).toBe(2500);
+    expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+  });
+
+  it('delegates request(method, url, options) and request(HttpRequest)', () => {
+    const controller = new AbortController();
+    client
+      .request('PATCH', '/api/items/1', {
+        body: { title: 'Updated' },
+        worker: 'api',
+        signal: controller.signal,
+        timeout: 1000,
+        workerContext: { retryBypass: true },
+      })
+      .subscribe();
+
+    expect(mockHttpClient.request).toHaveBeenCalledTimes(1);
+    const [method, url, options] = mockHttpClient.request.mock.calls[0];
+    expect(method).toBe('PATCH');
+    expect(url).toBe('/api/items/1');
+    expect(options.body).toEqual({ title: 'Updated' });
+    expect(options.context.get(WORKER_TARGET)).toBe('api');
+    expect(options.context.get(WORKER_HTTP_SIGNAL)).toBe(controller.signal);
+    expect(options.context.get(WORKER_HTTP_TIMEOUT)).toBe(1000);
+    expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({ retryBypass: true });
+
+    const rawReq = new HttpRequest('GET', '/api/raw');
+    client.request(rawReq).subscribe();
+    expect(mockHttpClient.request).toHaveBeenCalledTimes(2);
+    expect(mockHttpClient.request.mock.calls[1]).toEqual([rawReq]);
+  });
+
+  it('delegates jsonp() directly to HttpClient.jsonp() on the main thread', () => {
+    client.jsonp<{ ok: boolean }>('https://example.com/feed', 'callback').subscribe();
+
+    expect(mockHttpClient.jsonp).toHaveBeenCalledTimes(1);
+    expect(mockHttpClient.jsonp).toHaveBeenCalledWith('https://example.com/feed', 'callback');
   });
 
   it('throws a descriptive error when HttpClient.query is unavailable (Angular 20/21)', () => {
@@ -392,6 +486,82 @@ describe('WorkerHttpClient', () => {
       client.query('/u', {}, { observe: 'events', responseType: 'arraybuffer' }),
     ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
 
+    // options
+    expectTypeOf(client.options<User>('/u')).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.options('/u', { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.options('/u', { responseType: 'blob' })).toEqualTypeOf<Observable<Blob>>();
+    expectTypeOf(client.options('/u', { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.options<User>('/u', { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(client.options('/u', { observe: 'response', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpResponse<string>>
+    >();
+    expectTypeOf(client.options('/u', { observe: 'response', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpResponse<Blob>>
+    >();
+    expectTypeOf(
+      client.options('/u', { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.options<User>('/u', { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.options('/u', { observe: 'events', responseType: 'text' })).toEqualTypeOf<
+      Observable<HttpEvent<string>>
+    >();
+    expectTypeOf(client.options('/u', { observe: 'events', responseType: 'blob' })).toEqualTypeOf<
+      Observable<HttpEvent<Blob>>
+    >();
+    expectTypeOf(
+      client.options('/u', { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // request
+    expectTypeOf(client.request<User>(new HttpRequest('GET', '/u'))).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(client.request<User>('GET', '/u')).toEqualTypeOf<Observable<User>>();
+    expectTypeOf(client.request('GET', '/u', { responseType: 'text' })).toEqualTypeOf<
+      Observable<string>
+    >();
+    expectTypeOf(client.request('GET', '/u', { responseType: 'blob' })).toEqualTypeOf<
+      Observable<Blob>
+    >();
+    expectTypeOf(client.request('GET', '/u', { responseType: 'arraybuffer' })).toEqualTypeOf<
+      Observable<ArrayBuffer>
+    >();
+    expectTypeOf(client.request<User>('GET', '/u', { observe: 'response' })).toEqualTypeOf<
+      Observable<HttpResponse<User>>
+    >();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'response', responseType: 'text' }),
+    ).toEqualTypeOf<Observable<HttpResponse<string>>>();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'response', responseType: 'blob' }),
+    ).toEqualTypeOf<Observable<HttpResponse<Blob>>>();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'response', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpResponse<ArrayBuffer>>>();
+    expectTypeOf(client.request<User>('GET', '/u', { observe: 'events' })).toEqualTypeOf<
+      Observable<HttpEvent<User>>
+    >();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'events', responseType: 'text' }),
+    ).toEqualTypeOf<Observable<HttpEvent<string>>>();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'events', responseType: 'blob' }),
+    ).toEqualTypeOf<Observable<HttpEvent<Blob>>>();
+    expectTypeOf(
+      client.request('GET', '/u', { observe: 'events', responseType: 'arraybuffer' }),
+    ).toEqualTypeOf<Observable<HttpEvent<ArrayBuffer>>>();
+
+    // jsonp
+    expectTypeOf(client.jsonp<User>('/u', 'cb')).toEqualTypeOf<Observable<User>>();
+
     expect(mockHttpClient.get).toHaveBeenCalledTimes(13);
     expect(mockHttpClient.post).toHaveBeenCalledTimes(12);
     expect(mockHttpClient.put).toHaveBeenCalledTimes(12);
@@ -399,5 +569,8 @@ describe('WorkerHttpClient', () => {
     expect(mockHttpClient.delete).toHaveBeenCalledTimes(12);
     expect(mockHttpClient.head).toHaveBeenCalledTimes(12);
     expect(mockHttpClient.query).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.options).toHaveBeenCalledTimes(12);
+    expect(mockHttpClient.request).toHaveBeenCalledTimes(13);
+    expect(mockHttpClient.jsonp).toHaveBeenCalledTimes(1);
   });
 });

@@ -110,4 +110,51 @@ describe('cacheInterceptor', () => {
     expect(resA2).toEqual(resA1);
     expect(resB).toEqual({ ...makeResponse({ hit: 'b' }) });
   });
+
+  it('bypasses cache lookup and storage when req.context sets cacheBypass, skipCache, or cache=false', async () => {
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ v: 1 }))
+      .mockResolvedValueOnce(makeResponse({ v: 2 }))
+      .mockResolvedValueOnce(makeResponse({ v: 3 }))
+      .mockResolvedValueOnce(makeResponse({ v: 4 }));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    // Prime cache with normal request
+    const cached = await interceptor(req, next);
+    expect(cached.body).toEqual({ v: 1 });
+
+    // Bypass flags ignore cached entry and do not overwrite it
+    const r2 = await interceptor({ ...req, context: { cacheBypass: true } }, next);
+    const r3 = await interceptor({ ...req, context: { skipCache: true } }, next);
+    const r4 = await interceptor({ ...req, context: { cache: false } }, next);
+    expect(r2.body).toEqual({ v: 2 });
+    expect(r3.body).toEqual({ v: 3 });
+    expect(r4.body).toEqual({ v: 4 });
+    expect(next).toHaveBeenCalledTimes(4);
+
+    // Original cached entry is still returned for a normal request
+    const stillCached = await interceptor(req, next);
+    expect(stillCached.body).toEqual({ v: 1 });
+    expect(next).toHaveBeenCalledTimes(4);
+  });
+
+  it('honors per-request cacheTtl override including cacheTtl=0', async () => {
+    const next = vi.fn().mockResolvedValue(makeResponse());
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    // Short per-request TTL
+    await interceptor({ ...req, context: { cacheTtl: 500 } }, next);
+    vi.advanceTimersByTime(501);
+    await interceptor(req, next);
+    expect(next).toHaveBeenCalledTimes(2);
+
+    // cacheTtl: 0 disables caching for this request
+    await interceptor(
+      { ...req, url: 'https://api.example.com/no-cache', context: { cacheTtl: 0 } },
+      next,
+    );
+    await interceptor({ ...req, url: 'https://api.example.com/no-cache' }, next);
+    expect(next).toHaveBeenCalledTimes(4);
+  });
 });

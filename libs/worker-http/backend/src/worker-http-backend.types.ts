@@ -1,4 +1,5 @@
 import type { Provider } from '@angular/core';
+import type { HttpContextToken } from '@angular/common/http';
 
 /**
  * Discriminated union for worker HTTP feature kinds.
@@ -10,9 +11,26 @@ export type WorkerHttpFeatureKind =
   | 'WorkerFallback'
   | 'WorkerSerialization'
   | 'WorkerInterceptors'
+  | 'WorkerContextSerializers'
   | 'Telemetry'
   | 'StreamsPolyfill'
   | 'MinPayloadSize';
+
+/**
+ * Maps an Angular `HttpContextToken` to a string key in `SerializableRequest.context`
+ * so existing main-thread context flags can cross the worker boundary safely.
+ */
+export interface WorkerContextSerializer<T = unknown> {
+  /** Angular `HttpContextToken` to read from `req.context` when present. */
+  readonly token: HttpContextToken<T>;
+  /** Target key written onto `SerializableRequest.context`. */
+  readonly key: string;
+  /**
+   * Optional transform applied to the token's value before structured-clone
+   * validation (e.g. projecting a class instance to a plain value).
+   */
+  serialize?(value: T): unknown;
+}
 
 /**
  * Feature object — mirrors Angular's HttpFeature<K> shape.

@@ -41,20 +41,44 @@ export function retryInterceptor(config?: RetryConfig): WorkerInterceptorFn {
   const retryOnNetworkError = config?.retryOnNetworkError ?? true;
 
   return async (req: SerializableRequest, next) => {
+    const ctx = req.context;
+    const bypass =
+      ctx !== undefined &&
+      (ctx['retryBypass'] === true || ctx['skipRetry'] === true || ctx['retry'] === false);
+
+    const rawMaxRetries = ctx?.['retryMaxRetries'] ?? ctx?.['maxRetries'];
+    const effectiveMaxRetries = bypass
+      ? 0
+      : typeof rawMaxRetries === 'number' && Number.isFinite(rawMaxRetries) && rawMaxRetries >= 0
+        ? rawMaxRetries
+        : maxRetries;
+
+    const rawInitialDelay = ctx?.['retryInitialDelay'];
+    const effectiveInitialDelay =
+      typeof rawInitialDelay === 'number' &&
+      Number.isFinite(rawInitialDelay) &&
+      rawInitialDelay >= 0
+        ? rawInitialDelay
+        : initialDelay;
+
+    const rawRetryOnNetworkError = ctx?.['retryOnNetworkError'];
+    const effectiveRetryOnNetworkError =
+      typeof rawRetryOnNetworkError === 'boolean' ? rawRetryOnNetworkError : retryOnNetworkError;
+
     let attempt = 0;
 
     while (true) {
       try {
         const response = await next(req);
 
-        if (maxRetries > 0 && retryStatusCodes.includes(response.status)) {
-          if (attempt < maxRetries) {
+        if (effectiveMaxRetries > 0 && retryStatusCodes.includes(response.status)) {
+          if (attempt < effectiveMaxRetries) {
             const retryAfterHeader =
               response.headers['retry-after']?.[0] ?? response.headers['Retry-After']?.[0];
 
             const waitMs = retryAfterHeader
               ? parseRetryAfterMs(retryAfterHeader)
-              : initialDelay * Math.pow(backoffMultiplier, attempt);
+              : effectiveInitialDelay * Math.pow(backoffMultiplier, attempt);
 
             await delay(waitMs);
             attempt++;
@@ -63,7 +87,7 @@ export function retryInterceptor(config?: RetryConfig): WorkerInterceptorFn {
 
           throw Object.assign(
             new Error(
-              `Max retries exceeded after ${maxRetries} attempt(s) (status: ${response.status})`,
+              `Max retries exceeded after ${effectiveMaxRetries} attempt(s) (status: ${response.status})`,
             ),
             { status: response.status, statusText: response.statusText },
           );
@@ -71,8 +95,8 @@ export function retryInterceptor(config?: RetryConfig): WorkerInterceptorFn {
 
         return response;
       } catch (error) {
-        if (retryOnNetworkError && attempt < maxRetries) {
-          const waitMs = initialDelay * Math.pow(backoffMultiplier, attempt);
+        if (effectiveRetryOnNetworkError && attempt < effectiveMaxRetries) {
+          const waitMs = effectiveInitialDelay * Math.pow(backoffMultiplier, attempt);
           await delay(waitMs);
           attempt++;
           continue;

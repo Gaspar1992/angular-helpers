@@ -22,6 +22,7 @@ export {
   workerContentIntegrity,
   workerCustom,
 } from './interceptor-specs';
+export { WORKER_HTTP_CONTEXT_KEYS } from './worker-interceptor.types';
 export type {
   WorkerInterceptorFn,
   SerializableRequest,
