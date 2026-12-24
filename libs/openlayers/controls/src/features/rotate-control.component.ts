@@ -1,6 +1,7 @@
 // OlRotateControlComponent
 
 import { Component, inject, input, InjectionToken } from '@angular/core';
+import { OlMapService } from '@angular-helpers/openlayers/core';
 import type OLMap from 'ol/Map';
 import Rotate from 'ol/control/Rotate';
 import { registerOlControl } from './control-lifecycle.helper';
@@ -11,7 +12,7 @@ import { registerOlControl } from './control-lifecycle.helper';
  */
 export interface RotateControlMapService {
   getMap(): OLMap | null;
-  onReady(callback: (map: OLMap) => void): void;
+  onReady(callback: (map: OLMap) => void): (() => void) | void;
 }
 
 /**
@@ -30,7 +31,9 @@ export const ROTATE_CONTROL_MAP_SERVICE = new InjectionToken<RotateControlMapSer
   template: '',
 })
 export class OlRotateControlComponent {
-  private mapService = inject(ROTATE_CONTROL_MAP_SERVICE, { optional: true });
+  private mapService =
+    inject(OlMapService, { optional: true }) ??
+    inject(ROTATE_CONTROL_MAP_SERVICE, { optional: true });
 
   autoHide = input<boolean>(true);
   duration = input<number>(250);

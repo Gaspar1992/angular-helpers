@@ -25,6 +25,7 @@
           <ol-map
             [center]="center()"
             [zoom]="zoom()"
+            [useRootService]="true"
             (viewChange)="center.set($event.center); zoom.set($event.zoom)"
             (mapClick)="onMapClick($event)"
             class="w-full h-full"

@@ -1,10 +1,13 @@
+import { Component, signal, viewChildren } from '@angular/core';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
+import type OLMap from 'ol/Map';
+import { transformExtent } from 'ol/proj';
 import { render } from '@angular-helpers/testing';
 import { OlMapComponent, type MapClickEvent } from './map.component';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
-import type { ViewState } from '../models/types';
+import type { Extent, ViewState } from '../models/types';
 
 describe('OlMapComponent', () => {
   afterEach(() => {
@@ -150,8 +153,8 @@ describe('OlMapComponent', () => {
     expect(mapService.getMap()).toBeNull();
   });
 
-  it('should share parent OlMapService instance and initialize without default controls', async () => {
-    const { fixture } = await render(OlMapComponent, {
+  it('should isolate OlMapService per component by default and initialize without default controls', async () => {
+    const { component, fixture } = await render(OlMapComponent, {
       providers: [OlMapService, OlZoneHelper],
       inputs: {
         center: [0, 0],
@@ -162,10 +165,195 @@ describe('OlMapComponent', () => {
     const parentMapService = TestBed.inject(OlMapService);
     const componentMapService = fixture.debugElement.injector.get(OlMapService);
 
-    expect(componentMapService).toBe(parentMapService);
-    const map = parentMapService.getMap();
+    expect(componentMapService).not.toBe(parentMapService);
+    expect(component.mapService).toBe(componentMapService);
+    expect(parentMapService.getMap()).toBeNull();
+
+    const map = componentMapService.getMap();
     expect(map).toBeTruthy();
     expect(map?.getControls().getLength()).toBe(0);
+  });
+
+  it('should share parent OlMapService instance when useRootService is true', async () => {
+    const { component, fixture } = await render(OlMapComponent, {
+      providers: [OlMapService, OlZoneHelper],
+      inputs: {
+        center: [0, 0],
+        zoom: 2,
+        useRootService: true,
+      },
+    });
+
+    const parentMapService = TestBed.inject(OlMapService);
+    const componentMapService = fixture.debugElement.injector.get(OlMapService);
+
+    expect(component.mapService).toBe(parentMapService);
+    const map = parentMapService.getMap();
+    expect(map).toBeTruthy();
+    expect(componentMapService.getMap()).toBe(map);
+    expect(map?.getControls().getLength()).toBe(0);
+
+    fixture.destroy();
+    expect(parentMapService.getMap()).toBeNull();
+    expect(componentMapService.getMap()).toBeNull();
+  });
+
+  describe('multi-map isolation', () => {
+    @Component({
+      selector: 'ol-test-two-maps-host',
+      imports: [OlMapComponent],
+      template: `
+        @if (showFirst()) {
+          <ol-map [center]="[0, 0]" [zoom]="3" />
+        }
+        <ol-map [center]="[10, 20]" [zoom]="7" />
+      `,
+    })
+    class TwoMapsHostComponent {
+      readonly showFirst = signal(true);
+      readonly maps = viewChildren(OlMapComponent);
+    }
+
+    it('should isolate OlMapService and OLMap instances across two OlMapComponent instances and keep the second operational when the first is destroyed', async () => {
+      const { component, fixture } = await render(TwoMapsHostComponent, {
+        providers: [OlMapService, OlZoneHelper],
+      });
+
+      const rootMapService = TestBed.inject(OlMapService);
+      expect(rootMapService.getMap()).toBeNull();
+
+      const [firstCmp, secondCmp] = component.maps();
+      expect(firstCmp).toBeDefined();
+      expect(secondCmp).toBeDefined();
+      expect(firstCmp.mapService).not.toBe(secondCmp.mapService);
+
+      const firstMap = firstCmp.mapService.getMap()!;
+      const secondMap = secondCmp.mapService.getMap()!;
+      expect(firstMap).toBeTruthy();
+      expect(secondMap).toBeTruthy();
+      expect(firstMap).not.toBe(secondMap);
+      expect(firstMap.getView().getZoom()).toBe(3);
+      expect(secondMap.getView().getZoom()).toBe(7);
+
+      // Register a pending callback on a separate surviving OlMapService to verify destroy doesn't disturb other instances
+      const survivingSpy = vi.fn();
+      secondCmp.mapService.onReady(survivingSpy);
+      expect(survivingSpy).toHaveBeenCalledWith(secondMap);
+
+      const firstMapService = firstCmp.mapService;
+      component.showFirst.set(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(firstMapService.getMap()).toBeNull();
+      expect(secondCmp.mapService.getMap()).toBe(secondMap);
+
+      // Second map view and listeners remain operational
+      secondMap.getView().setResolution(42);
+      expect(secondCmp.mapService.resolution()).toBe(42);
+    });
+  });
+
+  describe('mapReady output and view constraints', () => {
+    it('should emit mapReady once inside Angular with the initialized OLMap', async () => {
+      const readyMaps: OLMap[] = [];
+      const zoneHelper = {
+        runOutsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+        runInsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+      };
+
+      const { component } = await render(OlMapComponent, {
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: zoneHelper }],
+        inputs: {
+          center: [0, 0],
+          zoom: 5,
+        },
+        outputs: {
+          mapReady: (map: OLMap) => readyMaps.push(map),
+        },
+      });
+
+      expect(readyMaps).toHaveLength(1);
+      expect(readyMaps[0]).toBe(component.mapService.getMap());
+      expect(zoneHelper.runInsideAngular).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not enter Angular during initMap when mapReady and viewChange have no subscribers', async () => {
+      const zoneHelper = {
+        runOutsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+        runInsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+      };
+
+      await render(OlMapComponent, {
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: zoneHelper }],
+        inputs: {
+          center: [0, 0],
+          zoom: 5,
+        },
+      });
+
+      expect(zoneHelper.runInsideAngular).not.toHaveBeenCalled();
+    });
+
+    it('should configure minZoom, maxZoom, transformed extent, and enableRotation on View and sync minZoom/maxZoom reactively', async () => {
+      const wgs84Extent: Extent = [-10, 35, 5, 45];
+      const expectedProjectedExtent = transformExtent(wgs84Extent, 'EPSG:4326', 'EPSG:3857');
+
+      const { component, fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 40],
+          zoom: 6,
+          minZoom: 4,
+          maxZoom: 14,
+          extent: wgs84Extent,
+          enableRotation: false,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+      });
+
+      const view = component.mapService.getMap()!.getView();
+      expect(view.getMinZoom()).toBe(4);
+      expect(view.getMaxZoom()).toBe(14);
+
+      // Rotation is disabled when enableRotation is false
+      view.setRotation(1);
+      expect(view.getRotation()).toBe(0);
+
+      // Extent is transformed from EPSG:4326 to EPSG:3857 and constrains the view center
+      const constrained = view.getConstrainedCenter([0, 0])!;
+      expect(constrained[1]).toBeGreaterThanOrEqual(expectedProjectedExtent[1] - 1);
+      expect(constrained[1]).toBeLessThanOrEqual(expectedProjectedExtent[3] + 1);
+
+      // Reactive minZoom and maxZoom updates
+      fixture.componentRef.setInput('minZoom', 5);
+      fixture.componentRef.setInput('maxZoom', 12);
+      fixture.detectChanges();
+
+      expect(view.getMinZoom()).toBe(5);
+      expect(view.getMaxZoom()).toBe(12);
+    });
+
+    it('should pass extent without transforming when coordinateProjection matches projection', async () => {
+      const nativeExtent: Extent = [-1000, -1000, 1000, 1000];
+
+      const { component } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          extent: nativeExtent,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:3857',
+        },
+      });
+
+      const view = component.mapService.getMap()!.getView();
+      const constrained = view.getConstrainedCenter([5000, 5000])!;
+      expect(constrained[0]).toBeLessThanOrEqual(1000);
+      expect(constrained[1]).toBeLessThanOrEqual(1000);
+    });
   });
 
   describe('view update coalescing and zone gating', () => {
