@@ -798,6 +798,97 @@ describe('DocsLayoutComponent', () => {
     expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
   });
 
+  it('renders API Explorer link in root sidebar and shows API Explorer breadcrumb on /docs/api', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(new NavigationEnd(1, '/docs/api', '/docs/api'));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector(
+      '[data-testid="sidebar-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(explorerLink).toBeTruthy();
+    expect(explorerLink?.textContent).toContain('API Explorer');
+
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(breadcrumb?.textContent).toContain('API Explorer');
+    expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
+      'API Explorer',
+    );
+  });
+
+  it('filters package sidebar by query, FN, and EXP toggles, hides empty sections, and resets on clear or package switch', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(new NavigationEnd(1, '/docs/browser-web-apis', '/docs/browser-web-apis'));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const filterInput = el.querySelector(
+      '[data-testid="sidebar-quick-filter"]',
+    ) as HTMLInputElement;
+    const fnToggle = el.querySelector('[data-testid="sidebar-toggle-fn"]') as HTMLButtonElement;
+    const expToggle = el.querySelector('[data-testid="sidebar-toggle-exp"]') as HTMLButtonElement;
+    expect(filterInput).toBeTruthy();
+    expect(fnToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(expToggle.getAttribute('aria-pressed')).toBe('false');
+
+    const initialSectionCount = fixture.componentInstance.filteredSidebarSections().length;
+
+    // Type partial query "resize"
+    filterInput.value = 'resize';
+    filterInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.filteredSidebarSections().length).toBeLessThan(
+      initialSectionCount,
+    );
+    expect(fixture.componentInstance.filteredSidebarItemCount()).toBe(1);
+    expect(el.querySelector('[data-testid="sidebar-filter-count"]')?.textContent?.trim()).toBe(
+      `1/${fixture.componentInstance.totalSidebarItemCount()}`,
+    );
+
+    // Unmatched query shows empty state with Clear filters button
+    filterInput.value = 'zzzz-nonexistent-api';
+    filterInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="sidebar-empty-state"]')).toBeTruthy();
+    const clearBtn = el.querySelector('[data-testid="sidebar-clear-filters"]') as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarQuery()).toBe('');
+
+    // Toggle FN and EXP
+    fnToggle.click();
+    fixture.detectChanges();
+    expect(fnToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      fixture.componentInstance
+        .filteredSidebarSections()
+        .every((sec) => sec.items.every((item) => Boolean(item.hasFn))),
+    ).toBe(true);
+
+    expToggle.click();
+    fixture.detectChanges();
+    expect(expToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      fixture.componentInstance
+        .filteredSidebarSections()
+        .every((sec) => sec.items.every((item) => Boolean(item.hasFn && item.experimental))),
+    ).toBe(true);
+
+    // Switching to another package resets sidebar filters automatically
+    routerEvents$.next(new NavigationEnd(2, '/docs/core', '/docs/core'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarQuery()).toBe('');
+    expect(fixture.componentInstance.sidebarFnOnly()).toBe(false);
+    expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
+  });
+
   it('should align mobile sidebar drawer with --app-header-offset across sub-640px, banner-visible, and banner-dismissed states', () => {
     const mockMql = {
       matches: false,

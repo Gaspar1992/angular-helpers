@@ -211,11 +211,11 @@
           ></div>
 
           <div
-            class="w-full rounded-[20px] bg-white/2 backdrop-blur-3xl backdrop-saturate-150 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.3),0_0_0_1px_rgba(255,255,255,0.02),inset_0_1px_0_rgba(255,255,255,0.08)] p-8 flex flex-col items-center max-w-sm text-center relative z-10"
+            class="w-full rounded-[20px] surface-elevated p-8 flex flex-col items-center max-w-sm text-center relative z-10"
           >
             <!-- design-token-allow: text-white (dynamic avatar background) -->
             <div
-              class="w-[72px] h-[72px] rounded-[24px] transition-all duration-400 ease-out border-2 border-white/10 shadow-2xl flex items-center justify-center text-2xl font-black text-white"
+              class="w-[72px] h-[72px] rounded-[24px] transition-all duration-400 ease-out border-2 border-border shadow-2xl flex items-center justify-center text-2xl font-black text-white"
               [style.background-color]="activeProfile().avatarColor"
             >
               {{ activeProfile().name ? activeProfile().name.charAt(0).toUpperCase() : '?' }}
@@ -230,7 +230,7 @@
               class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-base-content/5 border border-border-subtle text-[10px] font-black uppercase tracking-wider text-text-secondary"
             >
               <span
-                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-cyan-400"
+                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-accent"
               ></span>
               <span>Reactive Entity Map</span>
             </div>
@@ -602,10 +602,10 @@
             @for (task of taskStore.list(); track task.id) {
               <div
                 class="p-4 rounded-2xl border transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-3"
-                [class.bg-purple-500\/5]="selectedTaskId() === task.id"
-                [class.border-purple-500\/40]="selectedTaskId() === task.id"
-                [class.bg-white\/2]="selectedTaskId() !== task.id"
-                [class.border-white\/5]="selectedTaskId() !== task.id"
+                [class.bg-secondary\/10]="selectedTaskId() === task.id"
+                [class.border-secondary\/40]="selectedTaskId() === task.id"
+                [class.bg-bg-surface]="selectedTaskId() !== task.id"
+                [class.border-border-subtle]="selectedTaskId() !== task.id"
               >
                 <input
                   type="checkbox"
@@ -633,7 +633,7 @@
                   </span>
                   <div class="flex items-center gap-2 mt-1">
                     <span
-                      class="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-base-content/60 font-mono"
+                      class="text-[10px] px-2 py-0.5 rounded bg-bg-elevated border border-border text-text-secondary font-mono"
                     >
                       {{ task.category }}
                     </span>
@@ -758,7 +758,7 @@
                   </div>
                 } @empty {
                   <div
-                    class="text-center py-12 border border-dashed border-white/5 rounded-2xl text-text-muted italic text-[11px]"
+                    class="text-center py-12 border border-dashed border-border-subtle rounded-2xl text-text-muted italic text-[11px]"
                   >
                     No independent entries detected.<br />Click "Write Independent Entries" below.
                   </div>

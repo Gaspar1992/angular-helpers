@@ -21,9 +21,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       <div class="mt-auto">
         @if (result()) {
           <div class="mono-block break-all">
-            <div
-              class="text-accent font-black mb-2 uppercase tracking-widest text-[9px] opacity-70"
-            >
+            <div class="text-accent font-black mb-2 uppercase tracking-widest text-[9px]">
               SHA-256 Hash
             </div>
             {{ result() }}

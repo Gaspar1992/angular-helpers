@@ -977,6 +977,63 @@ describe('UnifiedServiceDetailComponent', () => {
     });
   });
 
+  it('renders deterministic heading IDs, permalink anchors, and recomputes TOC on variant and tab switches', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // API Reference tab headings & IDs
+    expect(el.querySelector('h2#inputs')).not.toBeNull();
+    expect(el.querySelector('h2#outputs')).not.toBeNull();
+    expect(el.querySelector('h2#methods')).not.toBeNull();
+    expect(el.querySelector('h3#clipboard-config')).not.toBeNull();
+
+    // Every heading has a clickable permalink anchor
+    expect(el.querySelector('h2#inputs a[data-testid="heading-permalink"]')).not.toBeNull();
+    expect(el.querySelector('h2#methods a[data-testid="heading-permalink"]')).not.toBeNull();
+    expect(
+      el.querySelector('h3#clipboard-config a[data-testid="heading-permalink"]'),
+    ).not.toBeNull();
+
+    // Desktop right rail & mobile disclosure render the same API TOC items
+    const getDesktopTocLabels = () =>
+      Array.from(el.querySelectorAll('nav[aria-label="On this page"] a')).map((a) =>
+        a.textContent?.trim(),
+      );
+    expect(getDesktopTocLabels()).toEqual(['Inputs', 'Outputs', 'Methods', 'ClipboardConfig']);
+    expect(el.querySelector('details[data-purpose="mobile-toc"] summary')?.textContent).toContain(
+      'On this page (4)',
+    );
+
+    // Toggle Service -> Function updates Methods -> Properties immediately
+    const cmp = component as any;
+    cmp.selectApiVariant('fn');
+    fixture.detectChanges();
+
+    expect(el.querySelector('h2#properties')).not.toBeNull();
+    expect(el.querySelector('h2#methods')).toBeNull();
+    expect(getDesktopTocLabels()).toEqual(['Inputs', 'Outputs', 'Properties', 'ClipboardConfig']);
+
+    // Switch to Guides & Patterns tab recomputes TOC to guide headings
+    cmp.selectTab('guides');
+    fixture.detectChanges();
+
+    expect(el.querySelector('h2#multi-file-guide')).not.toBeNull();
+    expect(el.querySelector('h2#single-snippet-guide')).not.toBeNull();
+    expect(
+      el.querySelector('h2#multi-file-guide a[data-testid="heading-permalink"]'),
+    ).not.toBeNull();
+    expect(getDesktopTocLabels()).toEqual(['Multi-file Guide', 'Single Snippet Guide']);
+
+    // Switch to Example tab (no section headings) clears TOC without stale links
+    cmp.selectTab('example');
+    fixture.detectChanges();
+
+    expect(el.querySelector('nav[aria-label="On this page"]')).toBeNull();
+    expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
+  });
+
   it('renders focused widget inside chromeless embedded frame with a single h1 and no demo hero', async () => {
     const { resolveDocsDemo } = await import('../../services/docs-demo-registry');
     const workerHttpConfig: ServiceDetailConfig = {

@@ -1,4 +1,4 @@
-import { ENVIRONMENT_INITIALIZER } from '@angular/core';
+import { provideEnvironmentInitializer } from '@angular/core';
 import { register } from 'ol/proj/proj4';
 import { get as getProjection } from 'ol/proj';
 import type { OlFeature } from './providers';
@@ -23,25 +23,21 @@ export function withProjections(
   return {
     kind: 'projections',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          definitions.forEach((d) => {
-            proj4.defs(d.code, d.def);
-          });
-          register(proj4);
+      provideEnvironmentInitializer(() => {
+        definitions.forEach((d) => {
+          proj4.defs(d.code, d.def);
+        });
+        register(proj4);
 
-          definitions.forEach((d) => {
-            if (d.extent) {
-              const proj = getProjection(d.code);
-              if (proj) {
-                proj.setExtent(d.extent);
-              }
+        definitions.forEach((d) => {
+          if (d.extent) {
+            const proj = getProjection(d.code);
+            if (proj) {
+              proj.setExtent(d.extent);
             }
-          });
-        },
-      },
+          }
+        });
+      }),
     ],
   };
 }
