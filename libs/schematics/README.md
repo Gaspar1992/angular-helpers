@@ -42,6 +42,7 @@ Options:
 
 - `--project <name>` — Target Angular project name from `angular.json`.
 - `--skip-install` — Skip running the package manager install task.
+- `--skip-browser-web-apis` — Skip installing `@angular-helpers/browser-web-apis` and wiring `provideBrowserWebApis()` into `app.config.ts` (useful for `signal-store`-only setups).
 
 ### 2. `api-service`
 

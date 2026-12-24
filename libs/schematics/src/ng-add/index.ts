@@ -5,43 +5,48 @@ import {
   checkAngularPeerDependency,
   schedulePackageInstall,
 } from '../utils/workspace.js';
+import { BROWSER_WEB_APIS_PKG, getPackageVersion } from '../utils/versions.js';
 import type { Schema } from './schema.js';
-
-const BROWSER_WEB_APIS_PKG = '@angular-helpers/browser-web-apis';
-const BROWSER_WEB_APIS_VERSION = '^22.10.0';
 
 /**
  * ng-add schematic for @angular-helpers/schematics.
  *
  * Installs @angular-helpers/browser-web-apis, wires provideBrowserWebApis() into
- * app.config.ts idempotently, and prints next-step CLI generator commands.
+ * app.config.ts idempotently (unless skipBrowserWebApis is true), and prints next-step CLI generator commands.
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
     checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
     checkAngularPeerDependency(tree, context, { packageName: '@angular/common', required: true });
 
-    const addedDep = addPackageJsonDependency(tree, {
-      name: BROWSER_WEB_APIS_PKG,
-      version: BROWSER_WEB_APIS_VERSION,
-      type: 'dependencies',
-    });
+    if (!options.skipBrowserWebApis) {
+      const browserWebApisVersion = getPackageVersion(BROWSER_WEB_APIS_PKG);
+      const addedDep = addPackageJsonDependency(tree, {
+        name: BROWSER_WEB_APIS_PKG,
+        version: browserWebApisVersion,
+        type: 'dependencies',
+      });
 
-    if (addedDep) {
+      if (addedDep) {
+        context.logger.info(
+          `Added ${BROWSER_WEB_APIS_PKG}@${browserWebApisVersion} to package.json dependencies.`,
+        );
+      }
+
+      addProviderToAppConfig(tree, context, {
+        project: options.project,
+        importPath: BROWSER_WEB_APIS_PKG,
+        importSymbols: ['provideBrowserWebApis'],
+        providerExpression: 'provideBrowserWebApis()',
+        alreadyConfiguredToken: 'provideBrowserWebApis',
+      });
+
+      schedulePackageInstall(context, options.skipInstall, BROWSER_WEB_APIS_PKG);
+    } else {
       context.logger.info(
-        `Added ${BROWSER_WEB_APIS_PKG}@${BROWSER_WEB_APIS_VERSION} to package.json dependencies.`,
+        `Skipped installing ${BROWSER_WEB_APIS_PKG} and updating app.config.ts (--skip-browser-web-apis).`,
       );
     }
-
-    addProviderToAppConfig(tree, context, {
-      project: options.project,
-      importPath: BROWSER_WEB_APIS_PKG,
-      importSymbols: ['provideBrowserWebApis'],
-      providerExpression: 'provideBrowserWebApis()',
-      alreadyConfiguredToken: 'provideBrowserWebApis',
-    });
-
-    schedulePackageInstall(context, options.skipInstall, BROWSER_WEB_APIS_PKG);
 
     context.logger.info('✓ @angular-helpers/schematics setup complete!');
     context.logger.info('  Next steps:');
