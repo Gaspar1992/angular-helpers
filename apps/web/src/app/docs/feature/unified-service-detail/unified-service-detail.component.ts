@@ -549,10 +549,7 @@ const INTERFACE_COLUMNS = [
               }
             </div>
 
-            <aside
-              aria-label="Table of contents"
-              class="hidden xl:block xl:sticky xl:top-4 shrink-0"
-            >
+            <div class="hidden xl:block xl:sticky xl:top-4 shrink-0">
               @if (tocItems().length > 0) {
                 <app-docs-toc
                   variant="desktop"
@@ -561,7 +558,7 @@ const INTERFACE_COLUMNS = [
                   (itemSelect)="onTocItemSelect($event)"
                 />
               }
-            </aside>
+            </div>
           </div>
         }
       </div>
