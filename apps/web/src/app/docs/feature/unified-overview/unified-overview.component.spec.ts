@@ -127,4 +127,29 @@ describe('UnifiedOverviewComponent', () => {
     expect(pills[0].getAttribute('href')).toBe('/?v=21#group-observers-dom');
     expect(pills[1].getAttribute('href')).toBe('/?v=21#group-media-audio');
   });
+
+  it('renders heading permalink anchors on group headings and collapsible mobile TOC', () => {
+    const config: OverviewConfig = {
+      packageName: 'browser-web-apis',
+      npmPackage: '@angular-helpers/browser-web-apis',
+      lead: 'Browser Web APIs.',
+      providerExample: 'provideBrowserWebApis();',
+      serviceGroups: [
+        { label: 'Observers & DOM', icon: '👁️', items: [] },
+        { label: 'Media & Audio', icon: '🎥', items: [] },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const permalinks = el.querySelectorAll('section h2 a[data-testid="heading-permalink"]');
+    expect(permalinks.length).toBe(2);
+    expect(permalinks[0].getAttribute('aria-label')).toBe('Copy link to Observers & DOM');
+
+    const mobileToc = el.querySelector('details[data-purpose="mobile-toc"]');
+    expect(mobileToc).not.toBeNull();
+    expect(mobileToc?.querySelector('summary')?.textContent).toContain('On this page (2)');
+  });
 });

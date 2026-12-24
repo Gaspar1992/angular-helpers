@@ -19,6 +19,7 @@ import {
   Router,
   ActivatedRoute,
   NavigationEnd,
+  Scroll,
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
@@ -420,7 +421,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
             @if (activeLibrary(); as lib) {
               <footer
-                class="max-w-[900px] mx-auto mt-12 pt-8 pb-20 border-t border-border-subtle flex flex-col gap-6"
+                class="max-w-[900px] xl:max-w-[1160px] mx-auto mt-12 pt-8 pb-20 border-t border-border-subtle flex flex-col gap-6"
               >
                 @if (prevNextItems(); as nav) {
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -548,13 +549,13 @@ export class DocsLayoutComponent {
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
 
-  // Reactive signal that updates on every navigation
+  // Reactive signal that updates on every navigation (including same-fragment re-clicks)
   private currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects),
     ),
-    { initialValue: this.router.url },
+    { initialValue: this.router.url, equal: () => false },
   );
 
   readonly activeLibrary = computed(() => {
@@ -764,6 +765,29 @@ export class DocsLayoutComponent {
         this.syncMainContentScroll(fragment, pathChanged);
       });
     });
+
+    this.router.events
+      .pipe(
+        filter((event): event is Scroll => event instanceof Scroll && Boolean(event.anchor)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        if (!isPlatformBrowser(this.platformId)) return;
+        const anchor = event.anchor ? this.decodeFragment(event.anchor) : null;
+        if (!anchor) return;
+        setTimeout(() => {
+          const container = this.mainContent()?.nativeElement;
+          if (!container || container.scrollHeight <= container.clientHeight) return;
+          if (
+            this.window &&
+            typeof this.window.scrollTo === 'function' &&
+            this.window.scrollY > 0
+          ) {
+            this.window.scrollTo({ top: 0, behavior: 'auto' });
+            this.scrollToFragmentInContainer(container, anchor);
+          }
+        }, 0);
+      });
   }
 
   private decodeFragment(rawFragment: string): string {
@@ -811,8 +835,39 @@ export class DocsLayoutComponent {
     const prefersReducedMotion =
       typeof this.window?.matchMedia === 'function' &&
       this.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
+
+    if (
+      container.scrollHeight > container.clientHeight &&
+      typeof container.scrollTo === 'function'
+    ) {
+      const scrollContainerToTarget = () => {
+        if (this.window && typeof this.window.scrollTo === 'function' && this.window.scrollY > 0) {
+          this.window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const topOffset = 24;
+        const nextTop = Math.max(
+          0,
+          container.scrollTop + (targetRect.top - containerRect.top) - topOffset,
+        );
+        container.scrollTo({ top: nextTop, behavior });
+      };
+
+      scrollContainerToTarget();
+      if (typeof this.window?.requestAnimationFrame === 'function') {
+        this.window.requestAnimationFrame(() => {
+          if (this.window.scrollY > 0) {
+            scrollContainerToTarget();
+          }
+        });
+      }
+      return true;
+    }
+
     target.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      behavior,
       block: 'start',
     });
     return true;
