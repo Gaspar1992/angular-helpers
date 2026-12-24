@@ -1,6 +1,6 @@
 # 🗺️ @angular-helpers/openlayers
 
-Modular, signal-first Angular 22+ wrapper for OpenLayers — standalone map, layer, control, interaction, and overlay components with tree-shakable entry points and typed `Feature<P>` generics.
+Modular, signal-first Angular 20–22 wrapper for OpenLayers — standalone map, layer, control, interaction, and overlay components with tree-shakable entry points and typed `Feature<P>` generics.
 
 ---
 
