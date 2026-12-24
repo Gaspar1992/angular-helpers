@@ -89,6 +89,7 @@
     "@nx/eslint-plugin": "catalog:",
     "@oxc-project/runtime": "catalog:",
     "@playwright/test": "catalog:",
+    "@schematics/angular": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@types/express": "catalog:",
