@@ -59,9 +59,9 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                 <th class="p-4 text-right">Dropped frames</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-white/5 font-semibold text-sm">
+            <tbody class="divide-y divide-border-subtle font-semibold text-sm">
               @for (row of results(); track $index) {
-                <tr class="hover:bg-white/5 transition-colors">
+                <tr class="hover:bg-base-content/5 transition-colors">
                   <td class="p-4">
                     <span
                       class="badge badge-sm font-black tracking-wide"

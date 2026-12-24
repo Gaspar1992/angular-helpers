@@ -4,7 +4,7 @@ release: 22.11.0
 lang: es
 title: 'APIs del navegador seguras en SSR y anuncios accesibles en Angular 22'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/browser-web-apis.png'
 tags: ['Angular', 'BrowserAPIs', 'Signals', 'Accesibilidad', 'SSR', 'TypeScript']
 ---
@@ -52,6 +52,6 @@ Por qué encaja tan bien en Angular 22 zoneless:
 - `@angular-helpers/browser-web-apis/a11y` mantiene los anuncios para lectores de pantalla tree-shakables y seguros en SSR.
 
 Resumen completo de la oleada de lanzamientos y guía de migración:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es
 
 #Angular #BrowserAPIs #Signals #Accesibilidad #SSR #TypeScript

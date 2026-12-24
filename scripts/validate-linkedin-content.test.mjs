@@ -41,8 +41,9 @@ function makeValidDraft({
   lang,
   extraImport = '',
   customCode = null,
+  extraBody = '',
   image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
-  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}`,
+  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
 }) {
   const codeBlock = customCode
     ? ['```typescript', customCode, '```'].join('\n')
@@ -63,6 +64,7 @@ function makeValidDraft({
     '---',
     '',
     `Educational example for ${pkg}.`,
+    ...(extraBody ? ['', extraBody] : []),
     '',
     codeBlock,
     '',
@@ -231,6 +233,93 @@ describe('validate-linkedin-content', () => {
     assert.ok(result.errors.some((e) => e.includes('utm_source=linkedin')));
     assert.ok(result.errors.some((e) => e.includes('utm_medium=social')));
     assert.ok(result.errors.some((e) => e.includes('utm_campaign')));
+    assert.ok(result.errors.some((e) => e.includes('utm_content=en')));
+  });
+
+  it('rejects drafts when target_url omits or mismatches utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('en.md') && e.includes('utm_content=en')),
+      `Expected missing utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md') && e.includes('utm_content=es')),
+      `Expected mismatched utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts when inline site URLs omit or mismatch utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody:
+          'Read more: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        extraBody:
+          'Leer más: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('inline URL') && e.includes('utm_content=en'),
+      ),
+      `Expected inline URL utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('es.md') && e.includes('inline URL') && e.includes('utm_content=es'),
+      ),
+      `Expected inline URL utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
   });
 
   it('rejects incomplete bilingual pairs when es.md is missing', () => {

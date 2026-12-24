@@ -58,26 +58,26 @@ function formatReleaseTag(version: string): string {
       <div class="flex items-center gap-2.5 min-w-0">
         <app-brand-link variant="nav" />
 
-        <!-- Desktop Release Version Link (>= sm / 640px) -->
+        <!-- Desktop Release Version Link (>= lg / 1024px) -->
         <a
           [href]="releasesUrl"
           target="_blank"
           rel="noopener noreferrer"
           [attr.aria-label]="releaseLabel + ' GitHub releases'"
-          class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-[11px] leading-4 text-base-content/75 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+          class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-[11px] leading-4 text-base-content/75 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
         >
           {{ releaseLabel }}
         </a>
       </div>
 
       <!-- Actions & Nav -->
-      <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 shrink-0">
         <app-offline-badge />
 
         <!-- Search Trigger Button -->
         <button
           type="button"
-          class="group flex items-center justify-center sm:justify-start gap-2 min-w-11 min-h-11 w-11 h-11 sm:min-w-0 sm:min-h-0 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-base-content/[0.04] hover:bg-base-content/[0.08] border border-border sm:border-border-subtle hover:border-border rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          class="group flex items-center justify-center lg:justify-start gap-2 min-w-11 min-h-11 w-11 h-11 sm:min-w-9 sm:min-h-9 sm:w-9 sm:h-9 lg:min-w-0 lg:min-h-0 lg:w-auto lg:h-auto lg:px-3 lg:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-base-content/[0.04] hover:bg-base-content/[0.08] border border-border sm:border-border-subtle hover:border-border rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           (click)="openSearch()"
           aria-keyshortcuts="Control+K"
         >
@@ -92,15 +92,15 @@ function formatReleaseTag(version: string): string {
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
-            class="w-4 h-4 sm:w-[14px] sm:h-[14px] text-base-content/70 group-hover:text-primary transition-colors duration-200"
+            class="w-4 h-4 lg:w-[14px] lg:h-[14px] text-base-content/70 group-hover:text-primary transition-colors duration-200"
           >
             <circle cx="11" cy="11" r="8" />
             <path d="m21 21-4.3-4.3" />
           </svg>
-          <span class="font-bold tracking-tight sr-only sm:not-sr-only">Search...</span>
+          <span class="font-bold tracking-tight sr-only lg:not-sr-only">Search...</span>
           <kbd
             aria-hidden="true"
-            class="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/10 text-[9px] font-black text-base-content/70"
+            class="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/10 text-[9px] font-black text-base-content/70"
           >
             <span>{{ isMac ? '⌘' : 'Ctrl' }}</span
             ><span>K</span>

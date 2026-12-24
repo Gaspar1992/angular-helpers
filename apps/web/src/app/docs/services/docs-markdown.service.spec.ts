@@ -292,4 +292,25 @@ describe('DocsMarkdownService', () => {
     expect(md).toContain('## Angular v21 to v22 Migration');
     expect(md).toContain('### New in v22 — Core');
   });
+
+  it('uses config.providerLanguage for the setup code fence in overview Markdown', () => {
+    const schematicsOverview: OverviewMarkdownData = {
+      kind: 'overview',
+      config: {
+        packageName: 'schematics',
+        npmPackage: '@angular-helpers/schematics',
+        lead: 'Angular CLI schematics.',
+        providerExample: 'ng add @angular-helpers/schematics',
+        providerLanguage: 'bash',
+        providerFilename: 'terminal',
+        serviceGroups: [],
+      },
+    };
+
+    service.register(schematicsOverview);
+    const md = service.toMarkdown('https://example.com/docs/schematics');
+
+    expect(md).toContain('## Setup\n\n```bash\nng add @angular-helpers/schematics\n```');
+    expect(md).not.toContain('```ts\nng add @angular-helpers/schematics');
+  });
 });

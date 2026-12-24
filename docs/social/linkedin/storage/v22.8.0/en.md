@@ -4,7 +4,7 @@ release: 22.8.0
 lang: en
 title: 'Composable provideStorage(with*()) and secondary entry points in Angular 22'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/storage.png'
 tags: ['Angular', 'IndexedDB', 'TreeShaking', 'Signals', 'Architecture']
 ---
@@ -38,6 +38,6 @@ const activeUser = users.entitySignal('user-42'); // Only triggers when 'user-42
 ```
 
 Full release notes & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0
+https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en
 
 #Angular #IndexedDB #TreeShaking #Signals #Architecture

@@ -150,4 +150,38 @@ describe('UnifiedOverviewComponent', () => {
     expect(npmLink?.getAttribute('target')).toBe('_blank');
     expect(npmLink?.getAttribute('rel')).toBe('noopener noreferrer');
   });
+
+  it('defaults provider code block to TypeScript and main.ts and supports custom language/filename', () => {
+    const defaultConfig: OverviewConfig = {
+      packageName: 'core',
+      npmPackage: '@angular-helpers/core',
+      lead: 'Core utilities.',
+      providerExample: 'const x = 1;',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', defaultConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('TypeScript');
+    expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('main.ts');
+
+    const schematicsConfig: OverviewConfig = {
+      packageName: 'schematics',
+      npmPackage: '@angular-helpers/schematics',
+      lead: 'Angular CLI schematics.',
+      providerExample: 'ng add @angular-helpers/schematics',
+      providerLanguage: 'bash',
+      providerFilename: 'terminal',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', schematicsConfig);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('Bash');
+    expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('terminal');
+    expect(el.querySelector('code.hljs')?.classList.contains('language-bash')).toBe(true);
+  });
 });

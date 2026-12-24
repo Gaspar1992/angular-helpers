@@ -1,25 +1,78 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, function signatures, TypeScript types, and canonical usage examples for all @angular-helpers packages in Angular 22+.
+> Complete API reference, all 9 primary packages, all 31 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+
+## Site & Discovery Links
+
+- Documentation Home: https://gaspar1992.github.io/angular-helpers
+- Interactive Demos: https://gaspar1992.github.io/angular-helpers/demo
+- Engineering Blog: https://gaspar1992.github.io/angular-helpers/blog
+- RSS Feed: https://gaspar1992.github.io/angular-helpers/rss.xml
+- Compact Index: https://gaspar1992.github.io/angular-helpers/llms.txt
 
 ---
 
-## Architectural Rules for Code Generation (Angular 22+)
+## Architectural Rules for Code Generation (Angular 20-22+)
 When generating code with @angular-helpers, adhere to the following standards:
-1. **Zoneless & Signal-First**: Local and derived state must use Angular Signals (`signal`, `computed`, `linkedSignal`, `resource`). Avoid RxJS except for Angular HTTP interceptor pipelines or external stream bridging.
+1. **Zoneless & Signal-First**: Local and derived state must use Angular Signals (`signal`, `computed`, `linkedSignal`, `resource`). Avoid RxJS except for Angular HTTP interceptor pipelines or external stream bridging (via `@angular-helpers/core/rxjs-interop`).
 2. **Functional Dependency Injection**: Use `inject(Service)` rather than constructor-based injection.
 3. **Standalone Components**: All components are standalone by default in Angular v20+. Do NOT specify `standalone: true` in component decorators.
 4. **Lifecycle Teardown**: Use `DestroyRef.onDestroy()` instead of `ngOnDestroy()` when managing cleanups.
 5. **SSR Safety**: All browser web APIs must safely degrade in Server-Side Rendering (Node.js) environments using `PLATFORM_ID` / `injectPlatform()`.
 6. **Zero Any**: Strict TypeScript typing with explicit return types on public API exports.
+7. **Secondary Entry Points**: Always import specialized features (e.g., `@angular-helpers/openlayers/webgl`, `@angular-helpers/core/router`, `@angular-helpers/core/rxjs-interop`, `@angular-helpers/core/state`) from their dedicated secondary entry point for optimal tree-shaking.
 
 ---
 
-## @angular-helpers/core (`core`)
+## Complete Secondary Entry Point Index (31 Entry Points)
+
+- `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
+- `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
+- `@angular-helpers/core/rxjs-interop` (source: `libs/core/rxjs-interop/src/index.ts`)
+- `@angular-helpers/core/state` (source: `libs/core/state/src/index.ts`)
+- `@angular-helpers/core/utils` (source: `libs/core/utils/src/index.ts`)
+- `@angular-helpers/browser-web-apis/a11y` (source: `libs/browser-web-apis/a11y/src/index.ts`)
+- `@angular-helpers/browser-web-apis/experimental` (source: `libs/browser-web-apis/experimental/src/index.ts`)
+- `@angular-helpers/storage/entity-store` (source: `libs/storage/entity-store/src/index.ts`)
+- `@angular-helpers/storage/offline-sync` (source: `libs/storage/offline-sync/src/index.ts`)
+- `@angular-helpers/storage/transports` (source: `libs/storage/transports/src/index.ts`)
+- `@angular-helpers/storage/worker` (source: `libs/storage/worker/src/index.ts`)
+- `@angular-helpers/security/forms` (source: `libs/security/forms/src/index.ts`)
+- `@angular-helpers/security/signal-forms` (source: `libs/security/signal-forms/src/index.ts`)
+- `@angular-helpers/worker-http/backend` (source: `libs/worker-http/backend/src/index.ts`)
+- `@angular-helpers/worker-http/crypto` (source: `libs/worker-http/crypto/src/index.ts`)
+- `@angular-helpers/worker-http/esbuild-plugin` (source: `libs/worker-http/esbuild-plugin/src/index.ts`)
+- `@angular-helpers/worker-http/interceptors` (source: `libs/worker-http/interceptors/src/index.ts`)
+- `@angular-helpers/worker-http/realtime` (source: `libs/worker-http/realtime/src/index.ts`)
+- `@angular-helpers/worker-http/serializer` (source: `libs/worker-http/serializer/src/index.ts`)
+- `@angular-helpers/worker-http/streams-polyfill` (source: `libs/worker-http/streams-polyfill/src/index.ts`)
+- `@angular-helpers/worker-http/transport` (source: `libs/worker-http/transport/src/index.ts`)
+- `@angular-helpers/openlayers/controls` (source: `libs/openlayers/controls/src/index.ts`)
+- `@angular-helpers/openlayers/core` (source: `libs/openlayers/core/src/index.ts`)
+- `@angular-helpers/openlayers/interactions` (source: `libs/openlayers/interactions/src/index.ts`)
+- `@angular-helpers/openlayers/layers` (source: `libs/openlayers/layers/src/index.ts`)
+- `@angular-helpers/openlayers/overlays` (source: `libs/openlayers/overlays/src/index.ts`)
+- `@angular-helpers/openlayers/testing` (source: `libs/openlayers/testing/src/public-api.ts`)
+- `@angular-helpers/openlayers/webgl` (source: `libs/openlayers/webgl/src/index.ts`)
+- `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
+- `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
+- `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
+
+---
+
+## @angular-helpers/core (`core` · v22.8.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/core
 
-**Summary:** Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
+**Summary:** Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal, Pausable/createPausable), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), @angular-helpers/core/router, @angular-helpers/core/rxjs-interop, SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
+
+### Secondary Entry Points
+
+- `@angular-helpers/core/forms` (`libs/core/forms/src/index.ts`)
+- `@angular-helpers/core/router` (`libs/core/router/src/index.ts`)
+- `@angular-helpers/core/rxjs-interop` (`libs/core/rxjs-interop/src/index.ts`)
+- `@angular-helpers/core/state` (`libs/core/state/src/index.ts`)
+- `@angular-helpers/core/utils` (`libs/core/utils/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -76,11 +129,16 @@ export class SearchBoxComponent {
 
 ---
 
-## @angular-helpers/browser-web-apis (`browser-web-apis`)
+## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.11.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis
 
-**Summary:** Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, etc.) with native Signal<ElementRef | Element> support and debouncing/throttling.
+**Summary:** Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, injectActiveElement, injectClickOutside, injectElementBounding, injectEventListener, injectWindowSize, injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, injectPermissionState, etc.) with native Signal<ElementRef | Element> support, Pausable controls, and /a11y LiveAnnouncerService.
+
+### Secondary Entry Points
+
+- `@angular-helpers/browser-web-apis/a11y` (`libs/browser-web-apis/a11y/src/index.ts`)
+- `@angular-helpers/browser-web-apis/experimental` (`libs/browser-web-apis/experimental/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -112,11 +170,18 @@ export class ResponsiveBoxComponent {
 
 ---
 
-## @angular-helpers/storage (`storage`)
+## @angular-helpers/storage (`storage` · v22.8.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/storage
 
-**Summary:** Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.
+**Summary:** Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, Cache API, SSR transferState hydration, AES-GCM encryption, TOON compression, and dedicated /entity-store, /offline-sync, /transports, and /worker entry points.
+
+### Secondary Entry Points
+
+- `@angular-helpers/storage/entity-store` (`libs/storage/entity-store/src/index.ts`)
+- `@angular-helpers/storage/offline-sync` (`libs/storage/offline-sync/src/index.ts`)
+- `@angular-helpers/storage/transports` (`libs/storage/transports/src/index.ts`)
+- `@angular-helpers/storage/worker` (`libs/storage/worker/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -166,11 +231,16 @@ export class UserPreferencesComponent {
 
 ---
 
-## @angular-helpers/security (`security`)
+## @angular-helpers/security (`security` · v22.12.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/security
 
-**Summary:** ReDoS prevention offloading regular expression testing to reusable Web Worker pools with timeouts, WebCrypto API helpers (AES encryption, HMAC signing), and reactive security validators.
+**Summary:** ReDoS prevention offloading regular expression testing to reusable Web Worker pools with timeouts, WebCrypto API helpers (AES-GCM, HMAC signing), encrypted storage, and reactive /forms and /signal-forms security validators.
+
+### Secondary Entry Points
+
+- `@angular-helpers/security/forms` (`libs/security/forms/src/index.ts`)
+- `@angular-helpers/security/signal-forms` (`libs/security/signal-forms/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -203,11 +273,22 @@ export class SafeValidatorComponent {
 
 ---
 
-## @angular-helpers/worker-http (`worker-http`)
+## @angular-helpers/worker-http (`worker-http` · v22.8.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/worker-http
 
-**Summary:** Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, and cryptographic request signing.
+**Summary:** Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, cryptographic request signing, TOON serialization, and realtime WebSocket/SSE clients.
+
+### Secondary Entry Points
+
+- `@angular-helpers/worker-http/backend` (`libs/worker-http/backend/src/index.ts`)
+- `@angular-helpers/worker-http/crypto` (`libs/worker-http/crypto/src/index.ts`)
+- `@angular-helpers/worker-http/esbuild-plugin` (`libs/worker-http/esbuild-plugin/src/index.ts`)
+- `@angular-helpers/worker-http/interceptors` (`libs/worker-http/interceptors/src/index.ts`)
+- `@angular-helpers/worker-http/realtime` (`libs/worker-http/realtime/src/index.ts`)
+- `@angular-helpers/worker-http/serializer` (`libs/worker-http/serializer/src/index.ts`)
+- `@angular-helpers/worker-http/streams-polyfill` (`libs/worker-http/streams-polyfill/src/index.ts`)
+- `@angular-helpers/worker-http/transport` (`libs/worker-http/transport/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -243,11 +324,21 @@ export const appConfig: ApplicationConfig = {
 
 ---
 
-## @angular-helpers/openlayers (`openlayers`)
+## @angular-helpers/openlayers (`openlayers` · v22.11.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/openlayers
 
-**Summary:** Zoneless reactive Angular components, directives, and signal bindings for OpenLayers interactive maps, layers, controls, and vector overlays.
+**Summary:** Zoneless reactive Angular components, directives, and signal bindings for OpenLayers interactive maps across modular entry points (/core, /layers, /webgl, /controls, /interactions, /overlays, /testing).
+
+### Secondary Entry Points
+
+- `@angular-helpers/openlayers/controls` (`libs/openlayers/controls/src/index.ts`)
+- `@angular-helpers/openlayers/core` (`libs/openlayers/core/src/index.ts`)
+- `@angular-helpers/openlayers/interactions` (`libs/openlayers/interactions/src/index.ts`)
+- `@angular-helpers/openlayers/layers` (`libs/openlayers/layers/src/index.ts`)
+- `@angular-helpers/openlayers/overlays` (`libs/openlayers/overlays/src/index.ts`)
+- `@angular-helpers/openlayers/testing` (`libs/openlayers/testing/src/public-api.ts`)
+- `@angular-helpers/openlayers/webgl` (`libs/openlayers/webgl/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -270,11 +361,11 @@ export class InteractiveMapComponent {}
 
 ---
 
-## @angular-helpers/testing (`testing`)
+## @angular-helpers/testing (`testing` · v22.4.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/testing
 
-**Summary:** Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities.
+**Summary:** Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities (render, flushEffects).
 
 ### Canonical Usage Example (Angular 22)
 
@@ -295,11 +386,17 @@ describe('MyComponent', () => {
 
 ---
 
-## @angular-helpers/yjs (`yjs`)
+## @angular-helpers/yjs (`yjs` · v22.4.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/yjs
 
-**Summary:** Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with automatic synchronization.
+**Summary:** Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with dedicated /awareness, /indexeddb, and /websocket entry points.
+
+### Secondary Entry Points
+
+- `@angular-helpers/yjs/awareness` (`libs/yjs/awareness/src/index.ts`)
+- `@angular-helpers/yjs/indexeddb` (`libs/yjs/indexeddb/src/index.ts`)
+- `@angular-helpers/yjs/websocket` (`libs/yjs/websocket/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -325,11 +422,11 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/schematics (`schematics`)
+## @angular-helpers/schematics (`schematics` · v1.0.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 
-**Summary:** Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 22 signal stores.
+**Summary:** Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, zoneless Angular 20-22 signal stores, and automated ng-update migrations.
 
 ### Canonical Usage Example (Angular 22)
 

@@ -147,7 +147,7 @@ function serializeOverview(data: OverviewMarkdownData, url?: string): string {
     '',
     '## Setup',
     '',
-    '```ts',
+    `\`\`\`${config.providerLanguage ?? 'ts'}`,
     config.providerExample.trim(),
     '```',
   );
