@@ -1,6 +1,6 @@
 # 🛡️ @angular-helpers/security
 
-Tree-shakable client-side security suite for Angular 22+ — ReDoS-safe Web Worker regexes, WebCrypto AES-GCM/HMAC, encrypted storage, XSS sanitization, rate limiting, session idle tracking, and Signal/Reactive Forms validators.
+Tree-shakable client-side security suite for Angular 20–22 — ReDoS-safe Web Worker regexes, WebCrypto AES-GCM/HMAC, encrypted storage, XSS sanitization, rate limiting, session idle tracking, and Signal/Reactive Forms validators.
 
 ---
 

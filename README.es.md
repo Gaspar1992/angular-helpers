@@ -70,21 +70,21 @@ export const appConfig: ApplicationConfig = {
 
 Los 9 paquetes publicables `@angular-helpers/*` declaran peer dependencies de `@angular/*` / `@angular-devkit/*` con rango `^20.0.0 || ^21.0.0 || ^22.0.0`, alineándose con la política activa y LTS de Angular (Angular 19 y anteriores están fuera de la ventana LTS y no tienen soporte).
 
-| Paquete / Punto de entrada               | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Activa) | Notas                                                                                        |
-| :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :------------------------------------------------------------------------------------------- |
-| `@angular-helpers/core`                  |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
-| `@angular-helpers/core/state`            |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`signalState`, `patchState`, `withStorageSync`)   |
-| `@angular-helpers/core/router`           |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`injectParams`, `injectQueryParams`, etc.)        |
-| `@angular-helpers/core/rxjs-interop`     |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`rxMethod`, `rxMutationSignal`)                   |
-| `@angular-helpers/browser-web-apis`      |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
-| `@angular-helpers/security`              |        ✅        |        ✅        |         ✅          | El punto de entrada principal y `/forms` nunca importan `@angular/forms/signals`             |
-| `@angular-helpers/security/signal-forms` |        ❌        |        ✅        |         ✅          | Punto de entrada secundario opcional; requiere `@angular/forms/signals` (Angular 21+)        |
-| `@angular-helpers/storage`               |        ✅        |        ✅        |         ✅          | `storageResource()` soporta las opciones `params` y `request`                                |
-| `@angular-helpers/worker-http`           |       ✅\*       |       ✅\*       |         ✅          | \*`WorkerHttpClient.query()` requiere Angular 22+ (`HttpClient.query`); lanza error en 20/21 |
-| `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
-| `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
-| `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
-| `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` y `@angular-devkit/schematics` `20–22`)              |
+| Paquete / Punto de entrada               | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Activa) | Notas                                                                                       |
+| :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :------------------------------------------------------------------------------------------ |
+| `@angular-helpers/core`                  |        ✅        |        ✅        |         ✅          | Soporte completo                                                                            |
+| `@angular-helpers/core/state`            |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`signalState`, `patchState`, `withStorageSync`)  |
+| `@angular-helpers/core/router`           |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`injectParams`, `injectQueryParams`, etc.)       |
+| `@angular-helpers/core/rxjs-interop`     |        ✅        |        ✅        |         ✅          | Punto de entrada secundario tree-shakable (`rxMethod`, `rxMutationSignal`)                  |
+| `@angular-helpers/browser-web-apis`      |        ✅        |        ✅        |         ✅          | Soporte completo                                                                            |
+| `@angular-helpers/security`              |        ✅        |        ✅        |         ✅          | El punto de entrada principal y `/forms` nunca importan `@angular/forms/signals`            |
+| `@angular-helpers/security/signal-forms` |        ❌        |        ✅        |         ✅          | Punto de entrada secundario opcional; requiere `@angular/forms/signals` (Angular 21–22)     |
+| `@angular-helpers/storage`               |        ✅        |        ✅        |         ✅          | `storageResource()` soporta las opciones `params` y `request`                               |
+| `@angular-helpers/worker-http`           |       ✅\*       |       ✅\*       |         ✅          | \*`WorkerHttpClient.query()` requiere Angular 22 (`HttpClient.query`); lanza error en 20/21 |
+| `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Soporte completo                                                                            |
+| `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Soporte completo                                                                            |
+| `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Soporte completo                                                                            |
+| `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` y `@angular-devkit/schematics` `20–22`)             |
 
 Consulta la **[Guía de compatibilidad de versiones de Angular](docs/angular-compatibility.md)** para más detalles sobre peer dependencies, puntos de entrada secundarios y verificación en CI.
 
@@ -124,7 +124,7 @@ angular-helpers/
 - 🌐 **[Banco de contenido técnico bilingüe para LinkedIn](docs/social/linkedin/README.md)** — Borradores verificados en inglés y español para los 9 paquetes publicados.
 - ✅ **[Checklist de contenido para lanzamientos](docs/social/linkedin/release-checklist.md)** — Lista de verificación de publicaciones al liberar nuevas versiones.
 - 📝 **[Changelog](CHANGELOG.md)** — Historial de lanzamientos `22.x` y modernización DX/UX.
-- 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** y **[Feed RSS](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22+.
+- 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** y **[Feed RSS](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — Índice completo de documentación optimizado para LLMs.
 
 ## Licencia

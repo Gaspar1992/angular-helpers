@@ -33,19 +33,19 @@ describe('throttledSignal', () => {
       const throttled = throttledSignal(source, 100);
 
       // Flush initial effect where val === lastValue
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('initial');
 
       // Update source at t=0
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       // Leading: true, so updates immediately
       expect(throttled()).toBe('update1');
 
       // Update source at t=50 (during cooldown)
       vi.advanceTimersByTime(50);
       source.set('update2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update1'); // should not update yet
 
       // Advance to end of cooldown (t=100)
@@ -55,7 +55,7 @@ describe('throttledSignal', () => {
       // Update source at t=150 (during new cooldown starting at t=100)
       vi.advanceTimersByTime(50);
       source.set('update3');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update2');
 
       // Advance to t=200
@@ -77,13 +77,13 @@ describe('throttledSignal', () => {
 
       // Update source at t=0
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update1');
 
       // Update source at t=50 (during cooldown)
       vi.advanceTimersByTime(50);
       source.set('update2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update1');
 
       // Advance to t=100 (cooldown ends, but trailing is false, so update2 is ignored)
@@ -93,7 +93,7 @@ describe('throttledSignal', () => {
       // Update source at t=120 (cooldown is over, so leading change triggers immediately)
       vi.advanceTimersByTime(20);
       source.set('update3');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update3');
     });
   });
@@ -111,14 +111,14 @@ describe('throttledSignal', () => {
 
       // Update source at t=0
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       // leading: false, so it doesn't emit immediately
       expect(throttled()).toBe('initial');
 
       // Update source at t=50
       vi.advanceTimersByTime(50);
       source.set('update2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('initial');
 
       // Advance to t=100 (timer fires)
@@ -151,7 +151,7 @@ describe('throttledSignal', () => {
       expect(throttled()).toBe('initial');
 
       source.set('ssr-update');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
     });
   });
@@ -172,12 +172,12 @@ describe('throttledSignal', () => {
 
     // Update at t=0 (leading emits, schedules trailing check)
     source.set('changed1');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     // Trigger a change during cooldown so a timer is scheduled for the trailing value
     vi.advanceTimersByTime(50);
     source.set('changed2');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(vi.getTimerCount()).toBe(1);
 
@@ -195,27 +195,27 @@ describe('throttledSignal', () => {
       const delay = signal(100);
       const throttled = throttledSignal(source, delay);
 
-      TestBed.flushEffects();
+      TestBed.tick();
 
       // Changing delay when not in cooldown does not schedule a timer
       delay.set(120);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
 
       // Leading update starts 120ms cooldown
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update1');
 
       // Queue trailing value during cooldown
       vi.advanceTimersByTime(60);
       source.set('update2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toBe('update1');
 
       // Reschedule cooldown to 200ms
       delay.set(200);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       vi.advanceTimersByTime(100);
       expect(throttled()).toBe('update1');
@@ -236,17 +236,17 @@ describe('throttledSignal', () => {
         equal: (a, b) => a.id === b.id,
       });
 
-      TestBed.flushEffects();
+      TestBed.tick();
 
       // Same id -> ignored, no cooldown started
       source.set({ id: 1, label: 'b' });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
       expect(throttled().label).toBe('a');
 
       // Different id -> leading update emits immediately
       source.set({ id: 2, label: 'c' });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(throttled()).toEqual({ id: 2, label: 'c' });
     });
 
