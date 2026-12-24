@@ -93,19 +93,19 @@ export class ShareActionsComponent {
 
   protected readonly linkedInClass = computed(() => {
     if (this.compact()) {
-      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-base-content/15 text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
     }
     if (this.linkedInVariant() === 'primary') {
       return 'btn btn-primary btn-sm font-bold no-underline gap-1.5';
     }
-    return 'btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5';
+    return 'btn btn-sm bg-base-200 border border-border-control text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5';
   });
 
   protected readonly copyButtonClass = computed(() => {
     if (this.compact()) {
-      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-base-content/15 text-base-content/85 hover:border-primary hover:text-primary transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
     }
-    return 'btn btn-sm bg-base-200 border border-base-content/15 text-base-content hover:border-primary hover:text-primary font-bold';
+    return 'btn btn-sm bg-base-200 border border-border-control text-base-content hover:border-primary hover:text-primary font-bold';
   });
 
   constructor() {

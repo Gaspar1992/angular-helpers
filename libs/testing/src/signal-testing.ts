@@ -9,7 +9,7 @@ import { signal, type WritableSignal } from '@angular/core';
  * flush them to evaluate the queue and assert the results synchronously.
  */
 export function flushEffects(): void {
-  TestBed.flushEffects();
+  TestBed.tick();
 }
 
 /**
@@ -24,5 +24,5 @@ export function createMockSignal<T>(initialValue: T): WritableSignal<T> {
  */
 export function withFlushedEffects(action: () => void): void {
   action();
-  TestBed.flushEffects();
+  TestBed.tick();
 }
