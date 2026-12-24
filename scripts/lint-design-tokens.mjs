@@ -13,6 +13,7 @@ const ALLOWED_EXTENSIONS = new Set(['.ts', '.html', '.css']);
  * - apps/web/src/styles.css (syntax-highlighting block): highlight.js token colors.
  * - apps/web/src/app/docs/data/: static documentation code example strings.
  * - apps/web/src/app/shared/components/package-icon/package-icon.component.ts: brand SVG artwork.
+ * - *.spec.ts: unit tests (which may reference forbidden class names in negative assertions).
  */
 const HEX_TOKEN_DEF_FILES = new Set(['apps/web/src/styles/theme.css']);
 const DOCS_DATA_PREFIX = 'apps/web/src/app/docs/data/';
@@ -24,10 +25,11 @@ const DEPRECATED_PREFIX_RE = /--c-[a-z0-9-]+/g;
 const SLATE_950_RE = /\bbg-slate-950(?:\/\d+)?\b/g;
 const BG_BLACK_RE = /\bbg-black(?![/\w-])/g;
 const CSS_COLOR_WHITE_RE = /(?<![a-zA-Z-])color\s*:\s*white\b/gi;
-const TEXT_WHITE_RE = /\btext-white(?:\/\d+)?\b/g;
+const TEXT_WHITE_RE = /\btext-white(?:\/[\d.[\]]+)?(?![\w-])/g;
 const FROM_WHITE_RE = /\bfrom-white(?:\/\d+)?\b/g;
 const DARK_ONLY_PASTEL_TEXT_RE =
   /\btext-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:300|400)(?:\/\d+)?\b/g;
+const HOVER_BG_WHITE_RE = /\bhover:bg-white\/[\d.[\]]+/g;
 const ALLOW_TEXT_WHITE_MARKER = 'design-token-allow: text-white';
 const CSS_HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const TAILWIND_ARBITRARY_HEX_RE =
@@ -47,7 +49,11 @@ function collectFiles(dir, out = []) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       collectFiles(fullPath, out);
-    } else if (entry.isFile() && ALLOWED_EXTENSIONS.has(path.extname(entry.name))) {
+    } else if (
+      entry.isFile() &&
+      ALLOWED_EXTENSIONS.has(path.extname(entry.name)) &&
+      !entry.name.endsWith('.spec.ts')
+    ) {
       out.push(fullPath);
     }
   }
@@ -60,6 +66,7 @@ function resolveTargetFiles(cliArgs) {
       .map((arg) => path.resolve(WORKSPACE_ROOT, arg))
       .filter((absPath) => {
         if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) return false;
+        if (absPath.endsWith('.spec.ts')) return false;
         const ext = path.extname(absPath);
         if (!ALLOWED_EXTENSIONS.has(ext)) return false;
         return absPath.startsWith(WEB_SRC_ROOT + path.sep);
@@ -142,7 +149,7 @@ function lintFile(absPath) {
         });
       }
 
-      // 2b. Disallow hardcoded color: white, unthemed text-white, from-white, and dark-only -300/-400 text utilities
+      // 2b. Disallow hardcoded color: white, unthemed text-white, from-white, hover:bg-white/*, and dark-only -300/-400 text utilities
       for (const match of line.matchAll(CSS_COLOR_WHITE_RE)) {
         violations.push({
           file: relPath,
@@ -175,6 +182,14 @@ function lintFile(absPath) {
           line: lineNum,
           rule: 'no-dark-only-pastel-text',
           message: `Dark-only pastel text utility "${match[0]}" found; use semantic "text-info", "text-success", "text-warning", "text-error", or "text-secondary" tokens.`,
+        });
+      }
+      for (const match of line.matchAll(HOVER_BG_WHITE_RE)) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          rule: 'no-white-hover-overlay',
+          message: `Hardcoded white hover overlay "${match[0]}" found; use theme-aware "hover:bg-base-content/5" or "hover:bg-base-content/10".`,
         });
       }
     }

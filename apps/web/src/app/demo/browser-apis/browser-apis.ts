@@ -104,7 +104,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
                 [class.shadow-primary/20]="activeTab() === tab.id"
                 [class.text-base-content/65]="activeTab() !== tab.id"
                 [class.hover:text-base-content]="activeTab() !== tab.id"
-                [class.hover:bg-white/5]="activeTab() !== tab.id"
+                [class.hover:bg-base-content/5]="activeTab() !== tab.id"
                 (click)="setTab(tab.id)"
                 [attr.aria-selected]="activeTab() === tab.id"
                 [attr.tabindex]="activeTab() === tab.id ? 0 : -1"

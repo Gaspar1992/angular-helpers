@@ -72,9 +72,9 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
             vertical-align: top;
 
             code {
-              background-color: rgba(255, 255, 255, 0.04);
+              background-color: var(--ah-bg-surface);
               color: var(--ah-primary);
-              border: 1px solid rgba(255, 255, 255, 0.06);
+              border: 1px solid var(--ah-border-subtle);
               padding-inline: 0.5rem;
               padding-block: 0.2rem;
               border-radius: var(--ah-radius-md);
