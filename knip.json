@@ -21,12 +21,9 @@
         "@analogjs/vitest-angular",
         "@angular-devkit/core",
         "@oxc-project/runtime",
-        "@tailwindcss/typography",
         "@toon-format/toon",
-        "concurrently",
         "daisyui",
         "seroval",
-        "vite-tsconfig-paths",
         "web-streams-polyfill",
         "y-indexeddb",
         "y-websocket"
