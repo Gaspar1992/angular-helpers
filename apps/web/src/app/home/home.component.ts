@@ -76,7 +76,7 @@ import {
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline min-h-11 h-11 gap-2 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-outline min-h-11 h-11 gap-2 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <svg
                   aria-hidden="true"
@@ -463,7 +463,7 @@ import {
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline btn-lg border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-8 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
+                class="btn btn-outline btn-lg border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-8 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
               >
                 Explore Demos
               </a>

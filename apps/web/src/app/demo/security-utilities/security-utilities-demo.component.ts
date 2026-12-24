@@ -366,7 +366,7 @@ interface DemoLog {
               Generate Token
             </button>
             <button
-              class="btn btn-secondary border-base-content/10 font-bold flex-1"
+              class="btn btn-secondary font-bold flex-1"
               (click)="clearCsrf()"
               data-testid="csrf-clear"
             >
@@ -422,7 +422,7 @@ interface DemoLog {
               </button>
               <button
                 type="button"
-                class="btn btn-secondary border-base-content/10 font-bold flex-1"
+                class="btn btn-secondary font-bold flex-1"
                 (click)="cancelClipboard()"
                 [disabled]="!clipboardClearPending()"
                 data-testid="clipboard-cancel"
