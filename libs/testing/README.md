@@ -1,6 +1,6 @@
 # 🧪 @angular-helpers/testing
 
-Lightweight, zoneless-first Angular 22+ component and signal testing utilities — `render()` with strongly typed `ComponentInputs<T>` / `ComponentOutputs<T>`, semantic DOM queries (`getByRole`, `getByText`, `getByLabelText`), `rerender()`, and async signal flush helpers.
+Lightweight, zoneless-first Angular 20–22 component and signal testing utilities — `render()` with strongly typed `ComponentInputs<T>` / `ComponentOutputs<T>`, semantic DOM queries (`getByRole`, `getByText`, `getByLabelText`), `rerender()`, and async signal flush helpers.
 
 ---
 

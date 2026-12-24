@@ -1,6 +1,6 @@
 # ⚡ @angular-helpers/core
 
-Shared signal primitives, worker pools, error boundaries, and platform utilities for modern zoneless Angular 22+ applications.
+Shared signal primitives, worker pools, error boundaries, and platform utilities for modern zoneless Angular 20–22 applications.
 
 ---
 

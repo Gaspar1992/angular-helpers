@@ -246,11 +246,11 @@ describe('timerSignal', () => {
       const delaySig = signal(100);
       const intervalSig = signal(200);
       const ref = timerSignal(delaySig, intervalSig, { controls: true });
-      TestBed.flushEffects();
+      TestBed.tick();
 
       // Update delay before initial timeout fires
       delaySig.set(300);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       vi.advanceTimersByTime(150);
       expect(ref.value()).toBe(0);
@@ -260,7 +260,7 @@ describe('timerSignal', () => {
 
       // Update interval while interval is active
       intervalSig.set(50);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       vi.advanceTimersByTime(50);
       expect(ref.value()).toBe(2);
@@ -269,7 +269,7 @@ describe('timerSignal', () => {
       expect(ref.value()).toBe(3);
 
       ref.stop();
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
     });
   });

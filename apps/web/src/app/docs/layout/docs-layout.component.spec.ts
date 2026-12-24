@@ -164,7 +164,7 @@ describe('DocsLayoutComponent', () => {
     expect(announceMock).toHaveBeenCalledWith('Page documentation copied as Markdown');
   });
 
-  it('should update version when queryParams emit v=21 or v=22', () => {
+  it('should not call setVersion from route.queryParams changes (DocsVersionService owns URL sync)', () => {
     const queryParams$ = new Subject<Record<string, string>>();
     mockActivatedRoute.queryParams = queryParams$;
 
@@ -172,10 +172,131 @@ describe('DocsLayoutComponent', () => {
     localFixture.detectChanges();
 
     queryParams$.next({ v: '21' });
-    expect(mockVersionService.setVersion).toHaveBeenCalledWith('v21');
-
     queryParams$.next({ v: '22' });
-    expect(mockVersionService.setVersion).toHaveBeenCalledWith('v22');
+    expect(mockVersionService.setVersion).not.toHaveBeenCalled();
+  });
+
+  it('should point editOnGithubUrl to v21 data path on v21 and canonical data path on v22', () => {
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    mockVersionService.version.set('v22');
+    expect(cmp.editOnGithubUrl()).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/edit/main/apps/web/src/app/docs/data/core.data.ts',
+    );
+
+    mockVersionService.version.set('v21');
+    expect(cmp.editOnGithubUrl()).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/edit/main/apps/web/src/app/docs/data/v21/core.data.ts',
+    );
+  });
+
+  it('should hide Live Demo, Copy MD, and Edit on GitHub on not-found and version-unavailable child states while keeping recovery controls', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    mockRouter.url = '/docs/browser-web-apis/does-not-exist';
+    mockActivatedRoute.firstChild = {
+      snapshot: {
+        data: {
+          config: {
+            status: 'not-found',
+            section: 'browser-web-apis',
+            itemId: 'does-not-exist',
+            backRoute: '/docs/browser-web-apis',
+            backLabel: 'browser-web-apis',
+            requestedPath: '/docs/browser-web-apis/does-not-exist',
+          },
+        },
+      },
+    };
+
+    const localFixture = TestBed.createComponent(DocsLayoutComponent);
+    localFixture.detectChanges();
+    const el = localFixture.nativeElement as HTMLElement;
+
+    expect(localFixture.componentInstance.hasValidDocResolution()).toBe(false);
+    expect(el.querySelector('[data-testid="topbar-live-demo-link"]')).toBeNull();
+    expect(el.querySelector('button[title="Copy page as Markdown"]')).toBeNull();
+    expect(
+      Array.from(el.querySelectorAll('footer a')).find((a) =>
+        a.textContent?.includes('Edit this page on GitHub'),
+      ),
+    ).toBeUndefined();
+    // Recovery controls remain visible
+    expect(el.querySelector('aside')).toBeTruthy();
+    expect(el.querySelector('nav[aria-label="Breadcrumb"]')).toBeTruthy();
+    expect(el.querySelector('app-version-dropdown')).toBeTruthy();
+    expect(
+      Array.from(el.querySelectorAll('footer a')).find((a) =>
+        a.textContent?.includes('Report Issue'),
+      ),
+    ).toBeTruthy();
+
+    // Transition to version-unavailable
+    mockActivatedRoute.firstChild = {
+      snapshot: {
+        data: {
+          config: {
+            status: 'version-unavailable',
+            section: 'browser-web-apis',
+            itemId: 'new-api',
+            itemName: 'NewApi',
+            currentVersion: 'v21',
+            availableVersion: 'v22',
+            backRoute: '/docs/browser-web-apis',
+            backLabel: 'browser-web-apis',
+            sectionLabel: 'Browser Web APIs',
+          },
+        },
+      },
+    };
+    routerEvents$.next(
+      new NavigationEnd(
+        1,
+        '/docs/browser-web-apis/new-api?v=21',
+        '/docs/browser-web-apis/new-api?v=21',
+      ),
+    );
+    localFixture.detectChanges();
+
+    expect(localFixture.componentInstance.hasValidDocResolution()).toBe(false);
+    expect(el.querySelector('[data-testid="topbar-live-demo-link"]')).toBeNull();
+    expect(el.querySelector('button[title="Copy page as Markdown"]')).toBeNull();
+    expect(
+      Array.from(el.querySelectorAll('footer a')).find((a) =>
+        a.textContent?.includes('Edit this page on GitHub'),
+      ),
+    ).toBeUndefined();
+
+    // Transition to valid found resolution restores actions
+    mockActivatedRoute.firstChild = {
+      snapshot: {
+        data: {
+          config: {
+            status: 'found',
+            config: {},
+          },
+        },
+      },
+    };
+    routerEvents$.next(
+      new NavigationEnd(
+        2,
+        '/docs/browser-web-apis/geolocation',
+        '/docs/browser-web-apis/geolocation',
+      ),
+    );
+    localFixture.detectChanges();
+
+    expect(localFixture.componentInstance.hasValidDocResolution()).toBe(true);
+    expect(el.querySelector('[data-testid="topbar-live-demo-link"]')).toBeTruthy();
+    expect(el.querySelector('button[title="Copy page as Markdown"]')).toBeTruthy();
+    expect(
+      Array.from(el.querySelectorAll('footer a')).find((a) =>
+        a.textContent?.includes('Edit this page on GitHub'),
+      ),
+    ).toBeTruthy();
+
+    localFixture.destroy();
   });
 
   it('should compute activeLibrary and activeItem on NavigationEnd events', async () => {
@@ -757,5 +878,122 @@ describe('DocsLayoutComponent', () => {
     expect(fixture.componentInstance.sidebarQuery()).toBe('');
     expect(fixture.componentInstance.sidebarFnOnly()).toBe(false);
     expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
+  });
+
+  it('keeps version dropdown, resolvers, titles, edit links, and action visibility in sync across deep links and Back/Forward navigation', async () => {
+    const { Component } = await import('@angular/core');
+    const { Location } = await import('@angular/common');
+    const { provideLocationMocks } = await import('@angular/common/testing');
+    const { NavigationEnd, provideRouter, RouterOutlet, withComponentInputBinding } =
+      await import('@angular/router');
+    const { Title } = await import('@angular/platform-browser');
+    const { filter, firstValueFrom } = await import('rxjs');
+    const { DOCS_ROUTES } = await import('../docs.routes');
+
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class TestHostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideRouter([{ path: 'docs', children: DOCS_ROUTES }], withComponentInputBinding()),
+        provideLocationMocks(),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+            isBookmarked: vi.fn().mockReturnValue(false),
+            toggleBookmark: vi.fn(),
+            recordVisit: vi.fn(),
+          },
+        },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            location: { href: 'http://localhost/docs/browser-web-apis?v=21' },
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const location = TestBed.inject(Location);
+    const title = TestBed.inject(Title);
+    const versionService = TestBed.inject(DocsVersionService);
+    const hostFixture = TestBed.createComponent(TestHostComponent);
+    router.initialNavigation();
+
+    // 1. Direct deep link to v21 overview
+    await router.navigateByUrl('/docs/browser-web-apis?v=21');
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v21');
+    const editLinkV21 = Array.from<HTMLAnchorElement>(
+      hostFixture.nativeElement.querySelectorAll('footer a'),
+    ).find((a) => a.textContent?.includes('Edit this page on GitHub'));
+    expect(editLinkV21?.getAttribute('href')).toContain(
+      'apps/web/src/app/docs/data/v21/browser-web-apis.data.ts',
+    );
+
+    // 2. Navigate to v21 detail route -> v21 title on first render
+    await router.navigateByUrl('/docs/core/inject-platform?v=21');
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v21');
+    expect(title.getTitle()).toBe('injectPlatform — Angular Helpers');
+
+    // 3. Navigate from v21 to unversioned canonical v22 route -> resets to v22 without unavailable banner
+    await router.navigateByUrl('/docs/core/signal-state');
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v22');
+    expect(title.getTitle()).toBe('signalState — Angular Helpers');
+    expect(hostFixture.nativeElement.textContent).not.toContain('Available in Angular v22');
+    const editLinkV22 = Array.from<HTMLAnchorElement>(
+      hostFixture.nativeElement.querySelectorAll('footer a'),
+    ).find((a) => a.textContent?.includes('Edit this page on GitHub'));
+    expect(editLinkV22?.getAttribute('href')).toContain('apps/web/src/app/docs/data/core.data.ts');
+
+    // 4. Browser Back returns to v21 detail route with v21 version state
+    const backNavDone = firstValueFrom(
+      router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+    );
+    location.back();
+    await backNavDone;
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v21');
+    expect(title.getTitle()).toBe('injectPlatform — Angular Helpers');
+
+    // 5. Browser Forward returns to unversioned v22 detail route with v22 version state
+    const forwardNavDone = firstValueFrom(
+      router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)),
+    );
+    location.forward();
+    await forwardNavDone;
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v22');
+    expect(title.getTitle()).toBe('signalState — Angular Helpers');
+
+    // 6. Version-unavailable page hides Live Demo, Copy MD, and Edit on GitHub
+    await router.navigateByUrl('/docs/core/inject-error-boundary-reporter?v=21');
+    hostFixture.detectChanges();
+    expect(versionService.version()).toBe('v21');
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="topbar-live-demo-link"]'),
+    ).toBeNull();
+    expect(
+      hostFixture.nativeElement.querySelector('button[title="Copy page as Markdown"]'),
+    ).toBeNull();
+    expect(
+      Array.from<HTMLAnchorElement>(hostFixture.nativeElement.querySelectorAll('footer a')).find(
+        (a) => a.textContent?.includes('Edit this page on GitHub'),
+      ),
+    ).toBeUndefined();
+
+    hostFixture.destroy();
   });
 });
