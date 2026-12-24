@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -273,5 +273,104 @@ describe('AppNavComponent', () => {
         value: originalMatchMedia,
       });
     }
+  });
+
+  it('traps focus in mobile dialog, marks [data-app-shell] siblings inert, and restores focus on close button', async () => {
+    @Component({
+      imports: [AppNavComponent],
+      template: `
+        <div data-app-shell>
+          <app-nav />
+          <main id="main-content"><button type="button">Main action</button></main>
+        </div>
+      `,
+    })
+    class ShellHostComponent {}
+
+    const fixture = TestBed.createComponent(ShellHostComponent);
+    fixture.detectChanges();
+
+    const header = fixture.nativeElement.querySelector('header') as HTMLElement;
+    const main = fixture.nativeElement.querySelector('main') as HTMLElement;
+    const menuBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label$="navigation menu"]',
+    ) as HTMLButtonElement;
+
+    menuBtn.focus();
+    menuBtn.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const backdrop = fixture.nativeElement.querySelector('[data-dialog-backdrop]') as HTMLElement;
+    const dialog = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
+    const closeBtn = dialog.querySelector(
+      'button[aria-label="Close navigation menu"]',
+    ) as HTMLButtonElement;
+
+    expect(backdrop).toBeTruthy();
+    expect(backdrop.hasAttribute('inert')).toBe(false);
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(header.hasAttribute('inert')).toBe(true);
+    expect(main.hasAttribute('inert')).toBe(true);
+    expect(closeBtn).toBeTruthy();
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Shift+Tab from first focusable wraps to the last focusable inside the dialog
+    const shiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // Close via dedicated close button inside dialog -> removes inert and restores focus to trigger
+    closeBtn.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+    expect(header.hasAttribute('inert')).toBe(false);
+    expect(main.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(menuBtn);
+  });
+
+  it('sets aria-current="page" on active desktop and mobile navigation links', async () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/docs');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const desktopDocsLink = fixture.nativeElement.querySelector(
+      'nav[aria-label="Main navigation"] a[href="/docs"]',
+    ) as HTMLAnchorElement;
+    const desktopDemoLink = fixture.nativeElement.querySelector(
+      'nav[aria-label="Main navigation"] a[href="/demo"]',
+    ) as HTMLAnchorElement;
+    expect(desktopDocsLink.getAttribute('aria-current')).toBe('page');
+    expect(desktopDemoLink.getAttribute('aria-current')).toBeNull();
+
+    const menuBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label$="navigation menu"]',
+    ) as HTMLButtonElement;
+    menuBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const mobileDocsLink = fixture.nativeElement.querySelector(
+      '#mobile-nav-panel nav a[href="/docs"]',
+    ) as HTMLAnchorElement;
+    const mobileBlogLink = fixture.nativeElement.querySelector(
+      '#mobile-nav-panel nav a[href="/blog"]',
+    ) as HTMLAnchorElement;
+    expect(mobileDocsLink.getAttribute('aria-current')).toBe('page');
+    expect(mobileBlogLink.getAttribute('aria-current')).toBeNull();
   });
 });

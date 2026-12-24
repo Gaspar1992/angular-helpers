@@ -414,4 +414,17 @@ describe('SearchModalComponent', () => {
     });
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('applies a visible 2px focus-within outline on the search input container', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const inputContainer = fixture.nativeElement.querySelector(
+      '.search-input-container',
+    ) as HTMLElement;
+    expect(inputContainer).toBeTruthy();
+    expect(inputContainer.className).toContain('focus-within:outline-2');
+    expect(inputContainer.className).toContain('focus-within:outline-offset-2');
+    expect(inputContainer.className).toContain('focus-within:outline-primary');
+  });
 });
