@@ -298,8 +298,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
-    const mobileNav = host.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
+    const main = host.querySelector('main#main-content') as HTMLElement;
+    const mobileNav = main.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
     expect(mobileNav).toBeTruthy();
+    expect(mobileNav.classList.contains('fixed')).toBe(false);
+    expect(mobileNav.classList.contains('bottom-0')).toBe(false);
     expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')?.textContent).toContain(
       'Browser APIs',
     );
@@ -393,6 +396,15 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')?.textContent).toContain(
       'Core',
     );
+
+    // Navigating to /demo while the sheet is open closes cleanly when #mobileSheetTrigger unmounts
+    trigger.click();
+    fixture.detectChanges();
+    expect(host.querySelector('#mobile-demos-sheet')).toBeTruthy();
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    expect(host.querySelector('#mobile-demos-sheet')).toBeNull();
+    expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
   });
 
   it('omits package install bar on /demo home and displays the matching package on package demo routes', async () => {
@@ -419,7 +431,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ).toBe('pnpm add @angular-helpers/worker-http');
   });
 
-  it('hides duplicate mobile-active-demo label on /demo and shows it on child demo routes', async () => {
+  it('omits mobile demo navigation on /demo and renders it inline on child demo routes', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/demo');
 
@@ -428,27 +440,29 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const mobileNav = host.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
-    expect(mobileNav).toBeTruthy();
 
-    // On /demo, the left Home link is active and the center active-demo indicator is hidden
-    const homeLink = mobileNav.querySelector('a[href="/demo"]') as HTMLAnchorElement;
-    expect(homeLink).toBeTruthy();
-    expect(homeLink.getAttribute('aria-current')).toBe('page');
-    expect(homeLink.classList.contains('mobile-switcher__home--active')).toBe(true);
-    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
+    // On /demo, mobile demo navigation is omitted completely
+    expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
 
-    // On a child demo route, the center active-demo indicator is rendered
+    // On a child demo route, the switcher renders inline inside <main> without fixed positioning
     await router.navigateByUrl('/demo/browser-apis');
     fixture.detectChanges();
+    const main = host.querySelector('main#main-content') as HTMLElement;
+    const mobileNav = main.querySelector('nav[aria-label="Mobile demo navigation"]') as HTMLElement;
+    expect(mobileNav).toBeTruthy();
+    expect(mobileNav.classList.contains('fixed')).toBe(false);
+    expect(mobileNav.classList.contains('bottom-0')).toBe(false);
+
+    const homeLink = mobileNav.querySelector('a[href="/demo"]') as HTMLAnchorElement;
+    expect(homeLink).toBeTruthy();
     const activeDemo = mobileNav.querySelector('[data-testid="mobile-active-demo"]');
     expect(activeDemo).toBeTruthy();
     expect(activeDemo?.textContent).toContain('Browser APIs');
 
-    // Navigating back to /demo with a query string hides it again
+    // Navigating back to /demo with a query string omits mobile demo navigation again
     await router.navigateByUrl('/demo?from=test');
     fixture.detectChanges();
-    expect(mobileNav.querySelector('[data-testid="mobile-active-demo"]')).toBeNull();
+    expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
   });
 
   it('tags desktop and mobile LinkedIn share links with utm_campaign=demo-share', async () => {

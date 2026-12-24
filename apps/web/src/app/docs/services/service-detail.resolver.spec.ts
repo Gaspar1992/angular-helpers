@@ -28,14 +28,17 @@ describe('serviceDetailResolver', () => {
     versionService = TestBed.inject(DocsVersionService);
   });
 
-  it('should resolve v21 service detail when version is v21', async () => {
-    versionService.activeVersionSignal.set('v21');
+  it('should resolve v21 service detail when ?v=21 is present even if DocsVersionService is v22', async () => {
+    (versionService as any).activeVersionSignal.set('v22');
 
     const route = {
       url: [{ path: 'core' } as any],
       paramMap: {
         get: vi.fn().mockReturnValue('inject-platform'),
         has: vi.fn(),
+      },
+      queryParamMap: {
+        get: (k: string) => (k === 'v' ? '21' : null),
       },
     } as any;
 
@@ -48,14 +51,17 @@ describe('serviceDetailResolver', () => {
     expect(result.config.service.description).toContain('[v21 Legacy]');
   });
 
-  it('should resolve v22 service detail when version is v22', async () => {
-    versionService.activeVersionSignal.set('v22');
+  it('should resolve v22 service detail when ?v= is omitted even if DocsVersionService is v21', async () => {
+    (versionService as any).activeVersionSignal.set('v21');
 
     const route = {
       url: [{ path: 'core' } as any],
       paramMap: {
         get: vi.fn().mockReturnValue('inject-platform'),
         has: vi.fn(),
+      },
+      queryParamMap: {
+        get: () => null,
       },
     } as any;
 
@@ -139,12 +145,13 @@ describe('serviceDetailResolver', () => {
     const { OPENLAYERS_SERVICES } = await import('../data/v22/openlayers.data');
     const { STORAGE_SERVICES } = await import('../data/v22/storage.data');
 
-    for (const version of ['v21', 'v22'] as const) {
-      versionService.activeVersionSignal.set(version);
+    for (const version of ['21', '22'] as const) {
+      const queryParamMap = { get: (k: string) => (k === 'v' ? version : null) };
 
       const secRoute = {
         url: [{ path: 'security' }],
         paramMap: { get: (k: string) => (k === 'service' ? SECURITY_SERVICES[0].id : null) },
+        queryParamMap,
       } as any;
       const secRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(secRoute, {} as any),
@@ -154,6 +161,7 @@ describe('serviceDetailResolver', () => {
       const whRoute = {
         url: [{ path: 'worker-http' }],
         paramMap: { get: (k: string) => (k === 'entry' ? WORKER_HTTP_ENTRIES[0].id : null) },
+        queryParamMap,
       } as any;
       const whRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(whRoute, {} as any),
@@ -163,6 +171,7 @@ describe('serviceDetailResolver', () => {
       const olRoute = {
         url: [{ path: 'openlayers' }],
         paramMap: { get: (k: string) => (k === 'component' ? OPENLAYERS_SERVICES[0].id : null) },
+        queryParamMap,
       } as any;
       const olRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(olRoute, {} as any),
@@ -172,6 +181,7 @@ describe('serviceDetailResolver', () => {
       const storageRoute = {
         url: [{ path: 'storage' }],
         paramMap: { get: (k: string) => (k === 'service' ? STORAGE_SERVICES[0].id : null) },
+        queryParamMap,
       } as any;
       const stRes = (await TestBed.runInInjectionContext(() =>
         serviceDetailResolver(storageRoute, {} as any),

@@ -68,7 +68,7 @@ describe('injectMutationObserver', () => {
 
       const div = document.createElement('div');
       elSignal.set(div);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       moCallback([{ type: 'childList' }]);
       expect(ref.mutationCount()).toBe(1);
@@ -87,13 +87,13 @@ describe('injectMutationObserver', () => {
 
       const div = document.createElement('div');
       elSignal.set(div);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       moCallback([{ type: 'childList' }]);
       expect(ref.mutationCount()).toBe(1);
 
       elSignal.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(ref.mutations()).toEqual([]);
       expect(ref.mutationCount()).toBe(0);
