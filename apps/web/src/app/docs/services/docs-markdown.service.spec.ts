@@ -252,4 +252,25 @@ describe('DocsMarkdownService', () => {
 
     expect(md).toContain('| `EscapeService` | Handles C:\\\\path and foo\\\\\\|bar values. |');
   });
+
+  it('uses config.providerLanguage for the setup code fence in overview Markdown', () => {
+    const schematicsOverview: OverviewMarkdownData = {
+      kind: 'overview',
+      config: {
+        packageName: 'schematics',
+        npmPackage: '@angular-helpers/schematics',
+        lead: 'Angular CLI schematics.',
+        providerExample: 'ng add @angular-helpers/schematics',
+        providerLanguage: 'bash',
+        providerFilename: 'terminal',
+        serviceGroups: [],
+      },
+    };
+
+    service.register(schematicsOverview);
+    const md = service.toMarkdown('https://example.com/docs/schematics');
+
+    expect(md).toContain('## Setup\n\n```bash\nng add @angular-helpers/schematics\n```');
+    expect(md).not.toContain('```ts\nng add @angular-helpers/schematics');
+  });
 });

@@ -5,6 +5,33 @@ import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 
+interface RegexPreset {
+  id: string;
+  label: string;
+  testId: string;
+  pattern: string;
+  input: string;
+}
+
+const SAFE_EMAIL_PATTERN = '^[a-z0-9._%+-]+@[a-z0-9-]+\\.[a-z]+$';
+
+const REGEX_PRESETS: readonly RegexPreset[] = [
+  {
+    id: 'safe-email',
+    label: 'Safe Email',
+    testId: 'sec-regex-preset-safe-email',
+    pattern: SAFE_EMAIL_PATTERN,
+    input: 'test@example.com',
+  },
+  {
+    id: 'redos-demo',
+    label: 'ReDoS Demo Pattern',
+    testId: 'sec-regex-preset-redos',
+    pattern: '^(a+)+$',
+    input: 'aaaaaaaaaaaaaaaaaaaa!',
+  },
+];
+
 @Component({
   selector: 'app-security-regex-card',
   imports: [FormsModule, DemoCardComponent],
@@ -18,6 +45,23 @@ import { SecurityDemoLogService } from '../shared/security-demo-log.service';
       </ng-container>
 
       <div class="space-y-6">
+        <div class="space-y-2">
+          <span class="text-[10px] text-text-muted uppercase font-black tracking-widest block">
+            Quick Presets
+          </span>
+          <div class="flex flex-wrap gap-2" data-testid="sec-regex-presets">
+            @for (preset of regexPresets; track preset.id) {
+              <button
+                type="button"
+                class="btn btn-sm btn-outline border-base-content/20 hover:border-primary/50 font-bold"
+                [attr.data-testid]="preset.testId"
+                (click)="applyRegexPreset(preset)"
+              >
+                {{ preset.label }}
+              </button>
+            }
+          </div>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-2">
             <label for="sec-regex-pattern">Pattern</label>
@@ -79,11 +123,20 @@ export class RegexSecurityCardComponent {
   private readonly regexService = inject(RegexSecurityService);
   private readonly logService = inject(SecurityDemoLogService, { optional: true });
 
-  readonly regexPattern = signal('^([a-z0-9_\\.-]+)@([\\da-z\\.-]+)\\.([a-z\\.]{2,6})$');
+  readonly regexPresets = REGEX_PRESETS;
+  readonly regexPattern = signal(SAFE_EMAIL_PATTERN);
   readonly regexInput = signal('test@example.com');
   readonly regexStatus = signal<'idle' | 'running' | 'done' | 'error'>('idle');
   readonly regexResult = signal<string | null>(null);
   readonly regexTime = signal<number | null>(null);
+
+  applyRegexPreset(preset: RegexPreset): void {
+    this.regexPattern.set(preset.pattern);
+    this.regexInput.set(preset.input);
+    this.regexResult.set(null);
+    this.regexTime.set(null);
+    this.regexStatus.set('idle');
+  }
 
   async testRegex(): Promise<void> {
     this.regexStatus.set('running');
