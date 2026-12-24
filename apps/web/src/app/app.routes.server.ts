@@ -27,6 +27,10 @@ export const serverRoutes: ServerRoute[] = [
     path: 'docs/getting-started',
     renderMode: RenderMode.Prerender,
   },
+  {
+    path: 'docs/api',
+    renderMode: RenderMode.Prerender,
+  },
   ...DOCS_NAV_LIBRARIES.map((lib) => ({
     path: lib.overviewRoute.replace(/^\//, ''),
     renderMode: RenderMode.Prerender as const,

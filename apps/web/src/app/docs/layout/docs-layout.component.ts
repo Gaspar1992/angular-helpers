@@ -9,7 +9,9 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -22,7 +24,7 @@ import {
 } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import { getNavLibrariesForVersion } from '../config/docs-nav.data';
+import { getNavLibrariesForVersion, type NavSection } from '../config/docs-nav.data';
 import { GETTING_STARTED_GUIDE_ITEMS, type GuideNavItem } from '../config/getting-started.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
@@ -96,6 +98,102 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 
         <!-- Sidebar Navigation -->
         @if (activeLibrary(); as lib) {
+          <!-- Sticky Sidebar Quick-Filter -->
+          <div
+            class="flex-none sticky top-[57px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
+          >
+            <div class="relative">
+              <svg
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="text"
+                data-testid="sidebar-quick-filter"
+                [value]="sidebarQuery()"
+                (input)="onSidebarFilterInput($event)"
+                (keydown.escape)="onSidebarFilterEscape($event)"
+                placeholder="Filter APIs..."
+                [attr.aria-label]="'Filter ' + lib.label + ' APIs'"
+                class="w-full min-h-8 pl-8 pr-7 py-1 rounded-lg bg-base-200/80 border border-border-subtle text-xs text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
+              />
+              @if (sidebarQuery().length > 0) {
+                <button
+                  type="button"
+                  aria-label="Clear sidebar filter"
+                  (click)="clearSidebarQuery()"
+                  class="absolute right-1 top-1/2 -translate-y-1/2 min-h-6 min-w-6 inline-flex items-center justify-center rounded text-text-muted hover:text-base-content hover:bg-base-content/10 bg-transparent border-none cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                >
+                  ✕
+                </button>
+              }
+            </div>
+
+            <div class="flex items-center justify-between gap-1.5">
+              <div
+                class="flex items-center gap-1.5"
+                role="group"
+                aria-label="Filter sidebar by capability"
+              >
+                <button
+                  type="button"
+                  data-testid="sidebar-toggle-fn"
+                  [attr.aria-pressed]="sidebarFnOnly() ? 'true' : 'false'"
+                  (click)="toggleSidebarFn()"
+                  title="Show only functional inject() helpers"
+                  class="min-h-6 min-w-9 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  [class.bg-info/15]="sidebarFnOnly()"
+                  [class.text-info]="sidebarFnOnly()"
+                  [class.border-info]="sidebarFnOnly()"
+                  [class.bg-base-200/70]="!sidebarFnOnly()"
+                  [class.text-base-content/70]="!sidebarFnOnly()"
+                  [class.border-border-subtle]="!sidebarFnOnly()"
+                  [class.hover:text-base-content]="!sidebarFnOnly()"
+                >
+                  FN
+                </button>
+                <button
+                  type="button"
+                  data-testid="sidebar-toggle-exp"
+                  [attr.aria-pressed]="sidebarExpOnly() ? 'true' : 'false'"
+                  (click)="toggleSidebarExp()"
+                  title="Show only experimental APIs"
+                  class="min-h-6 min-w-9 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  [class.bg-warning/15]="sidebarExpOnly()"
+                  [class.text-warning]="sidebarExpOnly()"
+                  [class.border-warning]="sidebarExpOnly()"
+                  [class.bg-base-200/70]="!sidebarExpOnly()"
+                  [class.text-base-content/70]="!sidebarExpOnly()"
+                  [class.border-border-subtle]="!sidebarExpOnly()"
+                  [class.hover:text-base-content]="!sidebarExpOnly()"
+                >
+                  EXP
+                </button>
+              </div>
+
+              @if (hasActiveSidebarFilters()) {
+                <span
+                  data-testid="sidebar-filter-count"
+                  class="text-[11px] font-mono text-text-muted shrink-0"
+                >
+                  {{ filteredSidebarItemCount() }}/{{ totalSidebarItemCount() }}
+                </span>
+              }
+            </div>
+          </div>
+
           <nav class="flex-1 py-4 px-3" aria-label="Documentation sections">
             <!-- Overview Link -->
             <a
@@ -112,50 +210,70 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             </a>
 
             <!-- Sections -->
-            @for (section of lib.sections; track section.title) {
-              <div class="mt-5 mb-2">
-                <div
-                  class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-2"
-                >
-                  {{ section.title }}
-                </div>
+            @if (filteredSidebarSections().length > 0) {
+              @for (section of filteredSidebarSections(); track section.title) {
+                <div class="mt-5 mb-2">
+                  <div
+                    class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-2"
+                  >
+                    {{ section.title }}
+                  </div>
 
-                <ul class="list-none p-0 m-0 flex flex-col gap-0.5">
-                  @for (item of section.items; track item.route) {
-                    <li>
-                      <a
-                        [routerLink]="item.route"
-                        queryParamsHandling="merge"
-                        routerLinkActive="active bg-base-300 text-base-content font-bold"
-                        ariaCurrentWhenActive="page"
-                        [routerLinkActiveOptions]="{ exact: true }"
-                        class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
-                        (click)="closeSidebar()"
-                      >
-                        <span
-                          class="truncate transition-transform duration-200 group-hover:translate-x-0.5"
-                          >{{ item.label }}</span
+                  <ul class="list-none p-0 m-0 flex flex-col gap-0.5">
+                    @for (item of section.items; track item.route) {
+                      <li>
+                        <a
+                          [routerLink]="item.route"
+                          queryParamsHandling="merge"
+                          routerLinkActive="active bg-base-300 text-base-content font-bold"
+                          ariaCurrentWhenActive="page"
+                          [routerLinkActiveOptions]="{ exact: true }"
+                          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-base-content/60 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline group"
+                          (click)="closeSidebar()"
                         >
-                        @if (item.experimental || item.hasFn) {
-                          <span class="flex items-center gap-1 ml-auto shrink-0">
-                            @if (item.experimental) {
-                              <span
-                                class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none"
-                                >EXP</span
-                              >
-                            }
-                            @if (item.hasFn) {
-                              <span
-                                class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none"
-                                >FN</span
-                              >
-                            }
-                          </span>
-                        }
-                      </a>
-                    </li>
-                  }
-                </ul>
+                          <span
+                            class="truncate transition-transform duration-200 group-hover:translate-x-0.5"
+                            >{{ item.label }}</span
+                          >
+                          @if (item.experimental || item.hasFn) {
+                            <span class="flex items-center gap-1 ml-auto shrink-0">
+                              @if (item.experimental) {
+                                <span
+                                  class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none"
+                                  >EXP</span
+                                >
+                              }
+                              @if (item.hasFn) {
+                                <span
+                                  class="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none"
+                                  >FN</span
+                                >
+                              }
+                            </span>
+                          }
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            } @else if (hasActiveSidebarFilters()) {
+              <div
+                data-testid="sidebar-empty-state"
+                class="mt-4 px-3 py-5 rounded-xl bg-base-200/50 border border-border-subtle text-center space-y-2.5"
+              >
+                <p class="text-xs font-semibold text-base-content m-0">No matching APIs</p>
+                <p class="text-[11px] text-text-muted m-0">
+                  No items in {{ lib.label }} match your current filter.
+                </p>
+                <button
+                  type="button"
+                  data-testid="sidebar-clear-filters"
+                  (click)="clearSidebarFilters()"
+                  class="min-h-7 px-3 py-1 rounded-lg text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                >
+                  Clear filters
+                </button>
               </div>
             }
 
@@ -191,7 +309,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
           </nav>
         } @else {
-          <!-- Guide Navigation above Packages on /docs and /docs/getting-started -->
+          <!-- Guide Navigation above Packages on /docs, /docs/getting-started, and /docs/api -->
           <nav
             class="flex-none pt-4 pb-1 px-3 flex flex-col gap-0.5 border-b border-border-subtle/60"
             aria-label="Guide"
@@ -231,8 +349,40 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             </ul>
           </nav>
 
+          <!-- API Explorer Link on Root Catalog -->
+          <div class="px-3 pt-3 pb-1">
+            <a
+              routerLink="/docs/api"
+              queryParamsHandling="merge"
+              routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
+              ariaCurrentWhenActive="page"
+              [routerLinkActiveOptions]="{ exact: true }"
+              data-testid="sidebar-api-explorer-link"
+              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              (click)="closeSidebar()"
+            >
+              <svg
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-4 h-4 shrink-0"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+              </svg>
+              <span>API Explorer</span>
+            </a>
+          </div>
+
           <!-- Catalog Navigation on /docs -->
-          <nav class="flex-1 py-4 px-3 flex flex-col gap-1" aria-label="Packages">
+          <nav class="flex-1 py-3 px-3 flex flex-col gap-1" aria-label="Packages">
             <div
               class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-1"
             >
@@ -343,7 +493,9 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
               <a
                 routerLink="/docs"
                 queryParamsHandling="merge"
-                [attr.aria-current]="!activeLibrary() && !isGettingStarted() ? 'page' : null"
+                [attr.aria-current]="
+                  !activeLibrary() && !isGettingStarted() && !isApiExplorer() ? 'page' : null
+                "
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
               >
@@ -369,6 +521,11 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     >{{ item.label }}</span
                   >
                 }
+              } @else if (isApiExplorer()) {
+                <span class="text-text-muted shrink-0">/</span>
+                <span aria-current="page" class="text-base-content truncate drop-shadow-sm"
+                  >API Explorer</span
+                >
               }
             </nav>
           </div>
@@ -648,6 +805,73 @@ export class DocsLayoutComponent {
     return this.libraries().find((lib) => url.startsWith(lib.overviewRoute)) ?? null;
   });
 
+  readonly isApiExplorer = computed(() => this.currentUrl().split(/[?#]/)[0] === '/docs/api');
+
+  /** Sidebar quick-filter state — resets automatically when switching packages */
+  readonly sidebarQuery = linkedSignal({
+    source: () => this.activeLibrary()?.id ?? null,
+    computation: () => '',
+  });
+  readonly sidebarFnOnly = linkedSignal({
+    source: () => this.activeLibrary()?.id ?? null,
+    computation: () => false,
+  });
+  readonly sidebarExpOnly = linkedSignal({
+    source: () => this.activeLibrary()?.id ?? null,
+    computation: () => false,
+  });
+  private readonly sidebarFilterInteracted = signal(false);
+
+  readonly hasActiveSidebarFilters = computed(
+    () => this.sidebarQuery().trim().length > 0 || this.sidebarFnOnly() || this.sidebarExpOnly(),
+  );
+
+  readonly totalSidebarItemCount = computed(() => {
+    const lib = this.activeLibrary();
+    if (!lib) return 0;
+    return lib.sections.reduce((sum, section) => sum + section.items.length, 0);
+  });
+
+  readonly filteredSidebarSections = computed<readonly NavSection[]>(() => {
+    const lib = this.activeLibrary();
+    if (!lib) return [];
+
+    const rawQuery = this.sidebarQuery().trim().toLowerCase();
+    const fnOnly = this.sidebarFnOnly();
+    const expOnly = this.sidebarExpOnly();
+
+    if (!rawQuery && !fnOnly && !expOnly) {
+      return lib.sections;
+    }
+
+    return lib.sections
+      .map((section) => {
+        const sectionMatches = rawQuery ? section.title.toLowerCase().includes(rawQuery) : false;
+        const items = section.items.filter((item) => {
+          if (fnOnly && !item.hasFn) {
+            return false;
+          }
+          if (expOnly && !item.experimental) {
+            return false;
+          }
+          if (rawQuery) {
+            const labelMatch = item.label.toLowerCase().includes(rawQuery);
+            const routeMatch = item.route.toLowerCase().includes(rawQuery);
+            if (!labelMatch && !routeMatch && !sectionMatches) {
+              return false;
+            }
+          }
+          return true;
+        });
+        return { ...section, items };
+      })
+      .filter((section) => section.items.length > 0);
+  });
+
+  readonly filteredSidebarItemCount = computed(() =>
+    this.filteredSidebarSections().reduce((sum, section) => sum + section.items.length, 0),
+  );
+
   /** Find the active item within the current library based on URL */
   readonly activeItem = computed(() => {
     const url = this.currentUrl().split(/[?#]/)[0];
@@ -831,6 +1055,25 @@ export class DocsLayoutComponent {
     });
 
     effect(() => {
+      const lib = this.activeLibrary();
+      const count = this.filteredSidebarItemCount();
+      const total = this.totalSidebarItemCount();
+      const active = this.hasActiveSidebarFilters();
+      const interacted = untracked(() => this.sidebarFilterInteracted());
+
+      if (!lib || !interacted || !isPlatformBrowser(this.platformId)) {
+        return;
+      }
+
+      if (active) {
+        const noun = count === 1 ? 'API' : 'APIs';
+        this.liveAnnouncer.announce(`Showing ${count} of ${total} ${lib.label} ${noun}`);
+      } else {
+        this.liveAnnouncer.announce(`Cleared filters, showing all ${total} ${lib.label} APIs`);
+      }
+    });
+
+    effect(() => {
       const url = this.currentUrl();
       const hashIdx = url.indexOf('#');
       const pathWithQuery = hashIdx === -1 ? url : url.slice(0, hashIdx);
@@ -846,6 +1089,41 @@ export class DocsLayoutComponent {
         this.syncMainContentScroll(fragment, pathChanged);
       });
     });
+  }
+
+  protected onSidebarFilterInput(event: Event): void {
+    const value = (event.target as HTMLInputElement | null)?.value ?? '';
+    this.sidebarFilterInteracted.set(true);
+    this.sidebarQuery.set(value);
+  }
+
+  protected onSidebarFilterEscape(event: Event): void {
+    if (this.sidebarQuery().length > 0) {
+      event.stopPropagation();
+      this.clearSidebarQuery();
+    }
+  }
+
+  protected clearSidebarQuery(): void {
+    this.sidebarFilterInteracted.set(true);
+    this.sidebarQuery.set('');
+  }
+
+  protected toggleSidebarFn(): void {
+    this.sidebarFilterInteracted.set(true);
+    this.sidebarFnOnly.update((val) => !val);
+  }
+
+  protected toggleSidebarExp(): void {
+    this.sidebarFilterInteracted.set(true);
+    this.sidebarExpOnly.update((val) => !val);
+  }
+
+  protected clearSidebarFilters(): void {
+    this.sidebarFilterInteracted.set(true);
+    this.sidebarQuery.set('');
+    this.sidebarFnOnly.set(false);
+    this.sidebarExpOnly.set(false);
   }
 
   private readChildDocStatus(): 'valid' | 'not-found' | 'version-unavailable' {

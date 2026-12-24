@@ -173,4 +173,14 @@ describe('DocsLandingComponent', () => {
     // Ensure no anchor is nested inside another anchor (WCAG / Axe compliance)
     expect(el.querySelectorAll('a a').length).toBe(0);
   });
+
+  it('renders a prominent link to /docs/api in the hero header', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(explorerLink).toBeTruthy();
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog');
+  });
 });
