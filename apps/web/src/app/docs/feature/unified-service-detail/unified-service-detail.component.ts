@@ -198,7 +198,6 @@ const INTERFACE_COLUMNS = [
                       </p>
                     </div>
                   }
-
                   @if (hasNotes()) {
                     <div
                       class="bg-base-200/50 border border-border-subtle rounded-2xl p-4 sm:p-5"
@@ -367,7 +366,8 @@ const INTERFACE_COLUMNS = [
                     id="panel-demo"
                     role="tabpanel"
                     aria-labelledby="tab-demo"
-                    class="demo-surface mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
+                    data-testid="docs-demo-frame"
+                    class="demo-surface demo-embedded-frame mt-10 animate-in fade-in slide-in-from-bottom-2 duration-500"
                   >
                     <app-demo-styles />
                     @if (!isBrowser) {
@@ -400,9 +400,14 @@ const INTERFACE_COLUMNS = [
                       />
                     } @else if (loadedDemoComponent(); as demoComp) {
                       @boundary {
-                        <ng-container
-                          *ngComponentOutlet="demoComp; injector: loadedDemoInjector() ?? undefined"
-                        />
+                        <div class="docs-demo-widget-frame w-full">
+                          <ng-container
+                            *ngComponentOutlet="
+                              demoComp;
+                              injector: loadedDemoInjector() ?? undefined
+                            "
+                          />
+                        </div>
                       } @error (let err) {
                         <app-widget-error-fallback
                           [error]="err"

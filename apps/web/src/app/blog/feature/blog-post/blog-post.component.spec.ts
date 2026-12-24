@@ -670,9 +670,17 @@ describe('BlogPostComponent', () => {
     expect(sidebarCard?.textContent).toContain('pnpm');
     expect(sidebarCard?.textContent).toContain('pnpm add @angular-helpers/worker-http');
     expect(mobileBar?.textContent).toContain('pnpm add @angular-helpers/worker-http');
-    expect(mobileBar?.querySelector('button')?.textContent?.trim()).toBe('Copy pnpm');
     expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
     expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
+
+    const mobileCopyBtn = el.querySelector<HTMLButtonElement>(
+      'section[data-purpose="mobile-install-bar"] button',
+    );
+    expect(mobileCopyBtn).not.toBeNull();
+    const idleMobileText = mobileCopyBtn?.textContent?.trim() ?? '';
+    const idleMobileLabel = mobileCopyBtn?.getAttribute('aria-label') ?? '';
+    expect(idleMobileText).toBe('Copy pnpm');
+    expect(idleMobileLabel.toLowerCase()).toContain(idleMobileText.toLowerCase());
 
     const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
     expect(copyBtn).not.toBeNull();
@@ -684,9 +692,15 @@ describe('BlogPostComponent', () => {
     expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
     expect(fixture.componentInstance.copiedInstall()).toBe(true);
 
+    const copiedMobileText = mobileCopyBtn?.textContent?.trim() ?? '';
+    const copiedMobileLabel = mobileCopyBtn?.getAttribute('aria-label') ?? '';
+    expect(copiedMobileText).toBe('Copied');
+    expect(copiedMobileLabel.toLowerCase()).toContain(copiedMobileText.toLowerCase());
+
     vi.advanceTimersByTime(2000);
     fixture.detectChanges();
     expect(fixture.componentInstance.copiedInstall()).toBe(false);
+    expect(mobileCopyBtn?.textContent?.trim()).toBe('Copy pnpm');
 
     // Mobile TOC disclosure is collapsed by default
     const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]');
