@@ -96,6 +96,7 @@
 
 :root {
   --ah-nav-height: 56px;
+  --app-header-offset: var(--ah-nav-height, 56px);
   --ah-demo-header-height: 0px;
   --ah-demo-bottom-nav-height: 64px;
   --ah-docs-topbar-height: 57px;
