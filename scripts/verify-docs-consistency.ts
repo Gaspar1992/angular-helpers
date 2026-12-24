@@ -765,6 +765,88 @@ for (const fileName of blogFiles) {
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
 
+// 8. Check README.md <-> README.es.md parity (published packages & Angular version range)
+console.log('🌐 Checking README.md / README.es.md parity...');
+const readmeEnPath = path.resolve('README.md');
+const readmeEsPath = path.resolve('README.es.md');
+assert(fs.existsSync(readmeEnPath), 'Missing root README.md', 'README.md');
+assert(fs.existsSync(readmeEsPath), 'Missing root README.es.md', 'README.es.md');
+
+if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
+  const readmeEn = fs.readFileSync(readmeEnPath, 'utf8');
+  const readmeEs = fs.readFileSync(readmeEsPath, 'utf8');
+
+  const getIntro = (md: string): string => {
+    const idx = md.search(/^##\s+/m);
+    return idx === -1 ? md : md.slice(0, idx);
+  };
+  const extractRange = (md: string): string | null => {
+    const match = getIntro(md).match(/Angular\s+(\d+)\s*[–-]\s*(\d+)\b/i);
+    return match ? `${match[1]}-${match[2]}` : null;
+  };
+  const extractTablePkgs = (md: string): Set<string> => {
+    const pkgs = new Set<string>();
+    for (const line of md.split(/\r?\n/)) {
+      if (!line.trim().startsWith('|')) continue;
+      const match = line.match(/^\|\s*\[`(@angular-helpers\/[^`]+)`\]/);
+      if (match) pkgs.add(match[1]);
+    }
+    return pkgs;
+  };
+  const extractNgAddPkgs = (md: string): Set<string> => {
+    const pkgs = new Set<string>();
+    for (const match of md.matchAll(/^\s*ng\s+add\s+(@angular-helpers\/[^\s]+)/gm)) {
+      pkgs.add(match[1]);
+    }
+    return pkgs;
+  };
+
+  const enRange = extractRange(readmeEn);
+  const esRange = extractRange(readmeEs);
+  assert(
+    enRange !== null && esRange === enRange,
+    `README.es.md Angular version range (${esRange ?? 'missing'}) must match README.md (${enRange ?? 'missing'})`,
+    'README.es.md',
+  );
+
+  for (const staleMatch of readmeEs.matchAll(/Angular\s+(\d+)\+/gi)) {
+    assert(
+      false,
+      `README.es.md contains outdated compatibility claim "${staleMatch[0]}"`,
+      'README.es.md',
+    );
+  }
+
+  const enPkgs = extractTablePkgs(readmeEn);
+  const esPkgs = extractTablePkgs(readmeEs);
+  for (const pkg of [...enPkgs].sort()) {
+    assert(
+      esPkgs.has(pkg),
+      `README.es.md packages table is missing "${pkg}" listed in README.md`,
+      'README.es.md',
+    );
+  }
+  for (const pkg of [...esPkgs].sort()) {
+    assert(
+      enPkgs.has(pkg),
+      `README.es.md packages table lists "${pkg}" not found in README.md`,
+      'README.es.md',
+    );
+  }
+
+  const enNgAdd = extractNgAddPkgs(readmeEn);
+  const esNgAdd = extractNgAddPkgs(readmeEs);
+  for (const pkg of [...enNgAdd].sort()) {
+    assert(
+      esNgAdd.has(pkg),
+      `README.es.md Quick Start is missing "ng add ${pkg}" listed in README.md`,
+      'README.es.md',
+    );
+  }
+}
+
+console.log('✅ README.md / README.es.md parity checked\n');
+
 // Summary
 console.log('='.repeat(50));
 const errorCount = errors.filter((e) => e.type === 'error').length;
