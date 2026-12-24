@@ -7,6 +7,9 @@
   "ng-update": {
     "migrations": "./migrations.json"
   },
+  "ng-add": {
+    "save": "devDependencies"
+  },
   "keywords": [
     "angular",
     "schematics",
