@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  Injector,
   signal,
   computed,
   inject,
@@ -10,6 +11,7 @@ import {
 import { JsonPipe } from '@angular/common';
 import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
+import { serializeData } from '@angular-helpers/storage/worker';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
 import { createAsyncAction } from '../shared/demo-async-action';
@@ -32,6 +34,8 @@ import {
 import {
   StorageBenchmarkState,
   StorageBenchmarkWidgetComponent,
+  type BenchmarkEngineResult,
+  type BenchmarkResults,
 } from './widgets/storage-benchmark-widget.component';
 import {
   StorageEntitiesState,
@@ -39,7 +43,7 @@ import {
   type TaskEntity,
 } from './widgets/storage-entities-widget.component';
 
-export { storageWorkerFactory };
+export { storageWorkerFactory, type BenchmarkEngineResult, type BenchmarkResults };
 
 interface RPCMessageLog {
   timestamp: string;
@@ -93,6 +97,7 @@ export class StorageDemoComponent implements OnDestroy {
   }
 
   // Dependency Injections
+  private readonly injector = inject(Injector);
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly localTransport = inject(LocalStorageTransport);
 
@@ -119,8 +124,8 @@ export class StorageDemoComponent implements OnDestroy {
     this.triggerToast(message),
   );
 
-  protected readonly toonState = new StorageToonState();
-  protected readonly benchmarkState = new StorageBenchmarkState();
+  protected readonly toonState = new StorageToonState((data) => this.serializeToon(data));
+  protected readonly benchmarkState = new StorageBenchmarkState(this.injector);
   protected readonly entitiesState = new StorageEntitiesState((message) =>
     this.triggerToast(message),
   );
@@ -146,11 +151,15 @@ export class StorageDemoComponent implements OnDestroy {
   protected readonly toonModel = this.toonState.toonModel;
   protected readonly toonForm = this.toonState.toonForm;
   protected readonly toonParseError = this.toonState.toonParseError;
+  protected readonly toonFallbackToJson = this.toonState.toonFallbackToJson;
   protected readonly toonBytes = this.toonState.toonBytes;
   protected readonly jsonBytes = this.toonState.jsonBytes;
   protected readonly toonRatio = this.toonState.toonRatio;
   protected readonly savingPercent = this.toonState.savingPercent;
+  protected readonly jsonBarPercent = this.toonState.jsonBarPercent;
+  protected readonly toonBarPercent = this.toonState.toonBarPercent;
 
+  protected readonly benchmarkIterations = this.benchmarkState.benchmarkIterations;
   protected readonly isBenchmarking = this.benchmarkState.isBenchmarking;
   protected readonly benchmarkResults = this.benchmarkState.benchmarkResults;
 
@@ -171,7 +180,7 @@ export class StorageDemoComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      this.toonState.calculateSerializationWeights(this.toonState.toonModel());
+      void this.toonState.calculateSerializationWeights(this.toonState.toonModel());
     });
 
     afterNextRender(() => {
@@ -198,13 +207,14 @@ export class StorageDemoComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.toonState.destroy();
+    this.benchmarkState.destroy();
     if (this.animFrameId !== null) {
       cancelAnimationFrame(this.animFrameId);
     }
     if (this.toastTimeout !== null) {
       clearTimeout(this.toastTimeout);
     }
-    this.benchmarkState.destroy();
     if (this.syncSubscription) {
       this.syncSubscription();
     }
@@ -253,8 +263,16 @@ export class StorageDemoComponent implements OnDestroy {
     await this.syncState.saveProfile();
   }
 
+  protected serializeToon(data: unknown): Promise<string> {
+    return serializeData(data, true);
+  }
+
   async runBenchmark(): Promise<void> {
     await this.benchmarkState.runBenchmark();
+  }
+
+  protected formatBenchmarkDuration(durationMs: number): string {
+    return this.benchmarkState.formatBenchmarkDuration(durationMs);
   }
 
   protected getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number {

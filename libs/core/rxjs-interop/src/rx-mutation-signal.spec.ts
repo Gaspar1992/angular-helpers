@@ -324,4 +324,51 @@ describe('rxMutationSignal', () => {
     expect(mutation.status()).toBe('idle');
     expect(mutation.isPending()).toBe(false);
   });
+
+  it('should remove abort listeners after normal Observable completion', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const addSpies: ReturnType<typeof vi.spyOn>[] = [];
+    const removeSpies: ReturnType<typeof vi.spyOn>[] = [];
+    const subject = new Subject<string>();
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      rxMutationSignal((mode: 'async' | 'sync' | 'empty' | 'error', { signal }) => {
+        addSpies.push(vi.spyOn(signal, 'addEventListener'));
+        removeSpies.push(vi.spyOn(signal, 'removeEventListener'));
+
+        if (mode === 'sync') {
+          return of('sync-value');
+        }
+        if (mode === 'empty') {
+          return EMPTY;
+        }
+        if (mode === 'error') {
+          return throwError(() => new Error('boom'));
+        }
+        return subject.asObservable();
+      }),
+    );
+
+    const asyncPromise = mutation.mutate('async');
+    expect(addSpies[0]).toHaveBeenCalledWith('abort', expect.any(Function), { once: true });
+    const asyncListener = addSpies[0].mock.calls[0][1];
+    expect(removeSpies[0]).not.toHaveBeenCalled();
+
+    subject.next('done');
+    subject.complete();
+    await asyncPromise;
+    expect(removeSpies[0]).toHaveBeenCalledWith('abort', asyncListener);
+
+    await mutation.mutate('sync');
+    expect(removeSpies[1]).toHaveBeenCalledWith('abort', addSpies[1].mock.calls[0][1]);
+
+    await mutation.mutate('empty');
+    expect(removeSpies[2]).toHaveBeenCalledWith('abort', addSpies[2].mock.calls[0][1]);
+
+    await mutation.mutate('error');
+    expect(removeSpies[3]).toHaveBeenCalledWith('abort', addSpies[3].mock.calls[0][1]);
+  });
 });
