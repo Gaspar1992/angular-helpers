@@ -107,7 +107,7 @@ export function parseFrontmatter(content) {
   return { frontmatter, body };
 }
 
-function validateUtmUrl(rawUrl, label, filePath, errors) {
+function validateUtmUrl(rawUrl, label, expectedLang, filePath, errors) {
   let parsed;
   try {
     parsed = new URL(rawUrl);
@@ -129,6 +129,9 @@ function validateUtmUrl(rawUrl, label, filePath, errors) {
   }
   if (!parsed.searchParams.get('utm_campaign')?.trim()) {
     errors.push(`${filePath}: ${label} must include a non-empty utm_campaign parameter`);
+  }
+  if (parsed.searchParams.get('utm_content') !== expectedLang) {
+    errors.push(`${filePath}: ${label} must include utm_content=${expectedLang}`);
   }
 }
 
@@ -198,7 +201,7 @@ function validateDraftFile({
   }
 
   if (frontmatter.target_url) {
-    validateUtmUrl(String(frontmatter.target_url), 'target_url', filePath, errors);
+    validateUtmUrl(String(frontmatter.target_url), 'target_url', expectedLang, filePath, errors);
   }
 
   if (frontmatter.image) {
@@ -236,7 +239,7 @@ function validateDraftFile({
 
   const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
   for (const match of bodyUrls) {
-    validateUtmUrl(match[0], `inline URL "${match[0]}"`, filePath, errors);
+    validateUtmUrl(match[0], `inline URL "${match[0]}"`, expectedLang, filePath, errors);
   }
 
   for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
