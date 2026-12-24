@@ -225,8 +225,8 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(container.classList.contains('flex-col')).toBe(true);
     expect(container.classList.contains('lg:flex-row')).toBe(false);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
-    expect(code.classList.contains('whitespace-normal')).toBe(true);
-    expect(code.classList.contains('break-words')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(code.classList.contains('overflow-x-auto')).toBe(true);
   });
 
   it('keeps single-package compact mode inline on large screens without a 420px cap', () => {
@@ -243,7 +243,7 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
   });
 
-  it('wraps install commands cleanly with whitespace-normal and break-words instead of clipping', () => {
+  it('keeps install commands on one scrollable line with whitespace-nowrap and overflow-x-auto', () => {
     const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
     fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
     fixture.detectChanges();
@@ -252,8 +252,26 @@ describe('PackageManagerSwitcherComponent', () => {
       '[data-testid="install-command"]',
     ) as HTMLElement;
     expect(code).toBeTruthy();
-    expect(code.classList.contains('whitespace-normal')).toBe(true);
-    expect(code.classList.contains('break-words')).toBe(true);
-    expect(code.classList.contains('whitespace-nowrap')).toBe(false);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(code.classList.contains('overflow-x-auto')).toBe(true);
+    expect(code.classList.contains('whitespace-normal')).toBe(false);
+    expect(code.classList.contains('break-words')).toBe(false);
+  });
+
+  it('makes the install command keyboard-focusable via ScrollableRegionDirective when overflowing', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+
+    const code = fixture.nativeElement.querySelector('code') as HTMLElement;
+    Object.defineProperty(code, 'scrollWidth', { value: 420, configurable: true });
+    Object.defineProperty(code, 'clientWidth', { value: 240, configurable: true });
+
+    fixture.detectChanges();
+
+    expect(code.getAttribute('tabindex')).toBe('0');
+    expect(code.getAttribute('role')).toBe('region');
+    expect(code.getAttribute('aria-label')).toBe(
+      'Install command for @angular-helpers/browser-web-apis',
+    );
   });
 });
