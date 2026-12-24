@@ -215,7 +215,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             }
           </div>
 
-          @if (search.searching()) {
+          @if (search.searching() || isPendingQuery()) {
             <div class="search-progress-bar"></div>
           }
 
@@ -311,6 +311,27 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     >
                   </a>
                 }
+              </div>
+            } @else if (hasQuery && isPendingQuery()) {
+              <div class="py-2 px-1.5 space-y-2" aria-busy="true" data-search-loading>
+                <div class="pb-1 flex items-center justify-between">
+                  <span
+                    class="text-[11px] font-semibold tracking-[0.08em] uppercase text-base-content/70"
+                  >
+                    Searching…
+                  </span>
+                </div>
+                <div class="space-y-1.5" aria-hidden="true">
+                  @for (row of [1, 2, 3]; track row) {
+                    <div class="p-3 rounded-xl border border-base-content/10 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <div class="h-4 w-36 rounded bg-base-content/10 animate-pulse"></div>
+                        <div class="h-4 w-14 rounded bg-base-content/10 animate-pulse"></div>
+                      </div>
+                      <div class="h-3 w-4/5 rounded bg-base-content/10 animate-pulse"></div>
+                    </div>
+                  }
+                </div>
               </div>
             } @else if (hasQuery) {
               <div class="py-6 px-2 space-y-6">
@@ -556,6 +577,14 @@ export class SearchModalComponent {
     computation: (): string => 'all',
   });
 
+  readonly isPendingQuery = computed(() => {
+    const normalizedQuery = this.search.query().toLowerCase().trim();
+    if (!normalizedQuery) {
+      return false;
+    }
+    return this.search.searching() || this.search.settledQuery() !== normalizedQuery;
+  });
+
   readonly filteredResults = computed<SearchResult[]>(() => {
     const allResults = this.search.results();
     const category = this.selectedCategory();
@@ -596,7 +625,7 @@ export class SearchModalComponent {
 
     // Announce search result counts and empty states via role="status"
     effect(() => {
-      if (!this.search.isOpen() || this.search.searching()) {
+      if (!this.search.isOpen() || this.isPendingQuery()) {
         return;
       }
       const query = this.search.query().trim();
@@ -717,7 +746,7 @@ export class SearchModalComponent {
         return 'bg-warning/10 text-warning border-warning/30';
       case 'guide':
       case 'blog':
-        return 'bg-secondary/10 text-secondary border-secondary/30';
+        return 'bg-secondary/10 text-badge-secondary-text border-secondary/30';
       default:
         return this.getTypeClass(res.type);
     }

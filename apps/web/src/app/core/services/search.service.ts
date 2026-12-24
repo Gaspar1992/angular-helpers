@@ -39,6 +39,12 @@ export class SearchService {
   readonly isOpen = signal(false);
   readonly query = signal('');
   readonly searching = signal(false);
+  private readonly settledQueryState = signal('');
+  readonly settledQuery = this.settledQueryState.asReadonly();
+
+  private normalizeQuery(q: string): string {
+    return q.toLowerCase().trim();
+  }
 
   private enginePromise: Promise<LoadedSearchEngine> | null = null;
   private v21ExcludedRoutesPromise: Promise<ReadonlySet<string>> | null = null;
@@ -110,22 +116,57 @@ export class SearchService {
 
   private readonly rawResults = toSignal(
     toObservable(this.query).pipe(
+      tap((q) => {
+        const normalized = this.normalizeQuery(q);
+        if (!normalized) {
+          this.searching.set(false);
+          this.settledQueryState.set('');
+          return;
+        }
+        this.searching.set(normalized !== this.settledQueryState());
+      }),
       debounceTime(150),
-      distinctUntilChanged(),
+      distinctUntilChanged(
+        (prev, curr) => prev === curr && this.normalizeQuery(curr) === this.settledQueryState(),
+      ),
       switchMap((q) => {
-        const query = q.toLowerCase().trim();
+        const query = this.normalizeQuery(q);
         if (!query) {
+          this.settledQueryState.set('');
+          this.searching.set(false);
           return of([]);
         }
         this.searching.set(true);
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
-          tap(() => this.searching.set(false)),
+          tap(() => {
+            const current = this.normalizeQuery(this.query());
+            if (!current) {
+              this.settledQueryState.set('');
+              this.searching.set(false);
+              return;
+            }
+            this.settledQueryState.set(query);
+            this.searching.set(current !== query);
+          }),
           catchError((error) => {
             // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
+            const current = this.normalizeQuery(this.query());
+            if (!current) {
+              this.settledQueryState.set('');
+              this.searching.set(false);
+            } else {
+              this.settledQueryState.set(query);
+              this.searching.set(current !== query);
+            }
             return of([]);
           }),
-          finalize(() => this.searching.set(false)),
+          finalize(() => {
+            const current = this.normalizeQuery(this.query());
+            if (!current || current === this.settledQueryState()) {
+              this.searching.set(false);
+            }
+          }),
         );
       }),
     ),
