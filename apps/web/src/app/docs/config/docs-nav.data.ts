@@ -194,6 +194,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'linkedQueryParam',
+            route: '/docs/core/linked-query-param',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
