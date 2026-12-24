@@ -13,12 +13,12 @@ tags:
     'migration',
   ]
 package: 'none'
-excerpt: 'Everything in the December 2026 release wave across all 8 @angular-helpers/* packages: why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.'
+excerpt: 'Everything in the December 2026 release wave across 8 updated packages in the 9-package @angular-helpers/* suite (while @angular-helpers/schematics stays at 1.0.0): why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.'
 ---
 
 # Angular Helpers `22.4` to `22.12`: Tree-Shaking, DI Primitives, and Breaking API Cleanup
 
-This release wave ships accumulated improvements across all **8 core `@angular-helpers/*` packages** — from stricter tree-shaking and composable providers to overdue API cleanups, signal performance tuning, and a rebuilt docs and demo experience.
+This release wave ships accumulated improvements across **8 updated packages in the 9-package `@angular-helpers/*` suite** (while `@angular-helpers/schematics` stays at `1.0.0`) — from stricter tree-shaking and composable providers to overdue API cleanups, signal performance tuning, and a rebuilt docs and demo experience.
 
 ---
 

@@ -46,7 +46,7 @@ describe('BlogPostComponent', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    window.localStorage.removeItem('ah-preferred-pm');
+    localStorage.clear();
     announceMock = vi.fn();
     writeTextMock = vi.fn().mockResolvedValue(undefined);
     searchOpenMock = vi.fn();
@@ -79,7 +79,7 @@ describe('BlogPostComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    window.localStorage.removeItem('ah-preferred-pm');
+    localStorage.clear();
     Object.defineProperty(navigator, 'clipboard', {
       value: originalClipboard,
       configurable: true,
@@ -647,7 +647,7 @@ describe('BlogPostComponent', () => {
     expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=zero-copy');
   });
 
-  it('renders compact sidebar and mobile install cards synced with PackageManagerService and LiveAnnouncer feedback', async () => {
+  it('renders synchronized compact package switchers in sidebar, mobile bar, and bottom CTA with persistence and LiveAnnouncer feedback', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -665,42 +665,68 @@ describe('BlogPostComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
     const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
+    const bottomCta = el.querySelector('section[aria-labelledby="try-install-heading"]');
+
     expect(sidebarCard).not.toBeNull();
     expect(mobileBar).not.toBeNull();
-    expect(sidebarCard?.textContent).toContain('pnpm');
-    expect(sidebarCard?.textContent).toContain('pnpm add @angular-helpers/worker-http');
-    expect(mobileBar?.textContent).toContain('pnpm add @angular-helpers/worker-http');
+    expect(bottomCta).not.toBeNull();
+
+    expect(sidebarCard?.querySelector('app-package-manager-switcher')).not.toBeNull();
+    expect(mobileBar?.querySelector('app-package-manager-switcher')).not.toBeNull();
+    expect(bottomCta?.querySelector('app-package-manager-switcher')).not.toBeNull();
+
+    // All three surfaces default to pnpm and contain no hardcoded "npm i" or "Copy npm i"
+    expect(el.textContent).not.toContain('Copy npm i');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/worker-http',
+    );
     expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
     expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
 
-    const mobileCopyBtn = el.querySelector<HTMLButtonElement>(
-      'section[data-purpose="mobile-install-bar"] button',
+    // Switching manager in the desktop sidebar updates all three surfaces and persists ah-preferred-pm
+    const sidebarTabs = Array.from(
+      sidebarCard?.querySelectorAll<HTMLButtonElement>('button[role="tab"]') ?? [],
     );
-    expect(mobileCopyBtn).not.toBeNull();
-    const idleMobileText = mobileCopyBtn?.textContent?.trim() ?? '';
-    const idleMobileLabel = mobileCopyBtn?.getAttribute('aria-label') ?? '';
-    expect(idleMobileText).toBe('Copy pnpm');
-    expect(idleMobileLabel.toLowerCase()).toContain(idleMobileText.toLowerCase());
+    expect(sidebarTabs.map((t) => t.textContent?.trim())).toEqual([
+      'ng add',
+      'pnpm',
+      'npm',
+      'yarn',
+      'bun',
+    ]);
+    sidebarTabs[3].click(); // yarn
+    fixture.detectChanges();
 
-    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+    expect(localStorage.getItem('ah-preferred-pm')).toBe('yarn');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('yarn add @angular-helpers/worker-http');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('yarn add @angular-helpers/worker-http');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'yarn add @angular-helpers/worker-http',
+    );
+
+    // Clicking copy in the desktop sidebar copies the active command and announces via LiveAnnouncerService
+    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy install command"]',
+    );
     expect(copyBtn).not.toBeNull();
     copyBtn?.click();
     await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/worker-http');
-    expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
-    expect(fixture.componentInstance.copiedInstall()).toBe(true);
-
-    const copiedMobileText = mobileCopyBtn?.textContent?.trim() ?? '';
-    const copiedMobileLabel = mobileCopyBtn?.getAttribute('aria-label') ?? '';
-    expect(copiedMobileText).toBe('Copied');
-    expect(copiedMobileLabel.toLowerCase()).toContain(copiedMobileText.toLowerCase());
-
-    vi.advanceTimersByTime(2000);
-    fixture.detectChanges();
-    expect(fixture.componentInstance.copiedInstall()).toBe(false);
-    expect(mobileCopyBtn?.textContent?.trim()).toBe('Copy pnpm');
+    expect(writeTextMock).toHaveBeenCalledWith('yarn add @angular-helpers/worker-http');
+    expect(announceMock).toHaveBeenCalledWith('yarn install command copied to clipboard');
 
     // Mobile TOC disclosure is collapsed by default
     const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]');
@@ -740,46 +766,56 @@ describe('BlogPostComponent', () => {
 
       const expectedCommand = expectedCommands[pm];
       const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
-      const mobileCode = mobileBar?.querySelector('code');
-      const mobileBtn = mobileBar?.querySelector<HTMLButtonElement>('button');
+      const mobileCode = mobileBar?.querySelector('[data-testid="mobile-install-command"]');
+      const mobileCopyBtn = mobileBar?.querySelector<HTMLButtonElement>(
+        'button[aria-label="Copy install command"]',
+      );
       const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
-      const sidebarCode = sidebarCard?.querySelector('code');
-      const sidebarBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+      const sidebarCode = sidebarCard?.querySelector('[data-testid="sidebar-install-command"]');
+      const sidebarActiveTab = sidebarCard?.querySelector<HTMLButtonElement>(
+        'button[role="tab"][aria-selected="true"]',
+      );
 
-      expect(fixture.componentInstance.copiedInstall()).toBe(false);
       expect(mobileCode?.textContent?.trim()).toBe(expectedCommand);
-      expect(mobileBtn?.textContent?.trim()).toBe(`Copy ${pm}`);
-      expect(mobileBtn?.getAttribute('aria-label')).toBe(
-        `Copy ${pm} install command for @angular-helpers/worker-http`,
-      );
-      expect(sidebarCard?.textContent).toContain(pm);
+      expect(mobileCopyBtn?.textContent?.trim()).toBe('Copy');
+      expect(sidebarActiveTab?.textContent?.trim()).toBe(pm);
       expect(sidebarCode?.textContent?.trim()).toBe(expectedCommand);
-      expect(sidebarBtn?.getAttribute('aria-label')).toBe(
-        `Copy ${pm} install command for @angular-helpers/worker-http`,
-      );
 
       writeTextMock.mockClear();
       announceMock.mockClear();
 
-      mobileBtn?.click();
+      mobileCopyBtn?.click();
+      await Promise.resolve();
+      await Promise.resolve();
       await Promise.resolve();
       fixture.detectChanges();
 
       expect(writeTextMock).toHaveBeenCalledWith(expectedCommand);
       expect(announceMock).toHaveBeenCalledWith(`${pm} install command copied to clipboard`);
-      expect(fixture.componentInstance.copiedInstall()).toBe(true);
+      expect(mobileCopyBtn?.textContent?.trim()).toBe('Copied');
     }
 
-    // Switching package manager resets copiedInstall immediately
+    // Switching package manager resets copied state immediately
     pmService.setPackageManager('yarn');
     fixture.detectChanges();
-    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+    expect(
+      el
+        .querySelector(
+          '[data-purpose="mobile-install-bar"] button[aria-label="Copy install command"]',
+        )
+        ?.textContent?.trim(),
+    ).toBe('Copy');
 
-    // Copying and then switching to a post with a different related package also resets copiedInstall
-    el.querySelector<HTMLButtonElement>('aside [data-purpose="install-card"] button')?.click();
+    // Copying and then switching to a post with a different related package also resets copied state
+    const sidebarCopyBtn = el.querySelector<HTMLButtonElement>(
+      'aside [data-purpose="install-card"] button[aria-label="Copy install command"]',
+    );
+    sidebarCopyBtn?.click();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
     fixture.detectChanges();
-    expect(fixture.componentInstance.copiedInstall()).toBe(true);
+    expect(sidebarCopyBtn?.textContent?.trim()).toBe('Copied');
 
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -790,10 +826,20 @@ describe('BlogPostComponent', () => {
       },
     });
     fixture.detectChanges();
-    expect(fixture.componentInstance.copiedInstall()).toBe(false);
-    expect(el.querySelector('aside [data-purpose="install-card"] code')?.textContent?.trim()).toBe(
-      'yarn add @angular-helpers/core',
-    );
+    expect(
+      el
+        .querySelector(
+          'aside [data-purpose="install-card"] button[aria-label="Copy install command"]',
+        )
+        ?.textContent?.trim(),
+    ).toBe('Copy');
+    expect(
+      el
+        .querySelector(
+          'aside [data-purpose="install-card"] [data-testid="sidebar-install-command"]',
+        )
+        ?.textContent?.trim(),
+    ).toBe('yarn add @angular-helpers/core');
   });
 
   it('renders Continue reading section below Share footer with links to adjacent and related posts', () => {

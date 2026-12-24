@@ -1085,19 +1085,31 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       expect(layout.headingOverflow, `Overflowing headings on ${route}`).toEqual([]);
     }
 
-    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/) and default (/docs, blog) modes
+    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/, blog) and default (/docs, blog) modes
     for (const route of ['/', '/docs', '/blog/worker-http-v1-0']) {
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       await waitForFiniteAnimations(page);
 
-      const tabs = page.locator('app-package-manager-switcher [role="tablist"] [role="tab"]');
-      await expect(tabs).toHaveCount(5);
+      const switchers = page.locator('app-package-manager-switcher:visible');
+      const switcherCount = await switchers.count();
+      expect(switcherCount, `Visible switchers on ${route}`).toBeGreaterThanOrEqual(1);
 
-      for (let i = 0; i < 5; i++) {
-        const box = await tabs.nth(i).boundingBox();
-        expect(box?.width ?? 0, `Tab ${i} width on ${route}`).toBeGreaterThanOrEqual(24);
-        expect(box?.height ?? 0, `Tab ${i} height on ${route}`).toBeGreaterThanOrEqual(24);
+      for (let s = 0; s < switcherCount; s++) {
+        const tabs = switchers.nth(s).locator('[role="tablist"] [role="tab"]');
+        await expect(tabs).toHaveCount(5);
+
+        for (let i = 0; i < 5; i++) {
+          const box = await tabs.nth(i).boundingBox();
+          expect(
+            box?.width ?? 0,
+            `Switcher ${s} tab ${i} width on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+          expect(
+            box?.height ?? 0,
+            `Switcher ${s} tab ${i} height on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+        }
       }
     }
 

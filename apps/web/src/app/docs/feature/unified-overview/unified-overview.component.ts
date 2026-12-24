@@ -2,7 +2,11 @@ import { Component, DestroyRef, computed, effect, inject, input } from '@angular
 import { RouterLink } from '@angular/router';
 import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
+import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
+import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
+import { type DocsTocItem, deduplicateTocItems } from '../../../docs/shared/toc/docs-toc.utils';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { getNpmPackageUrl } from '../../config/getting-started.data';
 import {
@@ -38,94 +42,103 @@ export interface OverviewConfig {
   imports: [
     RouterLink,
     CodeBlockComponent,
+    DocsHeadingAnchorComponent,
     DocsPageHeaderComponent,
+    DocsTocComponent,
     PackageManagerSwitcherComponent,
   ],
+  providers: [DocsTocScrollSpyService],
   template: `
-    <div class="max-w-[900px] mx-auto py-12 sm:py-16">
-      <app-docs-page-header
-        [title]="config().npmPackage"
-        badge="npm"
-        badgeVariant="npm"
-        [badgeHref]="npmUrl()"
-        [badgeAriaLabel]="
-          'npm — view ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'
-        "
-        [lead]="config().lead"
-        [showShareActions]="true"
-        [shareUrl]="'/docs/' + config().packageName"
-      />
+    <div class="max-w-[900px] xl:max-w-[1160px] mx-auto py-8 sm:py-12">
+      <div class="xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start">
+        <div class="min-w-0">
+          <app-docs-page-header
+            [title]="config().npmPackage"
+            badge="npm"
+            badgeVariant="npm"
+            [badgeHref]="npmUrl()"
+            [badgeAriaLabel]="
+              'npm — view ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'
+            "
+            [lead]="config().lead"
+            [showShareActions]="true"
+            [shareUrl]="'/docs/' + config().packageName"
+          />
 
-      <div class="mt-6 mb-8">
-        <app-package-manager-switcher [pkg]="config().npmPackage" />
-      </div>
-
-      @if (config().serviceGroups.length > 1) {
-        <nav
-          aria-label="On this page"
-          class="flex flex-wrap items-center gap-2 mb-8 text-xs font-bold"
-        >
-          <span class="uppercase tracking-widest text-text-muted mr-1">On this page:</span>
-          @for (group of config().serviceGroups; track group.label) {
-            <a
-              [routerLink]="[]"
-              [fragment]="'group-' + groupId(group.label)"
-              queryParamsHandling="preserve"
-              class="px-3 py-1 rounded-full bg-base-200 border border-border-subtle text-base-content/70 hover:text-primary hover:border-primary/40 no-underline transition-colors"
-            >
-              {{ group.icon }} {{ group.label }}
-            </a>
-          }
-        </nav>
-      }
-
-      <div class="my-10">
-        <app-code-block
-          [language]="config().providerLanguage ?? 'ts'"
-          [filename]="config().providerFilename ?? 'main.ts'"
-          [code]="config().providerExample"
-        />
-      </div>
-
-      @for (group of config().serviceGroups; track group.label) {
-        <section class="mt-16 scroll-mt-20" [id]="'group-' + groupId(group.label)">
-          <h2
-            class="text-2xl font-black text-base-content flex items-center gap-4 mb-8 tracking-tight"
-          >
-            <div
-              class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 shadow-inner"
-            >
-              <span class="text-2xl leading-none">{{ group.icon }}</span>
-            </div>
-            {{ group.label }}
-          </h2>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            @for (service of group.items; track service.id) {
-              <a
-                [routerLink]="[service.id]"
-                queryParamsHandling="merge"
-                class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
-              >
-                <h3
-                  class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
-                >
-                  {{ service.name }}
-                </h3>
-                <p
-                  class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
-                  [innerHTML]="formatDescription(service.description)"
-                ></p>
-                <div
-                  class="flex items-center gap-1.5 text-primary text-sm font-bold mt-5 group-hover:translate-x-1 transition-transform"
-                >
-                  <span>Explore API</span>
-                  <span>→</span>
-                </div>
-              </a>
-            }
+          <div class="mt-6 mb-8">
+            <app-package-manager-switcher [pkg]="config().npmPackage" />
           </div>
-        </section>
-      }
+
+          @if (tocItems().length > 0) {
+            <app-docs-toc
+              variant="mobile"
+              [items]="tocItems()"
+              [activeId]="activeTocId()"
+              (itemSelect)="onTocItemSelect($event)"
+            />
+          }
+
+          <div class="my-10">
+            <app-code-block
+              [language]="config().providerLanguage ?? 'ts'"
+              [filename]="config().providerFilename ?? 'main.ts'"
+              [code]="config().providerExample"
+            />
+          </div>
+
+          @for (group of groupEntries(); track group.id) {
+            <section class="mt-16 scroll-mt-20 lg:scroll-mt-4" [id]="group.id">
+              <h2
+                class="text-2xl font-black text-base-content flex items-center gap-3 sm:gap-4 mb-8 tracking-tight group"
+              >
+                <div
+                  class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 shadow-inner shrink-0"
+                >
+                  <span class="text-2xl leading-none">{{ group.icon }}</span>
+                </div>
+                <span class="min-w-0">{{ group.label }}</span>
+                <app-docs-heading-anchor [fragment]="group.id" [label]="group.label" />
+              </h2>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                @for (service of group.items; track service.id) {
+                  <a
+                    [routerLink]="[service.id]"
+                    queryParamsHandling="merge"
+                    class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
+                  >
+                    <h3
+                      class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
+                    >
+                      {{ service.name }}
+                    </h3>
+                    <p
+                      class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
+                      [innerHTML]="formatDescription(service.description)"
+                    ></p>
+                    <div
+                      class="flex items-center gap-1.5 text-primary text-sm font-bold mt-5 group-hover:translate-x-1 transition-transform"
+                    >
+                      <span>Explore API</span>
+                      <span>→</span>
+                    </div>
+                  </a>
+                }
+              </div>
+            </section>
+          }
+        </div>
+
+        <div class="hidden xl:block xl:sticky xl:top-4 shrink-0">
+          @if (tocItems().length > 0) {
+            <app-docs-toc
+              variant="desktop"
+              [items]="tocItems()"
+              [activeId]="activeTocId()"
+              (itemSelect)="onTocItemSelect($event)"
+            />
+          }
+        </div>
+      </div>
     </div>
   `,
   styles: [],
@@ -135,8 +148,34 @@ export class UnifiedOverviewComponent {
   protected readonly npmUrl = computed(() => getNpmPackageUrl(this.config().npmPackage));
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: OverviewMarkdownData;
+
+  protected readonly activeTocId = this.tocScrollSpy.activeId;
+
+  protected readonly groupEntries = computed(() => {
+    const groups = this.config().serviceGroups;
+    const deduped = deduplicateTocItems(
+      groups.map((group) => ({
+        id: 'group-' + this.groupId(group.label),
+        label: group.label,
+        level: 2 as const,
+      })),
+    );
+    return groups.map((group, idx) => ({
+      ...group,
+      id: deduped[idx].id,
+    }));
+  });
+
+  protected readonly tocItems = computed<DocsTocItem[]>(() =>
+    this.groupEntries().map((group) => ({
+      id: group.id,
+      label: group.label,
+      level: 2 as const,
+    })),
+  );
 
   constructor() {
     effect(() => {
@@ -156,11 +195,17 @@ export class UnifiedOverviewComponent {
       this.docsMarkdown.register(entry);
     });
 
+    this.tocScrollSpy.connect(this.tocItems);
+
     this.destroyRef.onDestroy(() => {
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
     });
+  }
+
+  protected onTocItemSelect(id: string): void {
+    this.tocScrollSpy.selectHeading(id);
   }
 
   protected groupId(label: string): string {

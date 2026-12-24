@@ -1,9 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { provideOpenLayers, type OlFeature } from './providers';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
 import { OlTimeService } from '../services/time.service';
-import { Injector } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  Injector,
+  provideEnvironmentInitializer,
+} from '@angular/core';
 
 describe('provideOpenLayers', () => {
   it('should provide OlMapService, OlZoneHelper, and OlTimeService by default', () => {
@@ -37,5 +42,19 @@ describe('provideOpenLayers', () => {
 
     const customService = injector.get(CustomFeatureService);
     expect(customService).toBeInstanceOf(CustomFeatureService);
+  });
+
+  it('should accept EnvironmentProviders such as provideEnvironmentInitializer in OlFeature.providers', () => {
+    const initSpy = vi.fn();
+    const envFeature: OlFeature<'projections'> = {
+      kind: 'projections',
+      providers: [provideEnvironmentInitializer(initSpy)],
+    };
+
+    const parent = Injector.create({ providers: [] }) as EnvironmentInjector;
+    const injector = createEnvironmentInjector([provideOpenLayers(envFeature)], parent);
+
+    expect(initSpy).toHaveBeenCalledOnce();
+    injector.destroy();
   });
 });

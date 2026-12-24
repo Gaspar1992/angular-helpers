@@ -9,7 +9,7 @@ import proj4 from 'proj4';
 
 describe('withProjections', () => {
   it('registers custom projections and their extents using proj4', () => {
-    // Set up test bed to trigger ENVIRONMENT_INITIALIZER
+    // Set up test bed to trigger environment initializer
     TestBed.configureTestingModule({
       providers: [
         provideOpenLayers(
@@ -24,7 +24,7 @@ describe('withProjections', () => {
       ],
     });
 
-    // Inject EnvironmentInjector to trigger ENVIRONMENT_INITIALIZER
+    // Inject EnvironmentInjector to trigger environment initializer
     TestBed.inject(EnvironmentInjector);
 
     const proj = getProjection('EPSG:25830');
