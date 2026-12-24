@@ -143,36 +143,31 @@ function normalizeRanges(ranges: readonly CharRange[]): CharRange[] {
   if (len === 0) return [];
   if (len === 1) return [ranges[0]];
 
-  let isSorted = true;
-  let isNormalized = true;
+  let alreadyNormalized = true;
+  let prevEnd = ranges[0][1];
   for (let i = 1; i < len; i++) {
-    const prev = ranges[i - 1];
-    const cur = ranges[i];
-    if (cur[0] <= prev[1] + 1) {
-      isNormalized = false;
-      if (cur[0] < prev[0] || (cur[0] === prev[0] && cur[1] < prev[1])) {
-        isSorted = false;
-        break;
-      }
+    const r = ranges[i];
+    if (r[0] <= prevEnd + 1) {
+      alreadyNormalized = false;
+      break;
     }
+    prevEnd = r[1];
   }
-  if (isNormalized) {
+  if (alreadyNormalized) {
     return ranges.slice();
   }
 
-  const sorted = isSorted ? ranges : [...ranges].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const sorted = ranges.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const merged: CharRange[] = [sorted[0]];
-  for (let i = 1; i < len; i++) {
-    const cur = sorted[i];
-    const start = cur[0];
-    const end = cur[1];
+  for (let i = 1; i < sorted.length; i++) {
+    const [start, end] = sorted[i];
     const last = merged[merged.length - 1];
     if (start <= last[1] + 1) {
       if (end > last[1]) {
         merged[merged.length - 1] = [last[0], end];
       }
     } else {
-      merged.push(cur);
+      merged.push(sorted[i]);
     }
   }
   return merged;
@@ -202,33 +197,25 @@ function appendRanges(target: CharRange[], source: CharSet): void {
 
 function unionCharSets(a: CharSet, b: CharSet): CharSet {
   if (a.length === 0) return b;
-  if (b.length === 0 || a === b) return a;
+  if (b.length === 0) return a;
+  if (a === b) return a;
   const merged: CharRange[] = [];
   let i = 0;
   let j = 0;
-  const aLen = a.length;
-  const bLen = b.length;
-  while (i < aLen || j < bLen) {
+  while (i < a.length || j < b.length) {
     let next: CharRange;
-    if (
-      j >= bLen ||
-      (i < aLen && (a[i][0] < b[j][0] || (a[i][0] === b[j][0] && a[i][1] <= b[j][1])))
-    ) {
+    if (j >= b.length || (i < a.length && a[i][0] <= b[j][0])) {
       next = a[i++];
     } else {
       next = b[j++];
     }
-    if (merged.length === 0) {
-      merged.push(next);
-    } else {
-      const last = merged[merged.length - 1];
-      if (next[0] <= last[1] + 1) {
-        if (next[1] > last[1]) {
-          merged[merged.length - 1] = [last[0], next[1]];
-        }
-      } else {
-        merged.push(next);
+    const lastIdx = merged.length - 1;
+    if (lastIdx >= 0 && next[0] <= merged[lastIdx][1] + 1) {
+      if (next[1] > merged[lastIdx][1]) {
+        merged[lastIdx] = [merged[lastIdx][0], next[1]];
       }
+    } else {
+      merged.push(next);
     }
   }
   return merged;
@@ -907,18 +894,20 @@ function hasOverlappingIntervals(ranges: CharRange[]): boolean {
   if (len <= 1) {
     return false;
   }
+
   let isSorted = true;
+  let prevStart = ranges[0][0];
   let maxEnd = ranges[0][1];
   for (let i = 1; i < len; i++) {
-    const start = ranges[i][0];
-    const end = ranges[i][1];
-    if (start < ranges[i - 1][0]) {
+    const [start, end] = ranges[i];
+    if (start < prevStart) {
       isSorted = false;
       break;
     }
     if (start <= maxEnd) {
       return true;
     }
+    prevStart = start;
     if (end > maxEnd) {
       maxEnd = end;
     }
@@ -926,11 +915,11 @@ function hasOverlappingIntervals(ranges: CharRange[]): boolean {
   if (isSorted) {
     return false;
   }
+
   ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   maxEnd = ranges[0][1];
   for (let i = 1; i < len; i++) {
-    const start = ranges[i][0];
-    const end = ranges[i][1];
+    const [start, end] = ranges[i];
     if (start <= maxEnd) {
       return true;
     }
@@ -969,23 +958,6 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
   const leadingQuantifiersCache = new Map<RegexAstNode, readonly QuantifierNode[]>();
 
   const canMatchEmpty = (node: RegexAstNode): boolean => {
-    switch (node.type) {
-      case 'CharClass':
-      case 'Dot':
-      case 'Literal':
-      case 'Shorthand':
-        return false;
-      case 'Assertion':
-      case 'Backreference':
-        return true; // Conservative: captured group may have matched empty
-      case 'Sequence':
-        if (node.elements.length === 1) {
-          return canMatchEmpty(node.elements[0]);
-        }
-        break;
-      default:
-        break;
-    }
     const cached = canMatchEmptyCache.get(node);
     if (cached !== undefined) {
       return cached;
@@ -1018,33 +990,24 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
       case 'Group':
         result = canMatchEmpty(node.body);
         break;
+      case 'Assertion':
+        result = true;
+        break;
+      case 'Backreference':
+        result = true; // Conservative: captured group may have matched empty
+        break;
+      case 'CharClass':
+      case 'Dot':
+      case 'Literal':
+      case 'Shorthand':
+        result = false;
+        break;
     }
     canMatchEmptyCache.set(node, result);
     return result;
   };
 
   const firstChars = (node: RegexAstNode): CharSet => {
-    switch (node.type) {
-      case 'Assertion':
-        return [];
-      case 'CharClass':
-        return node.charSet;
-      case 'Dot':
-        return DOT_RANGES;
-      case 'Literal':
-        return [[node.codePoint, node.codePoint]];
-      case 'Shorthand':
-        return shorthandCharSet(node.kind);
-      case 'Backreference':
-        return ANY_CHAR_RANGES;
-      case 'Sequence':
-        if (node.elements.length === 1) {
-          return firstChars(node.elements[0]);
-        }
-        break;
-      default:
-        break;
-    }
     const cached = firstCharsCache.get(node);
     if (cached !== undefined) {
       return cached;
@@ -1052,29 +1015,22 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     let result: CharSet;
     switch (node.type) {
       case 'Disjunction': {
-        const alts = node.alternatives;
-        if (alts.length === 1) {
-          result = firstChars(alts[0]);
+        if (node.alternatives.length === 1) {
+          result = firstChars(node.alternatives[0]);
         } else {
           const ranges: CharRange[] = [];
-          for (let i = 0; i < alts.length; i++) {
-            const alt = alts[i];
-            if (
-              alt.type === 'Sequence' &&
-              alt.elements.length === 1 &&
-              alt.elements[0].type === 'Literal'
-            ) {
-              const cp = alt.elements[0].codePoint;
-              ranges.push([cp, cp]);
-            } else {
-              appendRanges(ranges, firstChars(alt));
-            }
+          for (let i = 0; i < node.alternatives.length; i++) {
+            appendRanges(ranges, firstChars(node.alternatives[i]));
           }
           result = normalizeRanges(ranges);
         }
         break;
       }
       case 'Sequence': {
+        if (node.elements.length === 1) {
+          result = firstChars(node.elements[0]);
+          break;
+        }
         let single: CharSet | undefined;
         let ranges: CharRange[] | undefined;
         for (let i = 0; i < node.elements.length; i++) {
@@ -1111,33 +1067,30 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
       case 'Group':
         result = firstChars(node.body);
         break;
+      case 'Assertion':
+        result = [];
+        break;
+      case 'CharClass':
+        result = node.charSet;
+        break;
+      case 'Dot':
+        result = DOT_RANGES;
+        break;
+      case 'Literal':
+        result = [[node.codePoint, node.codePoint]];
+        break;
+      case 'Shorthand':
+        result = shorthandCharSet(node.kind);
+        break;
+      case 'Backreference':
+        result = ANY_CHAR_RANGES;
+        break;
     }
     firstCharsCache.set(node, result);
     return result;
   };
 
   const lastChars = (node: RegexAstNode): CharSet => {
-    switch (node.type) {
-      case 'Assertion':
-        return [];
-      case 'CharClass':
-        return node.charSet;
-      case 'Dot':
-        return DOT_RANGES;
-      case 'Literal':
-        return [[node.codePoint, node.codePoint]];
-      case 'Shorthand':
-        return shorthandCharSet(node.kind);
-      case 'Backreference':
-        return ANY_CHAR_RANGES;
-      case 'Sequence':
-        if (node.elements.length === 1) {
-          return lastChars(node.elements[0]);
-        }
-        break;
-      default:
-        break;
-    }
     const cached = lastCharsCache.get(node);
     if (cached !== undefined) {
       return cached;
@@ -1145,29 +1098,22 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
     let result: CharSet;
     switch (node.type) {
       case 'Disjunction': {
-        const alts = node.alternatives;
-        if (alts.length === 1) {
-          result = lastChars(alts[0]);
+        if (node.alternatives.length === 1) {
+          result = lastChars(node.alternatives[0]);
         } else {
           const ranges: CharRange[] = [];
-          for (let i = 0; i < alts.length; i++) {
-            const alt = alts[i];
-            if (
-              alt.type === 'Sequence' &&
-              alt.elements.length === 1 &&
-              alt.elements[0].type === 'Literal'
-            ) {
-              const cp = alt.elements[0].codePoint;
-              ranges.push([cp, cp]);
-            } else {
-              appendRanges(ranges, lastChars(alt));
-            }
+          for (let i = 0; i < node.alternatives.length; i++) {
+            appendRanges(ranges, lastChars(node.alternatives[i]));
           }
           result = normalizeRanges(ranges);
         }
         break;
       }
       case 'Sequence': {
+        if (node.elements.length === 1) {
+          result = lastChars(node.elements[0]);
+          break;
+        }
         let single: CharSet | undefined;
         let ranges: CharRange[] | undefined;
         for (let i = node.elements.length - 1; i >= 0; i--) {
@@ -1203,6 +1149,24 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
         break;
       case 'Group':
         result = lastChars(node.body);
+        break;
+      case 'Assertion':
+        result = [];
+        break;
+      case 'CharClass':
+        result = node.charSet;
+        break;
+      case 'Dot':
+        result = DOT_RANGES;
+        break;
+      case 'Literal':
+        result = [[node.codePoint, node.codePoint]];
+        break;
+      case 'Shorthand':
+        result = shorthandCharSet(node.kind);
+        break;
+      case 'Backreference':
+        result = ANY_CHAR_RANGES;
         break;
     }
     lastCharsCache.set(node, result);
@@ -1399,12 +1363,11 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
   const walk = (node: RegexAstNode, ctx: WalkContext): void => {
     switch (node.type) {
       case 'Disjunction': {
-        const alts = node.alternatives;
-        if (ctx.inRepeatingQuantifier && alts.length > 1) {
+        if (ctx.inRepeatingQuantifier && node.alternatives.length > 1) {
           let nullableCount = 0;
           let hasOverlap = false;
-          for (let i = 0; i < alts.length; i++) {
-            if (canMatchEmpty(alts[i])) {
+          for (let i = 0; i < node.alternatives.length; i++) {
+            if (canMatchEmpty(node.alternatives[i])) {
               nullableCount++;
               if (nullableCount >= 2) {
                 hasOverlap = true;
@@ -1414,18 +1377,8 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
           }
           if (!hasOverlap) {
             const allRanges: CharRange[] = [];
-            for (let i = 0; i < alts.length; i++) {
-              const alt = alts[i];
-              if (
-                alt.type === 'Sequence' &&
-                alt.elements.length === 1 &&
-                alt.elements[0].type === 'Literal'
-              ) {
-                const cp = alt.elements[0].codePoint;
-                allRanges.push([cp, cp]);
-              } else {
-                appendRanges(allRanges, firstChars(alt));
-              }
+            for (let i = 0; i < node.alternatives.length; i++) {
+              appendRanges(allRanges, firstChars(node.alternatives[i]));
             }
             hasOverlap = hasOverlappingIntervals(allRanges);
           }
@@ -1433,15 +1386,7 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
             findings.overlappingAlternations++;
           }
         }
-        for (let i = 0; i < alts.length; i++) {
-          const alt = alts[i];
-          if (
-            alt.type === 'Sequence' &&
-            alt.elements.length === 1 &&
-            alt.elements[0].type === 'Literal'
-          ) {
-            continue;
-          }
+        for (const alt of node.alternatives) {
           walk(alt, ctx);
         }
         break;
@@ -1623,31 +1568,25 @@ export function analyzeRegexAst(ast: DisjunctionNode): AstAnalysisFindings {
             }
           }
         }
-        if (ctx.inRepeatingQuantifier && elements.length > 0) {
-          if (elements.length === 1) {
-            walk(elements[0], ctx);
-          } else {
-            const elementFollows: CharSet[] = Array.from({ length: elements.length });
-            let runningFollow = ctx.followChars;
-            for (let i = elements.length - 1; i >= 0; i--) {
-              elementFollows[i] = runningFollow;
-              if (i > 0) {
-                const el = elements[i];
-                runningFollow = canMatchEmpty(el)
-                  ? unionCharSets(runningFollow, firstChars(el))
-                  : firstChars(el);
-              }
-            }
-            for (let i = 0; i < elements.length; i++) {
-              walk(elements[i], {
-                ...ctx,
-                followChars: elementFollows[i],
-              });
-            }
+        if (ctx.inRepeatingQuantifier && elements.length > 1) {
+          const elementFollows: CharSet[] = Array.from({ length: elements.length });
+          let runningFollow = ctx.followChars;
+          for (let i = elements.length - 1; i >= 0; i--) {
+            elementFollows[i] = runningFollow;
+            const el = elements[i];
+            runningFollow = canMatchEmpty(el)
+              ? unionCharSets(runningFollow, firstChars(el))
+              : firstChars(el);
+          }
+          for (let i = 0; i < elements.length; i++) {
+            walk(elements[i], {
+              ...ctx,
+              followChars: elementFollows[i],
+            });
           }
         } else {
-          for (const el of elements) {
-            walk(el, ctx);
+          for (let i = 0; i < elements.length; i++) {
+            walk(elements[i], ctx);
           }
         }
         break;

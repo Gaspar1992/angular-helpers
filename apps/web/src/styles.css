@@ -638,6 +638,17 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     }
   }
 
+  .demo-embedded-frame .demo-page {
+    max-width: none;
+    margin-inline: 0;
+    padding: 0;
+    animation: none;
+  }
+
+  .demo-embedded-frame app-demo-hero {
+    display: none;
+  }
+
   .demo-card {
     background: var(--ah-surface-glass);
     backdrop-filter: blur(16px);

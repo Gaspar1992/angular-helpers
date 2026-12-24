@@ -4,7 +4,7 @@ release: 22.8.0
 lang: en
 title: 'Decoupling offline HTTP sync queues with OfflineQueueStore in Web Workers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/worker-http.png'
 tags: ['Angular', 'WebWorkers', 'OfflineFirst', 'CleanArchitecture', 'TypeScript']
 ---
@@ -40,7 +40,7 @@ Architecture payoff:
 - Queue replay orchestration is 100% testable in milliseconds using `InMemoryQueueStore`.
 - Drop in a custom encrypted or OPFS-backed `OfflineQueueStore` without touching interceptor logic.
 
-Full release article & migration guide:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en
+Full Worker HTTP documentation & API reference:
+https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en
 
 #Angular #WebWorkers #OfflineFirst #CleanArchitecture #TypeScript

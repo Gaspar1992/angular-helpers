@@ -49,7 +49,35 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
           premier choice for modern, high-performance web applications.
         </p>
 
-        <div class="mt-8 max-w-4xl">
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <a
+            routerLink="/docs/api"
+            queryParamsHandling="merge"
+            data-testid="docs-landing-api-explorer-link"
+            class="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-xl bg-primary/15 border border-primary/40 text-sm font-bold text-primary hover:bg-primary/25 hover:border-primary/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-4 h-4 shrink-0"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+            </svg>
+            <span>Explore API Catalog ({{ totalApiCount }} APIs)</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <div class="mt-6 max-w-4xl">
           <app-package-manager-switcher
             [pkg]="packages[0].npmPackage"
             [packages]="packageOptions"
@@ -171,6 +199,10 @@ export class DocsLandingComponent {
     label: p.title ?? p.name,
     npmPackage: p.npmPackage,
   }));
+  protected readonly totalApiCount = DOCS_NAV_LIBRARIES.reduce(
+    (sum, lib) => sum + lib.sections.reduce((secSum, sec) => secSum + sec.items.length, 0),
+    0,
+  );
   protected readonly integrationCode = INTEGRATION_CODE;
   protected readonly copiedPkg = signal<string | null>(null);
   private copyResetTimer?: ReturnType<typeof setTimeout>;
