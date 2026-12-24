@@ -1,6 +1,6 @@
 # ⚡ @angular-helpers/core
 
-Shared signal primitives, worker pools, error boundaries, and platform utilities for modern zoneless Angular 22+ applications.
+Shared signal primitives, worker pools, error boundaries, and platform utilities for modern zoneless Angular 20–22 applications.
 
 ---
 
@@ -52,10 +52,53 @@ export class SearchBoxComponent {
 | `injectPlatform()`                       | **SSR / Platform** | SSR-safe access to `isBrowser`, `window`, and `document`.                                                             |
 | `injectWorkerPool(url, opts?)`           | **Workers**        | Typed Web Worker pool with timeout, queueing, and main-thread fallback.                                               |
 | `injectErrorBoundaryReporter()`          | **Resilience**     | Structured error reporting helper for Angular `@boundary` blocks.                                                     |
+| `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.        |
 | `@angular-helpers/core/router`           | **Router**         | Reactive `injectParams`, `injectQueryParams`, `injectRouteData`, `injectFragment`, and `injectNavigationEnd` signals. |
 | `@angular-helpers/core/rxjs-interop`     | **RxJS Interop**   | Optional tree-shakable `rxMethod` and `rxMutationSignal` for `HttpClient` and RxJS pipes.                             |
 | `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, and `withStorageSync` helpers.                                               |
 | `@angular-helpers/core/utils`            | **Utilities**      | Shared retry, assertion, and functional helpers.                                                                      |
+
+---
+
+## Reactive Forms Signal Bridge (`@angular-helpers/core/forms`)
+
+Bridge Angular Reactive Forms (`FormControl`, `FormGroup`, `FormArray`, `FormRecord`, and `AbstractControl`) to readonly Angular signals via `AbstractControl.events` from the tree-shakable `@angular-helpers/core/forms` secondary entry point (requires `@angular/forms` as an optional peer dependency; zero forms code is bundled when unused):
+
+```typescript
+import { Component, computed } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { debouncedSignal } from '@angular-helpers/core';
+import {
+  controlEventsSignal,
+  controlStateSignal,
+  controlStatusSignal,
+  controlValueSignal,
+} from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-profile-editor',
+  template: `
+    <p>Status: {{ status() }} (Valid: {{ state.valid() }}, Dirty: {{ state.dirty() }})</p>
+    <p>Debounced name: {{ debouncedName() }}</p>
+  `,
+})
+export class ProfileEditorComponent {
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    role: new FormControl({ value: 'editor', disabled: true }, { nonNullable: true }),
+  });
+
+  readonly rawValue = controlValueSignal(this.form, { raw: true });
+  readonly status = controlStatusSignal(this.form);
+  readonly state = controlStateSignal(this.form);
+  readonly latestEvent = controlEventsSignal(this.form);
+
+  readonly debouncedName = debouncedSignal(
+    computed(() => this.rawValue().name),
+    250,
+  );
+}
+```
 
 ---
 

@@ -133,6 +133,35 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         ],
       },
       {
+        title: 'Forms',
+        items: [
+          {
+            label: 'controlValueSignal',
+            route: '/docs/core/control-value-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlStatusSignal',
+            route: '/docs/core/control-status-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlStateSignal',
+            route: '/docs/core/control-state-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlEventsSignal',
+            route: '/docs/core/control-events-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
         title: 'Router',
         items: [
           {

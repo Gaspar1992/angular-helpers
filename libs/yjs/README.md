@@ -1,6 +1,6 @@
 # 🤝 @angular-helpers/yjs
 
-Reactive Angular 22+ Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
+Reactive Angular 20–22 Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
 
 ---
 
@@ -16,16 +16,20 @@ pnpm add @angular-helpers/yjs yjs
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { YjsDocService, YJS_DOC, provideYjsDoc, yjsMapSignal } from '@angular-helpers/yjs';
+import { JsonPipe } from '@angular/common';
+import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-collab-note',
+  imports: [JsonPipe],
   providers: [provideYjsDoc('room-42')],
   template: `<pre>{{ state() | json }}</pre>`,
 })
 export class CollabNoteComponent {
   private readonly doc = inject(YJS_DOC);
-  readonly state = yjsMapSignal<{ title: string }>(this.doc.getMap('meta'));
+  readonly state = yjsSignal<{ title: string }>(this.doc.getMap('meta'), {
+    initialValue: { title: 'Untitled' },
+  });
 }
 ```
 
@@ -33,15 +37,15 @@ export class CollabNoteComponent {
 
 ## Secondary Entry Points & Primitives
 
-| Primitive / Entry Point                             | Description                                                                            |
-| :-------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| `YjsDocService` / `provideYjsDoc(name?)`            | Lifecycle-managed default & named `Y.Doc` registry (`getDoc`, `hasDoc`, `destroyDoc`). |
-| `yjsMapSignal` / `yjsArraySignal` / `yjsTextSignal` | Bidirectional Angular Signals bound to Yjs shared types.                               |
-| `yjsUndoSignal`                                     | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).        |
-| `YjsTextDirective`                                  | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.         |
-| `@angular-helpers/yjs/websocket`                    | `YjsWebsocketService` with exponential backoff and status signals.                     |
-| `@angular-helpers/yjs/indexeddb`                    | `YjsIndexeddbService` for offline-first local CRDT persistence.                        |
-| `@angular-helpers/yjs/awareness`                    | Presence & cursor state signals via `YjsAwarenessService`.                             |
+| Primitive / Entry Point                            | Description                                                                                                            |
+| :------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| `YjsDocService` / `provideYjsDoc(name?, options?)` | Lifecycle-managed default & named `Y.Doc` registry with reference-counted teardown (`getDoc`, `hasDoc`, `destroyDoc`). |
+| `yjsSignal`                                        | Bidirectional Angular `WritableSignal` bound to `Y.Map`, `Y.Array`, or `Y.Text` shared types.                          |
+| `injectYjsUndoManager`                             | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).                                        |
+| `YjsTextDirective`                                 | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.                                         |
+| `@angular-helpers/yjs/websocket`                   | `injectYjsWebsocket` adapter for `y-websocket` with connection status and sync signals.                                |
+| `@angular-helpers/yjs/indexeddb`                   | `injectYjsIndexeddb` adapter for offline-first local CRDT persistence and hydration signals.                           |
+| `@angular-helpers/yjs/awareness`                   | SSR-safe presence & cursor state signals via `injectYjsAwareness`.                                                     |
 
 ---
 

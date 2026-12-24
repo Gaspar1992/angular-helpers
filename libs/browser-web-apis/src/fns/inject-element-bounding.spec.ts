@@ -175,16 +175,16 @@ describe('injectElementBounding', () => {
 
     TestBed.runInInjectionContext(() => {
       const ref = injectElementBounding(elSignal);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(ref.width()).toBe(0);
 
       elSignal.set(el1);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(ref.width()).toBe(100);
       expect(roObserve).toHaveBeenCalledWith(el1);
 
       elSignal.set(el2);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(roUnobserve).toHaveBeenCalledWith(el1);
       expect(roDisconnect).toHaveBeenCalledTimes(1);
       expect(roObserve).toHaveBeenCalledWith(el2);
@@ -192,7 +192,7 @@ describe('injectElementBounding', () => {
       expect(ref.top()).toBe(35);
 
       elSignal.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(ref.width()).toBe(0);
       expect(ref.top()).toBe(0);
     });
