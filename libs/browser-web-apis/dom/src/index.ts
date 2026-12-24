@@ -1,0 +1,51 @@
+// DOM & viewport signal helpers
+export {
+  injectClickOutside,
+  type ClickOutsideOptions,
+  type ClickOutsideIgnoreTarget,
+} from './fns/inject-click-outside';
+export { injectActiveElement, type ActiveElementOptions } from './fns/inject-active-element';
+export {
+  injectWindowSize,
+  type WindowSizeOptions,
+  type WindowSizeRef,
+} from './fns/inject-window-size';
+export {
+  injectElementBounding,
+  type ElementBoundingOptions,
+  type ElementBoundingRef,
+} from './fns/inject-element-bounding';
+export {
+  injectEventListener,
+  type InjectEventListenerOptions,
+  type EventListenerCleanup,
+  type EventTargetInput,
+} from './fns/inject-event-listener';
+export {
+  injectMediaQuery,
+  type MediaQueryOptions,
+  type MediaQueryRef,
+} from './fns/inject-media-query';
+export { injectBreakpoints, type BreakpointsOptions } from './fns/inject-breakpoints';
+export {
+  injectPreferredColorScheme,
+  type PreferredColorSchemeOptions,
+} from './fns/inject-preferred-color-scheme';
+export { injectReducedMotion, type ReducedMotionOptions } from './fns/inject-reduced-motion';
+export {
+  injectDocumentTitle,
+  type DocumentTitleOptions,
+  type DocumentTitleRef,
+} from './fns/inject-document-title';
+export {
+  injectMousePosition,
+  type MousePosition,
+  type MousePositionOptions,
+  type MousePositionRef,
+} from './fns/inject-mouse-position';
+export {
+  injectWindowScroll,
+  type ScrollPosition,
+  type WindowScrollOptions,
+  type WindowScrollRef,
+} from './fns/inject-window-scroll';

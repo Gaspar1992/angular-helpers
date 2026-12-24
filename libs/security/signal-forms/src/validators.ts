@@ -10,12 +10,12 @@ import {
   assessPasswordStrength,
   containsScriptInjection,
   containsSqlInjectionHints,
-  HibpService,
   type HtmlSanitizerOptions,
   isHtmlSafe,
   isUrlSafe,
   type PasswordScore,
-} from '@angular-helpers/security';
+} from '@angular-helpers/security/sanitization';
+import { HibpService } from '@angular-helpers/security/auth';
 
 /**
  * Options for {@link strongPassword}.

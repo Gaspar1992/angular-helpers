@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis';
+import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 
 export interface PaymentMethodConfig {
   supportedMethods: string;

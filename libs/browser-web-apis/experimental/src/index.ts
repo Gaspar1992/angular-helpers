@@ -8,21 +8,33 @@ export {
   type IdleDetectorOptions,
   type UserIdleState,
   type ScreenIdleState,
+} from './services/idle-detector.service';
+export {
   EyeDropperService,
+  type EyeDropperResult,
   type EyeDropperResult as ColorSelectionResult,
+} from './services/eye-dropper.service';
+export {
   BarcodeDetectorService,
   type BarcodeFormat,
   type DetectedBarcode,
+} from './services/barcode-detector.service';
+export {
   WebBluetoothService,
   type BluetoothRequestDeviceOptions,
   type BluetoothRemoteGATTServer,
+} from '@angular-helpers/browser-web-apis/hardware';
+export {
   CredentialManagementService,
   type PasswordCredentialData,
   type PublicKeyCredentialOptions,
   type CredentialResult,
-  injectIdleDetector,
-  type IdleDetectorRef,
-} from '@angular-helpers/browser-web-apis';
+} from './services/credential-management.service';
+
+// --- Signal inject* functions ---
+export { injectIdleDetector, type IdleDetectorRef } from './fns/inject-idle-detector';
+export { injectEyeDropper, type EyeDropperRef } from './fns/inject-eye-dropper';
+export { injectBarcodeDetector, type BarcodeDetectorRef } from './fns/inject-barcode-detector';
 
 export { WebUsbService, type UsbDeviceFilterDef, type UsbDeviceRef } from './web-usb.service';
 
