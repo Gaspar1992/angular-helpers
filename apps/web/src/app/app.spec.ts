@@ -7,11 +7,15 @@ import { App } from './app';
 import { SearchService } from './core/services/search.service';
 
 describe('App', () => {
-  it('does not import from the root @angular-helpers/browser-web-apis barrel', () => {
+  it('imports LiveAnnouncerService from /a11y and injectKeyStroke from @angular-helpers/browser-web-apis', () => {
     const appSource = readFileSync(resolve(process.cwd(), 'apps/web/src/app/app.ts'), 'utf-8');
 
-    expect(appSource).not.toMatch(/from\s+['"]@angular-helpers\/browser-web-apis['"]/);
-    expect(appSource).toMatch(/from\s+['"]@angular-helpers\/browser-web-apis\/a11y['"]/);
+    expect(appSource).toMatch(
+      /LiveAnnouncerService[\s\S]*from\s+['"]@angular-helpers\/browser-web-apis\/a11y['"]/,
+    );
+    expect(appSource).toMatch(
+      /injectKeyStroke[\s\S]*from\s+['"]@angular-helpers\/browser-web-apis['"]/,
+    );
   });
 
   it('creates the root shell and toggles search on Cmd/Ctrl+K', () => {
@@ -39,9 +43,19 @@ describe('App', () => {
     expect(nav?.nextElementSibling?.tagName.toLowerCase()).toBe('app-release-announcement-banner');
 
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
-    fixture.componentInstance.onWindowKeydown(event);
+    window.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    // Repeat events are deduplicated
+    const repeatEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      repeat: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(repeatEvent);
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 });

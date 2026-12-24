@@ -154,7 +154,7 @@ describe('SearchModalComponent', () => {
 
     // Non-Escape key does not close
     const otherKey = new KeyboardEvent('keydown', { key: 'a', cancelable: true });
-    fixture.componentInstance.onWindowKeydown(otherKey);
+    window.dispatchEvent(otherKey);
     expect(closeSpy).not.toHaveBeenCalled();
 
     // Clicking inside modal container does not close
@@ -165,20 +165,19 @@ describe('SearchModalComponent', () => {
 
     // Clicking directly on backdrop closes
     dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
     // Window Escape when closed is a no-op
     closeSpy.mockClear();
-    fixture.componentInstance.onWindowKeydown(
-      new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }),
-    );
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     expect(closeSpy).not.toHaveBeenCalled();
 
     // Window Escape when open closes and prevents default
     isOpen.set(true);
     fixture.detectChanges();
     const escEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-    fixture.componentInstance.onWindowKeydown(escEvent);
+    window.dispatchEvent(escEvent);
     expect(escEvent.defaultPrevented).toBe(true);
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });

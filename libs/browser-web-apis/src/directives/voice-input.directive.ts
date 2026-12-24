@@ -10,14 +10,12 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { NgControl } from '@angular/forms';
+import { injectKeyStroke } from '../fns/inject-key-stroke';
 import { injectSpeechRecognition } from '../fns/inject-speech-recognition';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Directive({
   selector: '[voiceInput]',
-  host: {
-    '(keydown)': 'handleKeyDown($event)',
-  },
 })
 export class VoiceInputDirective {
   private readonly platformId = inject(PLATFORM_ID);
@@ -33,6 +31,18 @@ export class VoiceInputDirective {
   private readonly isBrowser = isPlatformBrowser(this.platformId);
 
   constructor() {
+    injectKeyStroke(
+      (event) => event.altKey && event.code === this.voiceHotkey(),
+      (event) => {
+        event.preventDefault();
+        this.toggleSpeech();
+      },
+      {
+        target: this.elementRef,
+        dedupe: true,
+      },
+    );
+
     if (this.isBrowser) {
       effect(() => {
         const text = this.speech.transcript();
@@ -65,14 +75,6 @@ export class VoiceInputDirective {
           this.liveAnnouncer.announce(`Speech recognition error: ${err.message}`);
         }
       });
-    }
-  }
-
-  handleKeyDown(event: KeyboardEvent): void {
-    // Listen for Alt + hotkey combination
-    if (event.altKey && event.code === this.voiceHotkey()) {
-      event.preventDefault();
-      this.toggleSpeech();
     }
   }
 
