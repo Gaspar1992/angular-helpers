@@ -1,6 +1,6 @@
 # ⚡ Angular Helpers
 
-> Suite de utilidades **Angular 22+** lista para producción y diseñada para aplicaciones zoneless: APIs del navegador orientadas a Signals, seguridad cliente tree-shakable, almacenamiento en capas L1/L2, HTTP en Web Workers fuera del hilo principal, OpenLayers, CRDTs con Yjs y utilidades de testing.
+> Suite de utilidades **Angular 20–22** lista para producción y diseñada para aplicaciones zoneless: APIs del navegador orientadas a Signals, seguridad cliente tree-shakable, almacenamiento en capas L1/L2, HTTP en Web Workers fuera del hilo principal, OpenLayers, CRDTs con Yjs y utilidades de testing.
 
 🇪🇸 Español | 🇺🇸 [English](README.md)
 
@@ -13,22 +13,24 @@
 
 ## Paquetes publicados
 
-| Paquete                                                                | Propósito                                                                                                        | Docs                                                                       | Demo                                                                   |
-| :--------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| [`@angular-helpers/core`](libs/core/README.md)                         | Primitivas de Signals (`debouncedSignal`, `previousSignal`), `injectWorkerPool`, `injectPlatform`                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core)             | —                                                                      |
-| [`@angular-helpers/browser-web-apis`](libs/browser-web-apis/README.md) | APIs del navegador con Signals (`injectFullscreen`, `injectNotifications`, `injectWebShare`, observers, sensors) | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis) | [Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis) |
-| [`@angular-helpers/security`](libs/security/README.md)                 | `provideSecurity(with*())` tree-shakable, WebCrypto, worker ReDoS, `injectRateLimiter`, `injectSessionIdle`      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/security)         | [Demo](https://gaspar1992.github.io/angular-helpers/demo/security)     |
-| [`@angular-helpers/storage`](libs/storage/README.md)                   | Almacenamiento reactivo L1/L2, claves `Signal<string>`, `injectStorageResource`, `EntityStore` O(1)              | [Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)          | [Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)      |
-| [`@angular-helpers/worker-http`](libs/worker-http/README.md)           | `HttpClient` y `httpResource` de Angular fuera del hilo principal sobre Web Workers                              | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)      | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
-| [`@angular-helpers/openlayers`](libs/openlayers/README.md)             | Componentes standalone modulares para OpenLayers (`core`, `layers`, `controls`, `interactions`, `overlays`)      | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
-| [`@angular-helpers/yjs`](libs/yjs/README.md)                           | Signals reactivos para CRDTs de Yjs, `YjsDocService` multi-documento, sincronización WebSocket e IndexedDB       | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)              | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
-| [`@angular-helpers/testing`](libs/testing/README.md)                   | `render()` zoneless con `ComponentOutputs<T>` tipados, `getByRole`, `getByText`, `rerender()`                    | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)          | —                                                                      |
+| Paquete                                                                                                | Propósito                                                                                                                            | Docs                                                                        | Demo                                                                   |
+| :----------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| [`@angular-helpers/core`](libs/core/README.md)                                                         | Primitivas de Signals (`debouncedSignal`, `previousSignal`, `mutationSignal`, `historySignal`), `injectWorkerPool`, `injectPlatform` | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core)              | —                                                                      |
+| [`@angular-helpers/core/state`](libs/core/README.md#lightweight-signal-state-angular-helperscorestate) | Helpers ligeros y profundamente reactivos `signalState`, `patchState` y `withStorageSync`                                            | [Docs](https://gaspar1992.github.io/angular-helpers/docs/core/signal-state) | —                                                                      |
+| [`@angular-helpers/browser-web-apis`](libs/browser-web-apis/README.md)                                 | APIs del navegador con Signals (`injectFullscreen`, `injectNotifications`, `injectWebShare`, observers, sensors)                     | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis)  | [Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis) |
+| [`@angular-helpers/security`](libs/security/README.md)                                                 | `provideSecurity(with*())` tree-shakable, WebCrypto, worker ReDoS, `injectRateLimiter`, `injectSessionIdle`                          | [Docs](https://gaspar1992.github.io/angular-helpers/docs/security)          | [Demo](https://gaspar1992.github.io/angular-helpers/demo/security)     |
+| [`@angular-helpers/storage`](libs/storage/README.md)                                                   | Almacenamiento reactivo L1/L2, claves `Signal<string>`, `injectStorageResource`, `EntityStore` O(1)                                  | [Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)           | [Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)      |
+| [`@angular-helpers/worker-http`](libs/worker-http/README.md)                                           | `HttpClient` y `httpResource` de Angular fuera del hilo principal sobre Web Workers                                                  | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
+| [`@angular-helpers/openlayers`](libs/openlayers/README.md)                                             | Componentes standalone modulares para OpenLayers (`core`, `layers`, `controls`, `interactions`, `overlays`)                          | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)        | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
+| [`@angular-helpers/yjs`](libs/yjs/README.md)                                                           | Signals reactivos para CRDTs de Yjs, `YjsDocService` multi-documento, sincronización WebSocket e IndexedDB                           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)               | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
+| [`@angular-helpers/testing`](libs/testing/README.md)                                                   | `render()` zoneless con `ComponentOutputs<T>` tipados, `getByRole`, `getByText`, `rerender()`                                        | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)           | —                                                                      |
+| [`@angular-helpers/schematics`](libs/schematics/README.md)                                             | Schematics para Angular CLI (`ng-add`, `api-service`, `signal-store`)                                                                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)        | —                                                                      |
 
 ---
 
-## Inicio rápido (Angular 22+)
+## Inicio rápido (Angular 20–22)
 
-Cada uno de los 8 paquetes publicados incluye su propio schematic `ng-add` para Angular CLI:
+Cada uno de los 9 paquetes publicados incluye su propio schematic `ng-add` para Angular CLI:
 
 ```bash
 ng add @angular-helpers/browser-web-apis
@@ -39,6 +41,7 @@ ng add @angular-helpers/openlayers
 ng add @angular-helpers/yjs
 ng add @angular-helpers/core
 ng add @angular-helpers/testing
+ng add @angular-helpers/schematics
 ```
 
 ```typescript
