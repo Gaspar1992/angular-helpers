@@ -4,7 +4,7 @@ release: 22.8.0-router
 lang: es
 title: 'Enrutamiento con Signals en Angular sin boilerplate de ActivatedRoute'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core.png'
 tags: ['Angular', 'Angular22', 'Signals', 'Router', 'TypeScript']
 ---
@@ -41,6 +41,6 @@ Por qué elegir `@angular-helpers/core/router`:
 - Compatible con Angular 20, 21 y 22 LTS.
 
 Guía completa y ejemplos:
-https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router
+https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=es
 
 #Angular #Angular22 #Signals #Router #TypeScript
