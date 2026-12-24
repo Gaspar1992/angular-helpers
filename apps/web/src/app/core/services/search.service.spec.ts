@@ -430,7 +430,10 @@ describe('SearchService', () => {
 
     // Switching to v21 hides debounced-signal (since: v22) and web-bluetooth (experimental)
     versionService.setVersion(AngularVersion.v21);
-    expect(service.results().map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+    TestBed.flushEffects();
+    await vi.waitFor(() => {
+      expect(service.results().map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+    });
 
     // searchSuggestions also respects v21
     const suggestions = await service.searchSuggestions('signal');

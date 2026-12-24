@@ -21,7 +21,6 @@ import {
   type HighlightSegment,
 } from '../../../core/search/search-utils';
 import { PACKAGES } from '../../../core/config/packages.data';
-import { DOCS_NAV_LIBRARIES } from '../../../docs/config/docs-nav.data';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
@@ -47,10 +46,10 @@ interface PackageFilterChip {
 
 const PACKAGE_FILTER_CHIPS: readonly PackageFilterChip[] = [
   { id: 'all', label: 'All Packages' },
-  ...DOCS_NAV_LIBRARIES.map((lib) => ({ id: lib.id, label: lib.label })),
+  ...PACKAGES.map((pkg) => ({ id: pkg.name, label: pkg.title ?? pkg.name })),
 ];
 
-const KNOWN_PACKAGE_IDS = new Set(DOCS_NAV_LIBRARIES.map((lib) => lib.id));
+const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
 @Component({
   selector: 'app-search-modal',

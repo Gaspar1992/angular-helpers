@@ -42,7 +42,7 @@ describe('DOCS_ROUTES and docsDetailTitleResolver', () => {
       expect(route.title).toBe(docsDetailTitleResolver);
     }
 
-    expect(overviewRoutes.length).toBe(10);
+    expect(overviewRoutes.length).toBe(11);
     for (const route of overviewRoutes) {
       expect(typeof route.title).toBe('string');
     }

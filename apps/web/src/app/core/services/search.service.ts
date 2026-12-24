@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -11,7 +11,6 @@ import {
   tap,
 } from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
-import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { AngularVersion, DocsVersionService } from '../../docs/services/docs-version.service';
 import type {
   SearchFilterCategory,
@@ -21,16 +20,6 @@ import type {
 } from '../search/search-index';
 
 export type { SearchFilterCategory, SearchResult, SearchResultKind };
-
-const V21_EXCLUDED_DOC_ROUTES: ReadonlySet<string> = new Set(
-  DOCS_NAV_LIBRARIES.flatMap((lib) =>
-    lib.sections.flatMap((section) =>
-      section.items
-        .filter((item) => item.experimental || item.since === AngularVersion.v22)
-        .map((item) => item.route),
-    ),
-  ),
-);
 
 interface LoadedSearchEngine {
   index: SearchIndexEntry[];
@@ -52,6 +41,35 @@ export class SearchService {
   readonly searching = signal(false);
 
   private enginePromise: Promise<LoadedSearchEngine> | null = null;
+  private v21ExcludedRoutesPromise: Promise<ReadonlySet<string>> | null = null;
+  private readonly v21ExcludedRoutes = signal<ReadonlySet<string> | null>(null);
+
+  constructor() {
+    effect(() => {
+      if (this.docsVersion.version() === AngularVersion.v21) {
+        void this.ensureV21ExcludedRoutes();
+      }
+    });
+  }
+
+  private ensureV21ExcludedRoutes(): Promise<ReadonlySet<string>> {
+    if (!this.v21ExcludedRoutesPromise) {
+      this.v21ExcludedRoutesPromise = import('../../docs/config/docs-nav.data').then((mod) => {
+        const excluded = new Set(
+          mod.DOCS_NAV_LIBRARIES.flatMap((lib) =>
+            lib.sections.flatMap((section) =>
+              section.items
+                .filter((item) => item.experimental || item.since === AngularVersion.v22)
+                .map((item) => item.route),
+            ),
+          ),
+        );
+        this.v21ExcludedRoutes.set(excluded);
+        return excluded;
+      });
+    }
+    return this.v21ExcludedRoutesPromise;
+  }
 
   private loadSearchEngine(): Promise<LoadedSearchEngine> {
     if (!this.enginePromise) {
@@ -115,7 +133,11 @@ export class SearchService {
   );
 
   readonly results = computed<SearchResult[]>(() =>
-    this.filterResultsForVersion(this.rawResults(), this.docsVersion.version()),
+    this.filterResultsForVersion(
+      this.rawResults(),
+      this.docsVersion.version(),
+      this.v21ExcludedRoutes(),
+    ),
   );
 
   open(): void {
@@ -143,7 +165,9 @@ export class SearchService {
     }
     try {
       const results = await this.pool.execute<SearchResult[]>('search', { q: query, limit });
-      return this.filterResultsForVersion(results, this.docsVersion.version());
+      const version = this.docsVersion.version();
+      const excluded = version === AngularVersion.v21 ? await this.ensureV21ExcludedRoutes() : null;
+      return this.filterResultsForVersion(results, version, excluded);
     } catch {
       return [];
     }
@@ -152,10 +176,14 @@ export class SearchService {
   private filterResultsForVersion(
     items: readonly SearchResult[],
     version: AngularVersion,
+    excluded: ReadonlySet<string> | null,
   ): SearchResult[] {
     if (version !== AngularVersion.v21) {
       return items as SearchResult[];
     }
-    return items.filter((item) => !V21_EXCLUDED_DOC_ROUTES.has(item.url));
+    if (!excluded) {
+      return [];
+    }
+    return items.filter((item) => !excluded.has(item.url));
   }
 }
