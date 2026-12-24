@@ -17,6 +17,14 @@ import { isObservable, type Observable, type Subscription } from 'rxjs';
 
 export type RxMutationResult<TResult> = Observable<TResult> | Promise<TResult>;
 
+function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
+}
+
 /**
  * Wraps an imperative async workflow returning an RxJS `Observable<TResult>` or `Promise<TResult>`
  * with reactive Angular signals (`status`, `isPending`, `value`, `error`) and automatic cancellation.
@@ -27,9 +35,9 @@ export type RxMutationResult<TResult> = Observable<TResult> | Promise<TResult>;
  *
  * Safe for SSR: skips mutation execution when not running in a browser platform.
  */
-export function rxMutationSignal<TInput, TResult, TError = unknown>(
+export function rxMutationSignal<TInput, TResult, TError = unknown, TContext = unknown>(
   mutationFn: (input: TInput, context: MutationContext) => RxMutationResult<TResult>,
-  options?: MutationSignalOptions<TResult, TError>,
+  options?: MutationSignalOptions<TResult, TError, TInput, TContext>,
 ): MutationSignal<TInput, TResult, TError> {
   const injector = options?.injector;
   if (!injector) {
@@ -84,42 +92,73 @@ export function rxMutationSignal<TInput, TResult, TError = unknown>(
     cancelActive();
   });
 
-  const handleSuccess = (result: TResult): void => {
+  const handleSuccess = (result: TResult, input: TInput, context: TContext | undefined): void => {
     valueSig.set(result);
     statusSig.set('success');
-    options?.onSuccess?.(result);
-    options?.onSettled?.(result, undefined);
+    const onSuccess = options?.onSuccess;
+    if (onSuccess) {
+      if (options?.onMutate || onSuccess.length > 1) {
+        onSuccess(result, input, context);
+      } else {
+        (onSuccess as (value: TResult) => void)(result);
+      }
+    }
+    const onSettled = options?.onSettled;
+    if (onSettled) {
+      if (options?.onMutate || onSettled.length > 2) {
+        onSettled(result, undefined, input, context);
+      } else {
+        (onSettled as (value: TResult | undefined, error: TError | undefined) => void)(
+          result,
+          undefined,
+        );
+      }
+    }
   };
 
-  const handleError = (err: unknown): void => {
+  const handleError = (err: unknown, input: TInput, context: TContext | undefined): void => {
     const typedError = err as TError;
     errorSig.set(typedError);
     statusSig.set('error');
-    options?.onError?.(typedError);
-    options?.onSettled?.(undefined, typedError);
+    const onError = options?.onError;
+    if (onError) {
+      if (options?.onMutate || onError.length > 1) {
+        onError(typedError, input, context);
+      } else {
+        (onError as (error: TError) => void)(typedError);
+      }
+    }
+    const onSettled = options?.onSettled;
+    if (onSettled) {
+      if (options?.onMutate || onSettled.length > 2) {
+        onSettled(undefined, typedError, input, context);
+      } else {
+        (onSettled as (value: TResult | undefined, error: TError | undefined) => void)(
+          undefined,
+          typedError,
+        );
+      }
+    }
   };
 
-  const mutate = (input?: TInput): Promise<TResult | undefined> => {
-    if (isDestroyed || !platform.isBrowser) {
-      return Promise.resolve(undefined);
-    }
-
-    cancelActive();
-    const requestId = ++currentRequestId;
-    const controller = new AbortController();
-    activeController = controller;
-    statusSig.set('pending');
-    errorSig.set(undefined);
+  const executeMutationFn = (
+    typedInput: TInput,
+    rollbackContext: TContext | undefined,
+    requestId: number,
+    controller: AbortController,
+  ): Promise<TResult | undefined> => {
+    const isStale = (): boolean =>
+      isDestroyed || requestId !== currentRequestId || controller.signal.aborted;
 
     let source: RxMutationResult<TResult>;
     try {
-      source = mutationFn(input as TInput, { signal: controller.signal });
+      source = mutationFn(typedInput, { signal: controller.signal });
     } catch (err) {
       if (activeController === controller) {
         activeController = null;
       }
-      if (!isDestroyed && requestId === currentRequestId && !controller.signal.aborted) {
-        handleError(err);
+      if (!isStale()) {
+        handleError(err, typedInput, rollbackContext);
       }
       return Promise.resolve(undefined);
     }
@@ -157,16 +196,13 @@ export function rxMutationSignal<TInput, TResult, TError = unknown>(
 
         cancelPendingPromise = cancelThis;
 
-        const isStale = (): boolean =>
-          isDestroyed || requestId !== currentRequestId || controller.signal.aborted;
-
         const sub = source.subscribe({
           next: (val) => {
             if (isStale()) {
               return;
             }
             hasValue = true;
-            handleSuccess(val);
+            handleSuccess(val, typedInput, rollbackContext);
             resolveOnce(val);
           },
           error: (err: unknown) => {
@@ -175,13 +211,13 @@ export function rxMutationSignal<TInput, TResult, TError = unknown>(
               resolveOnce(undefined);
               return;
             }
-            handleError(err);
+            handleError(err, typedInput, rollbackContext);
             resolveOnce(undefined);
           },
           complete: () => {
             cleanupCurrent();
             if (!hasValue && !isStale()) {
-              handleSuccess(undefined as TResult);
+              handleSuccess(undefined as TResult, typedInput, rollbackContext);
             }
             resolveOnce(undefined);
           },
@@ -199,23 +235,107 @@ export function rxMutationSignal<TInput, TResult, TError = unknown>(
         if (activeController === controller) {
           activeController = null;
         }
-        if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+        if (isStale()) {
           return undefined;
         }
-        handleSuccess(result);
+        handleSuccess(result, typedInput, rollbackContext);
         return result;
       },
       (err: unknown) => {
         if (activeController === controller) {
           activeController = null;
         }
-        if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+        if (isStale()) {
           return undefined;
         }
-        handleError(err);
+        handleError(err, typedInput, rollbackContext);
         return undefined;
       },
     );
+  };
+
+  const mutate = (input?: TInput): Promise<TResult | undefined> => {
+    if (isDestroyed || !platform.isBrowser) {
+      return Promise.resolve(undefined);
+    }
+
+    cancelActive();
+    const requestId = ++currentRequestId;
+    const controller = new AbortController();
+    activeController = controller;
+    statusSig.set('pending');
+    errorSig.set(undefined);
+
+    const typedInput = input as TInput;
+    const isStale = (): boolean =>
+      isDestroyed || requestId !== currentRequestId || controller.signal.aborted;
+
+    if (!options?.onMutate) {
+      return executeMutationFn(typedInput, undefined, requestId, controller);
+    }
+
+    let maybeContext: TContext | Promise<TContext>;
+    try {
+      maybeContext = options.onMutate(typedInput);
+    } catch (err) {
+      if (activeController === controller) {
+        activeController = null;
+      }
+      if (!isStale()) {
+        handleError(err, typedInput, undefined);
+      }
+      return Promise.resolve(undefined);
+    }
+
+    if (!isPromiseLike<TContext>(maybeContext)) {
+      if (isStale()) {
+        return Promise.resolve(undefined);
+      }
+      return executeMutationFn(typedInput, maybeContext, requestId, controller);
+    }
+
+    return new Promise<TResult | undefined>((resolve) => {
+      let settled = false;
+      const resolveOnce = (value: TResult | undefined): void => {
+        if (!settled) {
+          settled = true;
+          resolve(value);
+        }
+      };
+
+      const cancelThis = (): void => {
+        resolveOnce(undefined);
+      };
+      cancelPendingPromise = cancelThis;
+
+      Promise.resolve(maybeContext).then(
+        (rollbackContext) => {
+          if (cancelPendingPromise === cancelThis) {
+            cancelPendingPromise = null;
+          }
+          if (isStale()) {
+            resolveOnce(undefined);
+            return;
+          }
+          executeMutationFn(typedInput, rollbackContext, requestId, controller).then(
+            (res) => resolveOnce(res),
+            () => resolveOnce(undefined),
+          );
+        },
+        (err: unknown) => {
+          if (cancelPendingPromise === cancelThis) {
+            cancelPendingPromise = null;
+          }
+          if (activeController === controller) {
+            activeController = null;
+          }
+          if (!isStale()) {
+            handleError(err, typedInput, undefined);
+          }
+          resolveOnce(undefined);
+        },
+      );
+    });
   };
 
   const reset = (): void => {

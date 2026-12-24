@@ -1108,4 +1108,105 @@ export class SaveProfileComponent {
   );
 }`,
   },
+  {
+    id: 'derived-async',
+    name: 'derivedAsync',
+    description:
+      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from a synchronous or `Promise`-returning computation with automatic `AbortSignal` cancellation and `previousValue` access.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Zero RxJS dependency — keeps the root @angular-helpers/core bundle tree-shakable for non-RxJS apps.',
+      'Aborts in-flight AbortSignal instances automatically when tracked signals change or DestroyRef tears down, ignoring late settlements from stale runs.',
+      'Supports initialValue, equal, keepPreviousValue (default true), and injector options.',
+      'SSR safe: skips async execution on the server and returns initialValue cleanly.',
+    ],
+    methods: [
+      {
+        name: 'derivedAsync',
+        signature:
+          'derivedAsync<T, TError = unknown>(computation: (ctx: { signal: AbortSignal; previousValue: T | undefined }) => T | Promise<T>, options?: DerivedAsyncOptions<T, TError>): DerivedAsyncSignal<T | undefined, TError>',
+        description:
+          'Creates reactive value, status, isLoading, and error signals backed by a tracked synchronous or Promise computation.',
+        returns: 'DerivedAsyncSignal<T | undefined, TError>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { derivedAsync } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-search-results',
+  template: \`
+    @if (results.isLoading()) {
+      <p>Searching...</p>
+    }
+    <p>{{ results.value().length }} results</p>
+  \`,
+})
+export class SearchResultsComponent {
+  readonly query = signal('angular');
+
+  readonly results = derivedAsync(
+    async ({ signal: abortSignal }) => {
+      const res = await fetch(\`/api/search?q=\${encodeURIComponent(this.query())}\`, {
+        signal: abortSignal,
+      });
+      return (await res.json()) as string[];
+    },
+    { initialValue: [] as string[] },
+  );
+}`,
+  },
+  {
+    id: 'rx-derived-async',
+    name: 'rxDerivedAsync',
+    description:
+      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from an RxJS `Observable`, `Promise`, or synchronous value with configurable flattening (`switch`, `concat`, `merge`, or `exhaust`).',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/rxjs-interop',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
+      'Supports switch (default), concat, merge, and exhaust flattening strategies via the behavior option.',
+      'Automatically manages subscriptions and unsubscribes on re-trigger or DestroyRef teardown.',
+      'SSR safe: skips subscriptions and effect scheduling on the server and returns initialValue cleanly.',
+    ],
+    methods: [
+      {
+        name: 'rxDerivedAsync',
+        signature:
+          'rxDerivedAsync<T, TError = unknown>(computation: (ctx: { previousValue: T | undefined }) => Observable<T> | Promise<T> | T, options?: RxDerivedAsyncOptions<T, TError>): DerivedAsyncSignal<T | undefined, TError>',
+        description:
+          'Creates reactive value, status, isLoading, and error signals from an Observable, Promise, or synchronous value using the configured RxJS flattening strategy.',
+        returns: 'DerivedAsyncSignal<T | undefined, TError>',
+      },
+    ],
+    example: `import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { rxDerivedAsync } from '@angular-helpers/core/rxjs-interop';
+
+@Component({
+  selector: 'app-user-profile',
+  template: \`
+    @if (profile.isLoading()) {
+      <p>Loading profile...</p>
+    }
+    <p>{{ profile.value()?.name }}</p>
+  \`,
+})
+export class UserProfileComponent {
+  private readonly http = inject(HttpClient);
+  readonly userId = signal(1);
+
+  readonly profile = rxDerivedAsync(
+    () => this.http.get<{ name: string }>(\`/api/users/\${this.userId()}\`),
+    { behavior: 'switch' },
+  );
+}`,
+  },
 ];
