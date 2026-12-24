@@ -27,6 +27,8 @@ const EXTERNAL_DEPS = [
   '@angular-devkit/core',
   '@angular-devkit/schematics',
   '@angular-devkit/schematics/tasks',
+  '@schematics/angular',
+  '@schematics/angular/utility',
   'typescript',
 ];
 

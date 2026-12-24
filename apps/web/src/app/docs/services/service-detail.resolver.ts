@@ -1,6 +1,6 @@
 import { type ActivatedRouteSnapshot, type ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
-import { AngularVersion, DocsVersionService } from '../services/docs-version.service';
+import { AngularVersion, resolveDocsVersion } from '../services/docs-version.service';
 import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import {
   type ServiceDetailConfig,
@@ -267,25 +267,15 @@ export async function resolveServiceDetailData(
 
 export const serviceDetailResolver: ResolveFn<ServiceDetailResolution> = async (route) => {
   const seo = inject(SeoService);
-  const versionService = inject(DocsVersionService);
-
   const { section, itemId } = getDetailRouteParams(route);
-
-  const versionParam = route.queryParamMap?.get('v');
-  const activeVersion =
-    versionParam === '21'
-      ? AngularVersion.v21
-      : versionParam === '22'
-        ? AngularVersion.v22
-        : versionService.version();
+  const activeVersion = resolveDocsVersion(route.queryParamMap);
 
   return resolveServiceDetailData(section, itemId, activeVersion, seo);
 };
 
 export const docsDetailTitleResolver: ResolveFn<string> = async (route) => {
-  const versionService = inject(DocsVersionService);
   const { section, itemId } = getDetailRouteParams(route);
-  const isV21 = versionService.version() === 'v21';
+  const isV21 = resolveDocsVersion(route.queryParamMap) === AngularVersion.v21;
   const sectionData = await loadSectionData(section, isV21);
 
   if (!sectionData) {
