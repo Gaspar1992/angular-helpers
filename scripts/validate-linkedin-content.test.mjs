@@ -436,8 +436,12 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, false);
     assert.ok(
-      result.errors.some((e) => e.includes('gasparrv92.github.io')),
+      result.errors.some((e) => e.includes('Contains misspelled host')),
       `Expected misspelled host error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('must use exact canonical host')),
+      `Expected canonical host error, got: ${result.errors.join('; ')}`,
     );
     assert.ok(
       result.errors.some((e) => e.includes('Missing live demo URL')),
