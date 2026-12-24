@@ -1,6 +1,6 @@
 # 🌐 @angular-helpers/browser-web-apis
 
-Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permissions, sensors, media, clipboard, fullscreen, notifications, and Web Share — built for zoneless Angular 22+.
+Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permissions, sensors, media, clipboard, fullscreen, notifications, and Web Share — built for zoneless Angular 20–22.
 
 ---
 
