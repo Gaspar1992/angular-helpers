@@ -235,6 +235,8 @@ const { getByText } = await render(MyComponent, {
         npmPackage: '@angular-helpers/schematics',
         lead: 'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless signal stores.',
         providerExample: `ng add @angular-helpers/schematics`,
+        providerLanguage: 'bash',
+        providerFilename: 'terminal',
         serviceGroups: [
           {
             label: 'Generators',

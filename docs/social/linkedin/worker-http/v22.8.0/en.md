@@ -4,7 +4,7 @@ release: 22.8.0
 lang: en
 title: 'Decoupling offline HTTP sync queues with OfflineQueueStore in Web Workers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/worker-http.png'
 tags: ['Angular', 'WebWorkers', 'OfflineFirst', 'CleanArchitecture', 'TypeScript']
 ---
@@ -41,6 +41,6 @@ Architecture payoff:
 - Drop in a custom encrypted or OPFS-backed `OfflineQueueStore` without touching interceptor logic.
 
 Full Worker HTTP documentation & API reference:
-https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0
+https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en
 
 #Angular #WebWorkers #OfflineFirst #CleanArchitecture #TypeScript

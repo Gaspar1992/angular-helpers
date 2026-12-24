@@ -4,7 +4,7 @@ release: 22.11.0
 lang: es
 title: 'Extensibilidad GIS Open/Closed e hidratación SSR en Angular 22 con OpenLayers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/openlayers.png'
 tags: ['Angular', 'OpenLayers', 'GIS', 'InyeccionDeDependencias', 'TypeScript']
 ---
@@ -42,6 +42,6 @@ Ventajas de este patrón en aplicaciones GIS:
 - Comportamiento SSR e hidratación reforzado con tipos estrictos de TypeScript en los servicios de capas.
 
 Documentación completa de OpenLayers y referencia de API:
-https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0
+https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es
 
 #Angular #OpenLayers #GIS #InyeccionDeDependencias #TypeScript

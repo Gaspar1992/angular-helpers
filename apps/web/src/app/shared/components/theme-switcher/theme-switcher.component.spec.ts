@@ -148,4 +148,104 @@ describe('ThemeSwitcherComponent', () => {
     expect(announceSpy).toHaveBeenCalledWith('Theme set to Dark');
     expect(radios[2].getAttribute('aria-checked')).toBe('true');
   });
+
+  it('omits aria-controls when collapsed, sets tabindex="-1" on menu items, and closes on Tab and focusout', async () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-controls')).toBeNull();
+
+    trigger.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(trigger.getAttribute('aria-controls')).toBe('theme-switcher-menu');
+
+    const items = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="menuitemradio"]'),
+    ) as HTMLButtonElement[];
+    expect(items.every((item) => item.getAttribute('tabindex') === '-1')).toBe(true);
+
+    // Tab closes the menu without blocking native focus movement
+    const tabEvent = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    items[0].dispatchEvent(tabEvent);
+    fixture.detectChanges();
+
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-controls')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+
+    // Reopen and verify focusout outside the switcher closes the menu
+    trigger.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeTruthy();
+
+    const outsideButton = document.createElement('button');
+    document.body.appendChild(outsideButton);
+    try {
+      const activeItem = fixture.nativeElement.querySelector(
+        '[role="menuitemradio"]',
+      ) as HTMLButtonElement;
+      activeItem.dispatchEvent(
+        new FocusEvent('focusout', { relatedTarget: outsideButton, bubbles: true }),
+      );
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+    } finally {
+      outsideButton.remove();
+    }
+  });
+
+  it('supports roving tabindex and Arrow/Home/End keyboard selection in segmented radiogroup mode', () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.componentRef.setInput('variant', 'segmented');
+    fixture.detectChanges();
+
+    const radios = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="radiogroup"] [role="radio"]'),
+    ) as HTMLButtonElement[];
+
+    expect(radios.map((radio) => radio.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+
+    radios[0].focus();
+    radios[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenLastCalledWith('light');
+    expect(document.activeElement).toBe(radios[1]);
+    expect(radios.map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+
+    radios[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenLastCalledWith('dark');
+    expect(document.activeElement).toBe(radios[2]);
+    expect(radios.map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenLastCalledWith('system');
+    expect(document.activeElement).toBe(radios[0]);
+    expect(radios.map((radio) => radio.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+
+    radios[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenLastCalledWith('dark');
+    expect(document.activeElement).toBe(radios[2]);
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(setPreferenceSpy).toHaveBeenLastCalledWith('light');
+    expect(document.activeElement).toBe(radios[1]);
+  });
 });

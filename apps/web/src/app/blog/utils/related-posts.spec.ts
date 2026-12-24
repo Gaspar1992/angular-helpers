@@ -4,12 +4,14 @@ import { getContinueReadingPosts } from './related-posts';
 
 describe('getContinueReadingPosts', () => {
   it('returns next chronological post and closest tag-matched related post for middle articles', () => {
-    const current = BLOG_POSTS[5]; // worker-http-performance-boost
+    const currentIndex = BLOG_POSTS.findIndex((p) => p.slug === 'worker-http-performance-boost');
+    expect(currentIndex).toBeGreaterThan(0);
+    const current = BLOG_POSTS[currentIndex];
     const items = getContinueReadingPosts(current, BLOG_POSTS);
 
     expect(items).toHaveLength(2);
     expect(items[0].label).toBe('Next article');
-    expect(items[0].post.slug).toBe(BLOG_POSTS[4].slug);
+    expect(items[0].post.slug).toBe(BLOG_POSTS[currentIndex - 1].slug);
     expect(items[1].label).toBe('Related article');
     expect(items[1].post.slug).not.toBe(current.slug);
     expect(items[1].post.slug).not.toBe(items[0].post.slug);

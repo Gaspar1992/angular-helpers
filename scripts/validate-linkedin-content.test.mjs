@@ -41,8 +41,9 @@ function makeValidDraft({
   lang,
   extraImport = '',
   customCode = null,
+  extraBody = '',
   image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
-  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}`,
+  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
 }) {
   const codeBlock = customCode
     ? ['```typescript', customCode, '```'].join('\n')
@@ -63,6 +64,7 @@ function makeValidDraft({
     '---',
     '',
     `Educational example for ${pkg}.`,
+    ...(extraBody ? ['', extraBody] : []),
     '',
     codeBlock,
     '',
@@ -231,6 +233,93 @@ describe('validate-linkedin-content', () => {
     assert.ok(result.errors.some((e) => e.includes('utm_source=linkedin')));
     assert.ok(result.errors.some((e) => e.includes('utm_medium=social')));
     assert.ok(result.errors.some((e) => e.includes('utm_campaign')));
+    assert.ok(result.errors.some((e) => e.includes('utm_content=en')));
+  });
+
+  it('rejects drafts when target_url omits or mismatches utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('en.md') && e.includes('utm_content=en')),
+      `Expected missing utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md') && e.includes('utm_content=es')),
+      `Expected mismatched utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts when inline site URLs omit or mismatch utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody:
+          'Read more: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        extraBody:
+          'Leer más: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('inline URL') && e.includes('utm_content=en'),
+      ),
+      `Expected inline URL utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('es.md') && e.includes('inline URL') && e.includes('utm_content=es'),
+      ),
+      `Expected inline URL utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
   });
 
   it('rejects incomplete bilingual pairs when es.md is missing', () => {
@@ -368,8 +457,10 @@ describe('validate-linkedin-content', () => {
 
   it('accepts valid package docs routes and demo routes from packages.data.ts', () => {
     const dir = createTempDir();
-    const demoUrl =
-      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0';
+    const demoUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en';
+    const demoUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es';
 
     writeDraft(
       dir,
@@ -380,8 +471,8 @@ describe('validate-linkedin-content', () => {
         pkg: 'browser-web-apis',
         release: 'v22.11.0',
         lang: 'en',
-        targetUrl: demoUrl,
-      })}\nDemo: ${demoUrl}\n`,
+        targetUrl: demoUrlEn,
+      })}\nDemo: ${demoUrlEn}\n`,
     );
     writeDraft(
       dir,
@@ -392,8 +483,8 @@ describe('validate-linkedin-content', () => {
         pkg: 'browser-web-apis',
         release: 'v22.11.0',
         lang: 'es',
-        targetUrl: demoUrl,
-      })}\nDemo: ${demoUrl}\n`,
+        targetUrl: demoUrlEs,
+      })}\nDemo: ${demoUrlEs}\n`,
     );
 
     const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
@@ -408,22 +499,24 @@ describe('validate-linkedin-content', () => {
       "---\ntitle: 'Security Deep Dive'\npackage: 'security'\ntags: ['security', 'angular']\n---\n\n# Security\n",
       'utf8',
     );
-    const blogUrl =
-      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
+    const blogUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en';
+    const blogUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
 
     writeDraft(
       dir,
       'security',
       'v22.12.0',
       'en',
-      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: blogUrl }),
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: blogUrlEn }),
     );
     writeDraft(
       dir,
       'security',
       'v22.12.0',
       'es',
-      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'es', targetUrl: blogUrl }),
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'es', targetUrl: blogUrlEs }),
     );
 
     const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
@@ -432,17 +525,24 @@ describe('validate-linkedin-content', () => {
 
   it('rejects drafts targeting a wrong-package docs route or inline site URL', () => {
     const dir = createTempDir();
-    const wrongDocsUrl =
-      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
-    const validSecurityUrl =
-      'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0';
+    const wrongDocsUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en';
+    const wrongDocsUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
+    const validSecurityUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
 
     writeDraft(
       dir,
       'security',
       'v22.12.0',
       'en',
-      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: wrongDocsUrl }),
+      makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0',
+        lang: 'en',
+        targetUrl: wrongDocsUrlEn,
+      }),
     );
     writeDraft(
       dir,
@@ -453,8 +553,8 @@ describe('validate-linkedin-content', () => {
         pkg: 'security',
         release: 'v22.12.0',
         lang: 'es',
-        targetUrl: validSecurityUrl,
-      })}\nDocs: ${wrongDocsUrl}\n`,
+        targetUrl: validSecurityUrlEs,
+      })}\nDocs: ${wrongDocsUrlEs}\n`,
     );
 
     const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
@@ -477,8 +577,10 @@ describe('validate-linkedin-content', () => {
       "---\ntitle: 'Browser APIs'\npackage: 'browser-web-apis'\ntags: ['browser-web-apis']\n---\n\n# Post\n",
       'utf8',
     );
-    const mismatchedBlogUrl =
-      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0';
+    const mismatchedBlogUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en';
+    const mismatchedBlogUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=es';
 
     writeDraft(
       dir,
@@ -489,7 +591,7 @@ describe('validate-linkedin-content', () => {
         pkg: 'storage',
         release: 'v22.8.0',
         lang: 'en',
-        targetUrl: mismatchedBlogUrl,
+        targetUrl: mismatchedBlogUrlEn,
       }),
     );
     writeDraft(
@@ -501,7 +603,7 @@ describe('validate-linkedin-content', () => {
         pkg: 'storage',
         release: 'v22.8.0',
         lang: 'es',
-        targetUrl: mismatchedBlogUrl,
+        targetUrl: mismatchedBlogUrlEs,
       }),
     );
 
@@ -526,8 +628,10 @@ describe('validate-linkedin-content', () => {
       "---\ntitle: 'Umbrella Release'\npackage: 'none'\ntags:\n  [\n    'release',\n    'browser-web-apis',\n    'security',\n  ]\n---\n\n# Release\n",
       'utf8',
     );
-    const umbrellaUrl =
-      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0';
+    const umbrellaUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en';
+    const umbrellaUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es';
 
     writeDraft(
       dir,
@@ -538,7 +642,7 @@ describe('validate-linkedin-content', () => {
         pkg: 'openlayers',
         release: 'v22.11.0',
         lang: 'en',
-        targetUrl: umbrellaUrl,
+        targetUrl: umbrellaUrlEn,
       }),
     );
     writeDraft(
@@ -550,7 +654,7 @@ describe('validate-linkedin-content', () => {
         pkg: 'openlayers',
         release: 'v22.11.0',
         lang: 'es',
-        targetUrl: umbrellaUrl,
+        targetUrl: umbrellaUrlEs,
       }),
     );
 
@@ -567,9 +671,9 @@ describe('validate-linkedin-content', () => {
   it('rejects bilingual pairs when en.md and es.md target different normalized paths', () => {
     const dir = createTempDir();
     const docsUrl =
-      'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0';
+      'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en';
     const demoUrl =
-      'https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0';
+      'https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es';
 
     writeDraft(
       dir,

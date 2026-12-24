@@ -4,7 +4,7 @@ release: 22.12.0
 lang: es
 title: 'Seguridad 100% tree-shakable en Angular 22 con provideSecurity(with*())'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/security.png'
 tags: ['Angular', 'Seguridad', 'TreeShaking', 'Signals', 'TypeScript']
 ---
@@ -66,6 +66,6 @@ Por qué importa esta arquitectura:
 - `injectSessionIdle()` detiene el monitoreo automáticamente mediante `DestroyRef`.
 
 Documentación completa de Security y referencia de API:
-https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0
+https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es
 
 #Angular #Seguridad #TreeShaking #Signals #TypeScript

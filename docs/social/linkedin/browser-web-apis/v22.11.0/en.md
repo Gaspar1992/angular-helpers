@@ -4,7 +4,7 @@ release: 22.11.0
 lang: en
 title: 'SSR-safe Browser Web APIs and accessible live announcements in Angular 22'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/browser-web-apis.png'
 tags: ['Angular', 'BrowserAPIs', 'Signals', 'Accessibility', 'SSR', 'TypeScript']
 ---
@@ -50,6 +50,6 @@ Why this pattern works well in zoneless Angular 22:
 - `@angular-helpers/browser-web-apis/a11y` keeps screen-reader announcements tree-shakable and SSR-safe.
 
 Full Browser Web APIs documentation & API reference:
-https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0
+https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en
 
 #Angular #BrowserAPIs #Signals #Accessibility #SSR #TypeScript
