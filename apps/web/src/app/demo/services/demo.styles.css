@@ -203,24 +203,24 @@
   .btn-secondary {
     background-color: var(--ah-surface-control);
     color: var(--ah-text-main);
-    border: 1px solid var(--ah-border-control-subtle);
+    border: 1px solid var(--ah-border-control);
   }
 
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--ah-surface-control-hover);
-    border-color: var(--ah-border-control-hover);
+    border-color: var(--ah-primary);
   }
 
   :is(.btn-danger, .btn-error) {
     background-color: color-mix(in oklab, var(--ah-error) 12%, transparent);
-    color: color-mix(in oklab, var(--ah-error) 75%, white);
+    color: var(--ah-error);
     border: 1px solid color-mix(in oklab, var(--ah-error) 25%, transparent);
   }
 
   :is(.btn-danger, .btn-error):hover:not(:disabled) {
     background-color: color-mix(in oklab, var(--ah-error) 22%, transparent);
     border-color: var(--ah-error);
-    color: white;
+    color: var(--ah-error);
   }
 
   /* Small Variants */

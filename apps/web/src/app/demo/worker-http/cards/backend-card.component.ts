@@ -38,7 +38,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
               type="button"
               (click)="fetch('https://jsonplaceholder.typicode.com/users/1')"
               [disabled]="status() === 'running'"
-              class="btn btn-secondary border border-green-500/30 text-green-400 hover:bg-green-500/10"
+              class="btn btn-secondary border border-success/30 text-success hover:bg-success/10"
             >
               GET /users/1
             </button>
@@ -46,14 +46,14 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           @if (result()) {
             <div class="mono-block overflow-auto max-h-60 mt-auto">
               <div
-                class="text-green-400 font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
+                class="text-success font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
               >
                 <span>RESPONSE</span>
                 <span class="text-[10px] opacity-75 font-mono">{{ elapsedMs() }}ms</span>
               </div>
-              <pre
-                class="text-green-400/90 whitespace-pre-wrap font-mono text-[11px] leading-relaxed"
-                >{{ result() }}</pre>
+              <pre class="text-success whitespace-pre-wrap font-mono text-[11px] leading-relaxed">{{
+                result()
+              }}</pre>
             </div>
           }
         </div>

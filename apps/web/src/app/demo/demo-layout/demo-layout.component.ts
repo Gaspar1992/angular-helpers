@@ -650,7 +650,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         font-weight: 600;
         color: var(--ah-text-secondary);
         background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
-        border: 1px solid var(--ah-border-subtle);
+        border: 1px solid var(--ah-border-control);
         text-decoration: none;
         transition: all 150ms ease;
         white-space: nowrap;

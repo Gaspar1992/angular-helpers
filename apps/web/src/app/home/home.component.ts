@@ -79,7 +79,7 @@ import {
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline min-h-11 h-11 gap-2 border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-outline min-h-11 h-11 gap-2 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <svg
                   aria-hidden="true"
@@ -149,7 +149,7 @@ import {
             </div>
             <h2
               id="packages-title"
-              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1"
+              class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance ah-title-gradient pb-1"
             >
               Nine packages. <br class="sm:hidden" />Zero bloat.
             </h2>
@@ -447,7 +447,7 @@ import {
             </div>
             <h2
               id="cta-title"
-              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance bg-gradient-to-r from-white via-primary to-accent bg-clip-text text-transparent pb-1 relative z-10"
+              class="cta-title text-[2.25rem] sm:text-[3.25rem] font-black tracking-tighter leading-none m-0 text-balance ah-title-gradient pb-1 relative z-10"
             >
               Ready to scale?
             </h2>
@@ -466,7 +466,7 @@ import {
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline btn-lg border-base-content/15 hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-8 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
+                class="btn btn-outline btn-lg border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-8 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
               >
                 Explore Demos
               </a>
