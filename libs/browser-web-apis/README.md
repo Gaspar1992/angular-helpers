@@ -10,6 +10,7 @@ Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permi
 
 ```bash
 pnpm add @angular-helpers/browser-web-apis
+ng add @angular-helpers/browser-web-apis
 ```
 
 ### 2. Signal-First `inject*()` Primitives
@@ -78,7 +79,7 @@ export const appConfig = {
 ## Interactive Documentation & Demo
 
 👉 **[Browser Web APIs Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis)**
-👉 **[Browser Web APIs Live Demo](https://gasparrv92.github.io/angular-helpers/demo/browser-apis)**
+👉 **[Browser Web APIs Live Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis)**
 
 ## License
 

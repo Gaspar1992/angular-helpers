@@ -81,7 +81,7 @@ export interface PackageInstallOption {
 
         @if (packages().length > 1) {
           <select
-            class="select select-xs bg-base-100 border border-base-300 rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+            class="select select-xs bg-base-100 border border-border-control rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
             aria-label="Select package"
             [value]="selectedPkg()"
             (change)="onPackageChange($event)"
