@@ -39,6 +39,8 @@
   --color-text-main: var(--ah-text-main);
   --color-text-secondary: var(--ah-text-secondary);
   --color-text-muted: var(--ah-text-muted);
+  --color-badge-secondary-text: var(--ah-badge-secondary-text);
+  --color-pill-active-text: var(--ah-pill-active-text);
 
   --color-border: var(--ah-border);
   --color-border-subtle: var(--ah-border-subtle);
@@ -659,6 +661,29 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     border-block-end: 1px solid var(--ah-border-subtle);
   }
+
+  .ah-title-gradient {
+    background-image: linear-gradient(
+      to right,
+      var(--ah-gradient-title-start),
+      var(--ah-primary),
+      var(--ah-accent)
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .ah-stat-gradient {
+    background-image: linear-gradient(
+      to bottom,
+      var(--ah-gradient-title-start),
+      color-mix(in oklab, var(--color-base-content) 70%, transparent)
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
   @media (forced-colors: active) {
     :where(
       a,
@@ -699,6 +724,13 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
       border-block-end: 1px solid CanvasText;
+    }
+
+    .ah-title-gradient,
+    .ah-stat-gradient {
+      background: none;
+      color: CanvasText;
+      -webkit-text-fill-color: CanvasText;
     }
   }
 }
