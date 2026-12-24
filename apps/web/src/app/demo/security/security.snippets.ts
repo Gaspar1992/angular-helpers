@@ -11,7 +11,7 @@ export const SECURITY_SNIPPETS = {
       'Safe regex execution in Web Workers to prevent main-thread freezing during complex pattern matching.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/regex-security.service.ts',
+    sourcePath: 'libs/security/regex/src/services/regex-security.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -48,7 +48,7 @@ export class AppComponent {
       "Hardware-accelerated hashing, HMAC, and AES encryption using the browser's internal crypto engine.",
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/web-crypto.service.ts',
+    sourcePath: 'libs/security/crypto/src/services/web-crypto.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -82,7 +82,7 @@ export class AppComponent {
       'Authenticated encryption for localStorage and sessionStorage to protect sensitive user preferences.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/secure-storage.service.ts',
+    sourcePath: 'libs/security/crypto/src/services/secure-storage.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -123,7 +123,7 @@ export class AppComponent {
       'Advanced HTML sanitization and strict URL validation to prevent Cross-Site Scripting (XSS) attacks.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/input-sanitizer.service.ts',
+    sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -160,7 +160,7 @@ export class AppComponent {
       'Information-theoretic security assessment with zxcvbn-inspired entropy calculation and real-time security tips.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/password-strength.service.ts',
+    sourcePath: 'libs/security/auth/src/services/password-strength.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -190,7 +190,7 @@ export class AppComponent {
       'Client-side rate limiting with persistent local storage. Refills smoothly over time and prevents spamming.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/rate-limiter.service.ts',
+    sourcePath: 'libs/security/session/src/services/rate-limiter.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -229,7 +229,7 @@ export class AppComponent {
       'Passwordless authentication via security keys or built-in platform authenticators (TouchID, Windows Hello).',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/web-authn.service.ts',
+    sourcePath: 'libs/security/auth/src/services/web-authn.service.ts',
     tsCode: `import { Component, inject } from '@angular/core';
 import { WebAuthnService } from '@angular-helpers/security';
 
@@ -282,7 +282,7 @@ export class AppComponent {
     description: 'Decode JWT payload and inspect expiration. Does not verify signature.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/jwt.service.ts',
+    sourcePath: 'libs/security/auth/src/services/jwt.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -315,7 +315,7 @@ export class AppComponent {
       'Privacy-preserving breach check. Only the first 5 hex chars of the SHA-1 hash leave the browser.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/hibp.service.ts',
+    sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { HibpService } from '@angular-helpers/security';
 
@@ -342,7 +342,7 @@ export class AppComponent {
     description: 'Pair with withCsrfHeader() interceptor for zero-config XSRF defense.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/csrf.service.ts',
+    sourcePath: 'libs/security/auth/src/services/csrf.service.ts',
     providers: [
       {
         importFrom: PKG,
@@ -376,7 +376,7 @@ export class AppComponent {
       'Copies and clears the clipboard after a delay, skipping the clear if third party content was detected.',
     packageName: PKG,
     docsRoute: '/docs/security',
-    sourcePath: 'libs/security/src/services/sensitive-clipboard.service.ts',
+    sourcePath: 'libs/security/crypto/src/services/sensitive-clipboard.service.ts',
     providers: [
       {
         importFrom: PKG,
