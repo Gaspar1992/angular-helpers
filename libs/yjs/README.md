@@ -1,6 +1,6 @@
 # 🤝 @angular-helpers/yjs
 
-Reactive Angular 22+ Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
+Reactive Angular 20–22 Signals bridge for Yjs CRDTs — bind `Y.Map`, `Y.Array`, and `Y.Text` directly to Angular Signals with multi-document lifecycle management, WebSocket sync, IndexedDB persistence, Awareness, and UndoManager.
 
 ---
 
