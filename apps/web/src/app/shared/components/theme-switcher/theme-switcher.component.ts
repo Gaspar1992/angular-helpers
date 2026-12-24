@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -10,6 +11,8 @@ import {
 } from '@angular/core';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { type ThemePreference, ThemeService } from '../../../core/services/theme.service';
+import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
+import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 interface ThemeOption {
   readonly id: ThemePreference;
@@ -24,10 +27,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
 
 @Component({
   selector: 'app-theme-switcher',
-  host: {
-    '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'onEscapeKey()',
-  },
+  imports: [NgTemplateOutlet, PopupDismissDirective, RovingFocusDirective],
   template: `
     @if (variant() === 'segmented') {
       <div class="px-5 py-4 border-t border-border-subtle">
@@ -40,6 +40,9 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
         <div
           role="radiogroup"
           aria-labelledby="mobile-theme-label"
+          appRovingFocus="both"
+          itemSelector="[role='radio']"
+          (activeIndexChange)="onRadioIndexChange($event)"
           class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-base-content/[0.04] border border-border-subtle"
         >
           @for (option of options; track option.id) {
@@ -47,6 +50,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
               type="button"
               role="radio"
               [attr.aria-checked]="theme.preference() === option.id"
+              [attr.tabindex]="theme.preference() === option.id ? 0 : -1"
               class="flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
               [class.bg-primary/15]="theme.preference() === option.id"
               [class.text-pill-active-text]="theme.preference() === option.id"
@@ -56,73 +60,22 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
               [class.hover:bg-base-content/[0.06]]="theme.preference() !== option.id"
               (click)="selectTheme(option.id, false)"
             >
-              @switch (option.id) {
-                @case ('system') {
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="20" height="14" x="2" y="3" rx="2" />
-                    <path d="M8 21h8" />
-                    <path d="M12 17v4" />
-                  </svg>
-                }
-                @case ('light') {
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2" />
-                    <path d="M12 20v2" />
-                    <path d="m4.93 4.93 1.41 1.41" />
-                    <path d="m17.66 17.66 1.41 1.41" />
-                    <path d="M2 12h2" />
-                    <path d="M20 12h2" />
-                    <path d="m6.34 17.66-1.41 1.41" />
-                    <path d="m19.07 4.93-1.41 1.41" />
-                  </svg>
-                }
-                @case ('dark') {
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                  </svg>
-                }
-              }
+              <ng-container
+                [ngTemplateOutlet]="themeIcon"
+                [ngTemplateOutletContext]="{ $implicit: option.id, size: 15 }"
+              />
               <span>{{ option.label }}</span>
             </button>
           }
         </div>
       </div>
     } @else {
-      <div class="relative">
+      <div
+        class="relative"
+        [appPopupDismiss]="menuOpen()"
+        [restoreFocusTarget]="triggerButton"
+        (popupDismiss)="closeMenu(false)"
+      >
         <button
           #triggerButton
           type="button"
@@ -138,70 +91,14 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
           [attr.aria-label]="triggerAriaLabel()"
           aria-haspopup="menu"
           [attr.aria-expanded]="menuOpen()"
-          aria-controls="theme-switcher-menu"
+          [attr.aria-controls]="menuOpen() ? 'theme-switcher-menu' : null"
           (click)="toggleMenu()"
           (keydown)="onTriggerKeydown($event)"
         >
-          @switch (theme.preference()) {
-            @case ('light') {
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2" />
-                <path d="M12 20v2" />
-                <path d="m4.93 4.93 1.41 1.41" />
-                <path d="m17.66 17.66 1.41 1.41" />
-                <path d="M2 12h2" />
-                <path d="M20 12h2" />
-                <path d="m6.34 17.66-1.41 1.41" />
-                <path d="m19.07 4.93-1.41 1.41" />
-              </svg>
-            }
-            @case ('dark') {
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            }
-            @default {
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect width="20" height="14" x="2" y="3" rx="2" />
-                <path d="M8 21h8" />
-                <path d="M12 17v4" />
-              </svg>
-            }
-          }
+          <ng-container
+            [ngTemplateOutlet]="themeIcon"
+            [ngTemplateOutletContext]="{ $implicit: theme.preference(), size: 16 }"
+          />
         </button>
 
         @if (menuOpen()) {
@@ -216,6 +113,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
                 #menuItem
                 type="button"
                 role="menuitemradio"
+                tabindex="-1"
                 [attr.aria-checked]="theme.preference() === option.id"
                 class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
                 [class.bg-primary/10]="theme.preference() === option.id"
@@ -227,66 +125,10 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
                 (keydown)="onMenuKeydown($event)"
               >
                 <span class="flex items-center gap-2.5">
-                  @switch (option.id) {
-                    @case ('system') {
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <rect width="20" height="14" x="2" y="3" rx="2" />
-                        <path d="M8 21h8" />
-                        <path d="M12 17v4" />
-                      </svg>
-                    }
-                    @case ('light') {
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="4" />
-                        <path d="M12 2v2" />
-                        <path d="M12 20v2" />
-                        <path d="m4.93 4.93 1.41 1.41" />
-                        <path d="m17.66 17.66 1.41 1.41" />
-                        <path d="M2 12h2" />
-                        <path d="M20 12h2" />
-                        <path d="m6.34 17.66-1.41 1.41" />
-                        <path d="m19.07 4.93-1.41 1.41" />
-                      </svg>
-                    }
-                    @case ('dark') {
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                      </svg>
-                    }
-                  }
+                  <ng-container
+                    [ngTemplateOutlet]="themeIcon"
+                    [ngTemplateOutletContext]="{ $implicit: option.id, size: 15 }"
+                  />
                   <span>{{ option.label }}</span>
                 </span>
 
@@ -313,6 +155,69 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
         }
       </div>
     }
+
+    <ng-template #themeIcon let-icon let-size="size">
+      @switch (icon) {
+        @case ('light') {
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            [attr.width]="size"
+            [attr.height]="size"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+        }
+        @case ('dark') {
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            [attr.width]="size"
+            [attr.height]="size"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        }
+        @default {
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            [attr.width]="size"
+            [attr.height]="size"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect width="20" height="14" x="2" y="3" rx="2" />
+            <path d="M8 21h8" />
+            <path d="M12 17v4" />
+          </svg>
+        }
+      }
+    </ng-template>
   `,
 })
 export class ThemeSwitcherComponent {
@@ -320,7 +225,6 @@ export class ThemeSwitcherComponent {
 
   protected readonly theme = inject(ThemeService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   protected readonly options = THEME_OPTIONS;
   protected readonly menuOpen = signal(false);
@@ -410,18 +314,11 @@ export class ThemeSwitcherComponent {
     }
   }
 
-  protected onDocumentClick(event: MouseEvent): void {
-    if (!this.menuOpen()) {
-      return;
+  protected onRadioIndexChange(index: number): void {
+    const option = this.options[index];
+    if (option) {
+      this.selectTheme(option.id, false);
     }
-    const target = event.target as Node | null;
-    if (target && !this.hostRef.nativeElement.contains(target)) {
-      this.closeMenu(false);
-    }
-  }
-
-  protected onEscapeKey(): void {
-    this.closeMenu(true);
   }
 
   private openMenuAndFocus(targetIndex?: number): void {

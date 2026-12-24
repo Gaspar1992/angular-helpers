@@ -259,121 +259,357 @@ const BROWSER_WEB_API_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>
   },
 };
 
-const loadSecurityDemo: DemoLoader = async () => {
-  const [
-    { SecurityDemoComponent },
-    {
-      provideSecurity,
-      withInputSanitizer,
-      withPasswordStrength,
-      withRateLimiter,
-      withRegexSecurity,
-      withSecureStorage,
-      withWebCrypto,
-    },
-  ] = await Promise.all([
-    import('../../demo/security/security-demo.component'),
-    import('@angular-helpers/security'),
-  ]);
-  return {
-    component: SecurityDemoComponent,
-    providers: [
-      provideSecurity(
-        withRegexSecurity(),
-        withWebCrypto(),
-        withSecureStorage(),
-        withInputSanitizer(),
-        withPasswordStrength(),
-        withRateLimiter(),
-      ),
-    ],
-  };
-};
-
-const loadSecurityUtilitiesDemo: DemoLoader = async () => {
-  const [
-    { SecurityUtilitiesDemoComponent },
-    { provideSecurity, withCsrf, withHibp, withJwt, withRateLimiter, withSensitiveClipboard },
-  ] = await Promise.all([
-    import('../../demo/security-utilities/security-utilities-demo.component'),
-    import('@angular-helpers/security'),
-  ]);
-  return {
-    component: SecurityUtilitiesDemoComponent,
-    providers: [
-      provideSecurity(
-        withJwt(),
-        withHibp(),
-        withRateLimiter(),
-        withCsrf(),
-        withSensitiveClipboard(),
-      ),
-    ],
-  };
-};
-
-const loadSecuritySignalFormsDemo: DemoLoader = async () => {
-  const [{ SecuritySignalFormsDemoComponent }, { provideSecurity, withHibp }] = await Promise.all([
-    import('../../demo/security-signal-forms/security-signal-forms-demo.component'),
-    import('@angular-helpers/security'),
-  ]);
-  return {
-    component: SecuritySignalFormsDemoComponent,
-    providers: [provideSecurity(withHibp())],
-  };
-};
-
-const loadWorkerHttpDemo: DemoLoader = async () => {
-  const { WorkerHttpDemoComponent } =
-    await import('../../demo/worker-http/worker-http-demo.component');
-  return { component: WorkerHttpDemoComponent };
-};
-
-const loadOpenLayersDemo: DemoLoader = async () => {
-  const [{ OpenLayersDemoComponent }, { provideOpenLayers }, { withLayers }, { withControls }] =
-    await Promise.all([
-      import('../../demo/openlayers/openlayers-demo.component'),
-      import('@angular-helpers/openlayers/core'),
-      import('@angular-helpers/openlayers/layers'),
-      import('@angular-helpers/openlayers/controls'),
+const loadWorkerHttpCard =
+  (loadComponent: () => Promise<Type<unknown>>): DemoLoader =>
+  async () => {
+    const [component, { WorkerHttpDemoLogService }] = await Promise.all([
+      loadComponent(),
+      import('../../demo/worker-http/shared/log.service'),
     ]);
-  return {
-    component: OpenLayersDemoComponent,
-    providers: [provideOpenLayers(withLayers(), withControls())],
+    return {
+      component,
+      providers: [WorkerHttpDemoLogService],
+    };
   };
+
+const WORKER_HTTP_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  transport: loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/transport-card.component'))
+        .TransportCardComponent,
+  ),
+  interceptors: loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/hmac-card.component')).HmacCardComponent,
+  ),
+  serializer: loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/serializer-comparison-card.component'))
+        .SerializerComparisonCardComponent,
+  ),
+  backend: loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/backend-card.component')).BackendCardComponent,
+  ),
+  crypto: loadWorkerHttpCard(
+    async () => (await import('../../demo/worker-http/cards/aes-card.component')).AesCardComponent,
+  ),
+  'streams-polyfill': loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/streams-polyfill-card.component'))
+        .StreamsPolyfillCardComponent,
+  ),
+  'esbuild-plugin': loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/hash-card.component')).HashCardComponent,
+  ),
+  realtime: loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/cancellation-card.component'))
+        .CancellationCardComponent,
+  ),
+  'worker-http-resource': loadWorkerHttpCard(
+    async () =>
+      (await import('../../demo/worker-http/cards/worker-vs-httpclient-card.component'))
+        .WorkerVsHttpClientCardComponent,
+  ),
 };
 
-const loadStorageDemo: DemoLoader = async () => {
-  const { StorageDemoComponent } = await import('../../demo/storage/storage-demo.component');
-  return { component: StorageDemoComponent };
-};
-
-const loadYjsDemo: DemoLoader = async () => {
-  const { YjsDemoComponent } = await import('../../demo/yjs/yjs-demo.component');
-  return { component: YjsDemoComponent };
+const loadRegexSecurityCard: DemoLoader = async () => {
+  const [
+    { RegexSecurityCardComponent },
+    { provideSecurity, withRegexSecurity },
+    { SecurityDemoLogService },
+  ] = await Promise.all([
+    import('../../demo/security/cards/regex-security-card.component'),
+    import('@angular-helpers/security'),
+    import('../../demo/security/shared/security-demo-log.service'),
+  ]);
+  return {
+    component: RegexSecurityCardComponent,
+    providers: [provideSecurity(withRegexSecurity()), SecurityDemoLogService],
+  };
 };
 
 const SECURITY_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
-  'regex-security': loadSecurityDemo,
-  'regex-security-builder': loadSecurityDemo,
-  'web-crypto': loadSecurityDemo,
-  'secure-storage': loadSecurityDemo,
-  'input-sanitizer': loadSecurityDemo,
-  'password-strength': loadSecurityDemo,
-  'rate-limiter': loadSecurityDemo,
-  jwt: loadSecurityUtilitiesDemo,
-  hibp: loadSecurityUtilitiesDemo,
-  csrf: loadSecurityUtilitiesDemo,
-  'sensitive-clipboard': loadSecurityUtilitiesDemo,
-  'security-validators': loadSecurityUtilitiesDemo,
-  'signal-forms-validators': loadSecuritySignalFormsDemo,
+  'regex-security': loadRegexSecurityCard,
+  'regex-security-builder': loadRegexSecurityCard,
+  'web-crypto': async () => {
+    const [
+      { WebCryptoCardComponent },
+      { provideSecurity, withWebCrypto },
+      { SecurityDemoLogService },
+    ] = await Promise.all([
+      import('../../demo/security/cards/web-crypto-card.component'),
+      import('@angular-helpers/security'),
+      import('../../demo/security/shared/security-demo-log.service'),
+    ]);
+    return {
+      component: WebCryptoCardComponent,
+      providers: [provideSecurity(withWebCrypto()), SecurityDemoLogService],
+    };
+  },
+  'secure-storage': async () => {
+    const [
+      { SecureStorageCardComponent },
+      { provideSecurity, withSecureStorage },
+      { SecurityDemoLogService },
+    ] = await Promise.all([
+      import('../../demo/security/cards/secure-storage-card.component'),
+      import('@angular-helpers/security'),
+      import('../../demo/security/shared/security-demo-log.service'),
+    ]);
+    return {
+      component: SecureStorageCardComponent,
+      providers: [provideSecurity(withSecureStorage()), SecurityDemoLogService],
+    };
+  },
+  'input-sanitizer': async () => {
+    const [
+      { InputSanitizerCardComponent },
+      { provideSecurity, withInputSanitizer },
+      { SecurityDemoLogService },
+    ] = await Promise.all([
+      import('../../demo/security/cards/input-sanitizer-card.component'),
+      import('@angular-helpers/security'),
+      import('../../demo/security/shared/security-demo-log.service'),
+    ]);
+    return {
+      component: InputSanitizerCardComponent,
+      providers: [provideSecurity(withInputSanitizer()), SecurityDemoLogService],
+    };
+  },
+  'password-strength': async () => {
+    const [
+      { PasswordStrengthCardComponent },
+      { provideSecurity, withPasswordStrength },
+      { SecurityDemoLogService },
+    ] = await Promise.all([
+      import('../../demo/security/cards/password-strength-card.component'),
+      import('@angular-helpers/security'),
+      import('../../demo/security/shared/security-demo-log.service'),
+    ]);
+    return {
+      component: PasswordStrengthCardComponent,
+      providers: [provideSecurity(withPasswordStrength()), SecurityDemoLogService],
+    };
+  },
+  'rate-limiter': async () => {
+    const [
+      { RateLimiterCardComponent },
+      { provideSecurity, withRateLimiter },
+      { SecurityDemoLogService },
+    ] = await Promise.all([
+      import('../../demo/security/cards/rate-limiter-card.component'),
+      import('@angular-helpers/security'),
+      import('../../demo/security/shared/security-demo-log.service'),
+    ]);
+    return {
+      component: RateLimiterCardComponent,
+      providers: [provideSecurity(withRateLimiter()), SecurityDemoLogService],
+    };
+  },
+  jwt: async () => {
+    const [{ JwtCardComponent }, { provideSecurity, withJwt }] = await Promise.all([
+      import('../../demo/security-utilities/cards/jwt-card.component'),
+      import('@angular-helpers/security'),
+    ]);
+    return {
+      component: JwtCardComponent,
+      providers: [provideSecurity(withJwt())],
+    };
+  },
+  hibp: async () => {
+    const [{ HibpCardComponent }, { provideSecurity, withHibp }] = await Promise.all([
+      import('../../demo/security-utilities/cards/hibp-card.component'),
+      import('@angular-helpers/security'),
+    ]);
+    return {
+      component: HibpCardComponent,
+      providers: [provideSecurity(withHibp())],
+    };
+  },
+  csrf: async () => {
+    const [{ CsrfCardComponent }, { provideSecurity, withCsrf }] = await Promise.all([
+      import('../../demo/security-utilities/cards/csrf-card.component'),
+      import('@angular-helpers/security'),
+    ]);
+    return {
+      component: CsrfCardComponent,
+      providers: [provideSecurity(withCsrf())],
+    };
+  },
+  'sensitive-clipboard': async () => {
+    const [{ SensitiveClipboardCardComponent }, { provideSecurity, withSensitiveClipboard }] =
+      await Promise.all([
+        import('../../demo/security-utilities/cards/sensitive-clipboard-card.component'),
+        import('@angular-helpers/security'),
+      ]);
+    return {
+      component: SensitiveClipboardCardComponent,
+      providers: [provideSecurity(withSensitiveClipboard())],
+    };
+  },
+  'security-validators': async () => {
+    const { SecurityValidatorsCardComponent } =
+      await import('../../demo/security-utilities/cards/security-validators-card.component');
+    return { component: SecurityValidatorsCardComponent };
+  },
+  'signal-forms-validators': async () => {
+    const [{ SignalFormsValidatorsCardComponent }, { provideSecurity, withHibp }] =
+      await Promise.all([
+        import('../../demo/security-signal-forms/cards/signal-forms-validators-card.component'),
+        import('@angular-helpers/security'),
+      ]);
+    return {
+      component: SignalFormsValidatorsCardComponent,
+      providers: [provideSecurity(withHibp())],
+    };
+  },
 };
 
-const SECTION_DEMO_LOADERS: Partial<Readonly<Record<DocsDemoSection, DemoLoader>>> = {
-  'worker-http': loadWorkerHttpDemo,
-  openlayers: loadOpenLayersDemo,
-  storage: loadStorageDemo,
-  yjs: loadYjsDemo,
+const loadStorageCryptoWidget: DemoLoader = async () => {
+  const [{ StorageCryptoWidgetComponent }, { provideStorageWorkerDemo }] = await Promise.all([
+    import('../../demo/storage/widgets/storage-crypto-widget.component'),
+    import('../../demo/storage/storage-worker.factory'),
+  ]);
+  return {
+    component: StorageCryptoWidgetComponent,
+    providers: provideStorageWorkerDemo(),
+  };
+};
+
+const loadStorageSyncWidget: DemoLoader = async () => {
+  const [{ StorageSyncWidgetComponent }, { provideStorageWorkerDemo }] = await Promise.all([
+    import('../../demo/storage/widgets/storage-sync-widget.component'),
+    import('../../demo/storage/storage-worker.factory'),
+  ]);
+  return {
+    component: StorageSyncWidgetComponent,
+    providers: provideStorageWorkerDemo(),
+  };
+};
+
+const loadStorageToonWidget: DemoLoader = async () => {
+  const { StorageToonWidgetComponent } =
+    await import('../../demo/storage/widgets/storage-toon-widget.component');
+  return { component: StorageToonWidgetComponent };
+};
+
+const loadStorageBenchmarkWidget: DemoLoader = async () => {
+  const { StorageBenchmarkWidgetComponent } =
+    await import('../../demo/storage/widgets/storage-benchmark-widget.component');
+  return { component: StorageBenchmarkWidgetComponent };
+};
+
+const loadStorageEntitiesWidget: DemoLoader = async () => {
+  const { StorageEntitiesWidgetComponent } =
+    await import('../../demo/storage/widgets/storage-entities-widget.component');
+  return { component: StorageEntitiesWidgetComponent };
+};
+
+const STORAGE_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'inject-storage-signal': loadStorageSyncWidget,
+  'inject-entity-store': loadStorageEntitiesWidget,
+  'local-transport': loadStorageToonWidget,
+  'offline-sync': loadStorageSyncWidget,
+  'worker-transport': loadStorageCryptoWidget,
+  'storage-transport': loadStorageBenchmarkWidget,
+  'storage-resource': loadStorageEntitiesWidget,
+  'inject-storage-resource': loadStorageEntitiesWidget,
+};
+
+const loadOpenLayersMapWidget: DemoLoader = async () => {
+  const { OpenLayersMapWidgetComponent } =
+    await import('../../demo/openlayers/widgets/openlayers-map-widget.component');
+  const [
+    { provideOpenLayers, OlMapService, OlTimeService },
+    { withLayers, OlLayerService },
+    { withControls, ROTATE_CONTROL_MAP_SERVICE },
+    { OlInteractionService, InteractionStateService, SelectInteractionService },
+    { OlPopupService },
+  ] = await Promise.all([
+    import('@angular-helpers/openlayers/core'),
+    import('@angular-helpers/openlayers/layers'),
+    import('@angular-helpers/openlayers/controls'),
+    import('@angular-helpers/openlayers/interactions'),
+    import('@angular-helpers/openlayers/overlays'),
+  ]);
+  return {
+    component: OpenLayersMapWidgetComponent,
+    providers: [
+      provideOpenLayers(withLayers(), withControls()),
+      OlMapService,
+      OlLayerService,
+      OlInteractionService,
+      InteractionStateService,
+      SelectInteractionService,
+      OlPopupService,
+      { provide: ROTATE_CONTROL_MAP_SERVICE, useExisting: OlMapService },
+      OlTimeService,
+    ],
+  };
+};
+
+const OPENLAYERS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  map: loadOpenLayersMapWidget,
+  'tile-layer': loadOpenLayersMapWidget,
+  'vector-layer': loadOpenLayersMapWidget,
+  'zoom-control': loadOpenLayersMapWidget,
+  'attribution-control': loadOpenLayersMapWidget,
+  'scale-line-control': loadOpenLayersMapWidget,
+  'fullscreen-control': loadOpenLayersMapWidget,
+  'heatmap-layer': loadOpenLayersMapWidget,
+  cluster: loadOpenLayersMapWidget,
+  'layer-switcher': loadOpenLayersMapWidget,
+  'basemap-switcher': loadOpenLayersMapWidget,
+  'webgl-tile-layer': loadOpenLayersMapWidget,
+  'webgl-vector-layer': loadOpenLayersMapWidget,
+  popup: loadOpenLayersMapWidget,
+  tooltip: loadOpenLayersMapWidget,
+  geometry: loadOpenLayersMapWidget,
+  'time-service': loadOpenLayersMapWidget,
+  'timeline-control': loadOpenLayersMapWidget,
+  'select-interaction': loadOpenLayersMapWidget,
+};
+
+const loadYjsCollaborativeDocWidget: DemoLoader = async () => {
+  const { YjsCollaborativeDocWidgetComponent } =
+    await import('../../demo/yjs/widgets/yjs-collaborative-doc-widget.component');
+  return { component: YjsCollaborativeDocWidgetComponent };
+};
+
+const loadYjsIndexeddbWidget: DemoLoader = async () => {
+  const { YjsIndexeddbWidgetComponent } =
+    await import('../../demo/yjs/widgets/yjs-indexeddb-widget.component');
+  return { component: YjsIndexeddbWidgetComponent };
+};
+
+const loadYjsAwarenessWidget: DemoLoader = async () => {
+  const { YjsAwarenessWidgetComponent } =
+    await import('../../demo/yjs/widgets/yjs-awareness-widget.component');
+  return { component: YjsAwarenessWidgetComponent };
+};
+
+const YJS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'yjs-signal': loadYjsCollaborativeDocWidget,
+  'inject-yjs-undo-manager': loadYjsCollaborativeDocWidget,
+  'yjs-text-directive': loadYjsCollaborativeDocWidget,
+  'yjs-provider': loadYjsCollaborativeDocWidget,
+  'inject-yjs-indexeddb': loadYjsIndexeddbWidget,
+  'inject-yjs-awareness': loadYjsAwarenessWidget,
+  'inject-yjs-websocket': loadYjsAwarenessWidget,
+};
+
+const SECTION_DEMO_LOADER_MAPS: Partial<
+  Readonly<Record<DocsDemoSection, Partial<Readonly<Record<string, DemoLoader>>>>>
+> = {
+  'browser-web-apis': BROWSER_WEB_API_DEMO_LOADERS,
+  'worker-http': WORKER_HTTP_DEMO_LOADERS,
+  security: SECURITY_DEMO_LOADERS,
+  storage: STORAGE_DEMO_LOADERS,
+  openlayers: OPENLAYERS_DEMO_LOADERS,
+  yjs: YJS_DEMO_LOADERS,
 };
 
 export function resolveDocsDemo(
@@ -384,22 +620,9 @@ export function resolveDocsDemo(
     return null;
   }
 
-  if (section === 'browser-web-apis') {
-    const load = BROWSER_WEB_API_DEMO_LOADERS[serviceId];
-    return load ? { id: serviceId, section, load } : null;
-  }
-
-  if (section === 'security') {
-    const load = SECURITY_DEMO_LOADERS[serviceId];
-    return load ? { id: serviceId, section, load } : null;
-  }
-
-  const sectionLoader = SECTION_DEMO_LOADERS[section];
-  if (sectionLoader) {
-    return { id: serviceId, section, load: sectionLoader };
-  }
-
-  return null;
+  const sectionMap = SECTION_DEMO_LOADER_MAPS[section];
+  const load = sectionMap?.[serviceId];
+  return load ? { id: serviceId, section, load } : null;
 }
 
 export const DOCS_DEMO_RESOLVER = new InjectionToken<DocsDemoResolver>('DOCS_DEMO_RESOLVER', {

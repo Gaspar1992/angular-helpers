@@ -40,7 +40,7 @@
   "lint-staged": {
     "*.{ts,mts,js,mjs,json,css,html,md,yml,yaml}": "oxfmt",
     "*.{ts,mts,js,mjs}": "oxlint --deny-warnings",
-    "*.{ts,mts,html}": "eslint",
+    "*.{ts,mts,html}": "eslint --max-warnings=0",
     "apps/web/src/**/*.{ts,html,css}": "node scripts/lint-design-tokens.mjs"
   },
   "packageManager": "pnpm@11.28.4",
@@ -89,6 +89,7 @@
     "@nx/eslint-plugin": "catalog:",
     "@oxc-project/runtime": "catalog:",
     "@playwright/test": "catalog:",
+    "@schematics/angular": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@types/express": "catalog:",

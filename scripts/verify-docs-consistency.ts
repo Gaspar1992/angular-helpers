@@ -44,6 +44,8 @@ import {
   isPackageOptOut,
   resolveRelatedPackage,
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
+import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
+import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -107,8 +109,8 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
  * will fail CI.
  */
 const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
-  // Low-level internal utilities re-exported from @angular-helpers/core/utils and shared pausable controller plumbing
-  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables', 'createPausable']),
+  // Low-level internal utilities re-exported from @angular-helpers/core/utils
+  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables']),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
@@ -154,19 +156,9 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'FullscreenFocusDirective',
     'CopyButtonDirective',
     'injectIdleBatterySaver',
-    'injectMediaQuery',
     'injectBreakpoints',
     'injectPreferredColorScheme',
     'injectReducedMotion',
-    'injectDocumentTitle',
-    'injectMousePosition',
-    'injectWindowScroll',
-    'injectWindowSize',
-    'injectEventListener',
-    'injectClickOutside',
-    'injectElementBounding',
-    'injectActiveElement',
-    'injectPermissionState',
     'injectFullscreen',
     'injectNotifications',
     'injectWebShare',
@@ -338,22 +330,6 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
 }
 
-function findNgPackages(dir: string): string[] {
-  const results: string[] = [];
-  if (!fs.existsSync(dir)) return results;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!['node_modules', 'dist', 'coverage'].includes(entry.name)) {
-        results.push(...findNgPackages(full));
-      }
-    } else if (entry.name === 'ng-package.json') {
-      results.push(full);
-    }
-  }
-  return results;
-}
-
 function collectDocumentedCorpus(docs: ServiceDoc[]): string {
   return docs
     .map((d) =>
@@ -370,23 +346,6 @@ function collectDocumentedCorpus(docs: ServiceDoc[]): string {
       ].join('\n'),
     )
     .join('\n');
-}
-
-function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
-  let resolved = sym;
-  while (resolved.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(resolved);
-    if (!next || next === resolved) break;
-    resolved = next;
-  }
-  const valueFlags =
-    ts.SymbolFlags.Function |
-    ts.SymbolFlags.Class |
-    ts.SymbolFlags.RegularEnum |
-    ts.SymbolFlags.ConstEnum |
-    ts.SymbolFlags.BlockScopedVariable |
-    ts.SymbolFlags.FunctionScopedVariable;
-  return (resolved.flags & valueFlags) !== 0;
 }
 
 console.log('🔍 Checking documentation consistency...\n');
@@ -634,81 +593,6 @@ const blogContentDir = path.resolve(
   'blog',
 );
 
-function parseBlogFrontmatter(raw: string): {
-  hasFrontmatter: boolean;
-  tags: string[];
-  package?: string;
-} {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return { hasFrontmatter: false, tags: [] };
-  }
-
-  const lines = match[1].split(/\r?\n/);
-  let tags: string[] = [];
-  let pkg: string | undefined;
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim();
-
-    if (key === 'tags') {
-      if (value === '') {
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines: string[] = [];
-          while (idx + 1 < lines.length) {
-            idx++;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          tags = bracketLines
-            .join(' ')
-            .replace(/^\[|\]$/g, '')
-            .split(',')
-            .map((t) =>
-              t
-                .trim()
-                .replace(/^['"]|['"]$/g, '')
-                .trim(),
-            )
-            .filter(Boolean);
-        } else {
-          const listTags: string[] = [];
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx++;
-            const tag = lines[idx]
-              .replace(/^\s*-\s+/, '')
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim();
-            if (tag) listTags.push(tag);
-          }
-          tags = listTags;
-        }
-      } else {
-        tags = value
-          .replace(/^\[|\]$/g, '')
-          .split(',')
-          .map((t) =>
-            t
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim(),
-          )
-          .filter(Boolean);
-      }
-    } else if (key === 'package') {
-      pkg = value.replace(/^['"]|['"]$/g, '').trim();
-    }
-  }
-
-  return { hasFrontmatter: true, tags, package: pkg };
-}
-
 const validPackageNames = new Set(PACKAGES.map((p) => p.name.toLowerCase()));
 
 for (const post of BLOG_POSTS) {
@@ -764,6 +648,88 @@ for (const fileName of blogFiles) {
 }
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
+
+// 8. Check README.md <-> README.es.md parity (published packages & Angular version range)
+console.log('🌐 Checking README.md / README.es.md parity...');
+const readmeEnPath = path.resolve('README.md');
+const readmeEsPath = path.resolve('README.es.md');
+assert(fs.existsSync(readmeEnPath), 'Missing root README.md', 'README.md');
+assert(fs.existsSync(readmeEsPath), 'Missing root README.es.md', 'README.es.md');
+
+if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
+  const readmeEn = fs.readFileSync(readmeEnPath, 'utf8');
+  const readmeEs = fs.readFileSync(readmeEsPath, 'utf8');
+
+  const getIntro = (md: string): string => {
+    const idx = md.search(/^##\s+/m);
+    return idx === -1 ? md : md.slice(0, idx);
+  };
+  const extractRange = (md: string): string | null => {
+    const match = getIntro(md).match(/Angular\s+(\d+)\s*[–-]\s*(\d+)\b/i);
+    return match ? `${match[1]}-${match[2]}` : null;
+  };
+  const extractTablePkgs = (md: string): Set<string> => {
+    const pkgs = new Set<string>();
+    for (const line of md.split(/\r?\n/)) {
+      if (!line.trim().startsWith('|')) continue;
+      const match = line.match(/^\|\s*\[`(@angular-helpers\/[^`]+)`\]/);
+      if (match) pkgs.add(match[1]);
+    }
+    return pkgs;
+  };
+  const extractNgAddPkgs = (md: string): Set<string> => {
+    const pkgs = new Set<string>();
+    for (const match of md.matchAll(/^\s*ng\s+add\s+(@angular-helpers\/[^\s]+)/gm)) {
+      pkgs.add(match[1]);
+    }
+    return pkgs;
+  };
+
+  const enRange = extractRange(readmeEn);
+  const esRange = extractRange(readmeEs);
+  assert(
+    enRange !== null && esRange === enRange,
+    `README.es.md Angular version range (${esRange ?? 'missing'}) must match README.md (${enRange ?? 'missing'})`,
+    'README.es.md',
+  );
+
+  for (const staleMatch of readmeEs.matchAll(/Angular\s+(\d+)\+/gi)) {
+    assert(
+      false,
+      `README.es.md contains outdated compatibility claim "${staleMatch[0]}"`,
+      'README.es.md',
+    );
+  }
+
+  const enPkgs = extractTablePkgs(readmeEn);
+  const esPkgs = extractTablePkgs(readmeEs);
+  for (const pkg of [...enPkgs].sort()) {
+    assert(
+      esPkgs.has(pkg),
+      `README.es.md packages table is missing "${pkg}" listed in README.md`,
+      'README.es.md',
+    );
+  }
+  for (const pkg of [...esPkgs].sort()) {
+    assert(
+      enPkgs.has(pkg),
+      `README.es.md packages table lists "${pkg}" not found in README.md`,
+      'README.es.md',
+    );
+  }
+
+  const enNgAdd = extractNgAddPkgs(readmeEn);
+  const esNgAdd = extractNgAddPkgs(readmeEs);
+  for (const pkg of [...enNgAdd].sort()) {
+    assert(
+      esNgAdd.has(pkg),
+      `README.es.md Quick Start is missing "ng add ${pkg}" listed in README.md`,
+      'README.es.md',
+    );
+  }
+}
+
+console.log('✅ README.md / README.es.md parity checked\n');
 
 // Summary
 console.log('='.repeat(50));

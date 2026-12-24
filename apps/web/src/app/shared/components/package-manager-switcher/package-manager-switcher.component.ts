@@ -16,6 +16,7 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
+import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
 export interface PackageInstallOption {
   label: string;
@@ -24,7 +25,7 @@ export interface PackageInstallOption {
 
 @Component({
   selector: 'app-package-manager-switcher',
-  imports: [RovingFocusDirective],
+  imports: [RovingFocusDirective, ScrollableRegionDirective],
   template: `
     <div
       class="flex flex-col gap-2.5 bg-base-200 border border-border-subtle min-w-0 max-w-full"
@@ -80,7 +81,7 @@ export interface PackageInstallOption {
 
         @if (packages().length > 1) {
           <select
-            class="select select-xs bg-base-100 border border-base-300 rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+            class="select select-xs bg-base-100 border border-border-control rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
             aria-label="Select package"
             [value]="selectedPkg()"
             (change)="onPackageChange($event)"
@@ -110,7 +111,8 @@ export interface PackageInstallOption {
         [class.sm:text-sm]="!compact()"
       >
         <code
-          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          class="text-base-content/90 select-all whitespace-nowrap overflow-x-auto leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          [appScrollableRegion]="'Install command for ' + selectedPkg()"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >

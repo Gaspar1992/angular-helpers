@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * TypeScript Snippet Validator for Social Content
+ * TypeScript Snippet Validator for Social Content & Package READMEs
  *
  * Extracts fenced `ts` / `typescript` blocks from LinkedIn drafts, December 2026+
- * blog posts, and spotlight code cards, then type-checks them against the workspace
- * `tsconfig.json` path mappings using the TypeScript compiler API.
+ * blog posts, spotlight code cards, and published `libs/<pkg>/README.md` files,
+ * then type-checks them against the workspace `tsconfig.json` path mappings using
+ * the TypeScript compiler API.
  */
 
 import fs from 'node:fs';
@@ -12,6 +13,18 @@ import path from 'node:path';
 import ts from 'typescript';
 
 export const DEFAULT_BLOG_MIN_PUBLISHED_AT = '2026-12-01';
+
+export const DEFAULT_PUBLISHED_PACKAGES = Object.freeze([
+  'core',
+  'browser-web-apis',
+  'security',
+  'storage',
+  'worker-http',
+  'openlayers',
+  'yjs',
+  'testing',
+  'schematics',
+]);
 
 const VIRTUAL_DIR_NAME = '__social_snippets__';
 
@@ -167,6 +180,27 @@ export function collectCardSnippets(
       index: idx + 1,
       code: card.code,
     }));
+}
+
+/**
+ * Collects TypeScript snippets from published package READMEs (`libs/<pkg>/README.md`).
+ */
+export function collectPackageReadmeSnippets({
+  libsDir = path.resolve('libs'),
+  packages = DEFAULT_PUBLISHED_PACKAGES,
+} = {}) {
+  if (!fs.existsSync(libsDir)) return [];
+
+  const snippets = [];
+  for (const pkg of packages) {
+    const readmePath = path.join(libsDir, pkg, 'README.md');
+    if (!fs.existsSync(readmePath)) continue;
+
+    const content = fs.readFileSync(readmePath, 'utf8');
+    snippets.push(...extractTsSnippetsFromMarkdown(content, readmePath));
+  }
+
+  return snippets;
 }
 
 function loadCompilerOptions(repoRoot, tsconfigPath) {

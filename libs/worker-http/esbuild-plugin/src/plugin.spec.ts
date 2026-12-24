@@ -59,8 +59,9 @@ describe('workerHttpPlugin', () => {
     const workerFile = path.join(srcDir, 'http-api.worker.ts');
     fs.writeFileSync(
       workerFile,
-      `import { createWorkerMessageLoop } from '@angular-helpers/worker-http/backend';
-createWorkerMessageLoop();`,
+      `/// <reference lib="webworker" />
+import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
+createWorkerPipeline([]);`,
     );
 
     const plugin = workerHttpPlugin({ autoDiscover: true });
@@ -118,8 +119,9 @@ createWorkerMessageLoop();`,
     const workerFile = path.join(srcDir, 'http-api.worker.ts');
     fs.writeFileSync(
       workerFile,
-      `import { createWorkerMessageLoop } from '@angular-helpers/worker-http/backend';
-createWorkerMessageLoop();`,
+      `/// <reference lib="webworker" />
+import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
+createWorkerPipeline([]);`,
     );
 
     const plugin = workerHttpPlugin({ autoDiscover: true });

@@ -86,14 +86,14 @@ describe('injectResizeObserver', () => {
 
       const div = document.createElement('div');
       elSignal.set(div);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       roCallback([{ contentRect: { width: 100, height: 50 } }]);
       expect(ref.width()).toBe(100);
 
       // Simulates unmounting via @if / @defer
       elSignal.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(ref.size()).toBeNull();
       expect(ref.width()).toBe(0);
     });

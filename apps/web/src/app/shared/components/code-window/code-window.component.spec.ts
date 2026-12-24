@@ -157,4 +157,245 @@ describe('CodeWindowComponent', () => {
 
     expect(fixture.nativeElement.querySelector('[data-testid="code-window-footer"]')).toBeNull();
   });
+
+  describe('tab overflow controls and menu', () => {
+    const nineTabs: CodeTab[] = [
+      { title: 'geolocation.ts', html: '<span>geo</span>', raw: 'geo' },
+      { title: 'security.ts', html: '<span>sec</span>', raw: 'sec' },
+      { title: 'storage.ts', html: '<span>sto</span>', raw: 'sto' },
+      { title: 'openlayers.ts', html: '<span>ol</span>', raw: 'ol' },
+      { title: 'yjs.ts', html: '<span>yjs</span>', raw: 'yjs' },
+      { title: 'worker-http.ts', html: '<span>wh</span>', raw: 'wh' },
+      { title: 'core.ts', html: '<span>core</span>', raw: 'core' },
+      { title: 'testing.ts', html: '<span>test</span>', raw: 'test' },
+      { title: 'schematics.ts', html: '<span>sch</span>', raw: 'sch' },
+    ];
+
+    function mockTabsGeometry(
+      tabsEl: HTMLElement,
+      dims: { scrollWidth: number; clientWidth: number; scrollLeft?: number },
+    ): void {
+      let currentScrollLeft = dims.scrollLeft ?? 0;
+      Object.defineProperty(tabsEl, 'scrollWidth', {
+        value: dims.scrollWidth,
+        configurable: true,
+      });
+      Object.defineProperty(tabsEl, 'clientWidth', {
+        value: dims.clientWidth,
+        configurable: true,
+      });
+      Object.defineProperty(tabsEl, 'scrollLeft', {
+        get: () => currentScrollLeft,
+        set: (value: number) => {
+          currentScrollLeft = value;
+        },
+        configurable: true,
+      });
+      Object.defineProperty(tabsEl, 'scrollBy', {
+        value: vi.fn((options?: ScrollToOptions) => {
+          const delta = options?.left ?? 0;
+          const maxScroll = Math.max(0, dims.scrollWidth - dims.clientWidth);
+          currentScrollLeft = Math.max(0, Math.min(maxScroll, currentScrollLeft + delta));
+          tabsEl.dispatchEvent(new Event('scroll'));
+        }),
+        configurable: true,
+      });
+    }
+
+    it('hides overflow controls and fade classes when tabs fit without overflowing', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', tabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 300, clientWidth: 400, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-scroll-left"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-scroll-right"]')).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="tabs-overflow-trigger"]'),
+      ).toBeNull();
+      expect(tabsEl.classList.contains('fade-left')).toBe(false);
+      expect(tabsEl.classList.contains('fade-right')).toBe(false);
+    });
+
+    it('renders scroll chevrons, +N overflow button, and dynamic edge fades when tabs overflow', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const leftBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-scroll-left"]',
+      ) as HTMLButtonElement;
+      const rightBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-scroll-right"]',
+      ) as HTMLButtonElement;
+      const triggerBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-trigger"]',
+      ) as HTMLButtonElement;
+
+      expect(leftBtn).toBeTruthy();
+      expect(rightBtn).toBeTruthy();
+      expect(triggerBtn).toBeTruthy();
+      expect(leftBtn.disabled).toBe(true);
+      expect(rightBtn.disabled).toBe(false);
+      expect(triggerBtn.textContent?.trim()).toBe('+4');
+      expect(tabsEl.classList.contains('fade-left')).toBe(false);
+      expect(tabsEl.classList.contains('fade-right')).toBe(true);
+
+      // Click right chevron to scroll into the middle
+      rightBtn.click();
+      fixture.detectChanges();
+
+      expect(leftBtn.disabled).toBe(false);
+      expect(rightBtn.disabled).toBe(false);
+      expect(tabsEl.classList.contains('fade-left')).toBe(true);
+      expect(tabsEl.classList.contains('fade-right')).toBe(true);
+
+      // Click right chevron again to reach the right edge
+      rightBtn.click();
+      fixture.detectChanges();
+
+      expect(leftBtn.disabled).toBe(false);
+      expect(rightBtn.disabled).toBe(true);
+      expect(tabsEl.classList.contains('fade-left')).toBe(true);
+      expect(tabsEl.classList.contains('fade-right')).toBe(false);
+
+      // Click left chevron to scroll back toward the start
+      leftBtn.click();
+      fixture.detectChanges();
+
+      expect(rightBtn.disabled).toBe(false);
+      expect(tabsEl.classList.contains('fade-right')).toBe(true);
+    });
+
+    it('opens overflow menu with all 9 tabs, marks active tab, and selects hidden tab cleanly', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const triggerBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-trigger"]',
+      ) as HTMLButtonElement;
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(triggerBtn.getAttribute('aria-haspopup')).toBe('menu');
+
+      const controlsId = triggerBtn.getAttribute('aria-controls');
+      expect(controlsId).toBeTruthy();
+
+      triggerBtn.click();
+      fixture.detectChanges();
+
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('true');
+      const menu = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-menu"]',
+      ) as HTMLElement;
+      expect(menu).toBeTruthy();
+      expect(menu.id).toBe(controlsId);
+
+      const menuItems = Array.from(
+        menu.querySelectorAll('button[role="menuitem"]'),
+      ) as HTMLButtonElement[];
+      expect(menuItems).toHaveLength(9);
+      expect(menuItems[0].getAttribute('aria-current')).toBe('true');
+      expect(menuItems[5].getAttribute('aria-current')).toBeNull();
+
+      const targetTabBtn = fixture.nativeElement.querySelectorAll('button[role="tab"]')[5] as
+        | HTMLButtonElement
+        | undefined;
+      const scrollSpy = vi.fn();
+      if (targetTabBtn) {
+        targetTabBtn.scrollIntoView = scrollSpy;
+      }
+
+      // Select worker-http.ts (index 5)
+      menuItems[5].click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.activeTab()).toBe(5);
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    });
+
+    it('dismisses overflow menu on Escape key (restoring focus to trigger) and on outside click', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const triggerBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-trigger"]',
+      ) as HTMLButtonElement;
+      const focusSpy = vi.spyOn(triggerBtn, 'focus');
+
+      // Open and close via Escape
+      triggerBtn.click();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]'),
+      ).toBeTruthy();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(focusSpy).toHaveBeenCalled();
+
+      // Open and close via outside click
+      triggerBtn.click();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]'),
+      ).toBeTruthy();
+
+      document.body.click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+    });
+
+    it('preserves horizontal Arrow, Home, and End keyboard navigation across all 9 tabs when overflowing', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const tabButtons = Array.from(
+        fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+      ) as HTMLButtonElement[];
+      expect(tabButtons).toHaveLength(9);
+
+      tabButtons[0].focus();
+      tabButtons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.activeTab()).toBe(8);
+
+      tabButtons[8].focus();
+      tabButtons[8].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.activeTab()).toBe(0);
+    });
+  });
 });

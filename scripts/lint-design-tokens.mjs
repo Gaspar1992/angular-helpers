@@ -13,6 +13,7 @@ const ALLOWED_EXTENSIONS = new Set(['.ts', '.html', '.css']);
  * - apps/web/src/styles.css (syntax-highlighting block): highlight.js token colors.
  * - apps/web/src/app/docs/data/: static documentation code example strings.
  * - apps/web/src/app/shared/components/package-icon/package-icon.component.ts: brand SVG artwork.
+ * - *.spec.ts: unit tests (which may reference forbidden class names in negative assertions).
  */
 const HEX_TOKEN_DEF_FILES = new Set(['apps/web/src/styles/theme.css']);
 const DOCS_DATA_PREFIX = 'apps/web/src/app/docs/data/';
@@ -48,7 +49,11 @@ function collectFiles(dir, out = []) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       collectFiles(fullPath, out);
-    } else if (entry.isFile() && ALLOWED_EXTENSIONS.has(path.extname(entry.name))) {
+    } else if (
+      entry.isFile() &&
+      ALLOWED_EXTENSIONS.has(path.extname(entry.name)) &&
+      !entry.name.endsWith('.spec.ts')
+    ) {
       out.push(fullPath);
     }
   }
@@ -61,6 +66,7 @@ function resolveTargetFiles(cliArgs) {
       .map((arg) => path.resolve(WORKSPACE_ROOT, arg))
       .filter((absPath) => {
         if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) return false;
+        if (absPath.endsWith('.spec.ts')) return false;
         const ext = path.extname(absPath);
         if (!ALLOWED_EXTENSIONS.has(ext)) return false;
         return absPath.startsWith(WEB_SRC_ROOT + path.sep);

@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import ts from 'typescript';
+import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface MethodDoc {
   name: string;
@@ -117,40 +118,29 @@ function discoverEntryPoints(pkg: PackageConfig): EntryPointInfo[] {
   const results: EntryPointInfo[] = [];
   const rootAbs = path.resolve(pkg.libRoot);
 
-  function walk(dir: string): void {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!['node_modules', 'dist', 'coverage', 'test'].includes(entry.name)) {
-          walk(fullPath);
-        }
-      } else if (entry.name === 'ng-package.json') {
-        try {
-          const cfg = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as {
-            lib?: { entryFile?: string };
-          };
-          const entryRel = cfg.lib?.entryFile;
-          if (!entryRel) continue;
-          const entryDir = path.dirname(fullPath);
-          const entryFile = path.resolve(entryDir, entryRel);
-          const subPath = path.relative(rootAbs, entryDir).replace(/\\/g, '/');
-          const importPath = subPath
-            ? `@angular-helpers/${pkg.name}/${subPath}`
-            : `@angular-helpers/${pkg.name}`;
-          results.push({
-            importPath,
-            entryFile,
-            srcDir: path.dirname(entryFile),
-          });
-        } catch (err) {
-          console.warn(`⚠️ Failed to parse ${fullPath}:`, err);
-        }
-      }
+  for (const fullPath of findNgPackages(rootAbs, ['node_modules', 'dist', 'coverage', 'test'])) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as {
+        lib?: { entryFile?: string };
+      };
+      const entryRel = cfg.lib?.entryFile;
+      if (!entryRel) continue;
+      const entryDir = path.dirname(fullPath);
+      const entryFile = path.resolve(entryDir, entryRel);
+      const subPath = path.relative(rootAbs, entryDir).replace(/\\/g, '/');
+      const importPath = subPath
+        ? `@angular-helpers/${pkg.name}/${subPath}`
+        : `@angular-helpers/${pkg.name}`;
+      results.push({
+        importPath,
+        entryFile,
+        srcDir: path.dirname(entryFile),
+      });
+    } catch (err) {
+      console.warn(`⚠️ Failed to parse ${fullPath}:`, err);
     }
   }
 
-  walk(rootAbs);
   results.sort((a, b) => a.importPath.localeCompare(b.importPath));
   return results;
 }
@@ -177,23 +167,6 @@ function getTsFiles(dir: string): string[] {
     }
   }
   return results;
-}
-
-function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
-  let resolved = sym;
-  while (resolved.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(resolved);
-    if (!next || next === resolved) break;
-    resolved = next;
-  }
-  const valueFlags =
-    ts.SymbolFlags.Function |
-    ts.SymbolFlags.Class |
-    ts.SymbolFlags.RegularEnum |
-    ts.SymbolFlags.ConstEnum |
-    ts.SymbolFlags.BlockScopedVariable |
-    ts.SymbolFlags.FunctionScopedVariable;
-  return (resolved.flags & valueFlags) !== 0;
 }
 
 function getJSDocComment(node: ts.Node): string {

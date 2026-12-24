@@ -52,12 +52,12 @@ describe('injectDocumentTitle', () => {
       expect(ref.title()).toBe('Initial Title');
 
       // Wait for effect to propagate
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Initial Title');
 
       // Update the title signal
       ref.title.set('Updated Title');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Updated Title');
     });
   });
@@ -77,7 +77,7 @@ describe('injectDocumentTitle', () => {
       injectDocumentTitle('Temporary Title', { restoreOnDestroy: true });
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(mockDocument.title).toBe('Temporary Title');
 
     childInjector.destroy();
@@ -99,7 +99,7 @@ describe('injectDocumentTitle', () => {
       injectDocumentTitle('Temporary Title');
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(mockDocument.title).toBe('Temporary Title');
 
     childInjector.destroy();
@@ -120,28 +120,28 @@ describe('injectDocumentTitle', () => {
 
       expect(ref.title()).toBe('Dynamic 1');
       expect(ref.isActive()).toBe(false);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Original Title');
 
       ref.resume();
       expect(ref.isActive()).toBe(true);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Dynamic 1');
 
       titleSource.set('Dynamic 2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(ref.title()).toBe('Dynamic 2');
       expect(mockDocument.title).toBe('Dynamic 2');
 
       ref.pause();
       expect(ref.isActive()).toBe(false);
       titleSource.set('Paused Title');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Dynamic 2');
 
       ref.resume();
       expect(ref.isActive()).toBe(true);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Paused Title');
 
       ref.stop();
@@ -150,7 +150,7 @@ describe('injectDocumentTitle', () => {
       expect(ref.isActive()).toBe(false);
 
       ref.title.set('After Stop');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mockDocument.title).toBe('Paused Title');
     });
   });

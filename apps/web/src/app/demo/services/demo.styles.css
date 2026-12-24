@@ -49,7 +49,7 @@
     flex-wrap: wrap;
     padding-bottom: 1rem;
     margin-bottom: 1.25rem;
-    border-bottom: 1px solid color-mix(in oklab, white 8%, transparent);
+    border-bottom: 1px solid var(--ah-border-subtle);
   }
 
   .svc-card-title {
@@ -83,8 +83,8 @@
 
   .control-group {
     display: inline-flex;
-    background-color: color-mix(in oklab, var(--ah-bg-main) 50%, transparent);
-    border: 1px solid color-mix(in oklab, white 8%, transparent);
+    background-color: var(--ah-surface-inset);
+    border: 1px solid var(--ah-border-subtle);
     border-radius: 0.875rem;
     padding: 0.25rem;
     gap: 0.25rem;
@@ -132,7 +132,7 @@
   .demo-select {
     cursor: pointer;
     padding-right: 2.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: var(--ah-select-chevron);
     background-repeat: no-repeat;
     background-position: right 0.75rem center;
     appearance: none;
@@ -201,14 +201,14 @@
   }
 
   .btn-secondary {
-    background-color: color-mix(in oklab, white 5%, transparent);
+    background-color: var(--ah-surface-control);
     color: var(--ah-text-main);
-    border: 1px solid color-mix(in oklab, white 12%, transparent);
+    border: 1px solid var(--ah-border-control);
   }
 
   .btn-secondary:hover:not(:disabled) {
-    background-color: color-mix(in oklab, white 9%, transparent);
-    border-color: color-mix(in oklab, white 22%, transparent);
+    background-color: var(--ah-surface-control-hover);
+    border-color: var(--ah-primary);
   }
 
   :is(.btn-danger, .btn-error) {
@@ -257,7 +257,7 @@
     align-items: center;
     gap: 1rem;
     padding: 0.625rem 0;
-    border-bottom: 1px solid color-mix(in oklab, white 7%, transparent);
+    border-bottom: 1px solid var(--ah-border-subtle);
   }
 
   .kv-row:last-child {
@@ -321,8 +321,8 @@
   /* Segmented Control */
   .segmented {
     display: inline-flex;
-    background-color: color-mix(in oklab, var(--ah-bg-main) 55%, transparent);
-    border: 1px solid color-mix(in oklab, white 10%, transparent);
+    background-color: var(--ah-surface-inset);
+    border: 1px solid var(--ah-border-control-subtle);
     border-radius: 0.875rem;
     padding: 0.25rem;
     gap: 0.25rem;
@@ -341,7 +341,7 @@
 
   .segmented .btn:hover {
     color: var(--ah-text-main);
-    background-color: color-mix(in oklab, white 5%, transparent);
+    background-color: var(--ah-surface-control);
   }
 
   .segmented .btn.active,

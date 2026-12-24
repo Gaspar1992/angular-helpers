@@ -34,6 +34,9 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(link?.getAttribute('href')).toBe(RELEASE_MIGRATION_GUIDE_URL);
     expect(link?.textContent?.trim()).toBe('Read migration guide');
+    expect(link?.classList.contains('a11y-target-min')).toBe(true);
+    expect(link?.classList.contains('inline-flex')).toBe(true);
+    expect(link?.classList.contains('items-center')).toBe(true);
 
     const outerRow = aside?.firstElementChild as HTMLElement;
     expect(outerRow.classList.contains('flex-wrap')).toBe(false);

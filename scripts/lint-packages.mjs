@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
+import {
+  validatePackageManifestMetadata,
+  validatePackageReadmeVersion,
+  validateReadmeLocaleParity,
+} from './package-metadata-checks.mjs';
 
 const PACKAGES = [
   'core',
@@ -229,13 +234,29 @@ function validateNgUpdate(pkg, distDir) {
   return ok;
 }
 
-console.log('🔎 Starting package exports, types, peer dependency, and ng-update validation...');
+function validateMetadataAndReadme(pkg) {
+  const manifestRes = validatePackageManifestMetadata(pkg);
+  const readmeRes = validatePackageReadmeVersion(pkg);
+  for (const err of [...manifestRes.errors, ...readmeRes.errors]) {
+    console.error(`❌ ${err}`);
+  }
+  return manifestRes.ok && readmeRes.ok;
+}
+
+console.log(
+  '🔎 Starting package exports, types, peer dependency, ng-update, and discovery metadata validation...',
+);
 
 const results = [];
 let hasError = false;
 
 for (const pkg of PACKAGES) {
   const distDir = path.resolve(`dist/${pkg}`);
+  const metadataOk = validateMetadataAndReadme(pkg);
+  if (!metadataOk) {
+    hasError = true;
+  }
+
   if (!fs.existsSync(distDir)) {
     console.error(
       `❌ Dist folder missing for @angular-helpers/${pkg} at ${distDir}. Run build first.`,
@@ -246,6 +267,7 @@ for (const pkg of PACKAGES) {
       attw: 'MISSING',
       peers: 'MISSING',
       ngUpdate: 'MISSING',
+      metadata: metadataOk ? 'PASS' : 'FAIL',
     });
     hasError = true;
     continue;
@@ -285,7 +307,7 @@ for (const pkg of PACKAGES) {
   // 4. Validate ng-update migrations manifest and referenced factory files
   const ngUpdateOk = validateNgUpdate(pkg, distDir);
 
-  if (!publintOk || !attwOk || !peersOk || !ngUpdateOk) {
+  if (!publintOk || !attwOk || !peersOk || !ngUpdateOk || !metadataOk) {
     hasError = true;
   }
 
@@ -295,11 +317,17 @@ for (const pkg of PACKAGES) {
     attw: attwOk ? 'PASS' : 'FAIL',
     peers: peersOk ? 'PASS' : 'FAIL',
     ngUpdate: ngUpdateOk ? 'PASS' : 'FAIL',
+    metadata: metadataOk ? 'PASS' : 'FAIL',
   });
 }
 
-// Also validate @angular-helpers/schematics ng-update manifest & migrations
+// Also validate @angular-helpers/schematics ng-update manifest, metadata & README
 const schematicsDistDir = path.resolve('dist/schematics');
+const schematicsMetadataOk = validateMetadataAndReadme('schematics');
+if (!schematicsMetadataOk) {
+  hasError = true;
+}
+
 if (!fs.existsSync(schematicsDistDir)) {
   console.error(
     `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
@@ -310,6 +338,7 @@ if (!fs.existsSync(schematicsDistDir)) {
     attw: 'N/A',
     peers: 'N/A',
     ngUpdate: 'MISSING',
+    metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
   });
   hasError = true;
 } else {
@@ -324,7 +353,20 @@ if (!fs.existsSync(schematicsDistDir)) {
     attw: 'N/A',
     peers: 'N/A',
     ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
+    metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
   });
+}
+
+// Validate root README.md <-> README.es.md parity
+console.log('\n🌐 Validating README.md / README.es.md parity...');
+const readmeParityRes = validateReadmeLocaleParity();
+if (!readmeParityRes.ok) {
+  for (const err of readmeParityRes.errors) {
+    console.error(`❌ ${err}`);
+  }
+  hasError = true;
+} else {
+  console.log('✅ README.md and README.es.md are in sync.');
 }
 
 console.log('\n========================================');
@@ -335,10 +377,11 @@ for (const r of results) {
     (r.publint === 'PASS' || r.publint === 'N/A') &&
     (r.attw === 'PASS' || r.attw === 'N/A') &&
     (r.peers === 'PASS' || r.peers === 'N/A') &&
-    r.ngUpdate === 'PASS';
+    r.ngUpdate === 'PASS' &&
+    r.metadata === 'PASS';
   const status = isOk ? '✅' : '❌';
   console.log(
-    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate}`,
+    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate.padEnd(4)} | metadata: ${r.metadata}`,
   );
 }
 console.log('========================================');
@@ -348,6 +391,6 @@ if (hasError) {
   process.exit(1);
 } else {
   console.log(
-    '\n✅ All packages passed publint, attw, peer dependency, and ng-update checks successfully.',
+    '\n✅ All packages passed publint, attw, peer dependency, ng-update, and metadata checks successfully.',
   );
 }

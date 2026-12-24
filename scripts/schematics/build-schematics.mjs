@@ -1,10 +1,41 @@
 #!/usr/bin/env node
 /* oxlint-disable no-console */
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync, mkdirSync } from 'node:fs';
+import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
+
+async function writeFileAtomic(destPath, content) {
+  mkdirSync(path.dirname(destPath), { recursive: true });
+  const tmpPath = `${destPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await writeFile(tmpPath, content);
+    await rename(tmpPath, destPath);
+  } catch (err) {
+    await rm(tmpPath, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
+async function copyFileAtomic(srcPath, destPath) {
+  const content = await readFile(srcPath);
+  await writeFileAtomic(destPath, content);
+}
+
+async function copyDirAtomic(srcDir, destDir) {
+  mkdirSync(destDir, { recursive: true });
+  const entries = await readdir(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcEntry = path.join(srcDir, entry.name);
+    const destEntry = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      await copyDirAtomic(srcEntry, destEntry);
+    } else {
+      await copyFileAtomic(srcEntry, destEntry);
+    }
+  }
+}
 
 const pkgName = process.argv[2];
 if (!pkgName) {
@@ -27,6 +58,8 @@ const EXTERNAL_DEPS = [
   '@angular-devkit/core',
   '@angular-devkit/schematics',
   '@angular-devkit/schematics/tasks',
+  '@schematics/angular',
+  '@schematics/angular/utility',
   'typescript',
 ];
 
@@ -61,8 +94,7 @@ if (existsSync(tsconfigPath)) {
 }
 
 // 2. Bundle self-contained CommonJS factory (.cjs) for ng-add with shared utilities inlined
-mkdirSync(path.dirname(outFile), { recursive: true });
-await build({
+const ngAddBuild = await build({
   entryPoints: [entryPoint],
   outfile: outFile,
   bundle: true,
@@ -71,34 +103,30 @@ await build({
   target: 'es2020',
   external: EXTERNAL_DEPS,
   logLevel: 'info',
+  write: false,
 });
+await writeFileAtomic(outFile, ngAddBuild.outputFiles[0].contents);
 
-// 3. Copy collection.json, schema.json, and optional template files
-cpSync(
-  path.join(cwd, 'schematics/collection.json'),
+// 3. Atomically copy and normalize collection.json, schema.json, and optional template files
+const collectionSrc = await readFile(path.join(cwd, 'schematics/collection.json'), 'utf8');
+await writeFileAtomic(
   path.join(distSchematicsDir, 'collection.json'),
+  normalizeFactoryPaths(collectionSrc),
 );
 if (existsSync(path.join(cwd, 'schematics/ng-add/schema.json'))) {
-  cpSync(
+  await copyFileAtomic(
     path.join(cwd, 'schematics/ng-add/schema.json'),
     path.join(distSchematicsDir, 'ng-add/schema.json'),
   );
 }
 if (existsSync(path.join(cwd, 'schematics/ng-add/files'))) {
-  cpSync(path.join(cwd, 'schematics/ng-add/files'), path.join(distSchematicsDir, 'ng-add/files'), {
-    recursive: true,
-  });
+  await copyDirAtomic(
+    path.join(cwd, 'schematics/ng-add/files'),
+    path.join(distSchematicsDir, 'ng-add/files'),
+  );
 }
 
-// 4. Normalize factory references to .cjs in collection.json
-const collectionPath = path.join(distSchematicsDir, 'collection.json');
-const collectionContent = await readFile(collectionPath, 'utf8');
-const updatedCollection = normalizeFactoryPaths(collectionContent);
-if (updatedCollection !== collectionContent) {
-  await writeFile(collectionPath, updatedCollection, 'utf8');
-}
-
-// 5. Detect schematics/migrations.json, bundle migration factories to .cjs, and copy migrations.json
+// 4. Detect schematics/migrations.json, bundle migration factories to .cjs, and copy migrations.json
 const srcSchematicsDir = path.join(cwd, 'schematics');
 const srcMigrationsJsonPath = path.join(srcSchematicsDir, 'migrations.json');
 if (existsSync(srcMigrationsJsonPath)) {
@@ -124,9 +152,8 @@ if (existsSync(srcMigrationsJsonPath)) {
       distSchematicsDir,
       relFromSchematics.replace(/\.ts$/, '.cjs'),
     );
-    mkdirSync(path.dirname(migrationOutFile), { recursive: true });
 
-    await build({
+    const migrationBuild = await build({
       entryPoints: [factorySrcPath],
       outfile: migrationOutFile,
       bundle: true,
@@ -135,7 +162,9 @@ if (existsSync(srcMigrationsJsonPath)) {
       target: 'es2020',
       external: EXTERNAL_DEPS,
       logLevel: 'info',
+      write: false,
     });
+    await writeFileAtomic(migrationOutFile, migrationBuild.outputFiles[0].contents);
 
     if (typeof migrationDef.schema === 'string') {
       const schemaSrcPath = path.resolve(srcSchematicsDir, migrationDef.schema);
@@ -144,15 +173,14 @@ if (existsSync(srcMigrationsJsonPath)) {
           distSchematicsDir,
           path.relative(srcSchematicsDir, schemaSrcPath),
         );
-        mkdirSync(path.dirname(schemaOutPath), { recursive: true });
-        cpSync(schemaSrcPath, schemaOutPath);
+        await copyFileAtomic(schemaSrcPath, schemaOutPath);
       }
     }
   }
 
   const distMigrationsJsonPath = path.join(distSchematicsDir, 'migrations.json');
   const normalizedMigrations = normalizeFactoryPaths(migrationsRaw);
-  await writeFile(distMigrationsJsonPath, normalizedMigrations, 'utf8');
+  await writeFileAtomic(distMigrationsJsonPath, normalizedMigrations);
 }
 
 console.log(`Built schematics for @angular-helpers/${pkgName} -> ${distSchematicsDir}`);

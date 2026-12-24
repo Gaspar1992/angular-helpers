@@ -1,0 +1,129 @@
+import { DecimalPipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { PasswordStrengthService } from '@angular-helpers/security';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { SECURITY_SNIPPETS } from '../security.snippets';
+import { SecurityDemoLogService } from '../shared/security-demo-log.service';
+
+@Component({
+  selector: 'app-security-password-strength-card',
+  imports: [DecimalPipe, FormsModule, DemoCardComponent, DemoFieldComponent],
+  host: { class: 'demo-surface block' },
+  template: `
+    <app-demo-card [demo]="demo" cardClass="svc-card">
+      <ng-container demo-badges>
+        <span class="badge badge-outline border-success/30 text-success font-bold"
+          >Entropy Analysis</span
+        >
+      </ng-container>
+
+      <div class="space-y-8">
+        <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+          <app-demo-field
+            fieldId="sec-password-strength-input"
+            label="Password to Analyze"
+            class="flex-1"
+          >
+            <input
+              id="sec-password-strength-input"
+              type="text"
+              [(ngModel)]="passwordInput"
+              placeholder="Enter password to analyze..."
+              class="demo-input w-full font-mono text-xl py-10 shadow-2xl"
+            />
+          </app-demo-field>
+          <button type="button" (click)="checkPassword()" class="btn btn-primary px-12 text-sm">
+            Assess Strength
+          </button>
+        </div>
+
+        @if (passwordScore(); as score) {
+          <div class="svc-result animate-in zoom-in-95 duration-500">
+            <div class="flex flex-col md:flex-row md:items-center gap-12">
+              <div class="flex-1 space-y-6">
+                <div class="flex justify-between items-end">
+                  <span class="kv-key">Security Score</span>
+                  <span
+                    class="font-black text-2xl tracking-tighter"
+                    [class.text-success]="score >= 3"
+                    [class.text-warning]="score === 2"
+                    [class.text-error]="score <= 1"
+                  >
+                    {{ passwordLabel() }}
+                    <span class="text-text-muted text-lg">({{ score }}/4)</span>
+                  </span>
+                </div>
+                <div class="flex gap-3 h-5">
+                  @for (i of [0, 1, 2, 3, 4]; track i) {
+                    <div
+                      class="flex-1 rounded-full transition-all duration-700 shadow-lg shadow-black/40"
+                      [class.bg-success]="i < score && score >= 3"
+                      [class.bg-warning]="i < score && score === 2"
+                      [class.bg-error]="i < score && score <= 1"
+                      [class.bg-base-content/5]="i >= score"
+                    ></div>
+                  }
+                </div>
+                <p class="text-base text-text-muted m-0 font-bold">
+                  Estimated Entropy:
+                  <span class="text-base-content tracking-tighter"
+                    >{{ passwordEntropy() | number: '1.0-2' }} bits</span
+                  >
+                </p>
+              </div>
+
+              @if (passwordFeedback().length > 0) {
+                <div
+                  class="md:w-1/2 p-8 bg-base-content/5 rounded-[2rem] border border-base-content/5 shadow-inner"
+                >
+                  <span class="kv-key block mb-6">Security Recommendations</span>
+                  <ul class="list-none p-0 m-0 space-y-4">
+                    @for (tip of passwordFeedback(); track tip) {
+                      <li class="flex gap-4 text-sm font-bold text-base-content/80">
+                        <span class="text-primary font-black text-lg leading-none">•</span>
+                        <span>{{ tip }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </app-demo-card>
+  `,
+})
+export class PasswordStrengthCardComponent {
+  protected readonly demo = SECURITY_SNIPPETS.passwordStrength;
+  private readonly passwordService = inject(PasswordStrengthService);
+  private readonly logService = inject(SecurityDemoLogService, { optional: true });
+
+  readonly passwordInput = signal('');
+  readonly passwordScore = signal<number | null>(null);
+  readonly passwordLabel = signal<string | null>(null);
+  readonly passwordEntropy = signal<number | null>(null);
+  readonly passwordFeedback = signal<string[]>([]);
+
+  checkPassword(): void {
+    if (!this.passwordInput()) {
+      this.passwordScore.set(null);
+      return;
+    }
+
+    const assessment = this.passwordService.assess(this.passwordInput());
+    this.passwordScore.set(assessment.score);
+    this.passwordLabel.set(assessment.label);
+    this.passwordEntropy.set(assessment.entropy);
+    this.passwordFeedback.set(assessment.feedback);
+
+    const type = assessment.score >= 3 ? 'success' : assessment.score === 2 ? 'info' : 'error';
+    this.logService?.log(
+      'Password',
+      `Assessment complete. Score: ${assessment.score}/4 (${assessment.label})`,
+      type,
+    );
+  }
+}
