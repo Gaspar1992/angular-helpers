@@ -57,4 +57,28 @@ describe('DocsPageHeaderComponent', () => {
 
     expect(mockHistoryService.toggleBookmark).toHaveBeenCalledWith('/docs/core/worker-pool');
   });
+
+  it('should map DI scope values to semantic labels', () => {
+    const cases: Array<{ scope: string; expected: string }> = [
+      { scope: 'provided', expected: 'Explicit provider' },
+      { scope: 'component', expected: 'Component-scoped' },
+      { scope: 'root', expected: "providedIn: 'root'" },
+    ];
+
+    for (const { scope, expected } of cases) {
+      fixture.componentRef.setInput('scope', scope);
+      fixture.detectChanges();
+
+      const badge = fixture.nativeElement.querySelector(
+        '.header-meta .badge-primary',
+      ) as HTMLElement | null;
+      expect(badge?.textContent?.trim()).toBe(expected);
+      expect(badge?.textContent).not.toContain('providedIn: provided');
+    }
+  });
+
+  it('should omit metadata row when neither scope nor requiresSecureContext is set', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.header-meta')).toBeNull();
+  });
 });

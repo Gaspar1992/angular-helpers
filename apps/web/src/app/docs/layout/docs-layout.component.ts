@@ -266,9 +266,9 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         <div
           role="region"
           aria-label="Documentation controls"
-          class="flex-none flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 px-4 py-3 lg:px-5 lg:py-0 lg:h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle lg:sticky lg:top-0 z-20"
+          class="flex-none flex flex-col md:flex-row md:items-center gap-2.5 md:gap-2 lg:gap-3 px-4 py-3 md:py-2 lg:px-5 lg:py-0 lg:h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle lg:sticky lg:top-0 z-20"
         >
-          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 lg:flex-1">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 md:flex-1">
             <button
               #sidebarToggleBtn
               type="button"
@@ -326,7 +326,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             </nav>
           </div>
           <div
-            class="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 shrink-0"
+            class="flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-1.5 lg:gap-2 shrink-0"
           >
             @if (activeDemoLink(); as demoUrl) {
               <a
@@ -334,7 +334,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 [queryParams]="activeDemoQueryParams()"
                 [fragment]="activeDemoFragment()"
                 data-testid="topbar-live-demo-link"
-                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
+                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 md:px-2.5 lg:px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
               >
                 <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
                   <path
@@ -344,10 +344,10 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 <span>Live Demo</span>
               </a>
             }
-            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0 shrink-0">
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 [class.text-success]="copiedMd()"
                 [class.border-success/40]="copiedMd()"
                 [class.bg-success/10]="copiedMd()"
@@ -377,7 +377,9 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     ></path>
                   }
                 </svg>
-                <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
+                <span class="md:sr-only lg:not-sr-only">{{
+                  copiedMd() ? 'Copied' : 'Copy MD'
+                }}</span>
               </button>
               @if (!isMobileViewport()) {
                 <app-vitals-panel variant="popover" />

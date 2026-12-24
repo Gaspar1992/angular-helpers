@@ -638,12 +638,17 @@ describe('DocsLayoutComponent', () => {
     expect(outerWrapper.className).toContain('lg:overflow-hidden');
     expect(outerWrapper.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
 
-    // Documentation controls bar is unpinned below lg and sticky on lg+
+    // Documentation controls bar is single-row from md, unpinned below lg, and sticky on lg+
     const topbar = el.querySelector('[aria-label="Documentation controls"]') as HTMLElement;
     expect(topbar).toBeTruthy();
+    expect(topbar.className).toContain('md:flex-row');
     expect(topbar.className).toContain('lg:sticky');
     expect(topbar.className).toContain('lg:h-[57px]');
     expect(topbar.className).not.toMatch(/(^|\s)sticky(\s|$)/);
+
+    const copyMdLabel = topbar.querySelector('button[title="Copy page as Markdown"] span');
+    expect(copyMdLabel?.classList.contains('md:sr-only')).toBe(true);
+    expect(copyMdLabel?.classList.contains('lg:not-sr-only')).toBe(true);
 
     // Sidebar toggle uses distinct labeled Pages button with sidebar-panel icon
     const pagesBtn = Array.from(topbar.querySelectorAll('button')).find(

@@ -58,6 +58,7 @@ describe('overviewResolver', () => {
       'openlayers',
       'yjs',
       'testing',
+      'schematics',
       'unknown-pkg',
     ];
     for (const version of ['v21', 'v22'] as const) {
@@ -66,6 +67,14 @@ describe('overviewResolver', () => {
         expect(cfg.packageName).toBe(sec);
       }
     }
+  });
+
+  it('should configure schematics overview with bash language and terminal filename', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+    const cfg = await getOverviewConfig('schematics', 'v22');
+    expect(cfg.providerExample).toBe('ng add @angular-helpers/schematics');
+    expect(cfg.providerLanguage).toBe('bash');
+    expect(cfg.providerFilename).toBe('terminal');
   });
 
   describe('overview.utils', () => {

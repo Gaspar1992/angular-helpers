@@ -110,7 +110,7 @@ export interface PackageInstallOption {
         [class.sm:text-sm]="!compact()"
       >
         <code
-          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          class="text-base-content/90 select-all whitespace-nowrap overflow-x-auto leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >

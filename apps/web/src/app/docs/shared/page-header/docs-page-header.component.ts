@@ -53,10 +53,10 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
       <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
 
-      @if (scope() || requiresSecureContext()) {
+      @if (scopeLabel() || requiresSecureContext()) {
         <div class="header-meta flex flex-wrap gap-3 mt-6">
-          @if (scope()) {
-            <span class="badge badge-primary font-mono select-none">providedIn: {{ scope() }}</span>
+          @if (scopeLabel(); as label) {
+            <span class="badge badge-primary font-mono select-none">{{ label }}</span>
           }
           @if (requiresSecureContext()) {
             <span class="badge badge-warning font-mono select-none">🔒 Requires HTTPS</span>
@@ -188,6 +188,19 @@ export class DocsPageHeaderComponent {
 
   private readonly router = inject(Router);
   private readonly historyService = inject(DocsHistoryService);
+
+  protected readonly scopeLabel = computed(() => {
+    switch (this.scope()) {
+      case 'root':
+        return "providedIn: 'root'";
+      case 'provided':
+        return 'Explicit provider';
+      case 'component':
+        return 'Component-scoped';
+      default:
+        return this.scope();
+    }
+  });
 
   protected readonly formattedLead = computed(() =>
     this.lead().replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>'),
