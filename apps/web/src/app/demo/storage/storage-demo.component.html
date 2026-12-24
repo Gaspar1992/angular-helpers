@@ -112,97 +112,7 @@
     >
       <!-- Action Panel -->
       @boundary {
-        <app-demo-card [demo]="snippets.crypto">
-          <div class="flex flex-col gap-3 flex-1">
-            <div>
-              <div class="form-control mb-2.5">
-                <label class="label text-xs font-bold text-base-content/80 mb-1" for="crypto-input"
-                  >Message to Process</label
-                >
-                <textarea
-                  id="crypto-input"
-                  class="textarea textarea-bordered h-20 sm:h-24 font-mono text-xs sm:text-sm focus:border-primary/50 w-full"
-                  placeholder="Type anything to encrypt..."
-                  [formField]="cryptoForm"
-                ></textarea>
-              </div>
-
-              <!-- Interactive Frame rate demonstrator -->
-              <div
-                class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-base-content/5 border border-base-content/10"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <div
-                    class="w-4 h-4 rounded-full border-2 border-primary/30 border-t-primary animate-spin shrink-0"
-                    aria-hidden="true"
-                  ></div>
-                  <span class="text-xs font-bold text-base-content whitespace-nowrap"
-                    >Fluency Demonstrator</span
-                  >
-                </div>
-                <span class="text-[11px] font-mono text-success whitespace-nowrap shrink-0">
-                  <span class="hidden sm:inline">Main thread unblocked (</span>{{ fps() }} FPS<span
-                    class="hidden sm:inline"
-                    >)</span
-                  >
-                </span>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-3">
-              @if (cryptoAction.isError() && cryptoAction.error(); as cryptoErr) {
-                <app-demo-status-banner
-                  tone="error"
-                  title="Worker Crypto Error"
-                  [message]="cryptoErr"
-                  [dismissible]="true"
-                  retryLabel="Retry"
-                  [retryDisabled]="cryptoAction.isPending()"
-                  testId="crypto-error-banner"
-                  (retry)="retryLastCryptoOp()"
-                  (dismiss)="cryptoAction.reset()"
-                />
-              }
-
-              <div class="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  data-testid="crypto-encrypt-btn"
-                  (click)="onEncrypt()"
-                  [disabled]="cryptoForm().invalid() || cryptoAction.isPending()"
-                >
-                  @if (pendingCryptoOp() === 'encrypt') {
-                    <span
-                      class="loading loading-spinner loading-xs motion-reduce:animate-none"
-                      aria-hidden="true"
-                    ></span>
-                    Encrypting...
-                  } @else {
-                    🔐 Encrypt in Worker
-                  }
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-outline"
-                  data-testid="crypto-decrypt-btn"
-                  (click)="onDecrypt()"
-                  [disabled]="!isEncrypted() || cryptoAction.isPending()"
-                >
-                  @if (pendingCryptoOp() === 'decrypt') {
-                    <span
-                      class="loading loading-spinner loading-xs motion-reduce:animate-none"
-                      aria-hidden="true"
-                    ></span>
-                    Decrypting...
-                  } @else {
-                    🔓 Decrypt Message
-                  }
-                </button>
-              </div>
-            </div>
-          </div>
-        </app-demo-card>
+        <app-storage-crypto-widget [state]="cryptoState" [fps]="fps()" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
@@ -274,70 +184,7 @@
     >
       <!-- Profile Card Controls -->
       @boundary {
-        <app-demo-card [demo]="snippets.sync">
-          <div>
-            <form [formRoot]="profileForm" (submit)="saveProfile()" class="flex flex-col gap-4">
-              <div class="form-control">
-                <label
-                  class="label text-xs font-black uppercase text-text-muted mb-1"
-                  for="profile-name"
-                  >Username</label
-                >
-                <input
-                  id="profile-name"
-                  type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm"
-                  [formField]="profileForm.name"
-                  placeholder="Enter a username"
-                />
-              </div>
-
-              <div class="form-control">
-                <label
-                  class="label text-xs font-black uppercase text-text-muted mb-1"
-                  for="profile-role"
-                  >Professional Role</label
-                >
-                <input
-                  id="profile-role"
-                  type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm"
-                  [formField]="profileForm.role"
-                  placeholder="e.g., Senior Architect"
-                />
-              </div>
-
-              <div class="form-control">
-                <label
-                  class="label text-xs font-black uppercase text-text-muted mb-1"
-                  for="profile-color"
-                  >Identity Color (Hex)</label
-                >
-                <div class="flex gap-2">
-                  <input
-                    id="profile-color"
-                    type="text"
-                    class="input input-bordered focus:border-primary/50 text-sm flex-1 font-mono"
-                    [formField]="profileForm.avatarColor"
-                    placeholder="#a855f7"
-                  />
-                  <div
-                    class="w-12 h-12 rounded-xl border border-base-content/10 shadow"
-                    [style.background]="profileModel().avatarColor"
-                  ></div>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                class="btn btn-primary mt-4"
-                [disabled]="profileForm().invalid()"
-              >
-                💾 Save in Worker
-              </button>
-            </form>
-          </div>
-        </app-demo-card>
+        <app-storage-sync-widget [state]="syncState" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
@@ -409,33 +256,7 @@
     >
       <!-- Text Input -->
       @boundary {
-        <app-demo-card [demo]="snippets.toon">
-          <div>
-            <div class="form-control mb-4">
-              <label
-                class="label text-xs font-black uppercase text-text-muted mb-1"
-                for="toon-object"
-                >Test JSON Object</label
-              >
-              <textarea
-                id="toon-object"
-                class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-primary/50"
-                [class.textarea-error]="toonParseError() !== null"
-                [attr.aria-invalid]="toonParseError() !== null ? 'true' : null"
-                [formField]="toonForm"
-              ></textarea>
-            </div>
-
-            @if (toonParseError(); as parseErr) {
-              <app-demo-status-banner
-                tone="error"
-                title="Invalid JSON"
-                [message]="parseErr"
-                testId="toon-parse-error"
-              />
-            }
-          </div>
-        </app-demo-card>
+        <app-storage-toon-widget [state]="toonState" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
@@ -566,39 +387,7 @@
     >
       <!-- Description & Controls -->
       @boundary {
-        <app-demo-card [demo]="snippets.benchmark">
-          <div class="flex flex-col justify-between flex-1">
-            <div>
-              <div
-                class="flex items-center gap-4 p-4 rounded-xl bg-base-content/5 border border-base-content/5 mb-6"
-              >
-                <span class="text-3xl">🔋</span>
-                <div>
-                  <span class="text-xs font-black text-base-content block"
-                    >100 Read + 100 Write Operations</span
-                  >
-                  <span class="text-[11px] text-text-muted block leading-tight">
-                    Benchmarks process completely off the main thread to ensure no UI frame stutters
-                    or layout freezes occur.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="btn btn-primary w-full"
-              (click)="runBenchmark()"
-              [disabled]="isBenchmarking()"
-            >
-              @if (isBenchmarking()) {
-                <span>⚡ Benchmarking in Background...</span>
-              } @else {
-                <span>🚀 Run L2 Storage Benchmark</span>
-              }
-            </button>
-          </div>
-        </app-demo-card>
+        <app-storage-benchmark-widget [state]="benchmarkState" [showInlineResults]="false" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
@@ -706,131 +495,7 @@
     >
       <!-- COLUMN 1: Add Task Form & Controls -->
       @boundary {
-        <app-demo-card [demo]="snippets.entities">
-          <div class="flex flex-col justify-between flex-1">
-            <div>
-              <form [formRoot]="taskForm" (submit)="addTask()" class="flex flex-col gap-4">
-                <div class="form-control">
-                  <label
-                    class="label text-xs font-black uppercase text-text-muted mb-1"
-                    for="task-id"
-                    >Entity ID</label
-                  >
-                  <div class="flex gap-2">
-                    <input
-                      id="task-id"
-                      type="text"
-                      class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-black/10"
-                      [formField]="taskForm.id"
-                      placeholder="task_123"
-                    />
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-sm font-bold text-xs"
-                      (click)="generateNewTaskId()"
-                    >
-                      🔄 New
-                    </button>
-                  </div>
-                </div>
-
-                <div class="form-control">
-                  <label
-                    class="label text-xs font-black uppercase text-text-muted mb-1"
-                    for="task-title"
-                    >Title / Name</label
-                  >
-                  <input
-                    id="task-title"
-                    type="text"
-                    class="input input-bordered focus:border-primary/50 text-sm"
-                    [formField]="taskForm.title"
-                    placeholder="Finish coding Storage Package"
-                  />
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                  <div class="form-control">
-                    <label
-                      class="label text-xs font-black uppercase text-text-muted mb-1"
-                      for="task-category"
-                      >Category</label
-                    >
-                    <input
-                      id="task-category"
-                      type="text"
-                      class="input input-bordered focus:border-primary/50 text-sm"
-                      [formField]="taskForm.category"
-                      placeholder="e.g. Work, Perf"
-                    />
-                  </div>
-
-                  <div class="form-control">
-                    <label
-                      class="label text-xs font-black uppercase text-text-muted mb-1"
-                      for="task-priority"
-                      >Priority</label
-                    >
-                    <select
-                      id="task-priority"
-                      class="select select-bordered text-sm focus:border-primary/50"
-                      [formField]="taskForm.priority"
-                    >
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="form-control mt-2 flex flex-row items-center gap-2 cursor-pointer">
-                  <input
-                    id="task-completed"
-                    type="checkbox"
-                    class="checkbox checkbox-primary"
-                    [formField]="taskForm.completed"
-                  />
-                  <label
-                    class="text-xs font-black uppercase text-base-content/60 cursor-pointer"
-                    for="task-completed"
-                  >
-                    Mark as Completed
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  class="btn btn-primary mt-4"
-                  [disabled]="taskForm().invalid()"
-                >
-                  ➕ Add Reactive Entity
-                </button>
-              </form>
-            </div>
-
-            <div class="border-t border-white/5 mt-6 pt-6 flex flex-col gap-2">
-              <span class="text-xs font-black uppercase tracking-wider text-text-muted"
-                >Batch operations</span
-              >
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  class="btn btn-outline btn-sm font-bold text-xs"
-                  (click)="addSampleTasks()"
-                >
-                  📥 Load Sample Tasks
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm font-bold text-xs text-error hover:bg-error/10"
-                  (click)="taskStore.clear()"
-                >
-                  🗑️ Clear Store
-                </button>
-              </div>
-            </div>
-          </div>
-        </app-demo-card>
+        <app-storage-entities-widget [state]="entitiesState" [showInlineList]="false" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
