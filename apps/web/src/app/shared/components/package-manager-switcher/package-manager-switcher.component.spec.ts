@@ -256,4 +256,46 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(code.classList.contains('break-words')).toBe(true);
     expect(code.classList.contains('whitespace-nowrap')).toBe(false);
   });
+
+  it('supports stacked and embedded compact mode for narrow card containers while preserving roving focus', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/worker-http');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('stacked', true);
+    fixture.componentRef.setInput('embedded', true);
+    fixture.componentRef.setInput('commandTestId', 'sidebar-install-command');
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const tablist = fixture.nativeElement.querySelector('[role="tablist"]') as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    const tabs = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+    ) as HTMLButtonElement[];
+
+    expect(container.classList.contains('lg:flex-row')).toBe(false);
+    expect(container.classList.contains('border')).toBe(false);
+    expect(container.classList.contains('bg-base-200')).toBe(false);
+    expect(tablist.classList.contains('w-full')).toBe(true);
+    expect(tablist.classList.contains('bg-base-100')).toBe(true);
+    expect(panel.classList.contains('w-full')).toBe(true);
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="sidebar-install-command"]')
+        ?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+
+    // Keyboard roving focus still switches managers and persists to localStorage
+    tabs[1].focus();
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="sidebar-install-command"]')
+        ?.textContent?.trim(),
+    ).toBe('npm install @angular-helpers/worker-http');
+    expect(localStorage.getItem('ah-preferred-pm')).toBe('npm');
+  });
 });

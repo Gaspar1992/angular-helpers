@@ -1,7 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
-  DestroyRef,
   Injector,
   PLATFORM_ID,
   RESPONSE_INIT,
@@ -11,7 +10,6 @@ import {
   effect,
   inject,
   input,
-  signal,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -131,31 +129,23 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                   data-purpose="mobile-install-bar"
                   class="lg:hidden mb-4 rounded-xl border border-border-subtle bg-base-200/80 p-3 flex flex-col gap-2.5"
                 >
-                  <div class="flex items-center justify-between gap-2 min-w-0">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span
-                        class="font-mono text-[10px] font-bold uppercase tracking-widest text-primary shrink-0"
-                      >
-                        Try &amp; Install
-                      </span>
-                      <code class="truncate font-mono text-xs text-base-content/90">
-                        {{ pkg.npmPackage }}
-                      </code>
-                    </div>
-                    <button
-                      type="button"
-                      (click)="copyInstallCommand(pkg.npmPackage)"
-                      class="btn btn-xs bg-base-100 border border-border-subtle text-base-content hover:border-primary hover:text-primary font-mono shrink-0"
-                      [class.text-success]="copiedInstall()"
-                      [attr.aria-label]="
-                        copiedInstall()
-                          ? 'Install command copied'
-                          : 'Copy npm install command for ' + pkg.npmPackage
-                      "
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="font-mono text-[10px] font-bold uppercase tracking-widest text-primary shrink-0"
                     >
-                      {{ copiedInstall() ? 'Copied' : 'Copy npm i' }}
-                    </button>
+                      Try &amp; Install
+                    </span>
+                    <code class="truncate font-mono text-xs text-base-content/90">
+                      {{ pkg.npmPackage }}
+                    </code>
                   </div>
+                  <app-package-manager-switcher
+                    [pkg]="pkg.npmPackage"
+                    [compact]="true"
+                    [stacked]="true"
+                    [embedded]="true"
+                    commandTestId="mobile-install-command"
+                  />
                   <div class="flex flex-wrap items-center gap-2">
                     <a
                       [routerLink]="pkg.docsLink"
@@ -403,34 +393,18 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                     >
                       Try &amp; Install
                     </span>
-                    <span
-                      class="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
-                    >
-                      npm
-                    </span>
                   </div>
                   <p class="mb-3 font-mono text-xs font-semibold text-base-content m-0">
                     {{ pkg.npmPackage }}
                   </p>
-                  <div
-                    class="mb-3.5 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-base-100 px-3 py-2"
-                  >
-                    <code class="truncate font-mono text-xs text-base-content/85">
-                      npm i {{ pkg.npmPackage }}
-                    </code>
-                    <button
-                      type="button"
-                      (click)="copyInstallCommand(pkg.npmPackage)"
-                      class="shrink-0 min-h-6 rounded border border-border-subtle bg-base-200 px-2.5 py-0.5 text-[11px] font-semibold text-base-content hover:border-primary hover:text-primary transition-colors"
-                      [class.text-success]="copiedInstall()"
-                      [attr.aria-label]="
-                        copiedInstall()
-                          ? 'Install command copied'
-                          : 'Copy npm install command for ' + pkg.npmPackage
-                      "
-                    >
-                      {{ copiedInstall() ? 'Copied' : 'Copy' }}
-                    </button>
+                  <div class="mb-3.5">
+                    <app-package-manager-switcher
+                      [pkg]="pkg.npmPackage"
+                      [compact]="true"
+                      [stacked]="true"
+                      [embedded]="true"
+                      commandTestId="sidebar-install-command"
+                    />
                   </div>
                   <div
                     class="grid gap-2"
@@ -583,17 +557,14 @@ export class BlogPostComponent {
   readonly post = input<BlogPostResolution | BlogPostData | null>(null);
   readonly authorName = AUTHOR_NAME;
   readonly authorLinkedInUrl = AUTHOR_LINKEDIN_URL;
-  readonly copiedInstall = signal(false);
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly shareActions = viewChild(ShareActionsComponent);
-  private installCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly copiedLink = computed(() => this.shareActions()?.copied() ?? false);
 
@@ -664,12 +635,6 @@ export class BlogPostComponent {
         { injector: this.injector },
       );
     });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.installCopyResetTimer !== null) {
-        clearTimeout(this.installCopyResetTimer);
-      }
-    });
   }
 
   protected getTagQueryParams(tag: string): { topic: string } | { q: string } {
@@ -679,23 +644,6 @@ export class BlogPostComponent {
   retryLoad(): void {
     const targetUrl = this.router.url || '/blog';
     void this.router.navigateByUrl(targetUrl, { onSameUrlNavigation: 'reload' });
-  }
-
-  copyInstallCommand(npmPackage: string): void {
-    const command = `npm i ${npmPackage}`;
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(command).then(() => {
-        this.copiedInstall.set(true);
-        this.liveAnnouncer.announce('npm install command copied to clipboard');
-        if (this.installCopyResetTimer !== null) {
-          clearTimeout(this.installCopyResetTimer);
-        }
-        this.installCopyResetTimer = setTimeout(() => {
-          this.copiedInstall.set(false);
-          this.installCopyResetTimer = null;
-        }, 2000);
-      });
-    }
   }
 
   copyPostLink(): void {

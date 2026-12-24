@@ -17,7 +17,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
       'migration',
     ],
     excerpt:
-      'Everything in the December 2026 release wave across all 8 @angular-helpers/* packages: why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.',
+      'Everything in the December 2026 release wave across 8 updated packages in the 9-package @angular-helpers/* suite (while @angular-helpers/schematics stays at 1.0.0): why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.',
   },
   {
     slug: 'core-signal-primitives-previous-signal-and-worker-pool',

@@ -12,7 +12,7 @@
       <link>https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup</link>
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup</guid>
       <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
-      <description>Everything in the December 2026 release wave across all 8 @angular-helpers/* packages: why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.</description>
+      <description>Everything in the December 2026 release wave across 8 updated packages in the 9-package @angular-helpers/* suite (while @angular-helpers/schematics stays at 1.0.0): why we stay on the 22.x line aligned with Angular 22, migration guides for security/storage/browser-web-apis, performance wins, and the rebuilt docs and demo experience.</description>
       <category>release</category>
       <category>angular</category>
       <category>browser-web-apis</category>

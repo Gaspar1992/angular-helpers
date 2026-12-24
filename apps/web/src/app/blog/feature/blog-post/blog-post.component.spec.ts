@@ -27,6 +27,7 @@ describe('BlogPostComponent', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    localStorage.clear();
     announceMock = vi.fn();
     writeTextMock = vi.fn().mockResolvedValue(undefined);
 
@@ -50,6 +51,7 @@ describe('BlogPostComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    localStorage.clear();
     Object.defineProperty(navigator, 'clipboard', {
       value: originalClipboard,
       configurable: true,
@@ -540,7 +542,7 @@ describe('BlogPostComponent', () => {
     expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=zero-copy');
   });
 
-  it('renders compact sidebar and mobile install cards with one-click copy and LiveAnnouncer feedback', async () => {
+  it('renders synchronized compact package switchers in sidebar, mobile bar, and bottom CTA with persistence and LiveAnnouncer feedback', async () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -557,24 +559,69 @@ describe('BlogPostComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
+    const bottomCta = el.querySelector('section[aria-labelledby="try-install-heading"]');
+
     expect(sidebarCard).not.toBeNull();
-    expect(sidebarCard?.textContent).toContain('npm i @angular-helpers/worker-http');
+    expect(mobileBar).not.toBeNull();
+    expect(bottomCta).not.toBeNull();
+
+    expect(sidebarCard?.querySelector('app-package-manager-switcher')).not.toBeNull();
+    expect(mobileBar?.querySelector('app-package-manager-switcher')).not.toBeNull();
+    expect(bottomCta?.querySelector('app-package-manager-switcher')).not.toBeNull();
+
+    // All three surfaces default to pnpm and contain no hardcoded "npm i" or "Copy npm i"
+    expect(el.textContent).not.toContain('Copy npm i');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/worker-http',
+    );
     expect(sidebarCard?.querySelector('a[href="/docs/worker-http"]')).not.toBeNull();
     expect(sidebarCard?.querySelector('a[href="/demo/worker-http"]')).not.toBeNull();
 
-    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>('button');
+    // Switching manager in the desktop sidebar updates all three surfaces and persists ah-preferred-pm
+    const sidebarTabs = Array.from(
+      sidebarCard?.querySelectorAll<HTMLButtonElement>('button[role="tab"]') ?? [],
+    );
+    expect(sidebarTabs.map((t) => t.textContent?.trim())).toEqual([
+      'ng add',
+      'pnpm',
+      'npm',
+      'yarn',
+      'bun',
+    ]);
+    sidebarTabs[3].click(); // yarn
+    fixture.detectChanges();
+
+    expect(localStorage.getItem('ah-preferred-pm')).toBe('yarn');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('yarn add @angular-helpers/worker-http');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('yarn add @angular-helpers/worker-http');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'yarn add @angular-helpers/worker-http',
+    );
+
+    // Clicking copy in the desktop sidebar copies the active command and announces via LiveAnnouncerService
+    const copyBtn = sidebarCard?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy install command"]',
+    );
     expect(copyBtn).not.toBeNull();
     copyBtn?.click();
     await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
-    expect(writeTextMock).toHaveBeenCalledWith('npm i @angular-helpers/worker-http');
-    expect(announceMock).toHaveBeenCalledWith('npm install command copied to clipboard');
-    expect(fixture.componentInstance.copiedInstall()).toBe(true);
-
-    vi.advanceTimersByTime(2000);
-    fixture.detectChanges();
-    expect(fixture.componentInstance.copiedInstall()).toBe(false);
+    expect(writeTextMock).toHaveBeenCalledWith('yarn add @angular-helpers/worker-http');
+    expect(announceMock).toHaveBeenCalledWith('yarn install command copied to clipboard');
 
     // Mobile TOC disclosure is collapsed by default
     const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]');
