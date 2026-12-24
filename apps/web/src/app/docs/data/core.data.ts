@@ -1006,6 +1006,86 @@ export class BreadcrumbComponent {
 }`,
   },
   {
+    id: 'linked-query-param',
+    name: 'linkedQueryParam',
+    description:
+      'Creates a writable Angular `linkedSignal` synchronized two-way with a URL query parameter, with microtask write batching, `paramToNumber` / `paramToBoolean` parsers, and `provideLinkedQueryParamConfig`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Synchronous writes to multiple linkedQueryParam signals in the same tick coalesce into one Router.navigate call.',
+      'Configure default navigation extras (such as replaceUrl or queryParamsHandling) once via provideLinkedQueryParamConfig (backed by LINKED_QUERY_PARAM_CONFIG).',
+      'SSR safe: falls back to a local writable signal when ActivatedRoute or Router is absent.',
+    ],
+    methods: [
+      {
+        name: 'linkedQueryParam',
+        signature:
+          'linkedQueryParam<T>(key: string, options?: LinkedQueryParamBaseOptions<T>): WritableSignal<T>',
+        description:
+          'Creates a writable signal linked to a query parameter with optional parse, stringify, defaultValue, source, equal, and navigation extras.',
+        returns: 'WritableSignal<T>',
+      },
+      {
+        name: 'paramToNumber',
+        signature:
+          'paramToNumber(options?: { defaultValue: number }): (value: string | null) => number | null',
+        description:
+          'Parses numeric query parameter strings with an optional defaultValue fallback.',
+        returns: '(value: string | null) => number | null',
+      },
+      {
+        name: 'paramToBoolean',
+        signature:
+          'paramToBoolean(options?: { defaultValue: boolean }): (value: string | null) => boolean | null',
+        description:
+          'Parses boolean query parameter strings ("true" / "false") with an optional defaultValue fallback.',
+        returns: '(value: string | null) => boolean | null',
+      },
+      {
+        name: 'provideLinkedQueryParamConfig',
+        signature: 'provideLinkedQueryParamConfig(config: LinkedQueryParamConfig): Provider',
+        description:
+          'Provides default Router.navigate options for linkedQueryParam via LINKED_QUERY_PARAM_CONFIG.',
+        returns: 'Provider',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import {
+  linkedQueryParam,
+  paramToBoolean,
+  paramToNumber,
+} from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-catalog',
+  template: \`<button (click)="reset()">Reset</button>\`,
+})
+export class CatalogComponent {
+  readonly query = linkedQueryParam('q', {
+    defaultValue: '',
+    stringify: (v) => v.trim() || null,
+    replaceUrl: true,
+  });
+  readonly page = linkedQueryParam('page', {
+    parse: paramToNumber({ defaultValue: 1 }),
+  });
+  readonly compact = linkedQueryParam('compact', {
+    parse: paramToBoolean({ defaultValue: false }),
+  });
+
+  reset(): void {
+    this.query.set('');
+    this.page.set(1);
+    this.compact.set(false);
+  }
+}`,
+  },
+  {
     id: 'rx-method',
     name: 'rxMethod',
     description:
