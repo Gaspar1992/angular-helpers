@@ -8,6 +8,7 @@
   "targets": {
     "e2e": {
       "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
       "options": {
         "command": "node scripts/task-runner.js test:browser"
       },

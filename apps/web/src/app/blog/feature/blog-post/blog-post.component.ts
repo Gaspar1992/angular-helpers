@@ -18,6 +18,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { PackageManagerService } from '../../../core/services/package-manager.service';
+import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { SiteFooterComponent } from '../../../shared/components/site-footer/site-footer.component';
@@ -39,6 +41,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
     SiteFooterComponent,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    NotFoundComponent,
   ],
   styleUrl: './blog-post.component.css',
   host: {
@@ -139,7 +142,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                         Try &amp; Install
                       </span>
                       <code class="truncate font-mono text-xs text-base-content/90">
-                        {{ pkg.npmPackage }}
+                        {{ activeInstallCommand() }}
                       </code>
                     </div>
                     <button
@@ -150,10 +153,13 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                       [attr.aria-label]="
                         copiedInstall()
                           ? 'Install command copied'
-                          : 'Copy npm install command for ' + pkg.npmPackage
+                          : 'Copy ' +
+                            activePackageManager() +
+                            ' install command for ' +
+                            pkg.npmPackage
                       "
                     >
-                      {{ copiedInstall() ? 'Copied' : 'Copy' }}
+                      {{ copiedInstall() ? 'Copied' : 'Copy ' + activePackageManager() }}
                     </button>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
@@ -406,7 +412,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                     <span
                       class="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
                     >
-                      npm
+                      {{ activePackageManager() }}
                     </span>
                   </div>
                   <p class="mb-3 font-mono text-xs font-semibold text-base-content m-0">
@@ -416,7 +422,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                     class="mb-3.5 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-base-100 px-3 py-2"
                   >
                     <code class="truncate font-mono text-xs text-base-content/85">
-                      npm i {{ pkg.npmPackage }}
+                      {{ activeInstallCommand() }}
                     </code>
                     <button
                       type="button"
@@ -426,7 +432,10 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                       [attr.aria-label]="
                         copiedInstall()
                           ? 'Install command copied'
-                          : 'Copy npm install command for ' + pkg.npmPackage
+                          : 'Copy ' +
+                            activePackageManager() +
+                            ' install command for ' +
+                            pkg.npmPackage
                       "
                     >
                       {{ copiedInstall() ? 'Copied' : 'Copy' }}
@@ -556,23 +565,7 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
           </div>
         </div>
       } @else {
-        <div
-          data-testid="blog-post-not-found"
-          class="max-width-container py-32 text-center flex flex-col items-center gap-8"
-        >
-          <div
-            class="w-20 h-20 rounded-3xl bg-base-200 flex items-center justify-center border border-base-content/5 shadow-inner"
-          >
-            <span class="text-3xl" aria-hidden="true">📄</span>
-          </div>
-          <h1 class="text-3xl font-black text-base-content m-0 tracking-tight">
-            Article not found
-          </h1>
-          <p class="text-text-muted m-0 max-w-md font-medium">
-            The post you are looking for doesn't exist or has been moved.
-          </p>
-          <a routerLink="/blog" class="btn btn-primary font-bold px-8 rounded-xl">Back to Blog</a>
-        </div>
+        <app-not-found [scoped]="true" [requestedPathOverride]="notFoundPath()" />
       }
     </main>
 
@@ -591,9 +584,16 @@ export class BlogPostComponent {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly pmService = inject(PackageManagerService);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly shareActions = viewChild(ShareActionsComponent);
   private installCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly codeCopyStates = new WeakMap<
+    HTMLElement,
+    { timer: ReturnType<typeof setTimeout>; originalText: string }
+  >();
+  private readonly activeCodeCopyTimers = new Set<ReturnType<typeof setTimeout>>();
+  private isDestroyed = false;
 
   readonly copiedLink = computed(() => this.shareActions()?.copied() ?? false);
 
@@ -624,6 +624,19 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly activePackageManager = computed(() => this.pmService.current());
+
+  readonly activeInstallCommand = computed(() => {
+    const pkg = this.relatedPackage();
+    return pkg ? this.pmService.getInstallCommand(pkg.npmPackage) : '';
+  });
+
+  readonly notFoundPath = computed(() => {
+    const res = this.resolution();
+    if (res.status !== 'not-found') return undefined;
+    return res.slug ? `/blog/${res.slug}` : undefined;
+  });
 
   readonly continueReadingPosts = computed(() => {
     const meta = this.data()?.meta;
@@ -665,10 +678,19 @@ export class BlogPostComponent {
       );
     });
 
+    effect(() => {
+      this.pmService.current();
+      this.relatedPackage();
+      this.resetCopiedInstallState();
+    });
+
     this.destroyRef.onDestroy(() => {
-      if (this.installCopyResetTimer !== null) {
-        clearTimeout(this.installCopyResetTimer);
+      this.isDestroyed = true;
+      this.resetCopiedInstallState();
+      for (const timer of this.activeCodeCopyTimers) {
+        clearTimeout(timer);
       }
+      this.activeCodeCopyTimers.clear();
     });
   }
 
@@ -682,11 +704,13 @@ export class BlogPostComponent {
   }
 
   copyInstallCommand(npmPackage: string): void {
-    const command = `npm i ${npmPackage}`;
+    const manager = this.pmService.current();
+    const command = this.pmService.getInstallCommand(npmPackage);
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(command).then(() => {
+        if (this.isDestroyed) return;
         this.copiedInstall.set(true);
-        this.liveAnnouncer.announce('npm install command copied to clipboard');
+        this.liveAnnouncer.announce(`${manager} install command copied to clipboard`);
         if (this.installCopyResetTimer !== null) {
           clearTimeout(this.installCopyResetTimer);
         }
@@ -696,6 +720,14 @@ export class BlogPostComponent {
         }, 2000);
       });
     }
+  }
+
+  private resetCopiedInstallState(): void {
+    if (this.installCopyResetTimer !== null) {
+      clearTimeout(this.installCopyResetTimer);
+      this.installCopyResetTimer = null;
+    }
+    this.copiedInstall.set(false);
   }
 
   copyPostLink(): void {
@@ -709,12 +741,22 @@ export class BlogPostComponent {
       const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         void navigator.clipboard.writeText(codeText).then(() => {
-          const originalText = copyBtn.textContent ?? 'Copy';
+          if (this.isDestroyed) return;
+          const existing = this.codeCopyStates.get(copyBtn);
+          const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
+          if (existing) {
+            clearTimeout(existing.timer);
+            this.activeCodeCopyTimers.delete(existing.timer);
+          }
           copyBtn.textContent = 'Copied!';
           this.liveAnnouncer.announce('Code copied to clipboard');
-          setTimeout(() => {
+          const timer = setTimeout(() => {
             copyBtn.textContent = originalText;
+            this.codeCopyStates.delete(copyBtn);
+            this.activeCodeCopyTimers.delete(timer);
           }, 2000);
+          this.activeCodeCopyTimers.add(timer);
+          this.codeCopyStates.set(copyBtn, { timer, originalText });
         });
       }
       return;
