@@ -2,6 +2,42 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-router-signal-primitives',
+    title: 'Signal-First Angular Routing with @angular-helpers/core/router',
+    publishedAt: '2026-12-24',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless'],
+    excerpt:
+      'Replace ActivatedRoute subscriptions with synchronous, SSR-safe signal primitives from @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment(), and injectNavigationEnd().',
+  },
+  {
+    slug: 'core-rxjs-interop-rx-method-and-mutation-signal',
+    title: 'Bridging Signals and RxJS Cleanly with @angular-helpers/core/rxjs-interop',
+    publishedAt: '2026-12-24',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless', 'ssr'],
+    excerpt:
+      'Use rxMethod() and rxMutationSignal() from @angular-helpers/core/rxjs-interop to combine Angular Signals with RxJS switchMap, debounceTime, and automatic cancellation.',
+  },
+  {
+    slug: 'openlayers-webgl-vector-layer-entry-point',
+    title: 'GPU-Accelerated OpenLayers Maps with @angular-helpers/openlayers/webgl',
+    publishedAt: '2026-12-24',
+    readingTimeMinutes: 3,
+    tags: ['openlayers', 'webgl', 'angular', 'gis', 'performance', 'signals'],
+    excerpt:
+      'Render 10,000+ vector features at 60 FPS using OlWebGLVectorLayerComponent from the dedicated @angular-helpers/openlayers/webgl entry point, with clean @defer bundle splitting.',
+  },
+  {
+    slug: 'angular-20-22-lts-and-ng-update-migrations',
+    title: 'Angular 20-22 LTS Compatibility and Automated ng-update Migrations',
+    publishedAt: '2026-12-24',
+    readingTimeMinutes: 3,
+    tags: ['schematics', 'angular', 'lts', 'migration', 'ng-update', 'cli'],
+    excerpt:
+      'Every @angular-helpers/* package now supports Angular 20, 21, and 22 LTS with CI-verified compatibility matrices and ng-update migration manifests via @angular-helpers/schematics.',
+  },
+  {
     slug: 'angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup',
     title: 'Angular Helpers 22.4 to 22.12: Tree-Shaking, DI Primitives, and Breaking API Cleanup',
     publishedAt: '2026-12-22',

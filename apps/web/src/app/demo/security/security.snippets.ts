@@ -35,7 +35,7 @@ export class AppComponent {
     this.result.set(res.matched ? 'Match found' : 'No match');
   }
 }`,
-    htmlCode: `<button (click)="test('^[a-z0-9._%+-]+@[a-z0-9.-]+\\\\.[a-z]{2,}$', 'user@example.com')">
+    htmlCode: `<button (click)="test('^[a-z0-9._%+-]+@[a-z0-9-]+\\\\.[a-z]+$', 'user@example.com')">
   Run Safe Regex Test
 </button>
 <p>Result: {{ result() }}</p>`,

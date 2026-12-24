@@ -3721,4 +3721,653 @@ export class SaveStatusComponent {
   }
 }`,
   },
+  {
+    id: 'inject-active-element',
+    name: 'injectActiveElement',
+    apiName: 'injectActiveElement',
+    description:
+      'Tracks the currently focused DOM element reactively via passive `focusin` and `focusout` document listeners, with optional open Shadow DOM traversal.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Traverses open shadow roots by default (deep: true); pass { deep: false } to stay in the light DOM.',
+      'SSR-safe: returns a readonly Signal holding null on the server without attaching listeners.',
+      'Automatically cleans up listeners via DestroyRef and accepts an optional { injector }.',
+    ],
+    methods: [
+      {
+        name: 'injectActiveElement',
+        signature: 'injectActiveElement(options?: ActiveElementOptions): Signal<Element | null>',
+        description:
+          'Returns a readonly signal containing the currently focused Element or null when no element is focused.',
+        returns: 'Signal<Element | null>',
+      },
+    ],
+    fnVersion: {
+      name: 'injectActiveElement',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'Signal<Element | null>',
+      description: 'Reactive signal tracking document.activeElement across focus transitions.',
+      fields: [
+        {
+          name: 'deep',
+          type: 'boolean',
+          description:
+            'Optional option (default: true) to traverse open shadow roots for the deepest focused element.',
+        },
+        {
+          name: 'injector',
+          type: 'Injector',
+          description: 'Optional Angular Injector when invoked outside an injection context.',
+        },
+      ],
+      example: `const activeElement = injectActiveElement({ deep: true });`,
+    },
+    example: `import { Component, computed } from '@angular/core';
+import { injectActiveElement } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-focus-tracker',
+  template: \`
+    <input placeholder="Focus me" />
+    <p>Focused tag: {{ focusedTag() }}</p>
+  \`,
+})
+export class FocusTrackerComponent {
+  readonly activeElement = injectActiveElement();
+  readonly focusedTag = computed(() => this.activeElement()?.tagName ?? 'NONE');
+}`,
+  },
+  {
+    id: 'inject-click-outside',
+    name: 'injectClickOutside',
+    apiName: 'injectClickOutside',
+    description:
+      'Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM `composedPath()` support and ignored elements/selectors.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Supports static Elements, ElementRef, and reactive Signal<ElementRef | Element | undefined> targets such as viewChild().',
+      'Pass options.ignore with CSS selectors, Elements, ElementRefs, or Signals (e.g., a trigger button) to exclude clicks from firing the handler.',
+      'Returns an idempotent cleanup function and automatically removes document listeners on DestroyRef teardown.',
+    ],
+    methods: [
+      {
+        name: 'injectClickOutside',
+        signature:
+          'injectClickOutside(target: ElementInput, handler: (event: MouseEvent | PointerEvent) => void, options?: ClickOutsideOptions): EventListenerCleanup',
+        description:
+          'Registers a document listener that invokes handler when clicks occur outside the target element.',
+        returns: 'EventListenerCleanup',
+      },
+    ],
+    fnVersion: {
+      name: 'injectClickOutside',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'EventListenerCleanup',
+      description: 'Detects clicks outside a target element and returns a manual cleanup callback.',
+      fields: [
+        {
+          name: 'ignore',
+          type: 'readonly ClickOutsideIgnoreTarget[]',
+          description:
+            'Optional list of elements, ElementRefs, Signals, or CSS selectors to ignore.',
+        },
+        {
+          name: 'event',
+          type: "'click' | 'pointerdown' | 'mousedown'",
+          description: "Document event type to listen for (default: 'click').",
+        },
+        {
+          name: 'capture',
+          type: 'boolean',
+          description: 'Whether to listen in the capture phase (default: true).',
+        },
+      ],
+      example: `const stop = injectClickOutside(this.menuRef, () => this.open.set(false));`,
+    },
+    example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
+import { injectClickOutside } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-dropdown',
+  template: \`
+    <button #trigger (click)="open.set(!open())">Toggle menu</button>
+    @if (open()) {
+      <div #panel role="menu">Dropdown content</div>
+    }
+  \`,
+})
+export class DropdownComponent {
+  readonly open = signal(false);
+  readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  readonly trigger = viewChild<ElementRef<HTMLElement>>('trigger');
+
+  constructor() {
+    injectClickOutside(this.panel, () => this.open.set(false), {
+      ignore: [this.trigger],
+    });
+  }
+}`,
+  },
+  {
+    id: 'inject-element-bounding',
+    name: 'injectElementBounding',
+    apiName: 'injectElementBounding',
+    description:
+      'Tracks reactive `DOMRect` coordinates (`x`, `y`, `top`, `right`, `bottom`, `left`, `width`, `height`) of an element by combining `ResizeObserver` with passive window scroll and resize listeners.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Accepts static Elements, ElementRef, or reactive viewChild() Signal targets.',
+      'SSR-safe: returns 0 for all coordinate signals and a no-op update() callback on the server.',
+      'Call bounds.update() to force an immediate recalculation after programmatic layout changes.',
+    ],
+    methods: [
+      {
+        name: 'injectElementBounding',
+        signature:
+          'injectElementBounding(target: ElementInput, options?: ElementBoundingOptions): ElementBoundingRef',
+        description:
+          'Creates reactive signals for all DOMRect coordinates and a manual update() trigger.',
+        returns: 'ElementBoundingRef',
+      },
+      {
+        name: 'update',
+        signature: 'update(): void',
+        description: 'Re-measures getBoundingClientRect() on the resolved target element.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectElementBounding',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'ElementBoundingRef',
+      description:
+        'Reactive DOMRect coordinates and dimensions for a DOM element or Signal target.',
+      fields: [
+        {
+          name: 'x / y',
+          type: 'Signal<number>',
+          description: 'Horizontal and vertical viewport coordinates of the element.',
+        },
+        {
+          name: 'top / right / bottom / left',
+          type: 'Signal<number>',
+          description: 'Bounding box edge offsets relative to the viewport.',
+        },
+        {
+          name: 'width / height',
+          type: 'Signal<number>',
+          description: 'Measured border-box width and height in pixels.',
+        },
+        {
+          name: 'update',
+          type: '() => void',
+          description: 'Manually recalculates the bounding rect on demand.',
+        },
+      ],
+      example: `const rect = injectElementBounding(this.boxRef);`,
+    },
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectElementBounding } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-measured-card',
+  template: \`
+    <div #card>
+      Size: {{ bounds.width() }} x {{ bounds.height() }} (top: {{ bounds.top() }})
+    </div>
+  \`,
+})
+export class MeasuredCardComponent {
+  readonly card = viewChild<ElementRef<HTMLDivElement>>('card');
+  readonly bounds = injectElementBounding(this.card);
+}`,
+  },
+  {
+    id: 'inject-event-listener',
+    name: 'injectEventListener',
+    apiName: 'injectEventListener',
+    description:
+      'Attaches a strongly typed DOM event listener to `Window`, `Document`, `Element`, `ElementRef`, `EventTarget`, or a reactive `Signal` target with automatic `DestroyRef` cleanup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Overloaded for WindowEventMap, DocumentEventMap, HTMLElementEventMap, SVGElementEventMap, and custom events.',
+      'Re-attaches automatically when a Signal target changes and detaches cleanly on DestroyRef teardown.',
+      'SSR-safe: returns a no-op cleanup function on the server without touching DOM APIs.',
+    ],
+    methods: [
+      {
+        name: 'injectEventListener',
+        signature:
+          'injectEventListener<K>(target: EventTargetInput, event: K, listener: (event) => void, options?: InjectEventListenerOptions): EventListenerCleanup',
+        description:
+          'Registers a typed event listener and returns an idempotent cleanup callback to stop listening early.',
+        returns: 'EventListenerCleanup',
+      },
+    ],
+    fnVersion: {
+      name: 'injectEventListener',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'EventListenerCleanup',
+      description: 'Typed DOM event listener with reactive Signal target and DestroyRef cleanup.',
+      fields: [
+        {
+          name: 'passive / capture / once',
+          type: 'AddEventListenerOptions',
+          description: 'Standard native addEventListener options forwarded directly.',
+        },
+        {
+          name: 'injector',
+          type: 'Injector',
+          description: 'Optional Angular Injector when invoked outside an injection context.',
+        },
+      ],
+      example: `const stop = injectEventListener(document, 'keydown', (e) => console.log(e.key));`,
+    },
+    example: `import { Component, DOCUMENT, inject, signal } from '@angular/core';
+import { injectEventListener } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-shortcut-listener',
+  template: \`<p>Last key pressed: {{ lastKey() }}</p>\`,
+})
+export class ShortcutListenerComponent {
+  private readonly doc = inject(DOCUMENT);
+  readonly lastKey = signal('none');
+
+  constructor() {
+    injectEventListener(this.doc, 'keydown', (event) => {
+      this.lastKey.set(event.key);
+    });
+  }
+}`,
+  },
+  {
+    id: 'inject-window-size',
+    name: 'injectWindowSize',
+    apiName: 'injectWindowSize',
+    description:
+      'Tracks reactive viewport `width` and `height` signals using passive `resize` and optional `orientationchange` listeners on `WINDOW`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'SSR-safe: returns initialWidth and initialHeight (default 0) on the server without reading window.',
+      'Set includeScrollbar: false to measure document.documentElement.clientWidth / clientHeight instead of window.innerWidth / innerHeight.',
+      'Automatically removes window listeners when the owning DestroyRef is destroyed.',
+    ],
+    methods: [
+      {
+        name: 'injectWindowSize',
+        signature: 'injectWindowSize(options?: WindowSizeOptions): WindowSizeRef',
+        description:
+          'Returns readonly width and height signals that update on viewport resize and orientation changes.',
+        returns: 'WindowSizeRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectWindowSize',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'WindowSizeRef',
+      description: 'Reactive viewport width and height signals with SSR fallback options.',
+      fields: [
+        {
+          name: 'width',
+          type: 'Signal<number>',
+          description: 'Current viewport width in pixels.',
+        },
+        {
+          name: 'height',
+          type: 'Signal<number>',
+          description: 'Current viewport height in pixels.',
+        },
+      ],
+      example: `const { width, height } = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectWindowSize } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-viewport-size',
+  template: \`<p>Viewport: {{ viewport.width() }} x {{ viewport.height() }}px</p>\`,
+})
+export class ViewportSizeComponent {
+  readonly viewport = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });
+}`,
+  },
+  {
+    id: 'inject-media-query',
+    name: 'injectMediaQuery',
+    apiName: 'injectMediaQuery',
+    description:
+      'Evaluates a static or reactive `Signal<string>` CSS media query via `window.matchMedia()` and returns a readonly `Signal<boolean>` (or a `Pausable` `MediaQueryRef` when `{ controls: true }` is passed).',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Accepts either a static string or a reactive Signal<string> (MaybeSignal<string>) and re-subscribes when the query changes.',
+      'Pass { controls: true } to receive a MediaQueryRef with isActive, pause(), resume(), stop(), and isSupported.',
+      'SSR-safe: returns options.defaultValue (default false) on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectMediaQuery',
+        signature:
+          'injectMediaQuery(query: MaybeSignal<string>, options?: MediaQueryOptions): Signal<boolean> | MediaQueryRef',
+        description:
+          'Returns a reactive boolean signal (or MediaQueryRef when controls: true) reflecting whether the media query matches.',
+        returns: 'Signal<boolean> | MediaQueryRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectMediaQuery',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'Signal<boolean> | MediaQueryRef',
+      description: 'Reactive CSS media query matcher with optional Pausable controls.',
+      fields: [
+        {
+          name: 'value',
+          type: 'Signal<boolean>',
+          description: 'Present when controls: true; indicates whether the media query matches.',
+        },
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'Present when controls: true; true when window.matchMedia is available.',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description:
+            'Present when controls: true; lifecycle controls for the media query listener.',
+        },
+      ],
+      example: `const isCompact = injectMediaQuery('(max-width: 768px)');`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-responsive-nav',
+  template: \`
+    <p>Layout: {{ isMobile() ? 'Compact' : 'Desktop' }}</p>
+    <p>Dark mode: {{ darkMode.value() ? 'On' : 'Off' }}</p>
+  \`,
+})
+export class ResponsiveNavComponent {
+  readonly isMobile = injectMediaQuery('(max-width: 768px)');
+  readonly darkMode = injectMediaQuery('(prefers-color-scheme: dark)', { controls: true });
+}`,
+  },
+  {
+    id: 'inject-mouse-position',
+    name: 'injectMousePosition',
+    apiName: 'injectMousePosition',
+    description:
+      'Tracks mouse pointer coordinates (`x`, `y`, `clientX`, `clientY`, `pageX`, `pageY`, `screenX`, `screenY`) using a shared passive `mousemove` listener coalesced per animation frame outside `NgZone`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Shares a single passive window mousemove listener across consumers and coalesces updates via requestAnimationFrame by default.',
+      'Pass { controls: true } to receive a MousePositionRef implementing Pausable (pause/resume/stop).',
+      'SSR-safe: returns zeroed coordinates on the server without accessing window.',
+    ],
+    methods: [
+      {
+        name: 'injectMousePosition',
+        signature:
+          'injectMousePosition(options?: MousePositionOptions): Signal<MousePosition> | MousePositionRef',
+        description:
+          'Returns a reactive MousePosition signal (or MousePositionRef when controls: true).',
+        returns: 'Signal<MousePosition> | MousePositionRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectMousePosition',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'Signal<MousePosition> | MousePositionRef',
+      description:
+        'Frame-coalesced reactive mouse pointer coordinates with optional Pausable controls.',
+      fields: [
+        {
+          name: 'x / y',
+          type: 'number',
+          description: 'Viewport-relative pointer coordinates (aliases of clientX / clientY).',
+        },
+        {
+          name: 'pageX / pageY',
+          type: 'number',
+          description: 'Document-relative pointer coordinates.',
+        },
+        {
+          name: 'screenX / screenY',
+          type: 'number',
+          description: 'Screen-relative pointer coordinates.',
+        },
+      ],
+      example: `const pointer = injectMousePosition();`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectMousePosition } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-pointer-hud',
+  template: \`
+    <p>Cursor: {{ pointer.value().x }}, {{ pointer.value().y }}</p>
+    <button (click)="pointer.isActive() ? pointer.pause() : pointer.resume()">
+      {{ pointer.isActive() ? 'Pause' : 'Resume' }}
+    </button>
+  \`,
+})
+export class PointerHudComponent {
+  readonly pointer = injectMousePosition({ controls: true });
+}`,
+  },
+  {
+    id: 'inject-window-scroll',
+    name: 'injectWindowScroll',
+    apiName: 'injectWindowScroll',
+    description:
+      'Tracks reactive window scroll coordinates (`x`, `y`) via a shared passive `scroll` listener coalesced to at most one signal flush per animation frame outside `NgZone`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Shares one passive window scroll listener per Window and avoids change detection storms with rAF coalescing.',
+      'Pass { controls: true } for a Pausable WindowScrollRef with pause(), resume(), and stop().',
+      'SSR-safe: returns { x: 0, y: 0 } on the server without touching window.',
+    ],
+    methods: [
+      {
+        name: 'injectWindowScroll',
+        signature:
+          'injectWindowScroll(options?: WindowScrollOptions): Signal<ScrollPosition> | WindowScrollRef',
+        description:
+          'Returns a reactive ScrollPosition signal (or WindowScrollRef when controls: true).',
+        returns: 'Signal<ScrollPosition> | WindowScrollRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectWindowScroll',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'Signal<ScrollPosition> | WindowScrollRef',
+      description:
+        'Frame-coalesced reactive window scroll coordinates with optional Pausable controls.',
+      fields: [
+        {
+          name: 'x',
+          type: 'number',
+          description: 'Horizontal scroll offset in pixels (window.scrollX).',
+        },
+        {
+          name: 'y',
+          type: 'number',
+          description: 'Vertical scroll offset in pixels (window.scrollY).',
+        },
+      ],
+      example: `const scroll = injectWindowScroll();`,
+    },
+    example: `import { Component, computed } from '@angular/core';
+import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-sticky-header',
+  template: \`
+    <header [class.elevated]="isScrolled()">
+      Scroll Y: {{ scroll().y }}px
+    </header>
+  \`,
+})
+export class StickyHeaderComponent {
+  readonly scroll = injectWindowScroll();
+  readonly isScrolled = computed(() => this.scroll().y > 24);
+}`,
+  },
+  {
+    id: 'inject-document-title',
+    name: 'injectDocumentTitle',
+    apiName: 'injectDocumentTitle',
+    description:
+      'Syncs `document.title` reactively with a `WritableSignal<string>` and `Pausable` lifecycle controls, supporting static or reactive `Signal<string>` inputs and optional title restoration on destroy.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'system',
+    notes: [
+      'Accepts an optional static string or reactive Signal<string> initialTitle.',
+      'Pass { restoreOnDestroy: true } to restore the previous document.title when the component is destroyed.',
+      'SSR-safe: exposes the WritableSignal without mutating document.title on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectDocumentTitle',
+        signature:
+          'injectDocumentTitle(initialTitle?: MaybeSignal<string>, options?: DocumentTitleOptions): DocumentTitleRef',
+        description:
+          'Returns a DocumentTitleRef with a WritableSignal title and Pausable pause/resume/stop controls.',
+        returns: 'DocumentTitleRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectDocumentTitle',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'DocumentTitleRef',
+      description:
+        'Reactive document.title synchronization with Pausable controls and restoreOnDestroy.',
+      fields: [
+        {
+          name: 'title',
+          type: 'WritableSignal<string>',
+          description: 'Writable signal synchronized to document.title while active.',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Lifecycle controls for pausing or stopping title synchronization.',
+        },
+      ],
+      example: `const docTitle = injectDocumentTitle('Dashboard', { restoreOnDestroy: true });`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-page-title',
+  template: \`
+    <button (click)="docTitle.title.set('Inbox (3)')">Set Unread Title</button>
+  \`,
+})
+export class PageTitleComponent {
+  readonly docTitle = injectDocumentTitle('Inbox', { restoreOnDestroy: true });
+}`,
+  },
+  {
+    id: 'inject-permission-state',
+    name: 'injectPermissionState',
+    apiName: 'injectPermissionState',
+    description:
+      'Queries and reactively tracks a browser `PermissionState` (`granted`, `denied`, `prompt`, `loading`, or `unsupported`) using the Permissions API with `Pausable` lifecycle controls.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: false,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
+    category: 'security',
+    notes: [
+      'Accepts either a static PermissionName or a reactive Signal<PermissionName> and re-queries automatically on change.',
+      'Handles Firefox TypeError for unsupported permission descriptors by falling back to a synthetic prompt state.',
+      'SSR-safe: returns isSupported = false and state = "unsupported" on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectPermissionState',
+        signature:
+          'injectPermissionState(name: MaybeSignal<PermissionName>, options?: PermissionStateOptions): PermissionStateRef',
+        description:
+          'Queries navigator.permissions and returns reactive state, isSupported, and Pausable lifecycle controls.',
+        returns: 'PermissionStateRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectPermissionState',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'PermissionStateRef',
+      description:
+        'Reactive Permissions API tracker with Signal<PermissionName> and Pausable support.',
+      fields: [
+        {
+          name: 'state',
+          type: "Signal<PermissionState | 'unsupported' | 'loading'>",
+          description: 'Current reactive permission state.',
+        },
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'True when navigator.permissions is available in the current runtime.',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Lifecycle controls for pausing or stopping permission status observation.',
+        },
+      ],
+      example: `const geoPerm = injectPermissionState('geolocation');`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectPermissionState } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-permission-badge',
+  template: \`
+    <span>Geolocation permission: {{ geoPermission.state() }}</span>
+  \`,
+})
+export class PermissionBadgeComponent {
+  readonly geoPermission = injectPermissionState('geolocation');
+}`,
+  },
 ];

@@ -5,8 +5,60 @@
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
     <language>en-us</language>
-    <lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Signal-First Angular Routing with @angular-helpers/core/router</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Replace ActivatedRoute subscriptions with synchronous, SSR-safe signal primitives from @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment(), and injectNavigationEnd().</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>router</category>
+      <category>signals</category>
+      <category>ssr</category>
+      <category>zoneless</category>
+    </item>
+    <item>
+      <title>Bridging Signals and RxJS Cleanly with @angular-helpers/core/rxjs-interop</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Use rxMethod() and rxMutationSignal() from @angular-helpers/core/rxjs-interop to combine Angular Signals with RxJS switchMap, debounceTime, and automatic cancellation.</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>rxjs</category>
+      <category>signals</category>
+      <category>zoneless</category>
+      <category>ssr</category>
+    </item>
+    <item>
+      <title>GPU-Accelerated OpenLayers Maps with @angular-helpers/openlayers/webgl</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Render 10,000+ vector features at 60 FPS using OlWebGLVectorLayerComponent from the dedicated @angular-helpers/openlayers/webgl entry point, with clean @defer bundle splitting.</description>
+      <category>openlayers</category>
+      <category>webgl</category>
+      <category>angular</category>
+      <category>gis</category>
+      <category>performance</category>
+      <category>signals</category>
+    </item>
+    <item>
+      <title>Angular 20-22 LTS Compatibility and Automated ng-update Migrations</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Every @angular-helpers/* package now supports Angular 20, 21, and 22 LTS with CI-verified compatibility matrices and ng-update migration manifests via @angular-helpers/schematics.</description>
+      <category>schematics</category>
+      <category>angular</category>
+      <category>lts</category>
+      <category>migration</category>
+      <category>ng-update</category>
+      <category>cli</category>
+    </item>
     <item>
       <title>Angular Helpers 22.4 to 22.12: Tree-Shaking, DI Primitives, and Breaking API Cleanup</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup</link>

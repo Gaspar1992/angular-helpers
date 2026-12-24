@@ -99,6 +99,7 @@
 
 :root {
   --ah-nav-height: 56px;
+  --app-header-offset: var(--ah-nav-height, 56px);
   --ah-demo-header-height: 0px;
   --ah-docs-topbar-height: 57px;
   --ah-scroll-padding-top: calc(var(--ah-nav-height) + 1rem);

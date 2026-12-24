@@ -8,7 +8,7 @@ export interface BlogTopicItem {
   readonly count: number;
 }
 
-const TOP_FREQUENCY_LIMIT = 10;
+const TOP_FREQUENCY_LIMIT = 7;
 
 export function buildBlogTopics(
   posts: readonly BlogPost[],
@@ -25,18 +25,21 @@ export function buildBlogTopics(
     }
   }
 
-  const sortedTagCounts = [...tagCounts.entries()].sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-  );
-  const topCutoff =
-    sortedTagCounts[Math.min(TOP_FREQUENCY_LIMIT, sortedTagCounts.length) - 1]?.[1] ?? 1;
-  const topFrequencyTags = sortedTagCounts
-    .filter(([, count]) => count >= topCutoff)
-    .map(([tag]) => tag);
-
+  const packageTagNames = new Set(packages.map((pkg) => pkg.name.trim().toLowerCase()));
   const packageTags = packages
     .map((pkg) => pkg.name.trim().toLowerCase())
     .filter((name) => (tagCounts.get(name) ?? 0) > 0);
+
+  const sortedNonPackageTagCounts = [...tagCounts.entries()]
+    .filter(([tag]) => !packageTagNames.has(tag))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const topCutoff =
+    sortedNonPackageTagCounts[
+      Math.min(TOP_FREQUENCY_LIMIT, sortedNonPackageTagCounts.length) - 1
+    ]?.[1] ?? 1;
+  const topFrequencyTags = sortedNonPackageTagCounts
+    .filter(([, count]) => count >= topCutoff)
+    .map(([tag]) => tag);
 
   const includedTags = Array.from(new Set([...topFrequencyTags, ...packageTags])).sort(
     (a, b) => (tagCounts.get(b) ?? 0) - (tagCounts.get(a) ?? 0) || a.localeCompare(b),

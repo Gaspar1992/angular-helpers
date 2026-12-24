@@ -65,6 +65,9 @@ describe('AppNavComponent', () => {
     expect(versionLink.textContent?.trim()).toMatch(/^v\d+\.\d+/);
     expect(versionLink.getAttribute('target')).toBe('_blank');
     expect(versionLink.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(versionLink.classList.contains('hidden')).toBe(true);
+    expect(versionLink.classList.contains('lg:inline-flex')).toBe(true);
+    expect(versionLink.classList.contains('sm:inline-flex')).toBe(false);
 
     const desktopLinks = Array.from(
       fixture.nativeElement.querySelectorAll('nav[aria-label="Main navigation"] a'),
@@ -90,6 +93,12 @@ describe('AppNavComponent', () => {
     ) as HTMLButtonElement;
     expect(searchBtn.className).toContain('min-h-11');
     expect(searchBtn.className).toContain('min-w-11');
+    const searchLabel = searchBtn.querySelector('span') as HTMLSpanElement;
+    expect(searchLabel.classList.contains('sr-only')).toBe(true);
+    expect(searchLabel.classList.contains('lg:not-sr-only')).toBe(true);
+    const searchKbd = searchBtn.querySelector('kbd') as HTMLElement;
+    expect(searchKbd.classList.contains('hidden')).toBe(true);
+    expect(searchKbd.classList.contains('lg:inline-flex')).toBe(true);
 
     const menuBtn = fixture.nativeElement.querySelector(
       'button[aria-label$="navigation menu"]',
