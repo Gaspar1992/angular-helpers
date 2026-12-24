@@ -25,7 +25,9 @@
     "inactivity",
     "postmessage",
     "iframe",
-    "secure-channel"
+    "secure-channel",
+    "forms",
+    "signal-forms"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",

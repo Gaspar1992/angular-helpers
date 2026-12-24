@@ -15,7 +15,9 @@
     "permissions",
     "geolocation",
     "media",
-    "sensors"
+    "sensors",
+    "a11y",
+    "accessibility"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",

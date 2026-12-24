@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { PUBLISHED_PACKAGES, validateContentBank } from './validate-linkedin-content.mjs';
-import { typeCheckSnippets } from './validate-social-snippets.mjs';
+import {
+  PUBLISHED_PACKAGES,
+  validateContentBank,
+  validatePackageReadmes,
+} from './validate-linkedin-content.mjs';
+import { collectPackageReadmeSnippets, typeCheckSnippets } from './validate-social-snippets.mjs';
 
 const VALID_IMPORT_BY_PKG = {
   core: "import { injectPlatform } from '@angular-helpers/core';",
@@ -37,8 +41,9 @@ function makeValidDraft({
   lang,
   extraImport = '',
   customCode = null,
+  extraBody = '',
   image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
-  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}`,
+  targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
 }) {
   const codeBlock = customCode
     ? ['```typescript', customCode, '```'].join('\n')
@@ -59,6 +64,7 @@ function makeValidDraft({
     '---',
     '',
     `Educational example for ${pkg}.`,
+    ...(extraBody ? ['', extraBody] : []),
     '',
     codeBlock,
     '',
@@ -73,12 +79,13 @@ afterEach(() => {
 });
 
 describe('validate-linkedin-content', () => {
-  it('passes on the repository docs/social/linkedin content bank covering all 9 packages, spotlight cards, and Dec 2026 blogs', () => {
+  it('passes on the repository docs/social/linkedin content bank covering all 9 packages, spotlight cards, Dec 2026 blogs, and package READMEs', () => {
     const result = validateContentBank({
       rootDir: path.resolve('docs/social/linkedin'),
       requireAllPackages: true,
       includeCards: true,
       includeBlogs: true,
+      includePackageReadmes: true,
     });
 
     assert.equal(result.valid, true, `Unexpected validation errors:\n${result.errors.join('\n')}`);
@@ -86,8 +93,8 @@ describe('validate-linkedin-content', () => {
     assert.equal(result.coveredPackages.length, PUBLISHED_PACKAGES.length);
     assert.ok(result.coveredPackages.includes('schematics'));
     assert.ok(
-      result.checkedSnippets >= 24,
-      `Expected >= 24 snippets, got ${result.checkedSnippets}`,
+      result.checkedSnippets >= 35,
+      `Expected >= 35 snippets (including package READMEs), got ${result.checkedSnippets}`,
     );
   });
 
@@ -226,6 +233,93 @@ describe('validate-linkedin-content', () => {
     assert.ok(result.errors.some((e) => e.includes('utm_source=linkedin')));
     assert.ok(result.errors.some((e) => e.includes('utm_medium=social')));
     assert.ok(result.errors.some((e) => e.includes('utm_campaign')));
+    assert.ok(result.errors.some((e) => e.includes('utm_content=en')));
+  });
+
+  it('rejects drafts when target_url omits or mismatches utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('en.md') && e.includes('utm_content=en')),
+      `Expected missing utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md') && e.includes('utm_content=es')),
+      `Expected mismatched utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts when inline site URLs omit or mismatch utm_content for draft lang', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody:
+          'Read more: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        extraBody:
+          'Leer más: https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('inline URL') && e.includes('utm_content=en'),
+      ),
+      `Expected inline URL utm_content=en error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('es.md') && e.includes('inline URL') && e.includes('utm_content=es'),
+      ),
+      `Expected inline URL utm_content=es error, got: ${result.errors.join('; ')}`,
+    );
   });
 
   it('rejects incomplete bilingual pairs when es.md is missing', () => {
@@ -358,6 +452,372 @@ describe('validate-linkedin-content', () => {
     assert.ok(
       tsResult.errors.some((e) => e.includes('virtual/core-wrong-arg.md') && e.includes('TS2345')),
       `Expected TS2345 for injectWorkerPool(() => ...), got: ${tsResult.errors.join('; ')}`,
+    );
+  });
+
+  it('accepts valid package docs routes and demo routes from packages.data.ts', () => {
+    const dir = createTempDir();
+    const demoUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en';
+    const demoUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'browser-web-apis',
+      'v22.11.0',
+      'en',
+      `${makeValidDraft({
+        pkg: 'browser-web-apis',
+        release: 'v22.11.0',
+        lang: 'en',
+        targetUrl: demoUrlEn,
+      })}\nDemo: ${demoUrlEn}\n`,
+    );
+    writeDraft(
+      dir,
+      'browser-web-apis',
+      'v22.11.0',
+      'es',
+      `${makeValidDraft({
+        pkg: 'browser-web-apis',
+        release: 'v22.11.0',
+        lang: 'es',
+        targetUrl: demoUrlEs,
+      })}\nDemo: ${demoUrlEs}\n`,
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('accepts valid single-package blog routes whose frontmatter package matches the draft', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'security-deep-dive.md'),
+      "---\ntitle: 'Security Deep Dive'\npackage: 'security'\ntags: ['security', 'angular']\n---\n\n# Security\n",
+      'utf8',
+    );
+    const blogUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en';
+    const blogUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/security-deep-dive?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'en',
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'en', targetUrl: blogUrlEn }),
+    );
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'es',
+      makeValidDraft({ pkg: 'security', release: 'v22.12.0', lang: 'es', targetUrl: blogUrlEs }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('rejects drafts targeting a wrong-package docs route or inline site URL', () => {
+    const dir = createTempDir();
+    const wrongDocsUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en';
+    const wrongDocsUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
+    const validSecurityUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'en',
+      makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0',
+        lang: 'en',
+        targetUrl: wrongDocsUrlEn,
+      }),
+    );
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0',
+      'es',
+      `${makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0',
+        lang: 'es',
+        targetUrl: validSecurityUrlEs,
+      })}\nDocs: ${wrongDocsUrlEs}\n`,
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('target_url') && e.includes('/docs/storage')),
+      `Expected wrong-package target_url error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('inline URL') && e.includes('/docs/storage')),
+      `Expected wrong-package inline URL error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts targeting a blog post bound to a different package', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'browser-apis-post.md'),
+      "---\ntitle: 'Browser APIs'\npackage: 'browser-web-apis'\ntags: ['browser-web-apis']\n---\n\n# Post\n",
+      'utf8',
+    );
+    const mismatchedBlogUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en';
+    const mismatchedBlogUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/browser-apis-post?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl: mismatchedBlogUrlEn,
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl: mismatchedBlogUrlEs,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('/blog/browser-apis-post') &&
+          e.includes('bound to package "browser-web-apis"') &&
+          e.includes('expected "storage"'),
+      ),
+      `Expected mismatched blog package error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts targeting an opted-out umbrella blog post (package: none)', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'umbrella-release.md'),
+      "---\ntitle: 'Umbrella Release'\npackage: 'none'\ntags:\n  [\n    'release',\n    'browser-web-apis',\n    'security',\n  ]\n---\n\n# Release\n",
+      'utf8',
+    );
+    const umbrellaUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en';
+    const umbrellaUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/umbrella-release?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.11.0',
+      'en',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.11.0',
+        lang: 'en',
+        targetUrl: umbrellaUrlEn,
+      }),
+    );
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.11.0',
+      'es',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.11.0',
+        lang: 'es',
+        targetUrl: umbrellaUrlEs,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('/blog/umbrella-release') && e.includes('package: none'),
+      ),
+      `Expected opted-out umbrella blog error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects bilingual pairs when en.md and es.md target different normalized paths', () => {
+    const dir = createTempDir();
+    const docsUrl =
+      'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en';
+    const demoUrl =
+      'https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'worker-http',
+      'v22.8.0',
+      'en',
+      makeValidDraft({ pkg: 'worker-http', release: 'v22.8.0', lang: 'en', targetUrl: docsUrl }),
+    );
+    writeDraft(
+      dir,
+      'worker-http',
+      'v22.8.0',
+      'es',
+      makeValidDraft({ pkg: 'worker-http', release: 'v22.8.0', lang: 'es', targetUrl: demoUrl }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('Target URL path mismatch') &&
+          e.includes('/docs/worker-http') &&
+          e.includes('/demo/worker-http'),
+      ),
+      `Expected target URL path mismatch error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects package READMEs with nonexistent symbol imports', () => {
+    const libsDir = createTempDir();
+    const pkgDir = path.join(libsDir, 'worker-http');
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, 'README.md'),
+      [
+        '# @angular-helpers/worker-http',
+        '',
+        '```bash',
+        'ng add @angular-helpers/worker-http',
+        '```',
+        '',
+        '```typescript',
+        "import { createWorkerMessageLoop } from '@angular-helpers/worker-http/backend';",
+        'createWorkerMessageLoop({});',
+        '```',
+        '',
+        'https://gaspar1992.github.io/angular-helpers/docs/worker-http',
+        'https://gaspar1992.github.io/angular-helpers/demo/worker-http-benchmark',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const snippets = collectPackageReadmeSnippets({ libsDir, packages: ['worker-http'] });
+    assert.equal(snippets.length, 1);
+
+    const result = validatePackageReadmes({
+      libsDir,
+      packages: ['worker-http'],
+      checkTypeScript: true,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          (e.includes('TS2305') || e.includes('TS2724')) && e.includes('createWorkerMessageLoop'),
+      ),
+      `Expected TS2305/TS2724 for createWorkerMessageLoop, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects package READMEs with misspelled gasparrv92.github.io demo domains', () => {
+    const libsDir = createTempDir();
+    const pkgDir = path.join(libsDir, 'browser-web-apis');
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, 'README.md'),
+      [
+        '# @angular-helpers/browser-web-apis',
+        '',
+        '```bash',
+        'ng add @angular-helpers/browser-web-apis',
+        '```',
+        '',
+        'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis',
+        'https://gasparrv92.github.io/angular-helpers/demo/browser-apis',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const result = validatePackageReadmes({
+      libsDir,
+      packages: ['browser-web-apis'],
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('Contains misspelled host')),
+      `Expected misspelled host error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('must use exact canonical host')),
+      `Expected canonical host error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('Missing live demo URL')),
+      `Expected missing canonical live demo URL error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects package READMEs missing ng add command or live demo URL', () => {
+    const libsDir = createTempDir();
+    const pkgDir = path.join(libsDir, 'core');
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, 'README.md'),
+      [
+        '# @angular-helpers/core',
+        '',
+        '```bash',
+        'pnpm add @angular-helpers/core',
+        '```',
+        '',
+        'https://gaspar1992.github.io/angular-helpers/docs/core',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const result = validatePackageReadmes({
+      libsDir,
+      packages: ['core'],
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('ng add @angular-helpers/core')),
+      `Expected missing ng add error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('Missing live demo URL')),
+      `Expected missing live demo URL error, got: ${result.errors.join('; ')}`,
     );
   });
 });

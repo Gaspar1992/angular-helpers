@@ -1,7 +1,7 @@
 {
   "name": "@angular-helpers/core",
   "version": "22.8.0",
-  "description": "Shared internal utilities and core logic for Angular Helpers packages",
+  "description": "Zoneless Angular core primitives — signal utilities, lightweight signalState, router and RxJS interop, worker pools, error boundaries, and SSR-safe platform helpers",
   "schematics": "./schematics/collection.json",
   "ng-update": {
     "migrations": "./schematics/migrations.json"
@@ -10,6 +10,13 @@
     "angular",
     "typescript",
     "signals",
+    "forms",
+    "state-management",
+    "signal-state",
+    "forms",
+    "router",
+    "rxjs-interop",
+    "zoneless",
     "web-worker",
     "utilities",
     "ssr"

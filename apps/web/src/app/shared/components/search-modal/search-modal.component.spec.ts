@@ -418,8 +418,94 @@ describe('SearchModalComponent', () => {
     // Reset back to unmatched to check package links
     query.set('zzzz-unmatched-symbol');
     fixture.detectChanges();
-    const packageLinks = fixture.nativeElement.querySelectorAll('a[href^="/docs/"]');
+    const packageLinks = fixture.nativeElement.querySelectorAll(
+      'a[href^="/docs/"]:not([href="/docs/api"])',
+    );
     expect(packageLinks.length).toBe(9);
+  });
+
+  it('filters results by package pills combined with category chips and links to /docs/api in footer', () => {
+    results.set([
+      {
+        id: 'fn:core:inject-platform',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        packageId: 'core',
+        title: 'injectPlatform()',
+        description: 'Platform helper',
+        url: '/docs/core/inject-platform',
+        icon: '⚡',
+      },
+      {
+        id: 'fn:storage:inject-storage',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        packageId: 'storage',
+        title: 'injectStorage()',
+        description: 'Storage helper',
+        url: '/docs/storage/inject-storage',
+        icon: '💾',
+      },
+      {
+        id: 'demo:storage',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        packageId: 'storage',
+        title: 'Storage Demo',
+        description: 'Interactive storage demo',
+        url: '/demo/storage',
+        icon: '💾',
+      },
+    ]);
+    query.set('inject');
+    settledQuery.set('inject');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const pkgGroup = el.querySelector('[data-testid="search-package-filters"]');
+    // All Packages + 9 packages = 10 pills
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(10);
+
+    // Filter by storage package
+    const storagePill = el.querySelector('[data-testid="search-pkg-storage"]') as HTMLButtonElement;
+    storagePill.click();
+    fixture.detectChanges();
+    expect(storagePill.getAttribute('aria-pressed')).toBe('true');
+    expect(fixture.componentInstance.filteredResults().length).toBe(2);
+
+    // Combine with Functions category
+    fixture.componentInstance.selectCategory('functions');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filteredResults().map((r) => r.title)).toEqual([
+      'injectStorage()',
+    ]);
+
+    // Filter to a package with 0 matches -> reset button restores all results
+    const securityPill = el.querySelector(
+      '[data-testid="search-pkg-security"]',
+    ) as HTMLButtonElement;
+    securityPill.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filteredResults().length).toBe(0);
+    const showAllBtn = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Show all results',
+    ) as HTMLButtonElement | undefined;
+    expect(showAllBtn).toBeTruthy();
+    showAllBtn?.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filteredResults().length).toBe(3);
+
+    // Footer includes API Explorer link
+    const footerExplorerLink = el.querySelector(
+      '[data-testid="search-modal-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(footerExplorerLink).toBeTruthy();
+    expect(footerExplorerLink?.getAttribute('href')).toBe('/docs/api');
   });
 
   it('passes queryParams on result links and when selecting an active function result', () => {
@@ -454,5 +540,18 @@ describe('SearchModalComponent', () => {
       queryParams: { variant: 'fn' },
     });
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a visible 2px focus-within outline on the search input container', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const inputContainer = fixture.nativeElement.querySelector(
+      '.search-input-container',
+    ) as HTMLElement;
+    expect(inputContainer).toBeTruthy();
+    expect(inputContainer.className).toContain('focus-within:outline-2');
+    expect(inputContainer.className).toContain('focus-within:outline-offset-2');
+    expect(inputContainer.className).toContain('focus-within:outline-primary');
   });
 });

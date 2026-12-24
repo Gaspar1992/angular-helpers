@@ -49,7 +49,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                 class="text-success font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
               >
                 <span>RESPONSE</span>
-                <span class="text-[10px] opacity-75 font-mono">{{ elapsedMs() }}ms</span>
+                <span class="text-[10px] font-mono">{{ elapsedMs() }}ms</span>
               </div>
               <pre class="text-success whitespace-pre-wrap font-mono text-[11px] leading-relaxed">{{
                 result()
@@ -69,7 +69,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           <div class="space-y-2">
             @for (entry of routingResults; track entry.url) {
               <div
-                class="flex items-center gap-3 text-xs font-mono p-3 bg-base-100/55 border border-border-subtle rounded-xl hover:bg-white/5 transition-colors"
+                class="flex items-center gap-3 text-xs font-mono p-3 bg-base-100/55 border border-border-subtle rounded-xl hover:bg-base-content/5 transition-colors"
               >
                 <span class="text-base-content/80 flex-1 truncate font-semibold">{{
                   entry.url

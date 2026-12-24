@@ -127,4 +127,81 @@ describe('UnifiedOverviewComponent', () => {
     expect(pills[0].getAttribute('href')).toBe('/?v=21#group-observers-dom');
     expect(pills[1].getAttribute('href')).toBe('/?v=21#group-media-audio');
   });
+
+  it('renders npmPackage title, LinkedIn share button with docs-share UTM, and spotlight SEO metadata', async () => {
+    const { Meta, Title } = await import('@angular/platform-browser');
+    const title = TestBed.inject(Title);
+    const meta = TestBed.inject(Meta);
+
+    const config: OverviewConfig = {
+      packageName: 'schematics',
+      npmPackage: '@angular-helpers/schematics',
+      lead: 'Angular CLI schematics.',
+      providerExample: 'ng add @angular-helpers/schematics',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const h1 = host.querySelector('h1');
+    expect(h1?.textContent?.trim()).toBe('@angular-helpers/schematics');
+
+    const linkedInLink = host.querySelector<HTMLAnchorElement>('[data-testid="share-linkedin"]');
+    expect(linkedInLink).not.toBeNull();
+    const href = linkedInLink?.getAttribute('href') ?? '';
+    const sharedTarget = new URL(decodeURIComponent(new URL(href).searchParams.get('url') ?? ''));
+    expect(sharedTarget.pathname).toBe('/angular-helpers/docs/schematics');
+    expect(sharedTarget.searchParams.get('utm_source')).toBe('linkedin');
+    expect(sharedTarget.searchParams.get('utm_medium')).toBe('social');
+    expect(sharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
+
+    expect(title.getTitle()).toBe('@angular-helpers/schematics — Angular Helpers');
+    expect(meta.getTag('property="og:title"')?.content).toBe(
+      '@angular-helpers/schematics — Angular Helpers',
+    );
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/schematics.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('2400');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('1350');
+    expect(meta.getTag('name="twitter:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/schematics.png',
+    );
+  });
+
+  it('defaults provider code block to TypeScript and main.ts and supports custom language/filename', () => {
+    const defaultConfig: OverviewConfig = {
+      packageName: 'core',
+      npmPackage: '@angular-helpers/core',
+      lead: 'Core utilities.',
+      providerExample: 'const x = 1;',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', defaultConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('TypeScript');
+    expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('main.ts');
+
+    const schematicsConfig: OverviewConfig = {
+      packageName: 'schematics',
+      npmPackage: '@angular-helpers/schematics',
+      lead: 'Angular CLI schematics.',
+      providerExample: 'ng add @angular-helpers/schematics',
+      providerLanguage: 'bash',
+      providerFilename: 'terminal',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', schematicsConfig);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('Bash');
+    expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('terminal');
+    expect(el.querySelector('code.hljs')?.classList.contains('language-bash')).toBe(true);
+  });
 });

@@ -101,7 +101,7 @@ export class AppComponent {
     title: 'Native L2 Storage Engine Benchmark',
     icon: '📊',
     description:
-      'Benchmark concurrent off-thread IndexedDB, Cache API, and LocalStorage read/write throughput.',
+      'Benchmark live IndexedDB, Cache API, and LocalStorage read/write latency in your browser.',
     packageName: PKG,
     docsRoute: '/docs/storage',
     sourcePath: 'libs/storage/src/index.ts',

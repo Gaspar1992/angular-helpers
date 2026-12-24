@@ -738,8 +738,8 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await combobox.fill('storage');
     const firstOption = dialog.getByRole('option').first();
     await expect(firstOption).toBeVisible();
-    // Tab past the clear button and category filter chips to reach the first result option
-    for (let step = 0; step < 10; step++) {
+    // Tab past the clear button, category filter chips, and package filter chips to reach the first result option
+    for (let step = 0; step < 25; step++) {
       await page.keyboard.press('Tab');
       const isOptionFocused = await firstOption.evaluate((el) => el === document.activeElement);
       if (isOptionFocused) {
@@ -779,7 +779,9 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
           docsHeader ? docsHeader.getBoundingClientRect().bottom : 0,
         );
         const bottomObstruction =
-          mobileBottomNav && getComputedStyle(mobileBottomNav).display !== 'none'
+          mobileBottomNav &&
+          getComputedStyle(mobileBottomNav).display !== 'none' &&
+          getComputedStyle(mobileBottomNav).position === 'fixed'
             ? mobileBottomNav.getBoundingClientRect().top
             : window.innerHeight;
 
@@ -1125,6 +1127,285 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const olScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
     expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
+  });
+
+  test('DaisyUI --border token and interactive controls meet WCAG 2.2 SC 1.4.11 (>= 3:1) contrast in light and dark themes', async ({
+    page,
+  }) => {
+    const controlChecks: ReadonlyArray<{ route: string; selector: string }> = [
+      { route: '/', selector: 'app-package-manager-switcher select' },
+      { route: '/docs', selector: 'app-package-manager-switcher select' },
+      { route: '/blog', selector: '#blog-article-search' },
+      { route: '/demo/schematics', selector: '#ng-add-project' },
+      { route: '/demo/schematics', selector: 'input[type="checkbox"].checkbox' },
+      { route: '/demo/core', selector: '#core-signal-query' },
+      { route: '/demo/testing', selector: '#testing-pathname-select' },
+      { route: '/demo/storage', selector: '#crypto-input' },
+      { route: '/demo/yjs', selector: '#yjs-doc-title' },
+      { route: '/demo/yjs', selector: '#yjs-doc-body' },
+      { route: '/demo/browser-apis', selector: '#resize-demo-width' },
+      { route: '/demo/security', selector: 'button.btn-secondary' },
+      { route: '/demo/worker-http', selector: 'button.btn-secondary' },
+    ];
+
+    for (const theme of ['angular-helpers-light', 'angular-helpers'] as const) {
+      for (const { route, selector } of controlChecks) {
+        await page.goto(route);
+        await page.evaluate((nextTheme) => {
+          document.documentElement.setAttribute('data-theme', nextTheme);
+        }, theme);
+        await waitForFiniteAnimations(page);
+
+        const target = page.locator(selector).first();
+        await expect(target, `Expected ${selector} visible on ${route}`).toBeVisible();
+
+        const metrics = await target.evaluate((el) => {
+          const rootBorder = getComputedStyle(document.documentElement)
+            .getPropertyValue('--border')
+            .trim();
+          const style = getComputedStyle(el);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 1;
+          canvas.height = 1;
+          const ctx = canvas.getContext('2d')!;
+          const toRgba = (color: string): [number, number, number, number] => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = '#000000';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
+          const blend = (
+            fg: [number, number, number, number],
+            bg: [number, number, number, number],
+          ): [number, number, number, number] => [
+            fg[0] * fg[3] + bg[0] * (1 - fg[3]),
+            fg[1] * fg[3] + bg[1] * (1 - fg[3]),
+            fg[2] * fg[3] + bg[2] * (1 - fg[3]),
+            1,
+          ];
+          const luminance = (c: [number, number, number, number]): number => {
+            const lin = (v: number) => {
+              const s = v / 255;
+              return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+          };
+
+          const layers: Array<[number, number, number, number]> = [];
+          let cur = el.parentElement;
+          while (cur) {
+            const bg = toRgba(getComputedStyle(cur).backgroundColor);
+            if (bg[3] > 0) {
+              layers.push(bg);
+              if (bg[3] >= 1) break;
+            }
+            cur = cur.parentElement;
+          }
+
+          let surface: [number, number, number, number] =
+            document.documentElement.getAttribute('data-theme') === 'angular-helpers-light'
+              ? [249, 249, 255, 1]
+              : [9, 9, 11, 1];
+          for (let i = layers.length - 1; i >= 0; i--) {
+            surface = blend(layers[i], surface);
+          }
+
+          const borderColor = blend(toRgba(style.borderTopColor), surface);
+          const l1 = luminance(borderColor);
+          const l2 = luminance(surface);
+          const contrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+
+          return {
+            rootBorder,
+            borderWidth: style.borderTopWidth,
+            borderStyle: style.borderTopStyle,
+            contrast,
+          };
+        });
+
+        expect(metrics.rootBorder, `--border token on ${route} (${theme})`).toBe('1px');
+        expect(metrics.borderWidth, `border-width on ${selector} at ${route} (${theme})`).toBe(
+          '1px',
+        );
+        expect(metrics.borderStyle, `border-style on ${selector} at ${route} (${theme})`).toBe(
+          'solid',
+        );
+        expect(
+          metrics.contrast,
+          `contrast on ${selector} at ${route} (${theme})`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
+test.describe('Light Theme Interactive Contrast (angular-helpers-light)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ah-theme-preference', 'light');
+    });
+  });
+
+  test('/demo/storage passes interactive WCAG AA contrast checks in light mode', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/demo/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+      .toBe('angular-helpers-light');
+
+    // 1. Multi-Tab User Profile Sync tab
+    await page.getByRole('tab', { name: /multi-tab sync/i }).click();
+    await expect(page.getByText('Reactive Entity Map')).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const profileScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(profileScan.violations, 'Light-mode violations on /demo/storage Multi-Tab Sync').toEqual(
+      [],
+    );
+
+    // 2. Entity Store tab with tasks, telemetry panel, and sync toast
+    await page.getByRole('tab', { name: /entity store/i }).click();
+    await page.getByRole('button', { name: /load sample tasks/i }).click();
+
+    const firstTaskButton = page.locator('#storage-panel-entities button[aria-pressed]').first();
+    await expect(firstTaskButton).toBeVisible();
+    await firstTaskButton.click();
+    await expect(page.getByText(/Live Granular Signal Telemetry/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Write 5 Independent Rows/i }).click();
+    const toast = page.locator('app-storage-demo [role="status"][aria-live="polite"]');
+    await expect(toast).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await waitForFiniteAnimations(page);
+
+    const entityScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      entityScan.violations,
+      'Light-mode violations on /demo/storage Entity Store + telemetry + toast',
+    ).toEqual([]);
+  });
+
+  test('/demo/worker-http passes interactive WCAG AA contrast checks in light mode', async ({
+    page,
+  }) => {
+    await page.route('https://jsonplaceholder.typicode.com/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/todos/1')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ userId: 1, id: 1, title: 'delectus aut autem', completed: false }),
+        });
+        return;
+      }
+      if (url.includes('/users/1')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 1, name: 'Leanne Graham', username: 'Bret' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, title: 'Sample item 1' },
+          { id: 2, title: 'Sample item 2' },
+        ]),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/demo/worker-http');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+      .toBe('angular-helpers-light');
+
+    // Trigger Streams Polyfill (native state first)
+    await page.getByRole('button', { name: 'Detect Capabilities' }).click();
+    await expect(page.getByText(/Polyfill Required/i)).toBeVisible();
+    await waitForFiniteAnimations(page);
+    const nativeStreamsScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      nativeStreamsScan.violations.filter((v) => v.id === 'color-contrast'),
+      'Light-mode contrast violations on /demo/worker-http after Detect Capabilities',
+    ).toEqual([]);
+
+    // Trigger remaining interactive cards
+    await page.getByRole('button', { name: 'Simulate Safari 17' }).click();
+    await expect(page.getByText(/Safari Version/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Hash Content' }).click();
+    await expect(page.getByText('SHA-256 Hash', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign Payload' }).click();
+    await expect(page.getByText('Signature', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Verify Signature' }).click();
+    await expect(page.getByText(/Valid Signature/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Encrypt', exact: true }).click();
+    await expect(page.getByText('Encrypted Payload', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Decrypt', exact: true }).click();
+    await expect(page.getByText('Decrypted Content', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Send Echo', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-transport-card').getByText('Result', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Pre-aborted', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-cancellation-card').getByText('Status', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'GET /todos/1', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-backend-card').getByText('RESPONSE', { exact: true }),
+    ).toBeVisible();
+
+    const serializerBtn = page
+      .locator('app-worker-http-serializer-comparison-card button.btn')
+      .first();
+    await serializerBtn.click();
+    await expect(
+      page.locator('app-worker-http-serializer-comparison-card table tbody tr').first(),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Fetch with HttpClient', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-vs-httpclient-card table tbody tr').first(),
+    ).toBeVisible();
+
+    await waitForFiniteAnimations(page);
+    const fullScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      fullScan.violations.filter((v) => v.id === 'color-contrast'),
+      'Light-mode contrast violations on /demo/worker-http after interactive actions',
+    ).toEqual([]);
+  });
+
+  test('docs routes pass WCAG AA contrast checks in light mode', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const route of ['/docs/storage', '/docs/browser-web-apis/clipboard']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+        .toBe('angular-helpers-light');
+      await waitForFiniteAnimations(page);
+
+      const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      expect(scanResults.violations, `Light-mode violations on ${route}`).toEqual([]);
+    }
   });
 });
 

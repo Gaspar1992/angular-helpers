@@ -8,8 +8,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
   imports: [ShareActionsComponent],
   template: `
     <header class="docs-page-header">
-      <div class="header-top">
-        <div class="header-title-group">
+      <div class="header-top flex flex-col sm:flex-row sm:items-start sm:justify-between">
+        <div class="header-title-group min-w-0 w-full sm:w-auto sm:flex-1">
           <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
             {{ title() }}
           </h1>
@@ -21,13 +21,14 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           }
         </div>
 
-        <div class="header-actions">
+        <div class="header-actions sm:ms-auto">
           @if (showShareActions()) {
             <app-share-actions
               [title]="title()"
               [url]="shareUrl() ?? ''"
               subject="documentation page"
               [compact]="true"
+              utmCampaign="docs-share"
             />
           }
 
@@ -53,10 +54,15 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 
       <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
 
-      @if (scope() || requiresSecureContext()) {
+      @if (scopeLabel() || requiresSecureContext()) {
         <div class="header-meta flex flex-wrap gap-3 mt-6">
-          @if (scope()) {
-            <span class="badge badge-primary font-mono select-none">providedIn: {{ scope() }}</span>
+          @if (scopeLabel(); as label) {
+            <span
+              class="badge badge-primary scope-badge select-none"
+              [class.font-mono]="scope() === 'root'"
+            >
+              {{ label }}
+            </span>
           }
           @if (requiresSecureContext()) {
             <span class="badge badge-warning font-mono select-none">🔒 Requires HTTPS</span>
@@ -75,9 +81,6 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         border-bottom: 1px solid var(--ah-border-subtle);
 
         .header-top {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
           gap: var(--spacing-3);
           width: 100%;
         }
@@ -87,15 +90,13 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           align-items: center;
           flex-wrap: wrap;
           gap: var(--spacing-3);
-          flex: 1 1 0%;
-          min-width: 0;
         }
 
         .docs-page-title {
           margin-block-end: 0;
           min-width: 0;
           max-width: 100%;
-          overflow-wrap: anywhere;
+          overflow-wrap: break-word;
           line-height: 1.2;
           font-size: var(--ah-fs-h1);
           background: linear-gradient(
@@ -122,12 +123,16 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         }
 
         .header-actions {
-          margin-inline-start: auto;
           display: flex;
           align-items: center;
           flex-wrap: wrap;
           gap: var(--spacing-2);
           flex-shrink: 0;
+        }
+
+        .scope-badge {
+          text-transform: none;
+          letter-spacing: 0.02em;
         }
 
         .bookmark-btn {
@@ -192,6 +197,27 @@ export class DocsPageHeaderComponent {
   protected readonly formattedLead = computed(() =>
     this.lead().replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>'),
   );
+
+  protected readonly scopeLabel = computed<string | null>(() => {
+    const raw = this.scope()?.trim();
+    if (!raw) {
+      return null;
+    }
+
+    switch (raw) {
+      case 'root':
+        return "providedIn: 'root'";
+      case 'component':
+        return 'Component Scoped';
+      case 'provided':
+      case 'injection-context':
+        return 'Injection Context';
+      case 'helper':
+        return 'Standalone Helper';
+      default:
+        return raw;
+    }
+  });
 
   private getCleanPath(): string {
     return this.router.url.split(/[?#]/)[0];

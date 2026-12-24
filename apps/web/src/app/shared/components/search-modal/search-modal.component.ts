@@ -39,6 +39,18 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
   { id: 'demos', label: 'Demos' },
 ];
 
+interface PackageFilterChip {
+  id: string;
+  label: string;
+}
+
+const PACKAGE_FILTER_CHIPS: readonly PackageFilterChip[] = [
+  { id: 'all', label: 'All Packages' },
+  ...PACKAGES.map((pkg) => ({ id: pkg.name, label: pkg.title ?? pkg.name })),
+];
+
+const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
+
 @Component({
   selector: 'app-search-modal',
   imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
@@ -91,7 +103,7 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
                 <path d="m21 21-4.3-4.3" />
               </svg>
               <div
-                class="flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:border-primary transition-colors"
+                class="search-input-container flex-1 flex items-center bg-base-200/80 border border-primary/70 rounded-lg px-3.5 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary transition-colors"
               >
                 <input
                   #searchInput
@@ -145,31 +157,60 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
               </kbd>
             </div>
 
-            <!-- Category Filter Chips -->
+            <!-- Category & Package Filter Chips -->
             @if (hasQuery) {
-              <div
-                class="flex items-center gap-1.5 flex-wrap pl-1"
-                role="group"
-                aria-label="Filter search results by category"
-              >
-                @for (chip of filterChips; track chip.id) {
-                  <button
-                    type="button"
-                    class="px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border"
-                    [class.bg-primary/20]="selectedCategory() === chip.id"
-                    [class.text-primary]="selectedCategory() === chip.id"
-                    [class.border-primary/50]="selectedCategory() === chip.id"
-                    [class.bg-base-200/80]="selectedCategory() !== chip.id"
-                    [class.text-base-content/75]="selectedCategory() !== chip.id"
-                    [class.border-base-content/15]="selectedCategory() !== chip.id"
-                    [class.hover:text-base-content]="selectedCategory() !== chip.id"
-                    [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
-                    [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
-                    (click)="selectCategory(chip.id)"
-                  >
-                    {{ chip.label }}
-                  </button>
-                }
+              <div class="space-y-2 pl-1">
+                <div
+                  class="flex items-center gap-1.5 flex-wrap"
+                  role="group"
+                  aria-label="Filter search results by category"
+                >
+                  @for (chip of filterChips; track chip.id) {
+                    <button
+                      type="button"
+                      class="min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                      [class.bg-primary/20]="selectedCategory() === chip.id"
+                      [class.text-primary]="selectedCategory() === chip.id"
+                      [class.border-primary/50]="selectedCategory() === chip.id"
+                      [class.bg-base-200/80]="selectedCategory() !== chip.id"
+                      [class.text-base-content/75]="selectedCategory() !== chip.id"
+                      [class.border-base-content/15]="selectedCategory() !== chip.id"
+                      [class.hover:text-base-content]="selectedCategory() !== chip.id"
+                      [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
+                      [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
+                      (click)="selectCategory(chip.id)"
+                    >
+                      {{ chip.label }}
+                    </button>
+                  }
+                </div>
+
+                <div
+                  class="flex items-center gap-1.5 flex-wrap"
+                  role="group"
+                  aria-label="Filter search results by package"
+                  data-testid="search-package-filters"
+                >
+                  @for (pkgChip of packageFilterChips; track pkgChip.id) {
+                    <button
+                      type="button"
+                      [attr.data-testid]="'search-pkg-' + pkgChip.id"
+                      class="min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                      [class.bg-info/15]="selectedPackage() === pkgChip.id"
+                      [class.text-info]="selectedPackage() === pkgChip.id"
+                      [class.border-info/50]="selectedPackage() === pkgChip.id"
+                      [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
+                      [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
+                      [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
+                      [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
+                      [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
+                      [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
+                      (click)="selectPackage(pkgChip.id)"
+                    >
+                      {{ pkgChip.label }}
+                    </button>
+                  }
+                </div>
               </div>
             }
           </div>
@@ -298,16 +339,19 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
                   <p class="text-sm font-semibold text-base-content m-0">
                     No results for "{{ search.query() }}"
                   </p>
-                  @if (selectedCategory() !== 'all' && search.results().length > 0) {
+                  @if (
+                    (selectedCategory() !== 'all' || selectedPackage() !== 'all') &&
+                    search.results().length > 0
+                  ) {
                     <p class="text-xs text-base-content/70 m-0">
                       {{ search.results().length }}
-                      {{ search.results().length === 1 ? 'result exists' : 'results exist' }} in
-                      other categories.
+                      {{ search.results().length === 1 ? 'result exists' : 'results exist' }} with
+                      other filters.
                     </p>
                     <button
                       type="button"
                       class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer"
-                      (click)="selectCategory('all')"
+                      (click)="resetModalFilters()"
                     >
                       Show all results
                     </button>
@@ -454,21 +498,30 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
 
           <!-- Footer -->
           <div
-            class="px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center text-[11px]"
+            class="px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center gap-3 text-[11px]"
           >
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-60" />
               <span class="font-semibold text-base-content/70 uppercase tracking-[0.06em]"
-                >Angular Helpers Search</span
+                >Angular Helpers</span
               >
             </div>
-            <div class="text-base-content/65 font-medium tracking-wide hidden sm:block">
+            <div
+              class="text-base-content/65 font-medium tracking-wide hidden md:block whitespace-nowrap"
+            >
               ↑↓ Navigate · ↵ Open
             </div>
-            <div class="flex gap-4">
+            <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+              <a
+                routerLink="/docs/api"
+                data-testid="search-modal-api-explorer-link"
+                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em]"
+                (click)="close()"
+                >API Explorer</a
+              >
               <a
                 routerLink="/docs"
-                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em]"
+                class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em]"
                 (click)="close()"
                 >Full Documentation</a
               >
@@ -498,6 +551,12 @@ const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
           background-position: -200% 0;
         }
       }
+      @media (forced-colors: active) {
+        .search-input-container:focus-within {
+          outline: 2px solid Highlight;
+          outline-offset: 2px;
+        }
+      }
     `,
   ],
 })
@@ -505,6 +564,7 @@ export class SearchModalComponent {
   protected readonly search = inject(SearchService);
   protected readonly historyService = inject(DocsHistoryService);
   protected readonly filterChips = CATEGORY_FILTER_CHIPS;
+  protected readonly packageFilterChips = PACKAGE_FILTER_CHIPS;
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
   protected readonly packages = PACKAGES;
 
@@ -518,6 +578,11 @@ export class SearchModalComponent {
     computation: (): SearchFilterCategory => 'all',
   });
 
+  readonly selectedPackage = linkedSignal({
+    source: () => this.search.isOpen(),
+    computation: (): string => 'all',
+  });
+
   readonly isPendingQuery = computed(() => {
     const normalizedQuery = this.search.query().toLowerCase().trim();
     if (!normalizedQuery) {
@@ -529,14 +594,29 @@ export class SearchModalComponent {
   readonly filteredResults = computed<SearchResult[]>(() => {
     const allResults = this.search.results();
     const category = this.selectedCategory();
-    if (category === 'all') {
+    const pkg = this.selectedPackage();
+    if (category === 'all' && pkg === 'all') {
       return allResults;
     }
-    return allResults.filter((res) => this.resolveCategory(res) === category);
+    return allResults.filter((res) => {
+      if (category !== 'all' && this.resolveCategory(res) !== category) {
+        return false;
+      }
+      if (pkg !== 'all' && this.resolvePackageId(res) !== pkg) {
+        return false;
+      }
+      return true;
+    });
   });
 
   activeIndex = linkedSignal({
-    source: () => [this.search.query(), this.search.isOpen(), this.selectedCategory()] as const,
+    source: () =>
+      [
+        this.search.query(),
+        this.search.isOpen(),
+        this.selectedCategory(),
+        this.selectedPackage(),
+      ] as const,
     computation: () => 0,
   });
 
@@ -576,6 +656,7 @@ export class SearchModalComponent {
   clearQuery(): void {
     this.search.query.set('');
     this.selectedCategory.set('all');
+    this.selectedPackage.set('all');
     this.inputEl()?.nativeElement.focus();
   }
 
@@ -583,8 +664,18 @@ export class SearchModalComponent {
     this.selectedCategory.set(category);
   }
 
+  selectPackage(packageId: string): void {
+    this.selectedPackage.set(packageId);
+  }
+
+  resetModalFilters(): void {
+    this.selectedCategory.set('all');
+    this.selectedPackage.set('all');
+  }
+
   applySuggestion(suggestion: string): void {
     this.selectedCategory.set('all');
+    this.selectedPackage.set('all');
     this.search.query.set(suggestion);
     this.inputEl()?.nativeElement.focus();
   }
@@ -678,6 +769,23 @@ export class SearchModalComponent {
       default:
         return '';
     }
+  }
+
+  private resolvePackageId(res: SearchResult): string | null {
+    if (res.packageId) {
+      return res.packageId;
+    }
+    const path = (res.url ?? '').split(/[?#]/)[0];
+    if (path.startsWith('/docs/')) {
+      const seg = path.slice('/docs/'.length).split('/')[0];
+      return KNOWN_PACKAGE_IDS.has(seg) ? seg : null;
+    }
+    if (path.startsWith('/demo/')) {
+      const seg = path.slice('/demo/'.length).split('/')[0];
+      if (seg === 'browser-apis') return 'browser-web-apis';
+      return KNOWN_PACKAGE_IDS.has(seg) ? seg : null;
+    }
+    return null;
   }
 
   private resolveCategory(res: SearchResult): Exclude<SearchFilterCategory, 'all'> {

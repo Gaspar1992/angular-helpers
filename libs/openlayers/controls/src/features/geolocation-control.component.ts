@@ -18,6 +18,7 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import type { ControlPosition } from '../models/control.types';
+import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
 @Component({
   selector: 'ol-geolocation-control',
@@ -87,27 +88,28 @@ import type { ControlPosition } from '../models/control.types';
         width: 24px;
         height: 24px;
         padding: 0;
-        background-color: rgba(255, 255, 255, 0.4);
+        background-color: ${OL_CONTROL_TOKENS.bg};
         border: none;
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         cursor: pointer;
         border-radius: 2px;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         transition: all 0.2s;
       }
 
       button:hover {
-        background-color: rgba(255, 255, 255, 0.8);
+        background-color: ${OL_CONTROL_TOKENS.bgHover};
       }
 
       button:focus-visible {
-        outline: 2px solid #0b57d0;
+        outline: 2px solid ${OL_CONTROL_TOKENS.focusRing};
         outline-offset: 2px;
-        box-shadow: 0 0 0 2px #ffffff;
+        box-shadow: 0 0 0 2px ${OL_CONTROL_TOKENS.focusHalo};
       }
 
       button.active {
-        color: #3b82f6;
-        background-color: rgba(255, 255, 255, 0.9);
+        color: ${OL_CONTROL_TOKENS.activeColor};
+        background-color: ${OL_CONTROL_TOKENS.bg};
       }
 
       .geolocation-icon {

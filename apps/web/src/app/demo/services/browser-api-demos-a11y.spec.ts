@@ -121,12 +121,12 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
   });
 
   it('wraps security-utilities JWT textarea and security password input in DemoFieldComponent with matching ids', () => {
-    const secUtilSrc = readDemoFile('../security-utilities/security-utilities-demo.component.ts');
+    const secUtilSrc = readDemoFile('../security-utilities/cards/jwt-card.component.ts');
     expect(secUtilSrc).toContain('<app-demo-field fieldId="sec-util-jwt-input" label="JWT Token">');
     expect(secUtilSrc).toContain('id="sec-util-jwt-input"');
     expect(secUtilSrc).toContain('data-testid="jwt-input"');
 
-    const secSrc = readDemoFile('../security/security-demo.component.ts');
+    const secSrc = readDemoFile('../security/cards/password-strength-card.component.ts');
     expect(secSrc).toContain('fieldId="sec-password-strength-input"');
     expect(secSrc).toContain('label="Password to Analyze"');
     expect(secSrc).toContain('id="sec-password-strength-input"');
@@ -134,6 +134,7 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
 
   it('exposes aria-pressed, aria-label, type="button", and aria-hidden SVGs on OpenLayers toolbar controls', () => {
     const olHtml = readDemoFile('../openlayers/openlayers-demo.component.html');
+    const olWidgetSrc = readDemoFile('../openlayers/widgets/openlayers-map-widget.component.ts');
 
     // Primary toolbar toggles
     for (const signalExpr of [
@@ -142,7 +143,7 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
       'modifyActive()',
       'measureActive()',
     ]) {
-      expect(olHtml).toContain(`[attr.aria-pressed]="${signalExpr}"`);
+      expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().${signalExpr}"`);
     }
 
     // Draw sub-mode icon-only buttons
@@ -155,32 +156,35 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
       { type: 'Donut', label: 'Draw donut' },
     ];
     for (const btn of drawButtons) {
-      expect(olHtml).toContain(`[attr.aria-pressed]="drawType() === '${btn.type}'"`);
-      expect(olHtml).toContain(`aria-label="${btn.label}"`);
+      expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().drawType() === '${btn.type}'"`);
+      expect(olWidgetSrc).toContain(`aria-label="${btn.label}"`);
     }
 
     // Measure sub-mode toggles
-    expect(olHtml).toContain(`[attr.aria-pressed]="measureType() === 'Polygon'"`);
-    expect(olHtml).toContain(`[attr.aria-pressed]="measureType() === 'LineString'"`);
+    expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().measureType() === 'Polygon'"`);
+    expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().measureType() === 'LineString'"`);
 
     // Clear drawings button
-    expect(olHtml).toContain('title="Clear drawings"');
-    expect(olHtml).toContain('aria-label="Clear drawings"');
+    expect(olWidgetSrc).toContain('title="Clear drawings"');
+    expect(olWidgetSrc).toContain('aria-label="Clear drawings"');
 
     // Heatmap toggle exposes aria-pressed
     expect(olHtml).toContain(`[attr.aria-pressed]="layerVisibility()['heatmap']"`);
 
     // Status badges expose role="status" without wrapping the Clear drawings button
-    expect(olHtml).toMatch(/<div\s+role="status"[\s\S]*?selectionCount\(\)/);
-    expect(olHtml).toContain('<span role="status">{{ drawnCount() }} drawn</span>');
+    expect(olWidgetSrc).toMatch(/<div\s+role="status"[\s\S]*?selectionCount\(\)/);
+    expect(olWidgetSrc).toContain('<span role="status">{{ ctrl().drawnCount() }} drawn</span>');
 
     // Clear all button uses full text-error contrast and GPU Active dot has no animate-pulse
     expect(olHtml).not.toContain('text-error/70');
+    expect(olWidgetSrc).not.toContain('text-error/70');
     expect(olHtml).toContain('text-error hover:text-error');
     expect(olHtml).not.toContain('animate-pulse');
+    expect(olWidgetSrc).not.toContain('animate-pulse');
 
     // Every toolbar/draw/measure/clear/section decorative SVG is aria-hidden
-    const hiddenSvgCount = (olHtml.match(/<svg\s+aria-hidden="true"/g) ?? []).length;
+    const hiddenSvgCount = (`${olHtml}\n${olWidgetSrc}`.match(/<svg\s+aria-hidden="true"/g) ?? [])
+      .length;
     expect(hiddenSvgCount).toBeGreaterThanOrEqual(22);
   });
 
@@ -195,7 +199,7 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
   });
 
   it('provides a dynamic aria-label and hides the raw ✕ glyph on the Yjs disconnect button', () => {
-    const yjsSrc = readDemoFile('../yjs/yjs-demo.component.ts');
+    const yjsSrc = readDemoFile('../yjs/widgets/yjs-awareness-widget.component.ts');
     expect(yjsSrc).toContain(`[attr.aria-label]="'Disconnect ' + user.state.name"`);
     expect(yjsSrc).toContain('<span aria-hidden="true">✕</span>');
   });

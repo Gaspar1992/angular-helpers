@@ -1,5 +1,6 @@
 import {
   type Rule,
+  type SchematicContext,
   type Tree,
   apply,
   applyTemplates,
@@ -11,7 +12,8 @@ import {
   url,
 } from '@angular-devkit/schematics';
 import { normalize, strings } from '@angular-devkit/core';
-import { getProjectSourceRoot } from '../utils/workspace.js';
+import { BROWSER_WEB_APIS_PKG, getPackageVersion } from '../utils/versions.js';
+import { addPackageJsonDependency, getProjectSourceRoot, readJson } from '../utils/workspace.js';
 import type { BrowserApiPreset, Schema } from './schema.js';
 
 interface PresetConfig {
@@ -66,7 +68,7 @@ const API_PRESETS: Record<BrowserApiPreset, PresetConfig> = {
 const VALID_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9-_]*$/;
 
 export function apiService(options: Schema): Rule {
-  return (tree: Tree) => {
+  return (tree: Tree, context: SchematicContext) => {
     const rawName = options.name?.trim();
     if (!rawName || !VALID_NAME_REGEX.test(rawName)) {
       throw new SchematicsException(
@@ -90,6 +92,27 @@ export function apiService(options: Schema): Rule {
 
     if (tree.exists(serviceFilePath)) {
       throw new SchematicsException(`Service file "${serviceFilePath}" already exists.`);
+    }
+
+    if (preset.injectFn) {
+      const pkg = readJson<Record<string, unknown>>(tree, 'package.json');
+      if (!pkg) {
+        context.logger.info(
+          `Could not read package.json. Ensure ${BROWSER_WEB_APIS_PKG} is installed to use ${preset.injectFn}() from ${BROWSER_WEB_APIS_PKG} (e.g. ng add ${BROWSER_WEB_APIS_PKG}).`,
+        );
+      } else {
+        const browserWebApisVersion = getPackageVersion(BROWSER_WEB_APIS_PKG);
+        const addedDep = addPackageJsonDependency(tree, {
+          name: BROWSER_WEB_APIS_PKG,
+          version: browserWebApisVersion,
+          type: 'dependencies',
+        });
+        if (addedDep) {
+          context.logger.info(
+            `Added ${BROWSER_WEB_APIS_PKG}@${browserWebApisVersion} to package.json dependencies. Run your package manager install command to install it.`,
+          );
+        }
+      }
     }
 
     const templateSource = apply(url('./files'), [
