@@ -1,6 +1,6 @@
 # 💾 @angular-helpers/storage
 
-Tiered, encrypted reactive storage for Angular 22+. Combines synchronous L1 Signal state with asynchronous L2 persistence (LocalStorage, SessionStorage, IndexedDB, Cache API, or Web Worker transports), reactive `Signal<string>` keys, and O(1) `EntityStore`.
+Tiered, encrypted reactive storage for Angular 20–22. Combines synchronous L1 Signal state with asynchronous L2 persistence (LocalStorage, SessionStorage, IndexedDB, Cache API, or Web Worker transports), reactive `Signal<string>` keys, and O(1) `EntityStore`.
 
 ---
 
@@ -10,6 +10,7 @@ Tiered, encrypted reactive storage for Angular 22+. Combines synchronous L1 Sign
 
 ```bash
 pnpm add @angular-helpers/storage
+ng add @angular-helpers/storage
 ```
 
 ### 2. Tree-Shakable Provider Setup

@@ -75,7 +75,10 @@ export class DocsTocScrollSpyService {
     }
 
     const doc = this.window?.document;
-    const target = doc?.getElementById(id);
+    if (!doc || typeof doc.getElementById !== 'function') {
+      return;
+    }
+    const target = doc.getElementById(id);
     if (!target || typeof target.scrollIntoView !== 'function') {
       return;
     }
@@ -151,7 +154,7 @@ export class DocsTocScrollSpyService {
     }
 
     const doc = this.window?.document;
-    if (!doc) {
+    if (!doc || typeof doc.getElementById !== 'function') {
       return;
     }
 
@@ -212,7 +215,7 @@ export class DocsTocScrollSpyService {
     }
 
     const doc = this.window?.document;
-    if (!doc) {
+    if (!doc || typeof doc.getElementById !== 'function') {
       return items[0]?.id ?? null;
     }
 

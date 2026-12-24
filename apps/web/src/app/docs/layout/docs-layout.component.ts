@@ -27,6 +27,7 @@ import { getNavLibrariesForVersion } from '../config/docs-nav.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
+import type { ServiceDetailResolution } from '../services/service-detail.resolver';
 import { VersionDropdownComponent } from '../shared/version-dropdown.component';
 import { PackageSwitcherComponent } from '../shared/package-switcher/package-switcher.component';
 import { VitalsPanelComponent } from './vitals-panel.component';
@@ -56,7 +57,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
   ],
   template: `
     <div
-      class="flex min-h-[calc(100dvh-56px)] lg:h-[calc(100dvh-56px)] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="flex min-h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- Unified Documentation Sidebar -->
       <aside
@@ -68,7 +69,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[52px] sm:top-[56px] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--app-header-offset,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
@@ -267,9 +268,9 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         <div
           role="region"
           aria-label="Documentation controls"
-          class="flex-none flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3 px-4 py-3 lg:px-5 lg:py-0 lg:h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle lg:sticky lg:top-0 z-20"
+          class="flex-none flex flex-col md:flex-row md:items-center gap-2.5 md:gap-2 lg:gap-3 px-4 py-3 md:py-2 lg:px-5 lg:py-0 lg:h-[57px] bg-base-100/80 backdrop-blur-xl border-b border-border-subtle lg:sticky lg:top-0 z-20"
         >
-          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 lg:flex-1">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 md:flex-1">
             <button
               #sidebarToggleBtn
               type="button"
@@ -327,7 +328,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             </nav>
           </div>
           <div
-            class="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 shrink-0"
+            class="flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-1.5 lg:gap-2 shrink-0"
           >
             @if (activeDemoLink(); as demoUrl) {
               <a
@@ -335,7 +336,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 [queryParams]="activeDemoQueryParams()"
                 [fragment]="activeDemoFragment()"
                 data-testid="topbar-live-demo-link"
-                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
+                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 md:px-2.5 lg:px-3 py-1.5 rounded-full lg:rounded-lg text-xs font-bold bg-primary/15 lg:bg-primary/10 border border-primary/40 lg:border-transparent text-primary hover:bg-primary/25 lg:hover:bg-primary/20 no-underline transition-colors whitespace-nowrap shrink-0"
               >
                 <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
                   <path
@@ -345,41 +346,45 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 <span>Live Demo</span>
               </a>
             }
-            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0 shrink-0">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 min-h-9 lg:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                [class.text-success]="copiedMd()"
-                [class.border-success/40]="copiedMd()"
-                [class.bg-success/10]="copiedMd()"
-                (click)="copyPageMarkdown()"
-                title="Copy page as Markdown"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="w-3.5 h-3.5 shrink-0 opacity-75"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0 shrink-0">
+              @if (hasValidDocResolution()) {
+                <button
+                  type="button"
+                  class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  [class.text-success]="copiedMd()"
+                  [class.border-success/40]="copiedMd()"
+                  [class.bg-success/10]="copiedMd()"
+                  (click)="copyPageMarkdown()"
+                  title="Copy page as Markdown"
                 >
-                  @if (copiedMd()) {
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M5 13l4 4L19 7"
-                    ></path>
-                  } @else {
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="1.8"
-                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                    ></path>
-                  }
-                </svg>
-                <span>{{ copiedMd() ? 'Copied' : 'Copy MD' }}</span>
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    class="w-3.5 h-3.5 shrink-0 opacity-75"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    @if (copiedMd()) {
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M5 13l4 4L19 7"
+                      ></path>
+                    } @else {
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="1.8"
+                        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                      ></path>
+                    }
+                  </svg>
+                  <span class="md:sr-only lg:not-sr-only">{{
+                    copiedMd() ? 'Copied' : 'Copy MD'
+                  }}</span>
+                </button>
+              }
               @if (!isMobileViewport()) {
                 <app-vitals-panel variant="popover" />
               }
@@ -462,14 +467,16 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                   class="flex flex-wrap items-center justify-between gap-4 text-xs text-base-content/60"
                 >
                   <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <a
-                      [href]="editOnGithubUrl()"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="hover:text-primary no-underline font-medium transition-colors"
-                    >
-                      Edit this page on GitHub ↗
-                    </a>
+                    @if (hasValidDocResolution()) {
+                      <a
+                        [href]="editOnGithubUrl()"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="hover:text-primary no-underline font-medium transition-colors"
+                      >
+                        Edit this page on GitHub ↗
+                      </a>
+                    }
                     @if (librarySourceUrl(); as sourceUrl) {
                       <a
                         [href]="sourceUrl"
@@ -558,6 +565,16 @@ export class DocsLayoutComponent {
     { initialValue: this.router.url, equal: () => false },
   );
 
+  private readonly childDocStatus = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map(() => this.readChildDocStatus()),
+    ),
+    { initialValue: this.readChildDocStatus() },
+  );
+
+  readonly hasValidDocResolution = computed(() => this.childDocStatus() === 'valid');
+
   readonly activeLibrary = computed(() => {
     const url = this.currentUrl().split(/[?#]/)[0];
     return this.libraries().find((lib) => url.startsWith(lib.overviewRoute)) ?? null;
@@ -585,6 +602,7 @@ export class DocsLayoutComponent {
   protected copiedMd = signal(false);
 
   readonly activeDemoLink = computed(() => {
+    if (!this.hasValidDocResolution()) return null;
     const lib = this.activeLibrary();
     if (!lib) return null;
     const pkg = PACKAGES.find((p) => p.docsLink === lib.overviewRoute);
@@ -686,7 +704,11 @@ export class DocsLayoutComponent {
     const lib = this.activeLibrary();
     const base = 'https://github.com/Gaspar1992/angular-helpers/edit/main';
     if (!lib) return `${base}/apps/web/src/app/docs`;
-    return `${base}/apps/web/src/app/docs/data/${lib.id}.data.ts`;
+    const dataPath =
+      this.versionService.version() === AngularVersion.v21
+        ? `apps/web/src/app/docs/data/v21/${lib.id}.data.ts`
+        : `apps/web/src/app/docs/data/${lib.id}.data.ts`;
+    return `${base}/${dataPath}`;
   });
 
   protected async copyPageMarkdown(): Promise<void> {
@@ -734,15 +756,6 @@ export class DocsLayoutComponent {
       this.destroyRef.onDestroy(() => mql.removeEventListener('change', onMediaChange));
     }
 
-    this.route.queryParams.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const v = params['v'];
-      if (v === '21') {
-        this.versionService.setVersion(AngularVersion.v21);
-      } else if (v === '22') {
-        this.versionService.setVersion(AngularVersion.v22);
-      }
-    });
-
     this.destroyRef.onDestroy(() => {
       if (this.copyResetTimer) {
         clearTimeout(this.copyResetTimer);
@@ -788,6 +801,29 @@ export class DocsLayoutComponent {
           }
         }, 0);
       });
+  }
+
+  private readChildDocStatus(): 'valid' | 'not-found' | 'version-unavailable' {
+    const childSnapshot = this.route.firstChild?.snapshot;
+    if (!childSnapshot) {
+      return 'valid';
+    }
+    if (childSnapshot.data?.['scoped'] === true) {
+      return 'not-found';
+    }
+    const resolved = childSnapshot.data?.['config'] as
+      | ServiceDetailResolution
+      | { status?: string }
+      | undefined;
+    if (resolved && typeof resolved === 'object' && 'status' in resolved) {
+      if (resolved.status === 'not-found') {
+        return 'not-found';
+      }
+      if (resolved.status === 'version-unavailable') {
+        return 'version-unavailable';
+      }
+    }
+    return 'valid';
   }
 
   private decodeFragment(rawFragment: string): string {

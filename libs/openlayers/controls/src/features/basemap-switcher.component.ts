@@ -2,6 +2,7 @@
 
 import { Component, type ElementRef, input, output, signal, viewChild } from '@angular/core';
 import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-switcher.types';
+import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
 /**
  * A basemap switcher control that allows switching between
@@ -35,25 +36,6 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
       [class.ol-basemap-switcher--bottom-center]="position() === 'bottom-center'"
       [class.ol-basemap-switcher--bottom-right]="position() === 'bottom-right'"
     >
-      @if (isExpanded()) {
-        <div class="ol-basemap-switcher__panel">
-          @for (basemap of basemaps(); track basemap.id) {
-            <button
-              type="button"
-              class="ol-basemap-switcher__item"
-              [class.ol-basemap-switcher__item--active]="activeBasemap() === basemap.id"
-              [attr.aria-pressed]="activeBasemap() === basemap.id"
-              (click)="switchBasemap(basemap)"
-            >
-              <span class="ol-basemap-switcher__icon" aria-hidden="true">{{
-                basemap.icon || getDefaultIcon(basemap)
-              }}</span>
-              <span class="ol-basemap-switcher__name">{{ basemap.name }}</span>
-            </button>
-          }
-        </div>
-      }
-
       <button
         #toggleButton
         type="button"
@@ -85,6 +67,25 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
           {{ getActiveBasemapName() }}
         </span>
       </button>
+
+      @if (isExpanded()) {
+        <div class="ol-basemap-switcher__panel">
+          @for (basemap of basemaps(); track basemap.id) {
+            <button
+              type="button"
+              class="ol-basemap-switcher__item"
+              [class.ol-basemap-switcher__item--active]="activeBasemap() === basemap.id"
+              [attr.aria-pressed]="activeBasemap() === basemap.id"
+              (click)="switchBasemap(basemap)"
+            >
+              <span class="ol-basemap-switcher__icon" aria-hidden="true">{{
+                basemap.icon || getDefaultIcon(basemap)
+              }}</span>
+              <span class="ol-basemap-switcher__name">{{ basemap.name }}</span>
+            </button>
+          }
+        </div>
+      }
     </div>
   `,
   styles: [
@@ -97,7 +98,7 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
         position: absolute;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         font-size: 13px;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         z-index: 10;
       }
 
@@ -138,11 +139,11 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
         align-items: center;
         gap: 6px;
         padding: 4px 10px;
-        background: rgba(255, 255, 255, 0.95);
-        color: #333;
+        background: ${OL_CONTROL_TOKENS.bg};
+        color: ${OL_CONTROL_TOKENS.color};
         border: none;
         border-radius: 4px;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         cursor: pointer;
         font-size: 12px;
         font-weight: 600;
@@ -151,14 +152,14 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
       }
 
       .ol-basemap-switcher__toggle:hover {
-        background: rgba(255, 255, 255, 1);
+        background: ${OL_CONTROL_TOKENS.bgHover};
       }
 
       .ol-basemap-switcher__toggle:focus-visible,
       .ol-basemap-switcher__item:focus-visible {
-        outline: 2px solid #0b57d0;
+        outline: 2px solid ${OL_CONTROL_TOKENS.focusRing};
         outline-offset: 2px;
-        box-shadow: 0 0 0 2px #ffffff;
+        box-shadow: 0 0 0 2px ${OL_CONTROL_TOKENS.focusHalo};
       }
 
       .ol-basemap-switcher__toggle-icon {
@@ -175,11 +176,11 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
         position: absolute;
         bottom: calc(100% + 6px);
         left: 0;
-        background: rgba(255, 255, 255, 0.95);
+        background: ${OL_CONTROL_TOKENS.bg};
         border: none;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         border-radius: 4px;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         padding: 4px;
         min-width: 160px;
         display: flex;
@@ -222,17 +223,17 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
       }
 
       .ol-basemap-switcher__item:hover {
-        background: rgba(0, 0, 0, 0.05);
+        background: ${OL_CONTROL_TOKENS.itemHoverBg};
       }
 
       .ol-basemap-switcher__item--active {
-        background: rgba(26, 115, 232, 0.12);
-        color: #1a73e8;
+        background: ${OL_CONTROL_TOKENS.activeBg};
+        color: ${OL_CONTROL_TOKENS.activeColor};
         font-weight: 600;
       }
 
       .ol-basemap-switcher__item--active:hover {
-        background: rgba(26, 115, 232, 0.18);
+        background: ${OL_CONTROL_TOKENS.activeBgHover};
       }
 
       .ol-basemap-switcher__icon {
@@ -241,7 +242,7 @@ import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-s
 
       .ol-basemap-switcher__name {
         font-weight: 500;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         font-size: 12px;
       }
     `,
@@ -273,6 +274,7 @@ export class OlBasemapSwitcherComponent {
   switchBasemap(basemap: BasemapConfig): void {
     this.basemapChange.emit(basemap.id);
     this.isExpanded.set(false);
+    this.toggleButton()?.nativeElement.focus();
   }
 
   getActiveBasemapName(): string {

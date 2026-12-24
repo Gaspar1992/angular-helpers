@@ -15,7 +15,11 @@
     "cache-api",
     "signals",
     "toon",
-    "immutability"
+    "immutability",
+    "entity-store",
+    "offline-sync",
+    "transports",
+    "web-worker"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",
