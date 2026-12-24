@@ -126,7 +126,7 @@ describe('injectMediaQuery', () => {
       expect(addEventListenerSpy).toHaveBeenCalledTimes(1);
 
       querySig.set('(min-width: 1024px)');
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(removeEventListenerSpy).toHaveBeenCalledTimes(1);
       expect(addEventListenerSpy).toHaveBeenCalledTimes(2);
