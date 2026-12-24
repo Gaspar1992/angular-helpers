@@ -263,6 +263,18 @@ export {
   injectSpeechRecognition,
   type SpeechRecognitionRef,
 } from './fns/inject-speech-recognition';
+export { injectSpeechSynthesis, type SpeechSynthesisRef } from './fns/inject-speech-synthesis';
+export {
+  injectBroadcastChannel,
+  type BroadcastChannelOptions,
+  type BroadcastChannelRef,
+} from './fns/inject-broadcast-channel';
+export {
+  injectServerSentEvents,
+  type ServerSentEventsOptions,
+  type ServerSentEventsRef,
+} from './fns/inject-server-sent-events';
+export { injectWebSocket, type WebSocketOptions, type WebSocketRef } from './fns/inject-web-socket';
 export {
   injectDeviceOrientation,
   type DeviceOrientationRef,
