@@ -738,8 +738,8 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await combobox.fill('storage');
     const firstOption = dialog.getByRole('option').first();
     await expect(firstOption).toBeVisible();
-    // Tab past the clear button and category filter chips to reach the first result option
-    for (let step = 0; step < 10; step++) {
+    // Tab past the clear button, category filter chips, and package filter chips to reach the first result option
+    for (let step = 0; step < 25; step++) {
       await page.keyboard.press('Tab');
       const isOptionFocused = await firstOption.evaluate((el) => el === document.activeElement);
       if (isOptionFocused) {
