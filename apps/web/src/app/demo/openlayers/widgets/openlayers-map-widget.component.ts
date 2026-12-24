@@ -567,6 +567,7 @@ export class OpenLayersMapController {
             <ol-map
               [center]="ctrl().center()"
               [zoom]="ctrl().zoom()"
+              [useRootService]="true"
               (viewChange)="ctrl().center.set($event.center); ctrl().zoom.set($event.zoom)"
               (mapClick)="ctrl().onMapClick($event)"
               class="w-full h-full"

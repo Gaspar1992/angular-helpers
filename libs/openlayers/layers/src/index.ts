@@ -27,7 +27,7 @@ export {
   provideKmlFormat,
   provideTopoJsonFormat,
 } from './registries/optional-formats';
-export { withLayers, provideLayers } from './config/providers';
+export { withLayers, provideLayers, provideMapLayers } from './config/providers';
 export { clearFeatureSyncCache, syncVectorSourceFeatures } from './utils/feature-sync.util';
 export { resolveVectorSourceConfig } from './utils/source-builders.util';
 export type {
