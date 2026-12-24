@@ -14,6 +14,7 @@ const PACKAGES = [
   'openlayers',
   'testing',
   'yjs',
+  'ai',
 ];
 
 function getPackageName(specifier) {
