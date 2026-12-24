@@ -2,7 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { SCHEMATICS_SNIPPETS } from './schematics.snippets';
 
 type SchematicKind = 'ng-add' | 'api-service' | 'signal-store';
 
@@ -42,7 +44,7 @@ function toPascalCase(dasherized: string): string {
 
 @Component({
   selector: 'app-schematics-demo',
-  imports: [DemoHeroComponent, CodeBlockComponent, RovingFocusDirective],
+  imports: [DemoHeroComponent, DemoCardComponent, CodeBlockComponent, RovingFocusDirective],
   template: `
     <div class="demo-page flex flex-col gap-6">
       <app-demo-hero
@@ -87,232 +89,225 @@ function toPascalCase(dasherized: string): string {
 
       <div class="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-start">
         <!-- Options Form Panel -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6"
-          aria-labelledby="schematics-options-heading"
-          data-testid="schematics-options-card"
-        >
-          <h2 id="schematics-options-heading" class="text-base font-bold text-base-content m-0">
-            Schematic Options
-          </h2>
+        <app-demo-card [demo]="snippets.schematicOptions" data-testid="schematics-options-card">
+          <div class="flex flex-col gap-4">
+            @switch (activeSchematic()) {
+              @case ('ng-add') {
+                <div class="flex flex-col gap-1.5">
+                  <label for="ng-add-project" class="text-xs font-semibold text-base-content/85">
+                    Project name (optional)
+                  </label>
+                  <input
+                    id="ng-add-project"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    placeholder="my-angular-app"
+                    [value]="ngAddProject()"
+                    (input)="ngAddProject.set($any($event.target).value)"
+                  />
+                </div>
 
-          @switch (activeSchematic()) {
-            @case ('ng-add') {
-              <div class="flex flex-col gap-1.5">
-                <label for="ng-add-project" class="text-xs font-semibold text-base-content/85">
-                  Project name (optional)
+                <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="ngAddSkipInstall()"
+                    (change)="ngAddSkipInstall.set($any($event.target).checked)"
+                  />
+                  <span>--skip-install (skip package manager install)</span>
                 </label>
-                <input
-                  id="ng-add-project"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  placeholder="my-angular-app"
-                  [value]="ngAddProject()"
-                  (input)="ngAddProject.set($any($event.target).value)"
-                />
-              </div>
+              }
 
-              <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="ngAddSkipInstall()"
-                  (change)="ngAddSkipInstall.set($any($event.target).checked)"
-                />
-                <span>--skip-install (skip package manager install)</span>
-              </label>
+              @case ('api-service') {
+                <div class="flex flex-col gap-1.5">
+                  <label for="api-name" class="text-xs font-semibold text-base-content/85">
+                    Service name
+                  </label>
+                  <input
+                    id="api-name"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    [value]="apiName()"
+                    (input)="apiName.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="api-preset" class="text-xs font-semibold text-base-content/85">
+                    Browser Web API preset
+                  </label>
+                  <select
+                    id="api-preset"
+                    class="select select-bordered select-sm bg-base-100 text-xs"
+                    [value]="apiPreset()"
+                    (change)="apiPreset.set($any($event.target).value)"
+                  >
+                    @for (preset of apiPresets; track preset) {
+                      <option [value]="preset">{{ preset }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="api-path" class="text-xs font-semibold text-base-content/85">
+                    Target path
+                  </label>
+                  <input
+                    id="api-path"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    [value]="apiPath()"
+                    (input)="apiPath.set($any($event.target).value)"
+                  />
+                </div>
+
+                <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="apiFlat()"
+                    (change)="apiFlat.set($any($event.target).checked)"
+                  />
+                  <span>--flat (omit subdirectory)</span>
+                </label>
+
+                <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="apiSkipTests()"
+                    (change)="apiSkipTests.set($any($event.target).checked)"
+                  />
+                  <span>--skip-tests (omit .spec.ts file)</span>
+                </label>
+              }
+
+              @case ('signal-store') {
+                <div class="flex flex-col gap-1.5">
+                  <label for="store-name" class="text-xs font-semibold text-base-content/85">
+                    Store name
+                  </label>
+                  <input
+                    id="store-name"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    [value]="storeName()"
+                    (input)="storeName.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="store-entity" class="text-xs font-semibold text-base-content/85">
+                    Entity interface name
+                  </label>
+                  <input
+                    id="store-entity"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    [value]="storeEntity()"
+                    (input)="storeEntity.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="store-path" class="text-xs font-semibold text-base-content/85">
+                    Target path
+                  </label>
+                  <input
+                    id="store-path"
+                    type="text"
+                    class="input input-bordered input-sm bg-base-100 text-xs"
+                    [value]="storePath()"
+                    (input)="storePath.set($any($event.target).value)"
+                  />
+                </div>
+
+                <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="storeFlat()"
+                    (change)="storeFlat.set($any($event.target).checked)"
+                  />
+                  <span>--flat (omit subdirectory)</span>
+                </label>
+
+                <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm"
+                    [checked]="storeSkipTests()"
+                    (change)="storeSkipTests.set($any($event.target).checked)"
+                  />
+                  <span>--skip-tests (omit .spec.ts file)</span>
+                </label>
+              }
             }
-
-            @case ('api-service') {
-              <div class="flex flex-col gap-1.5">
-                <label for="api-name" class="text-xs font-semibold text-base-content/85">
-                  Service name
-                </label>
-                <input
-                  id="api-name"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  [value]="apiName()"
-                  (input)="apiName.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label for="api-preset" class="text-xs font-semibold text-base-content/85">
-                  Browser Web API preset
-                </label>
-                <select
-                  id="api-preset"
-                  class="select select-bordered select-sm bg-base-100 text-xs"
-                  [value]="apiPreset()"
-                  (change)="apiPreset.set($any($event.target).value)"
-                >
-                  @for (preset of apiPresets; track preset) {
-                    <option [value]="preset">{{ preset }}</option>
-                  }
-                </select>
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label for="api-path" class="text-xs font-semibold text-base-content/85">
-                  Target path
-                </label>
-                <input
-                  id="api-path"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  [value]="apiPath()"
-                  (input)="apiPath.set($any($event.target).value)"
-                />
-              </div>
-
-              <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="apiFlat()"
-                  (change)="apiFlat.set($any($event.target).checked)"
-                />
-                <span>--flat (omit subdirectory)</span>
-              </label>
-
-              <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="apiSkipTests()"
-                  (change)="apiSkipTests.set($any($event.target).checked)"
-                />
-                <span>--skip-tests (omit .spec.ts file)</span>
-              </label>
-            }
-
-            @case ('signal-store') {
-              <div class="flex flex-col gap-1.5">
-                <label for="store-name" class="text-xs font-semibold text-base-content/85">
-                  Store name
-                </label>
-                <input
-                  id="store-name"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  [value]="storeName()"
-                  (input)="storeName.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label for="store-entity" class="text-xs font-semibold text-base-content/85">
-                  Entity interface name
-                </label>
-                <input
-                  id="store-entity"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  [value]="storeEntity()"
-                  (input)="storeEntity.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label for="store-path" class="text-xs font-semibold text-base-content/85">
-                  Target path
-                </label>
-                <input
-                  id="store-path"
-                  type="text"
-                  class="input input-bordered input-sm bg-base-100 text-xs"
-                  [value]="storePath()"
-                  (input)="storePath.set($any($event.target).value)"
-                />
-              </div>
-
-              <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="storeFlat()"
-                  (change)="storeFlat.set($any($event.target).checked)"
-                />
-                <span>--flat (omit subdirectory)</span>
-              </label>
-
-              <label class="flex items-center gap-2.5 text-xs font-semibold text-base-content/85">
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm"
-                  [checked]="storeSkipTests()"
-                  (change)="storeSkipTests.set($any($event.target).checked)"
-                />
-                <span>--skip-tests (omit .spec.ts file)</span>
-              </label>
-            }
-          }
-        </section>
+          </div>
+        </app-demo-card>
 
         <!-- CLI Command & Generated File Preview Panel -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6 min-w-0"
-          aria-labelledby="schematics-preview-heading"
+        <app-demo-card
+          [demo]="snippets.cliPreview"
+          class="min-w-0"
           data-testid="schematics-preview-card"
         >
-          <h2 id="schematics-preview-heading" class="text-base font-bold text-base-content m-0">
-            Angular CLI Command &amp; Generated Files
-          </h2>
-
-          <!-- Copyable CLI Command -->
-          <div
-            class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-base-100/90 border border-primary/25"
-          >
-            <code
-              class="text-xs font-mono text-primary break-all select-all"
-              data-testid="schematics-cli-command"
+          <div class="flex flex-col gap-4 min-w-0">
+            <!-- Copyable CLI Command -->
+            <div
+              class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-base-100/90 border border-primary/25"
             >
-              {{ cliCommand() }}
-            </code>
-            <button
-              type="button"
-              class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-xs font-bold text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-              [class.text-success]="copied()"
-              data-testid="schematics-copy-command"
-              (click)="copyCliCommand()"
-            >
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-
-          <!-- File Tabs -->
-          <div class="flex flex-wrap items-center gap-1.5">
-            @for (file of generatedFiles(); track file.path; let idx = $index) {
+              <code
+                class="text-xs font-mono text-primary break-all select-all"
+                data-testid="schematics-cli-command"
+              >
+                {{ cliCommand() }}
+              </code>
               <button
                 type="button"
-                class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-                [class.bg-primary/15]="selectedFileIndex() === idx"
-                [class.text-primary]="selectedFileIndex() === idx"
-                [class.border-primary/35]="selectedFileIndex() === idx"
-                [class.bg-base-200/70]="selectedFileIndex() !== idx"
-                [class.text-base-content/80]="selectedFileIndex() !== idx"
-                [class.border-base-content/10]="selectedFileIndex() !== idx"
-                (click)="selectedFileIndex.set(idx)"
+                class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-xs font-bold text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+                [class.text-success]="copied()"
+                data-testid="schematics-copy-command"
+                (click)="copyCliCommand()"
               >
-                {{ file.path }}
+                {{ copied() ? 'Copied' : 'Copy' }}
               </button>
+            </div>
+
+            <!-- File Tabs -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              @for (file of generatedFiles(); track file.path; let idx = $index) {
+                <button
+                  type="button"
+                  class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+                  [class.bg-primary/15]="selectedFileIndex() === idx"
+                  [class.text-primary]="selectedFileIndex() === idx"
+                  [class.border-primary/35]="selectedFileIndex() === idx"
+                  [class.bg-base-200/70]="selectedFileIndex() !== idx"
+                  [class.text-base-content/80]="selectedFileIndex() !== idx"
+                  [class.border-base-content/10]="selectedFileIndex() !== idx"
+                  (click)="selectedFileIndex.set(idx)"
+                >
+                  {{ file.path }}
+                </button>
+              }
+            </div>
+
+            @if (activeFile(); as file) {
+              <app-code-block
+                [code]="file.content"
+                [language]="file.language"
+                [filename]="file.path"
+              />
             }
           </div>
-
-          @if (activeFile(); as file) {
-            <app-code-block
-              [code]="file.content"
-              [language]="file.language"
-              [filename]="file.path"
-            />
-          }
-        </section>
+        </app-demo-card>
       </div>
     </div>
   `,
 })
 export class SchematicsDemoComponent {
+  protected readonly snippets = SCHEMATICS_SNIPPETS;
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
   protected readonly schematicTabs: ReadonlyArray<{ id: SchematicKind; label: string }> = [

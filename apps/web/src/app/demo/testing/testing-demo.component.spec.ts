@@ -1,4 +1,7 @@
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { createMockSignal, withFlushedEffects } from '@angular-helpers/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TestingDemoComponent } from './testing-demo.component';
 
@@ -6,6 +9,7 @@ describe('TestingDemoComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [TestingDemoComponent],
+      providers: [provideRouter([])],
     });
   });
 
@@ -109,5 +113,51 @@ describe('TestingDemoComponent', () => {
     clearBtn.click();
     fixture.detectChanges();
     expect(host.textContent).toContain('Mock storage is empty.');
+  });
+
+  it('renders all demo cards inside app-demo-card and emits a passing Vitest snippet for initial and multi-step signal sequences', () => {
+    const fixture = TestBed.createComponent(TestingDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelectorAll('app-demo-card').length).toBe(3);
+    expect(host.querySelectorAll('section.demo-card').length).toBe(0);
+
+    const component = fixture.componentInstance as unknown as {
+      generatedTestSnippet: () => string;
+    };
+
+    // Initial state [0]
+    const initialSnippet = component.generatedTestSnippet();
+    expect(initialSnippet).toContain("import { effect } from '@angular/core';");
+    expect(initialSnippet).toContain('TestBed.runInInjectionContext(() => {');
+    expect(initialSnippet).toContain('effect(() => emissions.push(count()));');
+    expect(initialSnippet).toContain('TestBed.flushEffects();');
+    expect(initialSnippet).toContain('expect(emissions).toEqual([0]);');
+
+    // Click Emit +1 then Emit [5, 10, 15]
+    (host.querySelector('[data-testid="testing-emit-increment"]') as HTMLButtonElement).click();
+    (host.querySelector('[data-testid="testing-emit-batch"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const multiStepSnippet = component.generatedTestSnippet();
+    expect(multiStepSnippet).toContain('withFlushedEffects(() => count.set(1));');
+    expect(multiStepSnippet).toContain('withFlushedEffects(() => count.set(5));');
+    expect(multiStepSnippet).toContain('withFlushedEffects(() => count.set(10));');
+    expect(multiStepSnippet).toContain('withFlushedEffects(() => count.set(15));');
+    expect(multiStepSnippet).toContain('expect(emissions).toEqual([0,1,5,10,15]);');
+
+    // Execute the exact generated pattern in TestBed to confirm it passes synchronously
+    const count = createMockSignal(0);
+    const recordedEmissions: number[] = [];
+    TestBed.runInInjectionContext(() => {
+      effect(() => recordedEmissions.push(count()));
+    });
+    TestBed.flushEffects();
+    withFlushedEffects(() => count.set(1));
+    withFlushedEffects(() => count.set(5));
+    withFlushedEffects(() => count.set(10));
+    withFlushedEffects(() => count.set(15));
+    expect(recordedEmissions).toEqual([0, 1, 5, 10, 15]);
   });
 });

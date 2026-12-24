@@ -174,9 +174,23 @@ describe('docs-demo-registry', () => {
     expect(resolveDocsDemo('storage', 'unknown-storage-service')).toBeNull();
     expect(resolveDocsDemo('openlayers', 'unknown-openlayers-service')).toBeNull();
     expect(resolveDocsDemo('yjs', 'unknown-yjs-service')).toBeNull();
-    expect(resolveDocsDemo('core', 'worker-pool')).toBeNull();
-    expect(resolveDocsDemo('testing', 'render')).toBeNull();
-    expect(resolveDocsDemo('schematics', 'ng-add')).toBeNull();
+  });
+
+  it('lazily loads demo components for core, testing, and schematics sections', async () => {
+    const coreEntry = resolveDocsDemo('core', 'worker-pool');
+    expect(coreEntry).not.toBeNull();
+    const coreLoaded = await coreEntry!.load();
+    expect(coreLoaded.component.name).toBe('CoreDemoComponent');
+
+    const testingEntry = resolveDocsDemo('testing', 'render');
+    expect(testingEntry).not.toBeNull();
+    const testingLoaded = await testingEntry!.load();
+    expect(testingLoaded.component.name).toBe('TestingDemoComponent');
+
+    const schematicsEntry = resolveDocsDemo('schematics', 'ng-add');
+    expect(schematicsEntry).not.toBeNull();
+    const schematicsLoaded = await schematicsEntry!.load();
+    expect(schematicsLoaded.component.name).toBe('SchematicsDemoComponent');
   });
 
   it('lazily loads demo component and providers for clipboard and geolocation', async () => {
