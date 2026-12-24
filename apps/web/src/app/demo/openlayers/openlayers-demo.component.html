@@ -536,7 +536,7 @@
             @if (interactionService.selectionCount() > 0) {
               <div
                 role="status"
-                class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-base-content"
+                class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-primary-content"
               >
                 <svg
                   aria-hidden="true"
@@ -557,7 +557,7 @@
             }
             @if (drawnCount() > 0) {
               <div
-                class="flex items-center gap-1 badge badge-secondary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-secondary/90 text-base-content"
+                class="flex items-center gap-1 badge badge-secondary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-secondary/90 text-secondary-content"
               >
                 <svg
                   aria-hidden="true"
@@ -576,7 +576,7 @@
                 <span role="status">{{ drawnCount() }} drawn</span>
                 <button
                   type="button"
-                  class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-base-content/5 hover:bg-base-content/5 border-none text-base-content transition-all flex items-center justify-center p-0"
+                  class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-secondary-content/10 hover:bg-secondary-content/20 border-none text-secondary-content transition-all flex items-center justify-center p-0"
                   (click)="clearDrawnFeatures()"
                   title="Clear drawings"
                   aria-label="Clear drawings"
