@@ -44,41 +44,93 @@ export const appConfig: ApplicationConfig = {
 
 ### 3. Signal-First Component Usage
 
+All security `inject*()` primitives work **zero-config** out of the box (falling back to a scoped service instance in the current injection context when `provideSecurity(...)` is not registered), share the configured singleton when `provideSecurity(with*())` is provided, and accept `{ injector }` for calls outside a constructor:
+
 ```typescript
-import { Component } from '@angular/core';
-import { injectRateLimiter, injectSessionIdle } from '@angular-helpers/security';
+import { Component, signal } from '@angular/core';
+import {
+  injectRateLimiter,
+  injectSessionIdle,
+  injectPasswordStrength,
+  injectHibp,
+  injectJwt,
+  injectSensitiveClipboard,
+  injectWebAuthn,
+} from '@angular-helpers/security';
 
 @Component({
   selector: 'app-login-guard',
   template: `
     <p>Attempts left: {{ limiter.remaining('login')() }}</p>
+    <p>Password strength: {{ strength().label }} ({{ strength().score }}/4)</p>
     @if (idle.isWarning()) {
-      <p>Session expiring soon!</p>
+      <p>Session expiring soon ({{ idle.timeRemaining() }}ms)!</p>
+    }
+    @if (jwt.isExpired()) {
+      <p>Token expired</p>
+    }
+    @if (hibp.result()?.leaked) {
+      <p>Password appeared in {{ hibp.result()?.count }} breaches</p>
+    }
+    <button type="button" (click)="clipboard.copy(secret())">
+      Copy ({{ clipboard.status() }})
+    </button>
+    @if (webAuthn.isSupported()) {
+      <button type="button" [disabled]="webAuthn.busy()">Sign in with Passkey</button>
     }
   `,
 })
 export class LoginGuardComponent {
-  readonly limiter = injectRateLimiter();
+  readonly password = signal('');
+  readonly token = signal<string | null>(null);
+  readonly secret = signal('sk_live_example');
+
+  // Zero-config fallback or shared singleton if provideSecurity(withRateLimiter()) is registered
+  readonly limiter = injectRateLimiter({
+    defaults: { login: { type: 'sliding-window', max: 5, windowMs: 60_000 } },
+  });
+
+  // Owner lease: stops the shared SessionIdleService only when the last active owner unmounts.
+  // Child components calling injectSessionIdle() (without config) observe signals without stopping it.
   readonly idle = injectSessionIdle({ timeoutMs: 300_000, warningThresholdMs: 30_000 });
+
+  readonly strength = injectPasswordStrength(this.password);
+  readonly hibp = injectHibp();
+  readonly jwt = injectJwt(this.token);
+  readonly clipboard = injectSensitiveClipboard();
+  readonly webAuthn = injectWebAuthn();
 }
 ```
+
+#### Multi-Consumer Session Idle Lifecycle
+
+`SessionIdleService` is an app-wide singleton (`providedIn: 'root'`). `injectSessionIdle()` tracks active **owner leases** with reference counting:
+
+- **Owner**: Calling `injectSessionIdle(initialConfig)` or calling `idle.start(config)` acquires an owner lease. The singleton stops only when the last active owner unmounts (or when `idle.stop()` is called explicitly).
+- **Observer**: Calling `injectSessionIdle()` without `initialConfig` (for example in a child countdown banner) reads `isIdle`, `isWarning`, and `timeRemaining` without stopping the singleton when the child unmounts.
+- **Forced teardown**: Pass `{ stopOnDestroy: true }` as the second argument (`injectSessionIdle(config, { stopOnDestroy: true })`) to force `SessionIdleService.stop()` on destroy.
 
 ---
 
 ## Core Primitives
 
-| Primitive / Entry Point                  | Domain                | Description                                                                                          |
-| :--------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------- |
-| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities (zero static references to unused services). |
-| `provideSecurityConfig(config?)`         | **Legacy DI**         | Deprecated config-object provider for migrating from legacy `provideSecurity(config)`.               |
-| `injectRateLimiter()`                    | **Throttling**        | Signal-first sliding-window / token-bucket rate limiter (`tryConsume`, `remaining`, `canExecute`).   |
-| `injectSessionIdle()`                    | **Session**           | Zoneless idle & warning signal monitor with automatic `DestroyRef` cleanup.                          |
-| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                          |
-| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                        |
-| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                     |
-| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                      |
-| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                      |
-| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks.                                  |
+| Primitive / Entry Point                  | Domain                | Description                                                                                                |
+| :--------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities (zero static references to unused services).       |
+| `provideSecurityConfig(config?)`         | **Legacy DI**         | Deprecated config-object provider for migrating from legacy `provideSecurity(config)`.                     |
+| `injectRateLimiter(options?)`            | **Throttling**        | Zero-config signal-first rate limiter (`tryConsume`, `remaining`, `canExecute`) with scoped DI cleanup.    |
+| `injectSessionIdle(config?, options?)`   | **Session**           | Zoneless idle & warning signal monitor with reference-counted multi-consumer owner leases.                 |
+| `injectJwt(token, options?)`             | **Auth / Tokens**     | Reactive JWT claims, validity, expiration status, and countdown signals with zero-config DI fallback.      |
+| `injectPasswordStrength(pwd, options?)`  | **Auth**              | Reactive `PasswordStrengthResult` `computed()` signal for a password signal or getter.                     |
+| `injectSensitiveClipboard(options?)`     | **Clipboard**         | Signal-first secret copy with verified auto-clear (`status`, `busy`, `copy`, `cancelPendingClear`).        |
+| `injectWebAuthn(options?)`               | **Passkeys**          | Signal-first WebAuthn (`isSupported`, `isPlatformAvailable`, `busy`, `error`, `register`, `authenticate`). |
+| `injectHibp(options?)`                   | **Auth / Breach**     | Signal-first k-anonymity HIBP breach check (`result`, `loading`, `isSupported`, `check`, `reset`).         |
+| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                                |
+| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                              |
+| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                           |
+| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                            |
+| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                            |
+| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks.                                        |
 
 ### Migrating from legacy `provideSecurity(config)`
 
