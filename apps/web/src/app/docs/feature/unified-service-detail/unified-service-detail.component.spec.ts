@@ -415,6 +415,7 @@ describe('UnifiedServiceDetailComponent', () => {
     const el: HTMLElement = fixture.nativeElement;
     const headerMeta = el.querySelector('.header-meta');
     expect(headerMeta?.textContent).toContain('Injection Context');
+    expect(headerMeta?.textContent).not.toContain('providedIn: provided');
     expect(headerMeta?.textContent).toContain('Requires HTTPS');
 
     const browserSupportCard = el.querySelector('[data-testid="browser-support-card"]');
