@@ -353,6 +353,22 @@ const loadYjsDemo: DemoLoader = async () => {
   return { component: YjsDemoComponent };
 };
 
+const loadCoreDemo: DemoLoader = async () => {
+  const { CoreDemoComponent } = await import('../../demo/core/core-demo.component');
+  return { component: CoreDemoComponent };
+};
+
+const loadTestingDemo: DemoLoader = async () => {
+  const { TestingDemoComponent } = await import('../../demo/testing/testing-demo.component');
+  return { component: TestingDemoComponent };
+};
+
+const loadSchematicsDemo: DemoLoader = async () => {
+  const { SchematicsDemoComponent } =
+    await import('../../demo/schematics/schematics-demo.component');
+  return { component: SchematicsDemoComponent };
+};
+
 const SECURITY_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'regex-security': loadSecurityDemo,
   'regex-security-builder': loadSecurityDemo,
@@ -374,6 +390,9 @@ const SECTION_DEMO_LOADERS: Partial<Readonly<Record<DocsDemoSection, DemoLoader>
   openlayers: loadOpenLayersDemo,
   storage: loadStorageDemo,
   yjs: loadYjsDemo,
+  core: loadCoreDemo,
+  testing: loadTestingDemo,
+  schematics: loadSchematicsDemo,
 };
 
 export function resolveDocsDemo(

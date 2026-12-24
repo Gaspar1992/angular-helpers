@@ -37,7 +37,7 @@ describe('docs-demo-registry', () => {
     }
   });
 
-  it('resolves section demos for security, worker-http, openlayers, storage, and yjs', () => {
+  it('resolves section demos for security, worker-http, openlayers, storage, yjs, core, testing, and schematics', () => {
     expect(resolveDocsDemo('security', 'web-crypto')).not.toBeNull();
     expect(resolveDocsDemo('security', 'jwt')).not.toBeNull();
     expect(resolveDocsDemo('security', 'signal-forms-validators')).not.toBeNull();
@@ -45,6 +45,9 @@ describe('docs-demo-registry', () => {
     expect(resolveDocsDemo('openlayers', 'map')).not.toBeNull();
     expect(resolveDocsDemo('storage', 'inject-storage-signal')).not.toBeNull();
     expect(resolveDocsDemo('yjs', 'yjs-signal')).not.toBeNull();
+    expect(resolveDocsDemo('core', 'worker-pool')).not.toBeNull();
+    expect(resolveDocsDemo('testing', 'render')).not.toBeNull();
+    expect(resolveDocsDemo('schematics', 'ng-add')).not.toBeNull();
   });
 
   it('returns null for unmapped services and sections without demos', () => {
@@ -52,9 +55,23 @@ describe('docs-demo-registry', () => {
     expect(resolveDocsDemo('browser-web-apis', undefined)).toBeNull();
     expect(resolveDocsDemo('browser-web-apis', 'battery')).toBeNull();
     expect(resolveDocsDemo('security', 'unknown-security-service')).toBeNull();
-    expect(resolveDocsDemo('core', 'worker-pool')).toBeNull();
-    expect(resolveDocsDemo('testing', 'render')).toBeNull();
-    expect(resolveDocsDemo('schematics', 'ng-add')).toBeNull();
+  });
+
+  it('lazily loads demo components for core, testing, and schematics sections', async () => {
+    const coreEntry = resolveDocsDemo('core', 'worker-pool');
+    expect(coreEntry).not.toBeNull();
+    const coreLoaded = await coreEntry!.load();
+    expect(coreLoaded.component.name).toBe('CoreDemoComponent');
+
+    const testingEntry = resolveDocsDemo('testing', 'render');
+    expect(testingEntry).not.toBeNull();
+    const testingLoaded = await testingEntry!.load();
+    expect(testingLoaded.component.name).toBe('TestingDemoComponent');
+
+    const schematicsEntry = resolveDocsDemo('schematics', 'ng-add');
+    expect(schematicsEntry).not.toBeNull();
+    const schematicsLoaded = await schematicsEntry!.load();
+    expect(schematicsLoaded.component.name).toBe('SchematicsDemoComponent');
   });
 
   it('lazily loads demo component and providers for clipboard and geolocation', async () => {

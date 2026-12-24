@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoreDemoComponent } from './core-demo.component';
 
@@ -6,6 +7,7 @@ describe('CoreDemoComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CoreDemoComponent],
+      providers: [provideRouter([])],
     });
   });
 
@@ -18,6 +20,8 @@ describe('CoreDemoComponent', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
+    expect(host.querySelectorAll('app-demo-card').length).toBe(3);
+    expect(host.querySelectorAll('section.demo-card').length).toBe(0);
     expect(host.querySelector('[data-testid="core-signals-card"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="core-platform-card"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="core-worker-pool-card"]')).toBeTruthy();
@@ -131,5 +135,40 @@ describe('CoreDemoComponent', () => {
 
     expect(host.textContent).toContain('Task failed');
     expect(host.textContent).toContain('Failed');
+  });
+
+  it('preserves live interactive state when switching between Preview, TypeScript, and HTML tabs', () => {
+    const fixture = TestBed.createComponent(CoreDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const card = host.querySelector('[data-testid="core-signals-card"]') as HTMLElement;
+    const input = card.querySelector('#core-signal-query') as HTMLInputElement;
+    input.value = 'persisted-state';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const tabs = Array.from(card.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    const previewTab = tabs.find((t) => t.textContent?.trim() === 'Preview')!;
+    const tsTab = tabs.find((t) => t.textContent?.trim() === 'TypeScript')!;
+    const htmlTab = tabs.find((t) => t.textContent?.trim() === 'HTML')!;
+
+    tsTab.click();
+    fixture.detectChanges();
+    expect(tsTab.getAttribute('aria-selected')).toBe('true');
+
+    htmlTab.click();
+    fixture.detectChanges();
+    expect(htmlTab.getAttribute('aria-selected')).toBe('true');
+
+    previewTab.click();
+    fixture.detectChanges();
+    expect(previewTab.getAttribute('aria-selected')).toBe('true');
+    expect((card.querySelector('#core-signal-query') as HTMLInputElement).value).toBe(
+      'persisted-state',
+    );
+    expect(card.querySelector('[data-testid="core-raw-value"]')?.textContent?.trim()).toBe(
+      'persisted-state',
+    );
   });
 });
