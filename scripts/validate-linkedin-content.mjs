@@ -22,6 +22,8 @@ import {
   collectBlogSnippets,
   collectCardSnippets,
   collectLinkedInSnippets,
+  collectPackageReadmeSnippets,
+  extractTsSnippetsFromMarkdown,
   typeCheckSnippets,
 } from './validate-social-snippets.mjs';
 
@@ -36,6 +38,11 @@ export const PUBLISHED_PACKAGES = Object.freeze([
   'testing',
   'schematics',
 ]);
+
+const CANONICAL_DOCS_BASE_URL = 'https://gaspar1992.github.io/angular-helpers/';
+const MISSPELLED_HOST_PATTERN = /gasparrv92\.github\.io/i;
+const GITHUB_IO_ANGULAR_HELPERS_URL_REGEX =
+  /https?:\/\/[a-z0-9-]+\.github\.io\/angular-helpers[^\s)'"`<>]*/gi;
 
 const SPOTLIGHTS_DIR_PREFIX = 'apps/web/public/assets/social/spotlights/';
 
@@ -265,6 +272,88 @@ function validateDraftFile({
 }
 
 /**
+ * Validates published package READMEs (`libs/<pkg>/README.md`) for canonical
+ * docs/demo host URLs, `ng add @angular-helpers/<pkg>` commands, disallowed
+ * experimental imports in TypeScript snippets, and optional TypeScript compilation.
+ */
+export function validatePackageReadmes({
+  libsDir = path.resolve('libs'),
+  packages = PUBLISHED_PACKAGES,
+  checkTypeScript = false,
+  repoRoot = process.cwd(),
+} = {}) {
+  const errors = [];
+  let checkedReadmes = 0;
+  let checkedSnippets = 0;
+
+  for (const pkg of packages) {
+    const readmePath = path.join(libsDir, pkg, 'README.md');
+    if (!fs.existsSync(readmePath)) {
+      errors.push(`${readmePath}: Missing package README.md`);
+      continue;
+    }
+
+    checkedReadmes += 1;
+    const content = fs.readFileSync(readmePath, 'utf8');
+
+    if (MISSPELLED_HOST_PATTERN.test(content)) {
+      errors.push(
+        `${readmePath}: Contains misspelled host "gasparrv92.github.io" (expected "gaspar1992.github.io")`,
+      );
+    }
+
+    for (const match of content.matchAll(GITHUB_IO_ANGULAR_HELPERS_URL_REGEX)) {
+      const url = match[0];
+      if (!url.startsWith(CANONICAL_DOCS_BASE_URL)) {
+        errors.push(
+          `${readmePath}: URL "${url}" must use exact canonical host "${CANONICAL_DOCS_BASE_URL}"`,
+        );
+      }
+    }
+
+    const docsUrlPattern = new RegExp(
+      `https:\\/\\/gaspar1992\\.github\\.io\\/angular-helpers\\/docs\\/${pkg}(?:[/?#\\s)'"\\]]|$)`,
+    );
+    if (!docsUrlPattern.test(content)) {
+      errors.push(`${readmePath}: Missing docs URL "${CANONICAL_DOCS_BASE_URL}docs/${pkg}"`);
+    }
+
+    const demoUrlPattern = /https:\/\/gaspar1992\.github\.io\/angular-helpers\/demo\/[a-z0-9-]+/;
+    if (!demoUrlPattern.test(content)) {
+      errors.push(`${readmePath}: Missing live demo URL under "${CANONICAL_DOCS_BASE_URL}demo/"`);
+    }
+
+    const expectedNgAdd = `ng add @angular-helpers/${pkg}`;
+    if (!content.includes(expectedNgAdd)) {
+      errors.push(`${readmePath}: Missing installation command "${expectedNgAdd}"`);
+    }
+
+    const snippets = extractTsSnippetsFromMarkdown(content, readmePath);
+    for (const snippet of snippets) {
+      for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
+        if (pattern.test(snippet.code)) {
+          errors.push(`${readmePath} (snippet #${snippet.index}): ${reason}`);
+        }
+      }
+    }
+  }
+
+  if (checkTypeScript) {
+    const snippets = collectPackageReadmeSnippets({ libsDir, packages });
+    const tsResult = typeCheckSnippets(snippets, { repoRoot });
+    checkedSnippets = tsResult.checkedSnippets;
+    errors.push(...tsResult.errors);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    checkedReadmes,
+    checkedSnippets,
+  };
+}
+
+/**
  * Validates the bilingual LinkedIn content bank at `rootDir`.
  */
 export function validateContentBank({
@@ -275,6 +364,8 @@ export function validateContentBank({
   checkTypeScript = true,
   includeCards = false,
   includeBlogs = false,
+  includePackageReadmes = false,
+  libsDir = path.resolve(repoRoot, 'libs'),
   blogDir = path.resolve('apps/web/public/content/blog'),
   blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
   cards = CARDS,
@@ -384,6 +475,14 @@ export function validateContentBank({
     }
   }
 
+  if (includePackageReadmes) {
+    const readmeResult = validatePackageReadmes({
+      libsDir,
+      checkTypeScript: false,
+    });
+    errors.push(...readmeResult.errors);
+  }
+
   if (checkTypeScript) {
     const snippets = [...collectLinkedInSnippets(rootDir)];
     if (includeCards) {
@@ -391,6 +490,9 @@ export function validateContentBank({
     }
     if (includeBlogs) {
       snippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
+    }
+    if (includePackageReadmes) {
+      snippets.push(...collectPackageReadmeSnippets({ libsDir }));
     }
 
     const tsResult = typeCheckSnippets(snippets);
@@ -414,6 +516,7 @@ function parseCliArgs(argv) {
     requireAllPackages: false,
     includeCards: true,
     includeBlogs: true,
+    includePackageReadmes: true,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -429,6 +532,7 @@ function parseCliArgs(argv) {
     } else if (token === '--linkedin-only') {
       args.includeCards = false;
       args.includeBlogs = false;
+      args.includePackageReadmes = false;
     }
   }
 

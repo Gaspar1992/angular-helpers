@@ -1,14 +1,18 @@
 import { Component, inject, signal, ElementRef, viewChild } from '@angular/core';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
+import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.directive';
 
 @Component({
   selector: 'app-version-dropdown',
-  host: {
-    '(document:click)': 'onClickOutside($event)',
-  },
+  imports: [PopupDismissDirective],
   template: `
     @if (options.length > 1) {
-      <div class="relative inline-block text-left" #container>
+      <div
+        class="relative inline-block text-left"
+        [appPopupDismiss]="isOpen()"
+        [restoreFocusTarget]="trigger"
+        (popupDismiss)="closeDropdown()"
+      >
         <button
           #trigger
           type="button"
@@ -67,7 +71,7 @@ export class VersionDropdownComponent {
   protected readonly isOpen = signal(false);
   protected readonly highlightedIndex = signal(0);
 
-  protected readonly container = viewChild<ElementRef>('container');
+  private readonly popupDismiss = viewChild(PopupDismissDirective);
   protected readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   protected readonly options: { value: AngularVersion; label: string }[] = [
@@ -132,17 +136,13 @@ export class VersionDropdownComponent {
         this.selectOption(this.options[this.highlightedIndex()].value);
         break;
       case 'Escape':
-        event.preventDefault();
-        this.isOpen.set(false);
-        this.trigger()?.nativeElement.focus();
+      case 'Tab':
+        this.popupDismiss()?.handleKeydown(event);
         break;
     }
   }
 
-  protected onClickOutside(event: Event) {
-    const containerEl = this.container();
-    if (this.isOpen() && containerEl && !containerEl.nativeElement.contains(event.target)) {
-      this.isOpen.set(false);
-    }
+  protected closeDropdown(): void {
+    this.isOpen.set(false);
   }
 }
