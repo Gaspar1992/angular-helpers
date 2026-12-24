@@ -75,7 +75,7 @@ describe('DocsPageHeaderComponent', () => {
     );
     fixture.componentRef.setInput(
       'badgeAriaLabel',
-      'View @angular-helpers/core on npmjs.com (opens in a new tab)',
+      'npm — view @angular-helpers/core on npmjs.com (opens in a new tab)',
     );
     fixture.detectChanges();
 
@@ -85,7 +85,8 @@ describe('DocsPageHeaderComponent', () => {
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link?.getAttribute('aria-label')).toBe(
-      'View @angular-helpers/core on npmjs.com (opens in a new tab)',
+      'npm — view @angular-helpers/core on npmjs.com (opens in a new tab)',
     );
+    expect(link?.classList.contains('gap-1')).toBe(false);
   });
 });

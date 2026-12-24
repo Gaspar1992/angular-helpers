@@ -21,7 +21,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
                 target="_blank"
                 rel="noopener noreferrer"
                 [attr.aria-label]="badgeAriaLabel() ?? badge() + ' (opens in a new tab)'"
-                class="badge badge-primary font-mono no-underline inline-flex items-center gap-1 min-h-6 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="badge badge-primary font-mono no-underline min-h-6 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <span>{{ badge() }}</span>
                 <span aria-hidden="true">↗</span>

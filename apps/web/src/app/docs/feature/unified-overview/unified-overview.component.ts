@@ -46,7 +46,9 @@ export interface OverviewConfig {
         badge="npm"
         badgeVariant="npm"
         [badgeHref]="npmUrl()"
-        [badgeAriaLabel]="'View ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'"
+        [badgeAriaLabel]="
+          'npm — view ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'
+        "
         [lead]="config().lead"
       />
 

@@ -150,7 +150,9 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
                 [href]="npmUrl(pkg.npmPackage)"
                 target="_blank"
                 rel="noopener noreferrer"
-                [attr.aria-label]="'View ' + pkg.npmPackage + ' on npmjs.com (opens in a new tab)'"
+                [attr.aria-label]="
+                  'npm — view ' + pkg.npmPackage + ' on npmjs.com (opens in a new tab)'
+                "
                 class="inline-flex items-center min-h-7 px-2.5 py-1 rounded-lg text-[0.7rem] font-mono font-bold border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 npm <span aria-hidden="true" class="ml-0.5">↗</span>

@@ -326,7 +326,7 @@ import {
                         target="_blank"
                         rel="noopener noreferrer"
                         [attr.aria-label]="
-                          'View ' + entry.npmPackage + ' on npmjs.com (opens in a new tab)'
+                          'npm — view ' + entry.npmPackage + ' on npmjs.com (opens in a new tab)'
                         "
                         class="inline-flex items-center min-h-7 px-3 py-1 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/25 text-primary text-xs font-mono font-bold no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                       >
