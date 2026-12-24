@@ -1,9 +1,10 @@
-import { Component, DestroyRef, effect, inject, input } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { getNpmPackageUrl } from '../../config/getting-started.data';
 import {
   DocsMarkdownService,
   type OverviewMarkdownData,
@@ -44,6 +45,8 @@ export interface OverviewConfig {
         [title]="config().packageName"
         badge="npm"
         badgeVariant="npm"
+        [badgeHref]="npmUrl()"
+        [badgeAriaLabel]="'View ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'"
         [lead]="config().lead"
       />
 
@@ -119,6 +122,7 @@ export interface OverviewConfig {
 })
 export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
+  protected readonly npmUrl = computed(() => getNpmPackageUrl(this.config().npmPackage));
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly destroyRef = inject(DestroyRef);

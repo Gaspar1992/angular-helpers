@@ -2,11 +2,20 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   DocsMarkdownService,
+  type GettingStartedMarkdownData,
   type LandingMarkdownData,
   type OverviewMarkdownData,
   type ServiceDetailMarkdownData,
 } from './docs-markdown.service';
 import { PACKAGES } from '../../core/config/packages.data';
+import {
+  ANGULAR_VERSION_MATRIX,
+  APP_CONFIG_SNIPPET,
+  MIGRATION_UPGRADE_SNIPPET,
+  PACKAGE_COMPATIBILITY_MATRIX,
+  SSR_ZONELESS_SNIPPET,
+  getV22NewApisByLibrary,
+} from '../config/getting-started.data';
 
 describe('DocsMarkdownService', () => {
   let service: DocsMarkdownService;
@@ -251,5 +260,36 @@ describe('DocsMarkdownService', () => {
     const md = service.toMarkdown();
 
     expect(md).toContain('| `EscapeService` | Handles C:\\\\path and foo\\\\\\|bar values. |');
+  });
+
+  it('serializes getting-started guide data with compatibility table, npm URLs, and v22 APIs', () => {
+    const gettingStarted: GettingStartedMarkdownData = {
+      kind: 'getting-started',
+      title: 'Getting Started',
+      description: 'Install modular Angular Helpers packages.',
+      activeVersion: 'v22',
+      installCommand: 'ng add @angular-helpers/browser-web-apis',
+      appConfigCode: APP_CONFIG_SNIPPET,
+      angularVersions: ANGULAR_VERSION_MATRIX,
+      compatibilityMatrix: PACKAGE_COMPATIBILITY_MATRIX,
+      ssrZonelessCode: SSR_ZONELESS_SNIPPET,
+      migrationCode: MIGRATION_UPGRADE_SNIPPET,
+      v22ApiGroups: getV22NewApisByLibrary(),
+    };
+
+    service.register(gettingStarted);
+    const md = service.toMarkdown('https://example.com/docs/getting-started');
+
+    expect(md).toContain('# Getting Started');
+    expect(md).toContain('- Active Documentation Version: Angular v22');
+    expect(md).toContain('- URL: https://example.com/docs/getting-started');
+    expect(md).toContain('ng add @angular-helpers/browser-web-apis');
+    expect(md).toContain('## Compatibility & Peer Dependencies');
+    expect(md).toContain('https://www.npmjs.com/package/@angular-helpers/core');
+    expect(md).toContain('`ol ^10.0.0`');
+    expect(md).toContain('`seroval ^1.0.0` (optional)');
+    expect(md).toContain('## SSR & Zoneless Setup');
+    expect(md).toContain('## Angular v21 to v22 Migration');
+    expect(md).toContain('### New in v22 — Core');
   });
 });

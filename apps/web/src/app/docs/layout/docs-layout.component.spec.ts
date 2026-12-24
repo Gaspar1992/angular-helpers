@@ -130,6 +130,42 @@ describe('DocsLayoutComponent', () => {
     expect(el.querySelector('aside')?.getAttribute('aria-label')).toBe('Documentation navigation');
   });
 
+  it('should render the Guide section above Packages and highlight active guide links with breadcrumb on /docs/getting-started', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(new NavigationEnd(1, '/docs/getting-started', '/docs/getting-started'));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const asideNavs = Array.from(el.querySelectorAll('aside nav'));
+    expect(asideNavs.map((n) => n.getAttribute('aria-label'))).toEqual(['Guide', 'Packages']);
+
+    const guideLinks = Array.from(asideNavs[0].querySelectorAll('a'));
+    expect(guideLinks.length).toBe(4);
+    expect(guideLinks[0].getAttribute('aria-current')).toBe('page');
+    expect(guideLinks[1].getAttribute('aria-current')).toBeNull();
+
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(breadcrumb?.textContent).toContain('Getting Started');
+    expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
+      'Getting Started',
+    );
+
+    routerEvents$.next(
+      new NavigationEnd(
+        2,
+        '/docs/getting-started#compatibility',
+        '/docs/getting-started#compatibility',
+      ),
+    );
+    fixture.detectChanges();
+
+    const updatedGuideLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
+    expect(updatedGuideLinks[0].getAttribute('aria-current')).toBeNull();
+    expect(updatedGuideLinks[1].getAttribute('aria-current')).toBe('page');
+  });
+
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
     const markdownService = TestBed.inject(DocsMarkdownService);
     markdownService.register({

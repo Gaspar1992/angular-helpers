@@ -127,4 +127,27 @@ describe('UnifiedOverviewComponent', () => {
     expect(pills[0].getAttribute('href')).toBe('/?v=21#group-observers-dom');
     expect(pills[1].getAttribute('href')).toBe('/?v=21#group-media-audio');
   });
+
+  it('passes an external npmjs.com URL to DocsPageHeaderComponent for the npm badge', () => {
+    const config: OverviewConfig = {
+      packageName: 'browser-web-apis',
+      npmPackage: '@angular-helpers/browser-web-apis',
+      lead: 'Browser Web APIs.',
+      providerExample: 'provideBrowserWebApis();',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const npmLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'app-docs-page-header a.badge',
+    );
+    expect(npmLink).toBeTruthy();
+    expect(npmLink?.getAttribute('href')).toBe(
+      'https://www.npmjs.com/package/@angular-helpers/browser-web-apis',
+    );
+    expect(npmLink?.getAttribute('target')).toBe('_blank');
+    expect(npmLink?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
 });
