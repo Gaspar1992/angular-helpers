@@ -107,6 +107,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'derivedAsync',
+            route: '/docs/core/derived-async',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -208,6 +214,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'rxMutationSignal',
             route: '/docs/core/rx-mutation-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'rxDerivedAsync',
+            route: '/docs/core/rx-derived-async',
             hasFn: true,
             since: AngularVersion.v22,
           },

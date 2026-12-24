@@ -10,3 +10,4 @@ export * from './signal-method';
 export * from './mutation-signal';
 export * from './history-signal';
 export * from './select-signal';
+export * from './derived-async';
