@@ -94,4 +94,35 @@ describe('retryInterceptor', () => {
     expect(response.status).toBe(200);
     vi.useRealTimers();
   });
+
+  it('bypasses retries when req.context sets retryBypass, skipRetry, or retry=false', async () => {
+    const interceptor = retryInterceptor({ maxRetries: 3, initialDelay: 0 });
+
+    for (const ctx of [{ retryBypass: true }, { skipRetry: true }, { retry: false }]) {
+      const next = vi.fn().mockResolvedValue(makeResponse(503));
+      const res = await interceptor({ ...baseReq, context: ctx }, next);
+      expect(res.status).toBe(503);
+      expect(next).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('honors per-request retryMaxRetries and retryOnNetworkError overrides', async () => {
+    const interceptor = retryInterceptor({
+      maxRetries: 3,
+      initialDelay: 0,
+      retryOnNetworkError: true,
+    });
+
+    const nextStatus = vi.fn().mockResolvedValue(makeResponse(503));
+    await expect(
+      interceptor({ ...baseReq, context: { retryMaxRetries: 1 } }, nextStatus),
+    ).rejects.toThrow('Max retries exceeded after 1 attempt(s)');
+    expect(nextStatus).toHaveBeenCalledTimes(2);
+
+    const nextNet = vi.fn().mockRejectedValue(new Error('offline'));
+    await expect(
+      interceptor({ ...baseReq, context: { retryOnNetworkError: false } }, nextNet),
+    ).rejects.toThrow('offline');
+    expect(nextNet).toHaveBeenCalledTimes(1);
+  });
 });

@@ -5,16 +5,18 @@ import {
   HttpBackend,
   HttpErrorResponse,
   type HttpEvent,
+  type HttpHeaders,
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { catchError, map, Observable, tap, throwError } from 'rxjs';
+import { catchError, map, Observable, type Subscription, tap, throwError } from 'rxjs';
 
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 
 import {
   WORKER_HTTP_CONFIGS_TOKEN,
+  WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
   WORKER_HTTP_FALLBACK_TOKEN,
   WORKER_HTTP_INTERCEPTORS_TOKEN,
   WORKER_HTTP_ROUTES_TOKEN,
@@ -27,7 +29,12 @@ import {
   WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN,
   WORKER_HTTP_REPORT_TO_BOUNDARY,
 } from './worker-http-tokens';
-import type { WorkerInterceptorSpec } from '@angular-helpers/worker-http/interceptors';
+import {
+  composeInterceptors,
+  resolveSpec,
+  type WorkerInterceptorFn,
+  type WorkerInterceptorSpec,
+} from '@angular-helpers/worker-http/interceptors';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
 import type {
   SerializableProgressEvent,
@@ -44,6 +51,7 @@ import type {
   WorkerHttpTransportKind,
 } from './worker-http-telemetry';
 import {
+  applySerializableRequest,
   compileWorkerRoutes,
   isSerializableProgressEvent,
   matchCompiledWorkerRoute,
@@ -82,6 +90,58 @@ function isBinaryOrFormBody(body: unknown): boolean {
     body instanceof URLSearchParams ||
     body instanceof FormData
   );
+}
+
+function extractHttpHeaders(headers: HttpHeaders): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const name of headers.keys()) {
+    result[name.toLowerCase()] = headers.getAll(name) ?? [];
+  }
+  return result;
+}
+
+function createAbortError(signal?: AbortSignal | null): unknown {
+  if (signal?.reason !== undefined) {
+    return signal.reason;
+  }
+  return Object.assign(new Error('The operation was aborted.'), {
+    name: 'WorkerHttpAbortError',
+  });
+}
+
+function createAbortHttpError(
+  req: HttpRequest<unknown>,
+  signal?: AbortSignal | null,
+): HttpErrorResponse {
+  return new HttpErrorResponse({
+    error: createAbortError(signal),
+    status: 0,
+    statusText: 'Request Aborted',
+    url: req.urlWithParams,
+  });
+}
+
+function normalizeHttpError(err: unknown, req: HttpRequest<unknown>): HttpErrorResponse {
+  if (err instanceof HttpErrorResponse) {
+    return err;
+  }
+  const errWithStatus = err as { status?: unknown; statusText?: unknown } | null;
+  const errName = err instanceof Error ? err.name : '';
+  const status = typeof errWithStatus?.status === 'number' ? errWithStatus.status : 0;
+  const statusText =
+    typeof errWithStatus?.statusText === 'string' && errWithStatus.statusText.length > 0
+      ? errWithStatus.statusText
+      : errName === 'WorkerHttpTimeoutError'
+        ? 'Gateway Timeout'
+        : errName === 'WorkerHttpAbortError' || errName === 'AbortError'
+          ? 'Request Aborted'
+          : 'Worker Error';
+  return new HttpErrorResponse({
+    error: err,
+    status,
+    statusText,
+    url: req.urlWithParams,
+  });
 }
 
 // Helper to estimate body size in bytes
@@ -158,6 +218,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
   private readonly fallback = inject(WORKER_HTTP_FALLBACK_TOKEN);
   private readonly serializer = inject(WORKER_HTTP_SERIALIZER_TOKEN);
   private readonly interceptorSpecs = inject(WORKER_HTTP_INTERCEPTORS_TOKEN);
+  private readonly contextSerializers = inject(WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN);
   private readonly fetchBackend = inject(FetchBackend, { optional: true });
   private readonly telemetry = inject(WORKER_HTTP_TELEMETRY_TOKEN);
   private readonly streamsPolyfill = inject(WORKER_HTTP_STREAMS_POLYFILL_TOKEN);
@@ -169,6 +230,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     string,
     WorkerTransport<SerializableRequest, SerializableResponse | SerializableProgressEvent>
   >();
+  private readonly fallbackChains = new Map<string, WorkerInterceptorFn>();
 
   constructor() {
     super();
@@ -178,16 +240,19 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
   }
 
   override handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
+    const resolvedWorkerId =
+      req.context.get(WORKER_TARGET) ?? matchCompiledWorkerRoute(req.url, this.compiledRoutes);
+
     if (typeof Worker === 'undefined') {
       return this.handleFallback(
         req,
         null,
         'Web Workers are not available in this environment (SSR)',
+        resolvedWorkerId,
       );
     }
 
-    const workerId =
-      req.context.get(WORKER_TARGET) ?? matchCompiledWorkerRoute(req.url, this.compiledRoutes);
+    const workerId = resolvedWorkerId;
 
     if (!workerId) {
       return this.handleFallback(req, null, `No worker route matched for URL: ${req.url}`);
@@ -245,7 +310,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     }
 
     const transport = this.getOrCreateTransport(config);
-    const serializable = toSerializableRequest(req);
+    const serializable = toSerializableRequest(req, this.contextSerializers);
 
     const body = hasPreSerializedBody
       ? preSerializedBody
@@ -285,28 +350,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
         }
       }),
       catchError((err: unknown) => {
-        let httpError: HttpErrorResponse;
-        if (err instanceof HttpErrorResponse) {
-          httpError = err;
-        } else {
-          const errWithStatus = err as { status?: unknown; statusText?: unknown } | null;
-          const errName = err instanceof Error ? err.name : '';
-          const status = typeof errWithStatus?.status === 'number' ? errWithStatus.status : 0;
-          const statusText =
-            typeof errWithStatus?.statusText === 'string' && errWithStatus.statusText.length > 0
-              ? errWithStatus.statusText
-              : errName === 'WorkerHttpTimeoutError'
-                ? 'Gateway Timeout'
-                : errName === 'WorkerHttpAbortError'
-                  ? 'Request Aborted'
-                  : 'Worker Error';
-          httpError = new HttpErrorResponse({
-            error: err,
-            status,
-            statusText,
-            url: req.urlWithParams,
-          });
-        }
+        const httpError = normalizeHttpError(err, req);
         this.emitError(base, httpError);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(httpError);
@@ -321,6 +365,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       transport.terminate();
     }
     this.transports.clear();
+    this.fallbackChains.clear();
   }
 
   ngOnDestroy(): void {
@@ -360,18 +405,49 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     return transport;
   }
 
-  private resolveSpecsFor(workerId: string): readonly WorkerInterceptorSpec[] {
+  private resolveSpecsFor(workerId: string | null): readonly WorkerInterceptorSpec[] {
     const wildcard = this.interceptorSpecs['*'] ?? [];
+    if (workerId === null) {
+      return wildcard;
+    }
     const specific = this.interceptorSpecs[workerId] ?? [];
     if (wildcard.length === 0) return specific;
     if (specific.length === 0) return wildcard;
     return [...wildcard, ...specific];
   }
 
+  private getOrCreateFallbackChain(
+    specKey: string,
+    specs: readonly WorkerInterceptorSpec[],
+  ): WorkerInterceptorFn {
+    const existing = this.fallbackChains.get(specKey);
+    if (existing) return existing;
+
+    const fns = specs.map((spec) => {
+      try {
+        return resolveSpec(spec);
+      } catch (err) {
+        if (spec.kind === 'custom') {
+          throw new Error(
+            `[WorkerHttpBackend] Cannot execute custom worker interceptor "${spec.name}" during main-thread/SSR fallback because it is not registered on the main thread. ` +
+              `Call registerInterceptor("${spec.name}", factory) on the main thread or remove workerCustom("${spec.name}") from fallback-eligible routes.`,
+            { cause: err },
+          );
+        }
+        throw err;
+      }
+    });
+
+    const chain = composeInterceptors(...fns);
+    this.fallbackChains.set(specKey, chain);
+    return chain;
+  }
+
   private handleFallback(
     req: HttpRequest<unknown>,
     workerId: string | null,
     reason: string,
+    specWorkerId: string | null = workerId,
   ): Observable<HttpEvent<unknown>> {
     if (this.fallback === 'error' || !this.fetchBackend) {
       return throwError(() => new Error(`[WorkerHttpBackend] ${reason}`));
@@ -380,20 +456,215 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     const base = this.buildEventBase(req, workerId, 'fallback-fetch');
     this.emitRequest(base);
 
-    return this.fetchBackend.handle(req).pipe(
-      tap((event) => {
-        if (event instanceof HttpResponse) {
-          this.emitResponse(base, event.status);
+    const specs = this.resolveSpecsFor(specWorkerId);
+    const signal = req.context.get(WORKER_HTTP_SIGNAL);
+
+    if (specs.length === 0) {
+      return this.handleDirectFallback(req, base, signal);
+    }
+
+    let chain: WorkerInterceptorFn;
+    let serializable: SerializableRequest;
+    try {
+      chain = this.getOrCreateFallbackChain(specWorkerId ?? '*', specs);
+      serializable = toSerializableRequest(req, this.contextSerializers);
+    } catch (err) {
+      this.emitError(base, err);
+      if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
+        this.errorReporter(err);
+      }
+      return throwError(() => err);
+    }
+
+    const fetchBackend = this.fetchBackend;
+
+    return new Observable<HttpEvent<unknown>>((subscriber) => {
+      let aborted = false;
+      let activeSub: Subscription | null = null;
+
+      const failWithError = (error: unknown): void => {
+        if (subscriber.closed) return;
+        this.emitError(base, error);
+        if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
+          this.errorReporter(error);
         }
-      }),
-      catchError((err: unknown) => {
+        subscriber.error(error);
+      };
+
+      const onAbort = (): void => {
+        if (aborted) return;
+        aborted = true;
+        activeSub?.unsubscribe();
+        activeSub = null;
+        failWithError(createAbortHttpError(req, signal));
+      };
+
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      const finalNext = (modifiedReq: SerializableRequest): Promise<SerializableResponse> => {
+        if (aborted || subscriber.closed) {
+          return Promise.reject(createAbortError(signal));
+        }
+
+        const nextReq = applySerializableRequest(req, serializable, modifiedReq);
+
+        return new Promise<SerializableResponse>((resolve, reject) => {
+          let settled = false;
+          const sub = fetchBackend.handle(nextReq).subscribe({
+            next: (event) => {
+              if (aborted || subscriber.closed) {
+                return;
+              }
+              if (event instanceof HttpResponse) {
+                settled = true;
+                resolve({
+                  status: event.status,
+                  statusText: event.statusText,
+                  headers: extractHttpHeaders(event.headers),
+                  body: event.body,
+                  url: event.url ?? nextReq.urlWithParams,
+                  ok: event.ok,
+                });
+              } else {
+                subscriber.next(event);
+              }
+            },
+            error: (err: unknown) => {
+              if (settled) return;
+              settled = true;
+              if (err instanceof HttpErrorResponse && err.status > 0) {
+                resolve({
+                  status: err.status,
+                  statusText: err.statusText,
+                  headers: extractHttpHeaders(err.headers),
+                  body: err.error,
+                  url: err.url ?? nextReq.urlWithParams,
+                  ok: false,
+                });
+              } else {
+                reject(err);
+              }
+            },
+            complete: () => {
+              if (!settled) {
+                settled = true;
+                reject(
+                  new Error('[WorkerHttpBackend] Fallback fetch completed without a response'),
+                );
+              }
+            },
+          });
+          activeSub = sub;
+        });
+      };
+
+      chain(serializable, finalNext)
+        .then((res) => {
+          if (aborted || subscriber.closed) return;
+          signal?.removeEventListener('abort', onAbort);
+          const isOk = res.ok ?? (res.status >= 200 && res.status < 300);
+          if (!isOk) {
+            failWithError(toHttpErrorResponse(res, req));
+            return;
+          }
+          const httpResponse = toHttpResponse(res, req);
+          this.emitResponse(base, httpResponse.status);
+          subscriber.next(httpResponse);
+          subscriber.complete();
+        })
+        .catch((err: unknown) => {
+          if (aborted || subscriber.closed) return;
+          signal?.removeEventListener('abort', onAbort);
+          failWithError(normalizeHttpError(err, req));
+        });
+
+      return () => {
+        aborted = true;
+        signal?.removeEventListener('abort', onAbort);
+        activeSub?.unsubscribe();
+        activeSub = null;
+      };
+    });
+  }
+
+  private handleDirectFallback(
+    req: HttpRequest<unknown>,
+    base: WorkerHttpTelemetryEventBase,
+    signal: AbortSignal | null,
+  ): Observable<HttpEvent<unknown>> {
+    const fetchBackend = this.fetchBackend!;
+
+    if (!signal) {
+      return fetchBackend.handle(req).pipe(
+        tap((event) => {
+          if (event instanceof HttpResponse) {
+            this.emitResponse(base, event.status);
+          }
+        }),
+        catchError((err: unknown) => {
+          this.emitError(base, err);
+          if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
+            this.errorReporter(err);
+          }
+          return throwError(() => err);
+        }),
+      );
+    }
+
+    return new Observable<HttpEvent<unknown>>((subscriber) => {
+      let sub: Subscription | null = null;
+
+      const failWithError = (err: unknown): void => {
+        if (subscriber.closed) return;
         this.emitError(base, err);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(err);
         }
-        return throwError(() => err);
-      }),
-    );
+        subscriber.error(err);
+      };
+
+      const onAbort = (): void => {
+        sub?.unsubscribe();
+        sub = null;
+        failWithError(createAbortHttpError(req, signal));
+      };
+
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      sub = fetchBackend.handle(req).subscribe({
+        next: (event) => {
+          if (event instanceof HttpResponse) {
+            this.emitResponse(base, event.status);
+          }
+          subscriber.next(event);
+        },
+        error: (err: unknown) => {
+          signal.removeEventListener('abort', onAbort);
+          failWithError(err);
+        },
+        complete: () => {
+          signal.removeEventListener('abort', onAbort);
+          subscriber.complete();
+        },
+      });
+
+      return () => {
+        signal.removeEventListener('abort', onAbort);
+        sub?.unsubscribe();
+        sub = null;
+      };
+    });
   }
 
   // --- Telemetry ---------------------------------------------------------

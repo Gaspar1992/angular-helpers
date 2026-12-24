@@ -59,6 +59,30 @@ export interface SerializableResponse {
 }
 
 /**
+ * Standard per-request `SerializableRequest.context` keys recognized by
+ * built-in worker interceptors (`cacheInterceptor`, `retryInterceptor`,
+ * and `hmacSigningInterceptor`).
+ */
+export const WORKER_HTTP_CONTEXT_KEYS = {
+  /** Set `true` to bypass cache lookup and storage for a single request. */
+  cacheBypass: 'cacheBypass',
+  /** Non-negative finite number in ms overriding the cache TTL for a single request (`0` disables caching). */
+  cacheTtl: 'cacheTtl',
+  /** Set `true` to disable retries for a single request. */
+  retryBypass: 'retryBypass',
+  /** Non-negative finite integer overriding `maxRetries` for a single request. */
+  retryMaxRetries: 'retryMaxRetries',
+  /** Non-negative finite number in ms overriding `initialDelay` for a single request. */
+  retryInitialDelay: 'retryInitialDelay',
+  /** Boolean overriding `retryOnNetworkError` for a single request. */
+  retryOnNetworkError: 'retryOnNetworkError',
+  /** Set `true` to skip HMAC signing for a single request. */
+  hmacBypass: 'hmacBypass',
+  /** Non-empty string overriding the HMAC signature header name for a single request. */
+  hmacHeaderName: 'hmacHeaderName',
+} as const;
+
+/**
  * Pure-function interceptor that runs inside a web worker.
  *
  * Constraints:
