@@ -977,6 +977,145 @@ describe('UnifiedServiceDetailComponent', () => {
     });
   });
 
+  it('opens single-snippet runnable guides and multi-file guides with fallback or missing HTML in StackBlitz', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const singleComponentTs = [
+      "import { Component } from '@angular/core';",
+      '@Component({ selector: "app-single", template: "<p>Single</p>" })',
+      'export class SingleGuideComponent {}',
+    ].join('\n');
+    const fallbackHtml = '<section>Fallback template</section>';
+    const tsOnlyComponent = [
+      "import { Component } from '@angular/core';",
+      '@Component({ selector: "app-inline", template: "<span>Inline</span>" })',
+      'export class InlineComponent {}',
+    ].join('\n');
+
+    const guidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      section: 'core',
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-platform',
+        name: 'injectPlatform',
+        importPath: '@angular-helpers/core',
+        guides: [
+          {
+            title: 'Single Snippet Component Guide',
+            description: 'Runnable single-snippet guide',
+            code: singleComponentTs,
+          },
+          {
+            title: 'Fallback HTML Guide',
+            description: 'Non-matching HTML filename with no extra files',
+            files: [
+              { name: 'custom.component.ts', language: 'typescript', content: tsOnlyComponent },
+              { name: 'layout-view.html', language: 'HTML', content: fallbackHtml },
+            ],
+          },
+          {
+            title: 'Inline Template Multi-file Guide',
+            description: 'TypeScript-only multi-file guide without HTML file',
+            files: [{ name: 'inline-only.ts', language: 'txt', content: tsOnlyComponent }],
+          },
+        ],
+      },
+    };
+
+    queryParamMap$.next(convertToParamMap({ tab: 'guides' }));
+    fixture.componentRef.setInput('config', guidesConfig);
+    fixture.detectChanges();
+
+    const sbButtons = fixture.nativeElement.querySelectorAll(
+      '#panel-guides .stackblitz-btn',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(sbButtons.length).toBe(3);
+
+    sbButtons[0].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(1, {
+      title: 'injectPlatform — Single Snippet Component Guide',
+      description: 'Runnable single-snippet guide',
+      packageName: '@angular-helpers/core',
+      tsCode: singleComponentTs,
+      htmlCode: '',
+    });
+
+    sbButtons[1].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(2, {
+      title: 'injectPlatform — Fallback HTML Guide',
+      description: 'Non-matching HTML filename with no extra files',
+      packageName: '@angular-helpers/core',
+      tsCode: tsOnlyComponent,
+      htmlCode: fallbackHtml,
+    });
+
+    sbButtons[2].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(3, {
+      title: 'injectPlatform — Inline Template Multi-file Guide',
+      description: 'TypeScript-only multi-file guide without HTML file',
+      packageName: '@angular-helpers/core',
+      tsCode: tsOnlyComponent,
+      htmlCode: '',
+    });
+  });
+
+  it('guards StackBlitz helpers when package name or runnable component snippet is missing', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+    const cmp = component as any;
+
+    const noPackageConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      section: 'unknown-section',
+      service: {
+        ...mockServiceDoc,
+        importPath: '',
+        example: 'const x = 1;',
+      },
+    };
+    fixture.componentRef.setInput('config', noPackageConfig);
+    fixture.detectChanges();
+
+    expect(
+      cmp.canOpenGuideInStackBlitz({
+        title: 'No Package',
+        description: 'Desc',
+        code: '@Component({ template: "" }) export class A {}',
+      }),
+    ).toBe(false);
+    cmp.openExampleInStackBlitz();
+    cmp.openGuideInStackBlitz({
+      title: 'No Package',
+      description: 'Desc',
+      code: '@Component({ template: "" }) export class A {}',
+    });
+    expect(openDemoSpy).not.toHaveBeenCalled();
+
+    // Valid package name, but non-component examples & guides
+    fixture.componentRef.setInput('config', {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        example: 'const plain = true;',
+      },
+    });
+    fixture.detectChanges();
+
+    cmp.openExampleInStackBlitz();
+    cmp.openGuideInStackBlitz({
+      title: 'Empty Code Guide',
+      description: 'No code field',
+    });
+    cmp.openGuideInStackBlitz({
+      title: 'Non-component Multi-file Guide',
+      description: 'Only interface files',
+      files: [{ name: 'types.ts', language: 'ts', content: 'export interface Foo { a: string; }' }],
+    });
+    expect(openDemoSpy).not.toHaveBeenCalled();
+  });
+
   it('renders deterministic heading IDs, permalink anchors, and recomputes TOC on variant and tab switches', () => {
     fixture.componentRef.setInput('config', fullConfig);
     fixture.detectChanges();
