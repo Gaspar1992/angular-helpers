@@ -72,6 +72,14 @@ describe('serviceDetailResolver', () => {
     )) as any;
     expect(result.status).toBe('found');
     expect(result.config.service.description).not.toContain('[v21 Legacy]');
+    expect(seoSpy.updateMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: '/docs/core/inject-platform',
+        image: '/assets/social/spotlights/core.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+      }),
+    );
   });
 
   it('returns version-unavailable without redirecting when viewing a v22-only doc on v21', async () => {

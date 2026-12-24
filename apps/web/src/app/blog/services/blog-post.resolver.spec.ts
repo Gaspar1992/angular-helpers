@@ -265,6 +265,9 @@ Body content.`;
         description: 'Practical tour of core signal primitives.',
         url: '/blog/signal-primitives',
         type: 'article',
+        image: '/assets/social/spotlights/core.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
         publishedTime: '2026-12-21',
         author: 'Gaspar Rodriguez',
         tags: ['core', 'angular', 'signals'],
@@ -276,10 +279,48 @@ Body content.`;
           description: 'Practical tour of core signal primitives.',
           datePublished: '2026-12-21',
           url: 'https://gaspar1992.github.io/angular-helpers/blog/signal-primitives',
+          image: 'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png',
           keywords: ['core', 'angular', 'signals'],
         }),
       }),
     );
+  });
+
+  it('falls back to /og-card.png in OG and BlogPosting JSON-LD when package is none', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: Release Roundup
+publishedAt: 2026-12-22
+package: none
+tags: [core, release]
+excerpt: Ecosystem-wide release notes.
+---
+
+Body content.`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    await firstValueFrom(fetchBlogPost('release-roundup', http, sanitizer, seo));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Release Roundup',
+        url: '/blog/release-roundup',
+        type: 'article',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image: 'https://gaspar1992.github.io/angular-helpers/og-card.png',
+        }),
+      }),
+    );
+    const callArg = updateSpy.mock.calls.at(-1)?.[0];
+    expect(callArg?.image).toBeUndefined();
+    expect(callArg?.imageWidth).toBeUndefined();
+    expect(callArg?.imageHeight).toBeUndefined();
   });
 });
 

@@ -90,6 +90,23 @@ describe('DocsPageHeaderComponent', () => {
     expect(link?.classList.contains('gap-1')).toBe(false);
   });
 
+  it('renders share actions with utm_campaign=docs-share when showShareActions is enabled', () => {
+    fixture.componentRef.setInput('showShareActions', true);
+    fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');
+    fixture.detectChanges();
+
+    const linkedInLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    expect(linkedInLink).not.toBeNull();
+    const href = linkedInLink?.getAttribute('href') ?? '';
+    const sharedTarget = new URL(decodeURIComponent(new URL(href).searchParams.get('url') ?? ''));
+    expect(sharedTarget.pathname).toBe('/angular-helpers/docs/core/worker-pool');
+    expect(sharedTarget.searchParams.get('utm_source')).toBe('linkedin');
+    expect(sharedTarget.searchParams.get('utm_medium')).toBe('social');
+    expect(sharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
+  });
+
   it('should apply responsive stacking classes to header-top and header-actions', () => {
     fixture.detectChanges();
 
