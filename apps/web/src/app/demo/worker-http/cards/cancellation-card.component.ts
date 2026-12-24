@@ -31,7 +31,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           type="button"
           (click)="abortCurrent()"
           [disabled]="status() !== 'running' || !currentAbortController"
-          class="btn btn-secondary border border-red-500/30 text-red-400 hover:bg-red-500/10"
+          class="btn btn-secondary border border-error/30 text-error hover:bg-error/10"
         >
           Abort (signal)
         </button>
