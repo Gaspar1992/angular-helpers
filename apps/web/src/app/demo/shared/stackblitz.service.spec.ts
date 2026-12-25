@@ -214,4 +214,34 @@ export class SecDemoComponent {}`,
     );
     expect(payload.files['src/app/custom.worker.ts']).toContain("postMessage('ok')");
   });
+
+  it('handles empty, unscoped, and single-segment scoped package names cleanly', () => {
+    const baseTs = `@Component({ selector: 'app-demo', template: '' }) export class AppComponent {}`;
+
+    const emptyPkg = service.buildPayload({
+      title: 'Empty Package',
+      packageName: '   ',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(emptyPkg.dependencies['']).toBeUndefined();
+    expect(emptyPkg.dependencies['@angular/core']).toBe('^22.3.3');
+
+    const unscoped = service.buildPayload({
+      title: 'Unscoped Package',
+      packageName: 'custom-pkg/subpath',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(unscoped.dependencies['custom-pkg']).toBe('latest');
+    expect(unscoped.dependencies['custom-pkg/subpath']).toBeUndefined();
+
+    const singleSegmentScope = service.buildPayload({
+      title: 'Single Segment Scope',
+      packageName: '@scope-only',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(singleSegmentScope.dependencies['@scope-only']).toBe('latest');
+  });
 });
