@@ -24,7 +24,13 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/vite.config.ts",
+        "{workspaceRoot}/scripts/verify-workers.mjs",
         "{projectRoot}/src/workers/**/*",
+        "{projectRoot}/src/app/core/search/**/*",
+        "{projectRoot}/src/app/core/config/**/*",
+        "{projectRoot}/src/app/demo/config/**/*",
+        "{projectRoot}/src/app/blog/config/**/*",
+        "{projectRoot}/src/app/docs/config/**/*",
         "{projectRoot}/src/app/docs/data/**/*",
         "{workspaceRoot}/libs/security/src/workers/**/*",
         "^production",
@@ -32,7 +38,15 @@
       ],
       "outputs": ["{projectRoot}/public/assets/workers"],
       "options": {
-        "command": "vite build"
+        "commands": ["vite build", "node scripts/verify-workers.mjs"],
+        "parallel": false
+      }
+    },
+    "verify-workers": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build-workers"],
+      "options": {
+        "command": "node scripts/verify-workers.mjs"
       }
     },
     "build": {
