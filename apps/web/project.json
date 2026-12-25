@@ -19,6 +19,18 @@
         "command": "node scripts/generate-feeds.mjs"
       }
     },
+    "generate-api-explorer-meta": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-api-explorer-meta.ts",
+        "{projectRoot}/src/app/docs/data/*.data.ts"
+      ],
+      "outputs": ["{projectRoot}/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts"],
+      "options": {
+        "command": "pnpm exec tsx scripts/generate-api-explorer-meta.ts"
+      }
+    },
     "build-workers": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -37,7 +49,13 @@
     },
     "build": {
       "executor": "@angular/build:application",
-      "dependsOn": ["build-workers", "generate-llms", "generate-feeds", "^build"],
+      "dependsOn": [
+        "build-workers",
+        "generate-llms",
+        "generate-feeds",
+        "generate-api-explorer-meta",
+        "^build"
+      ],
       "outputs": ["{workspaceRoot}/dist/angular-helpers"],
       "options": {
         "outputPath": "dist/angular-helpers",
@@ -128,7 +146,7 @@
     },
     "serve": {
       "executor": "@angular/build:dev-server",
-      "dependsOn": ["ssl-generate", "build-workers"],
+      "dependsOn": ["ssl-generate", "build-workers", "generate-api-explorer-meta"],
       "options": {
         "ssl": true,
         "sslKey": "apps/web/ssl/localhost.key",
