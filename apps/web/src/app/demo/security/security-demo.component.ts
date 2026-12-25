@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { InputSanitizerCardComponent } from './cards/input-sanitizer-card.component';
 import { PasswordStrengthCardComponent } from './cards/password-strength-card.component';
@@ -104,66 +104,8 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
 })
 export class SecurityDemoComponent {
   private readonly logService = inject(SecurityDemoLogService);
-  private readonly regexCard = viewChild.required(RegexSecurityCardComponent);
-  private readonly webCryptoCard = viewChild.required(WebCryptoCardComponent);
 
   protected readonly logs = this.logService.logs;
-
-  get regexPattern() {
-    return this.regexCard().regexPattern;
-  }
-
-  get regexInput() {
-    return this.regexCard().regexInput;
-  }
-
-  get regexStatus() {
-    return this.regexCard().regexStatus;
-  }
-
-  get regexResult() {
-    return this.regexCard().regexResult;
-  }
-
-  get regexTime() {
-    return this.regexCard().regexTime;
-  }
-
-  testRegex(): Promise<void> {
-    return this.regexCard().testRegex();
-  }
-
-  get cryptoInput() {
-    return this.webCryptoCard().cryptoInput;
-  }
-
-  get hasCryptoInput() {
-    return this.webCryptoCard().hasCryptoInput;
-  }
-
-  get hashResult() {
-    return this.webCryptoCard().hashResult;
-  }
-
-  get hmacSignature() {
-    return this.webCryptoCard().hmacSignature;
-  }
-
-  get encryptedData() {
-    return this.webCryptoCard().encryptedData;
-  }
-
-  hashData(): Promise<void> {
-    return this.webCryptoCard().hashData();
-  }
-
-  generateHmac(): Promise<void> {
-    return this.webCryptoCard().generateHmac();
-  }
-
-  encryptAes(): Promise<void> {
-    return this.webCryptoCard().encryptAes();
-  }
 
   clearLogs(): void {
     this.logService.clear();

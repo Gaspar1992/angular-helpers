@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Observable, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,10 @@ import {
   RateLimiterService,
   SensitiveClipboardService,
 } from '@angular-helpers/security';
+import { HibpCardComponent } from './cards/hibp-card.component';
+import { JwtCardComponent } from './cards/jwt-card.component';
+import { SecurityValidatorsCardComponent } from './cards/security-validators-card.component';
+import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-card.component';
 import { SecurityUtilitiesDemoComponent } from './security-utilities-demo.component';
 
 describe('SecurityUtilitiesDemoComponent', () => {
@@ -61,10 +66,23 @@ describe('SecurityUtilitiesDemoComponent', () => {
 
     const fixture = TestBed.createComponent(SecurityUtilitiesDemoComponent);
     fixture.detectChanges();
+
+    const validatorsCard = fixture.debugElement.query(By.directive(SecurityValidatorsCardComponent))
+      .componentInstance as SecurityValidatorsCardComponent;
+    const jwtCard = fixture.debugElement.query(By.directive(JwtCardComponent))
+      .componentInstance as JwtCardComponent;
+    const hibpCard = fixture.debugElement.query(By.directive(HibpCardComponent))
+      .componentInstance as HibpCardComponent;
+    const clipboardCard = fixture.debugElement.query(By.directive(SensitiveClipboardCardComponent))
+      .componentInstance as SensitiveClipboardCardComponent;
+
     return {
       fixture,
       el: fixture.nativeElement as HTMLElement,
-      component: fixture.componentInstance,
+      validatorsCard,
+      jwtCard,
+      hibpCard,
+      clipboardCard,
       isPasswordLeaked,
       copy$,
       jwtMock,
@@ -72,7 +90,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
   }
 
   it('explains the required password rule on initial load and updates Reactive Forms errors via DemoFieldComponent', () => {
-    const { fixture, el, component } = setup();
+    const { fixture, el, validatorsCard } = setup();
 
     const statusBadge = el.querySelector('[data-testid="validators-status"]') as HTMLElement;
     expect(statusBadge.textContent).toContain('INVALID');
@@ -90,15 +108,15 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(passwordError.closest('[role="alert"]')).toBeTruthy();
 
     // Weak password
-    component.form.controls.password.setValue('12345');
+    validatorsCard.form.controls.password.setValue('12345');
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="validators-password-weak"]')?.textContent).toContain(
       'Score',
     );
 
     // Unsafe HTML & unsafe URL
-    component.form.controls.bio.setValue('<p>Hello <script>alert(1)</script></p>');
-    component.form.controls.homepage.setValue('javascript:alert(1)');
+    validatorsCard.form.controls.bio.setValue('<p>Hello <script>alert(1)</script></p>');
+    validatorsCard.form.controls.homepage.setValue('javascript:alert(1)');
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="validators-bio-unsafe"]')?.textContent).toContain(
@@ -109,9 +127,9 @@ describe('SecurityUtilitiesDemoComponent', () => {
     );
 
     // Valid values clear all errors and flip badge to VALID
-    component.form.controls.password.setValue('Tr0ub4dor&3!Maple#92');
-    component.form.controls.bio.setValue('Safe plain bio');
-    component.form.controls.homepage.setValue('https://angular-helpers.dev');
+    validatorsCard.form.controls.password.setValue('Tr0ub4dor&3!Maple#92');
+    validatorsCard.form.controls.bio.setValue('Safe plain bio');
+    validatorsCard.form.controls.homepage.setValue('https://angular-helpers.dev');
     fixture.detectChanges();
 
     expect(statusBadge.textContent).toContain('VALID');
@@ -121,7 +139,8 @@ describe('SecurityUtilitiesDemoComponent', () => {
   });
 
   it('disables JWT, HIBP, and Sensitive Clipboard submit buttons on empty input and guards handlers', async () => {
-    const { fixture, el, component, jwtMock, isPasswordLeaked, copy$ } = setup();
+    const { fixture, el, jwtCard, hibpCard, clipboardCard, jwtMock, isPasswordLeaked, copy$ } =
+      setup();
 
     const jwtBtn = el.querySelector('[data-testid="jwt-inspect"]') as HTMLButtonElement;
     const hibpBtn = el.querySelector('[data-testid="hibp-check"]') as HTMLButtonElement;
@@ -132,22 +151,22 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(copyBtn.disabled).toBe(true);
 
     // Direct empty handler invocations do nothing
-    component.inspectJwt();
-    await component.checkHibp();
-    component.copySensitive(3000);
+    jwtCard.inspectJwt();
+    await hibpCard.checkHibp();
+    clipboardCard.copySensitive(3000);
     expect(jwtMock.decode).not.toHaveBeenCalled();
     expect(isPasswordLeaked).not.toHaveBeenCalled();
     expect(copy$).not.toHaveBeenCalled();
 
     // Whitespace-only JWT stays disabled
-    component.jwtInput.set('   ');
+    jwtCard.jwtInput.set('   ');
     fixture.detectChanges();
     expect(jwtBtn.disabled).toBe(true);
 
     // Non-empty inputs enable buttons
-    component.jwtInput.set('eyJ.eyJ.sig');
-    component.hibpInput.set('hunter2');
-    component.clipboardInput.set('top-secret');
+    jwtCard.jwtInput.set('eyJ.eyJ.sig');
+    hibpCard.hibpInput.set('hunter2');
+    clipboardCard.clipboardInput.set('top-secret');
     fixture.detectChanges();
 
     expect(jwtBtn.disabled).toBe(false);
@@ -164,21 +183,21 @@ describe('SecurityUtilitiesDemoComponent', () => {
       .mockRejectedValueOnce(new Error('TLS handshake failed'))
       .mockResolvedValueOnce({ leaked: false, count: 0 } satisfies HibpResult);
 
-    const { fixture, el, component } = setup({ hibpResult: isPasswordLeaked });
+    const { fixture, el, hibpCard } = setup({ hibpResult: isPasswordLeaked });
 
     const secretPassword = 'CorrectHorseBatteryStaple#99';
-    component.hibpInput.set(secretPassword);
+    hibpCard.hibpInput.set(secretPassword);
     fixture.detectChanges();
 
     // 1. Initial breached result
-    await component.checkHibp();
+    await hibpCard.checkHibp();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('BREACHED');
     expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('42');
     expect(el.querySelector('[data-testid="hibp-error-banner"]')).toBeNull();
 
     // 2. Fail-open 'network' error clears stale result and does NOT render SAFE
-    await component.checkHibp();
+    await hibpCard.checkHibp();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="hibp-result"]')).toBeNull();
     let errorBanner = el.querySelector('[data-testid="hibp-error-banner"]') as HTMLElement;
@@ -198,7 +217,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(errorBanner.textContent).toContain('unavailable in this browser context');
 
     // 4. Thrown exception renders error message and clears prior result
-    await component.checkHibp();
+    await hibpCard.checkHibp();
     fixture.detectChanges();
     errorBanner = el.querySelector('[data-testid="hibp-error-banner"]') as HTMLElement;
     expect(errorBanner.textContent).toContain('TLS handshake failed');
@@ -232,7 +251,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
         }),
     );
 
-    const { fixture, el, component } = setup({ copy$ });
+    const { fixture, el, clipboardCard } = setup({ copy$ });
 
     const statusEl = el.querySelector('[data-testid="clipboard-status"]') as HTMLElement;
     const cancelBtn = el.querySelector('[data-testid="clipboard-cancel"]') as HTMLButtonElement;
@@ -245,9 +264,9 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(cancelBtn.disabled).toBe(true);
 
     // Start copy: copying state (text-info), Abort Clear still disabled until timer starts
-    component.clipboardInput.set('api_key_secret');
+    clipboardCard.clipboardInput.set('api_key_secret');
     fixture.detectChanges();
-    component.copySensitive(3000);
+    clipboardCard.copySensitive(3000);
     fixture.detectChanges();
 
     expect(statusEl.textContent?.trim()).toBe('copying');
@@ -277,7 +296,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
     ] as const) {
       const s = new Subject<CopyStatus>();
       copy$.mockReturnValueOnce(s.asObservable());
-      component.copySensitive(3000);
+      clipboardCard.copySensitive(3000);
       s.next('copied');
       s.next(status);
       s.complete();
@@ -302,7 +321,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
       }),
     );
 
-    component.copySensitive(3000);
+    clipboardCard.copySensitive(3000);
     cancelSubject.next('copied');
     fixture.detectChanges();
     expect(cancelBtn.disabled).toBe(false);
@@ -328,7 +347,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
       }),
     );
 
-    component.copySensitive(3000);
+    clipboardCard.copySensitive(3000);
     destroySubject.next('copied');
     fixture.detectChanges();
 
@@ -344,11 +363,11 @@ describe('SecurityUtilitiesDemoComponent', () => {
       }),
     );
 
-    const { fixture, el, component } = setup({ copy$ });
-    component.clipboardInput.set('secret');
+    const { fixture, el, clipboardCard } = setup({ copy$ });
+    clipboardCard.clipboardInput.set('secret');
     fixture.detectChanges();
 
-    component.copySensitive(3000);
+    clipboardCard.copySensitive(3000);
     fixture.detectChanges();
 
     const statusEl = el.querySelector('[data-testid="clipboard-status"]') as HTMLElement;

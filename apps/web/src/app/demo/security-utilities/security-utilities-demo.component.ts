@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SecurityDemoLogService } from '../security/shared/security-demo-log.service';
 import { CsrfCardComponent } from './cards/csrf-card.component';
@@ -101,40 +101,8 @@ import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-car
 })
 export class SecurityUtilitiesDemoComponent {
   private readonly logService = inject(SecurityDemoLogService);
-  private readonly validatorsCard = viewChild.required(SecurityValidatorsCardComponent);
-  private readonly jwtCard = viewChild.required(JwtCardComponent);
-  private readonly hibpCard = viewChild.required(HibpCardComponent);
-  private readonly clipboardCard = viewChild.required(SensitiveClipboardCardComponent);
 
   readonly logs = this.logService.logs;
-
-  get form() {
-    return this.validatorsCard().form;
-  }
-
-  get jwtInput() {
-    return this.jwtCard().jwtInput;
-  }
-
-  get hibpInput() {
-    return this.hibpCard().hibpInput;
-  }
-
-  get clipboardInput() {
-    return this.clipboardCard().clipboardInput;
-  }
-
-  inspectJwt(): void {
-    this.jwtCard().inspectJwt();
-  }
-
-  checkHibp(): Promise<void> {
-    return this.hibpCard().checkHibp();
-  }
-
-  copySensitive(clearAfterMs: number): void {
-    this.clipboardCard().copySensitive(clearAfterMs);
-  }
 
   clearLogs(): void {
     this.logService.clear();

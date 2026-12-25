@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -12,6 +13,8 @@ import {
   withSecureStorage,
   withWebCrypto,
 } from '@angular-helpers/security';
+import { RegexSecurityCardComponent } from './cards/regex-security-card.component';
+import { WebCryptoCardComponent } from './cards/web-crypto-card.component';
 import { SecurityDemoComponent } from './security-demo.component';
 
 describe('SecurityDemoComponent', () => {
@@ -47,10 +50,16 @@ describe('SecurityDemoComponent', () => {
     const fixture = TestBed.createComponent(SecurityDemoComponent);
     fixture.detectChanges();
 
+    const regexCard = fixture.debugElement.query(By.directive(RegexSecurityCardComponent))
+      .componentInstance as RegexSecurityCardComponent;
+    const webCryptoCard = fixture.debugElement.query(By.directive(WebCryptoCardComponent))
+      .componentInstance as WebCryptoCardComponent;
+
     return {
       fixture,
       el: fixture.nativeElement as HTMLElement,
-      component: fixture.componentInstance,
+      regexCard,
+      webCryptoCard,
       analyzer: TestBed.inject(RegexAnalyzerService),
       cryptoMock,
       mockHmacKey,
@@ -59,31 +68,31 @@ describe('SecurityDemoComponent', () => {
   }
 
   it('uses a ReDoS-safe default email regex that passes RegexAnalyzerService and matches test@example.com', async () => {
-    const { fixture, component, analyzer } = setup();
+    const { fixture, regexCard, analyzer } = setup();
 
-    expect(component.regexPattern()).toBe('^[a-z0-9._%+-]+@[a-z0-9-]+\\.[a-z]+$');
-    expect(component.regexInput()).toBe('test@example.com');
+    expect(regexCard.regexPattern()).toBe('^[a-z0-9._%+-]+@[a-z0-9-]+\\.[a-z]+$');
+    expect(regexCard.regexInput()).toBe('test@example.com');
 
-    const analysis = await analyzer.analyzePatternSecurity(component.regexPattern());
+    const analysis = await analyzer.analyzePatternSecurity(regexCard.regexPattern());
     expect(analysis.safe).toBe(true);
     expect(analysis.risk).toBe('low');
     expect(analysis.warnings).toEqual([]);
 
-    await component.testRegex();
+    await regexCard.testRegex();
     fixture.detectChanges();
 
-    expect(component.regexStatus()).toBe('done');
-    expect(component.regexResult()).toBe('✅ Match found');
+    expect(regexCard.regexStatus()).toBe('done');
+    expect(regexCard.regexResult()).toBe('✅ Match found');
   });
 
   it('applies presets, clears prior regex results, and rejects the ReDoS demo pattern', async () => {
-    const { fixture, el, component } = setup();
+    const { fixture, el, regexCard } = setup();
 
     // Run default safe test first so prior result/time/status are populated
-    await component.testRegex();
+    await regexCard.testRegex();
     fixture.detectChanges();
-    expect(component.regexResult()).toBe('✅ Match found');
-    expect(component.regexTime()).not.toBeNull();
+    expect(regexCard.regexResult()).toBe('✅ Match found');
+    expect(regexCard.regexTime()).not.toBeNull();
 
     // Select ReDoS Demo Pattern preset
     const redosPresetBtn = el.querySelector(
@@ -92,18 +101,18 @@ describe('SecurityDemoComponent', () => {
     redosPresetBtn.click();
     fixture.detectChanges();
 
-    expect(component.regexPattern()).toBe('^(a+)+$');
-    expect(component.regexInput()).toBe('aaaaaaaaaaaaaaaaaaaa!');
-    expect(component.regexResult()).toBeNull();
-    expect(component.regexTime()).toBeNull();
-    expect(component.regexStatus()).toBe('idle');
+    expect(regexCard.regexPattern()).toBe('^(a+)+$');
+    expect(regexCard.regexInput()).toBe('aaaaaaaaaaaaaaaaaaaa!');
+    expect(regexCard.regexResult()).toBeNull();
+    expect(regexCard.regexTime()).toBeNull();
+    expect(regexCard.regexStatus()).toBe('idle');
 
     // Run Safe Test with ReDoS preset -> must be rejected statically
-    await component.testRegex();
+    await regexCard.testRegex();
     fixture.detectChanges();
 
-    expect(component.regexStatus()).toBe('error');
-    expect(component.regexResult()).toContain('Pattern rejected');
+    expect(regexCard.regexStatus()).toBe('error');
+    expect(regexCard.regexResult()).toContain('Pattern rejected');
 
     // Select Safe Email preset -> restores defaults and clears error state
     const safeEmailPresetBtn = el.querySelector(
@@ -112,52 +121,52 @@ describe('SecurityDemoComponent', () => {
     safeEmailPresetBtn.click();
     fixture.detectChanges();
 
-    expect(component.regexPattern()).toBe('^[a-z0-9._%+-]+@[a-z0-9-]+\\.[a-z]+$');
-    expect(component.regexInput()).toBe('test@example.com');
-    expect(component.regexResult()).toBeNull();
-    expect(component.regexTime()).toBeNull();
-    expect(component.regexStatus()).toBe('idle');
+    expect(regexCard.regexPattern()).toBe('^[a-z0-9._%+-]+@[a-z0-9-]+\\.[a-z]+$');
+    expect(regexCard.regexInput()).toBe('test@example.com');
+    expect(regexCard.regexResult()).toBeNull();
+    expect(regexCard.regexTime()).toBeNull();
+    expect(regexCard.regexStatus()).toBe('idle');
   });
 
   it('shows an initial WebCrypto preview hint and processes the editable cryptoInput payload', async () => {
-    const { fixture, el, component, cryptoMock, mockHmacKey, mockAesKey } = setup({
+    const { fixture, el, webCryptoCard, cryptoMock, mockHmacKey, mockAesKey } = setup({
       mockCrypto: true,
     });
 
     const input = el.querySelector('#sec-crypto-input') as HTMLInputElement;
     expect(input).toBeTruthy();
-    expect(component.cryptoInput()).toBe('Sensitive project data');
+    expect(webCryptoCard.cryptoInput()).toBe('Sensitive project data');
 
     // Initial preview hint is visible before any crypto output exists
     expect(el.querySelector('[data-testid="sec-crypto-initial-hint"]')).toBeTruthy();
 
     // Update payload and run SHA-256, HMAC, and AES-GCM
-    component.cryptoInput.set('Custom secret payload');
+    webCryptoCard.cryptoInput.set('Custom secret payload');
     fixture.detectChanges();
 
-    await component.hashData();
-    await component.generateHmac();
-    await component.encryptAes();
+    await webCryptoCard.hashData();
+    await webCryptoCard.generateHmac();
+    await webCryptoCard.encryptAes();
     fixture.detectChanges();
 
     expect(cryptoMock.hash).toHaveBeenCalledWith('Custom secret payload');
     expect(cryptoMock.sign).toHaveBeenCalledWith(mockHmacKey, 'Custom secret payload');
     expect(cryptoMock.encryptAes).toHaveBeenCalledWith(mockAesKey, 'Custom secret payload');
-    expect(component.hashResult()).toBe('deadbeef0123456789');
-    expect(component.hmacSignature()).toBe('hmac-signature-hex');
-    expect(component.encryptedData()).toBe('cafebabe');
+    expect(webCryptoCard.hashResult()).toBe('deadbeef0123456789');
+    expect(webCryptoCard.hmacSignature()).toBe('hmac-signature-hex');
+    expect(webCryptoCard.encryptedData()).toBe('cafebabe');
 
     // Initial hint is hidden once output is present
     expect(el.querySelector('[data-testid="sec-crypto-initial-hint"]')).toBeNull();
   });
 
   it('disables WebCrypto actions and shows an inline prompt when cryptoInput is empty or whitespace', async () => {
-    const { fixture, el, component, cryptoMock } = setup({ mockCrypto: true });
+    const { fixture, el, webCryptoCard, cryptoMock } = setup({ mockCrypto: true });
 
-    component.cryptoInput.set('   ');
+    webCryptoCard.cryptoInput.set('   ');
     fixture.detectChanges();
 
-    expect(component.hasCryptoInput()).toBe(false);
+    expect(webCryptoCard.hasCryptoInput()).toBe(false);
     expect(el.querySelector('[data-testid="sec-crypto-empty-hint"]')).toBeTruthy();
 
     const buttons = Array.from(el.querySelectorAll('button')).filter((btn) =>
@@ -168,9 +177,9 @@ describe('SecurityDemoComponent', () => {
       expect(btn.disabled).toBe(true);
     }
 
-    await component.hashData();
-    await component.generateHmac();
-    await component.encryptAes();
+    await webCryptoCard.hashData();
+    await webCryptoCard.generateHmac();
+    await webCryptoCard.encryptAes();
 
     expect(cryptoMock.hash).not.toHaveBeenCalled();
     expect(cryptoMock.sign).not.toHaveBeenCalled();
