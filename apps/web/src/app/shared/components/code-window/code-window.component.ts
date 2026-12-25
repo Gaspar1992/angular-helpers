@@ -35,7 +35,7 @@ export interface CodeTab {
     '(document:keydown.escape)': 'onEscapeKey($event)',
   },
   template: `
-    <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
+    <div class="code-window-container group">
       <!-- Glossy Top Highlight -->
       <div class="glossy-highlight" aria-hidden="true"></div>
 
@@ -308,37 +308,6 @@ export interface CodeTab {
 
         &:hover {
           box-shadow: 0 30px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6));
-        }
-
-        &.attached-footer {
-          border: none;
-          border-radius: 0;
-          box-shadow: none;
-
-          &:hover {
-            box-shadow: none;
-          }
-
-          header {
-            min-block-size: 2.5rem;
-            border-radius: 0;
-          }
-
-          .code-content,
-          .code-footer {
-            border-radius: 0;
-          }
-
-          .code-content pre {
-            padding: 1rem 1.25rem;
-            max-block-size: 18rem;
-            overflow: auto;
-          }
-
-          .code-content code {
-            font-size: 0.78125rem;
-            line-height: 1.5;
-          }
         }
       }
 
@@ -730,7 +699,6 @@ export class CodeWindowComponent {
   protected readonly uid = `code-window-${++CodeWindowComponent.nextId}`;
 
   readonly tabs = input.required<readonly CodeTab[]>();
-  readonly attachedFooter = input(false);
 
   readonly activeTab = model(0);
   protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
