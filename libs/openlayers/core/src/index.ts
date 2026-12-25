@@ -10,7 +10,11 @@ export {
 export { OlZoneHelper } from './services/zone-helper.service';
 export { OlGeometryService } from './services/geometry.service';
 export { OlTimeService } from './services/time.service';
-export { createVectorResource, type VectorResourceOptions } from './services/vector-resource';
+export {
+  createVectorResource,
+  type VectorResourceCacheOptions,
+  type VectorResourceOptions,
+} from './services/vector-resource';
 export { olFeatureToFeature, featureToOlFeature } from './utils/feature-utils';
 export { provideOpenLayers, type OlFeature, type OlFeatureKind } from './config/providers';
 export { withProjections, type Proj4Definition } from './config/with-projections';
