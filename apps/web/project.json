@@ -25,7 +25,12 @@
       "inputs": [
         "{workspaceRoot}/vite.config.ts",
         "{projectRoot}/src/workers/**/*",
+        "{projectRoot}/src/app/core/config/**/*",
+        "{projectRoot}/src/app/core/search/**/*",
+        "{projectRoot}/src/app/demo/config/**/*",
+        "{projectRoot}/src/app/docs/config/**/*",
         "{projectRoot}/src/app/docs/data/**/*",
+        "{projectRoot}/src/app/blog/config/**/*",
         "{workspaceRoot}/libs/security/src/workers/**/*",
         "^production",
         "!{projectRoot}/public/assets/workers/**/*"
