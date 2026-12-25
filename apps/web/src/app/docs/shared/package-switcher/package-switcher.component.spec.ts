@@ -212,4 +212,29 @@ describe('PackageSwitcherComponent', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(trigger.getAttribute('aria-controls')).toBeNull();
   });
+
+  it('should compute an accessible name starting with the visible active label and update on input change', () => {
+    setup(null);
+
+    const trigger = fixture.nativeElement.querySelector(
+      '#package-switcher-trigger',
+    ) as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-label')).toBe('All Packages, switch documentation package');
+    expect(trigger.getAttribute('aria-label')?.startsWith('All Packages')).toBe(true);
+
+    fixture.componentRef.setInput('activeLibrary', DOCS_NAV_LIBRARIES[0]);
+    fixture.detectChanges();
+
+    const expectedLabel = DOCS_NAV_LIBRARIES[0].label;
+    expect(trigger.getAttribute('aria-label')).toBe(
+      `${expectedLabel}, switch documentation package`,
+    );
+    expect(trigger.getAttribute('aria-label')?.startsWith(expectedLabel)).toBe(true);
+
+    trigger.click();
+    fixture.detectChanges();
+
+    const listbox = fixture.nativeElement.querySelector('#package-switcher-listbox') as HTMLElement;
+    expect(listbox.getAttribute('aria-label')).toBe('Documentation packages');
+  });
 });

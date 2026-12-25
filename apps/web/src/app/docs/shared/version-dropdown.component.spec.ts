@@ -5,10 +5,11 @@ import { signal } from '@angular/core';
 
 describe('VersionDropdownComponent', () => {
   async function setup(customOptions?: { value: any; label: string }[]) {
+    const versionSignal = signal('v21');
     const result = await render(VersionDropdownComponent, {
       providers: [
         provideMockService(DocsVersionService, {
-          version: signal('v21'),
+          version: versionSignal,
         }),
       ],
       detectInitialChanges: false,
@@ -19,7 +20,7 @@ describe('VersionDropdownComponent', () => {
     }
     result.fixture.componentRef.changeDetectorRef.markForCheck();
     result.fixture.detectChanges();
-    return result;
+    return { ...result, versionSignal };
   }
 
   it('should create and verify accessible combobox and role="combobox"', async () => {
@@ -111,5 +112,25 @@ describe('VersionDropdownComponent', () => {
     expect(tabEvent.defaultPrevented).toBe(false);
     expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
     expect(query('[role="listbox"]')).toBeNull();
+  });
+
+  it('should compute an accessible name starting with the visible Angular version and update when version changes', async () => {
+    const { query, click, fixture, versionSignal } = await setup();
+    const triggerBtn = query('#version-combobox-trigger') as HTMLButtonElement;
+
+    expect(triggerBtn.textContent).toContain('Angular v21');
+    expect(triggerBtn.getAttribute('aria-label')).toBe('Angular v21, select documentation version');
+    expect(triggerBtn.getAttribute('aria-label')?.startsWith('Angular v21')).toBe(true);
+
+    versionSignal.set('v22');
+    fixture.detectChanges();
+
+    expect(triggerBtn.textContent).toContain('Angular v22');
+    expect(triggerBtn.getAttribute('aria-label')).toBe('Angular v22, select documentation version');
+    expect(triggerBtn.getAttribute('aria-label')?.startsWith('Angular v22')).toBe(true);
+
+    click('#version-combobox-trigger');
+    const listbox = query('#version-listbox') as HTMLElement;
+    expect(listbox.getAttribute('aria-label')).toBe('Angular documentation versions');
   });
 });
