@@ -49,8 +49,49 @@ function stripDocCodeExamplesPlugin(): Plugin {
   };
 }
 
+const FORBIDDEN_SEARCH_WORKER_MODULE_PATTERN =
+  /(?:^|\/)(?:node_modules\/)?(?:@angular\/|rxjs(?:\/|$))/;
+
+function forbidFrameworkInSearchWorkerPlugin(): Plugin {
+  return {
+    name: 'forbid-framework-in-search-worker',
+    generateBundle(_options, bundle) {
+      const visited = new Set<string>();
+      const forbiddenModules = new Set<string>();
+
+      const inspectChunk = (fileName: string) => {
+        if (visited.has(fileName)) return;
+        visited.add(fileName);
+
+        const item = bundle[fileName];
+        if (!item || item.type !== 'chunk') return;
+
+        for (const moduleId of Object.keys(item.modules)) {
+          const normalized = moduleId.replace(/\\/g, '/');
+          if (FORBIDDEN_SEARCH_WORKER_MODULE_PATTERN.test(normalized)) {
+            forbiddenModules.add(normalized);
+          }
+        }
+
+        for (const importedFile of item.imports) {
+          inspectChunk(importedFile);
+        }
+      };
+
+      inspectChunk('search.worker.js');
+
+      if (forbiddenModules.size > 0) {
+        const sample = [...forbiddenModules].slice(0, 10).join('\n  - ');
+        this.error(
+          `search.worker.js must not bundle @angular/ or rxjs modules (found ${forbiddenModules.size}):\n  - ${sample}`,
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [stripDocCodeExamplesPlugin()],
+  plugins: [stripDocCodeExamplesPlugin(), forbidFrameworkInSearchWorkerPlugin()],
   resolve: {
     tsconfigPaths: true,
     alias: [
