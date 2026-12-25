@@ -134,4 +134,25 @@ describe('OlTimelineComponent', () => {
     result.fixture.detectChanges();
     expect(statusNode.textContent?.trim()).toBe('Playback paused');
   });
+
+  it('uses shared --ol-control-* CSS custom properties with WCAG AA fallbacks and forced-colors rules', () => {
+    const styles = (
+      (OlTimelineComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []
+    )
+      .join('\n')
+      .replaceAll('--%NS%', '--');
+
+    expect(styles).toContain('var(--ol-control-bg, rgba(255, 255, 255, 0.95))');
+    expect(styles).toContain('var(--ol-control-color, #333333)');
+    expect(styles).toContain('var(--ol-control-active-color, #1d4ed8)');
+    expect(styles).toContain('var(--ol-control-slider-track, #767676)');
+    expect(styles).toContain('var(--ol-control-input-border, #767676)');
+    expect(styles).toContain('var(--ol-control-focus-ring, #0b57d0)');
+    expect(styles).toContain('var(--ol-control-focus-halo, #ffffff)');
+    expect(styles).toContain('var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))');
+    expect(styles).toContain('@media (forced-colors: active)');
+    expect(styles).toContain('1px solid CanvasText');
+    expect(styles).toContain('Highlight');
+    expect(styles).toContain('ButtonBorder');
+  });
 });
