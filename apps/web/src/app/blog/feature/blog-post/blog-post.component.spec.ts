@@ -865,4 +865,163 @@ describe('BlogPostComponent', () => {
     expect(postLinks[0].textContent).toContain('Next article');
     expect(postLinks[1].textContent).toContain('Related article');
   });
+
+  it('closes mobile TOC on heading selection, uses lg:hidden breakpoint, and re-scrolls on repeated active heading clicks', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="overview">Overview</h2>
+        <p>Intro content.</p>
+        <h2 id="deep-dive">Deep Dive</h2>
+        <p>Details content.</p>
+      `),
+      toc: [
+        { id: 'overview', text: 'Overview', level: 2 },
+        { id: 'deep-dive', text: 'Deep Dive', level: 2 },
+      ],
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const overviewHeading = el.querySelector<HTMLElement>('#overview')!;
+    const deepDiveHeading = el.querySelector<HTMLElement>('#deep-dive')!;
+    const overviewScrollSpy = vi.fn();
+    const deepDiveScrollSpy = vi.fn();
+    overviewHeading.scrollIntoView = overviewScrollSpy;
+    deepDiveHeading.scrollIntoView = deepDiveScrollSpy;
+
+    const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]')!;
+    expect(mobileToc.classList.contains('lg:hidden')).toBe(true);
+    expect(mobileToc.classList.contains('xl:hidden')).toBe(false);
+
+    const desktopTocList = el.querySelector<HTMLUListElement>(
+      'aside nav[data-purpose="table-of-contents"] ul',
+    )!;
+    expect(desktopTocList.style.maxHeight).toBe('calc(100dvh - 22rem)');
+
+    // Open mobile TOC and tap Deep Dive
+    mobileToc.open = true;
+    const mobileDeepDiveLink = mobileToc.querySelector<HTMLAnchorElement>('a[href*="#deep-dive"]')!;
+    mobileDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(mobileToc.open).toBe(false);
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(
+      el
+        .querySelector<HTMLAnchorElement>(
+          'aside nav[data-purpose="table-of-contents"] a[href*="#deep-dive"]',
+        )
+        ?.getAttribute('aria-current'),
+    ).toBe('location');
+
+    // Re-open mobile TOC and click the already-active Deep Dive heading again
+    deepDiveScrollSpy.mockClear();
+    mobileToc.open = true;
+    mobileDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(mobileToc.open).toBe(false);
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Clicking the already-active desktop TOC heading also scrolls back into view
+    deepDiveScrollSpy.mockClear();
+    const desktopDeepDiveLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[data-purpose="table-of-contents"] a[href*="#deep-dive"]',
+    )!;
+    desktopDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Clicking Overview scrolls Overview into view and updates aria-current
+    const desktopOverviewLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[data-purpose="table-of-contents"] a[href*="#overview"]',
+    )!;
+    desktopOverviewLink.click();
+    fixture.detectChanges();
+
+    expect(overviewScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(desktopOverviewLink.getAttribute('aria-current')).toBe('location');
+    expect(desktopDeepDiveLink.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('tracks active desktop TOC heading via IntersectionObserver and omits TOC when fewer than 2 headings exist', () => {
+    let observerCallback: IntersectionObserverCallback | null = null;
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+
+    class MockIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb;
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+      takeRecords = vi.fn().mockReturnValue([]);
+      root = null;
+      rootMargin = '';
+      thresholds = [];
+    }
+
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
+
+    try {
+      const sanitizer = TestBed.inject(DomSanitizer);
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        html: sanitizer.bypassSecurityTrustHtml(`
+          <h2 id="intro">Intro</h2>
+          <h2 id="architecture">Architecture</h2>
+        `),
+        toc: [
+          { id: 'intro', text: 'Intro', level: 2 },
+          { id: 'architecture', text: 'Architecture', level: 2 },
+        ],
+      });
+      fixture.detectChanges();
+      vi.advanceTimersByTime(16);
+
+      const el = fixture.nativeElement as HTMLElement;
+      const introHeading = el.querySelector<HTMLElement>('#intro')!;
+      const archHeading = el.querySelector<HTMLElement>('#architecture')!;
+
+      const desktopNav = el.querySelector('aside nav[data-purpose="table-of-contents"]')!;
+      expect(desktopNav.querySelector('a[href*="#intro"]')?.getAttribute('aria-current')).toBe(
+        'location',
+      );
+      expect(observerCallback).not.toBeNull();
+
+      observerCallback!(
+        [
+          { target: introHeading, isIntersecting: false } as unknown as IntersectionObserverEntry,
+          { target: archHeading, isIntersecting: true } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+      fixture.detectChanges();
+
+      expect(
+        desktopNav.querySelector('a[href*="#intro"]')?.getAttribute('aria-current'),
+      ).toBeNull();
+      expect(
+        desktopNav.querySelector('a[href*="#architecture"]')?.getAttribute('aria-current'),
+      ).toBe('location');
+
+      // Single-heading post omits both mobile and desktop TOCs
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        toc: [{ id: 'only-one', text: 'Only One', level: 2 }],
+      });
+      fixture.detectChanges();
+
+      expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
+      expect(el.querySelector('aside nav[data-purpose="table-of-contents"]')).toBeNull();
+    } finally {
+      globalThis.IntersectionObserver = originalIntersectionObserver;
+    }
+  });
 });

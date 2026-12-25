@@ -10,7 +10,9 @@ import type { DocsTocItem } from './docs-toc.utils';
       @if (variant() === 'mobile') {
         <details
           #mobileDetails
-          class="xl:hidden mb-6 rounded-xl border border-border-subtle bg-base-200/60 group"
+          class="mb-6 rounded-xl border border-border-subtle bg-base-200/60 group"
+          [class.lg:hidden]="mobileBreakpoint() === 'lg'"
+          [class.xl:hidden]="mobileBreakpoint() === 'xl'"
           data-purpose="mobile-toc"
         >
           <summary
@@ -63,7 +65,8 @@ import type { DocsTocItem } from './docs-toc.utils';
             On this page
           </p>
           <ul
-            class="list-none p-0 m-0 flex flex-col border-l border-border-subtle text-[13px] max-h-[calc(100dvh-12rem)] overflow-y-auto no-scrollbar"
+            class="list-none p-0 m-0 flex flex-col border-l border-border-subtle text-[13px] overflow-y-auto no-scrollbar"
+            [style.max-height]="desktopMaxHeight()"
           >
             @for (item of items(); track item.id) {
               <li>
@@ -100,6 +103,8 @@ export class DocsTocComponent {
   readonly items = input.required<readonly DocsTocItem[]>();
   readonly activeId = input<string | null>(null);
   readonly variant = input<'desktop' | 'mobile'>('desktop');
+  readonly mobileBreakpoint = input<'lg' | 'xl'>('xl');
+  readonly desktopMaxHeight = input<string>('calc(100dvh - 12rem)');
   readonly itemSelect = output<string>();
 
   private readonly mobileDetails = viewChild<ElementRef<HTMLDetailsElement>>('mobileDetails');
