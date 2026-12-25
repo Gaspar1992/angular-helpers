@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/schematics",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores",
   "type": "commonjs",
   "schematics": "./collection.json",

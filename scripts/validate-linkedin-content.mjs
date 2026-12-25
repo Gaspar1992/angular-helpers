@@ -51,6 +51,12 @@ const PACKAGE_OPT_OUT = 'none';
 const PACKAGES_DATA_REL_PATH = 'apps/web/src/app/core/config/packages.data.ts';
 
 const ALLOWED_STATUSES = new Set(['draft', 'ready', 'published']);
+const PUBLISHABLE_STATUSES = new Set(['ready', 'published']);
+const DEFAULT_NPM_REGISTRY_URL = 'https://registry.npmjs.org';
+const RELEASE_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)(?:-[a-z0-9-]+)?$/i;
+const CODE_FENCE_REGEX = /```(?:typescript|ts|javascript|js|mts|mjs|cts|cjs)\r?\n([\s\S]*?)```/gi;
+const PACKAGE_IMPORT_SPECIFIER_REGEX =
+  /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](@angular-helpers\/([a-z0-9-]+)(?:\/([^'"\s]+))?)['"]/g;
 
 const FORBIDDEN_PATTERNS = [
   {
@@ -375,6 +381,128 @@ function validateUtmUrl(rawUrl, label, expectedLang, filePath, errors) {
   }
 }
 
+function parseReleaseVersion(release) {
+  const match = String(release ?? '')
+    .trim()
+    .match(RELEASE_VERSION_REGEX);
+  return match ? match[1] : null;
+}
+
+function compareSemver(a, b) {
+  const [aMaj, aMin, aPat] = a.split('.').map(Number);
+  const [bMaj, bMin, bPat] = b.split('.').map(Number);
+  if (aMaj !== bMaj) return aMaj - bMaj;
+  if (aMin !== bMin) return aMin - bMin;
+  return aPat - bPat;
+}
+
+function extractExportsSet(exportsField) {
+  if (typeof exportsField === 'string') {
+    return new Set(['.']);
+  }
+  if (!exportsField || typeof exportsField !== 'object' || Array.isArray(exportsField)) {
+    return new Set();
+  }
+  const keys = Object.keys(exportsField);
+  if (keys.length === 0) {
+    return new Set();
+  }
+  if (keys.some((key) => key.startsWith('.'))) {
+    return new Set(keys);
+  }
+  return new Set(['.']);
+}
+
+function loadLocalPackageManifests(libsDir) {
+  const manifests = new Map();
+  if (!libsDir || !fs.existsSync(libsDir)) {
+    return manifests;
+  }
+
+  for (const pkg of PUBLISHED_PACKAGES) {
+    const pkgJsonPath = path.join(libsDir, pkg, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) {
+      continue;
+    }
+    try {
+      const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+      manifests.set(pkg, {
+        name: pkgJson.name ?? `@angular-helpers/${pkg}`,
+        version: typeof pkgJson.version === 'string' ? pkgJson.version : null,
+        exports: extractExportsSet(pkgJson.exports),
+      });
+    } catch {
+      // Ignore unreadable package.json; handled elsewhere if needed.
+    }
+  }
+
+  return manifests;
+}
+
+function extractPackageImportsFromMarkdown(body) {
+  const seen = new Set();
+  const imports = [];
+
+  for (const fenceMatch of body.matchAll(CODE_FENCE_REGEX)) {
+    const code = fenceMatch[1] ?? '';
+    for (const importMatch of code.matchAll(PACKAGE_IMPORT_SPECIFIER_REGEX)) {
+      const specifier = importMatch[1];
+      const pkg = importMatch[2];
+      const rawSubpath = importMatch[3];
+      const subpath = rawSubpath ? `./${rawSubpath.replace(/^\/+|\/+$/g, '')}` : '.';
+
+      if (seen.has(specifier)) continue;
+      seen.add(specifier);
+      imports.push({ specifier, pkg, subpath });
+    }
+  }
+
+  return imports;
+}
+
+function validateLocalExportAndVersionParity({
+  filePath,
+  expectedPkg,
+  frontmatter,
+  body,
+  localManifests,
+  errors,
+}) {
+  if (!PUBLISHABLE_STATUSES.has(frontmatter.status)) {
+    return;
+  }
+
+  const releaseVersion = parseReleaseVersion(frontmatter.release);
+  if (frontmatter.release && !releaseVersion) {
+    errors.push(
+      `${filePath}: Frontmatter release "${frontmatter.release}" must start with a valid semver version (e.g. "22.9.0" or "22.9.0-router")`,
+    );
+  } else if (releaseVersion) {
+    const ownManifest = localManifests.get(expectedPkg);
+    if (ownManifest?.version && compareSemver(releaseVersion, ownManifest.version) > 0) {
+      errors.push(
+        `${filePath}: Frontmatter release "${frontmatter.release}" (version ${releaseVersion}) exceeds local libs/${expectedPkg}/package.json version "${ownManifest.version}"`,
+      );
+    }
+  }
+
+  const importedSpecifiers = extractPackageImportsFromMarkdown(body);
+  for (const { specifier, pkg, subpath } of importedSpecifiers) {
+    if (!PUBLISHED_PACKAGES.includes(pkg)) {
+      continue;
+    }
+    const manifest = localManifests.get(pkg);
+    if (!manifest) {
+      continue;
+    }
+    if (!manifest.exports.has(subpath)) {
+      errors.push(
+        `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is not declared in libs/${pkg}/package.json exports`,
+      );
+    }
+  }
+}
+
 function validateDraftFile({
   filePath,
   expectedPkg,
@@ -382,6 +510,7 @@ function validateDraftFile({
   expectedLang,
   repoRoot,
   packageRoutes,
+  localManifests,
   blogDir,
   errors,
 }) {
@@ -523,6 +652,15 @@ function validateDraftFile({
     }
   }
 
+  validateLocalExportAndVersionParity({
+    filePath,
+    expectedPkg,
+    frontmatter,
+    body,
+    localManifests,
+    errors,
+  });
+
   return frontmatter;
 }
 
@@ -628,6 +766,7 @@ export function validateContentBank({
   const errors = [];
   const coveredPackages = new Set();
   const packageRoutes = loadPackageRoutes(repoRoot);
+  const localManifests = loadLocalPackageManifests(libsDir);
   let checkedPairs = 0;
   let checkedSnippets = 0;
 
@@ -692,6 +831,7 @@ export function validateContentBank({
         expectedLang: 'en',
         repoRoot,
         packageRoutes,
+        localManifests,
         blogDir,
         errors,
       });
@@ -703,6 +843,7 @@ export function validateContentBank({
         expectedLang: 'es',
         repoRoot,
         packageRoutes,
+        localManifests,
         blogDir,
         errors,
       });
@@ -778,6 +919,183 @@ export function validateContentBank({
   };
 }
 
+async function fetchNpmManifest({
+  pkgName,
+  version,
+  registryUrl,
+  fetchImpl,
+  retries = 0,
+  retryDelayMs = 3000,
+}) {
+  const base = registryUrl.replace(/\/+$/, '');
+  const url = `${base}/@angular-helpers/${pkgName}/${encodeURIComponent(version)}`;
+  let lastResult = { ok: false, status: 0, error: 'Unknown npm registry error', manifest: null };
+
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, {
+        headers: { accept: 'application/json' },
+      });
+      if (response.ok) {
+        const manifest = await response.json();
+        return { ok: true, status: response.status, error: null, manifest };
+      }
+      lastResult = {
+        ok: false,
+        status: response.status,
+        error: `HTTP ${response.status}`,
+        manifest: null,
+      };
+    } catch (err) {
+      lastResult = {
+        ok: false,
+        status: 0,
+        error: err instanceof Error ? err.message : String(err),
+        manifest: null,
+      };
+    }
+
+    if (attempt < retries && retryDelayMs > 0) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, retryDelayMs);
+      });
+    }
+  }
+
+  return lastResult;
+}
+
+/**
+ * Verifies live npm registry parity for all `status: ready` and `status: published`
+ * LinkedIn drafts: confirms each promoted package version exists on npm and that
+ * every imported `@angular-helpers/*` subpath is present in the published manifest `exports`.
+ */
+export async function validateNpmRegistryParity({
+  rootDir = path.resolve('docs/social/linkedin'),
+  libsDir = path.resolve('libs'),
+  targetPackage = 'all',
+  registryUrl = DEFAULT_NPM_REGISTRY_URL,
+  fetchImpl = globalThis.fetch,
+  retries = 0,
+  retryDelayMs = 3000,
+} = {}) {
+  const errors = [];
+
+  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+    errors.push(
+      `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
+    );
+    return { valid: false, errors, checkedManifests: 0 };
+  }
+
+  if (!fs.existsSync(rootDir)) {
+    errors.push(`Content bank directory not found: ${rootDir}`);
+    return { valid: false, errors, checkedManifests: 0 };
+  }
+
+  const localManifests = loadLocalPackageManifests(libsDir);
+  const manifestCache = new Map();
+
+  const getManifest = (pkgName, version) => {
+    const cacheKey = `${pkgName}@${version}`;
+    if (!manifestCache.has(cacheKey)) {
+      manifestCache.set(
+        cacheKey,
+        fetchNpmManifest({
+          pkgName,
+          version,
+          registryUrl,
+          fetchImpl,
+          retries,
+          retryDelayMs,
+        }),
+      );
+    }
+    return manifestCache.get(cacheKey);
+  };
+
+  const pkgEntries = fs
+    .readdirSync(rootDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && PUBLISHED_PACKAGES.includes(entry.name))
+    .filter((entry) => targetPackage === 'all' || entry.name === targetPackage);
+
+  for (const pkgEntry of pkgEntries) {
+    const pkgName = pkgEntry.name;
+    const pkgDir = path.join(rootDir, pkgName);
+    const releaseEntries = fs
+      .readdirSync(pkgDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory());
+
+    for (const relEntry of releaseEntries) {
+      const releaseDir = path.join(pkgDir, relEntry.name);
+      for (const langFile of ['en.md', 'es.md']) {
+        const filePath = path.join(releaseDir, langFile);
+        if (!fs.existsSync(filePath)) continue;
+
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const { frontmatter, body } = parseFrontmatter(raw);
+        if (!frontmatter || !PUBLISHABLE_STATUSES.has(frontmatter.status)) {
+          continue;
+        }
+
+        const releaseVersion = parseReleaseVersion(frontmatter.release);
+        if (!releaseVersion) {
+          errors.push(
+            `${filePath}: Cannot verify npm parity because frontmatter release "${frontmatter.release}" is not a valid semver version`,
+          );
+          continue;
+        }
+
+        const ownResult = await getManifest(pkgName, releaseVersion);
+        if (!ownResult.ok) {
+          errors.push(
+            `${filePath}: Promoted version "@angular-helpers/${pkgName}@${releaseVersion}" is not published on npm (${ownResult.error})`,
+          );
+          continue;
+        }
+
+        const ownPublishedExports = extractExportsSet(ownResult.manifest?.exports);
+        const importedSpecifiers = extractPackageImportsFromMarkdown(body);
+
+        for (const { specifier, pkg: importedPkg, subpath } of importedSpecifiers) {
+          if (!PUBLISHED_PACKAGES.includes(importedPkg)) {
+            continue;
+          }
+
+          if (importedPkg === pkgName) {
+            if (!ownPublishedExports.has(subpath)) {
+              errors.push(
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${pkgName}@${releaseVersion}"`,
+              );
+            }
+          } else {
+            const otherVersion = localManifests.get(importedPkg)?.version ?? 'latest';
+            const otherResult = await getManifest(importedPkg, otherVersion);
+            if (!otherResult.ok) {
+              errors.push(
+                `${filePath}: Imported package "@angular-helpers/${importedPkg}@${otherVersion}" is not published on npm (${otherResult.error})`,
+              );
+              continue;
+            }
+            const otherPublishedExports = extractExportsSet(otherResult.manifest?.exports);
+            if (!otherPublishedExports.has(subpath)) {
+              errors.push(
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${importedPkg}@${otherVersion}"`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    checkedManifests: manifestCache.size,
+  };
+}
+
 function parseCliArgs(argv) {
   const args = {
     rootDir: path.resolve('docs/social/linkedin'),
@@ -786,6 +1104,9 @@ function parseCliArgs(argv) {
     includeCards: true,
     includeBlogs: true,
     includePackageReadmes: true,
+    checkNpm: false,
+    npmRetries: 0,
+    registryUrl: DEFAULT_NPM_REGISTRY_URL,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -802,6 +1123,15 @@ function parseCliArgs(argv) {
       args.includeCards = false;
       args.includeBlogs = false;
       args.includePackageReadmes = false;
+    } else if (token === '--check-npm') {
+      args.checkNpm = true;
+    } else if (token === '--npm-retries' && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[i + 1], 10);
+      args.npmRetries = Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
+      i += 1;
+    } else if (token === '--registry' && argv[i + 1]) {
+      args.registryUrl = argv[i + 1];
+      i += 1;
     }
   }
 
@@ -814,17 +1144,31 @@ const isDirectExecution =
 if (isDirectExecution) {
   const options = parseCliArgs(process.argv.slice(2));
   const result = validateContentBank(options);
+  const allErrors = [...result.errors];
+  let checkedManifests = 0;
 
-  if (result.valid) {
+  if (options.checkNpm) {
+    const npmResult = await validateNpmRegistryParity({
+      rootDir: options.rootDir,
+      targetPackage: options.targetPackage,
+      registryUrl: options.registryUrl,
+      retries: options.npmRetries,
+    });
+    allErrors.push(...npmResult.errors);
+    checkedManifests = npmResult.checkedManifests;
+  }
+
+  if (allErrors.length === 0) {
+    const npmSummary = options.checkNpm ? `, ${checkedManifests} npm manifests verified` : '';
     console.log(
-      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled).`,
+      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
     );
     process.exit(0);
   } else {
     console.error(
-      `❌ LinkedIn content bank validation failed with ${result.errors.length} error(s):\n`,
+      `❌ LinkedIn content bank validation failed with ${allErrors.length} error(s):\n`,
     );
-    for (const err of result.errors) {
+    for (const err of allErrors) {
       console.error(`  - ${err}`);
     }
     process.exit(1);

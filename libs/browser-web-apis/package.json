@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/browser-web-apis",
-  "version": "22.11.0",
+  "version": "22.11.1",
   "description": "Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, WebAuthn, and more)",
   "schematics": "./schematics/collection.json",
   "ng-update": {

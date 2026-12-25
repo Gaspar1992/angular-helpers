@@ -6,6 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import {
   PUBLISHED_PACKAGES,
   validateContentBank,
+  validateNpmRegistryParity,
   validatePackageReadmes,
 } from './validate-linkedin-content.mjs';
 import { collectPackageReadmeSnippets, typeCheckSnippets } from './validate-social-snippets.mjs';
@@ -39,6 +40,7 @@ function makeValidDraft({
   pkg,
   release,
   lang,
+  status = 'ready',
   extraImport = '',
   customCode = null,
   extraBody = '',
@@ -57,7 +59,7 @@ function makeValidDraft({
     `release: ${release.replace(/^v/, '')}`,
     `lang: ${lang}`,
     `title: 'Example technical post for ${pkg} (${lang})'`,
-    'status: ready',
+    `status: ${status}`,
     `target_url: '${targetUrl}'`,
     ...(image !== null ? [`image: '${image}'`] : []),
     `tags: ['Angular', '${pkg}']`,
@@ -818,6 +820,371 @@ describe('validate-linkedin-content', () => {
     assert.ok(
       result.errors.some((e) => e.includes('Missing live demo URL')),
       `Expected missing live demo URL error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects ready and published drafts importing a subpath absent from libs/<pkg>/package.json exports', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-missing',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-missing',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { foo } from '@angular-helpers/core/nonexistent-entry';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-missing',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-missing',
+        lang: 'es',
+        status: 'published',
+        customCode: "import { foo } from '@angular-helpers/core/nonexistent-entry';",
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('en.md') &&
+          e.includes('./nonexistent-entry') &&
+          e.includes('libs/core/package.json exports'),
+      ),
+      `Expected missing local export error for en.md, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('es.md') &&
+          e.includes('./nonexistent-entry') &&
+          e.includes('libs/core/package.json exports'),
+      ),
+      `Expected missing local export error for es.md, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects ready drafts whose release version is invalid or exceeds local libs/<pkg>/package.json version', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v99.0.0-future',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v99.0.0-future',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v99.0.0-future',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v99.0.0-future',
+        lang: 'es',
+        status: 'ready',
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'vnext',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'vnext',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'vnext',
+      'es',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'vnext',
+        lang: 'es',
+        status: 'ready',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('99.0.0') && e.includes('exceeds local libs/core/package.json version'),
+      ),
+      `Expected version exceeds error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('must start with a valid semver version')),
+      `Expected invalid semver error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('allows status: draft posts to reference future versions or upcoming subpaths offline', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v99.0.0-preview',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v99.0.0-preview',
+        lang: 'en',
+        status: 'draft',
+        customCode: "import { preview } from '@angular-helpers/core/upcoming-entry';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v99.0.0-preview',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v99.0.0-preview',
+        lang: 'es',
+        status: 'draft',
+        customCode: "import { preview } from '@angular-helpers/core/upcoming-entry';",
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('validateNpmRegistryParity passes when mocked npm manifests contain promoted versions and imported subpaths', async () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-router',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-router',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { injectParams } from '@angular-helpers/core/router';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-router',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-router',
+        lang: 'es',
+        status: 'ready',
+        customCode: "import { injectParams } from '@angular-helpers/core/router';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'en',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'es',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'es',
+        status: 'ready',
+      }),
+    );
+
+    const fetchedUrls = [];
+    const mockFetch = async (url) => {
+      fetchedUrls.push(url);
+      if (url.endsWith('/@angular-helpers/core/22.9.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.9.0',
+            exports: {
+              '.': {},
+              './forms': {},
+              './router': {},
+              './rxjs-interop': {},
+              './state': {},
+              './utils': {},
+            },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/schematics/1.0.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/schematics',
+            version: '1.0.0',
+            schematics: './collection.json',
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(result.valid, true, `Unexpected npm parity errors: ${result.errors.join('; ')}`);
+    assert.equal(result.checkedManifests, 2);
+    assert.equal(fetchedUrls.length, 2, 'Expected manifest responses to be cached across en/es');
+  });
+
+  it('validateNpmRegistryParity fails when a ready draft imports an unpublished subpath or unpublished version', async () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { injectParams } from '@angular-helpers/core/router';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'es',
+        status: 'ready',
+        customCode: "import { injectParams } from '@angular-helpers/core/router';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.12.0-webgl',
+      'en',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.12.0-webgl',
+        lang: 'en',
+        status: 'ready',
+        customCode:
+          "import { OlWebGLVectorLayerComponent } from '@angular-helpers/openlayers/webgl';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'openlayers',
+      'v22.12.0-webgl',
+      'es',
+      makeValidDraft({
+        pkg: 'openlayers',
+        release: 'v22.12.0-webgl',
+        lang: 'es',
+        status: 'ready',
+        customCode:
+          "import { OlWebGLVectorLayerComponent } from '@angular-helpers/openlayers/webgl';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v99.0.0-draft',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v99.0.0-draft',
+        lang: 'en',
+        status: 'draft',
+        customCode: "import { future } from '@angular-helpers/storage/future';",
+      }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.8.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.8.0',
+            exports: {
+              '.': {},
+              './state': {},
+              './utils': {},
+              './package.json': {},
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('./router') &&
+          e.includes('missing from published npm manifest "@angular-helpers/core@22.8.0"'),
+      ),
+      `Expected missing ./router npm export error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/openlayers@22.12.0') &&
+          e.includes('is not published on npm (HTTP 404)'),
+      ),
+      `Expected unpublished openlayers@22.12.0 error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      !result.errors.some((e) => e.includes('99.0.0-draft')),
+      `Expected status: draft to be skipped, got: ${result.errors.join('; ')}`,
     );
   });
 });
