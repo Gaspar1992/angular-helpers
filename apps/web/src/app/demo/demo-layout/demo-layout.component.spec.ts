@@ -122,6 +122,72 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('closes desktop dropdown on outside click and document Escape while preserving inside clicks and local Escape focus restoration', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const trigger = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+    const wrapper = trigger.closest('[data-demo-dropdown-root]') as HTMLElement;
+    expect(wrapper).toBeTruthy();
+
+    // Open dropdown via click; clicking inside keeps it open
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    const dropdownLabel = host.querySelector('.demo-dropdown__label') as HTMLElement;
+    expect(dropdownLabel).toBeTruthy();
+    dropdownLabel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    // Outside click closes dropdown and cancels any pending hover-close timeout
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    // Reopen immediately and confirm the canceled timeout does not close the reopened menu
+    trigger.click();
+    fixture.detectChanges();
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    // Document Escape while focus is outside closes dropdown without stealing focus
+    const outsideButton = document.createElement('button');
+    document.body.appendChild(outsideButton);
+    try {
+      outsideButton.focus();
+      expect(document.activeElement).toBe(outsideButton);
+
+      wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(outsideButton);
+
+      // Reopen immediately and confirm the canceled timeout does not close the reopened menu
+      trigger.click();
+      fixture.detectChanges();
+      vi.advanceTimersByTime(200);
+      fixture.detectChanges();
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+      // Local Escape inside the dropdown closes it and restores focus to the trigger
+      const menuItem = host.querySelector('[role="menu"] [role="menuitem"]') as HTMLAnchorElement;
+      menuItem.focus();
+      menuItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      outsideButton.remove();
+    }
+  });
+
   it('renders slim desktop subnav without duplicate logo and with contextual Docs and Install actions', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
