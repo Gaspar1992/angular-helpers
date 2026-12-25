@@ -331,22 +331,6 @@ const loadRegexSecurityCard: DemoLoader = async () => {
   };
 };
 
-const loadCoreDemo: DemoLoader = async () => {
-  const { CoreDemoComponent } = await import('../../demo/core/core-demo.component');
-  return { component: CoreDemoComponent };
-};
-
-const loadTestingDemo: DemoLoader = async () => {
-  const { TestingDemoComponent } = await import('../../demo/testing/testing-demo.component');
-  return { component: TestingDemoComponent };
-};
-
-const loadSchematicsDemo: DemoLoader = async () => {
-  const { SchematicsDemoComponent } =
-    await import('../../demo/schematics/schematics-demo.component');
-  return { component: SchematicsDemoComponent };
-};
-
 const SECURITY_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'regex-security': loadRegexSecurityCard,
   'regex-security-builder': loadRegexSecurityCard,
@@ -617,8 +601,67 @@ const YJS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'inject-yjs-websocket': loadYjsAwarenessWidget,
 };
 
-const SECTION_DEMO_LOADER_MAPS: Partial<
-  Readonly<Record<DocsDemoSection, Partial<Readonly<Record<string, DemoLoader>>>>>
+const loadCoreSignalsWidget: DemoLoader = async () => {
+  const { CoreSignalsWidgetComponent } =
+    await import('../../demo/core/widgets/core-signals-widget.component');
+  return { component: CoreSignalsWidgetComponent };
+};
+
+const loadCorePlatformWidget: DemoLoader = async () => {
+  const { CorePlatformWidgetComponent } =
+    await import('../../demo/core/widgets/core-platform-widget.component');
+  return { component: CorePlatformWidgetComponent };
+};
+
+const loadCoreWorkerPoolWidget: DemoLoader = async () => {
+  const { CoreWorkerPoolWidgetComponent } =
+    await import('../../demo/core/widgets/core-worker-pool-widget.component');
+  return { component: CoreWorkerPoolWidgetComponent };
+};
+
+const CORE_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'debounced-signal': loadCoreSignalsWidget,
+  'previous-signal': loadCoreSignalsWidget,
+  'inject-platform': loadCorePlatformWidget,
+  'worker-pool': loadCoreWorkerPoolWidget,
+};
+
+const loadTestingBrowserMocksWidget: DemoLoader = async () => {
+  const { TestingBrowserMocksWidgetComponent } =
+    await import('../../demo/testing/widgets/testing-browser-mocks-widget.component');
+  return { component: TestingBrowserMocksWidgetComponent };
+};
+
+const loadTestingSignalAssertionsWidget: DemoLoader = async () => {
+  const { TestingSignalAssertionsWidgetComponent } =
+    await import('../../demo/testing/widgets/testing-signal-assertions-widget.component');
+  return { component: TestingSignalAssertionsWidgetComponent };
+};
+
+const TESTING_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'environment-mocks': loadTestingBrowserMocksWidget,
+  'signal-testing': loadTestingSignalAssertionsWidget,
+};
+
+const loadSchematicsRunnerWidget =
+  (kind: 'ng-add' | 'api-service' | 'signal-store'): DemoLoader =>
+  async () => {
+    const { SchematicsRunnerWidgetComponent, SCHEMATIC_INITIAL_KIND } =
+      await import('../../demo/schematics/widgets/schematics-runner-widget.component');
+    return {
+      component: SchematicsRunnerWidgetComponent,
+      providers: [{ provide: SCHEMATIC_INITIAL_KIND, useValue: kind }],
+    };
+  };
+
+const SCHEMATICS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'ng-add': loadSchematicsRunnerWidget('ng-add'),
+  'api-service': loadSchematicsRunnerWidget('api-service'),
+  'signal-store': loadSchematicsRunnerWidget('signal-store'),
+};
+
+const SECTION_DEMO_LOADER_MAPS: Readonly<
+  Record<DocsDemoSection, Partial<Readonly<Record<string, DemoLoader>>>>
 > = {
   'browser-web-apis': BROWSER_WEB_API_DEMO_LOADERS,
   'worker-http': WORKER_HTTP_DEMO_LOADERS,
@@ -626,12 +669,9 @@ const SECTION_DEMO_LOADER_MAPS: Partial<
   storage: STORAGE_DEMO_LOADERS,
   openlayers: OPENLAYERS_DEMO_LOADERS,
   yjs: YJS_DEMO_LOADERS,
-};
-
-const SECTION_DEMO_LOADERS: Partial<Readonly<Record<DocsDemoSection, DemoLoader>>> = {
-  core: loadCoreDemo,
-  testing: loadTestingDemo,
-  schematics: loadSchematicsDemo,
+  core: CORE_DEMO_LOADERS,
+  testing: TESTING_DEMO_LOADERS,
+  schematics: SCHEMATICS_DEMO_LOADERS,
 };
 
 export function resolveDocsDemo(
@@ -643,13 +683,8 @@ export function resolveDocsDemo(
   }
 
   const sectionMap = SECTION_DEMO_LOADER_MAPS[section];
-  if (sectionMap) {
-    const load = sectionMap[serviceId];
-    return load ? { id: serviceId, section, load } : null;
-  }
-
-  const sectionLoader = SECTION_DEMO_LOADERS[section];
-  return sectionLoader ? { id: serviceId, section, load: sectionLoader } : null;
+  const load = sectionMap[serviceId];
+  return load ? { id: serviceId, section, load } : null;
 }
 
 export const DOCS_DEMO_RESOLVER = new InjectionToken<DocsDemoResolver>('DOCS_DEMO_RESOLVER', {

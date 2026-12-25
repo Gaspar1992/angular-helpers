@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { resolveDocsDemo, type DocsDemoSection } from './docs-demo-registry';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../demo/shared/demo-card.component';
 import { WorkerHttpDemoLogService } from '../../demo/worker-http/shared/log.service';
 
 const ALL_21_BROWSER_API_DEMO_IDS = [
@@ -99,6 +100,17 @@ const ALL_YJS_IDS = [
   'yjs-provider',
 ] as const;
 
+const ALL_CORE_DEMO_IDS = [
+  'debounced-signal',
+  'previous-signal',
+  'inject-platform',
+  'worker-pool',
+] as const;
+
+const ALL_TESTING_DEMO_IDS = ['environment-mocks', 'signal-testing'] as const;
+
+const ALL_SCHEMATICS_DEMO_IDS = ['ng-add', 'api-service', 'signal-store'] as const;
+
 const FULL_PAGE_DEMO_NAMES = new Set([
   'WorkerHttpDemoComponent',
   'SecurityDemoComponent',
@@ -107,6 +119,9 @@ const FULL_PAGE_DEMO_NAMES = new Set([
   'StorageDemoComponent',
   'OpenLayersDemoComponent',
   'YjsDemoComponent',
+  'CoreDemoComponent',
+  'TestingDemoComponent',
+  'SchematicsDemoComponent',
 ]);
 
 describe('docs-demo-registry', () => {
@@ -121,13 +136,16 @@ describe('docs-demo-registry', () => {
     }
   });
 
-  it('resolves focused widget demos for every slug in worker-http, security, storage, openlayers, and yjs', async () => {
+  it('resolves focused widget demos for every mapped slug across all packages', async () => {
     const sections: Array<{ section: DocsDemoSection; ids: readonly string[] }> = [
       { section: 'worker-http', ids: ALL_WORKER_HTTP_IDS },
       { section: 'security', ids: ALL_SECURITY_IDS },
       { section: 'storage', ids: ALL_STORAGE_IDS },
       { section: 'openlayers', ids: ALL_OPENLAYERS_IDS },
       { section: 'yjs', ids: ALL_YJS_IDS },
+      { section: 'core', ids: ALL_CORE_DEMO_IDS },
+      { section: 'testing', ids: ALL_TESTING_DEMO_IDS },
+      { section: 'schematics', ids: ALL_SCHEMATICS_DEMO_IDS },
     ];
 
     for (const { section, ids } of sections) {
@@ -165,6 +183,135 @@ describe('docs-demo-registry', () => {
     }
   });
 
+  it('mounts focused Core, Testing, and Schematics widgets without hero banners or unrelated cards', async () => {
+    const cases: Array<{
+      section: DocsDemoSection;
+      id: string;
+      expectedSelector: string;
+      forbiddenSelectors: readonly string[];
+    }> = [
+      {
+        section: 'core',
+        id: 'debounced-signal',
+        expectedSelector: '[data-testid="core-signals-card"]',
+        forbiddenSelectors: [
+          '[data-testid="core-platform-card"]',
+          '[data-testid="core-worker-pool-card"]',
+        ],
+      },
+      {
+        section: 'core',
+        id: 'previous-signal',
+        expectedSelector: '[data-testid="core-signals-card"]',
+        forbiddenSelectors: [
+          '[data-testid="core-platform-card"]',
+          '[data-testid="core-worker-pool-card"]',
+        ],
+      },
+      {
+        section: 'core',
+        id: 'inject-platform',
+        expectedSelector: '[data-testid="core-platform-card"]',
+        forbiddenSelectors: [
+          '[data-testid="core-signals-card"]',
+          '[data-testid="core-worker-pool-card"]',
+        ],
+      },
+      {
+        section: 'core',
+        id: 'worker-pool',
+        expectedSelector: '[data-testid="core-worker-pool-card"]',
+        forbiddenSelectors: [
+          '[data-testid="core-signals-card"]',
+          '[data-testid="core-platform-card"]',
+        ],
+      },
+      {
+        section: 'testing',
+        id: 'environment-mocks',
+        expectedSelector: '[data-testid="testing-mocks-snippet"]',
+        forbiddenSelectors: [
+          '[data-testid="testing-signals-card"]',
+          '[data-testid="testing-snippet-card"]',
+        ],
+      },
+      {
+        section: 'testing',
+        id: 'signal-testing',
+        expectedSelector: '[data-testid="testing-signals-snippet"]',
+        forbiddenSelectors: [
+          '[data-testid="testing-mocks-card"]',
+          '[data-testid="testing-snippet-card"]',
+        ],
+      },
+      {
+        section: 'schematics',
+        id: 'ng-add',
+        expectedSelector: '#ng-add-project',
+        forbiddenSelectors: [
+          '[data-testid="schematics-tab-ng-add"]',
+          '[data-testid="schematics-tab-api-service"]',
+          '[data-testid="schematics-tab-signal-store"]',
+        ],
+      },
+      {
+        section: 'schematics',
+        id: 'api-service',
+        expectedSelector: '#api-name',
+        forbiddenSelectors: [
+          '[data-testid="schematics-tab-ng-add"]',
+          '[data-testid="schematics-tab-api-service"]',
+          '[data-testid="schematics-tab-signal-store"]',
+        ],
+      },
+      {
+        section: 'schematics',
+        id: 'signal-store',
+        expectedSelector: '#store-name',
+        forbiddenSelectors: [
+          '[data-testid="schematics-tab-ng-add"]',
+          '[data-testid="schematics-tab-api-service"]',
+          '[data-testid="schematics-tab-signal-store"]',
+        ],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const entry = resolveDocsDemo(testCase.section, testCase.id);
+      expect(entry, `Expected demo entry for ${testCase.section}/${testCase.id}`).not.toBeNull();
+      const loaded = await entry!.load();
+
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true },
+          ...(loaded.providers ?? []),
+        ],
+      }).compileComponents();
+
+      const fixture = TestBed.createComponent(loaded.component);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('app-demo-card')).toBeTruthy();
+      expect(el.querySelector('app-demo-hero')).toBeNull();
+      expect(el.querySelector('h1')).toBeNull();
+      expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+      expect(
+        el.querySelector(testCase.expectedSelector),
+        `Expected ${testCase.expectedSelector} for ${testCase.section}/${testCase.id}`,
+      ).toBeTruthy();
+      for (const forbidden of testCase.forbiddenSelectors) {
+        expect(
+          el.querySelector(forbidden),
+          `Did not expect ${forbidden} for ${testCase.section}/${testCase.id}`,
+        ).toBeNull();
+      }
+      fixture.destroy();
+    }
+  });
+
   it('returns null for unmapped services and sections without demos', () => {
     expect(resolveDocsDemo(undefined, 'clipboard')).toBeNull();
     expect(resolveDocsDemo('browser-web-apis', undefined)).toBeNull();
@@ -174,23 +321,11 @@ describe('docs-demo-registry', () => {
     expect(resolveDocsDemo('storage', 'unknown-storage-service')).toBeNull();
     expect(resolveDocsDemo('openlayers', 'unknown-openlayers-service')).toBeNull();
     expect(resolveDocsDemo('yjs', 'unknown-yjs-service')).toBeNull();
-  });
-
-  it('lazily loads demo components for core, testing, and schematics sections', async () => {
-    const coreEntry = resolveDocsDemo('core', 'worker-pool');
-    expect(coreEntry).not.toBeNull();
-    const coreLoaded = await coreEntry!.load();
-    expect(coreLoaded.component.name).toBe('CoreDemoComponent');
-
-    const testingEntry = resolveDocsDemo('testing', 'render');
-    expect(testingEntry).not.toBeNull();
-    const testingLoaded = await testingEntry!.load();
-    expect(testingLoaded.component.name).toBe('TestingDemoComponent');
-
-    const schematicsEntry = resolveDocsDemo('schematics', 'ng-add');
-    expect(schematicsEntry).not.toBeNull();
-    const schematicsLoaded = await schematicsEntry!.load();
-    expect(schematicsLoaded.component.name).toBe('SchematicsDemoComponent');
+    expect(resolveDocsDemo('core', 'assert-injector')).toBeNull();
+    expect(resolveDocsDemo('core', 'unknown-core-service')).toBeNull();
+    expect(resolveDocsDemo('testing', 'render')).toBeNull();
+    expect(resolveDocsDemo('testing', 'mock-pipe')).toBeNull();
+    expect(resolveDocsDemo('schematics', 'unknown-schematic')).toBeNull();
   });
 
   it('lazily loads demo component and providers for clipboard and geolocation', async () => {
