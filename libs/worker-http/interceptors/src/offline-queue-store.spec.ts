@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InMemoryQueueStore } from './offline-queue-store';
+import { IndexedDBQueueStore, InMemoryQueueStore } from './offline-queue-store';
 import { offlineSyncQueueInterceptor } from './offline-sync-queue';
 import { OFFLINE_SYNC_DEFAULTS } from './offline-sync-queue.constants';
 import type { SerializableRequest, SerializableResponse } from './worker-interceptor.types';
@@ -108,5 +108,97 @@ describe('InMemoryQueueStore & offlineSyncQueueInterceptor', () => {
     expect(warnSpy).not.toHaveBeenCalled();
     expect(logSpy).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns queue length in O(1) via InMemoryQueueStore.count() without calling getAll()', async () => {
+    const store = new InMemoryQueueStore();
+    const getAllSpy = vi.spyOn(store, 'getAll');
+
+    expect(await store.count()).toBe(0);
+
+    const id1 = await store.enqueue(makeRequest({ url: '/api/1' }));
+    const id2 = await store.enqueue(makeRequest({ url: '/api/2' }));
+    expect(await store.count()).toBe(2);
+
+    await store.dequeue(id1);
+    expect(await store.count()).toBe(1);
+
+    await store.dequeue(id2);
+    expect(await store.count()).toBe(0);
+    expect(getAllSpy).not.toHaveBeenCalled();
+  });
+
+  it('counts records via IDBObjectStore.count() in IndexedDBQueueStore and returns 0 on errors', async () => {
+    const countSpy = vi.fn().mockImplementation(() => {
+      const req: { result: number; onsuccess: (() => void) | null; onerror: (() => void) | null } =
+        {
+          result: 42,
+          onsuccess: null,
+          onerror: null,
+        };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    });
+    const getAllSpy = vi.fn();
+    const transactionSpy = vi.fn().mockReturnValue({
+      objectStore: vi.fn().mockReturnValue({
+        count: countSpy,
+        getAll: getAllSpy,
+      }),
+    });
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn().mockImplementation(() => {
+        const openReq: {
+          result: {
+            objectStoreNames: { contains: () => boolean };
+            transaction: typeof transactionSpy;
+          };
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+        } = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            transaction: transactionSpy,
+          },
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+        };
+        queueMicrotask(() => openReq.onsuccess?.());
+        return openReq;
+      }),
+    });
+
+    const store = new IndexedDBQueueStore();
+    expect(await store.count()).toBe(42);
+    expect(transactionSpy).toHaveBeenCalledWith(
+      OFFLINE_SYNC_DEFAULTS.STORE_NAME,
+      OFFLINE_SYNC_DEFAULTS.TX_READONLY,
+    );
+    expect(countSpy).toHaveBeenCalledTimes(1);
+    expect(getAllSpy).not.toHaveBeenCalled();
+
+    // Error callback on IDBRequest returns 0
+    countSpy.mockImplementationOnce(() => {
+      const req: {
+        error: Error;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+      } = {
+        error: new Error('count failed'),
+        onsuccess: null,
+        onerror: null,
+      };
+      queueMicrotask(() => req.onerror?.());
+      return req;
+    });
+    expect(await store.count()).toBe(0);
+
+    // Missing indexedDB returns 0
+    vi.stubGlobal('indexedDB', undefined);
+    const unavailableStore = new IndexedDBQueueStore();
+    expect(await unavailableStore.count()).toBe(0);
   });
 });
