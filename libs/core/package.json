@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/core",
-  "version": "22.8.0",
+  "version": "22.9.0",
   "description": "Zoneless Angular core primitives — signal utilities, lightweight signalState, router and RxJS interop, worker pools, error boundaries, and SSR-safe platform helpers",
   "schematics": "./schematics/collection.json",
   "ng-update": {
