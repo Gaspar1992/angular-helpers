@@ -33,14 +33,14 @@ it('renders user name and handles action', async () => {
     id: 'mock-service',
     name: 'provideMockService',
     description:
-      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with Vitest spies while preserving type signatures.',
+      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with runner-agnostic spies (Vitest, Jest, Jasmine, or custom spyFactory) while preserving type signatures.',
     scope: 'provided',
     importPath: '@angular-helpers/testing',
     requiresSecureContext: false,
-    browserSupport: 'Test environment (Vitest / Jest)',
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     category: 'testing',
     notes: [
-      'Inspects service prototype and stubs all methods with vi.fn().',
+      'Inspects service prototype and stubs all methods using vi.fn(), jest.fn(), jasmine.createSpy(), a custom spyFactory, or a plain fallback spy.',
       'Provides the mock directly into TestBed or render() configuration.',
       'Preserves TypeScript types for full autocomplete on mock methods.',
     ],
@@ -67,6 +67,7 @@ TestBed.configureTestingModule({
       'Prevents deep component rendering hierarchies from executing in unit tests.',
       'Captures input values for easy assertions.',
       'Renders <ng-content> slots seamlessly.',
+      'For ControlValueAccessor stubs, import MockControlValueAccessorComponent from @angular-helpers/testing/forms.',
     ],
     methods: [],
     example: `import { MockComponent } from '@angular-helpers/testing';
@@ -102,19 +103,19 @@ TestBed.configureTestingModule({
     id: 'mock-router',
     name: 'provideMockRouter',
     description:
-      'Provides a mock Angular Router with spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
+      'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
     scope: 'provided',
-    importPath: '@angular-helpers/testing',
+    importPath: '@angular-helpers/testing/router',
     requiresSecureContext: false,
-    browserSupport: 'Test environment',
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     category: 'testing',
     notes: [
       'Eliminates the need for provideRouter([]) and RouterTestingModule in unit tests.',
-      'Exposes router.navigate as a spy for straightforward assertion.',
+      'Exposes router.navigate as a runner-agnostic spy (Vitest, Jest, Jasmine, or custom spyFactory) for straightforward assertion.',
     ],
     methods: [],
     example: `import { TestBed } from '@angular/core/testing';
-import { provideMockRouter } from '@angular-helpers/testing';
+import { provideMockRouter } from '@angular-helpers/testing/router';
 
 TestBed.configureTestingModule({
   providers: [provideMockRouter()],
@@ -126,7 +127,7 @@ TestBed.configureTestingModule({
     description:
       'Provides a mock ActivatedRoute with configurable params, queryParams, and data streams/signals.',
     scope: 'provided',
-    importPath: '@angular-helpers/testing',
+    importPath: '@angular-helpers/testing/router',
     requiresSecureContext: false,
     browserSupport: 'Test environment',
     category: 'testing',
@@ -136,7 +137,7 @@ TestBed.configureTestingModule({
     ],
     methods: [],
     example: `import { TestBed } from '@angular/core/testing';
-import { provideMockActivatedRoute } from '@angular-helpers/testing';
+import { provideMockActivatedRoute } from '@angular-helpers/testing/router';
 
 TestBed.configureTestingModule({
   providers: [

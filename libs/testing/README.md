@@ -43,13 +43,15 @@ it('renders inputs, handles semantic queries, and emits typed outputs', async ()
 
 ## Core Primitives
 
-| Primitive                                                        | Description                                                                                                |
-| :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| `render(component, options?)`                                    | Renders standalone components with typed `inputs`, `outputs`, and optional projection `template`.          |
-| `getByText` / `getByRole` / `getByLabelText`                     | Semantic, accessibility-friendly DOM queries on `RenderResult<T>`.                                         |
-| `rerender(inputs)`                                               | Updates signal inputs via `ComponentRef.setInput()` and stabilizes the fixture.                            |
-| `flushEffects()` / `createMockSignal()` / `withFlushedEffects()` | Signal testing utilities for creating mock signals and flushing pending Angular effects.                   |
-| `provideMockService()` / `MockComponent()` / `MockPipe()`        | Service, component, and pipe mocking helpers (plus `provideBrowserApiMocks()` for browser DI token mocks). |
+| Primitive                                                        | Entry Point                       | Description                                                                                                        |
+| :--------------------------------------------------------------- | :-------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| `render(component, options?)`                                    | `@angular-helpers/testing`        | Renders standalone components with typed `inputs`, `outputs`, and optional projection `template`.                  |
+| `getByText` / `getByRole` / `getByLabelText`                     | `@angular-helpers/testing`        | Semantic, accessibility-friendly DOM queries on `RenderResult<T>`.                                                 |
+| `rerender(inputs)`                                               | `@angular-helpers/testing`        | Updates signal inputs via `ComponentRef.setInput()` and stabilizes the fixture.                                    |
+| `flushEffects()` / `createMockSignal()` / `withFlushedEffects()` | `@angular-helpers/testing`        | Signal testing utilities for creating mock signals and flushing pending Angular effects.                           |
+| `provideMockService()` / `MockComponent()` / `MockPipe()`        | `@angular-helpers/testing`        | Runner-agnostic service spies (Vitest, Jest, Jasmine, or custom `spyFactory`), component, pipe, and browser mocks. |
+| `provideMockRouter()` / `provideMockActivatedRoute()`            | `@angular-helpers/testing/router` | Optional secondary entry point for Angular Router and `ActivatedRoute` mocks (requires `@angular/router`).         |
+| `MockControlValueAccessorComponent()`                            | `@angular-helpers/testing/forms`  | Optional secondary entry point for `ControlValueAccessor` component stubs (requires `@angular/forms`).             |
 
 ---
 

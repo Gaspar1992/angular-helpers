@@ -1,4 +1,10 @@
 {
   "$schema": "../../../node_modules/@angular-devkit/schematics/collection-schema.json",
-  "schematics": {}
+  "schematics": {
+    "migration-v22-5-0": {
+      "version": "22.5.0",
+      "description": "Relocate provideMockRouter, MockActivatedRoute, and provideMockActivatedRoute imports to @angular-helpers/testing/router.",
+      "factory": "./migrations/v22-5-0/index.js#migrate"
+    }
+  }
 }
