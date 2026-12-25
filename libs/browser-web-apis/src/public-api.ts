@@ -308,7 +308,21 @@ export {
   type MediaQueryOptions,
   type MediaQueryRef,
 } from './fns/inject-media-query';
-export { injectBreakpoints, type BreakpointsOptions } from './fns/inject-breakpoints';
+export {
+  BREAKPOINTS_TAILWIND,
+  BREAKPOINTS_BOOTSTRAP,
+  BREAKPOINTS_MATERIAL,
+} from './fns/breakpoints.presets';
+export {
+  injectBreakpoints,
+  type BreakpointsOptions,
+  type BreakpointsRef,
+  type BreakpointsStrategy,
+  type BreakpointUnit,
+  type BreakpointValue,
+  type BreakpointsMap,
+  type ReservedBreakpointKey,
+} from './fns/inject-breakpoints';
 export {
   injectPreferredColorScheme,
   type PreferredColorSchemeOptions,

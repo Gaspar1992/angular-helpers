@@ -27,16 +27,21 @@ We've encapsulated these APIs into **SSR-safe, auto-cleaning, injection-context-
 Instead of instantiating media listeners in component lifecycle hooks, you can track viewports reactively in a single line:
 
 ```typescript
-// Single media query
-const isMobile = injectMediaQuery('(max-w: 768px)');
+import {
+  BREAKPOINTS_TAILWIND,
+  injectBreakpoints,
+  injectMediaQuery,
+} from '@angular-helpers/browser-web-apis';
 
-// Multi-breakpoint Tailwind-like mapping
-const screen = injectBreakpoints({
-  sm: '(min-width: 640px)',
-  md: '(min-width: 768px)',
-  lg: '(min-width: 1024px)',
-});
-// screen.md() -> Signal<boolean>
+// Single media query
+const isMobile = injectMediaQuery('(max-width: 768px)');
+
+// Tailwind preset with reactive range helpers & SSR width fallback
+const bp = injectBreakpoints(BREAKPOINTS_TAILWIND, { ssrWidth: 1024 });
+
+const isDesktop = bp.greaterOrEqual('md'); // Signal<boolean>
+const isTablet = bp.between('md', 'lg'); // Signal<boolean>
+const activeBreakpoint = bp.active(); // Signal<'sm' | 'md' | 'lg' | 'xl' | '2xl' | ''>
 ```
 
 _How it works:_ Layered on top of `matchMedia`, it uses Angular’s `DestroyRef` to clean up the query listeners automatically when the context is destroyed. On the server (SSR), it falls back safely to `false` without throwing errors.
