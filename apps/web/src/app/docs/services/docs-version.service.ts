@@ -11,25 +11,36 @@ export function parseDocsVersion(versionParam: string | null | undefined): Angul
   return versionParam === '21' ? AngularVersion.v21 : AngularVersion.v22;
 }
 
-export function resolveDocsVersion(
+type ExplicitDocsVersionParam = '21' | '22';
+
+function extractExplicitDocsVersionParam(
   source: Pick<ParamMap, 'get'> | string | null | undefined,
-): AngularVersion {
+): ExplicitDocsVersionParam | null {
   if (!source) {
-    return AngularVersion.v22;
+    return null;
   }
 
+  let raw: string | null = null;
   if (typeof source === 'string') {
     const hashIndex = source.indexOf('#');
     const urlWithoutHash = hashIndex === -1 ? source : source.slice(0, hashIndex);
     const queryIndex = urlWithoutHash.indexOf('?');
     if (queryIndex === -1) {
-      return AngularVersion.v22;
+      return null;
     }
     const params = new URLSearchParams(urlWithoutHash.slice(queryIndex + 1));
-    return parseDocsVersion(params.get('v'));
+    raw = params.get('v');
+  } else {
+    raw = source.get('v');
   }
 
-  return parseDocsVersion(source.get('v'));
+  return raw === '21' || raw === '22' ? raw : null;
+}
+
+export function resolveDocsVersion(
+  source: Pick<ParamMap, 'get'> | string | null | undefined,
+): AngularVersion {
+  return parseDocsVersion(extractExplicitDocsVersionParam(source));
 }
 
 @Injectable({ providedIn: 'root' })
@@ -37,7 +48,12 @@ export class DocsVersionService {
   private readonly router = inject(Router);
 
   private readonly activeVersionSignal = signal<AngularVersion>(AngularVersion.v22);
+  private readonly explicitVersionParamSignal = signal<ExplicitDocsVersionParam | null>(null);
   readonly version = computed(() => this.activeVersionSignal());
+  readonly versionQueryParams = computed<Record<string, string> | null>(() => {
+    const v = this.explicitVersionParamSignal();
+    return v ? { v } : null;
+  });
 
   constructor() {
     this.syncFromUrl(this.router.url);
@@ -53,12 +69,15 @@ export class DocsVersionService {
 
   private syncFromUrl(url: string | undefined): void {
     if (!url) return;
-    this.activeVersionSignal.set(resolveDocsVersion(url));
+    const explicit = extractExplicitDocsVersionParam(url);
+    this.explicitVersionParamSignal.set(explicit);
+    this.activeVersionSignal.set(parseDocsVersion(explicit));
   }
 
   setVersion(version: AngularVersion) {
+    const queryVal: ExplicitDocsVersionParam = version === AngularVersion.v21 ? '21' : '22';
     this.activeVersionSignal.set(version);
-    const queryVal = version === AngularVersion.v21 ? '21' : '22';
+    this.explicitVersionParamSignal.set(queryVal);
     this.router.navigate([], {
       queryParams: { v: queryVal },
       queryParamsHandling: 'merge',

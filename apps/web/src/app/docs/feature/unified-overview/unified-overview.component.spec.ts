@@ -229,4 +229,43 @@ describe('UnifiedOverviewComponent', () => {
     expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('terminal');
     expect(el.querySelector('code.hljs')?.classList.contains('language-bash')).toBe(true);
   });
+
+  it('scopes overview API card links to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+
+    const config: OverviewConfig = {
+      packageName: 'core',
+      npmPackage: '@angular-helpers/core',
+      lead: 'Core utilities.',
+      providerExample: 'const x = 1;',
+      serviceGroups: [
+        {
+          label: 'Utilities',
+          icon: '⚡',
+          items: [
+            {
+              id: 'inject-platform',
+              name: 'injectPlatform',
+              description: 'Platform helper.',
+            },
+          ],
+        },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const card = fixture.nativeElement.querySelector('a.demo-card') as HTMLAnchorElement | null;
+    expect(card?.getAttribute('href')).toBe('/inject-platform?v=21');
+
+    // Without ?v=, card link has no query string even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn&q=http');
+    fixture.detectChanges();
+    expect(card?.getAttribute('href')).toBe('/inject-platform');
+  });
 });

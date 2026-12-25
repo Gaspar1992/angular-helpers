@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import type { LibraryNav } from '../../config/docs-nav.data';
+import { DocsVersionService } from '../../services/docs-version.service';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import { PopupDismissDirective } from '../../../shared/directives/popup-dismiss.directive';
 
@@ -104,6 +105,7 @@ interface SwitcherOption {
 })
 export class PackageSwitcherComponent {
   private readonly router = inject(Router);
+  private readonly versionService = inject(DocsVersionService);
 
   readonly libraries = input.required<readonly LibraryNav[]>();
   readonly activeLibrary = input<LibraryNav | null>(null);
@@ -154,7 +156,9 @@ export class PackageSwitcherComponent {
 
   protected selectOption(option: SwitcherOption): void {
     this.isOpen.set(false);
-    void this.router.navigate([option.route], { queryParamsHandling: 'merge' });
+    void this.router.navigate([option.route], {
+      queryParams: this.versionService.versionQueryParams(),
+    });
     this.navigate.emit();
     this.trigger()?.nativeElement.focus();
   }
