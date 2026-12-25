@@ -117,6 +117,8 @@ export default defineConfig({
       '@angular-helpers/core/state': here('./libs/core/state/src/index.ts'),
       '@angular-helpers/core/utils': here('./libs/core/utils/src/index.ts'),
       '@angular-helpers/core': here('./libs/core/src/index.ts'),
+      '@angular-helpers/testing/forms': here('./libs/testing/forms/src/index.ts'),
+      '@angular-helpers/testing/router': here('./libs/testing/router/src/index.ts'),
       '@angular-helpers/testing': here('./libs/testing/src/public-api.ts'),
       '@angular-helpers/storage/entity-store': here('./libs/storage/entity-store/src/index.ts'),
       '@angular-helpers/storage/offline-sync': here('./libs/storage/offline-sync/src/index.ts'),
