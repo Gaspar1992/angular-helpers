@@ -849,11 +849,7 @@ export class DocsLayoutComponent {
   readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
     const entry = this.activeDemoEntry();
     if (!entry) return null;
-    const params: Record<string, string> = { service: entry.id };
-    if (entry.demoTab) {
-      params['tab'] = entry.demoTab;
-    }
-    return params;
+    return entry.demoTab ? { tab: entry.demoTab, service: entry.id } : { service: entry.id };
   });
 
   readonly activeDemoFragment = computed<string | undefined>(() => {
