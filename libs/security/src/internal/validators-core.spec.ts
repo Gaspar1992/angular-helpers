@@ -190,5 +190,207 @@ describe('validators-core (shared between Reactive Forms and Signal Forms)', () 
         Element.prototype.replaceWith = originalReplaceWith;
       }
     });
+
+    describe('DOM clobbering resistance', () => {
+      it('strips disallowed children when a form clobbers childNodes', () => {
+        const input = '<form><input name="childNodes"><img src="x" data-unsanitized="true"></form>';
+        const clean = sanitizeHtmlString(input);
+        expect(clean).toBe('');
+        expect(clean).not.toContain('<img');
+        expect(clean).not.toContain('data-unsanitized');
+        expect(isHtmlSafe(input)).toBe(false);
+      });
+
+      it('strips disallowed attributes when an allowlisted form clobbers attributes', () => {
+        const input = '<form data-unsanitized="true"><input name="attributes"></form>';
+        const options = { allowedTags: ['form'], allowedAttributes: {} };
+        const clean = sanitizeHtmlString(input, options);
+        expect(clean).toBe('<form></form>');
+        expect(clean).not.toContain('data-unsanitized');
+        expect(isHtmlSafe(input, options)).toBe(false);
+      });
+
+      it('does not throw when a form clobbers tagName', () => {
+        const input = '<form><input name="tagName"></form>';
+        expect(() => sanitizeHtmlString(input)).not.toThrow();
+        expect(sanitizeHtmlString(input)).toBe('');
+      });
+
+      it('safely unwraps children when a form clobbers firstChild or nextSibling', () => {
+        const firstChildInput =
+          '<form><b>safe</b><input name="firstChild"><input name="firstChild"><script>alert(1)</script></form>';
+        expect(sanitizeHtmlString(firstChildInput)).toBe('<b>safe</b>');
+
+        const nextSiblingInput =
+          '<form><input name="nextSibling"><b>safe</b></form><script>alert(1)</script>';
+        expect(sanitizeHtmlString(nextSiblingInput)).toBe('<b>safe</b>');
+      });
+
+      it('safely mutates DOM when a form clobbers removeChild, insertBefore, removeAttribute, or nodeType', () => {
+        expect(
+          sanitizeHtmlString(
+            '<form><input name="removeChild"><img src="x" onerror="alert(1)"></form>',
+          ),
+        ).toBe('');
+        expect(sanitizeHtmlString('<form><input name="insertBefore"><b>ok</b></form>')).toBe(
+          '<b>ok</b>',
+        );
+        expect(
+          sanitizeHtmlString(
+            '<form data-unsanitized="true"><input name="removeAttribute"></form>',
+            {
+              allowedTags: ['form'],
+              allowedAttributes: {},
+            },
+          ),
+        ).toBe('<form></form>');
+        expect(
+          sanitizeHtmlString('<form><input name="nodeType"><script>alert(1)</script></form>'),
+        ).toBe('');
+      });
+
+      it('bypasses instance-level property shadowing on HTMLFormElement via prototype descriptors', () => {
+        const originalParser = globalThis.DOMParser;
+
+        const createClobberingDocument = (): Document => {
+          return {
+            defaultView: document.defaultView,
+            implementation: {
+              createHTMLDocument(title?: string) {
+                const htmlDoc = document.implementation.createHTMLDocument(title ?? '');
+                const originalBody = htmlDoc.body;
+                const innerHtmlDesc = Object.getOwnPropertyDescriptor(
+                  Element.prototype,
+                  'innerHTML',
+                )!;
+                Object.defineProperty(originalBody, 'innerHTML', {
+                  configurable: true,
+                  get() {
+                    return innerHtmlDesc.get!.call(this);
+                  },
+                  set(value: string) {
+                    innerHtmlDesc.set!.call(this, value);
+                    // Simulate browser HTMLFormElement [LegacyOverrideBuiltIns] clobbering
+                    for (const form of Array.from(originalBody.querySelectorAll('form'))) {
+                      for (const control of Array.from(form.querySelectorAll('[name]'))) {
+                        const name = control.getAttribute('name');
+                        if (name) {
+                          Object.defineProperty(form, name, {
+                            value: control,
+                            configurable: true,
+                          });
+                        }
+                      }
+                    }
+                  },
+                });
+                return htmlDoc;
+              },
+            },
+          } as unknown as Document;
+        };
+
+        try {
+          delete (globalThis as any).DOMParser;
+          const clobberDoc = createClobberingDocument();
+
+          expect(
+            sanitizeHtmlString(
+              '<form><input name="childNodes"><img src="x" data-unsanitized="true"></form>',
+              { document: clobberDoc },
+            ),
+          ).toBe('');
+
+          const attrOptions = {
+            allowedTags: ['form'],
+            allowedAttributes: {},
+            document: clobberDoc,
+          };
+          expect(
+            sanitizeHtmlString(
+              '<form data-unsanitized="true"><input name="attributes"></form>',
+              attrOptions,
+            ),
+          ).toBe('<form></form>');
+          expect(
+            isHtmlSafe(
+              '<form data-unsanitized="true"><input name="attributes"></form>',
+              attrOptions,
+            ),
+          ).toBe(false);
+
+          expect(
+            sanitizeHtmlString('<form><input name="tagName"></form>', { document: clobberDoc }),
+          ).toBe('');
+
+          expect(
+            sanitizeHtmlString(
+              '<form><b>kept</b><input name="firstChild"><input name="removeChild"><input name="insertBefore"></form>',
+              { document: clobberDoc },
+            ),
+          ).toBe('<b>kept</b>');
+
+          expect(
+            sanitizeHtmlString(
+              '<form data-unsanitized="true"><input name="removeAttribute"></form>',
+              attrOptions,
+            ),
+          ).toBe('<form></form>');
+
+          expect(
+            sanitizeHtmlString('<form><input name="nodeType"><script>alert(1)</script></form>', {
+              document: clobberDoc,
+            }),
+          ).toBe('');
+        } finally {
+          globalThis.DOMParser = originalParser;
+        }
+      });
+
+      it('falls back to removing an element when tagName is not a string', () => {
+        const originalParser = globalThis.DOMParser;
+
+        const mockElement = {
+          nodeType: 1,
+          tagName: { clobbered: true },
+          childNodes: [],
+          attributes: [],
+        };
+        const removed: unknown[] = [];
+        const mockBody = {
+          childNodes: [mockElement],
+          removeChild(child: unknown) {
+            removed.push(child);
+            this.childNodes = this.childNodes.filter((c) => c !== child);
+          },
+          get innerHTML() {
+            return this.childNodes.length === 0 ? '' : '<bad></bad>';
+          },
+          set innerHTML(_v: string) {
+            // no-op for mock
+          },
+        };
+        const mockDoc = {
+          defaultView: null,
+          implementation: {
+            createHTMLDocument() {
+              return {
+                defaultView: null,
+                body: mockBody,
+              };
+            },
+          },
+        } as unknown as Document;
+
+        try {
+          delete (globalThis as any).DOMParser;
+          const clean = sanitizeHtmlString('<bad></bad>', { document: mockDoc });
+          expect(removed).toContain(mockElement);
+          expect(clean).toBe('');
+        } finally {
+          globalThis.DOMParser = originalParser;
+        }
+      });
+    });
   });
 });

@@ -84,6 +84,17 @@ describe('InputSanitizerService', () => {
       expect(clean).toBe('<p>Test <b>bold</b></p>');
     });
 
+    it('sanitizeHtml and getTrustedHtml resist DOM clobbering form payloads', () => {
+      const clobberedChildNodes =
+        '<form><input name="childNodes"><img src="x" data-unsanitized="true"></form>';
+      expect(service.sanitizeHtml(clobberedChildNodes)).toBe('');
+      expect(service.getTrustedHtml(clobberedChildNodes)).toBe('');
+
+      const clobberedTagName = '<form><input name="tagName"></form>';
+      expect(() => service.sanitizeHtml(clobberedTagName)).not.toThrow();
+      expect(service.sanitizeHtml(clobberedTagName)).toBe('');
+    });
+
     it('sanitizeHtml sanitizes HTML on SSR using injected DOCUMENT without global DOMParser or browser APIs', () => {
       const originalParser = globalThis.DOMParser;
       const originalSetHTML = (Element.prototype as any).setHTML;

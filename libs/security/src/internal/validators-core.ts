@@ -254,10 +254,13 @@ export function sanitizeHtmlString(input: string, options: HtmlSanitizerOptions 
 
   const allowedTags = new Set(options.allowedTags ?? DEFAULT_ALLOWED_TAGS);
   const allowedAttributes = options.allowedAttributes ?? DEFAULT_ALLOWED_ATTRIBUTES;
+  const body = doc.body;
+  if (!body) return '';
 
-  processHtmlNode(doc.body, doc, allowedTags, allowedAttributes);
+  const dom = resolveDomAccessors(doc, options.document);
+  processHtmlNode(body, allowedTags, allowedAttributes, dom);
 
-  return doc.body.innerHTML;
+  return body.innerHTML;
 }
 
 /**
@@ -274,63 +277,289 @@ export function isHtmlSafe(input: string, options: HtmlSanitizerOptions = {}): b
 const STRIP_SUBTREE_TAGS = new Set(['script', 'style', 'iframe', 'object', 'embed']);
 const ELEMENT_NODE_TYPE = 1;
 
+interface DomAccessors {
+  getNodeType(node: Node): unknown;
+  getChildNodes(node: Node): unknown;
+  getFirstChild(node: Node): Node | null;
+  getNextSibling(node: Node): Node | null;
+  getTagName(element: Element): unknown;
+  getAttributes(element: Element): unknown;
+  removeChild(parent: Node, child: Node): void;
+  insertBefore(parent: Node, newNode: Node, referenceNode: Node | null): void;
+  removeAttribute(element: Element, name: string): void;
+}
+
+interface DomConstructorView {
+  Node?: { prototype?: object };
+  Element?: { prototype?: object };
+}
+
+const domAccessorsCache = new WeakMap<object, DomAccessors>();
+
+function findPrototypeDescriptor(
+  prototypes: readonly (object | null | undefined)[],
+  prop: string,
+): PropertyDescriptor | undefined {
+  for (const startProto of prototypes) {
+    let current: object | null = startProto ?? null;
+    while (current !== null) {
+      const desc = Object.getOwnPropertyDescriptor(current, prop);
+      if (desc) return desc;
+      current = Object.getPrototypeOf(current);
+    }
+  }
+  return undefined;
+}
+
+function resolveGetter<T extends object>(
+  prototypes: readonly (object | null | undefined)[],
+  prop: string,
+): (target: T) => unknown {
+  const desc = findPrototypeDescriptor(prototypes, prop);
+  const getter = desc?.get;
+  if (typeof getter === 'function') {
+    return (target: T) => getter.call(target);
+  }
+  return (target: T) => (target as Record<string, unknown>)[prop];
+}
+
+function resolveMethod<T extends object, Args extends unknown[]>(
+  prototypes: readonly (object | null | undefined)[],
+  prop: string,
+): (target: T, ...args: Args) => void {
+  const desc = findPrototypeDescriptor(prototypes, prop);
+  const method = desc?.value;
+  if (typeof method === 'function') {
+    return (target: T, ...args: Args) => {
+      (method as (this: T, ...a: Args) => unknown).apply(target, args);
+    };
+  }
+  return (target: T, ...args: Args) => {
+    const fn = (target as Record<string, unknown>)[prop];
+    if (typeof fn === 'function') {
+      (fn as (this: T, ...a: Args) => unknown).apply(target, args);
+    }
+  };
+}
+
+function isInPrototypeChain(proto: object | null | undefined, target: object): proto is object {
+  return (
+    proto !== null &&
+    proto !== undefined &&
+    typeof proto === 'object' &&
+    Object.prototype.isPrototypeOf.call(proto, target)
+  );
+}
+
+function resolveDomAccessors(doc: Document, sourceDocument?: Document): DomAccessors {
+  const body = doc.body;
+  const bodyProto = body ? (Object.getPrototypeOf(body) as object | null) : null;
+  const activeView = (doc.defaultView ?? sourceDocument?.defaultView ?? null) as
+    | (Window & DomConstructorView)
+    | null;
+  const globalView =
+    typeof globalThis !== 'undefined' ? (globalThis as unknown as DomConstructorView) : undefined;
+
+  const viewNodeProto =
+    body && isInPrototypeChain(activeView?.Node?.prototype, body)
+      ? activeView?.Node?.prototype
+      : undefined;
+  const viewElementProto =
+    body && isInPrototypeChain(activeView?.Element?.prototype, body)
+      ? activeView?.Element?.prototype
+      : undefined;
+  const globalNodeProto =
+    body && isInPrototypeChain(globalView?.Node?.prototype, body)
+      ? globalView?.Node?.prototype
+      : undefined;
+  const globalElementProto =
+    body && isInPrototypeChain(globalView?.Element?.prototype, body)
+      ? globalView?.Element?.prototype
+      : undefined;
+
+  const cacheKey = viewNodeProto ?? (bodyProto !== Object.prototype ? bodyProto : null);
+  if (cacheKey !== null && typeof cacheKey === 'object') {
+    const cached = domAccessorsCache.get(cacheKey);
+    if (cached) return cached;
+  }
+
+  const nodeProtos: readonly (object | null | undefined)[] = [
+    viewNodeProto,
+    bodyProto,
+    globalNodeProto,
+  ];
+  const elementProtos: readonly (object | null | undefined)[] = [
+    viewElementProto,
+    bodyProto,
+    globalElementProto,
+  ];
+
+  const getNodeType = resolveGetter<Node>(nodeProtos, 'nodeType');
+  const getChildNodes = resolveGetter<Node>(nodeProtos, 'childNodes');
+  const getFirstChildRaw = resolveGetter<Node>(nodeProtos, 'firstChild');
+  const getNextSiblingRaw = resolveGetter<Node>(nodeProtos, 'nextSibling');
+  const getTagName = resolveGetter<Element>(elementProtos, 'tagName');
+  const getAttributes = resolveGetter<Element>(elementProtos, 'attributes');
+
+  const removeChild = resolveMethod<Node, [Node]>(nodeProtos, 'removeChild');
+  const insertBefore = resolveMethod<Node, [Node, Node | null]>(nodeProtos, 'insertBefore');
+  const removeAttribute = resolveMethod<Element, [string]>(elementProtos, 'removeAttribute');
+
+  const accessors: DomAccessors = {
+    getNodeType,
+    getChildNodes,
+    getFirstChild: (node: Node) => (getFirstChildRaw(node) as Node | null) ?? null,
+    getNextSibling: (node: Node) => (getNextSiblingRaw(node) as Node | null) ?? null,
+    getTagName,
+    getAttributes,
+    removeChild,
+    insertBefore,
+    removeAttribute,
+  };
+
+  if (cacheKey !== null && typeof cacheKey === 'object') {
+    domAccessorsCache.set(cacheKey, accessors);
+  }
+
+  return accessors;
+}
+
+function isArrayLike<T>(value: unknown): value is ArrayLike<T> {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof (value as { length?: unknown }).length === 'number'
+  );
+}
+
 function processHtmlNode(
   node: Element,
-  doc: Document,
   allowedTags: Set<string>,
   allowedAttributes: Readonly<Record<string, readonly string[]>>,
-): void {
-  const children = Array.from(node.childNodes);
+  dom: DomAccessors,
+): boolean {
+  let rawChildren: unknown;
+  try {
+    rawChildren = dom.getChildNodes(node);
+  } catch {
+    return false;
+  }
+
+  if (!isArrayLike<Node>(rawChildren)) {
+    return false;
+  }
+
+  const children = Array.from(rawChildren);
 
   for (const child of children) {
-    if (child.nodeType !== ELEMENT_NODE_TYPE) continue;
+    let nodeType: unknown;
+    try {
+      nodeType = dom.getNodeType(child);
+    } catch {
+      dom.removeChild(node, child);
+      continue;
+    }
+
+    if (typeof nodeType !== 'number') {
+      dom.removeChild(node, child);
+      continue;
+    }
+
+    if (nodeType !== ELEMENT_NODE_TYPE) continue;
 
     const element = child as Element;
-    const tagName = element.tagName.toLowerCase();
+    let rawTagName: unknown;
+    try {
+      rawTagName = dom.getTagName(element);
+    } catch {
+      dom.removeChild(node, element);
+      continue;
+    }
+
+    if (typeof rawTagName !== 'string' || rawTagName.length === 0) {
+      dom.removeChild(node, element);
+      continue;
+    }
+
+    const tagName = rawTagName.toLowerCase();
 
     if (!allowedTags.has(tagName)) {
       if (STRIP_SUBTREE_TAGS.has(tagName)) {
-        node.removeChild(element);
+        dom.removeChild(node, element);
       } else {
-        processHtmlNode(element, doc, allowedTags, allowedAttributes);
-        while (element.firstChild) {
-          node.insertBefore(element.firstChild, element);
+        const processed = processHtmlNode(element, allowedTags, allowedAttributes, dom);
+        if (!processed) {
+          dom.removeChild(node, element);
+          continue;
         }
-        node.removeChild(element);
+        let childToMove = dom.getFirstChild(element);
+        while (childToMove) {
+          const nextToMove = dom.getNextSibling(childToMove);
+          dom.insertBefore(node, childToMove, element);
+          childToMove = nextToMove;
+        }
+        dom.removeChild(node, element);
       }
       continue;
     }
 
-    sanitizeElementAttributes(element, tagName, allowedAttributes);
-    processHtmlNode(element, doc, allowedTags, allowedAttributes);
+    if (!sanitizeElementAttributes(element, tagName, allowedAttributes, dom)) {
+      dom.removeChild(node, element);
+      continue;
+    }
+
+    if (!processHtmlNode(element, allowedTags, allowedAttributes, dom)) {
+      dom.removeChild(node, element);
+    }
   }
+
+  return true;
 }
 
 function sanitizeElementAttributes(
   element: Element,
   tagName: string,
   allowedAttributes: Readonly<Record<string, readonly string[]>>,
-): void {
+  dom: DomAccessors,
+): boolean {
+  let attrs: unknown;
+  try {
+    attrs = dom.getAttributes(element);
+  } catch {
+    return false;
+  }
+
+  if (!isArrayLike<Attr>(attrs)) {
+    return false;
+  }
+
   const attrsToRemove: string[] = [];
   const allowed = allowedAttributes[tagName] ?? [];
 
-  for (let i = 0; i < element.attributes.length; i++) {
-    const attr = element.attributes[i];
+  for (let i = 0; i < attrs.length; i++) {
+    const attr = attrs[i];
+    if (!attr || typeof attr.name !== 'string') continue;
 
-    if (attr.name.startsWith('on')) {
+    const attrName = attr.name.toLowerCase();
+
+    if (attrName.startsWith('on')) {
       attrsToRemove.push(attr.name);
       continue;
     }
 
-    if (!allowed.includes(attr.name)) {
+    if (!allowed.includes(attrName)) {
       attrsToRemove.push(attr.name);
       continue;
     }
 
-    if (URL_ATTRIBUTES.has(attr.name) && sanitizeUrlString(attr.value) === null) {
+    if (URL_ATTRIBUTES.has(attrName) && sanitizeUrlString(attr.value) === null) {
       attrsToRemove.push(attr.name);
     }
   }
 
-  attrsToRemove.forEach((name) => element.removeAttribute(name));
+  for (const name of attrsToRemove) {
+    dom.removeAttribute(element, name);
+  }
+
+  return true;
 }
