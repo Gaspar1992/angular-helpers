@@ -554,4 +554,74 @@ describe('SearchModalComponent', () => {
     expect(inputContainer.className).toContain('focus-within:outline-offset-2');
     expect(inputContainer.className).toContain('focus-within:outline-primary');
   });
+
+  it('bounds modal height to the viewport with pinned header/footer and flexible results container', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    const modalCard = el.querySelector('[data-testid="search-modal-card"]') as HTMLElement;
+    const header = el.querySelector('[data-testid="search-modal-header"]') as HTMLElement;
+    const resultsContainer = el.querySelector(
+      '[data-testid="search-results-container"]',
+    ) as HTMLElement;
+    const footer = el.querySelector('[data-testid="search-modal-footer"]') as HTMLElement;
+
+    expect(dialog.className).toContain('overflow-y-auto');
+    expect(dialog.className).toContain('py-4');
+    expect(modalCard.className).toContain('search-modal-card');
+    expect(modalCard.className).toContain('flex-col');
+    expect(header.className).toContain('shrink-0');
+    expect(footer.className).toContain('shrink-0');
+
+    expect(resultsContainer.className).toContain('flex-1');
+    expect(resultsContainer.className).toContain('min-h-0');
+    expect(resultsContainer.className).toContain('overflow-y-auto');
+    expect(resultsContainer.className).not.toContain('max-h-[430px]');
+  });
+
+  it('renders category and package filter chips in single-row horizontally scrollable strips', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryGroup = el.querySelector(
+      '[data-testid="search-category-filters"]',
+    ) as HTMLElement;
+    const packageGroup = el.querySelector('[data-testid="search-package-filters"]') as HTMLElement;
+
+    for (const group of [categoryGroup, packageGroup]) {
+      expect(group).toBeTruthy();
+      expect(group.className).toContain('flex-nowrap');
+      expect(group.className).toContain('overflow-x-auto');
+      expect(group.className).toContain('no-scrollbar');
+      expect(group.className).not.toContain('flex-wrap');
+    }
+
+    const categoryButtons = Array.from(categoryGroup.querySelectorAll('button'));
+    const packageButtons = Array.from(packageGroup.querySelectorAll('button'));
+    expect(categoryButtons.length).toBe(6);
+    expect(packageButtons.length).toBe(10);
+    expect(categoryButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
+    expect(packageButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
+  });
+
+  it('keeps footer links non-wrapping for narrow mobile viewports', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const apiExplorerLink = el.querySelector(
+      '[data-testid="search-modal-api-explorer-link"]',
+    ) as HTMLElement;
+    const fullDocsLink = el.querySelector(
+      '[data-testid="search-modal-full-docs-link"]',
+    ) as HTMLElement;
+
+    expect(apiExplorerLink.className).toContain('whitespace-nowrap');
+    expect(fullDocsLink.className).toContain('whitespace-nowrap');
+    expect(fullDocsLink.textContent).toContain('Full Docs');
+    expect(fullDocsLink.textContent).toContain('Full Documentation');
+  });
 });

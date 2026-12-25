@@ -62,7 +62,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
       @let results = filteredResults();
       @let hasQuery = search.query().trim().length > 0;
       <div
-        class="fixed inset-0 z-[200] flex items-start justify-center pt-[10vh] px-4"
+        class="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto px-4 py-4 sm:py-[8vh]"
         (click)="onBackdropClick($event)"
         (keydown.escape)="close()"
         tabindex="-1"
@@ -79,12 +79,16 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
         <div
           #modalContainer
           [appDialogFocusTrap]="search.isOpen()"
-          class="surface-elevated relative w-full max-w-[648px] rounded-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
+          data-testid="search-modal-card"
+          class="search-modal-card surface-elevated relative w-full max-w-[648px] rounded-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
         >
           <h2 id="search-modal-title" class="sr-only">Search Ecosystem</h2>
 
           <!-- Search Input Header -->
-          <div class="p-3.5 pb-3 border-b border-base-content/10 bg-base-100 space-y-3">
+          <div
+            data-testid="search-modal-header"
+            class="shrink-0 p-3.5 pb-3 border-b border-base-content/10 bg-base-100 space-y-3"
+          >
             <div class="flex items-center gap-3">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -160,67 +164,83 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             <!-- Category & Package Filter Chips -->
             @if (hasQuery) {
               <div class="space-y-2 pl-1">
-                <div
-                  class="flex items-center gap-1.5 flex-wrap"
-                  role="group"
-                  aria-label="Filter search results by category"
-                >
-                  @for (chip of filterChips; track chip.id) {
-                    <button
-                      type="button"
-                      class="min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                      [class.bg-primary/20]="selectedCategory() === chip.id"
-                      [class.text-primary]="selectedCategory() === chip.id"
-                      [class.border-primary/50]="selectedCategory() === chip.id"
-                      [class.bg-base-200/80]="selectedCategory() !== chip.id"
-                      [class.text-base-content/75]="selectedCategory() !== chip.id"
-                      [class.border-base-content/15]="selectedCategory() !== chip.id"
-                      [class.hover:text-base-content]="selectedCategory() !== chip.id"
-                      [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
-                      [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
-                      (click)="selectCategory(chip.id)"
-                    >
-                      {{ chip.label }}
-                    </button>
-                  }
+                <div class="relative">
+                  <div
+                    class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar py-1 -my-1 pr-8"
+                    role="group"
+                    aria-label="Filter search results by category"
+                    data-testid="search-category-filters"
+                  >
+                    @for (chip of filterChips; track chip.id) {
+                      <button
+                        type="button"
+                        class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                        [class.bg-primary/20]="selectedCategory() === chip.id"
+                        [class.text-primary]="selectedCategory() === chip.id"
+                        [class.border-primary/50]="selectedCategory() === chip.id"
+                        [class.bg-base-200/80]="selectedCategory() !== chip.id"
+                        [class.text-base-content/75]="selectedCategory() !== chip.id"
+                        [class.border-base-content/15]="selectedCategory() !== chip.id"
+                        [class.hover:text-base-content]="selectedCategory() !== chip.id"
+                        [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
+                        [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
+                        (click)="selectCategory(chip.id)"
+                      >
+                        {{ chip.label }}
+                      </button>
+                    }
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
+                  ></div>
                 </div>
 
-                <div
-                  class="flex items-center gap-1.5 flex-wrap"
-                  role="group"
-                  aria-label="Filter search results by package"
-                  data-testid="search-package-filters"
-                >
-                  @for (pkgChip of packageFilterChips; track pkgChip.id) {
-                    <button
-                      type="button"
-                      [attr.data-testid]="'search-pkg-' + pkgChip.id"
-                      class="min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                      [class.bg-info/15]="selectedPackage() === pkgChip.id"
-                      [class.text-info]="selectedPackage() === pkgChip.id"
-                      [class.border-info/50]="selectedPackage() === pkgChip.id"
-                      [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
-                      [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
-                      [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
-                      [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
-                      [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
-                      [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
-                      (click)="selectPackage(pkgChip.id)"
-                    >
-                      {{ pkgChip.label }}
-                    </button>
-                  }
+                <div class="relative">
+                  <div
+                    class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar py-1 -my-1 pr-8"
+                    role="group"
+                    aria-label="Filter search results by package"
+                    data-testid="search-package-filters"
+                  >
+                    @for (pkgChip of packageFilterChips; track pkgChip.id) {
+                      <button
+                        type="button"
+                        [attr.data-testid]="'search-pkg-' + pkgChip.id"
+                        class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                        [class.bg-info/15]="selectedPackage() === pkgChip.id"
+                        [class.text-info]="selectedPackage() === pkgChip.id"
+                        [class.border-info/50]="selectedPackage() === pkgChip.id"
+                        [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
+                        [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
+                        [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
+                        [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
+                        [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
+                        [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
+                        (click)="selectPackage(pkgChip.id)"
+                      >
+                        {{ pkgChip.label }}
+                      </button>
+                    }
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
+                  ></div>
                 </div>
               </div>
             }
           </div>
 
           @if (search.searching() || isPendingQuery()) {
-            <div class="search-progress-bar"></div>
+            <div class="search-progress-bar shrink-0"></div>
           }
 
           <!-- Results List -->
-          <div class="max-h-[430px] overflow-y-auto no-scrollbar p-3.5 pt-3">
+          <div
+            data-testid="search-results-container"
+            class="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3.5 pt-3"
+          >
             @if (results.length > 0) {
               <div class="px-1.5 pb-2 flex items-center justify-between">
                 <span
@@ -498,11 +518,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
           <!-- Footer -->
           <div
-            class="px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center gap-3 text-[11px]"
+            data-testid="search-modal-footer"
+            class="shrink-0 px-3.5 sm:px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center gap-2 sm:gap-3 text-[10px] sm:text-[11px]"
           >
-            <div class="flex items-center gap-2 shrink-0">
-              <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-60" />
-              <span class="font-semibold text-base-content/70 uppercase tracking-[0.06em]"
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+              <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-60 shrink-0" />
+              <span
+                class="font-semibold text-base-content/70 uppercase tracking-[0.06em] whitespace-nowrap"
                 >Angular Helpers</span
               >
             </div>
@@ -515,16 +537,19 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
               <a
                 routerLink="/docs/api"
                 data-testid="search-modal-api-explorer-link"
-                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em]"
+                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
                 (click)="close()"
                 >API Explorer</a
               >
               <a
                 routerLink="/docs"
-                class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em]"
+                data-testid="search-modal-full-docs-link"
+                class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
                 (click)="close()"
-                >Full Documentation</a
               >
+                <span class="sm:hidden">Full Docs</span>
+                <span class="hidden sm:inline">Full Documentation</span>
+              </a>
             </div>
           </div>
         </div>
@@ -535,6 +560,16 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
     `
       :host {
         display: contents;
+      }
+      .search-modal-card {
+        max-height: calc(100vh - 2rem);
+        max-height: calc(100dvh - 2rem);
+      }
+      @media (min-width: 640px) {
+        .search-modal-card {
+          max-height: 84vh;
+          max-height: 84dvh;
+        }
       }
       .search-progress-bar {
         height: 2px;
