@@ -32,8 +32,6 @@ export function injectIntersectionObserver(
       initialValue: () => false,
       isSupported: isIntersectionObserverSupported,
       createStream: (el) => intersectionObserverStream(el, streamOpts),
-      debounceMs: observerOptions.debounceMs,
-      throttleMs: observerOptions.throttleMs,
       immediate,
     });
 

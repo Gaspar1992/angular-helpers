@@ -5,6 +5,7 @@ import {
   inject,
   Injector,
   isSignal,
+  NgZone,
   PLATFORM_ID,
   signal,
   untracked,
@@ -12,7 +13,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { createPausable, type Pausable, type PausableOptions } from '@angular-helpers/core';
-import { debounceTime, throttleTime, type Observable, type Subscription } from 'rxjs';
+import { type Observable, type Subscription } from 'rxjs';
 
 import { type ElementInput } from '../interfaces/common.types';
 
@@ -20,8 +21,6 @@ export interface ObserveElementSignalOptions<T> extends PausableOptions {
   readonly initialValue: () => T;
   readonly isSupported: () => boolean;
   readonly createStream: (element: Element) => Observable<T>;
-  readonly debounceMs?: number;
-  readonly throttleMs?: number;
 }
 
 export interface ObserveElementSignalRef<T> extends Pausable {
@@ -36,29 +35,25 @@ export function observeElementSignal<T>(
   const destroyRef = inject(DestroyRef);
   const injector = inject(Injector);
   const platformId = inject(PLATFORM_ID);
+  const ngZone = inject(NgZone, { optional: true });
 
   const supported = isPlatformBrowser(platformId) && options.isSupported();
   const isSupported = signal<boolean>(supported);
   const value = signal<T>(options.initialValue());
 
-  const applyTiming = (source$: Observable<T>): Observable<T> => {
-    if (options.debounceMs && options.debounceMs > 0) {
-      return source$.pipe(debounceTime(options.debounceMs));
-    }
-    if (options.throttleMs && options.throttleMs > 0) {
-      return source$.pipe(
-        throttleTime(options.throttleMs, undefined, { leading: true, trailing: true }),
-      );
-    }
-    return source$;
-  };
-
   let sub: Subscription | undefined;
   let currentEl: Element | null = null;
 
   const unsubscribe = (): void => {
-    sub?.unsubscribe();
-    sub = undefined;
+    if (sub) {
+      const currentSub = sub;
+      sub = undefined;
+      if (ngZone) {
+        ngZone.runOutsideAngular(() => currentSub.unsubscribe());
+      } else {
+        currentSub.unsubscribe();
+      }
+    }
     currentEl = null;
   };
 
@@ -73,7 +68,15 @@ export function observeElementSignal<T>(
     }
     unsubscribe();
     currentEl = el;
-    sub = applyTiming(options.createStream(el)).subscribe((next) => value.set(next));
+    if (ngZone) {
+      ngZone.runOutsideAngular(() => {
+        sub = options.createStream(el).subscribe((next) => {
+          ngZone.run(() => value.set(next));
+        });
+      });
+    } else {
+      sub = options.createStream(el).subscribe((next) => value.set(next));
+    }
   };
 
   const controller = createPausable({

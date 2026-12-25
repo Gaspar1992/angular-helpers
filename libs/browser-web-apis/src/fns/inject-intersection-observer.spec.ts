@@ -3,6 +3,7 @@ import {
   createEnvironmentInjector,
   ElementRef,
   EnvironmentInjector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -205,5 +206,84 @@ describe('injectIntersectionObserver', () => {
       expect(ref.isActive()).toBe(false);
       expect(ioObserve).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('should pool 50 elements into 1 native IntersectionObserver outside NgZone and re-enter only on debounced emissions', () => {
+    vi.useFakeTimers();
+
+    const instances: {
+      callback: (entries: Partial<IntersectionObserverEntry>[]) => void;
+      observe: ReturnType<typeof vi.fn>;
+      unobserve: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+    }[] = [];
+
+    let inOutsideAngular = false;
+    let constructedOutsideAngular = false;
+    const runOutsideAngular = vi.fn((fn: () => unknown) => {
+      const prev = inOutsideAngular;
+      inOutsideAngular = true;
+      try {
+        return fn();
+      } finally {
+        inOutsideAngular = prev;
+      }
+    });
+    const run = vi.fn((fn: () => unknown) => fn());
+    const mockZone = { runOutsideAngular, run } as unknown as NgZone;
+
+    class TrackingIntersectionObserver {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+      constructor(cb: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        constructedOutsideAngular = inOutsideAngular;
+        instances.push({
+          callback: cb,
+          observe: this.observe,
+          unobserve: this.unobserve,
+          disconnect: this.disconnect,
+        });
+      }
+    }
+
+    vi.stubGlobal('IntersectionObserver', TrackingIntersectionObserver);
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: mockZone },
+      ],
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const elements = Array.from({ length: 50 }, () => document.createElement('div'));
+    const refs = runInInjectionContext(envInjector, () =>
+      elements.map((el) => injectIntersectionObserver(el, { threshold: 0.5, debounceMs: 40 })),
+    );
+
+    expect(instances).toHaveLength(1);
+    expect(constructedOutsideAngular).toBe(true);
+    expect(instances[0].observe).toHaveBeenCalledTimes(50);
+
+    for (let tick = 0; tick < 5; tick++) {
+      instances[0].callback(
+        elements.map((el) => ({
+          target: el,
+          isIntersecting: tick % 2 === 0,
+        })),
+      );
+    }
+
+    expect(run).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(40);
+    expect(run).toHaveBeenCalledTimes(50);
+    expect(refs[0].isIntersecting()).toBe(true);
+    expect(refs[49].isIntersecting()).toBe(true);
+
+    envInjector.destroy();
+    expect(instances[0].unobserve).toHaveBeenCalledTimes(50);
+    expect(instances[0].disconnect).toHaveBeenCalledTimes(1);
   });
 });

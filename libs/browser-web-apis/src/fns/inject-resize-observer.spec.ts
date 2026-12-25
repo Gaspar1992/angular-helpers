@@ -3,6 +3,7 @@ import {
   createEnvironmentInjector,
   ElementRef,
   EnvironmentInjector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -203,5 +204,95 @@ describe('injectResizeObserver', () => {
       expect(ref.isActive()).toBe(false);
       expect(roObserve).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('should pool 50 elements into 1 native ResizeObserver outside NgZone and re-enter only on debounced emissions', () => {
+    vi.useFakeTimers();
+
+    const instances: {
+      callback: (entries: Partial<ResizeObserverEntry>[]) => void;
+      observe: ReturnType<typeof vi.fn>;
+      unobserve: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+    }[] = [];
+
+    class TrackingResizeObserver {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+      constructor(cb: (entries: Partial<ResizeObserverEntry>[]) => void) {
+        instances.push({
+          callback: cb,
+          observe: this.observe,
+          unobserve: this.unobserve,
+          disconnect: this.disconnect,
+        });
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', TrackingResizeObserver);
+
+    let inOutsideAngular = false;
+    let constructedOutsideAngular = false;
+    const runOutsideAngular = vi.fn((fn: () => unknown) => {
+      const prev = inOutsideAngular;
+      inOutsideAngular = true;
+      try {
+        return fn();
+      } finally {
+        inOutsideAngular = prev;
+      }
+    });
+    const run = vi.fn((fn: () => unknown) => fn());
+    const mockZone = { runOutsideAngular, run } as unknown as NgZone;
+
+    class ZoneCheckingResizeObserver extends TrackingResizeObserver {
+      constructor(cb: (entries: Partial<ResizeObserverEntry>[]) => void) {
+        super(cb);
+        constructedOutsideAngular = inOutsideAngular;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', ZoneCheckingResizeObserver);
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: mockZone },
+      ],
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const elements = Array.from({ length: 50 }, () => document.createElement('div'));
+    const refs = runInInjectionContext(envInjector, () =>
+      elements.map((el) => injectResizeObserver(el, { debounceMs: 50 })),
+    );
+
+    expect(instances).toHaveLength(1);
+    expect(constructedOutsideAngular).toBe(true);
+    expect(instances[0].observe).toHaveBeenCalledTimes(50);
+
+    // 5 burst ticks across all 50 elements
+    for (let tick = 1; tick <= 5; tick++) {
+      instances[0].callback(
+        elements.map((el, idx) => ({
+          target: el,
+          contentRect: { width: idx + tick * 10, height: 40 } as DOMRectReadOnly,
+        })),
+      );
+    }
+
+    // No NgZone re-entry during debounce window
+    expect(run).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(50);
+
+    // Exactly 1 NgZone re-entry per element (50 instead of 250)
+    expect(run).toHaveBeenCalledTimes(50);
+    expect(refs[0].width()).toBe(50);
+    expect(refs[49].width()).toBe(99);
+
+    envInjector.destroy();
+    expect(instances[0].unobserve).toHaveBeenCalledTimes(50);
+    expect(instances[0].disconnect).toHaveBeenCalledTimes(1);
   });
 });

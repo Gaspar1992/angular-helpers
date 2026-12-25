@@ -22,6 +22,7 @@ describe('mutation-observer.utils', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -44,5 +45,56 @@ describe('mutation-observer.utils', () => {
 
     sub.unsubscribe();
     expect(mockDisconnect).toHaveBeenCalled();
+  });
+
+  it('strips debounceMs and throttleMs before calling native observe and applies debounceMs', () => {
+    vi.useFakeTimers();
+    const node = document.createElement('div');
+    const emitted: MutationRecord[][] = [];
+
+    const sub = mutationObserverStream(node, { childList: true, debounceMs: 40 }).subscribe((m) =>
+      emitted.push(m),
+    );
+
+    expect(mockObserve).toHaveBeenCalledWith(node, { childList: true });
+    expect('debounceMs' in mockObserve.mock.calls[0][1]).toBe(false);
+
+    const batch1 = [{ type: 'childList' } as MutationRecord];
+    const batch2 = [{ type: 'attributes' } as MutationRecord];
+    observerCallback(batch1);
+    observerCallback(batch2);
+    expect(emitted).toEqual([]);
+
+    vi.advanceTimersByTime(40);
+    expect(emitted).toEqual([batch2]);
+
+    sub.unsubscribe();
+  });
+
+  it('falls back to default native options when only timing options are supplied', () => {
+    vi.useFakeTimers();
+    const node = document.createElement('div');
+    const emitted: MutationRecord[][] = [];
+
+    const sub = mutationObserverStream(node, { throttleMs: 50 }).subscribe((m) => emitted.push(m));
+
+    expect(mockObserve).toHaveBeenCalledWith(node, {
+      childList: true,
+      attributes: true,
+      characterData: false,
+      subtree: true,
+    });
+    expect('throttleMs' in mockObserve.mock.calls[0][1]).toBe(false);
+
+    const batch1 = [{ type: 'childList' } as MutationRecord];
+    const batch2 = [{ type: 'attributes' } as MutationRecord];
+    observerCallback(batch1);
+    observerCallback(batch2);
+    expect(emitted).toEqual([batch1]);
+
+    vi.advanceTimersByTime(50);
+    expect(emitted).toEqual([batch1, batch2]);
+
+    sub.unsubscribe();
   });
 });
