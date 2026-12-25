@@ -9,6 +9,7 @@ import {
   input,
   runInInjectionContext,
   signal,
+  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
@@ -229,6 +230,7 @@ export class OpenLayersMapController {
     this.destroyRef.onDestroy(() => {
       this.measureRequestId++;
       this.measurementService?.stopMeasuring();
+      this.timeSvc.pause();
     });
 
     effect(() => {
@@ -666,10 +668,7 @@ export class OpenLayersMapController {
                     [features]="ctrl().webglFeatures()"
                     [zIndex]="15"
                     [flatStyle]="webglFlatStyle"
-                    [variables]="{
-                      time: ctrl().timeSvc.currentTime(),
-                      baseRadius: ctrl().webglPointRadius(),
-                    }"
+                    [variables]="webglVariables()"
                   >
                   </ol-webgl-vector-layer>
                 }
@@ -1153,18 +1152,27 @@ export class OpenLayersMapWidgetComponent {
   readonly webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');
 
   private readonly fallbackController = new OpenLayersMapController();
+  protected readonly webglVariables = computed(() => ({
+    baseRadius: this.ctrl().webglPointRadius(),
+  }));
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const c = this.ctrl();
       if (!c.isBrowser()) return;
       const layer = this.webglLayer();
-      if (layer) {
+      if (!layer) return;
+
+      const pushVariables = (time: number) => {
         layer.updateVariables({
-          time: c.timeSvc.currentTime(),
-          baseRadius: c.webglPointRadius(),
+          time,
+          baseRadius: untracked(() => c.webglPointRadius()),
         });
-      }
+      };
+
+      pushVariables(c.timeSvc.getCurrentTime());
+      const unsubscribe = c.timeSvc.onFrame(pushVariables);
+      onCleanup(unsubscribe);
     });
   }
 
