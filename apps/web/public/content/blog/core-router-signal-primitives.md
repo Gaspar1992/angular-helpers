@@ -3,6 +3,7 @@ title: 'Signal-First Angular Routing with @angular-helpers/core/router'
 publishedAt: '2026-12-24'
 tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless']
 package: 'core'
+spotlightImage: 'core-router'
 excerpt: 'Replace ActivatedRoute subscriptions with synchronous, SSR-safe signal primitives from @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment(), and injectNavigationEnd().'
 ---
 

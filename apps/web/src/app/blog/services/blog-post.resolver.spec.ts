@@ -322,6 +322,97 @@ Body content.`;
     expect(callArg?.imageWidth).toBeUndefined();
     expect(callArg?.imageHeight).toBeUndefined();
   });
+
+  it('prefers frontmatter spotlightImage over package spotlight for OG, Twitter, and BlogPosting JSON-LD', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: Signal-First Angular Routing
+publishedAt: '2026-12-24'
+package: 'core'
+spotlightImage: 'core-router'
+tags: ['core', 'router', 'signals']
+excerpt: Synchronous router signal primitives.
+---
+
+Body content.`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('core-router-signal-primitives', http, sanitizer, seo),
+    );
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.post.meta.package).toBe('core');
+      expect(result.post.meta.spotlightImage).toBe('core-router');
+    }
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-router.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: 'Signal-First Angular Routing — Angular Helpers',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png',
+        }),
+      }),
+    );
+  });
+
+  it('falls back to BLOG_POSTS spotlightImage when frontmatter omits it and to package spotlight when invalid', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of('# Article Body\n\nSome content.'))
+        .mockReturnValueOnce(
+          of(`---
+title: Invalid Spotlight Override
+publishedAt: '2026-12-24'
+package: 'openlayers'
+spotlightImage: 'does-not-exist'
+tags: ['openlayers']
+excerpt: Fallback check.
+---
+
+Body content.`),
+        ),
+    } as unknown as HttpClient;
+
+    await firstValueFrom(
+      fetchBlogPost('openlayers-webgl-vector-layer-entry-point', http, sanitizer, seo),
+    );
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/openlayers-webgl.png',
+        jsonLd: expect.objectContaining({
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png',
+        }),
+      }),
+    );
+
+    await firstValueFrom(fetchBlogPost('invalid-spotlight-post', http, sanitizer, seo));
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/openlayers.png',
+        jsonLd: expect.objectContaining({
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers.png',
+        }),
+      }),
+    );
+  });
 });
 
 describe('parseFrontmatter', () => {

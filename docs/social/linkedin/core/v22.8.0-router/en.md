@@ -5,7 +5,7 @@ lang: en
 title: 'Signal-first Angular routing without ActivatedRoute boilerplate'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=en'
-image: 'apps/web/public/assets/social/spotlights/core.png'
+image: 'apps/web/public/assets/social/spotlights/core-router.png'
 tags: ['Angular', 'Angular22', 'Signals', 'Router', 'TypeScript']
 ---
 

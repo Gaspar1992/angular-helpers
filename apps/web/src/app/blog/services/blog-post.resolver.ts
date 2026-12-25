@@ -4,7 +4,11 @@ import { inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core'
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, of, switchMap, type Observable } from 'rxjs';
-import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';
+import {
+  SeoService,
+  getPackageSpotlightImage,
+  getSpotlightImageBySlug,
+} from '../../core/services/seo.service';
 import { BLOG_POSTS } from '../config/posts.data';
 import type { BlogPost } from '../models/blog-post.model';
 import { resolveRelatedPackage } from '../utils/resolve-related-package';
@@ -313,7 +317,9 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
   const authorName = 'Gaspar Rodriguez';
   const relatedPackage = resolveRelatedPackage(meta);
   const imageAlt = `${meta.title} — Angular Helpers`;
-  const spotlight = getPackageSpotlightImage(relatedPackage?.name, imageAlt);
+  const spotlight =
+    getSpotlightImageBySlug(meta.spotlightImage, imageAlt) ??
+    getPackageSpotlightImage(relatedPackage?.name, imageAlt);
   const ogImageUrl = `https://gaspar1992.github.io/angular-helpers${spotlight?.image ?? '/og-card.png'}`;
   seo.updateMetadata({
     title: meta.title,
@@ -447,6 +453,9 @@ export function fetchBlogPost(
           meta.tags && meta.tags.length > 0 ? meta.tags : [...(fallback?.tags ?? [])];
         const resolvedExcerpt = meta.excerpt?.trim() ? meta.excerpt : (fallback?.excerpt ?? '');
         const resolvedPackage = meta.package?.trim() ? meta.package : fallback?.package;
+        const resolvedSpotlightImage = meta.spotlightImage?.trim()
+          ? meta.spotlightImage.trim()
+          : fallback?.spotlightImage;
         const postMeta: BlogPost = {
           slug,
           title: resolvedTitle,
@@ -454,6 +463,7 @@ export function fetchBlogPost(
           tags: resolvedTags,
           excerpt: resolvedExcerpt,
           ...(resolvedPackage ? { package: resolvedPackage } : {}),
+          ...(resolvedSpotlightImage ? { spotlightImage: resolvedSpotlightImage } : {}),
         };
         const data: BlogPostData = {
           meta: postMeta,

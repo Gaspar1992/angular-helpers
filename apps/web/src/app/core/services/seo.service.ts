@@ -21,8 +21,50 @@ const PACKAGE_SPOTLIGHT_SLUGS = new Set([
   'schematics',
 ]);
 
+const FEATURE_SPOTLIGHT_SLUGS = new Set([
+  'core-router',
+  'core-rxjs-interop',
+  'openlayers-webgl',
+  'schematics-lts-migrations',
+]);
+
+const ALL_SPOTLIGHT_SLUGS = new Set([...PACKAGE_SPOTLIGHT_SLUGS, ...FEATURE_SPOTLIGHT_SLUGS]);
+
 const SPOTLIGHT_IMAGE_WIDTH = '2400';
 const SPOTLIGHT_IMAGE_HEIGHT = '1350';
+
+/**
+ * Resolves a package slug or feature spotlight slug (e.g. `'core-router'`,
+ * `'openlayers-webgl'`, `'core'`) to its pre-generated spotlight Open Graph
+ * image metadata (`2400x1350`) without stripping explicit feature identifiers.
+ * Returns `null` when the slug does not match any known spotlight card.
+ */
+export function getSpotlightImageBySlug(
+  spotlightSlug: string | null | undefined,
+  imageAlt?: string,
+): SpotlightImageMetadata | null {
+  if (!spotlightSlug) return null;
+  const normalized = spotlightSlug
+    .trim()
+    .toLowerCase()
+    .replace(/^\/?assets\/social\/spotlights\//, '')
+    .replace(/\.png$/, '');
+
+  if (!ALL_SPOTLIGHT_SLUGS.has(normalized)) {
+    return null;
+  }
+
+  return {
+    image: `/assets/social/spotlights/${normalized}.png`,
+    imageWidth: SPOTLIGHT_IMAGE_WIDTH,
+    imageHeight: SPOTLIGHT_IMAGE_HEIGHT,
+    imageAlt:
+      imageAlt?.trim() ||
+      (PACKAGE_SPOTLIGHT_SLUGS.has(normalized)
+        ? `@angular-helpers/${normalized} — Angular Helpers`
+        : `${normalized} — Angular Helpers`),
+  };
+}
 
 /**
  * Resolves a package slug or scoped npm name (`@angular-helpers/<pkg>`) to its

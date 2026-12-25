@@ -7,6 +7,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     publishedAt: '2026-12-24',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless'],
+    spotlightImage: 'core-router',
     excerpt:
       'Replace ActivatedRoute subscriptions with synchronous, SSR-safe signal primitives from @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment(), and injectNavigationEnd().',
   },
@@ -16,6 +17,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     publishedAt: '2026-12-24',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless', 'ssr'],
+    spotlightImage: 'core-rxjs-interop',
     excerpt:
       'Use rxMethod() and rxMutationSignal() from @angular-helpers/core/rxjs-interop to combine Angular Signals with RxJS switchMap, debounceTime, and automatic cancellation.',
   },
@@ -25,6 +27,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     publishedAt: '2026-12-24',
     readingTimeMinutes: 3,
     tags: ['openlayers', 'webgl', 'angular', 'gis', 'performance', 'signals'],
+    spotlightImage: 'openlayers-webgl',
     excerpt:
       'Render 10,000+ vector features at 60 FPS using OlWebGLVectorLayerComponent from the dedicated @angular-helpers/openlayers/webgl entry point, with clean @defer bundle splitting.',
   },
@@ -34,6 +37,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     publishedAt: '2026-12-24',
     readingTimeMinutes: 3,
     tags: ['schematics', 'angular', 'lts', 'migration', 'ng-update', 'cli'],
+    spotlightImage: 'schematics-lts-migrations',
     excerpt:
       'Every @angular-helpers/* package now supports Angular 20, 21, and 22 LTS with CI-verified compatibility matrices and ng-update migration manifests via @angular-helpers/schematics.',
   },

@@ -10,8 +10,10 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: false,
       tags: [],
       package: undefined,
+      spotlightImage: undefined,
     });
     assert.equal(Object.hasOwn(result, 'package'), true);
+    assert.equal(Object.hasOwn(result, 'spotlightImage'), true);
   });
 
   it('parses multiline bracketed tags', () => {
@@ -33,6 +35,7 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: true,
       tags: ['angular', 'signals', 'core'],
       package: undefined,
+      spotlightImage: undefined,
     });
   });
 
@@ -53,6 +56,7 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: true,
       tags: ['angular', 'browser-web-apis', 'zoneless'],
       package: undefined,
+      spotlightImage: undefined,
     });
   });
 
@@ -70,6 +74,7 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: true,
       tags: ['angular', 'worker-http', 'performance'],
       package: undefined,
+      spotlightImage: undefined,
     });
   });
 
@@ -80,6 +85,7 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: true,
       tags: ['angular', 'storage', 'indexeddb'],
       package: undefined,
+      spotlightImage: undefined,
     });
   });
 
@@ -98,10 +104,39 @@ describe('parseBlogFrontmatter', () => {
     assert.equal(parseBlogFrontmatter(unquoted).package, 'none');
   });
 
+  it('parses optional spotlightImage values with single, double, or no quotes', () => {
+    const singleQuoted = [
+      '---',
+      "package: 'core'",
+      "spotlightImage: ' core-router '",
+      'tags: [core, router]',
+      '---',
+    ].join('\n');
+    const doubleQuoted = [
+      '---',
+      'package: "openlayers"',
+      'spotlightImage: "openlayers-webgl"',
+      'tags: [openlayers, webgl]',
+      '---',
+    ].join('\n');
+    const unquoted = [
+      '---',
+      'package: schematics',
+      'spotlightImage: schematics-lts-migrations',
+      'tags: [schematics]',
+      '---',
+    ].join('\n');
+
+    assert.equal(parseBlogFrontmatter(singleQuoted).spotlightImage, 'core-router');
+    assert.equal(parseBlogFrontmatter(doubleQuoted).spotlightImage, 'openlayers-webgl');
+    assert.equal(parseBlogFrontmatter(unquoted).spotlightImage, 'schematics-lts-migrations');
+  });
+
   it('handles CRLF line endings', () => {
     const raw = [
       '---',
       'package: "yjs"',
+      'spotlightImage: "core-rxjs-interop"',
       'tags:',
       '  - yjs',
       '  - signals',
@@ -114,6 +149,7 @@ describe('parseBlogFrontmatter', () => {
       hasFrontmatter: true,
       tags: ['yjs', 'signals'],
       package: 'yjs',
+      spotlightImage: 'core-rxjs-interop',
     });
   });
 });

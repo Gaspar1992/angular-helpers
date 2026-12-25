@@ -1,6 +1,7 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { CARDS } from './generate-social-code-cards.mjs';
 import { parseDemoRoutes } from './generate-feeds.mjs';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 
@@ -71,6 +72,8 @@ const DOC_PACKAGES = [
   'schematics',
 ];
 const VALID_PACKAGE_NAMES = new Set(DOC_PACKAGES);
+const SPOTLIGHT_SLUGS = CARDS.map((card) => card.slug);
+const VALID_SPOTLIGHT_SLUGS = new Set(SPOTLIGHT_SLUGS);
 
 const GENERIC_DOCS_TITLES = new Set([
   'Utility — Angular Helpers',
@@ -138,10 +141,10 @@ function verifyOgCardAsset(filePath, label, expectedWidth = 1200, expectedHeight
   }
 }
 
-function getExpectedImageSpec(packageSlug) {
-  if (packageSlug && VALID_PACKAGE_NAMES.has(packageSlug)) {
+function getExpectedImageSpec(spotlightSlug) {
+  if (spotlightSlug && VALID_SPOTLIGHT_SLUGS.has(spotlightSlug)) {
     return {
-      url: `${BASE_URL}/assets/social/spotlights/${packageSlug}.png`,
+      url: `${BASE_URL}/assets/social/spotlights/${spotlightSlug}.png`,
       width: String(SPOTLIGHT_WIDTH),
       height: String(SPOTLIGHT_HEIGHT),
     };
@@ -384,7 +387,28 @@ function verifyBlogMarkdownFrontmatter() {
       );
     }
 
-    metaBySlug.set(slug, { optedOut, resolvedPkg, tags: fm.tags });
+    let resolvedSpotlightImage = null;
+    if (fm.spotlightImage) {
+      const normalizedSpotlight = fm.spotlightImage
+        .trim()
+        .toLowerCase()
+        .replace(/^\/?assets\/social\/spotlights\//, '')
+        .replace(/\.png$/, '');
+      if (!VALID_SPOTLIGHT_SLUGS.has(normalizedSpotlight)) {
+        fail(
+          `[blog/${fileName}] unknown frontmatter spotlightImage "${fm.spotlightImage}" (expected one of: ${SPOTLIGHT_SLUGS.join(', ')})`,
+        );
+      } else {
+        resolvedSpotlightImage = normalizedSpotlight;
+      }
+    }
+
+    metaBySlug.set(slug, {
+      optedOut,
+      resolvedPkg,
+      spotlightImage: resolvedSpotlightImage,
+      tags: fm.tags,
+    });
   }
 
   return metaBySlug;
@@ -397,16 +421,16 @@ const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
 
 verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
 verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
-for (const pkg of DOC_PACKAGES) {
+for (const slug of SPOTLIGHT_SLUGS) {
   verifyOgCardAsset(
-    path.join(publicSpotlightsDir, `${pkg}.png`),
-    `apps/web/public/assets/social/spotlights/${pkg}.png`,
+    path.join(publicSpotlightsDir, `${slug}.png`),
+    `apps/web/public/assets/social/spotlights/${slug}.png`,
     SPOTLIGHT_WIDTH,
     SPOTLIGHT_HEIGHT,
   );
   verifyOgCardAsset(
-    path.join(distSpotlightsDir, `${pkg}.png`),
-    `dist/angular-helpers/browser/assets/social/spotlights/${pkg}.png`,
+    path.join(distSpotlightsDir, `${slug}.png`),
+    `dist/angular-helpers/browser/assets/social/spotlights/${slug}.png`,
     SPOTLIGHT_WIDTH,
     SPOTLIGHT_HEIGHT,
   );
@@ -556,10 +580,11 @@ if (!fs.existsSync(browserDir)) {
   for (const slug of blogSlugs) {
     const routePath = `/blog/${slug}`;
     const fmInfo = blogFrontmatterBySlug.get(slug);
-    const expectedBlogImage =
-      fmInfo && !fmInfo.optedOut && fmInfo.resolvedPkg
-        ? getExpectedImageSpec(fmInfo.resolvedPkg)
-        : DEFAULT_IMAGE_SPEC;
+    const expectedSpotlightSlug =
+      fmInfo?.spotlightImage ?? (fmInfo && !fmInfo.optedOut ? fmInfo.resolvedPkg : null);
+    const expectedBlogImage = expectedSpotlightSlug
+      ? getExpectedImageSpec(expectedSpotlightSlug)
+      : DEFAULT_IMAGE_SPEC;
     const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
       expectedImage: expectedBlogImage,
     });
