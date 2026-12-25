@@ -1,5 +1,6 @@
 export * from './mock-service';
 export * from './render';
+export * from './wait-for';
 export * from './mock-component';
 export * from './mock-pipe';
 export * from './mock-router';
