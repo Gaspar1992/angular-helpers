@@ -32,8 +32,6 @@ export function injectMutationObserver(
       initialValue: () => [],
       isSupported: isMutationObserverSupported,
       createStream: (el) => mutationObserverStream(el, streamOpts),
-      debounceMs: observerOptions.debounceMs,
-      throttleMs: observerOptions.throttleMs,
       immediate,
     });
 
