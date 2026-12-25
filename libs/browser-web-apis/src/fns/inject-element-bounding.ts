@@ -4,6 +4,7 @@ import {
   ElementRef,
   inject,
   isSignal,
+  NgZone,
   PLATFORM_ID,
   signal,
   type Signal,
@@ -13,7 +14,14 @@ import { assertInjector, type InjectorOptions, WINDOW } from '@angular-helpers/c
 
 import { type ElementInput } from '../interfaces/common.types';
 import { isResizeObserverSupported } from '../utils/resize-observer.utils';
-import { injectEventListener } from './inject-event-listener';
+import {
+  type BoundingRectSnapshot,
+  type ElementBoundingSubscriber,
+  getElementBoundingCoordinator,
+  rectsEqual,
+  snapshotDomRect,
+  ZERO_BOUNDING_RECT,
+} from './element-bounding-coordinator.internal';
 
 /**
  * Configuration options for `injectElementBounding`.
@@ -35,6 +43,18 @@ export interface ElementBoundingOptions extends InjectorOptions {
    * Compute bounds immediately when the element is available. Defaults to `true`.
    */
   immediate?: boolean;
+  /**
+   * Coalesce rapid `scroll`, `resize`, and `ResizeObserver` triggers into at most one
+   * `requestAnimationFrame` read/write batch per `Window`. Defaults to `true`.
+   * Set to `false` for synchronous updates inside each event tick.
+   */
+  coalesce?: boolean;
+  /**
+   * Register shared window listeners, `ResizeObserver`, and animation-frame scheduling outside
+   * `NgZone` when `NgZone` is available, re-entering `NgZone` once per flushed frame only when
+   * coordinates change. Defaults to `true`.
+   */
+  runOutsideAngular?: boolean;
 }
 
 /**
@@ -62,7 +82,12 @@ function resolveElement(input: ElementInput): Element | null {
 
 /**
  * Tracks reactive `DOMRect` coordinates and dimensions of an element by combining
- * `ResizeObserver` with passive window `scroll` and `resize` listeners.
+ * `ResizeObserver` with shared passive window `scroll` and `resize` listeners.
+ *
+ * By default, window listeners, `ResizeObserver`, and `requestAnimationFrame` batching run
+ * outside `NgZone`, reading all dirty elements in one pass per frame and entering `NgZone`
+ * at most once when coordinates change. Callers that require synchronous per-event updates
+ * can opt out via `{ coalesce: false }` or `{ runOutsideAngular: false }`.
  *
  * Supports static elements, `ElementRef`, and reactive `Signal` targets.
  * SSR-safe: returns zeros for all coordinates and a no-op `update()` on the server.
@@ -75,12 +100,15 @@ export function injectElementBounding(
     const platformId = inject(PLATFORM_ID);
     const win = inject(WINDOW);
     const destroyRef = inject(DestroyRef);
-    const isBrowser = isPlatformBrowser(platformId);
+    const isBrowser = isPlatformBrowser(platformId) && !!win;
+    const ngZone = isBrowser ? inject(NgZone, { optional: true }) : null;
 
     const reset = options?.reset ?? true;
     const windowResize = options?.windowResize ?? true;
     const windowScroll = options?.windowScroll ?? true;
     const immediate = options?.immediate ?? true;
+    const coalesce = options?.coalesce !== false;
+    const runOutsideAngular = options?.runOutsideAngular !== false;
 
     const x = signal(0);
     const y = signal(0);
@@ -91,15 +119,34 @@ export function injectElementBounding(
     const width = signal(0);
     const height = signal(0);
 
-    const resetValues = (): void => {
-      x.set(0);
-      y.set(0);
-      top.set(0);
-      right.set(0);
-      bottom.set(0);
-      left.set(0);
-      width.set(0);
-      height.set(0);
+    let lastRect: BoundingRectSnapshot = ZERO_BOUNDING_RECT;
+
+    const applyRect = (next: BoundingRectSnapshot): void => {
+      lastRect = next;
+      x.set(next.x);
+      y.set(next.y);
+      top.set(next.top);
+      right.set(next.right);
+      bottom.set(next.bottom);
+      left.set(next.left);
+      width.set(next.width);
+      height.set(next.height);
+    };
+
+    const readIfChanged = (): BoundingRectSnapshot | null => {
+      const el = resolveElement(target);
+      if (!el) {
+        if (reset && !rectsEqual(lastRect, ZERO_BOUNDING_RECT)) {
+          return ZERO_BOUNDING_RECT;
+        }
+        return null;
+      }
+
+      const next = snapshotDomRect(el.getBoundingClientRect());
+      if (rectsEqual(lastRect, next)) {
+        return null;
+      }
+      return next;
     };
 
     const update = (): void => {
@@ -107,42 +154,52 @@ export function injectElementBounding(
         return;
       }
 
-      const el = resolveElement(target);
-      if (!el) {
-        if (reset) {
-          resetValues();
-        }
-        return;
+      const next = readIfChanged();
+      if (next !== null) {
+        applyRect(next);
       }
-
-      const rect = el.getBoundingClientRect();
-      x.set(rect.x);
-      y.set(rect.y);
-      top.set(rect.top);
-      right.set(rect.right);
-      bottom.set(rect.bottom);
-      left.set(rect.left);
-      width.set(rect.width);
-      height.set(rect.height);
     };
 
     if (isBrowser) {
-      if (windowScroll) {
-        injectEventListener(win, 'scroll', update, { capture: true, passive: true });
-      }
-      if (windowResize) {
-        injectEventListener(win, 'resize', update, { passive: true });
-      }
+      const coordinator = getElementBoundingCoordinator(win);
+      const subscriber: ElementBoundingSubscriber = {
+        windowScroll,
+        windowResize,
+        coalesce,
+        runOutsideAngular,
+        ngZone,
+        readIfChanged,
+        apply: applyRect,
+      };
+
+      const unsubscribe = coordinator.subscribe(subscriber);
+      destroyRef.onDestroy(unsubscribe);
 
       const observeElement = (el: Element): (() => void) => {
         if (!isResizeObserverSupported()) {
           return () => {};
         }
 
-        const ro = new ResizeObserver(() => {
-          update();
-        });
-        ro.observe(el);
+        const observerOutsideZone = runOutsideAngular && ngZone !== null;
+        const onResizeEntry = (): void => {
+          if (coalesce) {
+            coordinator.schedule(subscriber);
+          } else {
+            coordinator.flushSubscriber(subscriber, observerOutsideZone);
+          }
+        };
+
+        let ro: ResizeObserver;
+        if (observerOutsideZone) {
+          ro = ngZone.runOutsideAngular(() => {
+            const observer = new ResizeObserver(onResizeEntry);
+            observer.observe(el);
+            return observer;
+          });
+        } else {
+          ro = new ResizeObserver(onResizeEntry);
+          ro.observe(el);
+        }
 
         return () => {
           ro.unobserve(el);
@@ -154,8 +211,8 @@ export function injectElementBounding(
         effect((onCleanup) => {
           const el = resolveElement(target);
           if (!el) {
-            if (reset) {
-              resetValues();
+            if (reset && !rectsEqual(lastRect, ZERO_BOUNDING_RECT)) {
+              applyRect(ZERO_BOUNDING_RECT);
             }
             return;
           }
