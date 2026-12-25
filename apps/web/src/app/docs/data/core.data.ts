@@ -442,15 +442,16 @@ export class CounterDiffComponent {
     id: 'signal-method',
     name: 'signalMethod',
     description:
-      'Creates a typed side-effect runner that accepts either a plain value or a reactive `Signal<Input>`. When invoked with a signal, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
+      'Creates a typed side-effect runner that accepts a plain value, a reactive `Signal<Input>`, or a computation getter function `() => Input`. When invoked with a signal or getter, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     notes: [
-      'SSR safe: skips effect scheduling and side effects when not running in a browser platform.',
-      'Each invocation returns a SignalMethodRef with a destroy() method to stop tracking that individual signal.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server for browser-only side effects.',
+      'Accepts plain values, Signal<Input>, and multi-signal computation getter functions () => Input tracked inside effect().',
+      'Each invocation returns a SignalMethodRef with a destroy() method to stop tracking that individual signal or getter.',
       'Calling runner.destroy() stops all active reactive effects created by the signalMethod.',
       'Executes processingFn inside untracked() so nested signal reads do not create unintended dependencies.',
     ],
@@ -460,7 +461,7 @@ export class CounterDiffComponent {
         signature:
           'signalMethod<Input>(processingFn: (input: Input) => void, options?: SignalMethodOptions): SignalMethod<Input>',
         description:
-          'Creates a callable side-effect runner accepting plain values or Signal<Input> with automatic lifecycle cleanup.',
+          'Creates a callable side-effect runner accepting plain values, Signal<Input>, or () => Input getters with automatic lifecycle cleanup.',
         returns: 'SignalMethod<Input>',
       },
       {
@@ -501,8 +502,8 @@ export class AnalyticsTrackerComponent {
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     notes: [
-      'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically ignored.',
-      'SSR safe: mutate() resolves to undefined without invoking mutationFn on the server.',
+      'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically aborted and ignored.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server and resolve undefined.',
       'Supports initialValue, custom equal comparator, and lifecycle callbacks (onSuccess, onError, onSettled).',
       'Status transitions through idle -> pending -> success | error.',
     ],
@@ -1163,7 +1164,7 @@ export class BreadcrumbComponent {
     id: 'rx-method',
     name: 'rxMethod',
     description:
-      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<T>`, or RxJS `Observable<T>` triggers with automatic `DestroyRef` cleanup.',
+      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<Input>`, computation getter functions `() => Input`, or RxJS `Observable<Input>` triggers routed through one shared `Subject<Input>` with automatic `DestroyRef` cleanup.',
     scope: 'provided',
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
@@ -1171,17 +1172,17 @@ export class BreadcrumbComponent {
     category: 'signals',
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
-      'Compose with RxJS pipe(...) operators such as debounceTime, switchMap, exhaustMap, and tap.',
-      'SSR safe: skips subscriptions and effect scheduling when running on the server.',
-      'Returns an RxMethodRef with destroy() for per-invocation cancellation, plus a top-level destroy() method.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip subscriptions and effect scheduling on the server.',
+      'Routes plain values, Signal<Input>, () => Input getters, and Observable<Input> inputs through one shared Subject<Input> so switchMap and exhaustMap coordinate across invocations.',
+      'Returns an RxMethodRef with destroy() to stop that invocation without tearing down the shared pipeline, plus a top-level destroy() method.',
     ],
     methods: [
       {
         name: 'rxMethod',
         signature:
-          'rxMethod<Input>(generator: (source$: Observable<Input>) => Observable<unknown>, options?: { injector?: Injector }): RxMethod<Input>',
+          'rxMethod<Input>(generator: (source$: Observable<Input>) => Observable<unknown>, options?: RxMethodOptions): RxMethod<Input>',
         description:
-          'Creates a callable reactive method that pipes plain values, Signals, or Observables through an RxJS operator chain.',
+          'Creates a callable reactive method that routes plain values, Signals, () => Input getters, or Observables through one shared RxJS operator pipeline.',
         returns: 'RxMethod<Input>',
       },
       {
@@ -1225,7 +1226,7 @@ export class SearchStore {
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Calling mutate() while a request is in flight, calling reset(), or destroying the owning DestroyRef unsubscribes from the active Observable and aborts the active AbortSignal.',
-      'SSR safe: skips mutation execution when not running in a browser platform.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip mutation execution on the server.',
     ],
     methods: [
       {
