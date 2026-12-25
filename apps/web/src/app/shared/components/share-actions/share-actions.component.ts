@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 
@@ -16,6 +17,7 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         [href]="linkedInShareUrl()"
         target="_blank"
         rel="noopener noreferrer"
+        (click)="onLinkedInShareClick()"
         [class]="linkedInClass()"
         [attr.aria-label]="'Share on LinkedIn: ' + title()"
         data-testid="share-linkedin"
@@ -52,6 +54,7 @@ export class ShareActionsComponent {
   readonly copied = signal(false);
 
   private readonly router = inject(Router, { optional: true });
+  private readonly analytics = inject(AnalyticsService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,6 +119,20 @@ export class ShareActionsComponent {
     });
   }
 
+  protected onLinkedInShareClick(): void {
+    const props: Record<string, string> = {
+      channel: 'linkedin',
+      title: this.title(),
+      subject: this.subject().trim() || 'page',
+      url: this.canonicalUrl(),
+    };
+    const campaign = this.utmCampaign().trim();
+    if (campaign) {
+      props['campaign'] = campaign;
+    }
+    this.analytics.trackEvent('share_linkedin', props);
+  }
+
   copyLink(): void {
     const targetUrl = this.canonicalUrl();
     if (!targetUrl) return;
@@ -126,6 +143,12 @@ export class ShareActionsComponent {
         .then(() => {
           this.copied.set(true);
           const subj = this.subject().trim() || 'page';
+          this.analytics.trackEvent('share_copy_link', {
+            channel: 'copy_link',
+            title: this.title(),
+            subject: subj,
+            url: targetUrl,
+          });
           const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
           this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
           if (this.copyResetTimer !== null) {

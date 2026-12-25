@@ -5,6 +5,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoHomeComponent } from './demo-home.component';
 import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
 import { PACKAGES } from '../../core/config/packages.data';
+import { AnalyticsService } from '../../core/services/analytics.service';
 import { PackageManagerService } from '../../core/services/package-manager.service';
 
 describe('DemoHomeComponent', () => {
@@ -105,6 +106,9 @@ describe('DemoHomeComponent', () => {
     ) as HTMLButtonElement;
     expect(copyBtn).toBeTruthy();
 
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
     copyBtn.click();
     await Promise.resolve();
     fixture.detectChanges();
@@ -114,6 +118,11 @@ describe('DemoHomeComponent', () => {
     expect(announceMock).toHaveBeenCalledWith(
       'pnpm install command for Browser Web APIs copied to clipboard',
     );
+    expect(trackEventSpy).toHaveBeenCalledWith('copy_install_command', {
+      package: '@angular-helpers/browser-web-apis',
+      package_manager: 'pnpm',
+      source: 'demo-home',
+    });
 
     // Clicking again before timeout clears previous timer cleanly
     copyBtn.click();
