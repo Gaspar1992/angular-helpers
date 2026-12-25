@@ -2,8 +2,15 @@
 import '@angular/compiler';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, HttpContext } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import {
+  HttpClient,
+  HttpContext,
+  HttpEventType,
+  HttpResponse,
+  type HttpDownloadProgressEvent,
+  type HttpEvent,
+} from '@angular/common/http';
+import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 
 import { getRequestBodySize } from './worker-http-backend';
 import {
@@ -346,6 +353,309 @@ describe('WorkerHttpBackend', () => {
         globalThis.RegExp = OriginalRegExp;
         sortSpy.mockRestore();
       }
+    });
+  });
+
+  describe('streamed text download progress', () => {
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      delete (globalThis as any).Worker;
+    });
+
+    function installStreamingWorker(
+      buildMessages: (requestId: string, payload: { url?: string } | undefined) => unknown[],
+    ): void {
+      class StreamingFakeWorker {
+        private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+
+        addEventListener(type: string, listener: (event: unknown) => void): void {
+          if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+          this.listeners.get(type)!.add(listener);
+        }
+
+        removeEventListener(type: string, listener: (event: unknown) => void): void {
+          this.listeners.get(type)?.delete(listener);
+        }
+
+        postMessage(data: any): void {
+          const requests =
+            data.type === 'batch'
+              ? (data.messages || []).filter((m: any) => m.type === 'request')
+              : data.type === 'request'
+                ? [data]
+                : [];
+          for (const reqMsg of requests) {
+            queueMicrotask(() => {
+              const messages = buildMessages(reqMsg.requestId, reqMsg.payload);
+              for (const msg of messages) {
+                for (const listener of this.listeners.get('message') ?? []) {
+                  listener({ data: msg });
+                }
+              }
+            });
+          }
+        }
+
+        terminate(): void {
+          this.listeners.clear();
+        }
+      }
+
+      (globalThis as any).Worker = StreamingFakeWorker;
+    }
+
+    it('accumulates incremental partialTextDelta chunks into cumulative HttpDownloadProgressEvent.partialText', async () => {
+      installStreamingWorker((requestId, payload) => [
+        { type: 'event', requestId, event: { kind: 'sent' } },
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'response-header',
+            status: 200,
+            statusText: 'OK',
+            headers: { 'content-type': ['text/plain; charset=utf-8'], 'content-length': ['21'] },
+            url: payload?.url ?? '',
+          },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'download-progress',
+            loaded: 7,
+            total: 21,
+            partialTextDelta: 'line 1\n',
+          },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'download-progress',
+            loaded: 9,
+            total: 21,
+            partialTextDelta: '',
+          },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'download-progress',
+            loaded: 21,
+            total: 21,
+            partialTextDelta: 'line 2 🌍\n',
+          },
+        },
+        {
+          type: 'batch-response',
+          responses: [
+            {
+              type: 'response',
+              requestId,
+              result: {
+                status: 200,
+                statusText: 'OK',
+                headers: { 'content-type': ['text/plain; charset=utf-8'] },
+                body: 'line 1\nline 2 🌍\n',
+                url: payload?.url ?? '',
+              },
+            },
+          ],
+        },
+      ]);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const events: HttpEvent<string>[] = await lastValueFrom(
+        http
+          .get('/api/stream.txt', {
+            responseType: 'text',
+            reportProgress: true,
+            observe: 'events',
+          })
+          .pipe(toArray()),
+      );
+
+      const progressEvents = events.filter(
+        (ev): ev is HttpDownloadProgressEvent => ev.type === HttpEventType.DownloadProgress,
+      );
+      expect(progressEvents).toEqual([
+        { type: HttpEventType.DownloadProgress, loaded: 7, total: 21, partialText: 'line 1\n' },
+        { type: HttpEventType.DownloadProgress, loaded: 9, total: 21, partialText: 'line 1\n' },
+        {
+          type: HttpEventType.DownloadProgress,
+          loaded: 21,
+          total: 21,
+          partialText: 'line 1\nline 2 🌍\n',
+        },
+      ]);
+
+      const finalResponse = events.find(
+        (ev): ev is HttpResponse<string> => ev instanceof HttpResponse,
+      );
+      expect(finalResponse?.body).toBe('line 1\nline 2 🌍\n');
+    });
+
+    it('resets accumulated partialText when a worker retry emits sent or response-header', async () => {
+      installStreamingWorker((requestId, payload) => [
+        // Attempt 1 fails mid-stream
+        { type: 'event', requestId, event: { kind: 'sent' } },
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'response-header',
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            url: payload?.url ?? '',
+          },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 6, partialTextDelta: 'stale-' },
+        },
+        // Attempt 2 starts with 'sent'
+        { type: 'event', requestId, event: { kind: 'sent' } },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 5, partialTextDelta: 'retry' },
+        },
+        // Attempt 3 resets via 'response-header' without 'sent'
+        {
+          type: 'event',
+          requestId,
+          event: {
+            kind: 'response-header',
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            url: payload?.url ?? '',
+          },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 6, partialTextDelta: 'fresh-' },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 8, partialTextDelta: 'ok' },
+        },
+        {
+          type: 'batch-response',
+          responses: [
+            {
+              type: 'response',
+              requestId,
+              result: {
+                status: 200,
+                statusText: 'OK',
+                headers: {},
+                body: 'fresh-ok',
+                url: payload?.url ?? '',
+              },
+            },
+          ],
+        },
+      ]);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const events = await lastValueFrom(
+        http
+          .get('/api/retry-stream.txt', {
+            responseType: 'text',
+            reportProgress: true,
+            observe: 'events',
+          })
+          .pipe(toArray()),
+      );
+
+      const progressTexts = events
+        .filter((ev): ev is HttpDownloadProgressEvent => ev.type === HttpEventType.DownloadProgress)
+        .map((ev) => ev.partialText);
+
+      expect(progressTexts).toEqual(['stale-', 'retry', 'fresh-', 'fresh-ok']);
+    });
+
+    it('supports legacy partialText progress events without partialTextDelta', async () => {
+      installStreamingWorker((requestId, payload) => [
+        { type: 'event', requestId, event: { kind: 'sent' } },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 6, partialText: 'legacy' },
+        },
+        {
+          type: 'event',
+          requestId,
+          event: { kind: 'download-progress', loaded: 11, partialText: 'legacy-done' },
+        },
+        {
+          type: 'batch-response',
+          responses: [
+            {
+              type: 'response',
+              requestId,
+              result: {
+                status: 200,
+                statusText: 'OK',
+                headers: {},
+                body: 'legacy-done',
+                url: payload?.url ?? '',
+              },
+            },
+          ],
+        },
+      ]);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const events = await lastValueFrom(
+        http
+          .get('/api/legacy-stream.txt', {
+            responseType: 'text',
+            reportProgress: true,
+            observe: 'events',
+          })
+          .pipe(toArray()),
+      );
+
+      const progressTexts = events
+        .filter((ev): ev is HttpDownloadProgressEvent => ev.type === HttpEventType.DownloadProgress)
+        .map((ev) => ev.partialText);
+
+      expect(progressTexts).toEqual(['legacy', 'legacy-done']);
     });
   });
 });
