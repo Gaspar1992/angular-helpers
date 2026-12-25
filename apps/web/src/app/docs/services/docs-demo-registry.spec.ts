@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { resolveDocsDemo, type DocsDemoSection } from './docs-demo-registry';
+import { DEMO_ROUTES } from '../../demo/demo.routes';
+import { DEMO_REGISTRY } from '../../demo/shared/demo-registry';
+import {
+  BROWSER_WEB_API_DEMO_COUNT,
+  getRegisteredDocsDemoEntries,
+  resolveDocsDemo,
+  type DocsDemoSection,
+} from './docs-demo-registry';
 import { WorkerHttpDemoLogService } from '../../demo/worker-http/shared/log.service';
 
 const ALL_21_BROWSER_API_DEMO_IDS = [
@@ -205,5 +212,41 @@ describe('docs-demo-registry', () => {
     const geoLoaded = await geoEntry!.load();
     expect(geoLoaded.component.name).toBe('GeolocationDemoComponent');
     expect(geoLoaded.providers?.length).toBeGreaterThan(0);
+  });
+
+  it('maps every registered entry to a valid DEMO_ROUTES path and a matching DEMO_REGISTRY anchorId', () => {
+    expect(BROWSER_WEB_API_DEMO_COUNT).toBe(21);
+
+    const demoChildPaths = new Set(
+      (DEMO_ROUTES[0]?.children ?? [])
+        .map((route) => route.path)
+        .filter((path): path is string => Boolean(path && path !== '**'))
+        .map((path) => `/demo/${path}`),
+    );
+    const validCardIds = new Set(DEMO_REGISTRY.map((demo) => demo.id));
+
+    const entries = getRegisteredDocsDemoEntries();
+    expect(entries.length).toBeGreaterThanOrEqual(80);
+
+    for (const entry of entries) {
+      expect(
+        demoChildPaths.has(entry.demoRoute),
+        `Invalid demoRoute "${entry.demoRoute}" for ${entry.section}/${entry.id}`,
+      ).toBe(true);
+      expect(
+        validCardIds.has(entry.anchorId),
+        `Missing card anchorId "${entry.anchorId}" in DEMO_REGISTRY for ${entry.section}/${entry.id}`,
+      ).toBe(true);
+    }
+
+    // Verify all 6 split Security doc routes map to their exact standalone routes
+    for (const id of ['jwt', 'hibp', 'csrf', 'sensitive-clipboard', 'security-validators']) {
+      const entry = resolveDocsDemo('security', id);
+      expect(entry?.demoRoute).toBe('/demo/security-utilities');
+      expect(entry?.anchorId).toBe(id);
+    }
+    const signalFormsEntry = resolveDocsDemo('security', 'signal-forms-validators');
+    expect(signalFormsEntry?.demoRoute).toBe('/demo/security-signal-forms');
+    expect(signalFormsEntry?.anchorId).toBe('signal-forms-validators');
   });
 });

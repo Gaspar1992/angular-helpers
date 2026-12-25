@@ -15,6 +15,7 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import {
   DEFAULT_YJS_DOC_CONTENT,
@@ -140,6 +141,7 @@ export { YJS_HYDRATION_TIMEOUT_MS };
 export class YjsDemoComponent {
   protected readonly yjs = inject(YjsDocService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly deepLink = inject(DemoDeepLinkService);
 
   private readonly indexeddbWidget = viewChild(YjsIndexeddbWidgetComponent);
   private readonly awarenessWidget = viewChild.required(YjsAwarenessWidgetComponent);
@@ -153,6 +155,8 @@ export class YjsDemoComponent {
   }
 
   constructor() {
+    this.deepLink.connect({ section: 'yjs' });
+
     effect(() => {
       const idbWidget = this.indexeddbWidget();
       if (!idbWidget || !idbWidget.hydrationSettled() || this.hasSeededDefaultText) {

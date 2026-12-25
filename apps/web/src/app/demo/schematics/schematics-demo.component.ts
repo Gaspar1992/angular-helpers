@@ -3,6 +3,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SCHEMATICS_SNIPPETS } from './schematics.snippets';
 
@@ -309,12 +310,21 @@ function toPascalCase(dasherized: string): string {
 export class SchematicsDemoComponent {
   protected readonly snippets = SCHEMATICS_SNIPPETS;
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly deepLink = inject(DemoDeepLinkService);
 
   protected readonly schematicTabs: ReadonlyArray<{ id: SchematicKind; label: string }> = [
     { id: 'ng-add', label: 'ng-add' },
     { id: 'api-service', label: 'api-service' },
     { id: 'signal-store', label: 'signal-store' },
   ];
+
+  constructor() {
+    this.deepLink.connect({
+      section: 'schematics',
+      validTabs: this.schematicTabs.map((t) => t.id),
+      onTabSelect: (tab) => this.selectSchematic(tab as SchematicKind),
+    });
+  }
 
   protected readonly apiPresets: readonly ApiPreset[] = [
     'geolocation',

@@ -10,6 +10,7 @@ import { WorkerVsHttpClientCardComponent } from './cards/worker-vs-httpclient-ca
 import { StreamsPolyfillCardComponent } from './cards/streams-polyfill-card.component';
 import { WorkerHttpDemoLogService } from './shared/log.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 
 @Component({
@@ -197,7 +198,12 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 })
 export class WorkerHttpDemoComponent {
   private readonly logService = inject(WorkerHttpDemoLogService);
+  private readonly deepLink = inject(DemoDeepLinkService);
   protected readonly logs = this.logService.logs;
+
+  constructor() {
+    this.deepLink.connect({ section: 'worker-http' });
+  }
 
   clearLogs(): void {
     this.logService.clear();

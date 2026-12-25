@@ -9,8 +9,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { BROWSER_WEB_API_DEMO_COUNT } from '../../docs/services/docs-demo-registry';
 import { PageVisibilityDemoComponent } from '../services/page-visibility/page-visibility-demo.component';
 import { NetworkInformationDemoComponent } from '../services/network-information/network-information-demo.component';
 import { ResizeObserverDemoComponent } from '../services/resize-observer/resize-observer-demo.component';
@@ -33,6 +33,7 @@ import { NotificationDemoComponent } from '../services/notification/notification
 import { EyeDropperDemoComponent } from '../services/eye-dropper/eye-dropper-demo.component';
 import { IdleDetectorDemoComponent } from '../services/idle-detector/idle-detector-demo.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -75,7 +76,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
           icon="🌐"
           eyebrow="@angular-helpers/browser-web-apis"
           title="Browser Web APIs"
-          subtitle="Interactive demonstrations of 18 native Web APIs powered by Angular signals."
+          [subtitle]="heroSubtitle"
           [tags]="[
             { label: 'Angular 22+', tone: 'primary' },
             { label: 'Signals', tone: 'secondary' },
@@ -536,10 +537,12 @@ export class BrowserApisComponent {
    */
   readonly embedded = input<boolean>(false);
 
-  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly deepLink = inject(DemoDeepLinkService);
   private readonly tabListRef = viewChild<ElementRef<HTMLElement>>('tabList');
+
+  protected readonly heroSubtitle = `Interactive demonstrations of ${BROWSER_WEB_API_DEMO_COUNT} native Web APIs powered by Angular signals.`;
 
   activeTab = signal<DemoTab>('observers');
   protected readonly canScrollLeft = signal(false);
@@ -555,12 +558,14 @@ export class BrowserApisComponent {
   ];
 
   constructor() {
-    this.route?.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const tab = params.get('tab');
-      if (tab && this.tabs.some((item) => item.id === tab)) {
+    this.deepLink.connect({
+      section: 'browser-web-apis',
+      validTabs: this.tabs.map((item) => item.id),
+      onTabSelect: (tab) => {
         this.activeTab.set(tab as DemoTab);
         this.scrollActiveTabIntoView();
-      }
+      },
+      enabled: () => !this.embedded(),
     });
 
     afterNextRender(() => {

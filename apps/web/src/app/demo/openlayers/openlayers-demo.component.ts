@@ -31,6 +31,7 @@ import { DemoCityCardComponent } from './components/demo-city-card.component';
 import { FeatureInspectorComponent } from './components/feature-inspector.component';
 import { MapTelemetryComponent } from './components/map-telemetry.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoFieldComponent } from '../shared/demo-field.component';
 import {
   OpenLayersMapController,
@@ -83,6 +84,7 @@ export class OpenLayersDemoComponent {
   private readonly mapService = this.mapController.mapService;
   private readonly popupService = inject(OlPopupService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly deepLink = inject(DemoDeepLinkService);
   readonly interactionService = this.mapController.interactionService;
   private readonly stateService = this.mapController.stateService;
   readonly timeSvc = this.mapController.timeSvc;
@@ -135,6 +137,8 @@ export class OpenLayersDemoComponent {
   readonly layerSwitcherItems = this.mapController.layerSwitcherItems;
 
   constructor() {
+    this.deepLink.connect({ section: 'openlayers' });
+
     this.destroyRef.onDestroy(() => {
       this.stopFpsLoop();
     });

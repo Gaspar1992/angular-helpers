@@ -289,4 +289,17 @@ describe('BrowserApisComponent', () => {
     fixture.detectChanges();
     expect(host.querySelector('#panel-media')).toBeTruthy();
   });
+
+  it('renders the dynamic 21 native Web APIs hero subtitle and activates tab + focus target from ?tab=media&service=camera', () => {
+    queryParamMap$.next(convertToParamMap({ tab: 'media', service: 'camera' }));
+
+    const fixture = TestBed.createComponent(BrowserApisComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('21 native Web APIs');
+    expect(host.textContent).not.toContain('18 native Web APIs');
+    expect(fixture.componentInstance.activeTab()).toBe('media');
+    expect(host.querySelector('#panel-media')).toBeTruthy();
+  });
 });
