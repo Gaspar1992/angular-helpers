@@ -23,6 +23,7 @@ import {
   collectCardSnippets,
   collectLinkedInSnippets,
   collectPackageReadmeSnippets,
+  collectRootReadmeSnippets,
   extractTsSnippetsFromMarkdown,
   typeCheckSnippets,
 } from './validate-social-snippets.mjs';
@@ -620,6 +621,7 @@ export function validateContentBank({
   includeCards = false,
   includeBlogs = false,
   includePackageReadmes = false,
+  includeRootReadmes = includePackageReadmes,
   libsDir = path.resolve(repoRoot, 'libs'),
   blogDir = path.resolve('apps/web/public/content/blog'),
   blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
@@ -753,20 +755,35 @@ export function validateContentBank({
   }
 
   if (checkTypeScript) {
-    const snippets = [...collectLinkedInSnippets(rootDir)];
+    const socialSnippets = [...collectLinkedInSnippets(rootDir)];
     if (includeCards) {
-      snippets.push(...collectCardSnippets(cards));
+      socialSnippets.push(...collectCardSnippets(cards));
     }
     if (includeBlogs) {
-      snippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
-    }
-    if (includePackageReadmes) {
-      snippets.push(...collectPackageReadmeSnippets({ libsDir }));
+      socialSnippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
     }
 
-    const tsResult = typeCheckSnippets(snippets);
-    checkedSnippets = tsResult.checkedSnippets;
-    errors.push(...tsResult.errors);
+    const socialResult = typeCheckSnippets(socialSnippets, {
+      repoRoot,
+      useAngularCompiler: false,
+      verbatimModuleSyntax: false,
+    });
+    checkedSnippets += socialResult.checkedSnippets;
+    errors.push(...socialResult.errors);
+
+    const readmeSnippets = [];
+    if (includeRootReadmes) {
+      readmeSnippets.push(...collectRootReadmeSnippets({ repoRoot }));
+    }
+    if (includePackageReadmes) {
+      readmeSnippets.push(...collectPackageReadmeSnippets({ libsDir }));
+    }
+
+    if (readmeSnippets.length > 0) {
+      const readmeTsResult = typeCheckSnippets(readmeSnippets, { repoRoot });
+      checkedSnippets += readmeTsResult.checkedSnippets;
+      errors.push(...readmeTsResult.errors);
+    }
   }
 
   return {

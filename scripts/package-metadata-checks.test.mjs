@@ -6,6 +6,7 @@ import { afterEach, describe, it } from 'node:test';
 import {
   parseAngularMajorRange,
   validatePackageManifestMetadata,
+  validatePackageReadmeExports,
   validatePackageReadmeVersion,
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
@@ -163,6 +164,90 @@ describe('validatePackageManifestMetadata', () => {
     const result = validatePackageManifestMetadata('testing', root);
     assert.equal(result.ok, true);
     assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when keywords contains duplicate entries', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/core/package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        description: 'Public Angular core utilities',
+        homepage: 'https://gaspar1992.github.io/angular-helpers/docs/core',
+        keywords: ['angular', 'forms', 'signals', 'Forms'],
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+        },
+      }),
+    );
+
+    const result = validatePackageManifestMetadata('core', root);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join('\n'), /duplicate keyword/i);
+    assert.match(result.errors.join('\n'), /forms/i);
+  });
+});
+
+describe('validatePackageReadmeExports', () => {
+  it('passes when all public secondary entry points are documented and ignores excluded entries', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/openlayers/package.json',
+      JSON.stringify({
+        name: '@angular-helpers/openlayers',
+        exports: {
+          '.': './src/public-api.ts',
+          './core': './core/src/index.ts',
+          './layers': './layers/src/index.ts',
+          './webgl': './webgl/src/index.ts',
+          './testing': './testing/src/public-api.ts',
+        },
+      }),
+    );
+    writeFile(
+      root,
+      'libs/openlayers/README.md',
+      [
+        '# @angular-helpers/openlayers',
+        '',
+        '| Entry Point | Description |',
+        '| `@angular-helpers/openlayers/layers` | Vector layers |',
+        '| `@angular-helpers/openlayers/webgl` | WebGL vector layer |',
+      ].join('\n'),
+    );
+
+    const result = validatePackageReadmeExports('openlayers', root);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when an exported public secondary entry point is missing from README.md', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/browser-web-apis/package.json',
+      JSON.stringify({
+        name: '@angular-helpers/browser-web-apis',
+        exports: {
+          '.': './src/public-api.ts',
+          './a11y': './a11y/src/index.ts',
+          './experimental': './experimental/src/index.ts',
+        },
+      }),
+    );
+    writeFile(
+      root,
+      'libs/browser-web-apis/README.md',
+      '# @angular-helpers/browser-web-apis\n\nNo secondary entry points listed yet.\n',
+    );
+
+    const result = validatePackageReadmeExports('browser-web-apis', root);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join('\n'), /@angular-helpers\/browser-web-apis\/a11y/);
+    assert.doesNotMatch(result.errors.join('\n'), /experimental/);
   });
 });
 
