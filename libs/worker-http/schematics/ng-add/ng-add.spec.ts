@@ -124,9 +124,49 @@ describe('worker-http ng-add schematic', () => {
     const workerFile = resultTree.readContent('src/app/custom/my.worker.ts');
     expect(workerFile).toContain('/// <reference lib="webworker" />');
     expect(workerFile).toContain('@angular-helpers/worker-http/interceptors');
-    expect(workerFile).toContain('createWorkerPipeline([])');
+    expect(workerFile).toContain('createConfigurableWorkerPipeline()');
+    expect(workerFile).not.toContain('createWorkerPipeline([])');
     expect(workerFile).not.toContain('@angular-helpers/worker-http/backend');
     expect(workerFile).not.toContain('createWorkerMessageLoop');
+  });
+
+  it('skips scheduling package installation when skipInstall is true', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree();
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(runner.tasks.some((task) => task.name === 'node-package')).toBe(false);
+
+    const defaultRunner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    await defaultRunner.runSchematic('ng-add', {}, createWorkspaceTree());
+    expect(defaultRunner.tasks.some((task) => task.name === 'node-package')).toBe(true);
+  });
+
+  it('scaffolds createConfigurableWorkerPipeline() in the inline fallback when template file is missing', async () => {
+    const distSchematicsDir = path.dirname(collectionPath);
+    const tempDir = fs.mkdtempSync(
+      path.join(path.dirname(distSchematicsDir), '.schematics-fallback-test-'),
+    );
+    try {
+      fs.cpSync(distSchematicsDir, tempDir, { recursive: true });
+      fs.rmSync(path.join(tempDir, 'ng-add', 'files'), { recursive: true, force: true });
+
+      const fallbackRunner = new SchematicTestRunner(
+        '@angular-helpers/worker-http',
+        path.join(tempDir, 'collection.json'),
+      );
+      const resultTree = await fallbackRunner.runSchematic(
+        'ng-add',
+        { skipInstall: true },
+        createWorkspaceTree(),
+      );
+
+      const workerFile = resultTree.readContent('src/app/workers/http-api.worker.ts');
+      expect(workerFile).toContain('createConfigurableWorkerPipeline()');
+      expect(workerFile).not.toContain('createWorkerPipeline([])');
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it('preserves existing webWorkerTsConfig values in angular.json', async () => {

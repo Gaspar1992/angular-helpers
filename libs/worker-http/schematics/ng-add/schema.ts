@@ -18,4 +18,10 @@ export interface Schema {
    * @default false
    */
   installEsbuildPlugin?: boolean;
+
+  /**
+   * Skip scheduling package installation.
+   * @default false
+   */
+  skipInstall?: boolean;
 }
