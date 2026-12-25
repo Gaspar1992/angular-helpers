@@ -1,4 +1,4 @@
-import { Component, inject, signal, ElementRef, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, ElementRef, viewChild } from '@angular/core';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.directive';
 
@@ -18,7 +18,7 @@ import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.dir
           type="button"
           id="version-combobox-trigger"
           role="combobox"
-          aria-label="Select Angular documentation version"
+          [attr.aria-label]="triggerAriaLabel()"
           aria-haspopup="listbox"
           [attr.aria-expanded]="isOpen()"
           [attr.aria-controls]="isOpen() ? 'version-listbox' : null"
@@ -37,7 +37,7 @@ import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.dir
           <ul
             id="version-listbox"
             role="listbox"
-            aria-labelledby="version-combobox-trigger"
+            aria-label="Angular documentation versions"
             class="surface-elevated absolute right-0 mt-2 w-48 z-50 rounded-xl py-1 focus:outline-none"
           >
             @for (option of options; track option.value; let idx = $index) {
@@ -78,6 +78,10 @@ export class VersionDropdownComponent {
     { value: AngularVersion.v22, label: 'Angular v22' },
     { value: AngularVersion.v21, label: 'Angular v21' },
   ];
+
+  protected readonly triggerAriaLabel = computed(
+    () => `Angular ${this.currentVersionDisplay()}, select documentation version`,
+  );
 
   protected currentVersionDisplay() {
     const current = this.versionService.version();

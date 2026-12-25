@@ -35,7 +35,7 @@ interface SwitcherOption {
         type="button"
         id="package-switcher-trigger"
         role="combobox"
-        aria-label="Switch documentation package"
+        [attr.aria-label]="triggerAriaLabel()"
         aria-haspopup="listbox"
         [attr.aria-expanded]="isOpen()"
         [attr.aria-controls]="isOpen() ? 'package-switcher-listbox' : null"
@@ -71,7 +71,7 @@ interface SwitcherOption {
         <ul
           id="package-switcher-listbox"
           role="listbox"
-          aria-labelledby="package-switcher-trigger"
+          aria-label="Documentation packages"
           class="surface-elevated absolute left-0 right-0 mt-1.5 z-50 rounded-xl py-1.5 max-h-[65vh] overflow-y-auto shadow-xl focus:outline-none"
         >
           @for (option of options(); track option.id; let idx = $index) {
@@ -137,6 +137,10 @@ export class PackageSwitcherComponent {
     }
     return this.options().find((o) => o.id === active.id) ?? this.options()[0];
   });
+
+  protected readonly triggerAriaLabel = computed(
+    () => `${this.activeOption().label}, switch documentation package`,
+  );
 
   protected readonly activeDescendantId = computed(() => {
     const opts = this.options();

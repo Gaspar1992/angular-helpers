@@ -15,6 +15,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 export interface CodeTab {
@@ -29,11 +30,7 @@ export interface CodeTab {
 
 @Component({
   selector: 'app-code-window',
-  imports: [RouterLink, RovingFocusDirective],
-  host: {
-    '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'onEscapeKey($event)',
-  },
+  imports: [RouterLink, PopupDismissDirective, RovingFocusDirective],
   template: `
     <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
       <!-- Glossy Top Highlight -->
@@ -130,7 +127,12 @@ export interface CodeTab {
               </svg>
             </button>
 
-            <div #overflowMenuAnchor class="overflow-menu-anchor">
+            <div
+              class="overflow-menu-anchor"
+              [appPopupDismiss]="overflowMenuOpen()"
+              [restoreFocusTarget]="overflowTrigger"
+              (popupDismiss)="closeOverflowMenu(false)"
+            >
               <button
                 #overflowTrigger
                 type="button"
@@ -138,7 +140,7 @@ export interface CodeTab {
                 data-testid="tabs-overflow-trigger"
                 aria-haspopup="menu"
                 [attr.aria-expanded]="overflowMenuOpen()"
-                [attr.aria-controls]="uid + '-overflow-menu'"
+                [attr.aria-controls]="overflowMenuOpen() ? uid + '-overflow-menu' : null"
                 [attr.aria-label]="
                   '+' + hiddenCount() + ' more code tabs, show all ' + tabs().length
                 "
@@ -736,7 +738,6 @@ export class CodeWindowComponent {
   protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
   private readonly tabsContainer = viewChild<ElementRef<HTMLDivElement>>('tabsContainer');
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
-  private readonly overflowMenuAnchor = viewChild<ElementRef<HTMLDivElement>>('overflowMenuAnchor');
   private readonly overflowTrigger = viewChild<ElementRef<HTMLButtonElement>>('overflowTrigger');
   private readonly overflowMenuItems =
     viewChildren<ElementRef<HTMLButtonElement>>('overflowMenuItem');
@@ -844,22 +845,6 @@ export class CodeWindowComponent {
       }
       this.scheduleOverflowMeasure();
     }
-  }
-
-  protected onDocumentClick(event: Event): void {
-    if (!this.overflowMenuOpen()) return;
-    const anchor = this.overflowMenuAnchor()?.nativeElement;
-    const target = event.target;
-    if (anchor && target instanceof Node && anchor.contains(target)) {
-      return;
-    }
-    this.overflowMenuOpen.set(false);
-  }
-
-  protected onEscapeKey(event: Event): void {
-    if (!this.overflowMenuOpen()) return;
-    event.preventDefault();
-    this.closeOverflowMenu(true);
   }
 
   updateOverflowState(): void {
