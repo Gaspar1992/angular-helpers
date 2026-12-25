@@ -6,7 +6,6 @@ import {
   inject,
   input,
   type OnInit,
-  output,
   signal,
 } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
@@ -256,11 +255,8 @@ export class StorageCryptoWidgetComponent implements OnInit {
 
   readonly state = input<StorageCryptoState | undefined>(undefined);
   readonly fps = input<number>(60);
-  readonly rpcEvent = output<StorageCryptoRpcEvent>();
 
-  private readonly fallbackState = new StorageCryptoState(this.workerTransport, (event) =>
-    this.rpcEvent.emit(event),
-  );
+  private readonly fallbackState = new StorageCryptoState(this.workerTransport);
 
   private readonly preHydrationMessage = this.isBrowser
     ? (this.hostEl.nativeElement.querySelector<HTMLTextAreaElement>('#crypto-input')?.value ?? '')
