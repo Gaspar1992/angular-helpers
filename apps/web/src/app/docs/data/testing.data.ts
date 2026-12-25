@@ -14,19 +14,45 @@ export const TESTING_SERVICES: ServiceDoc[] = [
     notes: [
       'Automatically mounts standalone components into a managed test host.',
       'Supports setting input signals directly and intercepting output events.',
-      'Includes query helpers (getByRole, getByText, queryByTestId) similar to Testing Library.',
-      'Fully compatible with Zoneless Angular (Angular 22+).',
+      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText.',
+      'Supports passing queried HTMLElement instances or CSS selectors directly to click() and type() with automatic change detection.',
+      'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 22+).',
     ],
-    methods: [],
-    example: `import { render } from '@angular-helpers/testing';
+    methods: [
+      {
+        name: 'waitFor',
+        signature:
+          'waitFor<T>(callback: () => T | Promise<T>, options?: WaitForOptions): Promise<T>',
+        description:
+          'Polls an assertion or query callback while triggering TestBed.tick() on each cycle until it succeeds or times out.',
+        returns: 'Promise<T>',
+      },
+      {
+        name: 'waitForElementToBeRemoved',
+        signature:
+          'waitForElementToBeRemoved<T>(callback: (() => T) | T, options?: WaitForOptions): Promise<void>',
+        description:
+          'Waits until a previously present element (or query callback result) is removed from the DOM.',
+        returns: 'Promise<void>',
+      },
+    ],
+    example: `import { render, waitFor, waitForElementToBeRemoved } from '@angular-helpers/testing';
 import { UserCardComponent } from './user-card.component';
 
-it('renders user name and handles action', async () => {
-  const { getByText, fixture } = await render(UserCardComponent, {
-    inputs: { name: 'Alice', role: 'Admin' },
-  });
+it('renders user name, handles element events, and awaits async updates', async () => {
+  const { getByText, getByRole, queryByTestId, findByText, click } = await render(
+    UserCardComponent,
+    {
+      inputs: { name: 'Alice', role: 'Admin' },
+    },
+  );
 
   expect(getByText('Alice')).toBeDefined();
+  expect(queryByTestId('error-banner')).toBeNull();
+
+  click(getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(queryByTestId('status')).toBeTruthy());
+  expect(await findByText('Up to date')).toBeDefined();
 });`,
   },
   {
