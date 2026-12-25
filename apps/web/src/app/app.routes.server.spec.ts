@@ -4,6 +4,12 @@ import { serverRoutes } from './app.routes.server';
 import { PUBLIC_DEMO_METADATA } from './demo/config/demo.config';
 
 describe('app.routes.server', () => {
+  it('prerenders the Spanish landing hub at /es', () => {
+    const spanishHubRoute = serverRoutes.find((route) => route.path === 'es');
+    expect(spanishHubRoute).toBeDefined();
+    expect(spanishHubRoute?.renderMode).toBe(RenderMode.Prerender);
+  });
+
   it('keeps demo/library-services on RenderMode.Client', () => {
     const harnessRoute = serverRoutes.find((route) => route.path === 'demo/library-services');
     expect(harnessRoute).toBeDefined();

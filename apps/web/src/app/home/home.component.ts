@@ -556,6 +556,13 @@ export class HomeComponent {
         'Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.',
       keywords:
         'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
+      url: '/',
+      locale: 'en_US',
+      alternates: [
+        { hreflang: 'en', url: '/' },
+        { hreflang: 'es', url: '/es' },
+        { hreflang: 'x-default', url: '/' },
+      ],
     });
   }
 
