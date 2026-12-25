@@ -14,7 +14,11 @@
     "typescript",
     "testing",
     "vitest",
+    "jest",
+    "jasmine",
     "mocks",
+    "forms",
+    "router",
     "signals",
     "zoneless"
   ],
@@ -31,7 +35,9 @@
   },
   "sideEffects": false,
   "exports": {
-    ".": "./src/public-api.ts"
+    ".": "./src/public-api.ts",
+    "./forms": "./forms/src/index.ts",
+    "./router": "./router/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
