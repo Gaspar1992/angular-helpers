@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
+  EXCLUDED_SECONDARY_ENTRY_POINTS,
+  EXCLUDED_SECONDARY_SUBPATHS,
   PUBLISHED_PACKAGES,
+  discoverSecondaryEntryPoints,
   validateContentBank,
   validatePackageReadmes,
 } from './validate-linkedin-content.mjs';
@@ -92,6 +95,7 @@ describe('validate-linkedin-content', () => {
     assert.ok(result.checkedPairs >= 9);
     assert.equal(result.coveredPackages.length, PUBLISHED_PACKAGES.length);
     assert.ok(result.coveredPackages.includes('schematics'));
+    assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
     assert.ok(
       result.checkedSnippets >= 35,
       `Expected >= 35 snippets (including package READMEs), got ${result.checkedSnippets}`,
@@ -819,5 +823,183 @@ describe('validate-linkedin-content', () => {
       result.errors.some((e) => e.includes('Missing live demo URL')),
       `Expected missing live demo URL error, got: ${result.errors.join('; ')}`,
     );
+  });
+
+  it('discovers public secondary entry points from libs/*/package.json exports and skips excluded subpaths', () => {
+    const libsDir = createTempDir();
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+          './router': './router/src/index.ts',
+          './utils': './utils/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+    fs.mkdirSync(path.join(libsDir, 'browser-web-apis'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'browser-web-apis', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/browser-web-apis',
+        exports: {
+          '.': './src/public-api.ts',
+          './a11y': './a11y/src/index.ts',
+          './experimental': './experimental/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    const discovered = discoverSecondaryEntryPoints({
+      libsDir,
+      packages: ['core', 'browser-web-apis'],
+      excludedSubpaths: EXCLUDED_SECONDARY_SUBPATHS,
+      excludedEntryPoints: EXCLUDED_SECONDARY_ENTRY_POINTS,
+    });
+
+    assert.deepEqual(discovered, ['browser-web-apis/a11y', 'core/forms', 'core/router']);
+
+    const withCustomExclusion = discoverSecondaryEntryPoints({
+      libsDir,
+      packages: ['core', 'browser-web-apis'],
+      excludedSubpaths: ['./utils', './experimental'],
+      excludedEntryPoints: ['@angular-helpers/core/router'],
+    });
+
+    assert.deepEqual(withCustomExclusion, ['browser-web-apis/a11y', 'core/forms']);
+  });
+
+  it('reports uncovered public secondary entry points when requireAllPackages is enabled', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    for (const pkg of PUBLISHED_PACKAGES) {
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'en',
+        makeValidDraft({
+          pkg,
+          release: 'v22.8.0',
+          lang: 'en',
+          extraBody: pkg === 'core' ? 'Covers `@angular-helpers/core/forms`.' : '',
+        }),
+      );
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'es',
+        makeValidDraft({
+          pkg,
+          release: 'v22.8.0',
+          lang: 'es',
+        }),
+      );
+    }
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+          './signals-extra': './signals-extra/src/index.ts',
+          './utils': './utils/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      requireAllPackages: true,
+      checkTypeScript: false,
+      excludedSecondaryEntryPoints: [],
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('@angular-helpers/core/forms')),
+      `Expected bilingual coverage error for core/forms (only in en.md), got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('@angular-helpers/core/signals-extra')),
+      `Expected missing coverage error for core/signals-extra, got: ${result.errors.join('; ')}`,
+    );
+    assert.equal(
+      result.errors.some((e) => e.includes('@angular-helpers/core/utils')),
+      false,
+      `Expected excluded ./utils subpath not to be reported, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('passes when all non-excluded secondary entry points have bilingual draft coverage', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    for (const pkg of PUBLISHED_PACKAGES) {
+      const extraBody = pkg === 'core' ? 'Showcases `@angular-helpers/core/forms`.' : '';
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'en',
+        makeValidDraft({ pkg, release: 'v22.8.0', lang: 'en', extraBody }),
+      );
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'es',
+        makeValidDraft({ pkg, release: 'v22.8.0', lang: 'es', extraBody }),
+      );
+    }
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+          './utils': './utils/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+    fs.mkdirSync(path.join(libsDir, 'browser-web-apis'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'browser-web-apis', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/browser-web-apis',
+        exports: {
+          '.': './src/public-api.ts',
+          './experimental': './experimental/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      requireAllPackages: true,
+      checkTypeScript: false,
+      excludedSecondaryEntryPoints: [],
+    });
+
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+    assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
   });
 });
