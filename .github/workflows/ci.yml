@@ -159,6 +159,9 @@ jobs:
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
 
+      - name: Verify web workers
+        run: pnpm run verify:workers
+
       - name: Verify prerendered SEO and blog CTAs
         run: pnpm run verify:seo
 

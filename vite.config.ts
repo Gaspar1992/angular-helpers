@@ -49,8 +49,95 @@ function stripDocCodeExamplesPlugin(): Plugin {
   };
 }
 
+function findUncompiledDecorator(
+  code: string,
+  fileName: string,
+): { line: number; text: string } | null {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  let found: { line: number; text: string } | null = null;
+
+  const visit = (node: ts.Node): void => {
+    if (found) {
+      return;
+    }
+    if (ts.isDecorator(node)) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+      found = {
+        line: line + 1,
+        text: node.getText(sourceFile).slice(0, 80),
+      };
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+  return found;
+}
+
+function guardWorkerBundlePlugin(): Plugin {
+  return {
+    name: 'guard-worker-bundle',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source === '@angular' || source.startsWith('@angular/')) {
+        const from = importer ? ` (imported by ${importer})` : '';
+        this.error(
+          `Worker bundles must not depend on Angular package "${source}"${from}. Move shared logic into a framework-free module.`,
+        );
+      }
+      return null;
+    },
+    load(id) {
+      const normalized = id.replace(/\\/g, '/');
+      if (normalized.includes('/node_modules/@angular/')) {
+        this.error(
+          `Worker bundles must not load Angular module "${id}". Move shared logic into a framework-free module.`,
+        );
+      }
+      return null;
+    },
+    generateBundle(_options, bundle) {
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type !== 'chunk') {
+          continue;
+        }
+
+        const angularModule = item.moduleIds.find((moduleId) =>
+          moduleId.replace(/\\/g, '/').includes('/node_modules/@angular/'),
+        );
+        if (angularModule) {
+          this.error(
+            `Worker chunk "${fileName}" bundled Angular module "${angularModule}". Worker bundles must remain framework-free.`,
+          );
+        }
+
+        const decorator = findUncompiledDecorator(item.code, fileName);
+        if (decorator) {
+          this.error(
+            `Worker chunk "${fileName}" contains uncompiled decorator syntax at line ${decorator.line}: ${decorator.text}`,
+          );
+        }
+
+        try {
+          this.parse(item.code);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          this.error(`Worker chunk "${fileName}" emitted invalid ESM JavaScript: ${message}`);
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [stripDocCodeExamplesPlugin()],
+  plugins: [guardWorkerBundlePlugin(), stripDocCodeExamplesPlugin()],
   resolve: {
     tsconfigPaths: true,
     alias: [
