@@ -2,22 +2,17 @@ import { Component, signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DEMO_CARD_HIDE_DOCS_LINK, DemoCardComponent } from './demo-card.component';
+import {
+  DEMO_CARD_HIDE_DOCS_LINK,
+  DemoCardComponent,
+  type DemoCardConfig,
+} from './demo-card.component';
 import { StackBlitzService } from './stackblitz.service';
 
 @Component({
   imports: [DemoCardComponent],
   template: `
-    <app-demo-card
-      demoId="page-visibility"
-      title="Page Visibility"
-      icon="👁️"
-      docsRoute="/docs/browser-web-apis/page-visibility"
-      sourcePath="apps/web/src/app/demo/services/page-visibility/page-visibility-demo.component.ts"
-      packageName="@angular-helpers/browser-web-apis"
-      [tsCode]="tsCode"
-      [htmlCode]="htmlCode"
-    >
+    <app-demo-card [demo]="demo">
       <span demo-badges class="badge">SUPPORTED</span>
       <button type="button" data-testid="counter-btn" (click)="count.set(count() + 1)">
         Count: {{ count() }}
@@ -27,8 +22,16 @@ import { StackBlitzService } from './stackblitz.service';
 })
 class TestHostComponent {
   readonly count = signal(0);
-  readonly tsCode = `import { Component } from '@angular/core';\nexport class PageVisibilityDemoComponent {}`;
-  readonly htmlCode = '<p>Visible</p>';
+  readonly demo: DemoCardConfig = {
+    id: 'page-visibility',
+    title: 'Page Visibility',
+    icon: '👁️',
+    docsRoute: '/docs/browser-web-apis/page-visibility',
+    sourcePath: 'apps/web/src/app/demo/services/page-visibility/page-visibility-demo.component.ts',
+    packageName: '@angular-helpers/browser-web-apis',
+    tsCode: `import { Component } from '@angular/core';\nexport class PageVisibilityDemoComponent {}`,
+    htmlCode: '<p>Visible</p>',
+  };
 }
 
 describe('DemoCardComponent', () => {
@@ -166,16 +169,18 @@ describe('DemoCardComponent', () => {
     openSpy.mockRestore();
   });
 
-  it('supports standalone individual inputs without a demo config object and guards tab index bounds', async () => {
+  it('guards tab index bounds when selecting tabs by index', async () => {
     const fixture = TestBed.createComponent(DemoCardComponent);
-    fixture.componentRef.setInput('demoId', 'standalone-demo');
-    fixture.componentRef.setInput('title', 'Standalone Demo');
-    fixture.componentRef.setInput('icon', '⚡');
-    fixture.componentRef.setInput('tsCode', 'export class StandaloneComponent {}');
-    fixture.componentRef.setInput('htmlCode', '<p>ok</p>');
-    fixture.componentRef.setInput('docsRoute', '/docs/core');
-    fixture.componentRef.setInput('sourcePath', 'apps/web/src/app/demo/standalone.ts');
-    fixture.componentRef.setInput('packageName', '@angular-helpers/core');
+    fixture.componentRef.setInput('demo', {
+      id: 'standalone-demo',
+      title: 'Standalone Demo',
+      icon: '⚡',
+      tsCode: 'export class StandaloneComponent {}',
+      htmlCode: '<p>ok</p>',
+      docsRoute: '/docs/core',
+      sourcePath: 'apps/web/src/app/demo/standalone.ts',
+      packageName: '@angular-helpers/core',
+    } satisfies DemoCardConfig);
     fixture.detectChanges();
 
     const comp = fixture.componentInstance as unknown as {
@@ -245,28 +250,6 @@ export class AppComponent {}`,
     openSpy.mockRestore();
   });
 
-  it('hides the Docs link when hideDocsLink input is true while preserving Source, Report Issue, and StackBlitz', () => {
-    const fixture = TestBed.createComponent(DemoCardComponent);
-    fixture.componentRef.setInput('demoId', 'clipboard');
-    fixture.componentRef.setInput('title', 'Clipboard API');
-    fixture.componentRef.setInput('docsRoute', '/docs/browser-web-apis/clipboard');
-    fixture.componentRef.setInput(
-      'sourcePath',
-      'apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts',
-    );
-    fixture.componentRef.setInput('packageName', '@angular-helpers/browser-web-apis');
-    fixture.componentRef.setInput('tsCode', 'export class ClipboardDemoComponent {}');
-    fixture.componentRef.setInput('htmlCode', '<p>ok</p>');
-    fixture.componentRef.setInput('hideDocsLink', true);
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
-    expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
-    expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
-    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
-  });
-
   it('hides the Docs link when DEMO_CARD_HIDE_DOCS_LINK token is provided as true', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -280,10 +263,11 @@ export class AppComponent {}`,
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
     expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
     expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
   });
 
-  it('resolves metadata and code from a DemoCardConfig object and falls back cleanly when inputs are omitted', async () => {
+  it('resolves metadata and code from a DemoCardConfig object and handles optional fields cleanly', async () => {
     const stackBlitz = TestBed.inject(StackBlitzService);
     const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
 
@@ -328,24 +312,47 @@ export class AppComponent {}`,
     );
     openSpy.mockRestore();
 
-    // Minimal component with omitted inputs covers empty-string fallbacks and title-based slug
-    const emptyFixture = TestBed.createComponent(DemoCardComponent);
-    emptyFixture.detectChanges();
-    const emptyTabs = Array.from(
-      (emptyFixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
-        '[role="tab"]',
-      ),
-    );
-    emptyTabs[1].click();
-    emptyFixture.detectChanges();
-    await emptyFixture.whenStable();
-    emptyFixture.detectChanges();
-    emptyTabs[2].click();
-    emptyFixture.detectChanges();
-    await emptyFixture.whenStable();
-    emptyFixture.detectChanges();
+    // Minimal config omitting optional fields covers optional defaults and title-based slug fallback
+    const minimalOpenSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+    const minimalFixture = TestBed.createComponent(DemoCardComponent);
+    minimalFixture.componentRef.setInput('demo', {
+      id: '',
+      title: 'Minimal Demo',
+      sourcePath: 'apps/web/src/app/demo/minimal-demo.ts',
+      packageName: '@angular-helpers/core',
+      tsCode: 'export class MinimalDemoComponent {}',
+      htmlCode: '<p>Minimal</p>',
+    } satisfies DemoCardConfig);
+    minimalFixture.detectChanges();
 
-    const emptyEl = emptyFixture.nativeElement as HTMLElement;
-    expect(emptyEl.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+    const minimalEl = minimalFixture.nativeElement as HTMLElement;
+    expect(minimalEl.querySelector('p')).toBeNull();
+    expect(minimalEl.querySelector('h2 span[aria-hidden="true"]')).toBeNull();
+    expect(minimalEl.querySelector('a[aria-label^="Docs for"]')).toBeNull();
+
+    const minimalTabs = Array.from(minimalEl.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    minimalTabs[1].click();
+    minimalFixture.detectChanges();
+    await minimalFixture.whenStable();
+    minimalFixture.detectChanges();
+    expect(minimalEl.textContent).toContain('minimal-demo.component.ts');
+
+    minimalTabs[2].click();
+    minimalFixture.detectChanges();
+    await minimalFixture.whenStable();
+    minimalFixture.detectChanges();
+    expect(minimalEl.textContent).toContain('minimal-demo.component.html');
+
+    minimalEl
+      .querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]')
+      ?.click();
+    expect(minimalOpenSpy).toHaveBeenCalledWith({
+      title: 'Minimal Demo',
+      packageName: '@angular-helpers/core',
+      tsCode: 'export class MinimalDemoComponent {}',
+      htmlCode: '<p>Minimal</p>',
+      extraDependencies: {},
+    });
+    minimalOpenSpy.mockRestore();
   });
 });

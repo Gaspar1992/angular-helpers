@@ -33,7 +33,7 @@ let nextCardInstanceId = 0;
   template: `
     <article
       [class]="'demo-viewer-card flex flex-col ' + cardClass()"
-      [id]="resolvedDemoId() || null"
+      [id]="demo().id || null"
       [attr.aria-labelledby]="headingId"
     >
       <!-- Card Title Row -->
@@ -42,17 +42,17 @@ let nextCardInstanceId = 0;
           [id]="headingId"
           class="text-base sm:text-lg font-bold tracking-tight text-base-content m-0 flex items-center gap-2.5"
         >
-          @if (resolvedIcon()) {
-            <span class="text-xl leading-none" aria-hidden="true">{{ resolvedIcon() }}</span>
+          @if (demo().icon; as icon) {
+            <span class="text-xl leading-none" aria-hidden="true">{{ icon }}</span>
           }
-          <span>{{ resolvedTitle() }}</span>
+          <span>{{ demo().title }}</span>
         </h2>
         <div class="flex items-center gap-2 flex-wrap">
           <ng-content select="[demo-badges]" />
         </div>
       </div>
 
-      @if (resolvedDescription(); as desc) {
+      @if (demo().description; as desc) {
         <p class="mt-2 mb-0 text-xs sm:text-sm text-base-content/70 leading-relaxed">
           {{ desc }}
         </p>
@@ -66,7 +66,7 @@ let nextCardInstanceId = 0;
         <div
           class="inline-flex items-center rounded-lg border border-base-content/10 bg-base-100/70 p-0.5"
           role="tablist"
-          [attr.aria-label]="resolvedTitle() + ' view modes'"
+          [attr.aria-label]="demo().title + ' view modes'"
           appRovingFocus="horizontal"
           (activeIndexChange)="selectTabByIndex($event)"
         >
@@ -96,9 +96,9 @@ let nextCardInstanceId = 0;
         <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/75">
           @if (shouldShowDocsLink()) {
             <a
-              [routerLink]="resolvedDocsRoute()"
+              [routerLink]="demo().docsRoute"
               class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-              [attr.aria-label]="'Docs for ' + resolvedTitle()"
+              [attr.aria-label]="'Docs for ' + demo().title"
             >
               <svg
                 class="h-3.5 w-3.5 shrink-0"
@@ -122,7 +122,7 @@ let nextCardInstanceId = 0;
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-            [attr.aria-label]="'Source for ' + resolvedTitle() + ' on GitHub'"
+            [attr.aria-label]="'Source for ' + demo().title + ' on GitHub'"
           >
             <svg
               class="h-3.5 w-3.5 shrink-0"
@@ -145,7 +145,7 @@ let nextCardInstanceId = 0;
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
-            [attr.aria-label]="'Report Issue for ' + resolvedTitle()"
+            [attr.aria-label]="'Report Issue for ' + demo().title"
           >
             <svg
               class="h-3.5 w-3.5 shrink-0"
@@ -167,7 +167,7 @@ let nextCardInstanceId = 0;
             type="button"
             (click)="openInStackBlitz()"
             class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer"
-            [attr.aria-label]="'Open in StackBlitz: ' + resolvedTitle()"
+            [attr.aria-label]="'Open in StackBlitz: ' + demo().title"
           >
             <svg
               class="h-3 w-3 shrink-0"
@@ -203,7 +203,7 @@ let nextCardInstanceId = 0;
         >
           @defer (when activeTab() === 'ts') {
             <app-code-block
-              [code]="resolvedTsCode()"
+              [code]="demo().tsCode"
               language="typescript"
               [filename]="tsFilename()"
             />
@@ -234,11 +234,7 @@ let nextCardInstanceId = 0;
           class="flex-1"
         >
           @defer (when activeTab() === 'html') {
-            <app-code-block
-              [code]="resolvedHtmlCode()"
-              language="html"
-              [filename]="htmlFilename()"
-            />
+            <app-code-block [code]="demo().htmlCode" language="html" [filename]="htmlFilename()" />
           } @loading {
             <div
               class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
@@ -294,51 +290,14 @@ let nextCardInstanceId = 0;
   ],
 })
 export class DemoCardComponent {
-  readonly demo = input<DemoCardConfig | undefined>(undefined);
-  readonly demoId = input<string>('');
-  readonly title = input<string>('');
-  readonly icon = input<string>('');
-  readonly tsCode = input<string>('');
-  readonly htmlCode = input<string>('');
-  readonly docsRoute = input<string>('');
-  readonly sourcePath = input<string>('');
-  readonly packageName = input<string>('');
-  readonly extraDependencies = input<Readonly<Record<string, string>>>({});
-  readonly providers = input<readonly DemoProviderConfig[]>([]);
-  readonly extraFiles = input<Readonly<Record<string, string>>>({});
+  readonly demo = input.required<DemoCardConfig>();
   readonly cardClass = input<string>('');
-  readonly hideDocsLink = input<boolean>(false);
 
   private readonly hideDocsLinkFromContext =
     inject(DEMO_CARD_HIDE_DOCS_LINK, { optional: true }) ?? false;
 
-  protected readonly resolvedDemoId = computed(() => this.demoId() || this.demo()?.id || '');
-  protected readonly resolvedTitle = computed(() => this.title() || this.demo()?.title || '');
-  protected readonly resolvedDescription = computed(() => this.demo()?.description || '');
-  protected readonly resolvedIcon = computed(() => this.icon() || this.demo()?.icon || '');
-  protected readonly resolvedTsCode = computed(() => this.tsCode() || this.demo()?.tsCode || '');
-  protected readonly resolvedHtmlCode = computed(
-    () => this.htmlCode() || this.demo()?.htmlCode || '',
-  );
-  protected readonly resolvedDocsRoute = computed(
-    () => this.docsRoute() || this.demo()?.docsRoute || '',
-  );
   protected readonly shouldShowDocsLink = computed(
-    () =>
-      Boolean(this.resolvedDocsRoute()) && !this.hideDocsLink() && !this.hideDocsLinkFromContext,
-  );
-  protected readonly resolvedSourcePath = computed(
-    () => this.sourcePath() || this.demo()?.sourcePath || '',
-  );
-  protected readonly resolvedPackageName = computed(
-    () => this.packageName() || this.demo()?.packageName || '',
-  );
-  protected readonly resolvedExtraDependencies = computed(
-    () => this.demo()?.extraDependencies ?? this.extraDependencies(),
-  );
-  protected readonly resolvedProviders = computed(() => this.demo()?.providers ?? this.providers());
-  protected readonly resolvedExtraFiles = computed(
-    () => this.demo()?.extraFiles ?? this.extraFiles(),
+    () => Boolean(this.demo().docsRoute) && !this.hideDocsLinkFromContext,
   );
 
   protected readonly activeTab = signal<DemoCardTab>('preview');
@@ -353,12 +312,13 @@ export class DemoCardComponent {
   private readonly stackBlitz = inject(StackBlitzService);
 
   protected readonly sourceUrl = computed(() => {
-    const path = this.resolvedSourcePath().replace(/^\/+/, '');
+    const path = this.demo().sourcePath.replace(/^\/+/, '');
     return `${GITHUB_REPO_BASE}/blob/main/${path}`;
   });
 
   protected readonly issueUrl = computed(() => {
-    const issueTitle = `[Demo] ${this.resolvedTitle()} (${this.resolvedPackageName()})`;
+    const demo = this.demo();
+    const issueTitle = `[Demo] ${demo.title} (${demo.packageName})`;
     const params = new URLSearchParams({
       title: issueTitle,
       labels: 'bug',
@@ -369,12 +329,13 @@ export class DemoCardComponent {
   protected readonly tsFilename = computed(() => `${this.slug()}.component.ts`);
   protected readonly htmlFilename = computed(() => `${this.slug()}.component.html`);
 
-  private readonly slug = computed(() =>
-    (this.resolvedDemoId() || this.resolvedTitle())
+  private readonly slug = computed(() => {
+    const demo = this.demo();
+    return (demo.id || demo.title)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, ''),
-  );
+      .replace(/^-+|-+$/g, '');
+  });
 
   protected tabId(tab: DemoCardTab): string {
     return `${this.instanceId}-tab-${tab}`;
@@ -396,14 +357,15 @@ export class DemoCardComponent {
   }
 
   protected openInStackBlitz(): void {
-    const providers = this.resolvedProviders();
-    const extraFiles = this.resolvedExtraFiles();
+    const demo = this.demo();
+    const providers = demo.providers ?? [];
+    const extraFiles = demo.extraFiles ?? {};
     this.stackBlitz.openDemo({
-      title: this.resolvedTitle(),
-      packageName: this.resolvedPackageName(),
-      tsCode: this.resolvedTsCode(),
-      htmlCode: this.resolvedHtmlCode(),
-      extraDependencies: this.resolvedExtraDependencies(),
+      title: demo.title,
+      packageName: demo.packageName,
+      tsCode: demo.tsCode,
+      htmlCode: demo.htmlCode,
+      extraDependencies: demo.extraDependencies ?? {},
       ...(providers.length > 0 ? { providers } : {}),
       ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
     });
