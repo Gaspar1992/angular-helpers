@@ -18,6 +18,12 @@ const PACKAGES = [
 
 const SUPPORTED_MAJORS = new Set([20, 21, 22]);
 
+const ENTRY_POINT_MIN_ANGULAR_MAJOR = {
+  '@angular-helpers/security/signal-forms': 21,
+};
+
+const NODE_ONLY_ENTRY_POINTS = new Set(['@angular-helpers/worker-http/esbuild-plugin']);
+
 function parseAngularMajor() {
   const idx = process.argv.indexOf('--angular');
   const raw = idx !== -1 ? process.argv[idx + 1] : process.env.ANGULAR_MAJOR;
@@ -54,6 +60,287 @@ function getTypeScriptRange(major) {
   if (major === 20) return '~5.8.3';
   if (major === 21) return '~5.9.3';
   return '~6.0.3';
+}
+
+function getBabelCoreRange(major) {
+  return major >= 22 ? '^8.0.0' : '^7.26.0';
+}
+
+function discoverEntryPoints(tempDir, major) {
+  const all = [];
+
+  for (const pkg of PACKAGES) {
+    const pkgJsonPath = path.join(tempDir, 'node_modules', '@angular-helpers', pkg, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) {
+      throw new Error(`Installed package manifest missing for @angular-helpers/${pkg}`);
+    }
+    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    if (!pkgJson.exports || typeof pkgJson.exports !== 'object') {
+      continue;
+    }
+
+    const exportKeys = Object.keys(pkgJson.exports).sort();
+    for (const subpath of exportKeys) {
+      if (subpath === './package.json' || subpath.endsWith('.json')) {
+        continue;
+      }
+      const specifier =
+        subpath === '.' ? `@angular-helpers/${pkg}` : `@angular-helpers/${pkg}/${subpath.slice(2)}`;
+      const minMajor = ENTRY_POINT_MIN_ANGULAR_MAJOR[specifier] ?? 20;
+      all.push({
+        specifier,
+        pkg,
+        subpath,
+        isSecondary: subpath !== '.',
+        minMajor,
+      });
+    }
+  }
+
+  if (all.length === 0) {
+    throw new Error('Failed to discover any @angular-helpers/* entry points from package exports');
+  }
+
+  const primary = all.filter((entry) => !entry.isSecondary);
+  const secondary = all.filter((entry) => entry.isSecondary);
+  const compatible = all.filter((entry) => major >= entry.minMajor);
+  const gatedOut = all.filter((entry) => major < entry.minMajor);
+  const browserCompatible = compatible.filter(
+    (entry) => !NODE_ONLY_ENTRY_POINTS.has(entry.specifier),
+  );
+  const nodeCompatible = compatible.filter((entry) => NODE_ONLY_ENTRY_POINTS.has(entry.specifier));
+
+  return {
+    all,
+    primary,
+    secondary,
+    compatible,
+    gatedOut,
+    browserCompatible,
+    nodeCompatible,
+  };
+}
+
+function buildCompatTypesFixture(major, compatibleEntryPoints) {
+  const imports = compatibleEntryPoints.map(
+    (entry, index) => `import * as entry_${index} from '${entry.specifier}';`,
+  );
+  const refs = compatibleEntryPoints.map((_, index) => `  entry_${index},`);
+
+  return `import { Component } from '@angular/core';
+${imports.join('\n')}
+
+export const COMPAT_ENTRY_POINTS: readonly unknown[] = [
+${refs.join('\n')}
+];
+
+@Component({
+  selector: 'lts-compat-typecheck',
+  template: '<p>{{ label }} ({{ count }})</p>',
+})
+export class LtsCompatTypecheckComponent {
+  readonly label = 'angular-${major}';
+  readonly count = COMPAT_ENTRY_POINTS.length;
+}
+`;
+}
+
+function buildTsConfigCompat() {
+  return (
+    JSON.stringify(
+      {
+        compilerOptions: {
+          strict: true,
+          noEmit: true,
+          skipLibCheck: false,
+          noImplicitOverride: true,
+          noPropertyAccessFromIndexSignature: true,
+          noImplicitReturns: true,
+          noFallthroughCasesInSwitch: true,
+          experimentalDecorators: true,
+          target: 'ES2022',
+          module: 'preserve',
+          moduleResolution: 'bundler',
+          lib: ['ES2022', 'DOM'],
+        },
+        angularCompilerOptions: {
+          enableI18nLegacyMessageIdFormat: false,
+          strictInjectionParameters: true,
+          strictInputAccessModifiers: true,
+          strictTemplates: true,
+          strictStandalone: true,
+        },
+        files: ['compat-types.ts'],
+      },
+      null,
+      2,
+    ) + '\n'
+  );
+}
+
+function buildIvyLinkerVerifier() {
+  return `import fs from 'node:fs';
+import path from 'node:path';
+import { transformAsync } from '@babel/core';
+import defaultLinkerPlugin from '@angular/compiler-cli/linker/babel';
+
+const PARTIAL_DECL_PATTERN = /ɵɵngDeclare[A-Za-z0-9_]+\\b/g;
+
+async function main() {
+  const scopeDir = path.resolve(process.cwd(), 'node_modules', '@angular-helpers');
+  const pkgDirs = fs
+    .readdirSync(scopeDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+    .map((entry) => entry.name)
+    .sort();
+
+  const bundlePaths = [];
+  for (const pkg of pkgDirs) {
+    const fesmDir = path.join(scopeDir, pkg, 'fesm2022');
+    if (!fs.existsSync(fesmDir)) {
+      continue;
+    }
+    const files = fs
+      .readdirSync(fesmDir)
+      .filter((file) => file.endsWith('.mjs'))
+      .sort();
+    for (const file of files) {
+      bundlePaths.push({
+        label: \`@angular-helpers/\${pkg}/fesm2022/\${file}\`,
+        fullPath: path.join(fesmDir, file),
+      });
+    }
+  }
+
+  if (bundlePaths.length === 0) {
+    throw new Error('No fesm2022/*.mjs bundles found under node_modules/@angular-helpers/*');
+  }
+
+  let linkedCalls = 0;
+  let linkedBundlesWithDecls = 0;
+
+  for (const bundle of bundlePaths) {
+    const source = fs.readFileSync(bundle.fullPath, 'utf8');
+    const beforeMatches = source.match(PARTIAL_DECL_PATTERN) ?? [];
+
+    let result;
+    try {
+      result = await transformAsync(source, {
+        filename: bundle.fullPath,
+        configFile: false,
+        babelrc: false,
+        compact: false,
+        plugins: [[defaultLinkerPlugin, { unknownDeclarationVersionHandling: 'error' }]],
+      });
+    } catch (error) {
+      console.error(\`❌ Ivy linker failed for \${bundle.label}:\`);
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+
+    if (!result || typeof result.code !== 'string') {
+      console.error(\`❌ Ivy linker produced no output for \${bundle.label}\`);
+      process.exit(1);
+    }
+
+    const remainingMatches = result.code.match(PARTIAL_DECL_PATTERN) ?? [];
+    if (remainingMatches.length > 0) {
+      console.error(
+        \`❌ Unlinked partial Ivy declarations remaining in \${bundle.label}: \${[...new Set(remainingMatches)].join(', ')}\`,
+      );
+      process.exit(1);
+    }
+
+    if (beforeMatches.length > 0) {
+      linkedBundlesWithDecls += 1;
+      linkedCalls += beforeMatches.length;
+    }
+  }
+
+  if (linkedCalls === 0) {
+    throw new Error('Expected partial Ivy declarations to link, but found 0 across all bundles');
+  }
+
+  console.log(
+    \`✅ Linked \${bundlePaths.length} fesm2022 bundles (\${linkedBundlesWithDecls} with Ivy metadata, \${linkedCalls} partial Ivy declaration calls).\`,
+  );
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+  process.exit(1);
+});
+`;
+}
+
+function buildBrowserSubentriesSpec(major, browserEntryPoints, gatedOutEntryPoints) {
+  const browserSpecifiers = JSON.stringify(
+    browserEntryPoints.map((entry) => entry.specifier),
+    null,
+    2,
+  );
+  const gatedSpecifiers = JSON.stringify(
+    gatedOutEntryPoints.map((entry) => entry.specifier),
+    null,
+    2,
+  );
+
+  return `import '@angular/compiler';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { setupHeadlessBrowserMocks } from '@angular-helpers/testing';
+
+const BROWSER_ENTRY_POINTS: readonly string[] = ${browserSpecifiers};
+const GATED_OUT_ENTRY_POINTS: readonly string[] = ${gatedSpecifiers};
+
+describe('Angular ${major} auto-discovered browser entry points', () => {
+  beforeAll(() => {
+    setupHeadlessBrowserMocks();
+  });
+
+  it.each(BROWSER_ENTRY_POINTS)('loads %s cleanly in jsdom', async (specifier) => {
+    const mod = await import(specifier);
+    expect(mod).toBeTypeOf('object');
+    expect(mod).not.toBeNull();
+  });
+
+  ${
+    gatedOutEntryPoints.length > 0
+      ? `it('confirms version-gated entry points are absent on Angular ${major}', async () => {
+    expect(GATED_OUT_ENTRY_POINTS).toContain('@angular-helpers/security/signal-forms');
+    expect(BROWSER_ENTRY_POINTS).not.toContain('@angular-helpers/security/signal-forms');
+    const missingPeer = '@angular/forms/signals';
+    await expect(import(/* @vite-ignore */ missingPeer)).rejects.toThrow();
+  });`
+      : `it('includes @angular-helpers/security/signal-forms on Angular ${major}', () => {
+    expect(GATED_OUT_ENTRY_POINTS).toEqual([]);
+    expect(BROWSER_ENTRY_POINTS).toContain('@angular-helpers/security/signal-forms');
+  });`
+  }
+});
+`;
+}
+
+function buildNodeSubentriesSpec(major, nodeEntryPoints) {
+  const nodeSpecifiers = JSON.stringify(
+    nodeEntryPoints.map((entry) => entry.specifier),
+    null,
+    2,
+  );
+
+  return `// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+const NODE_ENTRY_POINTS: readonly string[] = ${nodeSpecifiers};
+
+describe('Angular ${major} auto-discovered Node-only entry points', () => {
+  it.each(NODE_ENTRY_POINTS)('loads %s cleanly in Node', async (specifier) => {
+    const mod = await import(specifier);
+    expect(mod).toBeTypeOf('object');
+    expect(mod).not.toBeNull();
+    expect(Object.keys(mod).length).toBeGreaterThan(0);
+  });
+});
+`;
 }
 
 function buildCompatSpec(major) {
@@ -432,6 +719,8 @@ function main() {
       devDependencies: {
         '@angular-devkit/core': `^${major}.0.0`,
         '@angular-devkit/schematics': `^${major}.0.0`,
+        '@angular/compiler-cli': `^${major}.0.0`,
+        '@babel/core': getBabelCoreRange(major),
         '@schematics/angular': `^${major}.0.0`,
         jsdom: '^29.1.1',
         typescript: getTypeScriptRange(major),
@@ -480,6 +769,40 @@ function main() {
       throw new Error(`Peer dependency warnings detected for Angular ${major}`);
     }
     console.log(`✅ Clean pnpm install with zero peer dependency warnings on Angular ${major}.`);
+
+    const discovered = discoverEntryPoints(tempDir, major);
+    console.log(
+      `🔎 Discovered ${discovered.all.length} entry points (${discovered.primary.length} primary, ${discovered.secondary.length} secondary): ${discovered.compatible.length} compatible (${discovered.browserCompatible.length} browser, ${discovered.nodeCompatible.length} node), ${discovered.gatedOut.length} version-gated on Angular ${major}.`,
+    );
+
+    fs.writeFileSync(
+      path.join(tempDir, 'compat-types.ts'),
+      buildCompatTypesFixture(major, discovered.compatible),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(tempDir, 'tsconfig.compat.json'), buildTsConfigCompat(), 'utf8');
+    fs.writeFileSync(path.join(tempDir, 'verify-ivy-linker.mjs'), buildIvyLinkerVerifier(), 'utf8');
+    fs.writeFileSync(
+      path.join(tempDir, 'subentries-browser-compat.spec.ts'),
+      buildBrowserSubentriesSpec(major, discovered.browserCompatible, discovered.gatedOut),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'subentries-node-compat.spec.ts'),
+      buildNodeSubentriesSpec(major, discovered.nodeCompatible),
+      'utf8',
+    );
+
+    console.log(`🔎 Running TypeScript (${getTypeScriptRange(major)}) tsc --noEmit...`);
+    run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.compat.json', '--noEmit'], { cwd: tempDir });
+    console.log(`✅ tsc --noEmit passed on Angular ${major}.`);
+
+    console.log(`🔎 Running Angular ${major} compiler (ngc --noEmit)...`);
+    run('pnpm', ['exec', 'ngc', '-p', 'tsconfig.compat.json', '--noEmit'], { cwd: tempDir });
+    console.log(`✅ ngc --noEmit passed on Angular ${major}.`);
+
+    console.log(`🔗 Linking all fesm2022/*.mjs bundles with Angular ${major} Ivy linker...`);
+    run('node', ['verify-ivy-linker.mjs'], { cwd: tempDir });
 
     console.log(`🧪 Running Angular ${major} compatibility unit tests...`);
     run('pnpm', ['exec', 'vitest', 'run'], { cwd: tempDir });
