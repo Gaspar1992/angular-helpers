@@ -1,7 +1,8 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { UnifiedOverviewComponent, type OverviewConfig } from './unified-overview.component';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 
 describe('UnifiedOverviewComponent', () => {
   let fixture: ComponentFixture<UnifiedOverviewComponent>;
@@ -228,5 +229,46 @@ describe('UnifiedOverviewComponent', () => {
     expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('Bash');
     expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('terminal');
     expect(el.querySelector('code.hljs')?.classList.contains('language-bash')).toBe(true);
+  });
+
+  it('renders Requires Angular v22 recovery panel when viewing empty v21 overview groups', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    const versionService = TestBed.inject(DocsVersionService);
+    const setVersionSpy = vi.spyOn(versionService, 'setVersion');
+
+    const config: OverviewConfig = {
+      packageName: 'yjs',
+      npmPackage: '@angular-helpers/yjs',
+      lead: 'Bidirectional Angular Signal bindings for Yjs CRDT real-time collaborative state.',
+      providerExample: 'const yjs = inject(YjsDocService);',
+      serviceGroups: [{ label: 'Signals & State', icon: '🔄', items: [] }],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const panel = el.querySelector('[data-testid="version-unavailable-panel"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Requires Angular v22');
+    expect(panel?.textContent).toContain('@angular-helpers/yjs is not available in Angular v21');
+
+    const docsLink = panel?.querySelector(
+      '[data-testid="version-unavailable-docs-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(docsLink).not.toBeNull();
+    expect(docsLink?.textContent?.trim()).toBe('Browse Angular v21 Docs');
+    expect(docsLink?.getAttribute('href')).toBe('/docs?v=21');
+
+    const switchBtn = panel?.querySelector(
+      '[data-testid="switch-version-btn"]',
+    ) as HTMLButtonElement | null;
+    expect(switchBtn).not.toBeNull();
+    expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
+
+    switchBtn?.click();
+    expect(setVersionSpy).toHaveBeenCalledWith(AngularVersion.v22);
   });
 });

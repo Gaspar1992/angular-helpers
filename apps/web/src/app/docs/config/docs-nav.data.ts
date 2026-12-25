@@ -645,17 +645,46 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
       {
         title: 'Signals & State',
         items: [
-          { label: 'yjsSignal', route: '/docs/yjs/yjs-signal', hasFn: true },
-          { label: 'YjsTextDirective', route: '/docs/yjs/yjs-text-directive' },
+          {
+            label: 'yjsSignal',
+            route: '/docs/yjs/yjs-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'YjsTextDirective',
+            route: '/docs/yjs/yjs-text-directive',
+            since: AngularVersion.v22,
+          },
           {
             label: 'injectYjsUndoManager',
             route: '/docs/yjs/inject-yjs-undo-manager',
             hasFn: true,
+            since: AngularVersion.v22,
           },
-          { label: 'injectYjsAwareness', route: '/docs/yjs/inject-yjs-awareness', hasFn: true },
-          { label: 'injectYjsWebsocket', route: '/docs/yjs/inject-yjs-websocket', hasFn: true },
-          { label: 'injectYjsIndexeddb', route: '/docs/yjs/inject-yjs-indexeddb', hasFn: true },
-          { label: 'YjsDocService', route: '/docs/yjs/yjs-provider' },
+          {
+            label: 'injectYjsAwareness',
+            route: '/docs/yjs/inject-yjs-awareness',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectYjsWebsocket',
+            route: '/docs/yjs/inject-yjs-websocket',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectYjsIndexeddb',
+            route: '/docs/yjs/inject-yjs-indexeddb',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'YjsDocService',
+            route: '/docs/yjs/yjs-provider',
+            since: AngularVersion.v22,
+          },
         ],
       },
     ],
@@ -668,27 +697,62 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
       {
         title: 'Mocking & Rendering',
         items: [
-          { label: 'render', route: '/docs/testing/render', hasFn: true },
-          { label: 'provideMockService', route: '/docs/testing/mock-service', hasFn: true },
-          { label: 'MockComponent', route: '/docs/testing/mock-component' },
-          { label: 'MockPipe', route: '/docs/testing/mock-pipe' },
+          {
+            label: 'render',
+            route: '/docs/testing/render',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'provideMockService',
+            route: '/docs/testing/mock-service',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'MockComponent',
+            route: '/docs/testing/mock-component',
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'MockPipe',
+            route: '/docs/testing/mock-pipe',
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
         title: 'Harnesses & Signals',
         items: [
-          { label: 'provideMockRouter', route: '/docs/testing/mock-router', hasFn: true },
+          {
+            label: 'provideMockRouter',
+            route: '/docs/testing/mock-router',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           {
             label: 'provideMockActivatedRoute',
             route: '/docs/testing/mock-activated-route',
             hasFn: true,
+            since: AngularVersion.v22,
           },
-          { label: 'provideMockHttp', route: '/docs/testing/mock-http', hasFn: true },
-          { label: 'flushEffects', route: '/docs/testing/signal-testing', hasFn: true },
+          {
+            label: 'provideMockHttp',
+            route: '/docs/testing/mock-http',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'flushEffects',
+            route: '/docs/testing/signal-testing',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           {
             label: 'setupHeadlessBrowserMocks',
             route: '/docs/testing/environment-mocks',
             hasFn: true,
+            since: AngularVersion.v22,
           },
         ],
       },
@@ -738,7 +802,7 @@ export function getNavLibrariesForVersion(version: AngularVersion): readonly Lib
           ),
         }))
         .filter((section) => section.items.length > 0),
-    }));
+    })).filter((lib) => lib.sections.length > 0);
   }
   return DOCS_NAV_LIBRARIES;
 }

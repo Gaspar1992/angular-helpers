@@ -20,9 +20,11 @@ import {
   SUGGESTED_SEARCH_QUERIES,
   type HighlightSegment,
 } from '../../../core/search/search-utils';
-import { PACKAGES } from '../../../core/config/packages.data';
+import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
+import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
 
 interface CategoryFilterChip {
@@ -43,11 +45,6 @@ interface PackageFilterChip {
   id: string;
   label: string;
 }
-
-const PACKAGE_FILTER_CHIPS: readonly PackageFilterChip[] = [
-  { id: 'all', label: 'All Packages' },
-  ...PACKAGES.map((pkg) => ({ id: pkg.name, label: pkg.title ?? pkg.name })),
-];
 
 const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
@@ -191,7 +188,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   aria-label="Filter search results by package"
                   data-testid="search-package-filters"
                 >
-                  @for (pkgChip of packageFilterChips; track pkgChip.id) {
+                  @for (pkgChip of packageFilterChips(); track pkgChip.id) {
                     <button
                       type="button"
                       [attr.data-testid]="'search-pkg-' + pkgChip.id"
@@ -239,6 +236,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   <a
                     [routerLink]="res.url"
                     [queryParams]="res.queryParams"
+                    queryParamsHandling="merge"
                     class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
                     [class.bg-primary/10]="i === activeIndex()"
@@ -390,9 +388,10 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     Browse packages
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    @for (pkg of packages; track pkg.name) {
+                    @for (pkg of packages(); track pkg.name) {
                       <a
                         [routerLink]="pkg.docsLink"
+                        queryParamsHandling="merge"
                         class="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100/80 border border-base-content/10 hover:border-primary/40 hover:bg-primary/10 transition-colors no-underline group"
                         (click)="close()"
                       >
@@ -431,6 +430,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   @for (item of historyService.historyItems(); track item.route) {
                     <a
                       [routerLink]="item.route"
+                      queryParamsHandling="merge"
                       class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors no-underline hover:bg-primary/10 group border border-transparent hover:border-primary/25"
                       (click)="close()"
                     >
@@ -514,6 +514,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             <div class="flex items-center gap-3 sm:gap-4 shrink-0">
               <a
                 routerLink="/docs/api"
+                queryParamsHandling="merge"
                 data-testid="search-modal-api-explorer-link"
                 class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em]"
                 (click)="close()"
@@ -521,6 +522,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
               >
               <a
                 routerLink="/docs"
+                queryParamsHandling="merge"
                 class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em]"
                 (click)="close()"
                 >Full Documentation</a
@@ -564,12 +566,23 @@ export class SearchModalComponent {
   protected readonly search = inject(SearchService);
   protected readonly historyService = inject(DocsHistoryService);
   protected readonly filterChips = CATEGORY_FILTER_CHIPS;
-  protected readonly packageFilterChips = PACKAGE_FILTER_CHIPS;
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
-  protected readonly packages = PACKAGES;
 
+  private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
+
+  protected readonly packages = computed<readonly PackageInfo[]>(() => {
+    const allowedIds = new Set(
+      getNavLibrariesForVersion(this.docsVersion.version()).map((lib) => lib.id),
+    );
+    return PACKAGES.filter((pkg) => allowedIds.has(pkg.name));
+  });
+
+  protected readonly packageFilterChips = computed<readonly PackageFilterChip[]>(() => [
+    { id: 'all', label: 'All Packages' },
+    ...this.packages().map((pkg) => ({ id: pkg.name, label: pkg.title ?? pkg.name })),
+  ]);
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
@@ -578,10 +591,17 @@ export class SearchModalComponent {
     computation: (): SearchFilterCategory => 'all',
   });
 
-  readonly selectedPackage = linkedSignal({
-    source: () => this.search.isOpen(),
-    computation: (): string => 'all',
-  });
+  readonly selectedPackage = linkedSignal<readonly [boolean, readonly PackageFilterChip[]], string>(
+    {
+      source: () => [this.search.isOpen(), this.packageFilterChips()] as const,
+      computation: ([isOpen, chips], previous) => {
+        if (!isOpen || !previous || previous.source[0] !== isOpen) {
+          return 'all';
+        }
+        return chips.some((chip) => chip.id === previous.value) ? previous.value : 'all';
+      },
+    },
+  );
 
   readonly isPendingQuery = computed(() => {
     const normalizedQuery = this.search.query().toLowerCase().trim();
@@ -714,11 +734,10 @@ export class SearchModalComponent {
     const index = this.activeIndex();
     if (results.length > 0 && index >= 0 && index < results.length) {
       const selected = results[index];
-      if (selected.queryParams) {
-        void this.router.navigate([selected.url], { queryParams: selected.queryParams });
-      } else {
-        void this.router.navigateByUrl(selected.url);
-      }
+      const extras = selected.queryParams
+        ? { queryParams: selected.queryParams, queryParamsHandling: 'merge' as const }
+        : { queryParamsHandling: 'merge' as const };
+      void this.router.navigate([selected.url], extras);
       this.close();
     }
   }

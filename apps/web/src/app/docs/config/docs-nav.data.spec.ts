@@ -56,4 +56,31 @@ describe('docs-nav.data versioning', () => {
     const allLabels = workerHttp!.sections.flatMap((s) => s.items.map((i) => i.label));
     expect(allLabels).toContain('Realtime Clients');
   });
+
+  it('should return 7 libraries and 82 total items with zero yjs or testing routes for v21', () => {
+    const libraries = getNavLibrariesForVersion(AngularVersion.v21);
+    const ids = libraries.map((lib) => lib.id);
+    const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
+
+    expect(libraries.length).toBe(7);
+    expect(ids).not.toContain('yjs');
+    expect(ids).not.toContain('testing');
+    expect(allItems.length).toBe(82);
+    expect(
+      allItems.some(
+        (item) => item.route.startsWith('/docs/yjs') || item.route.startsWith('/docs/testing'),
+      ),
+    ).toBe(false);
+  });
+
+  it('should preserve all 9 libraries and 156 total items for v22', () => {
+    const libraries = getNavLibrariesForVersion(AngularVersion.v22);
+    const ids = libraries.map((lib) => lib.id);
+    const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
+
+    expect(libraries.length).toBe(9);
+    expect(ids).toContain('yjs');
+    expect(ids).toContain('testing');
+    expect(allItems.length).toBe(156);
+  });
 });
