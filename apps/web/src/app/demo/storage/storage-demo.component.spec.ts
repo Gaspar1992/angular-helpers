@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { StorageDemoComponent } from './storage-demo.component';
+import type { StorageBenchmarkState } from './widgets/storage-benchmark-widget.component';
+import type { StorageCryptoState } from './widgets/storage-crypto-widget.component';
+import type { StorageEntitiesState } from './widgets/storage-entities-widget.component';
+import type { StorageSyncState } from './widgets/storage-sync-widget.component';
+import type { StorageToonState } from './widgets/storage-toon-widget.component';
 
 function createFakeIndexedDb() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
@@ -225,19 +230,17 @@ describe('StorageDemoComponent', () => {
     const { fixture, workerTransport } = setup({ workerWrite });
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
-      cryptoModel: { set(v: string): void };
-      onEncrypt(): Promise<void>;
-      onDecrypt(): Promise<void>;
+      cryptoState: StorageCryptoState;
       clearLogs(): void;
     };
 
-    component.cryptoModel.set('Top secret payload');
+    component.cryptoState.cryptoModel.set('Top secret payload');
     fixture.detectChanges();
 
     const encryptBtn = el.querySelector('[data-testid="crypto-encrypt-btn"]') as HTMLButtonElement;
     const decryptBtn = el.querySelector('[data-testid="crypto-decrypt-btn"]') as HTMLButtonElement;
 
-    const encryptPromise = component.onEncrypt();
+    const encryptPromise = component.cryptoState.onEncrypt();
     fixture.detectChanges();
 
     expect(encryptBtn.disabled).toBe(true);
@@ -253,7 +256,7 @@ describe('StorageDemoComponent', () => {
 
     // Trigger encrypt failure and retry
     workerTransport.write.mockRejectedValueOnce(new Error('Worker write crashed'));
-    await component.onEncrypt();
+    await component.cryptoState.onEncrypt();
     fixture.detectChanges();
 
     let errorBanner = el.querySelector('[data-testid="crypto-error-banner"]');
@@ -271,7 +274,7 @@ describe('StorageDemoComponent', () => {
 
     // Trigger decrypt failure and retry
     workerTransport.read.mockRejectedValueOnce(new Error('Ciphertext corrupted'));
-    await component.onDecrypt();
+    await component.cryptoState.onDecrypt();
     fixture.detectChanges();
 
     errorBanner = el.querySelector('[data-testid="crypto-error-banner"]');
@@ -296,7 +299,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
     };
 
     component.setTab('toon');
@@ -310,14 +313,14 @@ describe('StorageDemoComponent', () => {
     expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeTruthy();
 
     // Simple primitive / small JSON object
-    component.toonModel.set('{"a":1}');
+    component.toonState.toonModel.set('{"a":1}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeNull();
 
     // Enter invalid JSON
-    component.toonModel.set('{ invalid json');
+    component.toonState.toonModel.set('{ invalid json');
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="toon-parse-error"]')?.getAttribute('role')).toBe(
@@ -331,7 +334,7 @@ describe('StorageDemoComponent', () => {
     );
 
     // Empty input also marks metrics unavailable
-    component.toonModel.set('   ');
+    component.toonState.toonModel.set('   ');
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeTruthy();
 
@@ -343,10 +346,9 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       jsonBytes(): number;
       toonBytes(): number;
-      toonRatio(): number;
       savingPercent(): number;
     };
 
@@ -358,7 +360,7 @@ describe('StorageDemoComponent', () => {
     const encoder = new TextEncoder();
 
     const flatPayload = { a: 1, b: 2 };
-    component.toonModel.set(JSON.stringify(flatPayload));
+    component.toonState.toonModel.set(JSON.stringify(flatPayload));
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -376,7 +378,7 @@ describe('StorageDemoComponent', () => {
         { id: 4, name: 'Margaret Hamilton', role: 'Director', active: true },
       ],
     };
-    component.toonModel.set(JSON.stringify(tabularPayload));
+    component.toonState.toonModel.set(JSON.stringify(tabularPayload));
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -395,12 +397,12 @@ describe('StorageDemoComponent', () => {
       'serializeToon',
     ).mockResolvedValueOnce('overhead: true\nextra_padding: "larger than json"');
 
-    component.toonModel.set('{"x":1}');
+    component.toonState.toonModel.set('{"x":1}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
 
-    expect(component.toonRatio()).toBeGreaterThan(100);
+    expect(component.toonState.toonRatio()).toBeGreaterThan(100);
     expect(component.savingPercent()).toBeLessThan(0);
     expect(el.querySelector('[data-testid="toon-overhead-card"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeNull();
@@ -412,7 +414,7 @@ describe('StorageDemoComponent', () => {
     const { fixture } = setup();
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       jsonBytes(): number;
       toonBytes(): number;
       serializeToon(data: unknown): Promise<string>;
@@ -439,10 +441,10 @@ describe('StorageDemoComponent', () => {
           }),
       );
 
-    component.toonModel.set('{"first":"slow-payload"}');
+    component.toonState.toonModel.set('{"first":"slow-payload"}');
     fixture.detectChanges();
 
-    component.toonModel.set('{"second":"fast"}');
+    component.toonState.toonModel.set('{"second":"fast"}');
     fixture.detectChanges();
 
     expect(spy).toHaveBeenCalledTimes(2);
@@ -473,7 +475,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       serializeToon(data: unknown): Promise<string>;
     };
 
@@ -483,7 +485,7 @@ describe('StorageDemoComponent', () => {
 
     vi.spyOn(component, 'serializeToon').mockImplementation(async (data) => JSON.stringify(data));
 
-    component.toonModel.set('{"fallback":true,"items":[1,2,3]}');
+    component.toonState.toonModel.set('{"fallback":true,"items":[1,2,3]}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -508,17 +510,7 @@ describe('StorageDemoComponent', () => {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
       clearDirectEntries(): Promise<void>;
       generateDirectEntries(): Promise<void>;
-      addSampleTasks(): void;
-      addTask(): void;
-      taskModel: {
-        set(v: {
-          id: string;
-          title: string;
-          category: string;
-          priority: 'low' | 'medium' | 'high';
-          completed: boolean;
-        }): void;
-      };
+      entitiesState: StorageEntitiesState;
       selectTaskForTelemetry(id: string): void;
       toggleTaskCompletion(task: {
         id: string;
@@ -563,15 +555,15 @@ describe('StorageDemoComponent', () => {
     });
 
     // Entity store operations
-    component.addSampleTasks();
-    component.taskModel.set({
+    component.entitiesState.addSampleTasks();
+    component.entitiesState.taskModel.set({
       id: 'task_custom',
       title: 'Custom Task',
       category: 'Work',
       priority: 'high',
       completed: false,
     });
-    component.addTask();
+    component.entitiesState.addTask();
     component.selectTaskForTelemetry('task_custom');
     component.toggleTaskCompletion({
       id: 'task_custom',
@@ -597,8 +589,8 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      saveProfile(): Promise<void>;
-      runBenchmark(): Promise<void>;
+      syncState: StorageSyncState;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
@@ -616,7 +608,7 @@ describe('StorageDemoComponent', () => {
 
     // Sync event and save profile
     triggerSync({ name: 'Grace', role: 'Lead', avatarColor: '#3b82f6' });
-    await component.saveProfile();
+    await component.syncState.saveProfile();
     expect(workerTransport.write).toHaveBeenCalledWith('user_profile', {
       name: 'Grace',
       role: 'Lead',
@@ -624,11 +616,11 @@ describe('StorageDemoComponent', () => {
     });
 
     workerTransport.write.mockRejectedValueOnce(new Error('Save failed'));
-    await component.saveProfile();
+    await component.syncState.saveProfile();
 
     // Benchmark tab
     expect(component.getEnginePercent('indexeddb')).toBe(0);
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
     expect(component.getEnginePercent('local')).toBeGreaterThan(0);
 
@@ -660,7 +652,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
@@ -669,7 +661,7 @@ describe('StorageDemoComponent', () => {
 
     expect(el.textContent).not.toContain('LocalStorage (Simulated)');
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-value-indexeddb"]')?.textContent).toContain(
@@ -709,14 +701,14 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
     component.setTab('benchmark');
     fixture.detectChanges();
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-unavailable-indexeddb"]')?.textContent).toBe(
@@ -764,13 +756,13 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
     };
 
     component.setTab('benchmark');
     fixture.detectChanges();
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-unavailable-cacheapi"]')?.textContent).toBe(
@@ -819,11 +811,11 @@ describe('StorageDemoComponent', () => {
 
     const { fixture } = setup();
     const component = fixture.componentInstance as unknown as {
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       benchmarkResults(): unknown;
     };
 
-    const runPromise = component.runBenchmark();
+    const runPromise = component.benchmarkState.runBenchmark();
     await flushAsync(2);
 
     fixture.destroy();

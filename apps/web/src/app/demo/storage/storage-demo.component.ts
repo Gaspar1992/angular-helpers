@@ -130,37 +130,21 @@ export class StorageDemoComponent implements OnDestroy {
     this.triggerToast(message),
   );
 
-  // Forwarded signals for template & tests
+  // Forwarded signals for template
   protected readonly taskStore = this.entitiesState.taskStore;
-  protected readonly taskModel = this.entitiesState.taskModel;
-  protected readonly taskForm = this.entitiesState.taskForm;
   protected readonly selectedTaskId = this.entitiesState.selectedTaskId;
   protected readonly selectedTaskSignal = this.entitiesState.selectedTaskSignal;
 
-  protected readonly cryptoModel = this.cryptoState.cryptoModel;
-  protected readonly cryptoForm = this.cryptoState.cryptoForm;
-  protected readonly isEncrypted = this.cryptoState.isEncrypted;
-  protected readonly cryptoAction = this.cryptoState.cryptoAction;
-  protected readonly pendingCryptoOp = this.cryptoState.pendingCryptoOp;
-  protected readonly lastCryptoOp = this.cryptoState.lastCryptoOp;
-
-  protected readonly profileModel = this.syncState.profileModel;
-  protected readonly profileForm = this.syncState.profileForm;
   protected readonly activeProfile = this.syncState.activeProfile;
 
-  protected readonly toonModel = this.toonState.toonModel;
-  protected readonly toonForm = this.toonState.toonForm;
   protected readonly toonParseError = this.toonState.toonParseError;
   protected readonly toonFallbackToJson = this.toonState.toonFallbackToJson;
   protected readonly toonBytes = this.toonState.toonBytes;
   protected readonly jsonBytes = this.toonState.jsonBytes;
-  protected readonly toonRatio = this.toonState.toonRatio;
   protected readonly savingPercent = this.toonState.savingPercent;
   protected readonly jsonBarPercent = this.toonState.jsonBarPercent;
   protected readonly toonBarPercent = this.toonState.toonBarPercent;
 
-  protected readonly benchmarkIterations = this.benchmarkState.benchmarkIterations;
-  protected readonly isBenchmarking = this.benchmarkState.isBenchmarking;
   protected readonly benchmarkResults = this.benchmarkState.benchmarkResults;
 
   // Direct Multi-Entry Tab properties
@@ -246,29 +230,8 @@ export class StorageDemoComponent implements OnDestroy {
     }, 4000);
   }
 
-  // Forwarded methods for existing tests
-  async onEncrypt(): Promise<void> {
-    await this.cryptoState.onEncrypt();
-  }
-
-  async onDecrypt(): Promise<void> {
-    await this.cryptoState.onDecrypt();
-  }
-
-  protected async retryLastCryptoOp(): Promise<void> {
-    await this.cryptoState.retryLastCryptoOp();
-  }
-
-  async saveProfile(): Promise<void> {
-    await this.syncState.saveProfile();
-  }
-
   protected serializeToon(data: unknown): Promise<string> {
     return serializeData(data, true);
-  }
-
-  async runBenchmark(): Promise<void> {
-    await this.benchmarkState.runBenchmark();
   }
 
   protected formatBenchmarkDuration(durationMs: number): string {
@@ -298,18 +261,6 @@ export class StorageDemoComponent implements OnDestroy {
       case 'error':
         return 'bg-error/10 border-error/20 text-error';
     }
-  }
-
-  protected generateNewTaskId(): void {
-    this.entitiesState.generateNewTaskId();
-  }
-
-  protected addTask(): void {
-    this.entitiesState.addTask();
-  }
-
-  protected addSampleTasks(): void {
-    this.entitiesState.addSampleTasks();
   }
 
   protected deleteTask(id: string): void {

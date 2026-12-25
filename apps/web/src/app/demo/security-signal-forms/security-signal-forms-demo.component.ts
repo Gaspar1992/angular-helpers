@@ -1,4 +1,4 @@
-import { Component, viewChild } from '@angular/core';
+import { Component } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validators-card.component';
 
@@ -51,10 +51,4 @@ import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validat
     </div>
   `,
 })
-export class SecuritySignalFormsDemoComponent {
-  private readonly card = viewChild.required(SignalFormsValidatorsCardComponent);
-
-  get model() {
-    return this.card().model;
-  }
-}
+export class SecuritySignalFormsDemoComponent {}

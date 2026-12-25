@@ -1,9 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { YjsIndexeddbRef } from '@angular-helpers/yjs/indexeddb';
+import { YjsAwarenessWidgetComponent } from './widgets/yjs-awareness-widget.component';
 import { YJS_HYDRATION_TIMEOUT_MS, YjsDemoComponent } from './yjs-demo.component';
 
 const mockDbRefFactory = vi.hoisted(() => ({
@@ -143,16 +145,14 @@ describe('YjsDemoComponent', () => {
     expect(yText.toString()).toContain('Architect reactive Angular applications');
 
     // Simulate remote peer join & removal
-    fixture.componentInstance.simulateRemoteUserJoin();
+    const awarenessWidget = fixture.debugElement.query(By.directive(YjsAwarenessWidgetComponent))
+      .componentInstance as YjsAwarenessWidgetComponent;
+    awarenessWidget.simulateRemoteUserJoin();
     fixture.detectChanges();
-    const remoteUsers = (
-      fixture.componentInstance as unknown as {
-        presence: { remoteUsers(): Array<{ clientID: number }> };
-      }
-    ).presence.remoteUsers();
+    const remoteUsers = awarenessWidget.presence.remoteUsers();
     expect(remoteUsers.length).toBe(1);
 
-    fixture.componentInstance.removeSimulatedUser(remoteUsers[0].clientID);
+    awarenessWidget.removeSimulatedUser(remoteUsers[0].clientID);
     fixture.detectChanges();
 
     // Exercise BroadcastChannel message handlers
