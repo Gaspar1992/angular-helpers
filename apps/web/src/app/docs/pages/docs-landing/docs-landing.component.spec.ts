@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DocsLandingComponent } from './docs-landing.component';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -159,6 +160,30 @@ describe('DocsLandingComponent', () => {
     ) as HTMLAnchorElement | null;
     expect(explorerLink).toBeTruthy();
     expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
-    expect(explorerLink?.textContent).toContain('Explore API Catalog');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (156 APIs)');
+  });
+
+  it('reactively filters to 7 packages and 82 APIs without Yjs CRDT or Testing under Angular v21', () => {
+    const versionService = TestBed.inject(DocsVersionService);
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (82 APIs)');
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(7);
+
+    const titles = cards.map((card) => card.querySelector('h3')?.textContent?.trim());
+    expect(titles).not.toContain('Yjs CRDT');
+    expect(titles).not.toContain('Testing Utilities');
+
+    const markdownService = TestBed.inject(DocsMarkdownService);
+    const md = markdownService.toMarkdown('https://example.com/docs?v=21');
+    expect(md).not.toContain('@angular-helpers/yjs');
+    expect(md).not.toContain('@angular-helpers/testing');
   });
 });
