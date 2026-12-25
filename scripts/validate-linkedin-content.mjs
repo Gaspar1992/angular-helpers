@@ -39,6 +39,46 @@ export const PUBLISHED_PACKAGES = Object.freeze([
   'schematics',
 ]);
 
+/**
+ * Subpath exports excluded across all libraries (experimental, internal utilities, test harnesses).
+ */
+export const EXCLUDED_SECONDARY_SUBPATHS = Object.freeze([
+  './experimental',
+  './utils',
+  './testing',
+]);
+
+/**
+ * Explicit secondary entry-point exclusions (`<pkg>/<subpath>`):
+ * - Experimental / internal / build-time / low-level transport subpaths
+ * - Pre-existing non-promotional subpaths without dedicated LinkedIn drafts
+ *
+ * Newly added public secondary entry points in `libs/<pkg>/package.json` will fail
+ * `--require-all-packages` until covered by a bilingual LinkedIn draft pair or
+ * explicitly listed here.
+ */
+export const EXCLUDED_SECONDARY_ENTRY_POINTS = Object.freeze([
+  'browser-web-apis/experimental',
+  'core/utils',
+  'core/state',
+  'openlayers/controls',
+  'openlayers/interactions',
+  'openlayers/overlays',
+  'openlayers/testing',
+  'security/forms',
+  'security/signal-forms',
+  'storage/worker',
+  'worker-http/backend',
+  'worker-http/crypto',
+  'worker-http/esbuild-plugin',
+  'worker-http/realtime',
+  'worker-http/serializer',
+  'worker-http/streams-polyfill',
+  'worker-http/transport',
+  'yjs/awareness',
+  'yjs/indexeddb',
+]);
+
 const CANONICAL_DOCS_BASE_URL = 'https://gaspar1992.github.io/angular-helpers/';
 const MISSPELLED_HOST_PATTERN = /gasparrv92\.github\.io/i;
 const GITHUB_IO_ANGULAR_HELPERS_URL_REGEX =
@@ -608,6 +648,94 @@ export function validatePackageReadmes({
   };
 }
 
+const SECONDARY_ENTRY_POINT_REGEX = /@angular-helpers\/([a-z0-9-]+\/[a-z0-9-]+)/g;
+
+function normalizeSubpathExclusion(subpath) {
+  const trimmed = String(subpath ?? '').trim();
+  if (!trimmed) return '';
+  return trimmed.startsWith('./') ? trimmed : `./${trimmed.replace(/^\/+/, '')}`;
+}
+
+function extractSecondaryEntryPointsForPackage(content, pkgName) {
+  const found = new Set();
+  const prefix = `${pkgName}/`;
+  for (const match of content.matchAll(SECONDARY_ENTRY_POINT_REGEX)) {
+    const entryPoint = match[1];
+    if (entryPoint.startsWith(prefix)) {
+      found.add(entryPoint);
+    }
+  }
+  return found;
+}
+
+/**
+ * Discovers public secondary entry points from `libs/<pkg>/package.json` `exports`
+ * fields, skipping the root export (`.`) and any excluded internal or experimental
+ * subpaths.
+ */
+export function discoverSecondaryEntryPoints({
+  libsDir = path.resolve('libs'),
+  packages = PUBLISHED_PACKAGES,
+  excludedSubpaths = EXCLUDED_SECONDARY_SUBPATHS,
+  excludedEntryPoints = EXCLUDED_SECONDARY_ENTRY_POINTS,
+} = {}) {
+  if (!fs.existsSync(libsDir)) {
+    return [];
+  }
+
+  const excludedSubpathSet = new Set(
+    excludedSubpaths.map(normalizeSubpathExclusion).filter(Boolean),
+  );
+  const excludedEntryPointSet = new Set(
+    excludedEntryPoints.map((entry) => normalizePackageIdentifier(entry)).filter(Boolean),
+  );
+
+  const discovered = new Set();
+
+  for (const pkg of packages) {
+    const pkgJsonPath = path.join(libsDir, pkg, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) {
+      continue;
+    }
+
+    let pkgJson;
+    try {
+      pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    } catch {
+      continue;
+    }
+
+    const exportsField = pkgJson?.exports;
+    if (!exportsField || typeof exportsField !== 'object' || Array.isArray(exportsField)) {
+      continue;
+    }
+
+    for (const exportKey of Object.keys(exportsField)) {
+      if (exportKey === '.' || !exportKey.startsWith('./')) {
+        continue;
+      }
+
+      if (excludedSubpathSet.has(exportKey)) {
+        continue;
+      }
+
+      const subpath = exportKey.slice(2);
+      if (!subpath || subpath.includes('*')) {
+        continue;
+      }
+
+      const entryPoint = `${pkg}/${subpath}`;
+      if (excludedEntryPointSet.has(entryPoint)) {
+        continue;
+      }
+
+      discovered.add(entryPoint);
+    }
+  }
+
+  return Array.from(discovered).sort();
+}
+
 /**
  * Validates the bilingual LinkedIn content bank at `rootDir`.
  */
@@ -624,9 +752,12 @@ export function validateContentBank({
   blogDir = path.resolve('apps/web/public/content/blog'),
   blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
   cards = CARDS,
+  excludedSecondarySubpaths = EXCLUDED_SECONDARY_SUBPATHS,
+  excludedSecondaryEntryPoints = EXCLUDED_SECONDARY_ENTRY_POINTS,
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
+  const coveredSecondaryEntryPoints = new Set();
   const packageRoutes = loadPackageRoutes(repoRoot);
   let checkedPairs = 0;
   let checkedSnippets = 0;
@@ -635,12 +766,26 @@ export function validateContentBank({
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
+    return {
+      valid: false,
+      errors,
+      checkedPairs,
+      coveredPackages: [],
+      coveredSecondaryEntryPoints: [],
+      checkedSnippets,
+    };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedPairs, coveredPackages: [], checkedSnippets };
+    return {
+      valid: false,
+      errors,
+      checkedPairs,
+      coveredPackages: [],
+      coveredSecondaryEntryPoints: [],
+      checkedSnippets,
+    };
   }
 
   const pkgEntries = fs
@@ -727,6 +872,20 @@ export function validateContentBank({
 
       checkedPairs += 1;
       coveredPackages.add(pkgName);
+
+      const enSecondary = extractSecondaryEntryPointsForPackage(
+        fs.readFileSync(enPath, 'utf8'),
+        pkgName,
+      );
+      const esSecondary = extractSecondaryEntryPointsForPackage(
+        fs.readFileSync(esPath, 'utf8'),
+        pkgName,
+      );
+      for (const entryPoint of enSecondary) {
+        if (esSecondary.has(entryPoint)) {
+          coveredSecondaryEntryPoints.add(entryPoint);
+        }
+      }
     }
   }
 
@@ -740,6 +899,20 @@ export function validateContentBank({
     for (const pkg of PUBLISHED_PACKAGES) {
       if (!coveredPackages.has(pkg)) {
         errors.push(`Published package "${pkg}" is missing a bilingual LinkedIn draft pair`);
+      }
+    }
+
+    const requiredSecondaryEntryPoints = discoverSecondaryEntryPoints({
+      libsDir,
+      packages: PUBLISHED_PACKAGES,
+      excludedSubpaths: excludedSecondarySubpaths,
+      excludedEntryPoints: excludedSecondaryEntryPoints,
+    });
+    for (const entryPoint of requiredSecondaryEntryPoints) {
+      if (!coveredSecondaryEntryPoints.has(entryPoint)) {
+        errors.push(
+          `Published secondary entry point "@angular-helpers/${entryPoint}" is missing bilingual LinkedIn draft coverage`,
+        );
       }
     }
   }
@@ -774,6 +947,7 @@ export function validateContentBank({
     errors,
     checkedPairs,
     coveredPackages: Array.from(coveredPackages),
+    coveredSecondaryEntryPoints: Array.from(coveredSecondaryEntryPoints).sort(),
     checkedSnippets,
   };
 }

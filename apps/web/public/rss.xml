@@ -5,8 +5,21 @@
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
     <language>en-us</language>
-    <lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>forms</category>
+      <category>reactive-forms</category>
+      <category>signals</category>
+      <category>zoneless</category>
+    </item>
     <item>
       <title>Signal-First Angular Routing with @angular-helpers/core/router</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives</link>
