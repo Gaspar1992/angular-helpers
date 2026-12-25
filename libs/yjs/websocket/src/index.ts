@@ -2,7 +2,7 @@ import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/c
 import { isPlatformBrowser } from '@angular/common';
 import type * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
-import { YjsDocService } from '@angular-helpers/yjs';
+import { YJS_DOC, YjsDocService } from '@angular-helpers/yjs';
 
 export type YjsWebsocketStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -36,7 +36,7 @@ export interface YjsWebsocketRef {
 export function injectYjsWebsocket(
   serverUrl: string,
   roomName: string,
-  doc: Y.Doc = inject(YjsDocService).doc,
+  doc: Y.Doc = inject(YJS_DOC, { optional: true }) ?? inject(YjsDocService).doc,
   options?: YjsWebsocketOptions,
 ): YjsWebsocketRef {
   const destroyRef = inject(DestroyRef);
