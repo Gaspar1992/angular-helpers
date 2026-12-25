@@ -1,6 +1,7 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { AnalyticsService } from '../../core/services/analytics.service';
 import { StackBlitzService } from './stackblitz.service';
 
 describe('StackBlitzService', () => {
@@ -213,5 +214,25 @@ export class SecDemoComponent {}`,
       'providers: [provideSecurity(withWebCrypto()), provideSecurity(withJwt())]',
     );
     expect(payload.files['src/app/custom.worker.ts']).toContain("postMessage('ok')");
+  });
+
+  it('tracks open_stackblitz analytics event when opening a demo in browser', () => {
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+    const submitSpy = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+
+    service.openDemo({
+      title: 'Page Visibility',
+      packageName: '@angular-helpers/browser-web-apis',
+      tsCode: 'export class DemoComponent {}',
+      htmlCode: '<p>demo</p>',
+    });
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(trackEventSpy).toHaveBeenCalledWith('open_stackblitz', {
+      title: 'Page Visibility',
+      package: '@angular-helpers/browser-web-apis',
+    });
+    submitSpy.mockRestore();
   });
 });

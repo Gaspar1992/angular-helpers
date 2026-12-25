@@ -9,6 +9,7 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../core/services/package-manager.service';
+import { AnalyticsService } from '../../core/services/analytics.service';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 @Component({
@@ -160,6 +161,7 @@ export class DemoHomeComponent {
   protected readonly sections = PUBLIC_DEMO_SECTIONS;
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
   protected readonly pmService = inject(PackageManagerService);
+  private readonly analytics = inject(AnalyticsService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   protected readonly copiedPath = signal<string | null>(null);
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -178,6 +180,11 @@ export class DemoHomeComponent {
         clearTimeout(this.copiedTimer);
       }
       this.copiedPath.set(section.path);
+      this.analytics.trackEvent('copy_install_command', {
+        package: section.npmPackage,
+        package_manager: this.pmService.current(),
+        source: 'demo-home',
+      });
       this.liveAnnouncer.announce(
         `${this.pmService.current()} install command for ${section.title} copied to clipboard`,
       );

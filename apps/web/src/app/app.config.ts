@@ -1,4 +1,9 @@
-import { type ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import {
+  type ApplicationConfig,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
 import {
   provideRouter,
   withComponentInputBinding,
@@ -10,6 +15,7 @@ import {
 import { provideHttpClient } from '@angular/common/http';
 
 import { routes } from './app.routes';
+import { AnalyticsService } from './core/services/analytics.service';
 import { RouteErrorFallbackComponent } from './shared/components/route-error-fallback/route-error-fallback.component';
 import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 
@@ -29,5 +35,8 @@ export const appConfig: ApplicationConfig = {
     ),
     provideHttpClient(),
     provideClientHydration(withEventReplay()),
+    provideAppInitializer(() => {
+      inject(AnalyticsService).init();
+    }),
   ],
 };

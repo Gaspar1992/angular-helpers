@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
@@ -181,6 +182,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 })
 export class DocsLandingComponent {
   private readonly seo = inject(SeoService);
+  private readonly analytics = inject(AnalyticsService);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
@@ -243,6 +245,11 @@ export class DocsLandingComponent {
     const success = await this.clipboard.writeText(command);
     if (success) {
       this.copiedPkg.set(pkg.npmPackage);
+      this.analytics.trackEvent('copy_install_command', {
+        package: pkg.npmPackage,
+        package_manager: this.pmService.current(),
+        source: 'docs-landing',
+      });
       this.liveAnnouncer.announce(
         `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
       );

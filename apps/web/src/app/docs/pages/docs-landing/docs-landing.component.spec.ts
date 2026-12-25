@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DocsLandingComponent } from './docs-landing.component';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -73,6 +74,9 @@ describe('DocsLandingComponent', () => {
     expect(firstCopyBtn).toBeTruthy();
     expect(firstCopyBtn?.textContent?.trim()).toBe('Copy');
 
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
     firstCopyBtn?.click();
     await Promise.resolve();
     fixture.detectChanges();
@@ -80,6 +84,11 @@ describe('DocsLandingComponent', () => {
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/core');
     expect(firstCopyBtn?.textContent?.trim()).toBe('Copied!');
     expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('Core Foundation'));
+    expect(trackEventSpy).toHaveBeenCalledWith('copy_install_command', {
+      package: '@angular-helpers/core',
+      package_manager: 'pnpm',
+      source: 'docs-landing',
+    });
   });
 
   it('updates package card commands when switching package manager to ng add', async () => {

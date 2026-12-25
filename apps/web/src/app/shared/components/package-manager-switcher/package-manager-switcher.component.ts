@@ -15,6 +15,7 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../../core/services/package-manager.service';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
@@ -157,6 +158,7 @@ export class PackageManagerSwitcherComponent {
   readonly pkgChange = output<string>();
 
   protected readonly pmService = inject(PackageManagerService);
+  private readonly analytics = inject(AnalyticsService);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
@@ -204,6 +206,11 @@ export class PackageManagerSwitcherComponent {
     const ok = await this.clipboard.writeText(this.command());
     if (ok) {
       this.copied.set(true);
+      this.analytics.trackEvent('copy_install_command', {
+        package: this.selectedPkg(),
+        package_manager: this.pmService.current(),
+        source: 'package-manager-switcher',
+      });
       this.liveAnnouncer.announce(
         `${this.pmService.current()} install command copied to clipboard`,
       );
