@@ -4,7 +4,6 @@ import {
   effect,
   inject,
   Injector,
-  isSignal,
   runInInjectionContext,
   type Signal,
   untracked,
@@ -15,6 +14,8 @@ import { isObservable, type Observable, Subject, type Subscription } from 'rxjs'
 export interface RxMethodOptions {
   /** Optional injector used when called outside an injection context. */
   injector?: Injector;
+  /** When `true`, skips execution on non-browser platforms (SSR). Defaults to `false`. */
+  browserOnly?: boolean;
 }
 
 export interface RxMethodCallOptions {
@@ -23,11 +24,11 @@ export interface RxMethodCallOptions {
 }
 
 export interface RxMethodRef {
-  /** Stops tracking the input passed to this invocation and unsubscribes its subscription. */
+  /** Stops tracking the input passed to this invocation without tearing down the shared pipeline. */
   destroy(): void;
 }
 
-export type RxMethodInput<Input> = Input | Signal<Input> | Observable<Input>;
+export type RxMethodInput<Input> = Input | Signal<Input> | (() => Input) | Observable<Input>;
 
 export type RxMethod<Input> = ((
   ...args: Input extends void
@@ -38,21 +39,29 @@ export type RxMethod<Input> = ((
   destroy(): void;
 };
 
+interface SharedPipeline<Input> {
+  subject: Subject<Input>;
+  subscription: Subscription;
+}
+
 /**
  * Creates a reactive side-effect runner backed by an RxJS operator pipeline.
  *
- * Accepts plain values, Angular `Signal<Input>`, or RxJS `Observable<Input>` triggers and
- * composes them through `generator` (typically created with RxJS `pipe(...)`).
+ * Accepts plain values, Angular `Signal<Input>`, computation getter functions `() => Input`,
+ * or RxJS `Observable<Input>` triggers and routes them through one shared `Subject<Input>`
+ * composed with `generator` (typically created with RxJS `pipe(...)`).
  * Automatically unsubscribes and destroys reactive effects when the owning `DestroyRef`
  * tears down or when `destroy()` is called.
  *
- * Safe for SSR: skips subscriptions and effect scheduling when not running in a browser platform.
+ * Runs on both browser and server (SSR) platforms by default. Pass `{ browserOnly: true }`
+ * to skip subscriptions and effect scheduling when not running in a browser platform.
  */
 export function rxMethod<Input>(
   generator: (source$: Observable<Input>) => Observable<unknown>,
   options?: RxMethodOptions,
 ): RxMethod<Input> {
   const providedInjector = options?.injector;
+  const browserOnly = options?.browserOnly ?? false;
   if (!providedInjector) {
     assertInInjectionContext(rxMethod);
   }
@@ -69,30 +78,36 @@ export function rxMethod<Input>(
   const destroyRef = executeInContext(() => inject(DestroyRef));
 
   const activeCleanups = new Set<() => void>();
-  let plainSubject: Subject<Input> | null = null;
-  let plainSubscription: Subscription | null = null;
+  let sharedPipeline: SharedPipeline<Input> | null = null;
   let isDestroyed = false;
 
-  const cleanupPlain = (): void => {
-    if (plainSubscription) {
-      const sub = plainSubscription;
-      plainSubscription = null;
-      sub.unsubscribe();
+  const cleanupSharedPipeline = (): void => {
+    if (!sharedPipeline) {
+      return;
     }
-    if (plainSubject) {
-      const subject = plainSubject;
-      plainSubject = null;
-      subject.complete();
+    const { subject, subscription } = sharedPipeline;
+    sharedPipeline = null;
+    subscription.unsubscribe();
+    subject.complete();
+  };
+
+  const ensureSharedPipeline = (): SharedPipeline<Input> => {
+    if (!sharedPipeline || sharedPipeline.subscription.closed) {
+      cleanupSharedPipeline();
+      const subject = new Subject<Input>();
+      const subscription = untracked(() => generator(subject.asObservable()).subscribe());
+      sharedPipeline = { subject, subscription };
     }
+    return sharedPipeline;
   };
 
   const destroyAll = (): void => {
     isDestroyed = true;
-    cleanupPlain();
     for (const cleanup of Array.from(activeCleanups)) {
       cleanup();
     }
     activeCleanups.clear();
+    cleanupSharedPipeline();
   };
 
   destroyRef.onDestroy(destroyAll);
@@ -108,13 +123,18 @@ export function rxMethod<Input>(
   };
 
   const runner = (input?: RxMethodInput<Input>, callOptions?: RxMethodCallOptions): RxMethodRef => {
-    if (isDestroyed || !platform.isBrowser) {
+    if (isDestroyed || (browserOnly && !platform.isBrowser)) {
       return { destroy: () => {} };
     }
 
-    if (isSignal(input)) {
+    const pipeline = ensureSharedPipeline();
+    if (pipeline.subscription.closed) {
+      return { destroy: () => {} };
+    }
+
+    if (typeof input === 'function') {
       const callInjector = callOptions?.injector ?? defaultInjector;
-      const subject = new Subject<Input>();
+      const getter = input as () => Input;
       let cleanedUp = false;
       let unregisterCallDestroy: (() => void) | undefined;
 
@@ -124,32 +144,28 @@ export function rxMethod<Input>(
         }
         cleanedUp = true;
         activeCleanups.delete(cleanup);
+        pipeline.subscription.remove(cleanup);
         const unregister = unregisterCallDestroy;
         unregisterCallDestroy = undefined;
         unregister?.();
         effectRef.destroy();
-        subject.complete();
-        subscription.unsubscribe();
       };
 
-      const subscription = untracked(() => generator(subject.asObservable()).subscribe());
       const effectRef = effect(
         () => {
-          const value = input();
-          untracked(() => subject.next(value));
+          const value = getter();
+          untracked(() => {
+            if (!cleanedUp && !pipeline.subscription.closed) {
+              pipeline.subject.next(value);
+            }
+          });
         },
         { injector: callInjector },
       );
 
-      if (subscription.closed) {
-        effectRef.destroy();
-        subject.complete();
-        return { destroy: () => {} };
-      }
-
       activeCleanups.add(cleanup);
+      pipeline.subscription.add(cleanup);
       unregisterCallDestroy = registerCallInjectorCleanup(callOptions?.injector, cleanup);
-      subscription.add(cleanup);
 
       return { destroy: cleanup };
     }
@@ -157,6 +173,7 @@ export function rxMethod<Input>(
     if (isObservable(input)) {
       let cleanedUp = false;
       let unregisterCallDestroy: (() => void) | undefined;
+      let sourceSub: Subscription | null = null;
 
       const cleanup = (): void => {
         if (cleanedUp) {
@@ -164,41 +181,43 @@ export function rxMethod<Input>(
         }
         cleanedUp = true;
         activeCleanups.delete(cleanup);
+        pipeline.subscription.remove(cleanup);
         const unregister = unregisterCallDestroy;
         unregisterCallDestroy = undefined;
         unregister?.();
-        subscription.unsubscribe();
+        const sub = sourceSub;
+        sourceSub = null;
+        sub?.unsubscribe();
       };
 
-      const subscription = untracked(() => generator(input).subscribe());
-      if (subscription.closed) {
+      const sub = untracked(() =>
+        input.subscribe({
+          next: (value) => {
+            if (!cleanedUp && !pipeline.subscription.closed) {
+              pipeline.subject.next(value);
+            }
+          },
+          complete: cleanup,
+        }),
+      );
+
+      if (cleanedUp || sub.closed || pipeline.subscription.closed) {
+        sub.unsubscribe();
+        cleanup();
         return { destroy: () => {} };
       }
 
+      sourceSub = sub;
       activeCleanups.add(cleanup);
+      pipeline.subscription.add(cleanup);
       unregisterCallDestroy = registerCallInjectorCleanup(callOptions?.injector, cleanup);
-      subscription.add(cleanup);
 
       return { destroy: cleanup };
     }
 
-    if (!plainSubject || !plainSubscription || plainSubscription.closed) {
-      cleanupPlain();
-      const subject = new Subject<Input>();
-      plainSubject = subject;
-      plainSubscription = untracked(() => generator(subject.asObservable()).subscribe());
-    }
+    untracked(() => pipeline.subject.next(input as Input));
 
-    const activeSubject = plainSubject;
-    untracked(() => activeSubject.next(input as Input));
-
-    return {
-      destroy: () => {
-        if (plainSubject === activeSubject) {
-          cleanupPlain();
-        }
-      },
-    };
+    return { destroy: () => {} };
   };
 
   return Object.assign(runner, { destroy: destroyAll }) as RxMethod<Input>;
