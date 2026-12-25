@@ -100,6 +100,11 @@ export class InputSanitizerService {
   private readonly allowedAttributes: Readonly<Record<string, readonly string[]>>;
   private readonly allowedScriptOrigins: ReadonlySet<string>;
   private readonly trustedTypesPolicy?: TrustedTypePolicy;
+  private nativeSanitizerConfig?: W3CSanitizerConfig;
+  private legacySanitizerConfig?: LegacySanitizerConfig;
+  private legacySanitizer?: LegacySanitizer;
+  private legacySanitizerCtor?: WindowWithSanitizerApis['Sanitizer'];
+  private scratchDiv?: HTMLElement;
 
   constructor() {
     const config = inject(SANITIZER_CONFIG, { optional: true }) ?? {};
@@ -182,14 +187,18 @@ export class InputSanitizerService {
     if (isPlatformBrowser(this.platformId)) {
       // 1. Try native Element.prototype.setHTML (modern W3C Sanitizer API)
       if (typeof Element !== 'undefined' && 'setHTML' in Element.prototype) {
+        let tempDiv: ElementWithSetHTML | undefined;
         try {
-          const doc = this.document ?? document;
-          const tempDiv = doc.createElement('div') as unknown as ElementWithSetHTML;
-          const config = this.buildNativeSanitizerConfig();
+          tempDiv = this.getScratchDiv() as unknown as ElementWithSetHTML;
+          const config = this.getNativeSanitizerConfig();
           tempDiv.setHTML(input, { sanitizer: config });
           return tempDiv.innerHTML;
         } catch {
           // Fallback on error
+        } finally {
+          if (tempDiv) {
+            tempDiv.innerHTML = '';
+          }
         }
       }
 
@@ -197,17 +206,20 @@ export class InputSanitizerService {
       const win =
         typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
       if (win?.Sanitizer !== undefined) {
+        let tempDiv: HTMLElement | undefined;
         try {
-          const config = this.buildLegacySanitizerConfig();
-          const sanitizer = new win.Sanitizer(config);
+          const sanitizer = this.getLegacySanitizer(win.Sanitizer);
           if (typeof sanitizer.sanitizeToString === 'function') {
-            const doc = this.document ?? document;
-            const tempDiv = doc.createElement('div');
+            tempDiv = this.getScratchDiv();
             tempDiv.innerHTML = sanitizer.sanitizeToString(input);
             return tempDiv.innerHTML;
           }
         } catch {
           // Fallback on error
+        } finally {
+          if (tempDiv) {
+            tempDiv.innerHTML = '';
+          }
         }
       }
     }
@@ -218,6 +230,39 @@ export class InputSanitizerService {
       allowedAttributes: this.allowedAttributes,
       document: this.document ?? undefined,
     });
+  }
+
+  private getScratchDiv(): HTMLElement {
+    if (!this.scratchDiv) {
+      const doc = this.document ?? document;
+      this.scratchDiv = doc.createElement('div');
+    }
+    return this.scratchDiv;
+  }
+
+  private getNativeSanitizerConfig(): W3CSanitizerConfig {
+    if (!this.nativeSanitizerConfig) {
+      this.nativeSanitizerConfig = this.buildNativeSanitizerConfig();
+    }
+    return this.nativeSanitizerConfig;
+  }
+
+  private getLegacySanitizerConfig(): LegacySanitizerConfig {
+    if (!this.legacySanitizerConfig) {
+      this.legacySanitizerConfig = this.buildLegacySanitizerConfig();
+    }
+    return this.legacySanitizerConfig;
+  }
+
+  private getLegacySanitizer(
+    SanitizerCtor: NonNullable<WindowWithSanitizerApis['Sanitizer']>,
+  ): LegacySanitizer {
+    if (!this.legacySanitizer || this.legacySanitizerCtor !== SanitizerCtor) {
+      const config = this.getLegacySanitizerConfig();
+      this.legacySanitizer = new SanitizerCtor(config);
+      this.legacySanitizerCtor = SanitizerCtor;
+    }
+    return this.legacySanitizer;
   }
 
   private buildNativeSanitizerConfig(): W3CSanitizerConfig {

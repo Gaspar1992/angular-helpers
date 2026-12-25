@@ -20,8 +20,7 @@ export class SafeHtmlDirective {
       }
 
       if (this.sanitizer.isSupported()) {
-        const sanitized = this.sanitizer.sanitizeHtml(htmlVal);
-        const trusted = this.sanitizer.getTrustedHtml(sanitized);
+        const trusted = this.sanitizer.getTrustedHtml(htmlVal);
         this.renderer.setProperty(this.elementRef.nativeElement, 'innerHTML', trusted);
       } else {
         this.renderer.setProperty(this.elementRef.nativeElement, 'innerHTML', '');
