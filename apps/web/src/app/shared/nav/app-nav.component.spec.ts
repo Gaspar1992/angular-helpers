@@ -395,7 +395,7 @@ describe('AppNavComponent', () => {
     expect(langLink.textContent?.trim()).toBe('ES');
     expect(langLink.getAttribute('href')).toBe('/es');
     expect(langLink.getAttribute('hreflang')).toBe('es');
-    expect(langLink.getAttribute('aria-label')).toBe('Ver resumen en español');
+    expect(langLink.getAttribute('aria-label')).toBe('ES — Ver resumen en español');
     expect(langLink.className).toContain('focus-visible:outline-primary');
 
     const router = TestBed.inject(Router);
@@ -405,6 +405,6 @@ describe('AppNavComponent', () => {
     expect(langLink.textContent?.trim()).toBe('EN');
     expect(langLink.getAttribute('href')).toBe('/');
     expect(langLink.getAttribute('hreflang')).toBe('en');
-    expect(langLink.getAttribute('aria-label')).toBe('Switch to English home');
+    expect(langLink.getAttribute('aria-label')).toBe('EN — Switch to English home');
   });
 });

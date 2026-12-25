@@ -390,14 +390,14 @@ export class AppNavComponent {
         label: 'EN',
         path: '/',
         hreflang: 'en',
-        ariaLabel: 'Switch to English home',
+        ariaLabel: 'EN — Switch to English home',
       };
     }
     return {
       label: 'ES',
       path: '/es',
       hreflang: 'es',
-      ariaLabel: 'Ver resumen en español',
+      ariaLabel: 'ES — Ver resumen en español',
     };
   });
 
