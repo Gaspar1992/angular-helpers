@@ -11,6 +11,7 @@ import {
   resource,
   signal,
   TransferState,
+  type ResourceLoaderParams,
   type ResourceRef,
   type ResourceStatus,
   type Signal,
@@ -235,13 +236,8 @@ export function storageResource<T, R = void>(
 
   const res = resource<T | undefined, R>({
     params: requestFn,
-    loader: async (loaderContext: any) => {
+    loader: async ({ params: currentReq, abortSignal }: ResourceLoaderParams<R>) => {
       revalidatedValue.set(undefined);
-      const currentReq: R =
-        loaderContext?.params ??
-        loaderContext?.request ??
-        (requestFn ? requestFn() : (undefined as unknown as R));
-      const abortSignal = loaderContext?.abortSignal as AbortSignal;
 
       const resolvedKey = resolvePrefixedKey(currentReq);
 
