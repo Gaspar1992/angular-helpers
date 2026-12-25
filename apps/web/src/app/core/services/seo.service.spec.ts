@@ -3,7 +3,7 @@ import { DOCUMENT } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SeoService, getPackageSpotlightImage } from './seo.service';
+import { SeoService, getPackageSpotlightImage, getSpotlightImageBySlug } from './seo.service';
 
 describe('SeoService', () => {
   let service: SeoService;
@@ -326,5 +326,51 @@ describe('getPackageSpotlightImage', () => {
     expect(getPackageSpotlightImage('')).toBeNull();
     expect(getPackageSpotlightImage('none')).toBeNull();
     expect(getPackageSpotlightImage('unknown-pkg')).toBeNull();
+  });
+});
+
+describe('getSpotlightImageBySlug', () => {
+  it('resolves feature spotlight slugs without stripping explicit feature identifiers', () => {
+    const featureSlugs = [
+      'core-router',
+      'core-rxjs-interop',
+      'openlayers-webgl',
+      'schematics-lts-migrations',
+    ];
+
+    for (const slug of featureSlugs) {
+      expect(getSpotlightImageBySlug(slug)).toEqual({
+        image: `/assets/social/spotlights/${slug}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `${slug} — Angular Helpers`,
+      });
+
+      expect(getSpotlightImageBySlug(slug, `Custom ${slug} alt`)).toEqual({
+        image: `/assets/social/spotlights/${slug}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `Custom ${slug} alt`,
+      });
+    }
+
+    expect(getSpotlightImageBySlug('/assets/social/spotlights/core-router.png')?.image).toBe(
+      '/assets/social/spotlights/core-router.png',
+    );
+  });
+
+  it('also resolves package slugs and returns null for unknown or empty slugs', () => {
+    expect(getSpotlightImageBySlug('core')).toEqual({
+      image: '/assets/social/spotlights/core.png',
+      imageWidth: '2400',
+      imageHeight: '1350',
+      imageAlt: '@angular-helpers/core — Angular Helpers',
+    });
+
+    expect(getSpotlightImageBySlug(null)).toBeNull();
+    expect(getSpotlightImageBySlug(undefined)).toBeNull();
+    expect(getSpotlightImageBySlug('')).toBeNull();
+    expect(getSpotlightImageBySlug('none')).toBeNull();
+    expect(getSpotlightImageBySlug('unknown-feature')).toBeNull();
   });
 });

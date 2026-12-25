@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
+import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import {
   DEFAULT_BLOG_MIN_PUBLISHED_AT,
   collectBlogSnippets,
@@ -190,61 +191,19 @@ export function loadPackageRoutes(repoRoot = process.cwd()) {
   return routesByPackage;
 }
 
-function parseBlogFrontmatter(raw) {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return { hasFrontmatter: false, tags: [], package: undefined };
-  }
+function normalizeImageAssetPath(image) {
+  return String(image ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '');
+}
 
-  const lines = match[1].split(/\r?\n/);
-  let tags = [];
-  let pkg;
-
-  for (let idx = 0; idx < lines.length; idx += 1) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim();
-
-    if (key === 'tags') {
-      if (value === '') {
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines = [];
-          while (idx + 1 < lines.length) {
-            idx += 1;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          tags = bracketLines
-            .join(' ')
-            .replace(/^\[|\]$/g, '')
-            .split(',')
-            .map((t) => stripQuotes(t))
-            .filter(Boolean);
-        } else {
-          const listTags = [];
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx += 1;
-            const tag = stripQuotes(lines[idx].replace(/^\s*-\s+/, ''));
-            if (tag) listTags.push(tag);
-          }
-          tags = listTags;
-        }
-      } else {
-        tags = value
-          .replace(/^\[|\]$/g, '')
-          .split(',')
-          .map((t) => stripQuotes(t))
-          .filter(Boolean);
-      }
-    } else if (key === 'package') {
-      pkg = stripQuotes(value);
-    }
-  }
-
-  return { hasFrontmatter: true, tags, package: pkg };
+function normalizeSpotlightSlug(spotlightImage) {
+  return String(spotlightImage ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\/?assets\/social\/spotlights\//, '')
+    .replace(/\.png$/, '');
 }
 
 function resolveBlogPostPackage(frontmatter) {
@@ -456,7 +415,7 @@ function validateDraftFile({
   }
 
   if (frontmatter.image) {
-    const normalizedImage = String(frontmatter.image).replace(/\\/g, '/').replace(/^\.\//, '');
+    const normalizedImage = normalizeImageAssetPath(frontmatter.image);
     if (
       !normalizedImage.startsWith(SPOTLIGHTS_DIR_PREFIX) ||
       !normalizedImage.endsWith('.png') ||
@@ -469,6 +428,28 @@ function validateDraftFile({
       const resolvedImagePath = path.resolve(repoRoot, normalizedImage);
       if (!fs.existsSync(resolvedImagePath)) {
         errors.push(`${filePath}: image asset not found at "${normalizedImage}"`);
+      }
+
+      if (frontmatter.target_url) {
+        const siteInfo = extractNormalizedSitePath(String(frontmatter.target_url));
+        const blogMatch = siteInfo?.isSiteUrl
+          ? siteInfo.routePath?.match(/^\/blog\/([a-z0-9-]+)$/)
+          : null;
+        if (blogMatch) {
+          const blogPostPath = path.join(blogDir, `${blogMatch[1]}.md`);
+          if (fs.existsSync(blogPostPath)) {
+            const blogFrontmatter = parseBlogFrontmatter(fs.readFileSync(blogPostPath, 'utf8'));
+            if (blogFrontmatter.spotlightImage) {
+              const expectedSpotlightSlug = normalizeSpotlightSlug(blogFrontmatter.spotlightImage);
+              const expectedImage = `${SPOTLIGHTS_DIR_PREFIX}${expectedSpotlightSlug}.png`;
+              if (normalizedImage !== expectedImage) {
+                errors.push(
+                  `${filePath}: image "${normalizedImage}" does not match target blog post "/blog/${blogMatch[1]}" spotlightImage "${expectedSpotlightSlug}" (expected "${expectedImage}")`,
+                );
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -720,6 +701,15 @@ export function validateContentBank({
           if (enSite?.routePath && esSite?.routePath && enSite.routePath !== esSite.routePath) {
             errors.push(
               `${releaseDir}: Target URL path mismatch between en.md ("${enSite.routePath}") and es.md ("${esSite.routePath}")`,
+            );
+          }
+        }
+        if (enMeta.image && esMeta.image) {
+          const enImage = normalizeImageAssetPath(enMeta.image);
+          const esImage = normalizeImageAssetPath(esMeta.image);
+          if (enImage !== esImage) {
+            errors.push(
+              `${releaseDir}: Image mismatch between en.md ("${enImage}") and es.md ("${esImage}")`,
             );
           }
         }

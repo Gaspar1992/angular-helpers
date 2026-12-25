@@ -5,7 +5,7 @@ lang: en
 title: 'Clean Signals + RxJS orchestration with rxMethod() and rxMutationSignal()'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-rxjs-interop&utm_content=en'
-image: 'apps/web/public/assets/social/spotlights/core.png'
+image: 'apps/web/public/assets/social/spotlights/core-rxjs-interop.png'
 tags: ['Angular', 'Angular22', 'Signals', 'RxJS', 'TypeScript']
 ---
 

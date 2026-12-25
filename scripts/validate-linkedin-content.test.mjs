@@ -703,6 +703,98 @@ describe('validate-linkedin-content', () => {
     );
   });
 
+  it('rejects bilingual pairs when en.md and es.md reference different spotlight images', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'en',
+        image: 'apps/web/public/assets/social/spotlights/core-router.png',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'es',
+        image: 'apps/web/public/assets/social/spotlights/core.png',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('Image mismatch between en.md') &&
+          e.includes('core-router.png') &&
+          e.includes('core.png'),
+      ),
+      `Expected image mismatch error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts targeting a blog post with spotlightImage when draft image does not match', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'core-router-guide.md'),
+      "---\ntitle: 'Core Router'\npackage: 'core'\nspotlightImage: 'core-router'\ntags: ['core', 'router']\n---\n\n# Core Router\n",
+      'utf8',
+    );
+    const blogUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/blog/core-router-guide?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=en';
+    const blogUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/blog/core-router-guide?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-router&utm_content=es';
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'en',
+        targetUrl: blogUrlEn,
+        image: 'apps/web/public/assets/social/spotlights/core.png',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-router',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-router',
+        lang: 'es',
+        targetUrl: blogUrlEs,
+        image: 'apps/web/public/assets/social/spotlights/core.png',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, blogDir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('does not match target blog post "/blog/core-router-guide"') &&
+          e.includes('core-router.png'),
+      ),
+      `Expected blog spotlightImage mismatch error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
   it('rejects package READMEs with nonexistent symbol imports', () => {
     const libsDir = createTempDir();
     const pkgDir = path.join(libsDir, 'worker-http');

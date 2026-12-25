@@ -5,7 +5,7 @@ lang: en
 title: 'Angular 20-22 LTS compatibility and automated ng-update migrations across @angular-helpers'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=en'
-image: 'apps/web/public/assets/social/spotlights/schematics.png'
+image: 'apps/web/public/assets/social/spotlights/schematics-lts-migrations.png'
 tags: ['Angular', 'AngularLTS', 'AngularCLI', 'Schematics', 'Migrations']
 ---
 

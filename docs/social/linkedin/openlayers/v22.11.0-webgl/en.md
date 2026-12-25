@@ -5,7 +5,7 @@ lang: en
 title: 'Render 10,000+ OpenLayers map features at 60 FPS with @angular-helpers/openlayers/webgl'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl&utm_content=en'
-image: 'apps/web/public/assets/social/spotlights/openlayers.png'
+image: 'apps/web/public/assets/social/spotlights/openlayers-webgl.png'
 tags: ['Angular', 'OpenLayers', 'WebGL', 'GIS', 'Performance']
 ---
 
