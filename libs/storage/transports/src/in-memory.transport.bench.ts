@@ -80,27 +80,15 @@ describe('InMemoryStorageTransport write fan-out benchmarks', () => {
     await unencryptedK10.writeAndAwaitListeners(largePayload);
   });
 
-  bench(
-    'write encrypted with K=0 listeners',
-    async () => {
-      await encryptedK0.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
-    },
-    { iterations: 3, warmupIterations: 1, time: 0 },
-  );
+  bench('write encrypted with K=0 listeners', async () => {
+    await encryptedK0.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
+  });
 
-  bench(
-    'write encrypted with K=1 listener',
-    async () => {
-      await encryptedK1.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
-    },
-    { iterations: 3, warmupIterations: 1, time: 0 },
-  );
+  bench('write encrypted with K=1 listener', async () => {
+    await encryptedK1.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
+  });
 
-  bench(
-    'write encrypted with K=5 listeners',
-    async () => {
-      await encryptedK5.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
-    },
-    { iterations: 3, warmupIterations: 1, time: 0 },
-  );
+  bench('write encrypted with K=5 listeners', async () => {
+    await encryptedK5.writeAndAwaitListeners(encryptedPayload, { encrypt: true });
+  });
 });
