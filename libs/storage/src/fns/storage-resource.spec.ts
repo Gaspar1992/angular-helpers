@@ -178,6 +178,83 @@ describe('storageResource', () => {
     });
   });
 
+  it('should preserve falsy params values (0, "", false) without invoking params twice', async () => {
+    const falsyParam = signal<number | string | boolean>(0);
+    const paramsSpy = vi.fn(() => falsyParam());
+    const loaderSpy = vi.fn(
+      async ({
+        request,
+        abortSignal,
+      }: {
+        request: number | string | boolean;
+        abortSignal: AbortSignal;
+      }) => {
+        expect(abortSignal).toBeInstanceOf(AbortSignal);
+        return `loaded:${String(request)}`;
+      },
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource<string, number | string | boolean>({
+        params: paramsSpy,
+        key: (value) => `falsy-${typeof value}-${String(value)}`,
+        strategy: 'network-first',
+        storageOptions: { crossTabSync: false },
+        loader: loaderSpy,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:0');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: 0,
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-number-0',
+        'loaded:0',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      const callsAfterZero = paramsSpy.mock.calls.length;
+
+      falsyParam.set('');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: '',
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-string-',
+        'loaded:',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      expect(paramsSpy.mock.calls.length).toBe(callsAfterZero + 1);
+
+      falsyParam.set(false);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:false');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: false,
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-boolean-false',
+        'loaded:false',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      expect(paramsSpy.mock.calls.length).toBe(callsAfterZero + 2);
+    });
+  });
+
   it('should degrade cleanly to InMemoryStorageTransport in SSR without touching browser globals', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
