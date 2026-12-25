@@ -36,10 +36,7 @@ const MAX_VISIBLE_TAGS = 4;
             class="text-4xl sm:text-5xl font-black text-base-content tracking-tight leading-tight m-0 mb-3"
           >
             Insights &amp;
-            <span
-              class="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary"
-              >Engineering</span
-            >
+            <span class="text-gradient-display">Engineering</span>
           </h1>
           <p class="text-base sm:text-lg text-text-muted leading-relaxed m-0 max-w-2xl">
             Deep dives into Angular architecture, high-fidelity library design, and the latest

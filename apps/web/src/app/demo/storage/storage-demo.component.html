@@ -93,7 +93,7 @@
         [class.shadow-primary\/20]="activeTab() === tab.id"
         [class.text-base-content\/65]="activeTab() !== tab.id"
         [class.hover:text-base-content]="activeTab() !== tab.id"
-        [class.hover:bg-white\/5]="activeTab() !== tab.id"
+        [class.hover:bg-base-content\/5]="activeTab() !== tab.id"
         (click)="setTab(tab.id)"
       >
         <span aria-hidden="true">{{ tab.icon }}</span>
@@ -152,7 +152,7 @@
                   </div>
                   <pre
                     appScrollableRegion="RPC log payload"
-                    class="overflow-x-auto select-all p-1.5 rounded bg-black/30 max-h-24 leading-snug no-scrollbar"
+                    class="overflow-x-auto select-all p-1.5 rounded bg-base-100/80 border border-border-subtle max-h-24 leading-snug no-scrollbar"
                     >{{ log.payload | json }}</pre>
                 </div>
               } @empty {
@@ -305,7 +305,7 @@
                   </span>
                 </div>
                 <div
-                  class="w-full h-3 rounded-full bg-slate-900/50 border border-white/5 overflow-hidden"
+                  class="w-full h-3 rounded-full bg-base-300/60 border border-border-subtle overflow-hidden"
                 >
                   <div
                     class="h-full bg-gradient-to-r from-slate-400 to-slate-500 transition-all duration-300"
