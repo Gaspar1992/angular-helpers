@@ -7,6 +7,11 @@ export const routes: Routes = [
     title: 'Angular Helpers',
   },
   {
+    path: 'es',
+    loadComponent: () => import('./es/es-home.component').then((m) => m.EsHomeComponent),
+    title: 'Angular Helpers en Español',
+  },
+  {
     path: 'demo',
     loadChildren: () => import('./demo/demo.routes').then((m) => m.DEMO_ROUTES),
   },

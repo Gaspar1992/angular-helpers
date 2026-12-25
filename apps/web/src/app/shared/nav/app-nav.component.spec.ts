@@ -18,6 +18,7 @@ describe('AppNavComponent', () => {
       providers: [
         provideRouter([
           { path: '', component: AppNavComponent },
+          { path: 'es', component: AppNavComponent },
           { path: 'docs', component: AppNavComponent },
           { path: 'demo', component: AppNavComponent },
           { path: 'blog', component: AppNavComponent },
@@ -381,5 +382,29 @@ describe('AppNavComponent', () => {
     ) as HTMLAnchorElement;
     expect(mobileDocsLink.getAttribute('aria-current')).toBe('page');
     expect(mobileBlogLink.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('renders an accessible ES language link on English routes and switches to EN on /es', async () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    fixture.detectChanges();
+
+    const langLink = fixture.nativeElement.querySelector(
+      '[data-testid="nav-language-link"]',
+    ) as HTMLAnchorElement;
+    expect(langLink).toBeTruthy();
+    expect(langLink.textContent?.trim()).toBe('ES');
+    expect(langLink.getAttribute('href')).toBe('/es');
+    expect(langLink.getAttribute('hreflang')).toBe('es');
+    expect(langLink.getAttribute('aria-label')).toBe('Ver resumen en español');
+    expect(langLink.className).toContain('focus-visible:outline-primary');
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+    fixture.detectChanges();
+
+    expect(langLink.textContent?.trim()).toBe('EN');
+    expect(langLink.getAttribute('href')).toBe('/');
+    expect(langLink.getAttribute('hreflang')).toBe('en');
+    expect(langLink.getAttribute('aria-label')).toBe('Switch to English home');
   });
 });

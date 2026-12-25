@@ -53,6 +53,11 @@ export function getPackageSpotlightImage(
   };
 }
 
+export interface SeoAlternateLink {
+  readonly hreflang: string;
+  readonly url: string;
+}
+
 export interface SeoMetadata {
   title?: string;
   description?: string;
@@ -64,6 +69,7 @@ export interface SeoMetadata {
   url?: string;
   type?: string;
   locale?: string;
+  alternates?: readonly SeoAlternateLink[];
   publishedTime?: string;
   author?: string;
   tags?: readonly string[];
@@ -99,7 +105,11 @@ export class SeoService {
       config.imageHeight ?? (isDefaultImage ? this.defaultImageHeight : undefined);
     const imageAlt = config.imageAlt?.trim() || fullTitle;
     const locale = config.locale?.trim() || this.defaultLocale;
+    const htmlLang = this.resolveHtmlLang(locale);
     const ogType = config.type || 'website';
+
+    // 0. Document language
+    this.document.documentElement?.setAttribute('lang', htmlLang);
 
     // 1. Title
     this.title.setTitle(fullTitle);
@@ -143,8 +153,9 @@ export class SeoService {
     this.meta.updateTag({ name: 'twitter:url', content: url });
     this.meta.updateTag({ name: 'twitter:image', content: imageUrl });
 
-    // 6. Canonical URL
+    // 6. Canonical URL & hreflang alternates
     this.updateCanonicalUrl(url);
+    this.updateAlternateLinks(config.alternates);
 
     // 7. Route-scoped JSON-LD (leaves static SoftwareApplication script in index.html intact)
     this.updateRouteJsonLd(config.jsonLd ?? null);
@@ -230,6 +241,33 @@ export class SeoService {
   private normalizeImagePath(image?: string): string {
     const imagePath = image || this.defaultImage;
     return imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
+  }
+
+  private resolveHtmlLang(locale: string): string {
+    const primarySubtag = locale.split(/[-_]/, 1)[0]?.trim().toLowerCase();
+    return primarySubtag || 'en';
+  }
+
+  private updateAlternateLinks(alternates?: readonly SeoAlternateLink[]): void {
+    const existingLinks = this.document.head.querySelectorAll('link[rel="alternate"][hreflang]');
+    existingLinks.forEach((el) => el.remove());
+
+    if (!alternates?.length) {
+      return;
+    }
+
+    const seen = new Set<string>();
+    for (const alternate of alternates) {
+      const hreflang = alternate.hreflang.trim().toLowerCase();
+      if (!hreflang || seen.has(hreflang)) continue;
+      seen.add(hreflang);
+
+      const link = this.document.createElement('link');
+      link.setAttribute('rel', 'alternate');
+      link.setAttribute('hreflang', hreflang);
+      link.setAttribute('href', this.resolveCanonicalUrl(alternate.url));
+      this.document.head.appendChild(link);
+    }
   }
 
   private updateCanonicalUrl(url: string): void {
