@@ -129,4 +129,171 @@ describe('createConfigurableWorkerPipeline', () => {
     // self.dispatchEvent must have been called with the buffered request
     expect(self.dispatchEvent).toHaveBeenCalledWith(reqEvent);
   });
+
+  it('buffers batch, request, cancel, and ping messages before init and replays them with configured interceptors', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const seenUrls: string[] = [];
+    registerInterceptor('capture-url', () => async (req, next) => {
+      seenUrls.push(req.url);
+      return next(req);
+    });
+
+    try {
+      createConfigurableWorkerPipeline();
+      const initialHandler = self.onmessage!;
+
+      const batchEvent = new MessageEvent('message', {
+        data: {
+          type: 'batch',
+          messages: [
+            {
+              type: 'request',
+              requestId: 'b1',
+              payload: {
+                url: '/api/batched',
+                method: 'GET',
+                headers: {},
+                params: {},
+                body: null,
+                responseType: 'json',
+                withCredentials: false,
+                reportProgress: false,
+              },
+            },
+          ],
+        },
+      });
+      const pingEvent = new MessageEvent('message', {
+        data: { type: 'ping', requestId: 'p1' },
+      });
+      const cancelEvent = new MessageEvent('message', {
+        data: { type: 'cancel', requestId: 'c1' },
+      });
+
+      initialHandler(batchEvent);
+      initialHandler(pingEvent);
+      initialHandler(cancelEvent);
+
+      expect(self.dispatchEvent).not.toHaveBeenCalled();
+
+      initialHandler(
+        new MessageEvent('message', {
+          data: {
+            type: 'init-interceptors',
+            specs: [{ kind: 'custom', name: 'capture-url', config: undefined }],
+          },
+        }),
+      );
+
+      expect(self.onmessage).toBeNull();
+      expect(self.dispatchEvent).toHaveBeenCalledWith(batchEvent);
+      expect(self.dispatchEvent).toHaveBeenCalledWith(pingEvent);
+      expect(self.dispatchEvent).toHaveBeenCalledWith(cancelEvent);
+
+      await vi.waitFor(() => {
+        expect(self.postMessage).toHaveBeenCalledWith({ type: 'pong', requestId: 'p1' });
+        expect(seenUrls).toEqual(['/api/batched']);
+      });
+    } finally {
+      __clearCustomRegistry();
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('falls back to an empty interceptor chain for batch and request messages when no init-interceptors arrives', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input) =>
+        new Response(JSON.stringify({ url: String(input) }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+
+    try {
+      createConfigurableWorkerPipeline();
+      const initialHandler = self.onmessage!;
+
+      const reqEvent = new MessageEvent('message', {
+        data: {
+          type: 'request',
+          requestId: 'single-1',
+          payload: {
+            url: '/api/single',
+            method: 'GET',
+            headers: {},
+            params: {},
+            body: null,
+            responseType: 'json',
+            withCredentials: false,
+            reportProgress: false,
+          },
+        },
+      });
+      const batchEvent = new MessageEvent('message', {
+        data: {
+          type: 'batch',
+          messages: [
+            {
+              type: 'request',
+              requestId: 'batch-1',
+              payload: {
+                url: '/api/batch',
+                method: 'GET',
+                headers: {},
+                params: {},
+                body: null,
+                responseType: 'json',
+                withCredentials: false,
+                reportProgress: false,
+              },
+            },
+          ],
+        },
+      });
+
+      initialHandler(reqEvent);
+      initialHandler(batchEvent);
+
+      // Still buffered synchronously before the microtask fallback
+      expect(self.dispatchEvent).not.toHaveBeenCalled();
+
+      // Flush microtask fallback -> attaches empty chain and replays both events
+      await vi.waitFor(() => {
+        expect(self.onmessage).toBeNull();
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      });
+
+      expect(self.dispatchEvent).toHaveBeenCalledWith(reqEvent);
+      expect(self.dispatchEvent).toHaveBeenCalledWith(batchEvent);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('fails loudly when init-interceptors references an unregistered custom factory', async () => {
+    createConfigurableWorkerPipeline();
+    const initialHandler = self.onmessage!;
+
+    const reqEvent = new MessageEvent('message', {
+      data: { type: 'request', requestId: 'r1', payload: { url: '/api/fail', method: 'GET' } },
+    });
+    initialHandler(reqEvent);
+
+    const initEvent = new MessageEvent('message', {
+      data: {
+        type: 'init-interceptors',
+        specs: [{ kind: 'custom', name: 'missing-factory', config: undefined }],
+      },
+    });
+
+    expect(() => initialHandler(initEvent)).toThrowError(
+      /Custom interceptor "missing-factory" was not registered/,
+    );
+
+    // Ensure the scheduled fallback microtask does not silently attach an empty chain
+    await Promise.resolve();
+    expect(self.dispatchEvent).not.toHaveBeenCalled();
+  });
 });

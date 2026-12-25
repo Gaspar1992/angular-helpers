@@ -80,6 +80,8 @@ export function resolveSpec(spec: WorkerInterceptorSpec): WorkerInterceptorFn {
   }
 }
 
+const BUFFERABLE_MESSAGE_TYPES = new Set(['batch', 'request', 'cancel', 'ping']);
+
 /**
  * Creates a worker-side pipeline whose interceptor chain is supplied at
  * runtime via the init handshake message sent by `WorkerHttpBackend`.
@@ -87,11 +89,11 @@ export function resolveSpec(spec: WorkerInterceptorSpec): WorkerInterceptorFn {
  * Behavior:
  *  - Listens for the first `init-interceptors` message and builds the chain
  *    from the received specs.
- *  - Until init arrives, incoming `request` messages are buffered (they will
- *    be flushed once the chain is ready).
+ *  - Until init arrives, incoming `batch`, `request`, `cancel`, and `ping`
+ *    messages are buffered (they will be flushed once the chain is ready).
  *  - If no init arrives (e.g. worker used standalone without
- *    `withWorkerInterceptors`), the pipeline runs with an empty chain so
- *    every request goes straight to `fetch()`.
+ *    `withWorkerInterceptors`), the pipeline falls back to an empty chain on
+ *    the next microtask so every request goes straight to `fetch()`.
  *
  * Custom interceptor factories must be registered with
  * `registerInterceptor(name, factory)` before this call.
@@ -99,39 +101,50 @@ export function resolveSpec(spec: WorkerInterceptorSpec): WorkerInterceptorFn {
 export function createConfigurableWorkerPipeline(): void {
   type PendingMessage = MessageEvent;
   const pending: PendingMessage[] = [];
+  let initialized = false;
+  let fallbackScheduled = false;
+
+  const finalize = (specs: readonly WorkerInterceptorSpec[]) => {
+    if (initialized) return;
+    initialized = true;
+    // Clear initial handler to prevent double handling and infinite loops.
+    self.onmessage = null;
+
+    // Resolve specs before attaching the loop so unregistered custom factories fail loudly.
+    const fns = specs.map((spec) => resolveSpec(spec));
+    const chain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
+
+    // Swap to the regular request loop and replay any buffered messages.
+    attachRequestLoop(chain);
+
+    const bufferedMessages = pending.splice(0, pending.length);
+    for (const buffered of bufferedMessages) {
+      self.dispatchEvent(buffered);
+    }
+  };
 
   const initialHandler = (event: MessageEvent) => {
+    if (initialized) return;
     const data = event.data ?? {};
 
     if (data.type === INIT_MESSAGE_TYPE) {
       const specs = (data as WorkerInterceptorInitMessage).specs ?? [];
-      const fns = specs.map((spec) => resolveSpec(spec));
-      const chain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
-      // Clear initial handler to prevent double handling and infinite loops.
-      self.onmessage = null;
-
-      // Swap to the regular request loop and replay any buffered messages.
-      attachRequestLoop(chain);
-
-      for (const buffered of pending) {
-        self.dispatchEvent(buffered);
-      }
-      pending.length = 0;
+      finalize(specs);
       return;
     }
 
-    if (data.type === 'request' || data.type === 'cancel') {
+    if (BUFFERABLE_MESSAGE_TYPES.has(data.type)) {
       pending.push(event);
+      if (!fallbackScheduled) {
+        fallbackScheduled = true;
+        queueMicrotask(() => {
+          if (!initialized) {
+            finalize([]);
+          }
+        });
+      }
     }
   };
 
   self.onmessage = initialHandler;
-
-  // Safety net: if the main thread never sends init within a microtask,
-  // the worker still works as a no-interceptor pipeline. We DO NOT trigger
-  // this immediately — the init arrives via postMessage which is queued, so
-  // we let the buffered messages accumulate until init or the first non-init
-  // message after a tick. The transport guarantees init is posted first, so
-  // in practice the empty-chain path is only hit when the worker is used
-  // without withWorkerInterceptors.
 }

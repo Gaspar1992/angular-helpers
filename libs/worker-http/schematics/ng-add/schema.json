@@ -20,6 +20,11 @@
       "type": "boolean",
       "description": "Whether to configure the esbuild plugin in angular.json",
       "default": false
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip scheduling package installation.",
+      "default": false
     }
   },
   "required": []

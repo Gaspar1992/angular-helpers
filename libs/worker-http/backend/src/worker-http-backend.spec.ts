@@ -9,9 +9,11 @@ import { getRequestBodySize } from './worker-http-backend';
 import {
   provideWorkerHttpClient,
   withWorkerConfigs,
+  withWorkerInterceptors,
   withWorkerRoutes,
   withMinPayloadSizeForWorker,
 } from './worker-http-providers';
+import { workerLogging } from '@angular-helpers/worker-http/interceptors';
 import { WORKER_TARGET } from './worker-http-tokens';
 
 interface FakePostedMessage {
@@ -23,6 +25,7 @@ interface FakePostedMessage {
 class FakeWorker {
   static instances: FakeWorker[] = [];
   private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+  readonly postedMessages: unknown[] = [];
   terminated = false;
 
   constructor(public readonly scriptUrl: string | URL) {
@@ -39,6 +42,7 @@ class FakeWorker {
   }
 
   postMessage(data: any): void {
+    this.postedMessages.push(data);
     if (data.type === 'batch') {
       for (const msg of data.messages || []) {
         if (msg.type === 'request') this.processRequest(msg);
@@ -195,6 +199,47 @@ describe('WorkerHttpBackend', () => {
       expect(response).toEqual({ from: 'worker', url: '/api/data' });
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(workerSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends init-interceptors with empty specs on worker startup when no interceptors are configured', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      await firstValueFrom(http.get('/api/ping'));
+
+      expect(FakeWorker.instances).toHaveLength(1);
+      expect(FakeWorker.instances[0].postedMessages[0]).toEqual({
+        type: 'init-interceptors',
+        specs: [],
+      });
+    });
+
+    it('sends init-interceptors with configured specs when withWorkerInterceptors is provided', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerLogging()]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      await firstValueFrom(http.get('/api/ping'));
+
+      expect(FakeWorker.instances).toHaveLength(1);
+      expect(FakeWorker.instances[0].postedMessages[0]).toEqual({
+        type: 'init-interceptors',
+        specs: [{ kind: 'logging' }],
+      });
     });
 
     it('bypasses worker when payload size is below minPayloadSize threshold', async () => {

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
+import { createConfigurableWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
 
 /**
  * HTTP API Worker
@@ -8,7 +8,9 @@ import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors'
  * This worker handles HTTP requests off the main thread,
  * with configurable interceptors, serialization, and crypto.
  *
- * Customize by importing interceptors and passing them to createWorkerPipeline:
- * e.g. createWorkerPipeline([loggingInterceptor(), retryInterceptor({ maxRetries: 2 })]);
+ * Interceptors configured via `withWorkerInterceptors([...])` in
+ * `provideWorkerHttpClient()` are automatically wired during startup.
+ * Register custom factories with `registerInterceptor(name, factory)`
+ * before calling `createConfigurableWorkerPipeline()`.
  */
-createWorkerPipeline([]);
+createConfigurableWorkerPipeline();
