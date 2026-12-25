@@ -898,6 +898,75 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
   });
 
+  it('applies xl two-column grid and renders right-rail wrapper only when tocItems is non-empty', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = component as any;
+    const getServiceWrapper = () =>
+      el.querySelector('app-docs-page-header')?.parentElement?.parentElement as HTMLElement | null;
+    const getRightRailWrapper = () =>
+      getServiceWrapper()?.querySelector(':scope > div.xl\\:sticky') as HTMLElement | null;
+
+    const assertTwoColumnLayout = (expected: boolean) => {
+      const wrapper = getServiceWrapper();
+      expect(wrapper).not.toBeNull();
+      for (const cls of [
+        'xl:grid',
+        'xl:grid-cols-[minmax(0,1fr)_220px]',
+        'xl:gap-8',
+        '2xl:gap-10',
+        'items-start',
+      ]) {
+        expect(wrapper!.classList.contains(cls)).toBe(expected);
+      }
+      if (expected) {
+        const rightRail = getRightRailWrapper();
+        expect(rightRail).not.toBeNull();
+        expect(rightRail?.querySelector('app-docs-toc')).not.toBeNull();
+      } else {
+        expect(getRightRailWrapper()).toBeNull();
+        expect(el.querySelector('app-docs-toc')).toBeNull();
+      }
+    };
+
+    // API tab with inputs/outputs/methods/interfaces -> two-column layout + right rail
+    assertTwoColumnLayout(true);
+
+    // Guides tab with guide entries -> two-column layout + right rail
+    cmp.selectTab('guides');
+    fixture.detectChanges();
+    assertTwoColumnLayout(true);
+
+    // Example tab -> empty TOC -> collapses to single column with no right-rail wrapper
+    cmp.selectTab('example');
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+
+    // Demo tab -> empty TOC -> collapses to single column with no right-rail wrapper
+    cmp.selectTab('demo');
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+
+    // API tab with no inputs, outputs, methods, or interfaces -> empty TOC -> collapses to single column
+    const emptyApiConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      interfaces: [],
+      service: {
+        ...mockServiceDoc,
+        inputs: [],
+        outputs: [],
+        methods: [],
+        fnVersion: undefined,
+      },
+    };
+    cmp.selectTab('api');
+    fixture.componentRef.setInput('config', emptyApiConfig);
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+  });
+
   it('renders focused widget inside chromeless embedded frame with a single h1 and no demo hero', async () => {
     const { resolveDocsDemo } = await import('../../services/docs-demo-registry');
     const workerHttpConfig: ServiceDetailConfig = {

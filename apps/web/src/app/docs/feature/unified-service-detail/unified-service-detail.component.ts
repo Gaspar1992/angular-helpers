@@ -159,7 +159,13 @@ const INTERFACE_COLUMNS = [
     } @else {
       <div class="mx-auto py-8 sm:py-12 max-w-[900px] xl:max-w-[1160px]">
         @if (service(); as s) {
-          <div class="xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start">
+          <div
+            [class]="
+              tocItems().length > 0
+                ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start'
+                : ''
+            "
+          >
             <div class="min-w-0">
               <app-docs-page-header
                 [title]="s.name"
@@ -554,16 +560,16 @@ const INTERFACE_COLUMNS = [
               }
             </div>
 
-            <div class="hidden xl:block xl:sticky xl:top-4 shrink-0">
-              @if (tocItems().length > 0) {
+            @if (tocItems().length > 0) {
+              <div class="hidden xl:block xl:sticky xl:top-4 shrink-0">
                 <app-docs-toc
                   variant="desktop"
                   [items]="tocItems()"
                   [activeId]="activeTocId()"
                   (itemSelect)="onTocItemSelect($event)"
                 />
-              }
-            </div>
+              </div>
+            }
           </div>
         }
       </div>
