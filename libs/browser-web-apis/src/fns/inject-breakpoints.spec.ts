@@ -413,4 +413,28 @@ describe('injectBreakpoints', () => {
       });
     });
   });
+
+  describe('CSS length parsing safety', () => {
+    it('should parse decimal CSS lengths and handle long repeated-digit inputs in linear time', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const decimalBp = injectBreakpoints({ tiny: '.5rem', half: '40.5rem' } as const, {
+          ssrWidth: 650,
+        });
+        expect(decimalBp.tiny()).toBe(true);
+        expect(decimalBp.half()).toBe(true);
+
+        const pathological = `${'0'.repeat(40_000)}!`;
+        const start = performance.now();
+        const rawBp = injectBreakpoints({ custom: pathological });
+        const elapsedMs = performance.now() - start;
+
+        expect(rawBp.custom()).toBe(false);
+        expect(elapsedMs).toBeLessThan(100);
+      });
+    });
+  });
 });

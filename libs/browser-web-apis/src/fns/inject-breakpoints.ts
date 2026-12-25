@@ -86,7 +86,8 @@ export type BreakpointsRef<K extends string> = Record<K, Signal<boolean>> & {
   active(): Signal<K | ''>;
 };
 
-const CSS_LENGTH_RE = /^(-?\d*\.?\d+)(px|em|rem|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pt|pc)$/i;
+const CSS_LENGTH_RE =
+  /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pt|pc)$/i;
 
 const RESERVED_KEYS: ReadonlySet<string> = new Set<ReservedBreakpointKey>([
   'greater',
