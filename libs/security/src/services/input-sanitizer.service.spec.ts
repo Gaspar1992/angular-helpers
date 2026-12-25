@@ -361,6 +361,85 @@ describe('InputSanitizerService', () => {
       }
     });
 
+    it('reuses cached W3C SanitizerConfig and scratch div across setHTML calls and clears scratch div', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      const seenConfigs: unknown[] = [];
+      const seenElements: HTMLElement[] = [];
+
+      try {
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: function (this: HTMLElement, input: string, options?: { sanitizer?: unknown }) {
+            seenConfigs.push(options?.sanitizer);
+            seenElements.push(this);
+            this.innerHTML = input;
+          },
+          configurable: true,
+          writable: true,
+        });
+
+        expect(service.sanitizeHtml('<b>first</b>')).toBe('<b>first</b>');
+        expect(service.sanitizeHtml('<i>second</i>')).toBe('<i>second</i>');
+
+        expect(seenConfigs).toHaveLength(2);
+        expect(seenConfigs[0]).toBe(seenConfigs[1]);
+        expect(seenElements[0]).toBe(seenElements[1]);
+        expect(seenElements[0].innerHTML).toBe('');
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+      }
+    });
+
+    it('reuses cached legacy Sanitizer instance and clears scratch div even when sanitizeToString throws', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      const originalSanitizer = (window as any).Sanitizer;
+      let ctorCalls = 0;
+
+      try {
+        delete (Element.prototype as any).setHTML;
+
+        class MockSanitizer {
+          constructor(public config: unknown) {
+            ctorCalls++;
+          }
+          sanitizeToString(input: string) {
+            if (input.includes('boom')) {
+              throw new Error('sanitize failure');
+            }
+            return input;
+          }
+        }
+        (window as any).Sanitizer = MockSanitizer;
+
+        expect(service.sanitizeHtml('<b>one</b>')).toBe('<b>one</b>');
+        expect(service.sanitizeHtml('<i>two</i>')).toBe('<i>two</i>');
+        expect(ctorCalls).toBe(1);
+
+        // Falls back to DOMParser when sanitizeToString throws
+        expect(service.sanitizeHtml('<p>boom<script>alert(1)</script></p>')).toBe('<p>boom</p>');
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        }
+        if (originalSanitizer) {
+          (window as any).Sanitizer = originalSanitizer;
+        } else {
+          delete (window as any).Sanitizer;
+        }
+      }
+    });
+
     it('sanitizeUrl delegates to pure url sanitizer', () => {
       expect(service.sanitizeUrl('https://example.com')).toBe('https://example.com/');
       expect(service.sanitizeUrl('javascript:alert(1)')).toBeNull();

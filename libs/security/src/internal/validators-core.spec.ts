@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   assessPasswordStrength,
   containsScriptInjection,
@@ -188,6 +188,115 @@ describe('validators-core (shared between Reactive Forms and Signal Forms)', () 
         globalThis.DOMParser = originalParser;
         (globalThis as any).Node = originalNode;
         Element.prototype.replaceWith = originalReplaceWith;
+      }
+    });
+
+    it('reuses one detached SSR document per host Document and isolates separate Document instances', () => {
+      const originalParser = globalThis.DOMParser;
+      try {
+        delete (globalThis as any).DOMParser;
+
+        const detachedA = document.implementation.createHTMLDocument('');
+        const detachedB = document.implementation.createHTMLDocument('');
+        const createDocA = vi.fn(() => detachedA);
+        const createDocB = vi.fn(() => detachedB);
+        const hostDocA = {
+          implementation: { createHTMLDocument: createDocA },
+        } as unknown as Document;
+        const hostDocB = {
+          implementation: { createHTMLDocument: createDocB },
+        } as unknown as Document;
+
+        expect(sanitizeHtmlString('<p>First</p><script>x()</script>', { document: hostDocA })).toBe(
+          '<p>First</p>',
+        );
+        expect(sanitizeHtmlString('<b>Second</b>', { document: hostDocA })).toBe('<b>Second</b>');
+        expect(createDocA).toHaveBeenCalledTimes(1);
+        expect(detachedA.body.innerHTML).toBe('');
+
+        expect(sanitizeHtmlString('<i>Other</i>', { document: hostDocB })).toBe('<i>Other</i>');
+        expect(createDocB).toHaveBeenCalledTimes(1);
+        expect(detachedB.body.innerHTML).toBe('');
+      } finally {
+        globalThis.DOMParser = originalParser;
+      }
+    });
+
+    it('clears reused detached SSR document body even when an error occurs during sanitization', () => {
+      const originalParser = globalThis.DOMParser;
+      try {
+        delete (globalThis as any).DOMParser;
+
+        const detached = document.implementation.createHTMLDocument('');
+        const hostDoc = {
+          implementation: { createHTMLDocument: vi.fn(() => detached) },
+        } as unknown as Document;
+
+        // First call caches `detached`
+        expect(sanitizeHtmlString('<p>Seed</p>', { document: hostDoc })).toBe('<p>Seed</p>');
+        expect(detached.body.innerHTML).toBe('');
+
+        // Force an error mid-sanitization by making removeChild throw once
+        const removeChildSpy = vi.spyOn(detached.body, 'removeChild').mockImplementationOnce(() => {
+          throw new Error('DOM mutation failed');
+        });
+
+        expect(() =>
+          sanitizeHtmlString('<p>Leaked?</p><script>alert(1)</script>', { document: hostDoc }),
+        ).toThrow('DOM mutation failed');
+
+        removeChildSpy.mockRestore();
+        expect(detached.body.innerHTML).toBe('');
+
+        // Subsequent call on the same host document works cleanly with no residual nodes
+        expect(sanitizeHtmlString('<b>Clean</b>', { document: hostDoc })).toBe('<b>Clean</b>');
+        expect(detached.body.innerHTML).toBe('');
+      } finally {
+        globalThis.DOMParser = originalParser;
+      }
+    });
+
+    it('reuses module-level DOMParser and resets when globalThis.DOMParser changes', () => {
+      const originalParser = globalThis.DOMParser;
+      let ctorCalls = 0;
+
+      try {
+        class TrackingDOMParser {
+          private readonly inner = new originalParser();
+          constructor() {
+            ctorCalls++;
+          }
+          parseFromString(str: string, type: DOMParserSupportedType): Document {
+            return this.inner.parseFromString(str, type);
+          }
+        }
+
+        (globalThis as unknown as { DOMParser: typeof DOMParser }).DOMParser =
+          TrackingDOMParser as unknown as typeof DOMParser;
+
+        expect(sanitizeHtmlString('<p>One</p>')).toBe('<p>One</p>');
+        expect(sanitizeHtmlString('<p>Two</p>')).toBe('<p>Two</p>');
+        expect(ctorCalls).toBe(1);
+
+        // Swapping DOMParser constructor creates a fresh instance
+        let secondCtorCalls = 0;
+        class SecondTrackingDOMParser {
+          private readonly inner = new originalParser();
+          constructor() {
+            secondCtorCalls++;
+          }
+          parseFromString(str: string, type: DOMParserSupportedType): Document {
+            return this.inner.parseFromString(str, type);
+          }
+        }
+
+        (globalThis as unknown as { DOMParser: typeof DOMParser }).DOMParser =
+          SecondTrackingDOMParser as unknown as typeof DOMParser;
+
+        expect(sanitizeHtmlString('<p>Three</p>')).toBe('<p>Three</p>');
+        expect(secondCtorCalls).toBe(1);
+      } finally {
+        globalThis.DOMParser = originalParser;
       }
     });
   });

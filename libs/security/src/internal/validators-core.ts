@@ -223,6 +223,81 @@ export const DEFAULT_ALLOWED_ATTRIBUTES: Readonly<Record<string, readonly string
 
 const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'data', 'poster']);
 
+type AllowedAttributesSetMap = Readonly<Record<string, ReadonlySet<string>>>;
+
+function buildAllowedAttributesMap(
+  allowedAttributes: Readonly<Record<string, readonly string[]>>,
+): AllowedAttributesSetMap {
+  const map: Record<string, ReadonlySet<string>> = Object.create(null);
+  for (const [tag, attrs] of Object.entries(allowedAttributes)) {
+    map[tag] = new Set(attrs);
+  }
+  return map;
+}
+
+const DEFAULT_ALLOWED_TAGS_SET: ReadonlySet<string> = new Set(DEFAULT_ALLOWED_TAGS);
+const DEFAULT_ALLOWED_ATTRIBUTES_MAP: AllowedAttributesSetMap = buildAllowedAttributesMap(
+  DEFAULT_ALLOWED_ATTRIBUTES,
+);
+
+const customAllowedTagsCache = new WeakMap<readonly string[], ReadonlySet<string>>();
+const customAllowedAttributesCache = new WeakMap<
+  Readonly<Record<string, readonly string[]>>,
+  AllowedAttributesSetMap
+>();
+const ssrDocumentCache = new WeakMap<Document, Document>();
+
+let cachedDomParserCtor: typeof DOMParser | undefined;
+let cachedDomParser: DOMParser | undefined;
+
+function getDomParser(): DOMParser | undefined {
+  if (typeof DOMParser === 'undefined') {
+    cachedDomParserCtor = undefined;
+    cachedDomParser = undefined;
+    return undefined;
+  }
+  if (cachedDomParserCtor !== DOMParser || !cachedDomParser) {
+    cachedDomParserCtor = DOMParser;
+    cachedDomParser = new DOMParser();
+  }
+  return cachedDomParser;
+}
+
+function getDetachedSsrDocument(hostDocument: Document): Document {
+  let detached = ssrDocumentCache.get(hostDocument);
+  if (!detached) {
+    detached = hostDocument.implementation.createHTMLDocument('');
+    ssrDocumentCache.set(hostDocument, detached);
+  }
+  return detached;
+}
+
+function getAllowedTagsSet(allowedTags?: readonly string[]): ReadonlySet<string> {
+  if (!allowedTags || allowedTags === DEFAULT_ALLOWED_TAGS) {
+    return DEFAULT_ALLOWED_TAGS_SET;
+  }
+  let cached = customAllowedTagsCache.get(allowedTags);
+  if (!cached) {
+    cached = new Set(allowedTags);
+    customAllowedTagsCache.set(allowedTags, cached);
+  }
+  return cached;
+}
+
+function getAllowedAttributesMap(
+  allowedAttributes?: Readonly<Record<string, readonly string[]>>,
+): AllowedAttributesSetMap {
+  if (!allowedAttributes || allowedAttributes === DEFAULT_ALLOWED_ATTRIBUTES) {
+    return DEFAULT_ALLOWED_ATTRIBUTES_MAP;
+  }
+  let cached = customAllowedAttributesCache.get(allowedAttributes);
+  if (!cached) {
+    cached = buildAllowedAttributesMap(allowedAttributes);
+    customAllowedAttributesCache.set(allowedAttributes, cached);
+  }
+  return cached;
+}
+
 export interface HtmlSanitizerOptions {
   allowedTags?: readonly string[];
   allowedAttributes?: Readonly<Record<string, readonly string[]>>;
@@ -239,24 +314,35 @@ export interface HtmlSanitizerOptions {
 export function sanitizeHtmlString(input: string, options: HtmlSanitizerOptions = {}): string {
   if (!input) return '';
 
+  const parser = getDomParser();
   let doc: Document;
-  if (typeof DOMParser !== 'undefined') {
-    const parser = new DOMParser();
+  let clearBodyAfterUse = false;
+
+  if (parser) {
     doc = parser.parseFromString(input, 'text/html');
   } else if (typeof options.document?.implementation?.createHTMLDocument === 'function') {
-    doc = options.document.implementation.createHTMLDocument('');
-    doc.body.innerHTML = input;
+    doc = getDetachedSsrDocument(options.document);
+    clearBodyAfterUse = true;
   } else {
     throw new Error(
       'sanitizeHtmlString requires a browser environment or an injected Document (DOMParser unavailable)',
     );
   }
 
-  const allowedTags = new Set(options.allowedTags ?? DEFAULT_ALLOWED_TAGS);
-  const allowedAttributes = options.allowedAttributes ?? DEFAULT_ALLOWED_ATTRIBUTES;
+  const allowedTags = getAllowedTagsSet(options.allowedTags);
+  const allowedAttributes = getAllowedAttributesMap(options.allowedAttributes);
 
-  processHtmlNode(doc.body, doc, allowedTags, allowedAttributes);
+  if (clearBodyAfterUse) {
+    try {
+      doc.body.innerHTML = input;
+      processHtmlNode(doc.body, allowedTags, allowedAttributes);
+      return doc.body.innerHTML;
+    } finally {
+      doc.body.innerHTML = '';
+    }
+  }
 
+  processHtmlNode(doc.body, allowedTags, allowedAttributes);
   return doc.body.innerHTML;
 }
 
@@ -276,61 +362,70 @@ const ELEMENT_NODE_TYPE = 1;
 
 function processHtmlNode(
   node: Element,
-  doc: Document,
-  allowedTags: Set<string>,
-  allowedAttributes: Readonly<Record<string, readonly string[]>>,
+  allowedTags: ReadonlySet<string>,
+  allowedAttributes: AllowedAttributesSetMap,
 ): void {
-  const children = Array.from(node.childNodes);
+  let child = node.firstChild;
 
-  for (const child of children) {
-    if (child.nodeType !== ELEMENT_NODE_TYPE) continue;
+  while (child) {
+    const next = child.nextSibling;
 
-    const element = child as Element;
-    const tagName = element.tagName.toLowerCase();
+    if (child.nodeType === ELEMENT_NODE_TYPE) {
+      const element = child as Element;
+      const tagName = element.tagName.toLowerCase();
 
-    if (!allowedTags.has(tagName)) {
-      if (STRIP_SUBTREE_TAGS.has(tagName)) {
-        node.removeChild(element);
-      } else {
-        processHtmlNode(element, doc, allowedTags, allowedAttributes);
-        while (element.firstChild) {
-          node.insertBefore(element.firstChild, element);
+      if (!allowedTags.has(tagName)) {
+        if (STRIP_SUBTREE_TAGS.has(tagName)) {
+          node.removeChild(element);
+        } else {
+          processHtmlNode(element, allowedTags, allowedAttributes);
+          while (element.firstChild) {
+            node.insertBefore(element.firstChild, element);
+          }
+          node.removeChild(element);
         }
-        node.removeChild(element);
+      } else {
+        sanitizeElementAttributes(element, tagName, allowedAttributes);
+        processHtmlNode(element, allowedTags, allowedAttributes);
       }
-      continue;
     }
 
-    sanitizeElementAttributes(element, tagName, allowedAttributes);
-    processHtmlNode(element, doc, allowedTags, allowedAttributes);
+    child = next;
   }
 }
 
 function sanitizeElementAttributes(
   element: Element,
   tagName: string,
-  allowedAttributes: Readonly<Record<string, readonly string[]>>,
+  allowedAttributes: AllowedAttributesSetMap,
 ): void {
-  const attrsToRemove: string[] = [];
-  const allowed = allowedAttributes[tagName] ?? [];
+  const attributes = element.attributes;
+  const attrCount = attributes.length;
+  if (attrCount === 0) return;
 
-  for (let i = 0; i < element.attributes.length; i++) {
-    const attr = element.attributes[i];
+  const allowed = allowedAttributes[tagName];
+  let attrsToRemove: string[] | undefined;
 
-    if (attr.name.startsWith('on')) {
-      attrsToRemove.push(attr.name);
-      continue;
-    }
+  for (let i = 0; i < attrCount; i++) {
+    const attr = attributes[i];
+    const name = attr.name;
 
-    if (!allowed.includes(attr.name)) {
-      attrsToRemove.push(attr.name);
-      continue;
-    }
-
-    if (URL_ATTRIBUTES.has(attr.name) && sanitizeUrlString(attr.value) === null) {
-      attrsToRemove.push(attr.name);
+    if (
+      name.startsWith('on') ||
+      !allowed?.has(name) ||
+      (URL_ATTRIBUTES.has(name) && sanitizeUrlString(attr.value) === null)
+    ) {
+      if (!attrsToRemove) {
+        attrsToRemove = [name];
+      } else {
+        attrsToRemove.push(name);
+      }
     }
   }
 
-  attrsToRemove.forEach((name) => element.removeAttribute(name));
+  if (attrsToRemove) {
+    for (let i = 0; i < attrsToRemove.length; i++) {
+      element.removeAttribute(attrsToRemove[i]);
+    }
+  }
 }
