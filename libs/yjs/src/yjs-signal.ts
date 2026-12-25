@@ -39,6 +39,15 @@ export interface YjsSignalOptions<T = any> {
    * Transaction origin label for local changes.
    */
   origin?: string | symbol;
+
+  /**
+   * Optional custom equality comparator for `Y.Array` element reconciliation.
+   * When omitted, `reconcileArray` uses deep structural equality for JSON-compatible values.
+   */
+  equal?: (
+    a: [NonNullable<T>] extends [readonly (infer U)[]] ? U : unknown,
+    b: [NonNullable<T>] extends [readonly (infer U)[]] ? U : unknown,
+  ) => boolean;
 }
 
 /**
@@ -51,7 +60,82 @@ export function getSnapshot<T>(yType: Y.AbstractType<any> | Y.Doc): T {
   return yType.toJSON() as T;
 }
 
-function reconcileMap(yMap: Y.Map<any>, nextValue: Record<string, any>) {
+type ArrayItemComparator = (a: unknown, b: unknown) => boolean;
+
+function isPlainObject(value: object): boolean {
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || proto === Object.prototype || Object.getPrototypeOf(proto) === null;
+}
+
+function isStructurallyEqual(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (Number.isNaN(a) && Number.isNaN(b)) {
+    return true;
+  }
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return false;
+  }
+
+  const aIsArray = Array.isArray(a);
+  const bIsArray = Array.isArray(b);
+  if (aIsArray || bIsArray) {
+    if (!aIsArray || !bIsArray || a.length !== b.length) {
+      return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+      if (!isStructurallyEqual(a[i], b[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (a instanceof Uint8Array || b instanceof Uint8Array) {
+    if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) {
+      return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  }
+
+  if (!isPlainObject(a) || !isPlainObject(b)) {
+    return false;
+  }
+
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRecord);
+  const bKeys = Object.keys(bRecord);
+  if (aKeys.length !== bKeys.length) {
+    return false;
+  }
+  for (let i = 0; i < aKeys.length; i++) {
+    const key = aKeys[i];
+    if (!Object.prototype.hasOwnProperty.call(bRecord, key)) {
+      return false;
+    }
+    if (!isStructurallyEqual(aRecord[key], bRecord[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function reconcileMap(
+  yMap: Y.Map<any>,
+  nextValue: Record<string, any>,
+  equal?: ArrayItemComparator,
+) {
   const nextKeys = new Set(Object.keys(nextValue || {}));
   for (const existingKey of Array.from(yMap.keys())) {
     if (!nextKeys.has(existingKey)) {
@@ -65,9 +149,9 @@ function reconcileMap(yMap: Y.Map<any>, nextValue: Record<string, any>) {
 
       // Recursive CRDT preservation
       if (existingVal instanceof Y.Map && v && typeof v === 'object' && !Array.isArray(v)) {
-        reconcileMap(existingVal, v);
+        reconcileMap(existingVal, v, equal);
       } else if (existingVal instanceof Y.Array && Array.isArray(v)) {
-        reconcileArray(existingVal, v);
+        reconcileArray(existingVal, v, equal);
       } else if (existingVal instanceof Y.Text && typeof v === 'string') {
         reconcileText(existingVal, v);
       } else if (existingVal !== v) {
@@ -97,7 +181,11 @@ function computeSpliceBounds(
   return { start, deleteCount: oldEnd - start, newEnd };
 }
 
-function reconcileArray(yArray: Y.Array<any>, nextArray: any[]) {
+function reconcileArray(
+  yArray: Y.Array<any>,
+  nextArray: any[],
+  equal: ArrayItemComparator = isStructurallyEqual,
+) {
   const currentArray = yArray.toArray();
   if (currentArray.length === 0) {
     if (nextArray.length > 0) {
@@ -113,7 +201,17 @@ function reconcileArray(yArray: Y.Array<any>, nextArray: any[]) {
   const { start, deleteCount, newEnd } = computeSpliceBounds(
     currentArray.length,
     nextArray.length,
-    (i, j) => currentArray[i] === nextArray[j],
+    (i, j) => {
+      const currentItem = currentArray[i];
+      const nextItem = nextArray[j];
+      if (currentItem === nextItem) {
+        return true;
+      }
+      const normalizedCurrent =
+        currentItem instanceof Y.AbstractType ? currentItem.toJSON() : currentItem;
+      const normalizedNext = nextItem instanceof Y.AbstractType ? nextItem.toJSON() : nextItem;
+      return equal(normalizedCurrent, normalizedNext);
+    },
   );
   const insertItems = nextArray.slice(start, newEnd);
 
@@ -182,6 +280,7 @@ export function yjsSignal<T>(
   const doc = yType.doc;
   const key = options.key;
   const batching = options.batching ?? 'none';
+  const arrayEqual = options.equal as ArrayItemComparator | undefined;
 
   // Initial value resolution & seed if initialValue provided
   let initialValue: T;
@@ -364,9 +463,9 @@ export function yjsSignal<T>(
             yType.set(key, value);
           }
         } else if (yType instanceof Y.Map) {
-          reconcileMap(yType, value as Record<string, any>);
+          reconcileMap(yType, value as Record<string, any>, arrayEqual);
         } else if (yType instanceof Y.Array) {
-          reconcileArray(yType, Array.isArray(value) ? value : []);
+          reconcileArray(yType, Array.isArray(value) ? value : [], arrayEqual);
         } else if (yType instanceof Y.Text) {
           reconcileText(yType, typeof value === 'string' ? value : String(value ?? ''));
         }
