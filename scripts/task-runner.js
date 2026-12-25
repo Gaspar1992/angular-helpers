@@ -128,7 +128,10 @@ const tasks = {
   async 'generate:docs'() {
     await runCommand('pnpm exec tsx scripts/generate-docs-meta.ts');
     await runCommand('node scripts/generate-llms-txt.mjs');
-    await runCommand('pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts');
+    await runCommand('pnpm exec tsx scripts/generate-api-explorer-meta.ts');
+    await runCommand(
+      'pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts',
+    );
   },
 
   // Documentation Consistency verification

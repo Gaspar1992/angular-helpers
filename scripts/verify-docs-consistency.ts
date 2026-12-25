@@ -16,6 +16,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import {
   PACKAGES,
@@ -46,6 +47,12 @@ import {
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import {
+  API_EXPLORER_META_OUTPUT_PATH,
+  API_EXPLORER_META_REL_PATH,
+  buildApiExplorerMeta,
+  type ApiExplorerDocMeta,
+} from './generate-api-explorer-meta.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -730,6 +737,74 @@ if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
 }
 
 console.log('✅ README.md / README.es.md parity checked\n');
+
+// 9. Check generated API Explorer metadata index parity
+console.log('🧭 Checking API Explorer generated metadata index...');
+if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
+  assert(
+    false,
+    `Missing generated API Explorer metadata index (${API_EXPLORER_META_REL_PATH}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+    API_EXPLORER_META_REL_PATH,
+  );
+} else {
+  const generatedMod = (await import(pathToFileURL(API_EXPLORER_META_OUTPUT_PATH).href)) as {
+    API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
+  };
+  const actualEntries = generatedMod.API_EXPLORER_DOC_META;
+  const expectedEntries = buildApiExplorerMeta();
+
+  if (!Array.isArray(actualEntries)) {
+    assert(
+      false,
+      `${API_EXPLORER_META_REL_PATH} must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+  } else {
+    assert(
+      actualEntries.length === expectedEntries.length,
+      `API Explorer metadata index has ${actualEntries.length} entries, expected ${expectedEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+
+    const actualByRoute = new Map(actualEntries.map((entry) => [entry.route, entry]));
+    const expectedByRoute = new Map(expectedEntries.map((entry) => [entry.route, entry]));
+
+    for (const expected of expectedEntries) {
+      const actual = actualByRoute.get(expected.route);
+      if (!actual) {
+        assert(
+          false,
+          `API Explorer metadata index is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+        continue;
+      }
+      if (
+        actual.description !== expected.description ||
+        actual.fnName !== expected.fnName ||
+        actual.apiName !== expected.apiName
+      ) {
+        assert(
+          false,
+          `API Explorer metadata index is out of sync for "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+
+    for (const actual of actualEntries) {
+      if (!expectedByRoute.has(actual.route)) {
+        assert(
+          false,
+          `API Explorer metadata index contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+  }
+}
+
+console.log('✅ API Explorer metadata index checked\n');
 
 // Summary
 console.log('='.repeat(50));

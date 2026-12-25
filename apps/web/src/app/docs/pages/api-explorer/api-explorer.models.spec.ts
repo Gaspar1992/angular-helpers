@@ -1,0 +1,72 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { BROWSER_WEB_APIS_SERVICES } from '../../data/browser-web-apis.data';
+import { CORE_SERVICES } from '../../data/core.data';
+import { OPENLAYERS_SERVICES } from '../../data/openlayers.data';
+import { SCHEMATICS_SERVICES } from '../../data/schematics.data';
+import { SECURITY_SERVICES } from '../../data/security.data';
+import { STORAGE_SERVICES } from '../../data/storage.data';
+import { TESTING_SERVICES } from '../../data/testing.data';
+import { WORKER_HTTP_ENTRIES } from '../../data/worker-http.data';
+import { YJS_SERVICES } from '../../data/yjs.data';
+import { AngularVersion } from '../../models/angular-version.model';
+import type { ServiceDoc } from '../../models/doc-meta.model';
+import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
+import { buildApiCatalogForVersion } from './api-explorer.models';
+
+const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
+  { packageId: 'core', docs: CORE_SERVICES },
+  { packageId: 'browser-web-apis', docs: BROWSER_WEB_APIS_SERVICES },
+  { packageId: 'security', docs: SECURITY_SERVICES },
+  { packageId: 'worker-http', docs: WORKER_HTTP_ENTRIES },
+  { packageId: 'storage', docs: STORAGE_SERVICES },
+  { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
+  { packageId: 'yjs', docs: YJS_SERVICES },
+  { packageId: 'testing', docs: TESTING_SERVICES },
+  { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
+];
+
+function buildExpectedMeta(): ApiExplorerDocMeta[] {
+  const entries: ApiExplorerDocMeta[] = [];
+  for (const { packageId, docs } of PACKAGE_DOC_SOURCES) {
+    for (const doc of docs) {
+      entries.push({
+        route: `/docs/${packageId}/${doc.id}`,
+        description: doc.description.replace(/`/g, '').trim(),
+        fnName: doc.fnVersion?.name ?? null,
+        apiName: doc.apiName ?? null,
+      });
+    }
+  }
+  return entries;
+}
+
+describe('api-explorer.models metadata index', () => {
+  it('does not statically import any full *.data.ts documentation datasets in api-explorer.models.ts', () => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const modelsSource = fs.readFileSync(path.join(currentDir, 'api-explorer.models.ts'), 'utf8');
+
+    expect(modelsSource).not.toMatch(/from\s+['"][^'"]*docs\/data\/[^'"]*\.data['"]/);
+    expect(modelsSource).not.toMatch(/from\s+['"]\.\.\/\.\.\/data\/[^'"]*\.data['"]/);
+    expect(modelsSource).toContain('./api-explorer-meta.generated');
+  });
+
+  it('keeps generated API_EXPLORER_DOC_META strictly in sync with all 9 source documentation datasets', () => {
+    const expected = buildExpectedMeta();
+    expect(API_EXPLORER_DOC_META).toEqual(expected);
+  });
+
+  it('populates stripped descriptions and fnName from the generated metadata index', () => {
+    const catalog = buildApiCatalogForVersion(AngularVersion.v22);
+    const resizeObserver = catalog.find(
+      (entry) => entry.route === '/docs/browser-web-apis/resize-observer',
+    );
+
+    expect(resizeObserver).toBeDefined();
+    expect(resizeObserver?.fnName).toBe('injectResizeObserver');
+    expect(resizeObserver?.description).not.toContain('`');
+    expect(resizeObserver?.searchHaystack).toContain('injectresizeobserver');
+  });
+});
