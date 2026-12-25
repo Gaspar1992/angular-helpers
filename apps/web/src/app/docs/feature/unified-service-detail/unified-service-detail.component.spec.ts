@@ -23,7 +23,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
 import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
-import { DemoCardComponent } from '../../../demo/shared/demo-card.component';
+import { DemoCardComponent, type DemoCardConfig } from '../../../demo/shared/demo-card.component';
 
 const TEST_DEMO_TOKEN = new InjectionToken<string>('TEST_DEMO_TOKEN');
 
@@ -31,21 +31,22 @@ const TEST_DEMO_TOKEN = new InjectionToken<string>('TEST_DEMO_TOKEN');
   selector: 'app-test-embedded-demo',
   imports: [DemoCardComponent],
   template: `
-    <app-demo-card
-      demoId="clipboard"
-      title="Clipboard API"
-      docsRoute="/docs/browser-web-apis/clipboard"
-      sourcePath="apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts"
-      packageName="@angular-helpers/browser-web-apis"
-      tsCode="export class ClipboardDemoComponent {}"
-      htmlCode="<p>Clipboard</p>"
-    >
+    <app-demo-card [demo]="demo">
       <p data-testid="embedded-demo-value">{{ tokenValue }}</p>
     </app-demo-card>
   `,
 })
 class TestEmbeddedDemoComponent {
   readonly tokenValue = inject(TEST_DEMO_TOKEN);
+  readonly demo: DemoCardConfig = {
+    id: 'clipboard',
+    title: 'Clipboard API',
+    docsRoute: '/docs/browser-web-apis/clipboard',
+    sourcePath: 'apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts',
+    packageName: '@angular-helpers/browser-web-apis',
+    tsCode: 'export class ClipboardDemoComponent {}',
+    htmlCode: '<p>Clipboard</p>',
+  };
 }
 
 @Component({
