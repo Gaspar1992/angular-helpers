@@ -10,6 +10,7 @@ export type PackageIconKey =
   | 'yjs'
   | 'testing'
   | 'schematics'
+  | 'api-explorer'
   | 'home';
 
 let nextUid = 0;
@@ -42,6 +43,9 @@ function normalizePackageKey(raw: string): PackageIconKey {
       return 'testing';
     case 'schematics':
       return 'schematics';
+    case 'api-explorer':
+    case 'compass':
+      return 'api-explorer';
     default:
       return 'home';
   }
@@ -210,6 +214,16 @@ function normalizePackageKey(raw: string): PackageIconKey {
             [attr.fill]="'url(#' + gradB + ')'"
             opacity="0.85"
           />
+        }
+
+        @case ('api-explorer') {
+          <!-- Geometric navigation compass -->
+          <circle cx="16" cy="16" r="11" [attr.stroke]="'url(#' + gradA + ')'" stroke-width="2.2" />
+          <polygon
+            points="21.5,10.5 18.2,18.2 10.5,21.5 13.8,13.8"
+            [attr.fill]="'url(#' + gradB + ')'"
+          />
+          <polygon points="21.5,10.5 18.2,18.2 13.8,13.8" fill="#a5f3fc" opacity="0.6" />
         }
 
         @default {

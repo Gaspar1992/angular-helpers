@@ -84,6 +84,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             class="flex-1 min-w-0"
             [libraries]="libraries()"
             [activeLibrary]="activeLibrary()"
+            [isApiExplorer]="isApiExplorer()"
             (navigate)="closeSidebar()"
           />
           <button
@@ -96,11 +97,45 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
           </button>
         </div>
 
+        <!-- Persistent Sticky API Explorer Link -->
+        <div
+          class="flex-none sticky top-[57px] z-[15] flex items-center px-3 h-[52px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
+        >
+          <a
+            routerLink="/docs/api"
+            queryParamsHandling="merge"
+            routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: true }"
+            data-testid="sidebar-api-explorer-link"
+            class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            (click)="closeSidebar()"
+          >
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-4 h-4 shrink-0"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+            </svg>
+            <span>API Explorer</span>
+          </a>
+        </div>
+
         <!-- Sidebar Navigation -->
         @if (activeLibrary(); as lib) {
           <!-- Sticky Sidebar Quick-Filter -->
           <div
-            class="flex-none sticky top-[57px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
+            class="flex-none sticky top-[109px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
           >
             <div class="relative">
               <svg
@@ -309,38 +344,6 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
           </nav>
         } @else {
-          <!-- API Explorer Link on Root Catalog -->
-          <div class="px-3 pt-4 pb-1">
-            <a
-              routerLink="/docs/api"
-              queryParamsHandling="merge"
-              routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: true }"
-              data-testid="sidebar-api-explorer-link"
-              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              (click)="closeSidebar()"
-            >
-              <svg
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="w-4 h-4 shrink-0"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-              </svg>
-              <span>API Explorer</span>
-            </a>
-          </div>
-
           <!-- Catalog Navigation on /docs -->
           <nav class="flex-1 py-3 px-3 flex flex-col gap-1" aria-label="Packages">
             <div
