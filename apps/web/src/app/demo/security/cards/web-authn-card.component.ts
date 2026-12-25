@@ -1,16 +1,20 @@
-import { afterNextRender, Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import {
   WebAuthnService,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@angular-helpers/security';
+import { createAsyncAction } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 
+type WebAuthnOperation = 'register' | 'authenticate';
+
 @Component({
   selector: 'app-security-web-authn-card',
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -52,27 +56,64 @@ import { SecurityDemoLogService } from '../shared/security-demo-log.service';
           <button
             type="button"
             (click)="triggerWebAuthnRegister()"
-            [disabled]="!webAuthnSupported()"
+            [disabled]="!webAuthnSupported() || authAction.isPending()"
             class="btn btn-primary flex-1"
+            data-testid="webauthn-register-btn"
           >
+            @if (authAction.isPending() && lastOperation() === 'register') {
+              <span class="spinner"></span>
+            }
             Register Passkey
           </button>
           <button
             type="button"
             (click)="triggerWebAuthnAuthenticate()"
-            [disabled]="!webAuthnSupported()"
+            [disabled]="!webAuthnSupported() || authAction.isPending()"
             class="btn btn-secondary flex-1"
+            data-testid="webauthn-authenticate-btn"
           >
+            @if (authAction.isPending() && lastOperation() === 'authenticate') {
+              <span class="spinner"></span>
+            }
             Authenticate
           </button>
         </div>
 
-        @if (webAuthnResult()) {
-          <div class="svc-result animate-in slide-in-from-bottom-2 duration-300">
-            <span class="kv-key block mb-2">WebAuthn Result</span>
+        @if (authAction.error(); as errorMessage) {
+          <app-demo-status-banner
+            tone="error"
+            [title]="errorTitle()"
+            [message]="errorMessage"
+            retryLabel="Retry"
+            [retryDisabled]="!webAuthnSupported() || authAction.isPending()"
+            [dismissible]="true"
+            testId="webauthn-error-banner"
+            (retry)="retryLastOperation()"
+            (dismiss)="dismissStatus()"
+          />
+        } @else if (authAction.isCancelled()) {
+          <app-demo-status-banner
+            tone="warning"
+            title="Passkey request cancelled"
+            message="The WebAuthn operation was cancelled before completion."
+            retryLabel="Retry"
+            [retryDisabled]="!webAuthnSupported() || authAction.isPending()"
+            [dismissible]="true"
+            testId="webauthn-cancelled-banner"
+            (retry)="retryLastOperation()"
+            (dismiss)="dismissStatus()"
+          />
+        }
+
+        @if (webAuthnResult(); as result) {
+          <div
+            class="svc-result animate-in slide-in-from-bottom-2 duration-300"
+            data-testid="webauthn-result"
+          >
+            <span class="kv-key block mb-2">WebAuthn Credential</span>
             <pre
               class="text-xs font-mono text-success overflow-x-auto max-h-48 p-4 bg-base-content/5 rounded-2xl border border-base-content/5 whitespace-pre-wrap break-all"
-              >{{ webAuthnResult() }}</pre>
+              >{{ result }}</pre>
           </div>
         }
       </div>
@@ -82,13 +123,26 @@ import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 export class WebAuthnCardComponent {
   protected readonly demo = SECURITY_SNIPPETS.webAuthn;
   private readonly webAuthnService = inject(WebAuthnService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly logService = inject(SecurityDemoLogService, { optional: true });
 
   readonly webAuthnSupported = signal(false);
   readonly webAuthnPlatformAvailable = signal(false);
+  readonly authAction = createAsyncAction<string>();
   readonly webAuthnResult = signal<string | null>(null);
+  readonly lastOperation = signal<WebAuthnOperation | null>(null);
+
+  protected readonly errorTitle = computed(() =>
+    this.lastOperation() === 'authenticate'
+      ? 'Passkey authentication failed'
+      : 'Passkey registration failed',
+  );
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.authAction.cancel();
+    });
+
     afterNextRender(() => {
       this.webAuthnSupported.set(this.webAuthnService.isSupported());
       if (this.webAuthnSupported()) {
@@ -100,8 +154,11 @@ export class WebAuthnCardComponent {
   }
 
   async triggerWebAuthnRegister(): Promise<void> {
-    try {
-      this.logService?.log('WebAuthn', 'Starting registration flow...');
+    this.lastOperation.set('register');
+    this.webAuthnResult.set(null);
+    this.logService?.log('WebAuthn', 'Starting registration flow...');
+
+    const formatted = await this.authAction.run(async () => {
       const challenge = this.webAuthnService.bufferToBase64url(
         crypto.getRandomValues(new Uint8Array(16)).buffer,
       );
@@ -132,18 +189,25 @@ export class WebAuthnCardComponent {
       };
 
       const credential = await this.webAuthnService.register(options);
-      this.webAuthnResult.set(JSON.stringify(credential, null, 2));
+      return JSON.stringify(credential, null, 2);
+    });
+
+    if (formatted !== undefined) {
+      this.webAuthnResult.set(formatted);
       this.logService?.log('WebAuthn', 'Registration successful!', 'success');
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.webAuthnResult.set(`Error: ${message}`);
-      this.logService?.log('WebAuthn', `Registration failed: ${message}`, 'error');
+    } else if (this.authAction.isError()) {
+      this.logService?.log('WebAuthn', `Registration failed: ${this.authAction.error()}`, 'error');
+    } else if (this.authAction.isCancelled()) {
+      this.logService?.log('WebAuthn', 'Registration cancelled.', 'info');
     }
   }
 
   async triggerWebAuthnAuthenticate(): Promise<void> {
-    try {
-      this.logService?.log('WebAuthn', 'Starting authentication flow...');
+    this.lastOperation.set('authenticate');
+    this.webAuthnResult.set(null);
+    this.logService?.log('WebAuthn', 'Starting authentication flow...');
+
+    const formatted = await this.authAction.run(async () => {
       const challenge = this.webAuthnService.bufferToBase64url(
         crypto.getRandomValues(new Uint8Array(16)).buffer,
       );
@@ -155,12 +219,33 @@ export class WebAuthnCardComponent {
       };
 
       const credential = await this.webAuthnService.authenticate(options);
-      this.webAuthnResult.set(JSON.stringify(credential, null, 2));
+      return JSON.stringify(credential, null, 2);
+    });
+
+    if (formatted !== undefined) {
+      this.webAuthnResult.set(formatted);
       this.logService?.log('WebAuthn', 'Authentication successful!', 'success');
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.webAuthnResult.set(`Error: ${message}`);
-      this.logService?.log('WebAuthn', `Authentication failed: ${message}`, 'error');
+    } else if (this.authAction.isError()) {
+      this.logService?.log(
+        'WebAuthn',
+        `Authentication failed: ${this.authAction.error()}`,
+        'error',
+      );
+    } else if (this.authAction.isCancelled()) {
+      this.logService?.log('WebAuthn', 'Authentication cancelled.', 'info');
     }
+  }
+
+  retryLastOperation(): void {
+    if (this.lastOperation() === 'authenticate') {
+      void this.triggerWebAuthnAuthenticate();
+    } else {
+      void this.triggerWebAuthnRegister();
+    }
+  }
+
+  dismissStatus(): void {
+    this.authAction.reset();
+    this.webAuthnResult.set(null);
   }
 }
