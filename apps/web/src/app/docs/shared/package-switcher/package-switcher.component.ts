@@ -107,6 +107,7 @@ export class PackageSwitcherComponent {
 
   readonly libraries = input.required<readonly LibraryNav[]>();
   readonly activeLibrary = input<LibraryNav | null>(null);
+  readonly isApiExplorer = input<boolean>(false);
   readonly navigate = output<void>();
 
   protected readonly isOpen = signal(false);
@@ -122,6 +123,12 @@ export class PackageSwitcherComponent {
       route: '/docs',
       iconPkg: 'home',
     },
+    {
+      id: 'api-explorer',
+      label: 'API Explorer',
+      route: '/docs/api',
+      iconPkg: 'api-explorer',
+    },
     ...this.libraries().map((lib) => ({
       id: lib.id,
       label: lib.label,
@@ -131,11 +138,15 @@ export class PackageSwitcherComponent {
   ]);
 
   protected readonly activeOption = computed<SwitcherOption>(() => {
+    const opts = this.options();
+    if (this.isApiExplorer()) {
+      return opts.find((o) => o.id === 'api-explorer') ?? opts[0];
+    }
     const active = this.activeLibrary();
     if (!active) {
-      return this.options()[0];
+      return opts[0];
     }
-    return this.options().find((o) => o.id === active.id) ?? this.options()[0];
+    return opts.find((o) => o.id === active.id) ?? opts[0];
   });
 
   protected readonly activeDescendantId = computed(() => {

@@ -798,25 +798,123 @@ describe('DocsLayoutComponent', () => {
     expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
   });
 
-  it('renders API Explorer link in root sidebar and shows API Explorer breadcrumb on /docs/api', async () => {
+  it('renders API Explorer link persistently across package and root routes, stacks cleanly above quick-filter, and syncs package switcher on /docs/api', async () => {
     const { NavigationEnd } = await import('@angular/router');
     fixture.detectChanges();
 
-    routerEvents$.next(new NavigationEnd(1, '/docs/api', '/docs/api'));
-    fixture.detectChanges();
-
     const el = fixture.nativeElement as HTMLElement;
-    const explorerLink = el.querySelector(
-      '[data-testid="sidebar-api-explorer-link"]',
-    ) as HTMLAnchorElement | null;
-    expect(explorerLink).toBeTruthy();
-    expect(explorerLink?.textContent).toContain('API Explorer');
+
+    // On /docs/core (package route), API Explorer link is visible directly below switcher header with no duplicates
+    const coreLinks = el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]');
+    expect(coreLinks.length).toBe(1);
+    const explorerLink = coreLinks[0] as HTMLAnchorElement;
+    expect(explorerLink.textContent).toContain('API Explorer');
+
+    const explorerWrapper = explorerLink.parentElement as HTMLElement;
+    expect(explorerWrapper.className).toContain('sticky');
+    expect(explorerWrapper.className).toContain('top-[57px]');
+    expect(explorerWrapper.className).toContain('h-[52px]');
+
+    // Package quick-filter container is offset below switcher header (57px) + API Explorer row (52px) = 109px
+    const quickFilterInput = el.querySelector(
+      '[data-testid="sidebar-quick-filter"]',
+    ) as HTMLInputElement;
+    const quickFilterStickyContainer = quickFilterInput.closest('.sticky') as HTMLElement;
+    expect(quickFilterStickyContainer).toBeTruthy();
+    expect(quickFilterStickyContainer.className).toContain('top-[109px]');
+
+    // Clicking the persistent link closes the mobile sidebar drawer
+    fixture.componentInstance.toggleSidebar();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarOpen()).toBe(true);
+    explorerLink.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarOpen()).toBe(false);
+
+    // On /docs (root catalog), still exactly one API Explorer link (no duplicate in @else branch)
+    routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+
+    // On /docs/api, breadcrumb and package switcher trigger both reflect API Explorer
+    routerEvents$.next(new NavigationEnd(2, '/docs/api', '/docs/api'));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+
+    const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('API Explorer');
 
     const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
     expect(breadcrumb?.textContent).toContain('API Explorer');
     expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
       'API Explorer',
     );
+  });
+
+  it('preserves active version query param and sets aria-current="page" when navigating to /docs/api via sidebar link', async () => {
+    const { Component } = await import('@angular/core');
+    const { provideLocationMocks } = await import('@angular/common/testing');
+    const { provideRouter, RouterOutlet, withComponentInputBinding } =
+      await import('@angular/router');
+    const { DOCS_ROUTES } = await import('../docs.routes');
+
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class TestHostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideRouter([{ path: 'docs', children: DOCS_ROUTES }], withComponentInputBinding()),
+        provideLocationMocks(),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+            isBookmarked: vi.fn().mockReturnValue(false),
+            toggleBookmark: vi.fn(),
+            recordVisit: vi.fn(),
+          },
+        },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            location: { href: 'http://localhost/docs/core?v=21' },
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const hostFixture = TestBed.createComponent(TestHostComponent);
+    router.initialNavigation();
+
+    await router.navigateByUrl('/docs/core?v=21');
+    hostFixture.detectChanges();
+
+    const explorerLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="sidebar-api-explorer-link"]',
+    ) as HTMLAnchorElement;
+    expect(explorerLink).toBeTruthy();
+    expect(explorerLink.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(explorerLink.getAttribute('aria-current')).toBeNull();
+
+    await router.navigateByUrl('/docs/api?v=21');
+    hostFixture.detectChanges();
+
+    expect(explorerLink.getAttribute('aria-current')).toBe('page');
+    const switcherTrigger = hostFixture.nativeElement.querySelector(
+      '#package-switcher-trigger',
+    ) as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('API Explorer');
+
+    hostFixture.destroy();
   });
 
   it('filters package sidebar by query, FN, and EXP toggles, hides empty sections, and resets on clear or package switch', async () => {
