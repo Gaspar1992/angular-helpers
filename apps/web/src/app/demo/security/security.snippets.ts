@@ -249,7 +249,7 @@ export class AppComponent {
     icon: '✅',
     description: 'Reactive Forms validators from @angular-helpers/security/forms.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/security-validators',
     sourcePath: 'libs/security/forms/src/security-validators.ts',
     tsCode: `import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -276,12 +276,12 @@ export class AppComponent {
 </form>`,
   },
   jwt: {
-    id: 'jwt-service',
+    id: 'jwt',
     title: 'JwtService',
     icon: '🔎',
     description: 'Decode JWT payload and inspect expiration. Does not verify signature.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/jwt',
     sourcePath: 'libs/security/src/services/jwt.service.ts',
     providers: [
       {
@@ -308,13 +308,13 @@ export class AppComponent {
     htmlCode: `<p>Expired: {{ expired() }}</p>`,
   },
   hibp: {
-    id: 'hibp-service',
+    id: 'hibp',
     title: 'HibpService',
     icon: '💧',
     description:
       'Privacy-preserving breach check. Only the first 5 hex chars of the SHA-1 hash leave the browser.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/hibp',
     sourcePath: 'libs/security/src/services/hibp.service.ts',
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { HibpService } from '@angular-helpers/security';
@@ -336,12 +336,12 @@ export class AppComponent {
 <p>Breach count: {{ count() }}</p>`,
   },
   csrf: {
-    id: 'csrf-service',
+    id: 'csrf',
     title: 'CsrfService',
     icon: '🛡️',
     description: 'Pair with withCsrfHeader() interceptor for zero-config XSRF defense.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/csrf',
     sourcePath: 'libs/security/src/services/csrf.service.ts',
     providers: [
       {
@@ -375,7 +375,7 @@ export class AppComponent {
     description:
       'Copies and clears the clipboard after a delay, skipping the clear if third party content was detected.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/sensitive-clipboard',
     sourcePath: 'libs/security/src/services/sensitive-clipboard.service.ts',
     providers: [
       {
@@ -401,13 +401,13 @@ export class AppComponent {
     htmlCode: `<button (click)="copySecret('s3cr3t-token')">Copy (Auto-Clear 3s)</button>`,
   },
   signalForms: {
-    id: 'security-signal-forms',
+    id: 'signal-forms-validators',
     title: 'Secure Registration Form',
     icon: '🧪',
     description:
       'Angular Signal Forms bridge from @angular-helpers/security/signal-forms with entropy and HIBP validators.',
     packageName: PKG,
-    docsRoute: '/docs/security',
+    docsRoute: '/docs/security/signal-forms-validators',
     sourcePath: 'libs/security/signal-forms/src/index.ts',
     tsCode: `import { Component, signal } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';

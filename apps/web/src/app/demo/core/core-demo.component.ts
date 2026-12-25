@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { WorkerPool, debouncedSignal, injectPlatform, previousSignal } from '@angular-helpers/core';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { CORE_SNIPPETS } from './core.snippets';
 
@@ -305,6 +306,7 @@ export class CoreDemoComponent {
   protected readonly snippets = CORE_SNIPPETS;
   protected readonly platform = injectPlatform();
   private readonly destroyRef = inject(DestroyRef);
+  private readonly deepLink = inject(DemoDeepLinkService);
 
   protected readonly delayOptions = [150, 300, 600] as const;
   protected readonly queryPresets = ['angular', 'signals', 'worker-pool', 'zoneless'] as const;
@@ -359,6 +361,8 @@ export class CoreDemoComponent {
   });
 
   constructor() {
+    this.deepLink.connect({ section: 'core' });
+
     effect(() => {
       this.debouncedQuery();
       this.debouncedUpdates.update((n) => n + 1);

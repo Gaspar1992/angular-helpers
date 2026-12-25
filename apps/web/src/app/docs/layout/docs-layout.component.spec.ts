@@ -744,8 +744,8 @@ describe('DocsLayoutComponent', () => {
     routerEvents$.next(
       new NavigationEnd(
         1,
-        '/docs/browser-web-apis/inject-network-information-resource',
-        '/docs/browser-web-apis/inject-network-information-resource',
+        '/docs/browser-web-apis/network-information',
+        '/docs/browser-web-apis/network-information',
       ),
     );
     fixture.detectChanges();
@@ -1059,6 +1059,49 @@ describe('DocsLayoutComponent', () => {
         (a) => a.textContent?.includes('Edit this page on GitHub'),
       ),
     ).toBeUndefined();
+
+    // 7. Unmapped Browser Web APIs doc routes hide topbar and footer Live Demo links
+    for (const unmapped of ['/docs/browser-web-apis/web-audio', '/docs/browser-web-apis/gamepad']) {
+      await router.navigateByUrl(unmapped);
+      hostFixture.detectChanges();
+      expect(
+        hostFixture.nativeElement.querySelector('[data-testid="topbar-live-demo-link"]'),
+        `Expected topbar Live Demo link hidden on ${unmapped}`,
+      ).toBeNull();
+      expect(
+        Array.from<HTMLAnchorElement>(hostFixture.nativeElement.querySelectorAll('footer a')).find(
+          (a) => a.textContent?.includes('Try Live Demo'),
+        ),
+        `Expected footer Try Live Demo link hidden on ${unmapped}`,
+      ).toBeUndefined();
+    }
+
+    // 8. Package overview routes retain package-level Live Demo links
+    await router.navigateByUrl('/docs/browser-web-apis');
+    hostFixture.detectChanges();
+    const overviewDemoLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="topbar-live-demo-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(overviewDemoLink?.getAttribute('href')).toBe('/demo/browser-apis');
+
+    // 9. Split Security doc routes point to /demo/security-utilities and /demo/security-signal-forms with matching anchors
+    for (const slug of ['jwt', 'hibp', 'csrf', 'sensitive-clipboard', 'security-validators']) {
+      await router.navigateByUrl(`/docs/security/${slug}`);
+      hostFixture.detectChanges();
+      const link = hostFixture.nativeElement.querySelector(
+        '[data-testid="topbar-live-demo-link"]',
+      ) as HTMLAnchorElement | null;
+      expect(link?.getAttribute('href')).toBe(`/demo/security-utilities?service=${slug}#${slug}`);
+    }
+
+    await router.navigateByUrl('/docs/security/signal-forms-validators');
+    hostFixture.detectChanges();
+    const sfLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="topbar-live-demo-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(sfLink?.getAttribute('href')).toBe(
+      '/demo/security-signal-forms?service=signal-forms-validators#signal-forms-validators',
+    );
 
     hostFixture.destroy();
   });

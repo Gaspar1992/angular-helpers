@@ -13,6 +13,7 @@ import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoStatusBannerComponent } from '../shared/demo-status-banner.component';
 import { createAsyncAction } from '../shared/demo-async-action';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
@@ -98,6 +99,7 @@ export class StorageDemoComponent implements OnDestroy {
 
   // Dependency Injections
   private readonly injector = inject(Injector);
+  private readonly deepLink = inject(DemoDeepLinkService);
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly localTransport = inject(LocalStorageTransport);
 
@@ -179,6 +181,13 @@ export class StorageDemoComponent implements OnDestroy {
   private syncSubscription?: () => void;
 
   constructor() {
+    this.deepLink.connect({
+      section: 'storage',
+      validTabs: this.tabs.map((t) => t.id),
+      onTabSelect: (tab) =>
+        this.setTab(tab as 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'),
+    });
+
     effect(() => {
       void this.toonState.calculateSerializationWeights(this.toonState.toonModel());
     });

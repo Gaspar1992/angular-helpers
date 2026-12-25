@@ -1,7 +1,8 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { createUniversalLocation, createUniversalNavigator } from '@angular-helpers/core';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { TESTING_SNIPPETS } from './testing.snippets';
 
@@ -246,7 +247,12 @@ interface SignalAssertionResult {
   `,
 })
 export class TestingDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
   protected readonly snippets = TESTING_SNIPPETS;
+
+  constructor() {
+    this.deepLink.connect({ section: 'testing' });
+  }
   protected readonly mockOnline = signal(true);
   protected readonly mockPathname = signal('/dashboard');
 

@@ -1,5 +1,6 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { InputSanitizerCardComponent } from './cards/input-sanitizer-card.component';
 import { PasswordStrengthCardComponent } from './cards/password-strength-card.component';
 import { RateLimiterCardComponent } from './cards/rate-limiter-card.component';
@@ -104,10 +105,15 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
 })
 export class SecurityDemoComponent {
   private readonly logService = inject(SecurityDemoLogService);
+  private readonly deepLink = inject(DemoDeepLinkService);
   private readonly regexCard = viewChild.required(RegexSecurityCardComponent);
   private readonly webCryptoCard = viewChild.required(WebCryptoCardComponent);
 
   protected readonly logs = this.logService.logs;
+
+  constructor() {
+    this.deepLink.connect({ section: 'security' });
+  }
 
   get regexPattern() {
     return this.regexCard().regexPattern;

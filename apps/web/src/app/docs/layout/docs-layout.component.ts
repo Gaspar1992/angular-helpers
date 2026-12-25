@@ -35,6 +35,7 @@ import { PackageSwitcherComponent } from '../shared/package-switcher/package-swi
 import { VitalsPanelComponent } from './vitals-panel.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsMarkdownService } from '../services/docs-markdown.service';
+import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../services/docs-demo-registry';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
@@ -702,6 +703,7 @@ export class DocsLayoutComponent {
 
   private readonly versionService = inject(DocsVersionService);
   private readonly historyService = inject(DocsHistoryService);
+  private readonly resolveDemo = inject(DOCS_DEMO_RESOLVER);
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
@@ -823,69 +825,40 @@ export class DocsLayoutComponent {
   );
   protected copiedMd = signal(false);
 
+  private readonly activeDemoEntry = computed(() => {
+    if (!this.hasValidDocResolution()) return null;
+    const lib = this.activeLibrary();
+    const item = this.activeItem();
+    if (!lib || !item) return null;
+    const slug = item.route.split('/').pop();
+    if (!slug) return null;
+    return this.resolveDemo(lib.id as DocsDemoSection, slug);
+  });
+
   readonly activeDemoLink = computed(() => {
     if (!this.hasValidDocResolution()) return null;
     const lib = this.activeLibrary();
     if (!lib) return null;
+    if (this.activeItem()) {
+      return this.activeDemoEntry()?.demoRoute ?? null;
+    }
     const pkg = PACKAGES.find((p) => p.docsLink === lib.overviewRoute);
     return pkg?.demoLink ?? null;
   });
 
-  readonly activeDemoQueryParams = computed<Record<string, string> | null>(
-    (): Record<string, string> | null => {
-      const lib = this.activeLibrary();
-      const item = this.activeItem();
-      if (!lib || !item) return null;
-      const slug = item.route.split('/').pop() ?? '';
-      if (!slug) return null;
-
-      if (lib.id !== 'browser-web-apis') {
-        return this.activeDemoLink() ? { service: slug } : null;
-      }
-
-      if (
-        [
-          'page-visibility',
-          'network-information',
-          'resize-observer',
-          'intersection-observer',
-        ].includes(slug)
-      ) {
-        return { tab: 'observers', service: slug };
-      }
-      if (['camera', 'media-devices', 'media-recorder', 'speech-synthesis'].includes(slug)) {
-        return { tab: 'media', service: slug };
-      }
-      if (
-        [
-          'screen-wake-lock',
-          'screen-orientation',
-          'fullscreen',
-          'vibration',
-          'eye-dropper',
-          'idle-detector',
-        ].includes(slug)
-      ) {
-        return { tab: 'system', service: slug };
-      }
-      if (['clipboard', 'file-system-access'].includes(slug)) {
-        return { tab: 'storage', service: slug };
-      }
-      if (['broadcast-channel', 'server-sent-events', 'web-transport'].includes(slug)) {
-        return { tab: 'realtime', service: slug };
-      }
-      if (['geolocation', 'notification'].includes(slug)) {
-        return { tab: 'location', service: slug };
-      }
-      return null;
-    },
-  );
+  readonly activeDemoQueryParams = computed<Record<string, string> | null>(() => {
+    const entry = this.activeDemoEntry();
+    if (!entry) return null;
+    const params: Record<string, string> = {};
+    if (entry.demoTab) {
+      params['tab'] = entry.demoTab;
+    }
+    params['service'] = entry.id;
+    return params;
+  });
 
   readonly activeDemoFragment = computed<string | undefined>(() => {
-    const item = this.activeItem();
-    if (!item || !this.activeDemoLink()) return undefined;
-    const slug = item.route.split('/').pop();
-    return slug || undefined;
+    return this.activeDemoEntry()?.anchorId;
   });
 
   readonly librarySourceUrl = computed(() => {
