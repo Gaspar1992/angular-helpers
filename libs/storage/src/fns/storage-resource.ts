@@ -329,7 +329,9 @@ export function storageResource<T, R = void>(
   });
 
   // Optimistic updates backed by linkedSignal
-  const optimisticValue = linkedSignal<T | undefined>(() => revalidatedValue() ?? res.value());
+  const optimisticValue = linkedSignal<T | undefined>(
+    () => revalidatedValue() ?? (res.hasValue() ? res.value() : undefined),
+  );
 
   const remove = async (): Promise<void> => {
     const previous = optimisticValue();
