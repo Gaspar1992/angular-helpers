@@ -142,7 +142,10 @@ describe('YjsDemoComponent', () => {
 
     expect(yText.toString()).toContain('Architect reactive Angular applications');
 
-    // Simulate remote peer join & removal
+    // Simulate remote peer join & removal and verify temporary interval cleanup
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+    const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+
     fixture.componentInstance.simulateRemoteUserJoin();
     fixture.detectChanges();
     const remoteUsers = (
@@ -151,24 +154,40 @@ describe('YjsDemoComponent', () => {
       }
     ).presence.remoteUsers();
     expect(remoteUsers.length).toBe(1);
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+    const simulatedIntervalId = setIntervalSpy.mock.results[0]?.value;
+    expect(clearIntervalSpy).toHaveBeenCalledWith(simulatedIntervalId);
 
     fixture.componentInstance.removeSimulatedUser(remoteUsers[0].clientID);
     fixture.detectChanges();
 
-    // Exercise BroadcastChannel message handlers
+    // Exercise BroadcastChannel message handlers and verify reactive textLength snapshot
     const channel = instances[0];
     expect(channel).toBeTruthy();
     channel.onmessage?.({ data: undefined } as MessageEvent);
     channel.onmessage?.({ data: { type: 'sync-request' } } as MessageEvent);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const snapshotPre = el.querySelector('#yjs-collaborative-doc pre') as HTMLElement;
+    expect(snapshotPre).toBeTruthy();
+    const lengthBeforeRemoteEdit = yText.length;
+    expect(snapshotPre.textContent).toContain(`"textLength": ${lengthBeforeRemoteEdit}`);
+
+    const clearCallsBeforeDestroy = clearIntervalSpy.mock.calls.length;
     const otherDoc = new Y.Doc();
     otherDoc.getText('doc_content').insert(0, 'Remote edit');
     channel.onmessage?.({
       data: { type: 'doc-update', update: Array.from(Y.encodeStateAsUpdate(otherDoc)) },
     } as MessageEvent);
+    TestBed.tick();
+    expect(yText.length).toBeGreaterThan(lengthBeforeRemoteEdit);
+    expect(snapshotPre.textContent).toContain(`"textLength": ${yText.length}`);
+    otherDoc.destroy();
 
     window.dispatchEvent(new Event('beforeunload'));
     fixture.destroy();
     expect(channel.close).toHaveBeenCalled();
+    expect(clearIntervalSpy.mock.calls.length).toBeGreaterThan(clearCallsBeforeDestroy);
   });
 
   it('transitions out of Hydrating... when IndexedDB is unsupported', () => {

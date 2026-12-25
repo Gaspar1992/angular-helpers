@@ -132,7 +132,8 @@ describe('TestingDemoComponent', () => {
     expect(initialSnippet).toContain("import { effect } from '@angular/core';");
     expect(initialSnippet).toContain('TestBed.runInInjectionContext(() => {');
     expect(initialSnippet).toContain('effect(() => emissions.push(count()));');
-    expect(initialSnippet).toContain('TestBed.flushEffects();');
+    expect(initialSnippet).toContain('TestBed.tick();');
+    expect(initialSnippet).not.toContain('TestBed.flushEffects();');
     expect(initialSnippet).toContain('expect(emissions).toEqual([0]);');
 
     // Click Emit +1 then Emit [5, 10, 15]
@@ -153,7 +154,7 @@ describe('TestingDemoComponent', () => {
     TestBed.runInInjectionContext(() => {
       effect(() => recordedEmissions.push(count()));
     });
-    TestBed.flushEffects();
+    TestBed.tick();
     withFlushedEffects(() => count.set(1));
     withFlushedEffects(() => count.set(5));
     withFlushedEffects(() => count.set(10));

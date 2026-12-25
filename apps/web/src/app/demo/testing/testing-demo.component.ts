@@ -330,7 +330,7 @@ const emissions: number[] = [];
 TestBed.runInInjectionContext(() => {
   effect(() => emissions.push(count()));
 });
-TestBed.flushEffects();${flushSection}
+TestBed.tick();${flushSection}
 expect(emissions).toEqual(${emissionsJson});`;
   });
 
