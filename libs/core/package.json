@@ -13,7 +13,6 @@
     "forms",
     "state-management",
     "signal-state",
-    "forms",
     "router",
     "rxjs-interop",
     "zoneless",

@@ -8,7 +8,11 @@ import {
   validateContentBank,
   validatePackageReadmes,
 } from './validate-linkedin-content.mjs';
-import { collectPackageReadmeSnippets, typeCheckSnippets } from './validate-social-snippets.mjs';
+import {
+  collectPackageReadmeSnippets,
+  collectRootReadmeSnippets,
+  typeCheckSnippets,
+} from './validate-social-snippets.mjs';
 
 const VALID_IMPORT_BY_PKG = {
   core: "import { injectPlatform } from '@angular-helpers/core';",
@@ -818,6 +822,121 @@ describe('validate-linkedin-content', () => {
     assert.ok(
       result.errors.some((e) => e.includes('Missing live demo URL')),
       `Expected missing live demo URL error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('collects TypeScript snippets from root README.md and README.es.md', () => {
+    const repoRoot = createTempDir();
+    fs.writeFileSync(
+      path.join(repoRoot, 'README.md'),
+      [
+        '# Angular Helpers',
+        '',
+        '```typescript',
+        "import type { ApplicationConfig } from '@angular/core';",
+        "import { provideStorage } from '@angular-helpers/storage';",
+        'export const appConfig: ApplicationConfig = { providers: [provideStorage()] };',
+        '```',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(repoRoot, 'README.es.md'),
+      [
+        '# Angular Helpers',
+        '',
+        '```typescript',
+        "import type { ApplicationConfig } from '@angular/core';",
+        "import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';",
+        'export const appConfig: ApplicationConfig = { providers: [provideBrowserWebApis()] };',
+        '```',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const snippets = collectRootReadmeSnippets({ repoRoot });
+    assert.equal(snippets.length, 2);
+    assert.ok(snippets.some((s) => s.sourcePath.endsWith('README.md')));
+    assert.ok(snippets.some((s) => s.sourcePath.endsWith('README.es.md')));
+  });
+
+  it('rejects non-type-only ApplicationConfig imports with TS1484 under verbatimModuleSyntax', () => {
+    const tsResult = typeCheckSnippets([
+      {
+        sourcePath: 'virtual/ts1484-readme.md',
+        index: 1,
+        code: [
+          "import { ApplicationConfig } from '@angular/core';",
+          "import { provideStorage } from '@angular-helpers/storage';",
+          'export const appConfig: ApplicationConfig = { providers: [provideStorage()] };',
+        ].join('\n'),
+      },
+    ]);
+
+    assert.equal(tsResult.valid, false);
+    assert.ok(
+      tsResult.errors.some(
+        (e) =>
+          e.includes('virtual/ts1484-readme.md') &&
+          e.includes('TS1484') &&
+          e.includes('ApplicationConfig'),
+      ),
+      `Expected TS1484 for ApplicationConfig, got: ${tsResult.errors.join('; ')}`,
+    );
+  });
+
+  it('detects Angular strict template errors via ngc with strictTemplates enabled', () => {
+    const tsResult = typeCheckSnippets([
+      {
+        sourcePath: 'virtual/bad-template-prop.md',
+        index: 1,
+        code: [
+          "import { Component } from '@angular/core';",
+          "import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';",
+          '@Component({',
+          "  selector: 'app-net-test',",
+          '  template: `<span>{{ network.isOnline() }}</span>`,',
+          '})',
+          'export class NetTestComponent {',
+          '  readonly network = injectNetworkInformation();',
+          '}',
+        ].join('\n'),
+      },
+      {
+        sourcePath: 'virtual/missing-required-input.md',
+        index: 1,
+        code: [
+          "import { Component } from '@angular/core';",
+          "import { OlMapComponent } from '@angular-helpers/openlayers/core';",
+          "import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';",
+          '@Component({',
+          "  selector: 'app-map-test',",
+          '  imports: [OlMapComponent, OlVectorLayerComponent],',
+          '  template: `<ol-map><ol-vector-layer /></ol-map>`,',
+          '})',
+          'export class MapTestComponent {}',
+        ].join('\n'),
+      },
+    ]);
+
+    assert.equal(tsResult.valid, false);
+    assert.ok(
+      tsResult.errors.some(
+        (e) =>
+          e.includes('virtual/bad-template-prop.md') &&
+          (e.includes('TS2551') || e.includes('TS2339')) &&
+          e.includes('isOnline'),
+      ),
+      `Expected strict template property error for isOnline, got: ${tsResult.errors.join('; ')}`,
+    );
+    assert.ok(
+      tsResult.errors.some(
+        (e) =>
+          e.includes('virtual/missing-required-input.md') &&
+          e.includes('NG8008') &&
+          e.includes("Required input 'id'"),
+      ),
+      `Expected NG8008 required input error for OlVectorLayerComponent, got: ${tsResult.errors.join('; ')}`,
     );
   });
 });
