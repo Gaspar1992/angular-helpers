@@ -183,6 +183,246 @@ describe('yjsSignal', () => {
       expect(sig()).toEqual(['alpha', 'beta']);
       expect(yArray.toArray()).toEqual(['alpha', 'beta']);
     });
+
+    it('should perform minimal splice operations when appending or editing plain objects in Y.Array', () => {
+      interface TodoItem {
+        id: number;
+        title: string;
+        meta: { tags: string[]; priority: number };
+      }
+
+      const yArray = doc.getArray<TodoItem>('todos');
+      yArray.insert(0, [
+        { id: 1, title: 'First', meta: { tags: ['a'], priority: 1 } },
+        { id: 2, title: 'Second', meta: { tags: ['b'], priority: 2 } },
+        { id: 3, title: 'Third', meta: { tags: ['c'], priority: 3 } },
+      ]);
+
+      const todosSig = yjsSignal<TodoItem[]>(yArray);
+      const deleteSpy = vi.spyOn(yArray, 'delete');
+      const insertSpy = vi.spyOn(yArray, 'insert');
+
+      // Append a new object with fresh clones of existing prefix items
+      todosSig.update((items) => [
+        ...items.map((item) => ({ ...item, meta: { ...item.meta, tags: [...item.meta.tags] } })),
+        { id: 4, title: 'Fourth', meta: { tags: ['d'], priority: 4 } },
+      ]);
+
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      expect(insertSpy).toHaveBeenCalledWith(3, [
+        { id: 4, title: 'Fourth', meta: { tags: ['d'], priority: 4 } },
+      ]);
+
+      deleteSpy.mockClear();
+      insertSpy.mockClear();
+
+      // Edit only the middle object; prefix (index 0) and suffix (indices 2, 3) should not be deleted
+      todosSig.update((items) =>
+        items.map((item) =>
+          item.id === 2
+            ? { ...item, title: 'Second (edited)' }
+            : { ...item, meta: { ...item.meta, tags: [...item.meta.tags] } },
+        ),
+      );
+
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(1, 1);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      expect(insertSpy).toHaveBeenCalledWith(1, [
+        { id: 2, title: 'Second (edited)', meta: { tags: ['b'], priority: 2 } },
+      ]);
+
+      deleteSpy.mockClear();
+      insertSpy.mockClear();
+
+      // Identical structural snapshot produces zero Y.Array mutations
+      todosSig.set(todosSig().map((item) => structuredClone(item)));
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(insertSpy).not.toHaveBeenCalled();
+    });
+
+    it('should handle structural equality edge cases (NaN, Uint8Array, nested arrays, key mismatches)', () => {
+      const yArray = doc.getArray<any>('edge-cases');
+      const bytesA = new Uint8Array([1, 2, 3]);
+      yArray.insert(0, [Number.NaN, bytesA, [1, [2, 3]], { a: 1, b: null }]);
+
+      const sig = yjsSignal<any[]>(yArray);
+      const deleteSpy = vi.spyOn(yArray, 'delete');
+      const insertSpy = vi.spyOn(yArray, 'insert');
+
+      // Structurally identical values produce zero mutations
+      sig.set([Number.NaN, new Uint8Array([1, 2, 3]), [1, [2, 3]], { a: 1, b: null }]);
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(insertSpy).not.toHaveBeenCalled();
+
+      // Changing a single byte in Uint8Array only splices index 1
+      sig.set([Number.NaN, new Uint8Array([1, 9, 3]), [1, [2, 3]], { a: 1, b: null }]);
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(1, 1);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+
+      deleteSpy.mockClear();
+      insertSpy.mockClear();
+
+      // Changing object key set only splices index 3
+      sig.set([Number.NaN, new Uint8Array([1, 9, 3]), [1, [2, 3]], { a: 1, c: null }]);
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(3, 1);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should compare existing Y.AbstractType elements via toJSON() against plain objects', () => {
+      const yArray = doc.getArray<any>('mixed-items');
+      const itemA = new Y.Map<any>();
+      itemA.set('id', 1);
+      itemA.set('label', 'Alpha');
+      const itemB = new Y.Map<any>();
+      itemB.set('id', 2);
+      itemB.set('label', 'Beta');
+      yArray.insert(0, [itemA, itemB]);
+
+      const sig = yjsSignal<Array<{ id: number; label: string }>>(yArray);
+      const deleteSpy = vi.spyOn(yArray, 'delete');
+
+      // Append a plain object while keeping existing Y.Map snapshots unchanged
+      sig.update((items) => [...items, { id: 3, label: 'Gamma' }]);
+
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(yArray.get(0)).toBe(itemA);
+      expect(yArray.get(1)).toBe(itemB);
+      expect(yArray.get(2)).toEqual({ id: 3, label: 'Gamma' });
+    });
+
+    it('should support custom equal comparator in YjsSignalOptions for Y.Array reconciliation', () => {
+      interface RecordItem {
+        id: string;
+        updatedAt: number;
+        draftNote?: string;
+      }
+
+      const yArray = doc.getArray<RecordItem>('records');
+      yArray.insert(0, [
+        { id: 'r1', updatedAt: 100, draftNote: 'v1' },
+        { id: 'r2', updatedAt: 200, draftNote: 'v1' },
+      ]);
+
+      const equal = vi.fn(
+        (a: RecordItem, b: RecordItem) => a.id === b.id && a.updatedAt === b.updatedAt,
+      );
+      const sig = yjsSignal<RecordItem[]>(yArray, { equal });
+      const deleteSpy = vi.spyOn(yArray, 'delete');
+      const insertSpy = vi.spyOn(yArray, 'insert');
+
+      // Same id & updatedAt: custom comparator considers items equal -> no Y.Array splice
+      sig.set([
+        { id: 'r1', updatedAt: 100, draftNote: 'ignored-change' },
+        { id: 'r2', updatedAt: 200, draftNote: 'ignored-change' },
+      ]);
+
+      expect(equal).toHaveBeenCalled();
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(insertSpy).not.toHaveBeenCalled();
+
+      // Updating updatedAt on second item splices only index 1
+      sig.set([
+        { id: 'r1', updatedAt: 100, draftNote: 'v1' },
+        { id: 'r2', updatedAt: 201, draftNote: 'v2' },
+      ]);
+
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(1, 1);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      expect(insertSpy).toHaveBeenCalledWith(1, [{ id: 'r2', updatedAt: 201, draftNote: 'v2' }]);
+    });
+
+    it('should preserve concurrent object-array appends across two synced Y.Doc peers', () => {
+      interface Card {
+        id: string;
+        text: string;
+      }
+
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const arrA = docA.getArray<Card>('cards');
+      const arrB = docB.getArray<Card>('cards');
+
+      arrA.insert(0, [
+        { id: '1', text: 'Initial 1' },
+        { id: '2', text: 'Initial 2' },
+      ]);
+      Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+
+      const sigA = yjsSignal<Card[]>(arrA);
+      const sigB = yjsSignal<Card[]>(arrB);
+
+      // Concurrent appends while offline
+      sigA.update((items) => [...items, { id: '3', text: 'From Peer A' }]);
+      sigB.update((items) => [...items, { id: '4', text: 'From Peer B' }]);
+
+      // Bidirectional sync
+      const updateFromA = Y.encodeStateAsUpdate(docA);
+      const updateFromB = Y.encodeStateAsUpdate(docB);
+      Y.applyUpdate(docA, updateFromB);
+      Y.applyUpdate(docB, updateFromA);
+
+      expect(sigA()).toEqual(sigB());
+      expect(sigA()).toHaveLength(4);
+      expect(sigA().map((c) => c.id)).toEqual(expect.arrayContaining(['1', '2', '3', '4']));
+
+      docA.destroy();
+      docB.destroy();
+    });
+
+    it('should preserve concurrent edits to distinct objects in a Y.Array across two peers', () => {
+      interface Task {
+        id: string;
+        title: string;
+        done: boolean;
+      }
+
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const arrA = docA.getArray<Task>('tasks');
+      const arrB = docB.getArray<Task>('tasks');
+
+      arrA.insert(0, [
+        { id: 't1', title: 'Task 1', done: false },
+        { id: 't2', title: 'Task 2', done: false },
+        { id: 't3', title: 'Task 3', done: false },
+      ]);
+      Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+
+      const sigA = yjsSignal<Task[]>(arrA);
+      const sigB = yjsSignal<Task[]>(arrB);
+
+      // Peer A edits first task while Peer B concurrently edits third task
+      sigA.update((tasks) =>
+        tasks.map((task) => (task.id === 't1' ? { ...task, done: true } : { ...task })),
+      );
+      sigB.update((tasks) =>
+        tasks.map((task) =>
+          task.id === 't3' ? { ...task, title: 'Task 3 (updated)' } : { ...task },
+        ),
+      );
+
+      // Bidirectional sync
+      const updateFromA = Y.encodeStateAsUpdate(docA);
+      const updateFromB = Y.encodeStateAsUpdate(docB);
+      Y.applyUpdate(docA, updateFromB);
+      Y.applyUpdate(docB, updateFromA);
+
+      const expected: Task[] = [
+        { id: 't1', title: 'Task 1', done: true },
+        { id: 't2', title: 'Task 2', done: false },
+        { id: 't3', title: 'Task 3 (updated)', done: false },
+      ];
+      expect(sigA()).toEqual(expected);
+      expect(sigB()).toEqual(expected);
+
+      docA.destroy();
+      docB.destroy();
+    });
   });
 
   describe('Y.Text synchronization', () => {

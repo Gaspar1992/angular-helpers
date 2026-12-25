@@ -1,7 +1,7 @@
 import { computed, DestroyRef, inject, signal, type Signal } from '@angular/core';
 import type * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { YjsDocService } from '@angular-helpers/yjs';
+import { YJS_DOC, YjsDocService } from '@angular-helpers/yjs';
 
 export interface YjsIndexeddbRef {
   /** Signal reflecting whether local IndexedDB document hydration has completed */
@@ -25,7 +25,7 @@ export interface YjsIndexeddbRef {
  */
 export function injectYjsIndexeddb(
   name: string,
-  doc: Y.Doc = inject(YjsDocService).doc,
+  doc: Y.Doc = inject(YJS_DOC, { optional: true }) ?? inject(YjsDocService).doc,
 ): YjsIndexeddbRef {
   const destroyRef = inject(DestroyRef);
   const isSupported =
