@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { OlTimeService } from '@angular-helpers/openlayers/core';
 import type { TimelinePosition } from '../models/timeline.types';
+import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
 /**
  * A premium, reactive visual timeline component for OpenLayers.
@@ -105,13 +106,13 @@ import type { TimelinePosition } from '../models/timeline.types';
         align-items: center;
         gap: 16px;
         padding: 8px 16px;
-        background: rgba(30, 30, 30, 0.75);
+        background: ${OL_CONTROL_TOKENS.bg};
         backdrop-filter: blur(12px) saturate(160%);
         -webkit-backdrop-filter: blur(12px) saturate(160%);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border: 1px solid ${OL_CONTROL_TOKENS.borderColor};
         border-radius: 24px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-        color: #f3f3f3;
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
+        color: ${OL_CONTROL_TOKENS.color};
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         font-size: 13px;
         z-index: 10;
@@ -167,10 +168,10 @@ import type { TimelinePosition } from '../models/timeline.types';
         justify-content: center;
         width: 32px;
         height: 32px;
-        border: none;
+        border: 1px solid ${OL_CONTROL_TOKENS.controlBorder};
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.1);
-        color: #ffffff;
+        background: ${OL_CONTROL_TOKENS.bg};
+        color: ${OL_CONTROL_TOKENS.color};
         cursor: pointer;
         transition:
           background 0.15s ease,
@@ -178,7 +179,7 @@ import type { TimelinePosition } from '../models/timeline.types';
       }
 
       .ol-timeline__btn:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: ${OL_CONTROL_TOKENS.itemHoverBg};
         transform: scale(1.05);
       }
 
@@ -189,9 +190,9 @@ import type { TimelinePosition } from '../models/timeline.types';
       .ol-timeline__btn:focus-visible,
       .ol-timeline__slider:focus-visible,
       .ol-timeline__speed-select:focus-visible {
-        outline: 2px solid #0b57d0;
+        outline: 2px solid ${OL_CONTROL_TOKENS.focusRing};
         outline-offset: 2px;
-        box-shadow: 0 0 0 2px #ffffff;
+        box-shadow: 0 0 0 2px ${OL_CONTROL_TOKENS.focusHalo};
       }
 
       .ol-timeline__sr-only {
@@ -209,7 +210,7 @@ import type { TimelinePosition } from '../models/timeline.types';
       .ol-timeline__time-display {
         font-variant-numeric: tabular-nums;
         font-weight: 500;
-        color: #e0e0e0;
+        color: ${OL_CONTROL_TOKENS.color};
         min-width: 140px;
         text-align: center;
       }
@@ -223,22 +224,32 @@ import type { TimelinePosition } from '../models/timeline.types';
 
       .ol-timeline__slider {
         -webkit-appearance: none;
+        appearance: none;
         width: 100%;
         height: 4px;
         border-radius: 2px;
-        background: rgba(255, 255, 255, 0.2);
+        background: ${OL_CONTROL_TOKENS.sliderTrack};
         cursor: pointer;
         transition: background 0.15s ease;
+      }
+
+      .ol-timeline__slider::-moz-range-track {
+        height: 4px;
+        border: none;
+        border-radius: 2px;
+        background: ${OL_CONTROL_TOKENS.sliderTrack};
       }
 
       .ol-timeline__slider::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
-        width: 14px;
-        height: 14px;
+        width: 16px;
+        height: 16px;
+        box-sizing: border-box;
+        border: 2px solid ${OL_CONTROL_TOKENS.focusHalo};
         border-radius: 50%;
-        background: #1a73e8;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        background: ${OL_CONTROL_TOKENS.activeColor};
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         cursor: pointer;
         transition:
           background 0.15s ease,
@@ -246,17 +257,18 @@ import type { TimelinePosition } from '../models/timeline.types';
       }
 
       .ol-timeline__slider::-webkit-slider-thumb:hover {
-        background: #2b84f0;
+        background: ${OL_CONTROL_TOKENS.focusRing};
         transform: scale(1.15);
       }
 
       .ol-timeline__slider::-moz-range-thumb {
-        width: 14px;
-        height: 14px;
-        border: none;
+        width: 16px;
+        height: 16px;
+        box-sizing: border-box;
+        border: 2px solid ${OL_CONTROL_TOKENS.focusHalo};
         border-radius: 50%;
-        background: #1a73e8;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        background: ${OL_CONTROL_TOKENS.activeColor};
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         cursor: pointer;
         transition:
           background 0.15s ease,
@@ -264,7 +276,7 @@ import type { TimelinePosition } from '../models/timeline.types';
       }
 
       .ol-timeline__slider::-moz-range-thumb:hover {
-        background: #2b84f0;
+        background: ${OL_CONTROL_TOKENS.focusRing};
         transform: scale(1.15);
       }
 
@@ -274,9 +286,9 @@ import type { TimelinePosition } from '../models/timeline.types';
       }
 
       .ol-timeline__speed-select {
-        background: rgba(255, 255, 255, 0.1);
-        color: #ffffff;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: ${OL_CONTROL_TOKENS.bg};
+        color: ${OL_CONTROL_TOKENS.color};
+        border: 1px solid ${OL_CONTROL_TOKENS.controlBorder};
         border-radius: 12px;
         padding: 4px 8px;
         font-size: 11px;
@@ -286,12 +298,44 @@ import type { TimelinePosition } from '../models/timeline.types';
       }
 
       .ol-timeline__speed-select:hover {
-        background: rgba(255, 255, 255, 0.15);
+        background: ${OL_CONTROL_TOKENS.bgHover};
       }
 
       .ol-timeline__speed-select option {
-        background: #1e1e1e;
-        color: #ffffff;
+        background: #ffffff;
+        color: ${OL_CONTROL_TOKENS.color};
+      }
+
+      @media (forced-colors: active) {
+        .ol-timeline,
+        .ol-timeline__btn,
+        .ol-timeline__speed-select {
+          border: 1px solid CanvasText;
+        }
+
+        .ol-timeline__slider {
+          background: CanvasText;
+        }
+
+        .ol-timeline__slider::-moz-range-track {
+          background: CanvasText;
+        }
+
+        .ol-timeline__slider::-webkit-slider-thumb {
+          background: Highlight;
+          border: 1px solid ButtonBorder;
+        }
+
+        .ol-timeline__slider::-moz-range-thumb {
+          background: Highlight;
+          border: 1px solid ButtonBorder;
+        }
+
+        .ol-timeline__btn:focus-visible,
+        .ol-timeline__slider:focus-visible,
+        .ol-timeline__speed-select:focus-visible {
+          outline: 2px solid Highlight;
+        }
       }
     `,
   ],

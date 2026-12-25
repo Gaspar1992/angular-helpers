@@ -17,6 +17,8 @@ export const OL_CONTROL_TOKENS = {
   activeBgHover: 'var(--ol-control-active-bg-hover, rgba(29, 78, 216, 0.18))',
   itemHoverBg: 'var(--ol-control-item-hover-bg, rgba(0, 0, 0, 0.05))',
   borderColor: 'var(--ol-control-border-color, rgba(0, 0, 0, 0.08))',
+  controlBorder: 'var(--ol-control-input-border, #767676)',
+  sliderTrack: 'var(--ol-control-slider-track, #767676)',
   focusRing: 'var(--ol-control-focus-ring, #0b57d0)',
   focusHalo: 'var(--ol-control-focus-halo, #ffffff)',
   shadow: 'var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))',
