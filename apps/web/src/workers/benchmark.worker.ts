@@ -1,4 +1,9 @@
 /// <reference lib="webworker" />
+import {
+  simulateBenchmarkResponse,
+  type BenchmarkRequest,
+  type BenchmarkResponse,
+} from '../app/demo/worker-http-benchmark/services/benchmark-workload';
 
 /**
  * Benchmark worker — deterministic synthetic backend.
@@ -16,39 +21,6 @@
  *   cpuBurnMs: number;      // synchronous work to simulate parsing/serialization on the server side
  * }
  */
-
-interface BenchmarkRequest {
-  payloadBytes: number;
-  delayMs: number;
-  cpuBurnMs: number;
-  streaming?: boolean;
-}
-
-interface BenchmarkResponse {
-  generatedAt: number;
-  bytes: number;
-  payload?: string;
-  body?: any;
-}
-
-function burnCpu(ms: number): void {
-  if (ms <= 0) return;
-  const start = performance.now();
-  let spin = 0;
-  while (performance.now() - start < ms) {
-    spin += 1;
-  }
-  // Prevent dead-code elimination of the spin loop.
-  if (spin < 0) self.postMessage({ type: 'noop' });
-}
-
-function generatePayload(bytes: number): string {
-  if (bytes <= 0) return '';
-  // ~1 byte per char for ASCII; close enough for benchmarking.
-  const chunk = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  const repeats = Math.ceil(bytes / chunk.length);
-  return chunk.repeat(repeats).slice(0, bytes);
-}
 
 /**
  * Benchmark worker — deterministic synthetic backend with granular timing.
@@ -84,54 +56,12 @@ async function handleMessage(data: {
   const deserializationEnd = performance.now();
 
   // Worker processing stage
-  let body: any = null;
   const processingStart = performance.now();
-  burnCpu(req.cpuBurnMs);
-
-  if (req.streaming) {
-    const encoder = new TextEncoder();
-    const totalBytes = req.payloadBytes;
-    const chunkSize = 256 * 1024; // 256KB chunks
-    const chunkDelay =
-      req.delayMs > 0 ? req.delayMs / Math.max(1, Math.ceil(totalBytes / chunkSize)) : 0;
-
-    body = new ReadableStream({
-      start(controller) {
-        let sent = 0;
-        const sendNext = () => {
-          if (sent >= totalBytes) {
-            controller.close();
-            return;
-          }
-          const size = Math.min(chunkSize, totalBytes - sent);
-          const chunkData = generatePayload(size);
-          controller.enqueue(encoder.encode(chunkData));
-          sent += size;
-
-          if (chunkDelay > 0) {
-            setTimeout(sendNext, chunkDelay);
-          } else {
-            sendNext();
-          }
-        };
-        sendNext();
-      },
-    });
-  } else {
-    if (req.delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, req.delayMs));
-    }
-    body = generatePayload(req.payloadBytes);
-  }
+  const result: BenchmarkResponse = await simulateBenchmarkResponse(req);
   const processingEnd = performance.now();
 
   // Serialize response
   const serializationStart = performance.now();
-  const result: BenchmarkResponse = {
-    generatedAt: Date.now(),
-    bytes: req.payloadBytes,
-    ...(req.streaming ? { body } : { payload: body }),
-  };
   const serializationEnd = performance.now();
 
   // Capture exit timestamp for transfer-out timing
