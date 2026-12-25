@@ -1,4 +1,4 @@
-import { isPlatformServer } from '@angular/common';
+import { isPlatformServer, Location } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
@@ -302,6 +302,7 @@ export interface FetchBlogPostOptions {
   transferState?: TransferState;
   isServer?: boolean;
   loadParser?: () => Promise<typeof import('./blog-markdown-parser')>;
+  prepareInternalUrl?: (path: string) => string;
 }
 
 export function createBlogPostStateKey(slug: string) {
@@ -436,7 +437,11 @@ export function fetchBlogPost(
         const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
         const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
         const { renderMarkedWithEnhancements } = await loadParser();
-        const { html: rawHtml, toc } = renderMarkedWithEnhancements(bodyWithoutLeadingH1, slug);
+        const { html: rawHtml, toc } = renderMarkedWithEnhancements(
+          bodyWithoutLeadingH1,
+          slug,
+          options.prepareInternalUrl,
+        );
         const html = sanitizeBlogHtml(rawHtml);
         const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
         const resolvedTitle = meta.title?.trim() ? meta.title : (fallback?.title ?? slug);
@@ -494,9 +499,11 @@ export const blogPostResolver: ResolveFn<BlogPostResolution> = (route: Activated
   const cache = inject(BlogPostCacheService);
   const transferState = inject(TransferState);
   const platformId = inject(PLATFORM_ID);
+  const location = inject(Location);
   return fetchBlogPost(slug, http, sanitizer, seo, {
     cache,
     transferState,
     isServer: isPlatformServer(platformId),
+    prepareInternalUrl: (path) => location.prepareExternalUrl(path),
   });
 };

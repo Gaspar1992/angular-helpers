@@ -324,9 +324,9 @@ Or if you prefer manual setup:
 npm install @angular-helpers/worker-http
 ```
 
-Full documentation: [README](https://github.com/Gaspar1992/angular-helpers/blob/main/packages/worker-http/README.md)
+Full documentation: [README](https://github.com/Gaspar1992/angular-helpers/blob/main/libs/worker-http/README.md)
 
-Migration guide: [MIGRATION.md](https://github.com/Gaspar1992/angular-helpers/blob/main/packages/worker-http/MIGRATION.md)
+Migration guide: [MIGRATION.md](https://github.com/Gaspar1992/angular-helpers/blob/main/libs/worker-http/MIGRATION.md)
 
 ---
 

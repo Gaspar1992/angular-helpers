@@ -1,4 +1,4 @@
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -547,6 +547,7 @@ export class BlogPostComponent {
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
@@ -696,49 +697,86 @@ export class BlogPostComponent {
     const anchor = target?.closest('.prose-angular a') as HTMLAnchorElement | null;
     if (!anchor) return;
 
-    const rawHref = anchor.getAttribute('href');
-    if (!rawHref) return;
-
-    const hashIdx = rawHref.indexOf('#');
-    if (hashIdx === -1) return;
-
-    const pathPart = rawHref.slice(0, hashIdx);
-    const rawFragment = rawHref.slice(hashIdx + 1);
-    if (!rawFragment) return;
-
-    const slug = this.data()?.meta.slug;
-    const isHeadingAnchor = anchor.classList.contains('heading-anchor');
-    const isBareFragment = pathPart === '';
-    const isCurrentPostAnchor =
-      Boolean(slug) &&
-      (pathPart === `/blog/${slug}` ||
-        pathPart === `blog/${slug}` ||
-        pathPart === `/blog/${encodeURIComponent(slug ?? '')}` ||
-        pathPart === `blog/${encodeURIComponent(slug ?? '')}`);
-
-    if (!isHeadingAnchor && !isBareFragment && !isCurrentPostAnchor) return;
-
-    event.preventDefault();
-
-    let fragment: string;
-    try {
-      fragment = decodeURIComponent(rawFragment);
-    } catch {
-      fragment = rawFragment;
+    const anchorTarget = anchor.getAttribute('target');
+    if ((anchorTarget && anchorTarget !== '_self') || anchor.hasAttribute('download')) {
+      return;
     }
 
-    const isSameFragment = this.route.snapshot.fragment === fragment;
-    void this.router
-      .navigate([], {
-        relativeTo: this.route,
-        fragment,
-        queryParamsHandling: 'preserve',
-      })
-      .then((navigated) => {
-        if (isSameFragment || !navigated) {
-          this.scrollToHeading(fragment);
+    const rawHref = anchor.getAttribute('href')?.trim();
+    if (!rawHref) return;
+
+    if (rawHref.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(rawHref)) {
+      return;
+    }
+
+    const normalizedHref = this.stripBaseHref(rawHref);
+    const hashIdx = normalizedHref.indexOf('#');
+
+    if (hashIdx !== -1) {
+      const pathPart = normalizedHref.slice(0, hashIdx);
+      const rawFragment = normalizedHref.slice(hashIdx + 1);
+      if (pathPart === '' && !rawFragment) return;
+
+      const slug = this.data()?.meta.slug;
+      const isHeadingAnchor = anchor.classList.contains('heading-anchor');
+      const isBareFragment = pathPart === '';
+      const isCurrentPostAnchor =
+        Boolean(slug) &&
+        (pathPart === `/blog/${slug}` ||
+          pathPart === `blog/${slug}` ||
+          pathPart === `/blog/${encodeURIComponent(slug ?? '')}` ||
+          pathPart === `blog/${encodeURIComponent(slug ?? '')}`);
+
+      if (rawFragment && (isHeadingAnchor || isBareFragment || isCurrentPostAnchor)) {
+        event.preventDefault();
+
+        let fragment: string;
+        try {
+          fragment = decodeURIComponent(rawFragment);
+        } catch {
+          fragment = rawFragment;
         }
-      });
+
+        const isSameFragment = this.route.snapshot.fragment === fragment;
+        void this.router
+          .navigate([], {
+            relativeTo: this.route,
+            fragment,
+            queryParamsHandling: 'preserve',
+          })
+          .then((navigated) => {
+            if (isSameFragment || !navigated) {
+              this.scrollToHeading(fragment);
+            }
+          });
+        return;
+      }
+    }
+
+    if (!normalizedHref.startsWith('/') || normalizedHref.startsWith('//')) {
+      return;
+    }
+
+    event.preventDefault();
+    void this.router.navigateByUrl(normalizedHref);
+  }
+
+  private stripBaseHref(href: string): string {
+    const basePrefix = this.location.prepareExternalUrl('/').replace(/\/+$/, '');
+    if (!basePrefix || basePrefix === '/' || !href.startsWith(basePrefix)) {
+      return href;
+    }
+    if (href.length === basePrefix.length) {
+      return '/';
+    }
+    const nextChar = href[basePrefix.length];
+    if (nextChar === '/') {
+      return href.slice(basePrefix.length) || '/';
+    }
+    if (nextChar === '?' || nextChar === '#') {
+      return `/${href.slice(basePrefix.length)}`;
+    }
+    return href;
   }
 
   private scrollToHeading(fragment: string): void {

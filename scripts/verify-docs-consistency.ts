@@ -615,6 +615,37 @@ const blogFiles = fs
   .filter((name) => name.endsWith('.md'))
   .sort();
 
+const validBlogSlugs = new Set(BLOG_POSTS.map((post) => post.slug));
+const validDocsRoutes = new Set<string>(['/docs', '/docs/api']);
+for (const lib of DOCS_NAV_LIBRARIES) {
+  validDocsRoutes.add(lib.overviewRoute);
+  for (const section of lib.sections) {
+    for (const item of section.items) {
+      validDocsRoutes.add(item.route);
+    }
+  }
+}
+
+const STALE_GITHUB_PACKAGES_URL_RE =
+  /^https?:\/\/github\.com\/Gaspar1992\/angular-helpers\/(?:blob|tree)\/[^/]+\/packages\//i;
+
+function extractMarkdownLinkTargets(markdown: string): string[] {
+  const withoutCode = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+    .replace(/`[^`]*`/g, '');
+  const targets: string[] = [];
+  const linkRe = /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)/g;
+  for (const match of withoutCode.matchAll(linkRe)) {
+    if (match[1] === '!') continue;
+    const target = match[2].replace(/^<|>$/g, '').trim();
+    if (target) {
+      targets.push(target);
+    }
+  }
+  return targets;
+}
+
 for (const fileName of blogFiles) {
   const relPath = `apps/web/public/content/blog/${fileName}`;
   const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
@@ -645,6 +676,30 @@ for (const fileName of blogFiles) {
     `Blog post "${fileName}" resolves neither a valid package CTA nor explicit opt-out (package: ${BLOG_POST_PACKAGE_OPT_OUT})`,
     relPath,
   );
+
+  for (const target of extractMarkdownLinkTargets(raw)) {
+    assert(
+      !STALE_GITHUB_PACKAGES_URL_RE.test(target),
+      `Blog post "${fileName}" links to removed GitHub path "${target}" (use libs/ instead of packages/)`,
+      relPath,
+    );
+
+    const cleanPath = target.split(/[?#]/)[0].replace(/\/+$/, '');
+    if (cleanPath.startsWith('/blog/')) {
+      const targetSlug = cleanPath.slice('/blog/'.length);
+      assert(
+        validBlogSlugs.has(targetSlug),
+        `Blog post "${fileName}" links to unknown internal blog target "${target}"`,
+        relPath,
+      );
+    } else if (cleanPath === '/docs' || cleanPath.startsWith('/docs/')) {
+      assert(
+        validDocsRoutes.has(cleanPath),
+        `Blog post "${fileName}" links to unknown internal docs target "${target}"`,
+        relPath,
+      );
+    }
+  }
 }
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
