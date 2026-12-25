@@ -352,7 +352,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       sharedWorkerName: config.name ?? config.id,
       maxInstances: config.maxInstances ?? 1,
       transferDetection: config.transferDetection ?? 'auto',
-      initMessage: specs.length > 0 ? { type: 'init-interceptors', specs } : undefined,
+      initMessage: { type: 'init-interceptors', specs },
       streamsPolyfill: this.streamsPolyfill,
     });
 

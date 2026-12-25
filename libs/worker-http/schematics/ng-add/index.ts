@@ -81,7 +81,7 @@ export function ngAdd(options: Schema = {}): Rule {
         updateAngularJson(tree, project, Boolean(options.installEsbuildPlugin));
       }
 
-      schedulePackageInstall(context, false, PACKAGE_NAME);
+      schedulePackageInstall(context, options.skipInstall, PACKAGE_NAME);
 
       context.logger.info(`✓ ${PACKAGE_NAME} setup complete!`);
       context.logger.info('  Worker created at: ' + workerPath);
@@ -109,7 +109,7 @@ function copyWorkerTemplate(tree: Tree, workerPath: string): void {
 
   const workerContent = `/// <reference lib="webworker" />
 
-import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
+import { createConfigurableWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
 
 /**
  * HTTP API Worker
@@ -117,10 +117,12 @@ import { createWorkerPipeline } from '@angular-helpers/worker-http/interceptors'
  * This worker handles HTTP requests off the main thread,
  * with configurable interceptors, serialization, and crypto.
  *
- * Customize by importing interceptors and passing them to createWorkerPipeline:
- * e.g. createWorkerPipeline([loggingInterceptor(), retryInterceptor({ maxRetries: 2 })]);
+ * Interceptors configured via \`withWorkerInterceptors([...])\` in
+ * \`provideWorkerHttpClient()\` are automatically wired during startup.
+ * Register custom factories with \`registerInterceptor(name, factory)\`
+ * before calling \`createConfigurableWorkerPipeline()\`.
  */
-createWorkerPipeline([]);
+createConfigurableWorkerPipeline();
 `;
 
   tree.create(workerPath, workerContent);
