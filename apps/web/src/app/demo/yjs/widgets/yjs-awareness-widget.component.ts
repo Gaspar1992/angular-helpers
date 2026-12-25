@@ -1,4 +1,4 @@
-import { afterNextRender, Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import * as Y from 'yjs';
@@ -132,6 +132,7 @@ export class YjsAwarenessWidgetComponent {
   protected readonly fallbackColor = AVATAR_COLOR_HEXES[0];
 
   protected readonly yjs = inject(YjsDocService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly awarenessInstance = new Awareness(this.yjs.doc);
   readonly presence = injectYjsAwareness<YjsUserPresence>(this.awarenessInstance, {
     name: `Architect #${String(this.yjs.doc.clientID).slice(-4)}`,
@@ -145,6 +146,10 @@ export class YjsAwarenessWidgetComponent {
     afterNextRender(() => {
       this.isBrowser.set(true);
     });
+
+    this.destroyRef.onDestroy(() => {
+      this.awarenessInstance.destroy();
+    });
   }
 
   simulateRemoteUserJoin(): void {
@@ -154,15 +159,22 @@ export class YjsAwarenessWidgetComponent {
     const simulatedDoc = new Y.Doc();
     const remoteAwareness = new Awareness(simulatedDoc);
 
-    const colors = AVATAR_COLOR_HEXES.slice(1);
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    let update: Uint8Array;
+    try {
+      const colors = AVATAR_COLOR_HEXES.slice(1);
+      const randomColor = colors[Math.floor(Math.random() * colors.length)];
 
-    remoteAwareness.setLocalState({
-      name: `Collaborator #${id}`,
-      color: randomColor,
-    });
+      remoteAwareness.setLocalState({
+        name: `Collaborator #${id}`,
+        color: randomColor,
+      });
 
-    const update = encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]);
+      update = encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]);
+    } finally {
+      remoteAwareness.destroy();
+      simulatedDoc.destroy();
+    }
+
     applyAwarenessUpdate(this.awarenessInstance, update, 'simulated');
   }
 

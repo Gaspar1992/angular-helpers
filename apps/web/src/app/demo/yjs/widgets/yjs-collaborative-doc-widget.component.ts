@@ -1,4 +1,12 @@
-import { afterNextRender, Component, inject, input } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import {
   injectYjsUndoManager,
   YjsDocService,
@@ -103,7 +111,7 @@ export const DEFAULT_YJS_DOC_CONTENT =
           <pre
             class="text-xs font-mono bg-base-100/80 p-3 rounded-xl overflow-x-auto text-primary"
             [appScrollableRegion]="'Live State Snapshot JSON'"
-            >{{ JSON.stringify({ title: title(), textLength: yText.length }, null, 2) }}
+            >{{ liveSnapshot() }}
           </pre>
         </div>
       </div>
@@ -112,20 +120,32 @@ export const DEFAULT_YJS_DOC_CONTENT =
 })
 export class YjsCollaborativeDocWidgetComponent {
   protected readonly demo = YJS_SNIPPETS.collaborativeDocument;
-  protected readonly JSON = JSON;
 
   readonly deferDefaultSeed = input<boolean>(false);
 
   private readonly yjs = inject(YjsDocService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly yMap = this.yjs.doc.getMap<string>('doc_properties');
   readonly yText = this.yjs.doc.getText('doc_content');
+  readonly textLength = signal(this.yText.length);
   readonly title = yjsSignal<string>(this.yMap, {
     key: 'title',
     initialValue: 'Collaborative Strategy Roadmap',
   });
+  protected readonly liveSnapshot = computed(() =>
+    JSON.stringify({ title: this.title(), textLength: this.textLength() }, null, 2),
+  );
   readonly undoRef = injectYjsUndoManager([this.yMap, this.yText]);
 
   constructor() {
+    const handleTextChange = () => {
+      this.textLength.set(this.yText.length);
+    };
+    this.yText.observe(handleTextChange);
+    this.destroyRef.onDestroy(() => {
+      this.yText.unobserve(handleTextChange);
+    });
+
     afterNextRender(() => {
       if (!this.deferDefaultSeed() && this.yText.length === 0) {
         this.yText.insert(0, DEFAULT_YJS_DOC_CONTENT);
