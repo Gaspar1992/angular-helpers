@@ -18,6 +18,7 @@ export interface SerializableDownloadProgressEvent {
   readonly loaded: number;
   readonly total?: number;
   readonly partialText?: string;
+  readonly partialTextDelta?: string;
 }
 
 export type SerializableProgressEvent =
