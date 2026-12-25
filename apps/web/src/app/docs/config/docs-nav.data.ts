@@ -711,21 +711,6 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
   },
 ];
 
-// Legacy export for backward compatibility during migration
-export interface NavSectionLegacy {
-  label: string;
-  overviewRoute: string;
-  servicesLabel: string;
-  serviceItems: NavItem[];
-}
-
-export const DOCS_NAV_SECTIONS: readonly NavSectionLegacy[] = DOCS_NAV_LIBRARIES.map((lib) => ({
-  label: lib.id,
-  overviewRoute: lib.overviewRoute,
-  servicesLabel: 'Services',
-  serviceItems: lib.sections.flatMap((section) => section.items),
-}));
-
 export function getNavLibrariesForVersion(version: AngularVersion): readonly LibraryNav[] {
   if (version === AngularVersion.v21) {
     return DOCS_NAV_LIBRARIES.map((lib) => ({
