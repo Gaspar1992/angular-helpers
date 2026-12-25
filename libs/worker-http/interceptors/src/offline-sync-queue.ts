@@ -82,6 +82,13 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
     queueState = remainingLength === 0 && enqueueGeneration === readGeneration ? 'empty' : 'dirty';
   };
 
+  const getPendingCount = async (): Promise<number> => {
+    if (typeof store.count === 'function') {
+      return store.count();
+    }
+    return (await store.getAll()).length;
+  };
+
   const hasBypassHeader = (headers: Record<string, string[]>): boolean => {
     for (const header in headers) {
       if (Object.hasOwn(headers, header) && header.toLowerCase() === bypassHeader) {
@@ -156,8 +163,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
     // Handle the synthetic status request
     if (req.url === OFFLINE_SYNC_DEFAULTS.URL_STATUS) {
       const readGeneration = enqueueGeneration;
-      const remaining = await store.getAll();
-      reconcileQueueState(remaining.length, readGeneration);
+      const pendingCount = await getPendingCount();
+      reconcileQueueState(pendingCount, readGeneration);
       return {
         status: OFFLINE_SYNC_DEFAULTS.STATUS_OK,
         statusText: 'OK',
@@ -166,7 +173,7 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
         },
         body: {
           online: checkOnline(),
-          pendingCount: remaining.length,
+          pendingCount,
         },
         url: req.url,
       };
@@ -178,8 +185,8 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
         try {
           await drainQueue(next, true);
           const readGeneration = enqueueGeneration;
-          const remaining = await store.getAll();
-          reconcileQueueState(remaining.length, readGeneration);
+          const pendingCount = await getPendingCount();
+          reconcileQueueState(pendingCount, readGeneration);
           return {
             status: OFFLINE_SYNC_DEFAULTS.STATUS_OK,
             statusText: 'OK',
@@ -191,14 +198,14 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
             body: {
               success: true,
               message: 'Queue drained successfully',
-              pendingCount: remaining.length,
+              pendingCount,
             },
             url: req.url,
           };
         } catch (err: unknown) {
           const readGeneration = enqueueGeneration;
-          const remaining = await store.getAll();
-          reconcileQueueState(remaining.length, readGeneration);
+          const pendingCount = await getPendingCount();
+          reconcileQueueState(pendingCount, readGeneration);
           return {
             status: OFFLINE_SYNC_DEFAULTS.STATUS_ERROR,
             statusText: 'Sync Error',
@@ -210,15 +217,15 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
             body: {
               success: false,
               message: err instanceof Error ? err.message : String(err),
-              pendingCount: remaining.length,
+              pendingCount,
             },
             url: req.url,
           };
         }
       } else {
         const readGeneration = enqueueGeneration;
-        const remaining = await store.getAll();
-        reconcileQueueState(remaining.length, readGeneration);
+        const pendingCount = await getPendingCount();
+        reconcileQueueState(pendingCount, readGeneration);
         return {
           status: OFFLINE_SYNC_DEFAULTS.STATUS_UNAVAILABLE,
           statusText: 'Service Unavailable',
@@ -228,7 +235,7 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
           body: {
             success: false,
             message: 'Cannot drain queue while offline',
-            pendingCount: remaining.length,
+            pendingCount,
           },
           url: req.url,
         };

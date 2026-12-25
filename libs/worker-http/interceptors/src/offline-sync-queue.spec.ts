@@ -57,6 +57,14 @@ describe('offlineSyncQueueInterceptor', () => {
             queueMicrotask(() => r.onsuccess?.());
             return r;
           }),
+          count: vi.fn().mockImplementation(() => {
+            const r = mockIDBRequest();
+            queueMicrotask(() => {
+              r.result = dbStore.size;
+              r.onsuccess?.();
+            });
+            return r;
+          }),
         };
       }),
     };
@@ -561,6 +569,7 @@ describe('offlineSyncQueueInterceptor', () => {
   it('reconciles cached queueState via synthetic URL_STATUS and URL_DRAIN endpoints', async () => {
     const store = new InMemoryQueueStore();
     const getAllSpy = vi.spyOn(store, 'getAll');
+    const countSpy = vi.spyOn(store, 'count');
     const next = vi.fn().mockResolvedValue(makeResponse());
     const interceptor = offlineSyncQueueInterceptor({ store });
 
@@ -571,18 +580,19 @@ describe('offlineSyncQueueInterceptor', () => {
     // Simulate external tab writing directly to the backing store
     await store.enqueue({ ...req, body: { external: true } });
 
-    // URL_STATUS reads store directly and reconciles queueState to dirty
+    // URL_STATUS reads store count directly and reconciles queueState to dirty without calling getAll()
     const statusRes = await interceptor(
       { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_STATUS },
       next,
     );
     expect(statusRes.body).toEqual({ online: true, pendingCount: 1 });
-    expect(getAllSpy).toHaveBeenCalledTimes(2);
+    expect(countSpy).toHaveBeenCalledTimes(1);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
 
     // Next normal online request drains the externally added item
     next.mockClear();
     await interceptor({ ...req, method: 'GET', url: 'https://api.example.com/check' }, next);
-    expect(getAllSpy).toHaveBeenCalledTimes(3);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
     expect(next).toHaveBeenCalledTimes(2);
     expect(next.mock.calls[0][0].body).toEqual({ external: true });
 
@@ -595,6 +605,7 @@ describe('offlineSyncQueueInterceptor', () => {
     );
     expect(drainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
     expect((drainRes.body as any).pendingCount).toBe(0);
+    expect(countSpy).toHaveBeenCalledTimes(2);
     expect(next).toHaveBeenCalledTimes(1);
     expect(next.mock.calls[0][0].body).toEqual({ external2: true });
 
@@ -635,5 +646,107 @@ describe('offlineSyncQueueInterceptor', () => {
     // Steady-state again
     await interceptor({ ...req, method: 'GET' }, next);
     expect(getAllSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses store.count() instead of store.getAll() on URL_STATUS and all URL_DRAIN count checks', async () => {
+    const store = new InMemoryQueueStore();
+    await store.enqueue({ ...req, body: { order: 1 } });
+    await store.enqueue({ ...req, body: { order: 2 } });
+    const countSpy = vi.spyOn(store, 'count');
+    const getAllSpy = vi.spyOn(store, 'getAll');
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    // 1. URL_STATUS invokes count() and never calls getAll()
+    const statusRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_STATUS },
+      vi.fn(),
+    );
+    expect(statusRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
+    expect(statusRes.body).toEqual({ online: true, pendingCount: 2 });
+    expect(countSpy).toHaveBeenCalledTimes(1);
+    expect(getAllSpy).not.toHaveBeenCalled();
+
+    // 2. URL_DRAIN while offline invokes count() and never calls getAll()
+    (globalThis as any).navigator.onLine = false;
+    const offlineDrainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      vi.fn(),
+    );
+    expect(offlineDrainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_UNAVAILABLE);
+    expect((offlineDrainRes.body as any).pendingCount).toBe(2);
+    expect(countSpy).toHaveBeenCalledTimes(2);
+    expect(getAllSpy).not.toHaveBeenCalled();
+
+    // 3. URL_DRAIN online failure calls getAll() once for replay and count() once for remaining count
+    (globalThis as any).navigator.onLine = true;
+    const failDrainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      vi.fn().mockRejectedValue(new Error('Server down')),
+    );
+    expect(failDrainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ERROR);
+    expect((failDrainRes.body as any).pendingCount).toBe(2);
+    expect(countSpy).toHaveBeenCalledTimes(3);
+    expect(getAllSpy).toHaveBeenCalledTimes(1);
+
+    // 4. URL_DRAIN online success calls getAll() once for replay and count() once for post-drain count
+    const okDrainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      vi.fn().mockResolvedValue(makeResponse()),
+    );
+    expect(okDrainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
+    expect((okDrainRes.body as any).pendingCount).toBe(0);
+    expect(countSpy).toHaveBeenCalledTimes(4);
+    expect(getAllSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to store.getAll() when a custom OfflineQueueStore does not implement count()', async () => {
+    const items: Array<{ id: string; timestamp: number; request: SerializableRequest }> = [
+      { id: 'custom-1', timestamp: 1, request: { ...req, body: { order: 1 } } },
+    ];
+    const customStore: OfflineQueueStore = {
+      enqueue: vi.fn(async (r) => {
+        const id = `custom-${items.length + 1}`;
+        items.push({ id, timestamp: Date.now(), request: r });
+        return id;
+      }),
+      getAll: vi.fn(async () => [...items]),
+      dequeue: vi.fn(async (id) => {
+        const idx = items.findIndex((item) => item.id === id);
+        if (idx !== -1) {
+          items.splice(idx, 1);
+        }
+      }),
+    };
+
+    const interceptor = offlineSyncQueueInterceptor({ store: customStore });
+
+    // URL_STATUS falls back to getAll()
+    const statusRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_STATUS },
+      vi.fn(),
+    );
+    expect(statusRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
+    expect(statusRes.body).toEqual({ online: true, pendingCount: 1 });
+    expect(customStore.getAll).toHaveBeenCalledTimes(1);
+
+    // URL_DRAIN while offline falls back to getAll()
+    (globalThis as any).navigator.onLine = false;
+    const offlineDrainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      vi.fn(),
+    );
+    expect(offlineDrainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_UNAVAILABLE);
+    expect((offlineDrainRes.body as any).pendingCount).toBe(1);
+    expect(customStore.getAll).toHaveBeenCalledTimes(2);
+
+    // URL_DRAIN online success falls back to getAll() for post-drain count
+    (globalThis as any).navigator.onLine = true;
+    const drainRes = await interceptor(
+      { ...req, method: 'GET', url: OFFLINE_SYNC_DEFAULTS.URL_DRAIN },
+      vi.fn().mockResolvedValue(makeResponse()),
+    );
+    expect(drainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
+    expect((drainRes.body as any).pendingCount).toBe(0);
+    expect(customStore.getAll).toHaveBeenCalledTimes(4);
   });
 });

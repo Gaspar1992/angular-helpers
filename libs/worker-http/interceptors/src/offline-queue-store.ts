@@ -10,6 +10,7 @@ export interface OfflineQueueStore {
   enqueue(req: SerializableRequest): Promise<string>;
   getAll(): Promise<QueuedRequest[]>;
   dequeue(id: string): Promise<void>;
+  count?(): Promise<number>;
 }
 
 /**
@@ -99,6 +100,21 @@ export class IndexedDBQueueStore implements OfflineQueueStore {
       request.onerror = () => reject(request.error);
     });
   }
+
+  async count(): Promise<number> {
+    try {
+      const db = await this.getDB();
+      return await new Promise<number>((resolve, reject) => {
+        const transaction = db.transaction(this.storeName, OFFLINE_SYNC_DEFAULTS.TX_READONLY);
+        const store = transaction.objectStore(this.storeName);
+        const request = store.count();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } catch {
+      return 0;
+    }
+  }
 }
 
 /**
@@ -126,5 +142,9 @@ export class InMemoryQueueStore implements OfflineQueueStore {
     if (idx !== -1) {
       this.items.splice(idx, 1);
     }
+  }
+
+  async count(): Promise<number> {
+    return this.items.length;
   }
 }
