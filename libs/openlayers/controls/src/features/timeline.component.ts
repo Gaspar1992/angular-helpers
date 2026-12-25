@@ -2,6 +2,17 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { OlTimeService } from '@angular-helpers/openlayers/core';
 import type { TimelinePosition } from '../models/timeline.types';
 
+const DEFAULT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+const defaultFormatLabel = (time: number): string => DEFAULT_DATE_TIME_FORMATTER.format(time);
+
 /**
  * A premium, reactive visual timeline component for OpenLayers.
  * Orchestrates time-series animations by binding directly to OlTimeService.
@@ -310,7 +321,7 @@ export class OlTimelineComponent {
   /** Position overlay alignment */
   position = input<TimelinePosition>('bottom-center');
   /** Custom label formatter */
-  formatLabel = input<(time: number) => string>((t) => new Date(t).toLocaleString());
+  formatLabel = input<(time: number) => string>(defaultFormatLabel);
 
   /** Outputs */
   timeChange = output<number>();
@@ -321,7 +332,8 @@ export class OlTimelineComponent {
   isPlaying = computed(() => this.timeService.isPlaying());
   speed = computed(() => this.timeService.speed());
 
-  formattedTime = computed(() => this.formatLabel()(this.currentTime()));
+  private quantizedSecond = computed(() => Math.floor(this.currentTime() / 1000) * 1000);
+  formattedTime = computed(() => this.formatLabel()(this.quantizedSecond()));
   protected playbackStatus = signal('');
 
   constructor() {
@@ -366,7 +378,7 @@ export class OlTimelineComponent {
       this.playStateChange.emit(false);
     } else {
       // If we are at the end, reset to start before playing
-      if (this.currentTime() >= this.endTime()) {
+      if (this.timeService.getCurrentTime() >= this.endTime()) {
         this.timeService.setTime(this.startTime());
       }
       this.timeService.play();
