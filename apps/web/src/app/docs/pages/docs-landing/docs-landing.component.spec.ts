@@ -161,4 +161,34 @@ describe('DocsLandingComponent', () => {
     expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
     expect(explorerLink?.textContent).toContain('Explore API Catalog');
   });
+
+  it('scopes API Explorer CTA and package card links to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    );
+    const packageLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('article > a'));
+
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(packageLinks.length).toBe(PACKAGES.length);
+    for (const link of packageLinks) {
+      expect(link.getAttribute('href')).toMatch(/^\/docs\/[^?]+\?v=21$/);
+    }
+
+    // Without ?v=, links omit query strings even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn&q=http');
+    fixture.detectChanges();
+
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
+    for (const link of packageLinks) {
+      expect(link.getAttribute('href')).not.toContain('?');
+    }
+  });
 });

@@ -12,6 +12,7 @@ import {
   DocsMarkdownService,
   type OverviewMarkdownData,
 } from '../../services/docs-markdown.service';
+import { DocsVersionService } from '../../services/docs-version.service';
 
 export interface ServiceGroupItem {
   id: string;
@@ -98,7 +99,7 @@ export interface OverviewConfig {
                 @for (service of group.items; track service.id) {
                   <a
                     [routerLink]="[service.id]"
-                    queryParamsHandling="merge"
+                    [queryParams]="versionQueryParams()"
                     class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
                   >
                     <h3
@@ -142,10 +143,12 @@ export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly versionService = inject(DocsVersionService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: OverviewMarkdownData;
 
+  protected readonly versionQueryParams = this.versionService.versionQueryParams;
   protected readonly activeTocId = this.tocScrollSpy.activeId;
 
   protected readonly groupEntries = computed(() => {

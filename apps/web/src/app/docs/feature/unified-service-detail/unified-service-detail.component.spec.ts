@@ -204,6 +204,7 @@ describe('UnifiedServiceDetailComponent', () => {
           provide: DocsVersionService,
           useValue: {
             version: signal(AngularVersion.v21),
+            versionQueryParams: signal<Record<string, string> | null>({ v: '21' }),
             setVersion: setVersionSpy,
           },
         },
@@ -956,6 +957,57 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(root.querySelectorAll('h1').length).toBe(1);
     expect(frame?.querySelector('app-demo-hero')).toBeNull();
     expect(frame?.querySelectorAll('app-demo-card').length).toBe(1);
+
+    localFixture.destroy();
+  });
+
+  it('scopes version-unavailable overview link to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', {
+      status: 'version-unavailable',
+      section: 'core',
+      itemId: 'inject-error-boundary-reporter',
+      itemName: 'injectErrorBoundaryReporter',
+      currentVersion: AngularVersion.v21,
+      availableVersion: AngularVersion.v22,
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      sectionLabel: 'Core Foundation',
+    });
+    localFixture.detectChanges();
+
+    const overviewLink = localFixture.nativeElement.querySelector(
+      '[data-testid="version-unavailable-overview-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core?v=21');
+
+    // Without ?v=, overview fallback link omits query string even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn');
+    localFixture.detectChanges();
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core');
 
     localFixture.destroy();
   });

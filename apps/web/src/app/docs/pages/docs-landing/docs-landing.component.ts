@@ -16,6 +16,7 @@ import {
   DocsMarkdownService,
   type LandingMarkdownData,
 } from '../../services/docs-markdown.service';
+import { DocsVersionService } from '../../services/docs-version.service';
 
 const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
   providers: [
@@ -52,7 +53,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
         <div class="mt-6 flex flex-wrap items-center gap-3">
           <a
             routerLink="/docs/api"
-            queryParamsHandling="merge"
+            [queryParams]="versionQueryParams()"
             data-testid="docs-landing-api-explorer-link"
             class="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-xl bg-primary/15 border border-primary/40 text-sm font-bold text-primary hover:bg-primary/25 hover:border-primary/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
@@ -99,7 +100,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
           >
             <a
               [routerLink]="pkg.docsLink"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               class="flex flex-col gap-4 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
             >
               <div class="flex flex-col gap-4 items-start">
@@ -184,8 +185,10 @@ export class DocsLandingComponent {
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly versionService = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly pmService = inject(PackageManagerService);
+  protected readonly versionQueryParams = this.versionService.versionQueryParams;
 
   protected readonly packages: readonly PackageInfo[] = [...PACKAGES].sort((a, b) => {
     const orderA = DOCS_NAV_LIBRARIES.findIndex((lib) => lib.id === a.name);
