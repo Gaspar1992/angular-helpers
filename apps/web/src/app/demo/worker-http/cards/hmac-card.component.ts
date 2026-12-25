@@ -82,7 +82,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                 for="hmac-signature-input"
                 class="block text-secondary font-black uppercase tracking-widest text-[9px]"
               >
-                Signature (Hex)
+                Signature
               </label>
               <textarea
                 id="hmac-signature-input"
