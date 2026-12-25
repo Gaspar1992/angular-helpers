@@ -24,10 +24,7 @@ import {
   INJECT_FN_COUNT,
 } from '../apps/web/src/app/core/config/packages.data';
 import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
-import {
-  DOCS_NAV_LIBRARIES,
-  DOCS_NAV_SECTIONS,
-} from '../apps/web/src/app/docs/config/docs-nav.data';
+import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
@@ -429,8 +426,8 @@ console.log(`✅ Nav-to-data parity checked across ${DOCS_NAV_LIBRARIES.length} 
 
 // 3. Check inject function consistency (browser-web-apis)
 console.log('⚡ Checking inject function consistency...');
-const browserNav = DOCS_NAV_SECTIONS.find((s) => s.label === 'browser-web-apis');
-const navItems = browserNav?.serviceItems ?? [];
+const browserLib = DOCS_NAV_LIBRARIES.find((lib) => lib.id === 'browser-web-apis');
+const navItems = browserLib?.sections.flatMap((section) => section.items) ?? [];
 
 for (const doc of BROWSER_WEB_APIS_SERVICES) {
   if (doc.fnVersion) {
@@ -475,9 +472,8 @@ const expectedExperimental = [
   'credential-management',
 ];
 
-const browserNavItems = browserNav?.serviceItems ?? [];
 for (const expId of expectedExperimental) {
-  const navItem = browserNavItems.find((item) => {
+  const navItem = navItems.find((item) => {
     const parts = item.route.split('/');
     return parts[parts.length - 1] === expId;
   });
