@@ -1062,4 +1062,98 @@ describe('DocsLayoutComponent', () => {
 
     hostFixture.destroy();
   });
+
+  it('skips sidebar DOM scans, getBoundingClientRect reads, and DocsHistoryService updates on query-only NavigationEnd updates for bookmarked /docs/api', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    const { effect } = await import('@angular/core');
+    localStorage.clear();
+
+    const querySelectorAllSpy = vi.fn().mockReturnValue([]);
+    const getBoundingClientRectSpy = vi.fn(() => ({ top: 0, bottom: 300, height: 300 }));
+    const mockWindow = {
+      document: {
+        querySelectorAll: querySelectorAllSpy,
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      localStorage: window.localStorage,
+    };
+
+    mockRouter.url = '/docs/api';
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        DocsHistoryService,
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        { provide: WINDOW, useValue: mockWindow },
+      ],
+    });
+
+    const historyService = TestBed.inject(DocsHistoryService);
+    historyService.toggleBookmark('/docs/api');
+    historyService.addToHistory('/docs/api');
+
+    let historyUpdates = 0;
+    const historyEffectRef = TestBed.runInInjectionContext(() =>
+      effect(() => {
+        historyService.history();
+        historyUpdates++;
+      }),
+    );
+
+    const apiFixture = TestBed.createComponent(DocsLayoutComponent);
+    apiFixture.detectChanges();
+    await Promise.resolve();
+
+    const sidebarEl = apiFixture.nativeElement.querySelector('aside') as HTMLElement;
+    expect(sidebarEl).toBeTruthy();
+    const bookmarkedLink = sidebarEl.querySelector('#sidebar-bookmarks a') as HTMLElement;
+    expect(bookmarkedLink).toBeTruthy();
+    bookmarkedLink.classList.add('active');
+    sidebarEl.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof sidebarEl.getBoundingClientRect;
+    bookmarkedLink.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof bookmarkedLink.getBoundingClientRect;
+    querySelectorAllSpy.mockReturnValue([sidebarEl]);
+
+    // Reset counters after initial load settles
+    querySelectorAllSpy.mockClear();
+    getBoundingClientRectSpy.mockClear();
+    const historyUpdatesAfterInit = historyUpdates;
+
+    // Emit query-only NavigationEnd updates on /docs/api
+    for (const q of ['v', 'vi', 'vis', 'visibility']) {
+      routerEvents$.next(new NavigationEnd(1, `/docs/api?q=${q}`, `/docs/api?q=${q}`));
+      apiFixture.detectChanges();
+      await Promise.resolve();
+    }
+
+    expect(querySelectorAllSpy).not.toHaveBeenCalled();
+    expect(getBoundingClientRectSpy).not.toHaveBeenCalled();
+    expect(historyUpdates).toBe(historyUpdatesAfterInit);
+
+    // Navigating to a different docs path still triggers sidebar scan and history update
+    routerEvents$.next(new NavigationEnd(2, '/docs/core', '/docs/core'));
+    apiFixture.detectChanges();
+    const activeLinkAfterNav = apiFixture.nativeElement.querySelector(
+      'aside #sidebar-bookmarks a',
+    ) as HTMLElement;
+    activeLinkAfterNav.classList.add('active');
+    activeLinkAfterNav.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof activeLinkAfterNav.getBoundingClientRect;
+    await Promise.resolve();
+
+    expect(querySelectorAllSpy).toHaveBeenCalledWith('aside');
+    expect(getBoundingClientRectSpy).toHaveBeenCalled();
+    expect(historyUpdates).toBe(historyUpdatesAfterInit + 1);
+    expect(historyService.history()[0]).toBe('/docs/core');
+
+    historyEffectRef.destroy();
+    apiFixture.destroy();
+  });
 });

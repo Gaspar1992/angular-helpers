@@ -92,7 +92,13 @@ export class DocsHistoryService {
 
   addToHistory(path: string): void {
     const cleanPath = path.split(/[?#]/)[0];
+    if (this.history()[0] === cleanPath) {
+      return;
+    }
     this.history.update((current) => {
+      if (current[0] === cleanPath) {
+        return current;
+      }
       const filtered = current.filter((p) => p !== cleanPath);
       const updated = [cleanPath, ...filtered];
       return updated.slice(0, 10);
