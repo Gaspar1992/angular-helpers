@@ -9,6 +9,11 @@ import * as Y from 'yjs';
 
 export type YjsBatchingMode = 'none' | 'microtask' | 'animationFrame' | number;
 
+export type YjsTrackByFn<T = any> = (
+  item: T extends readonly (infer U)[] ? U : any,
+  index: number,
+) => unknown;
+
 export interface YjsSignalOptions<T = any> {
   /**
    * Optional key when synchronizing a single property of a Y.Map.
@@ -39,7 +44,42 @@ export interface YjsSignalOptions<T = any> {
    * Transaction origin label for local changes.
    */
   origin?: string | symbol;
+
+  /**
+   * Optional identity key extractor for reconciling Y.Array items.
+   * When provided, matched items are reconciled in place (preserving nested CRDT identity)
+   * across insertions, deletions, and reordering.
+   */
+  trackBy?: YjsTrackByFn<T>;
 }
+
+const MAX_QUEUED_EVENTS = 64;
+const PATCH_FAILED = Symbol('yjs-patch-failed');
+
+type PathSegment = string | number;
+
+interface CapturedMapEntry {
+  key: string;
+  action: 'add' | 'update' | 'delete';
+  value?: unknown;
+}
+
+interface CapturedArrayDeltaOp {
+  retain?: number;
+  delete?: number;
+  insert?: unknown[];
+}
+
+interface CapturedTextDeltaOp {
+  retain?: number;
+  delete?: number;
+  insert?: string;
+}
+
+type CapturedPatch =
+  | { kind: 'map'; path: PathSegment[]; entries: CapturedMapEntry[] }
+  | { kind: 'array'; path: PathSegment[]; delta: CapturedArrayDeltaOp[] }
+  | { kind: 'text'; path: PathSegment[]; delta: CapturedTextDeltaOp[] };
 
 /**
  * Extracts a Snapshot JS value from a Yjs shared type.
@@ -49,6 +89,192 @@ export function getSnapshot<T>(yType: Y.AbstractType<any> | Y.Doc): T {
     return yType.toJSON() as unknown as T;
   }
   return yType.toJSON() as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, any> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) {
+      return false;
+    }
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    let countA = 0;
+    for (const k in a) {
+      if (Object.prototype.hasOwnProperty.call(a, k)) {
+        countA++;
+        if (!Object.prototype.hasOwnProperty.call(b, k) || !deepEqual(a[k], b[k])) {
+          return false;
+        }
+      }
+    }
+    let countB = 0;
+    for (const k in b) {
+      if (Object.prototype.hasOwnProperty.call(b, k)) {
+        countB++;
+      }
+    }
+    return countA === countB;
+  }
+  return false;
+}
+
+function isItemEqual(existing: unknown, next: unknown): boolean {
+  if (Object.is(existing, next)) {
+    return true;
+  }
+  if (existing instanceof Y.Map && isPlainObject(next)) {
+    let keyCount = 0;
+    for (const k in next) {
+      if (Object.prototype.hasOwnProperty.call(next, k)) {
+        keyCount++;
+        if (!existing.has(k) || !isItemEqual(existing.get(k), next[k])) {
+          return false;
+        }
+      }
+    }
+    return keyCount === existing.size;
+  }
+  if (existing instanceof Y.Array && Array.isArray(next)) {
+    if (existing.length !== next.length) {
+      return false;
+    }
+    for (let i = 0; i < next.length; i++) {
+      if (!isItemEqual(existing.get(i), next[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (existing instanceof Y.Text && typeof next === 'string') {
+    return existing.length === next.length && existing.toString() === next;
+  }
+  if (existing instanceof Y.AbstractType || next instanceof Y.AbstractType) {
+    return false;
+  }
+  return deepEqual(existing, next);
+}
+
+function canReconcileInPlace(existing: unknown, next: unknown): boolean {
+  return (
+    (existing instanceof Y.Map && isPlainObject(next)) ||
+    (existing instanceof Y.Array && Array.isArray(next)) ||
+    (existing instanceof Y.Text && typeof next === 'string')
+  );
+}
+
+function reconcileExistingCrdt(existing: unknown, next: unknown): boolean {
+  if (existing instanceof Y.Map && isPlainObject(next)) {
+    reconcileMap(existing, next);
+    return true;
+  }
+  if (existing instanceof Y.Array && Array.isArray(next)) {
+    reconcileArray(existing, next);
+    return true;
+  }
+  if (existing instanceof Y.Text && typeof next === 'string') {
+    reconcileText(existing, next);
+    return true;
+  }
+  return false;
+}
+
+function createCrdtFromTemplate(template: unknown, value: unknown): unknown {
+  if (template instanceof Y.Map && isPlainObject(value)) {
+    const cloned = new Y.Map<any>();
+    for (const [k, v] of Object.entries(value)) {
+      const templateChild = template.get(k);
+      cloned.set(k, createCrdtFromTemplate(templateChild, v));
+    }
+    return cloned;
+  }
+  if (template instanceof Y.Array && Array.isArray(value)) {
+    const cloned = new Y.Array<any>();
+    if (value.length > 0) {
+      cloned.insert(0, value);
+    }
+    return cloned;
+  }
+  if (template instanceof Y.Text && typeof value === 'string') {
+    const cloned = new Y.Text();
+    if (value.length > 0) {
+      cloned.insert(0, value);
+    }
+    return cloned;
+  }
+  return value;
+}
+
+function toTrackableItem(item: unknown): unknown {
+  if (item instanceof Y.Map) {
+    return new Proxy(Object.create(null), {
+      get(_target, prop) {
+        if (typeof prop !== 'string') {
+          return undefined;
+        }
+        const val = item.get(prop);
+        return val instanceof Y.AbstractType ? val.toJSON() : val;
+      },
+    });
+  }
+  return item instanceof Y.AbstractType ? item.toJSON() : item;
+}
+
+function computeLisIndices(sequence: number[]): Set<number> {
+  const n = sequence.length;
+  if (n === 0) {
+    return new Set<number>();
+  }
+
+  const tails: number[] = [];
+  const tailIndices: number[] = [];
+  const prev = Array.from({ length: n }, () => -1);
+
+  for (let i = 0; i < n; i++) {
+    const val = sequence[i];
+    if (val < 0) {
+      continue;
+    }
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tails[mid] < val) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    tails[lo] = val;
+    tailIndices[lo] = i;
+    if (lo > 0) {
+      prev[i] = tailIndices[lo - 1];
+    }
+  }
+
+  const keptOldIndices = new Set<number>();
+  let k = tailIndices.length > 0 ? tailIndices[tailIndices.length - 1] : -1;
+  while (k !== -1) {
+    keptOldIndices.add(sequence[k]);
+    k = prev[k];
+  }
+  return keptOldIndices;
 }
 
 function reconcileMap(yMap: Y.Map<any>, nextValue: Record<string, any>) {
@@ -64,13 +290,13 @@ function reconcileMap(yMap: Y.Map<any>, nextValue: Record<string, any>) {
       const existingVal = yMap.get(k);
 
       // Recursive CRDT preservation
-      if (existingVal instanceof Y.Map && v && typeof v === 'object' && !Array.isArray(v)) {
+      if (existingVal instanceof Y.Map && isPlainObject(v)) {
         reconcileMap(existingVal, v);
       } else if (existingVal instanceof Y.Array && Array.isArray(v)) {
         reconcileArray(existingVal, v);
       } else if (existingVal instanceof Y.Text && typeof v === 'string') {
         reconcileText(existingVal, v);
-      } else if (existingVal !== v) {
+      } else if (!deepEqual(existingVal, v)) {
         yMap.set(k, v);
       }
     }
@@ -97,7 +323,109 @@ function computeSpliceBounds(
   return { start, deleteCount: oldEnd - start, newEnd };
 }
 
-function reconcileArray(yArray: Y.Array<any>, nextArray: any[]) {
+function reconcileArrayWithTrackBy(
+  yArray: Y.Array<any>,
+  currentArray: any[],
+  nextArray: any[],
+  trackBy: (item: any, index: number) => unknown,
+) {
+  const oldIndexQueues = new Map<unknown, number[]>();
+  for (let i = 0; i < currentArray.length; i++) {
+    const itemKey = trackBy(toTrackableItem(currentArray[i]), i);
+    if (itemKey !== undefined) {
+      const queue = oldIndexQueues.get(itemKey);
+      if (queue) {
+        queue.push(i);
+      } else {
+        oldIndexQueues.set(itemKey, [i]);
+      }
+    }
+  }
+
+  // Match each nextArray item to an old index if it can stay in place (CRDT reconcilable or equal)
+  const matchedOldIndex = Array.from({ length: nextArray.length }, () => -1);
+  const templateOldIndex = Array.from({ length: nextArray.length }, () => -1);
+
+  for (let j = 0; j < nextArray.length; j++) {
+    const itemKey = trackBy(nextArray[j], j);
+    if (itemKey === undefined) {
+      continue;
+    }
+    const queue = oldIndexQueues.get(itemKey);
+    if (queue && queue.length > 0) {
+      const oldIdx = queue.shift()!;
+      const existing = currentArray[oldIdx];
+      templateOldIndex[j] = oldIdx;
+      if (canReconcileInPlace(existing, nextArray[j]) || isItemEqual(existing, nextArray[j])) {
+        matchedOldIndex[j] = oldIdx;
+      }
+    }
+  }
+
+  // Compute Longest Increasing Subsequence of matched old indices to maximize preserved CRDT identity
+  const keptOldIndices = computeLisIndices(matchedOldIndex);
+
+  // 1. Delete old items not in keptOldIndices (from right to left, coalescing contiguous ranges)
+  let deleteRunEnd = -1;
+  for (let i = currentArray.length - 1; i >= 0; i--) {
+    if (!keptOldIndices.has(i)) {
+      if (deleteRunEnd === -1) {
+        deleteRunEnd = i + 1;
+      }
+    } else if (deleteRunEnd !== -1) {
+      yArray.delete(i + 1, deleteRunEnd - (i + 1));
+      deleteRunEnd = -1;
+    }
+  }
+  if (deleteRunEnd !== -1) {
+    yArray.delete(0, deleteRunEnd);
+  }
+
+  // 2. Reconcile kept CRDT items in place
+  for (let j = 0; j < nextArray.length; j++) {
+    const oldIdx = matchedOldIndex[j];
+    if (oldIdx !== -1 && keptOldIndices.has(oldIdx)) {
+      const existing = currentArray[oldIdx];
+      if (canReconcileInPlace(existing, nextArray[j])) {
+        reconcileExistingCrdt(existing, nextArray[j]);
+      }
+    }
+  }
+
+  // 3. Insert new or moved items at their target positions (from left to right, coalescing contiguous runs)
+  let insertStart = -1;
+  let insertBatch: unknown[] = [];
+
+  const flushInsertBatch = () => {
+    if (insertBatch.length > 0) {
+      yArray.insert(insertStart, insertBatch);
+      insertStart = -1;
+      insertBatch = [];
+    }
+  };
+
+  for (let j = 0; j < nextArray.length; j++) {
+    const oldIdx = matchedOldIndex[j];
+    if (oldIdx !== -1 && keptOldIndices.has(oldIdx)) {
+      flushInsertBatch();
+    } else {
+      if (insertStart === -1) {
+        insertStart = j;
+      }
+      const tmplIdx = templateOldIndex[j];
+      const itemToInsert =
+        tmplIdx !== -1 ? createCrdtFromTemplate(currentArray[tmplIdx], nextArray[j]) : nextArray[j];
+      insertBatch.push(itemToInsert);
+    }
+  }
+  flushInsertBatch();
+}
+
+function reconcileArray(
+  yArray: Y.Array<any>,
+  nextArray: any[],
+  trackBy?: (item: any, index: number) => unknown,
+) {
   const currentArray = yArray.toArray();
   if (currentArray.length === 0) {
     if (nextArray.length > 0) {
@@ -110,19 +438,257 @@ function reconcileArray(yArray: Y.Array<any>, nextArray: any[]) {
     return;
   }
 
+  if (trackBy) {
+    reconcileArrayWithTrackBy(yArray, currentArray, nextArray, trackBy);
+    return;
+  }
+
   const { start, deleteCount, newEnd } = computeSpliceBounds(
     currentArray.length,
     nextArray.length,
-    (i, j) => currentArray[i] === nextArray[j],
+    (i, j) => isItemEqual(currentArray[i], nextArray[j]),
   );
-  const insertItems = nextArray.slice(start, newEnd);
+  const insertCount = newEnd - start;
+  if (deleteCount === 0 && insertCount === 0) {
+    return;
+  }
 
-  if (deleteCount > 0) {
-    yArray.delete(start, deleteCount);
+  const commonLen = Math.min(deleteCount, insertCount);
+  let replaceRunStart = -1;
+  let replaceItems: unknown[] = [];
+
+  const flushReplaceRun = () => {
+    if (replaceItems.length > 0) {
+      yArray.delete(replaceRunStart, replaceItems.length);
+      yArray.insert(replaceRunStart, replaceItems);
+      replaceRunStart = -1;
+      replaceItems = [];
+    }
+  };
+
+  for (let k = 0; k < commonLen; k++) {
+    const idx = start + k;
+    const existing = currentArray[idx];
+    const next = nextArray[idx];
+    if (isItemEqual(existing, next)) {
+      flushReplaceRun();
+    } else if (reconcileExistingCrdt(existing, next)) {
+      flushReplaceRun();
+    } else {
+      if (replaceRunStart === -1) {
+        replaceRunStart = idx;
+      }
+      replaceItems.push(next);
+    }
   }
-  if (insertItems.length > 0) {
-    yArray.insert(start, insertItems);
+  flushReplaceRun();
+
+  const tailPos = start + commonLen;
+  if (deleteCount > commonLen) {
+    yArray.delete(tailPos, deleteCount - commonLen);
+  } else if (insertCount > commonLen) {
+    yArray.insert(tailPos, nextArray.slice(tailPos, newEnd));
   }
+}
+
+function materializeYValue(value: unknown): unknown {
+  return value instanceof Y.AbstractType ? value.toJSON() : value;
+}
+
+function isPathPrefix(prefix: PathSegment[], path: PathSegment[]): boolean {
+  if (prefix.length > path.length) {
+    return false;
+  }
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== path[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function captureEvents(events: Y.YEvent<any>[]): CapturedPatch[] | null {
+  const captured: CapturedPatch[] = [];
+  const arrayEventPaths: PathSegment[][] = [];
+
+  for (const event of events) {
+    if (event instanceof Y.YMapEvent) {
+      const entries: CapturedMapEntry[] = [];
+      for (const [k, change] of event.changes.keys) {
+        if (change.action === 'delete') {
+          entries.push({ key: k, action: 'delete' });
+        } else {
+          entries.push({
+            key: k,
+            action: change.action,
+            value: materializeYValue(event.target.get(k)),
+          });
+        }
+      }
+      captured.push({ kind: 'map', path: event.path.slice(), entries });
+    } else if (event instanceof Y.YArrayEvent) {
+      const delta: CapturedArrayDeltaOp[] = [];
+      for (const op of event.changes.delta) {
+        if (op.retain !== undefined) {
+          delta.push({ retain: op.retain });
+        } else if (op.delete !== undefined) {
+          delta.push({ delete: op.delete });
+        } else if (op.insert !== undefined) {
+          const items = Array.isArray(op.insert)
+            ? op.insert.map(materializeYValue)
+            : [materializeYValue(op.insert)];
+          delta.push({ insert: items });
+        }
+      }
+      const path = event.path.slice();
+      arrayEventPaths.push(path);
+      captured.push({ kind: 'array', path, delta });
+    } else if (event instanceof Y.YTextEvent) {
+      const delta: CapturedTextDeltaOp[] = [];
+      for (const op of event.changes.delta) {
+        if (op.retain !== undefined) {
+          delta.push({ retain: op.retain });
+        } else if (op.delete !== undefined) {
+          delta.push({ delete: op.delete });
+        } else if (op.insert !== undefined) {
+          if (typeof op.insert !== 'string') {
+            return null;
+          }
+          delta.push({ insert: op.insert });
+        }
+      }
+      captured.push({ kind: 'text', path: event.path.slice(), delta });
+    } else {
+      return null;
+    }
+  }
+
+  // Multi-event transactions with an array splice alongside any other event under that array
+  // may have shifted indices relative to the pre-transaction snapshot; fall back safely.
+  if (captured.length > 1 && arrayEventPaths.length > 0) {
+    for (const arrPath of arrayEventPaths) {
+      let overlapCount = 0;
+      for (const patch of captured) {
+        if (isPathPrefix(arrPath, patch.path)) {
+          overlapCount++;
+          if (overlapCount > 1) {
+            return null;
+          }
+        }
+      }
+    }
+  }
+
+  return captured;
+}
+
+function applyLeafPatch(node: unknown, patch: CapturedPatch): unknown {
+  if (patch.kind === 'map') {
+    if (!isPlainObject(node)) {
+      return PATCH_FAILED;
+    }
+    const next: Record<string, any> = { ...node };
+    for (const entry of patch.entries) {
+      if (entry.action === 'delete') {
+        delete next[entry.key];
+      } else {
+        next[entry.key] = entry.value;
+      }
+    }
+    return next;
+  }
+
+  if (patch.kind === 'array') {
+    if (!Array.isArray(node)) {
+      return PATCH_FAILED;
+    }
+    const next: unknown[] = [];
+    let cursor = 0;
+    for (const op of patch.delta) {
+      if (op.retain !== undefined) {
+        if (cursor + op.retain > node.length) {
+          return PATCH_FAILED;
+        }
+        for (let i = 0; i < op.retain; i++) {
+          next.push(node[cursor++]);
+        }
+      } else if (op.delete !== undefined) {
+        if (cursor + op.delete > node.length) {
+          return PATCH_FAILED;
+        }
+        cursor += op.delete;
+      } else if (op.insert !== undefined) {
+        for (const item of op.insert) {
+          next.push(item);
+        }
+      }
+    }
+    while (cursor < node.length) {
+      next.push(node[cursor++]);
+    }
+    return next;
+  }
+
+  // patch.kind === 'text'
+  if (typeof node !== 'string') {
+    return PATCH_FAILED;
+  }
+  let result = '';
+  let cursor = 0;
+  for (const op of patch.delta) {
+    if (op.retain !== undefined) {
+      if (cursor + op.retain > node.length) {
+        return PATCH_FAILED;
+      }
+      result += node.slice(cursor, cursor + op.retain);
+      cursor += op.retain;
+    } else if (op.delete !== undefined) {
+      if (cursor + op.delete > node.length) {
+        return PATCH_FAILED;
+      }
+      cursor += op.delete;
+    } else if (op.insert !== undefined) {
+      result += op.insert;
+    }
+  }
+  if (cursor < node.length) {
+    result += node.slice(cursor);
+  }
+  return result;
+}
+
+function applyPatchAtPath(
+  root: unknown,
+  path: PathSegment[],
+  depth: number,
+  patch: CapturedPatch,
+): unknown {
+  if (depth === path.length) {
+    return applyLeafPatch(root, patch);
+  }
+
+  const segment = path[depth];
+  if (typeof segment === 'number') {
+    if (!Array.isArray(root) || segment < 0 || segment >= root.length) {
+      return PATCH_FAILED;
+    }
+    const updatedChild = applyPatchAtPath(root[segment], path, depth + 1, patch);
+    if (updatedChild === PATCH_FAILED) {
+      return PATCH_FAILED;
+    }
+    const next = root.slice();
+    next[segment] = updatedChild;
+    return next;
+  }
+
+  if (!isPlainObject(root) || !Object.prototype.hasOwnProperty.call(root, segment)) {
+    return PATCH_FAILED;
+  }
+  const updatedChild = applyPatchAtPath(root[segment], path, depth + 1, patch);
+  if (updatedChild === PATCH_FAILED) {
+    return PATCH_FAILED;
+  }
+  return { ...root, [segment]: updatedChild };
 }
 
 function reconcileText(yText: Y.Text, nextText: string) {
@@ -182,6 +748,7 @@ export function yjsSignal<T>(
   const doc = yType.doc;
   const key = options.key;
   const batching = options.batching ?? 'none';
+  const trackBy = options.trackBy;
 
   // Initial value resolution & seed if initialValue provided
   let initialValue: T;
@@ -239,15 +806,38 @@ export function yjsSignal<T>(
   let destroyed = false;
   let rafId: number | null = null;
   let debounceTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  const pendingPatches: CapturedPatch[] = [];
+  let needsFullSnapshot = false;
 
   const applyRemoteUpdate = () => {
     if (destroyed) return;
     if (key !== undefined && yType instanceof Y.Map) {
       const val = yType.has(key) ? (yType.get(key) as T) : (options.initialValue as T);
       sig.set(val);
-    } else {
-      sig.set(getSnapshot<T>(yType));
+      return;
     }
+
+    if (needsFullSnapshot) {
+      needsFullSnapshot = false;
+      pendingPatches.length = 0;
+      sig.set(getSnapshot<T>(yType));
+      return;
+    }
+
+    if (pendingPatches.length === 0) {
+      return;
+    }
+
+    const patchesToApply = pendingPatches.splice(0, pendingPatches.length);
+    let nextValue: unknown = sig();
+    for (const patch of patchesToApply) {
+      nextValue = applyPatchAtPath(nextValue, patch.path, 0, patch);
+      if (nextValue === PATCH_FAILED) {
+        sig.set(getSnapshot<T>(yType));
+        return;
+      }
+    }
+    sig.set(nextValue as T);
   };
 
   const scheduleRemoteUpdate = () => {
@@ -301,10 +891,28 @@ export function yjsSignal<T>(
     }
   };
 
-  const deepObserver = (_events: Y.YEvent<any>[], transaction: Y.Transaction) => {
+  const deepObserver = (events: Y.YEvent<any>[], transaction: Y.Transaction) => {
     if (transaction.origin === origin) {
       return;
     }
+
+    if (!needsFullSnapshot) {
+      if (pendingPatches.length + events.length > MAX_QUEUED_EVENTS) {
+        needsFullSnapshot = true;
+        pendingPatches.length = 0;
+      } else {
+        const captured = captureEvents(events);
+        if (captured === null) {
+          needsFullSnapshot = true;
+          pendingPatches.length = 0;
+        } else {
+          for (const patch of captured) {
+            pendingPatches.push(patch);
+          }
+        }
+      }
+    }
+
     scheduleRemoteUpdate();
   };
 
@@ -327,6 +935,8 @@ export function yjsSignal<T>(
 
   cleanupRef?.onDestroy(() => {
     destroyed = true;
+    pendingPatches.length = 0;
+    needsFullSnapshot = false;
     if (debounceTimeoutId) {
       clearTimeout(debounceTimeoutId);
       debounceTimeoutId = null;
@@ -344,6 +954,9 @@ export function yjsSignal<T>(
 
   const writable: WritableSignal<T> = Object.assign(() => sig(), {
     set: (value: T) => {
+      pendingPatches.length = 0;
+      needsFullSnapshot = false;
+
       if (!doc) {
         if (key !== undefined && yType instanceof Y.Map) {
           if (value === undefined) {
@@ -366,7 +979,7 @@ export function yjsSignal<T>(
         } else if (yType instanceof Y.Map) {
           reconcileMap(yType, value as Record<string, any>);
         } else if (yType instanceof Y.Array) {
-          reconcileArray(yType, Array.isArray(value) ? value : []);
+          reconcileArray(yType, Array.isArray(value) ? value : [], trackBy);
         } else if (yType instanceof Y.Text) {
           reconcileText(yType, typeof value === 'string' ? value : String(value ?? ''));
         }
