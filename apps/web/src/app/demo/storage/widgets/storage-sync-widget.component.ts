@@ -1,7 +1,9 @@
 import { afterNextRender, Component, inject, input, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
+import { extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { STORAGE_SNIPPETS } from '../storage.snippets';
 
 export interface StorageProfile {
@@ -28,6 +30,8 @@ export class StorageSyncState {
     role: 'Architect GDE',
     avatarColor: DEFAULT_AVATAR_COLOR,
   });
+  readonly saveStatus = signal<{ tone: 'success' | 'error'; message: string } | null>(null);
+  readonly isSaving = signal(false);
 
   constructor(
     private readonly workerTransport: WorkerStorageTransport,
@@ -61,10 +65,15 @@ export class StorageSyncState {
     }
   }
 
+  dismissSaveStatus(): void {
+    this.saveStatus.set(null);
+  }
+
   async saveProfile(): Promise<void> {
     const value = this.profileModel();
-    if (!value.name || !value.role || !value.avatarColor) return;
+    if (!value.name || !value.role || !value.avatarColor || this.isSaving()) return;
 
+    this.isSaving.set(true);
     try {
       const data: StorageProfile = {
         name: value.name,
@@ -73,16 +82,25 @@ export class StorageSyncState {
       };
       await this.workerTransport.write('user_profile', data);
       this.activeProfile.set(data);
-      this.notify?.('Your profile was successfully saved in IndexedDB.');
-    } catch {
+      const successMessage = 'Your profile was successfully saved in IndexedDB.';
+      this.saveStatus.set({ tone: 'success', message: successMessage });
+      this.notify?.(successMessage);
+    } catch (error: unknown) {
+      const errorMessage = extractErrorMessage(
+        error,
+        'Failed to save profile. Please check worker state.',
+      );
+      this.saveStatus.set({ tone: 'error', message: errorMessage });
       this.notify?.('Failed to save profile. Please check worker state.');
+    } finally {
+      this.isSaving.set(false);
     }
   }
 }
 
 @Component({
   selector: 'app-storage-sync-widget',
-  imports: [FormField, FormRoot, DemoCardComponent],
+  imports: [FormField, FormRoot, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo">
@@ -143,10 +161,24 @@ export class StorageSyncState {
             </div>
           </div>
 
+          @if (current().saveStatus(); as status) {
+            <app-demo-status-banner
+              [tone]="status.tone"
+              [title]="status.tone === 'success' ? 'Profile Saved' : 'Sync Save Error'"
+              [message]="status.message"
+              [dismissible]="true"
+              [retryLabel]="status.tone === 'error' ? 'Retry' : ''"
+              [retryDisabled]="current().isSaving()"
+              testId="sync-status-banner"
+              (retry)="current().saveProfile()"
+              (dismiss)="current().dismissSaveStatus()"
+            />
+          }
+
           <button
             type="submit"
             class="btn btn-primary mt-4"
-            [disabled]="current().profileForm().invalid()"
+            [disabled]="current().profileForm().invalid() || current().isSaving()"
           >
             💾 Save in Worker
           </button>

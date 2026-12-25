@@ -22,12 +22,61 @@ export interface StorageCryptoRpcEvent {
   readonly latencyMs?: number;
 }
 
+export const STORAGE_DEMO_CRYPTO_OPTIONS = {
+  encrypt: true,
+  passphrase: 'ah-storage-demo-aes-gcm-key',
+} as const;
+
+function formatCiphertextPreview(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length <= 28) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, 18)}...${trimmed.slice(-6)}`;
+}
+
+async function readStoredCiphertextPreview(key: string): Promise<string | null> {
+  if (typeof indexedDB === 'undefined') {
+    return null;
+  }
+
+  let db: IDBDatabase | null = null;
+  try {
+    db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('ah_db');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    if (!db.objectStoreNames.contains('kv')) {
+      return null;
+    }
+
+    const rawValue = await new Promise<unknown>((resolve, reject) => {
+      const transaction = db!.transaction('kv', 'readonly');
+      const store = transaction.objectStore('kv');
+      const request = store.get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    return typeof rawValue === 'string' && rawValue.length > 0
+      ? formatCiphertextPreview(rawValue)
+      : null;
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
+}
+
 export class StorageCryptoState {
   readonly cryptoModel = signal('');
   readonly cryptoForm = form(this.cryptoModel, (p) => {
     required(p);
   });
   readonly isEncrypted = signal<boolean>(false);
+  readonly ciphertextPreview = signal<string | null>(null);
   readonly cryptoAction = createAsyncAction<void>();
   readonly pendingCryptoOp = signal<'encrypt' | 'decrypt' | null>(null);
   readonly lastCryptoOp = signal<'encrypt' | 'decrypt' | null>(null);
@@ -53,15 +102,19 @@ export class StorageCryptoState {
         requestId,
         key: 'secure_msg',
         payload: text,
-        options: { useToon: false },
+        options: { useToon: false, encrypt: true },
       },
     });
 
     try {
       await this.cryptoAction.run(async () => {
         try {
-          await this.workerTransport.write('secure_msg', text);
+          await this.workerTransport.write('secure_msg', text, STORAGE_DEMO_CRYPTO_OPTIONS);
           const latencyMs = Math.round(performance.now() - start);
+          const storedPreview = await readStoredCiphertextPreview('secure_msg');
+          this.ciphertextPreview.set(
+            storedPreview ?? `v2:•••••••••••• (${text.length} chars encrypted)`,
+          );
           this.isEncrypted.set(true);
           this.onRpcEvent?.({
             type: 'received',
@@ -70,6 +123,7 @@ export class StorageCryptoState {
               type: 'response',
               requestId,
               status: 'success',
+              encrypted: true,
             },
           });
         } catch (error: unknown) {
@@ -104,16 +158,18 @@ export class StorageCryptoState {
         type: 'read',
         requestId,
         key: 'secure_msg',
+        options: { encrypt: true },
       },
     });
 
     try {
       await this.cryptoAction.run(async () => {
         try {
-          const result = await this.workerTransport.read('secure_msg');
+          const result = await this.workerTransport.read('secure_msg', STORAGE_DEMO_CRYPTO_OPTIONS);
           const latencyMs = Math.round(performance.now() - start);
           this.cryptoModel.set(typeof result === 'string' ? result : JSON.stringify(result));
           this.isEncrypted.set(false);
+          this.ciphertextPreview.set(null);
           this.onRpcEvent?.({
             type: 'received',
             latencyMs,
@@ -160,15 +216,61 @@ export class StorageCryptoState {
       <div class="flex flex-col gap-3 flex-1">
         <div>
           <div class="form-control mb-2.5">
-            <label class="label text-xs font-bold text-base-content/80 mb-1" for="crypto-input"
-              >Message to Process</label
-            >
-            <textarea
-              id="crypto-input"
-              class="textarea textarea-bordered h-20 sm:h-24 font-mono text-xs sm:text-sm focus:border-primary/50 w-full"
-              placeholder="Type anything to encrypt..."
-              [formField]="current().cryptoForm"
-            ></textarea>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              @if (current().isEncrypted()) {
+                <span class="label text-xs font-bold text-base-content/80 p-0"
+                  >Message to Process</span
+                >
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-[11px] font-semibold text-success"
+                  data-testid="crypto-encrypted-badge"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                  Encrypted (AES-GCM)
+                </span>
+              } @else {
+                <label class="label text-xs font-bold text-base-content/80 p-0" for="crypto-input"
+                  >Message to Process</label
+                >
+              }
+            </div>
+
+            @if (current().isEncrypted()) {
+              <div
+                class="rounded-xl border border-base-content/15 bg-base-200/80 p-3 min-h-20 sm:min-h-24 flex flex-col justify-center gap-1.5"
+                data-testid="crypto-ciphertext-preview"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <svg
+                    class="h-3.5 w-3.5 shrink-0 text-text-muted"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <code class="truncate font-mono text-xs text-base-content">
+                    AES-GCM · {{ current().ciphertextPreview() }}
+                  </code>
+                </div>
+                <p class="m-0 text-[11px] text-text-muted">Stored encrypted in IndexedDB</p>
+              </div>
+            } @else {
+              <textarea
+                id="crypto-input"
+                class="textarea textarea-bordered h-20 sm:h-24 font-mono text-xs sm:text-sm focus:border-primary/50 w-full"
+                placeholder="Type anything to encrypt..."
+                [formField]="current().cryptoForm"
+              ></textarea>
+            }
           </div>
 
           <div
