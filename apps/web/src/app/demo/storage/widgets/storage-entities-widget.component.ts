@@ -154,7 +154,7 @@ export class StorageEntitiesState {
                 <input
                   id="task-id"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-black/10"
+                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-base-200/50"
                   [formField]="current().taskForm.id"
                   placeholder="task_123"
                 />

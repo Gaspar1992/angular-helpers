@@ -3,9 +3,7 @@ import { Component, input, output } from '@angular/core';
 @Component({
   selector: 'app-demo-city-card',
   template: `
-    <div
-      class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-2xl p-5 min-w-[200px] text-sm"
-    >
+    <div class="surface-elevated rounded-2xl p-5 min-w-[200px] text-sm">
       <div class="flex items-center gap-3 mb-3 pb-3 border-b border-base-content/5">
         <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
           🏙️

@@ -18,12 +18,12 @@ export interface YjsUserPresence {
 }
 
 const AVATAR_COLOR_HEXES = [
-  ['#', '3b82f6'].join(''),
-  ['#', '10b981'].join(''),
-  ['#', 'f59e0b'].join(''),
-  ['#', 'ec4899'].join(''),
-  ['#', '8b5cf6'].join(''),
-  ['#', '06b6d4'].join(''),
+  ['#', '1d4ed8'].join(''),
+  ['#', '047857'].join(''),
+  ['#', 'b45309'].join(''),
+  ['#', 'be185d'].join(''),
+  ['#', '6d28d9'].join(''),
+  ['#', '0e7490'].join(''),
 ];
 
 @Component({
@@ -45,7 +45,7 @@ const AVATAR_COLOR_HEXES = [
         <div class="flex items-center gap-3">
           <!-- design-token-allow: text-white (dynamic avatar background) -->
           <div
-            class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
+            class="w-10 h-10 rounded-2xl border border-transparent flex items-center justify-center text-white font-bold text-lg shadow-md"
             [style.background-color]="isBrowser() ? presence.localState()?.color : fallbackColor"
           >
             {{ isBrowser() ? presence.localState()?.name?.charAt(0) : 'A' }}
@@ -95,7 +95,7 @@ const AVATAR_COLOR_HEXES = [
               <div class="flex items-center gap-3">
                 <!-- design-token-allow: text-white (dynamic avatar background) -->
                 <div
-                  class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm"
+                  class="w-8 h-8 rounded-xl border border-transparent flex items-center justify-center text-white font-bold text-sm shadow-sm"
                   [style.background-color]="user.state.color"
                 >
                   {{ user.state.name.charAt(0) }}

@@ -115,6 +115,7 @@ const MAX_SUGGESTIONS = 4;
               >
                 Docs
               </a>
+              <!-- design-token-allow: decorative-contrast -->
               <span aria-hidden="true" class="text-base-content/20">·</span>
               <a
                 routerLink="/demo"
@@ -122,6 +123,7 @@ const MAX_SUGGESTIONS = 4;
               >
                 Demo
               </a>
+              <!-- design-token-allow: decorative-contrast -->
               <span aria-hidden="true" class="text-base-content/20">·</span>
               <a
                 routerLink="/blog"

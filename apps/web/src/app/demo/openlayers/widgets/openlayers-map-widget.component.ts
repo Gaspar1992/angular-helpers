@@ -632,9 +632,7 @@ export class OpenLayersMapController {
                 (closed)="ctrl().clearSelection()"
               >
                 @if (ctrl().selectedCityInfo(); as info) {
-                  <div
-                    class="bg-transparent backdrop-blur-md border border-base-content/10 rounded-2xl shadow-xl p-5 min-w-[220px]"
-                  >
+                  <div class="surface-elevated rounded-2xl p-5 min-w-[220px]">
                     <div class="font-black text-lg text-base-content mb-1">
                       {{ info.name }}
                     </div>
