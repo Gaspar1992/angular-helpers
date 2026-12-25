@@ -889,7 +889,7 @@ describe('DocsLayoutComponent', () => {
     expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
   });
 
-  it('should align mobile sidebar drawer with --app-header-offset across sub-640px, banner-visible, and banner-dismissed states', () => {
+  it('should align mobile sidebar drawer with --ah-nav-height across sub-640px, banner-visible, and banner-dismissed states', () => {
     const mockMql = {
       matches: false,
       addEventListener: vi.fn(),
@@ -923,25 +923,26 @@ describe('DocsLayoutComponent', () => {
     const aside = el.querySelector('aside') as HTMLElement;
     expect(aside).toBeTruthy();
 
-    // Uses dynamic --app-header-offset with 56px fallback (eliminates sub-640px 52px navbar overlap)
+    // Uses --ah-nav-height with 56px fallback so the drawer stays flush under the sticky navbar
     expect(aside.className).toContain('fixed');
-    expect(aside.className).toContain('top-[var(--app-header-offset,56px)]');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
+    expect(aside.className).not.toContain('top-[var(--app-header-offset,56px)]');
     expect(aside.className).not.toContain('top-[52px]');
     expect(aside.className).toContain('lg:sticky');
     expect(aside.className).toContain('lg:top-0');
 
-    // Banner visible -> --app-header-offset reflects combined nav + banner height
-    document.documentElement.style.setProperty('--app-header-offset', '104px');
+    // Banner visible -> --app-header-offset increases for shell height while drawer stays anchored to --ah-nav-height
+    document.documentElement.style.setProperty('--app-header-offset', '171px');
     mobileFixture.componentInstance.toggleSidebar();
     mobileFixture.detectChanges();
     expect(aside.getAttribute('role')).toBe('dialog');
     expect(aside.className).toContain('left-0');
-    expect(document.documentElement.style.getPropertyValue('--app-header-offset')).toBe('104px');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
 
-    // Banner dismissed -> --app-header-offset shrinks to 56px navbar height
+    // Banner dismissed -> --app-header-offset shrinks to 56px navbar height and drawer remains anchored to --ah-nav-height
     document.documentElement.style.setProperty('--app-header-offset', '56px');
     mobileFixture.detectChanges();
-    expect(document.documentElement.style.getPropertyValue('--app-header-offset')).toBe('56px');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
 
     document.documentElement.style.removeProperty('--app-header-offset');
   });
