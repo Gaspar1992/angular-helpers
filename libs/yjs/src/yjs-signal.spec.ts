@@ -401,4 +401,626 @@ describe('yjsSignal', () => {
       expect(sig()).toEqual({ key: 'val' });
     });
   });
+
+  describe('Recursive Y.Array CRDT reconciliation & structural equality', () => {
+    interface TaskItem {
+      id: string;
+      title: string;
+      done: boolean;
+      score: number;
+    }
+
+    function create500ItemArray(targetDoc: Y.Doc): {
+      yArray: Y.Array<Y.Map<any>>;
+      originalMaps: Y.Map<any>[];
+    } {
+      const yArray = targetDoc.getArray<Y.Map<any>>('tasks');
+      const originalMaps: Y.Map<any>[] = [];
+      targetDoc.transact(() => {
+        for (let i = 0; i < 500; i++) {
+          const item = new Y.Map<any>();
+          item.set('id', `task-${i}`);
+          item.set('title', `Task #${i}`);
+          item.set('done', false);
+          item.set('score', i);
+          originalMaps.push(item);
+        }
+        yArray.insert(0, originalMaps);
+      });
+      return { yArray, originalMaps };
+    }
+
+    it('should preserve all 500 nested Y.Map instances on sig.set and sig.update', () => {
+      const { yArray, originalMaps } = create500ItemArray(doc);
+      const sig = yjsSignal<TaskItem[]>(yArray);
+
+      // Update one field via sig.update
+      sig.update((items) =>
+        items.map((item, idx) => (idx === 250 ? { ...item, title: 'Updated #250' } : item)),
+      );
+
+      for (let i = 0; i < 500; i++) {
+        expect(yArray.get(i)).toBeInstanceOf(Y.Map);
+        expect(yArray.get(i)).toBe(originalMaps[i]);
+      }
+      expect(yArray.get(250).get('title')).toBe('Updated #250');
+
+      // Update via sig.set with structurally cloned array
+      const cloned = sig().map((item, idx) =>
+        idx === 499 ? { ...item, done: true } : { ...item },
+      );
+      sig.set(cloned);
+
+      for (let i = 0; i < 500; i++) {
+        expect(yArray.get(i)).toBeInstanceOf(Y.Map);
+        expect(yArray.get(i)).toBe(originalMaps[i]);
+      }
+      expect(yArray.get(499).get('done')).toBe(true);
+    });
+
+    it('should emit < 2,000 bytes and keep state growth < 1.1x with gc: false and Y.UndoManager over 50 updates', () => {
+      const noGcDoc = new Y.Doc({ gc: false });
+      const { yArray, originalMaps } = create500ItemArray(noGcDoc);
+      const undoManager = new Y.UndoManager(yArray, {
+        trackedOrigins: new Set(['yjs-signal']),
+      });
+
+      const sig = yjsSignal<TaskItem[]>(yArray);
+      const initialStateBytes = Y.encodeStateAsUpdate(noGcDoc).byteLength;
+
+      let totalEmittedBytes = 0;
+      let deletedArrayItems = 0;
+      noGcDoc.on('update', (update: Uint8Array) => {
+        totalEmittedBytes += update.byteLength;
+      });
+      yArray.observe((event) => {
+        for (const op of event.changes.delta) {
+          if (op.delete) {
+            deletedArrayItems += op.delete;
+          }
+        }
+      });
+
+      for (let i = 0; i < 50; i++) {
+        sig.update((items) =>
+          items.map((item, idx) => (idx === i ? { ...item, score: item.score + 1 } : item)),
+        );
+        undoManager.stopCapturing();
+      }
+
+      const finalStateBytes = Y.encodeStateAsUpdate(noGcDoc).byteLength;
+
+      expect(deletedArrayItems).toBe(0);
+      expect(totalEmittedBytes).toBeLessThan(2000);
+      expect(finalStateBytes / initialStateBytes).toBeLessThan(1.1);
+      for (let i = 0; i < 500; i++) {
+        expect(yArray.get(i)).toBe(originalMaps[i]);
+      }
+    });
+
+    it('should preserve nested Y.Array and Y.Text items inside Y.Array during reconciliation', () => {
+      const yArray = doc.getArray<any>('mixed');
+      const nestedArr = new Y.Array<string>();
+      nestedArr.push(['a', 'b']);
+      const nestedText = new Y.Text('hello');
+      const nestedMap = new Y.Map<any>();
+      nestedMap.set('k', 1);
+
+      yArray.insert(0, [nestedMap, nestedArr, nestedText, 'plain']);
+      const sig = yjsSignal<any[]>(yArray);
+
+      sig.set([{ k: 2 }, ['a', 'b', 'c'], 'hello world', 'plain-updated']);
+
+      expect(yArray.get(0)).toBe(nestedMap);
+      expect(yArray.get(1)).toBe(nestedArr);
+      expect(yArray.get(2)).toBe(nestedText);
+      expect(nestedMap.get('k')).toBe(2);
+      expect(nestedArr.toArray()).toEqual(['a', 'b', 'c']);
+      expect(nestedText.toString()).toBe('hello world');
+      expect(yArray.get(3)).toBe('plain-updated');
+    });
+
+    it('should compare plain objects and arrays structurally without triggering delete/insert cycles', () => {
+      const yArray = doc.getArray<any>('plainObjects');
+      yArray.insert(0, [
+        { id: 1, tags: ['a', 'b'] },
+        { id: 2, tags: ['c'] },
+        { id: 3, tags: ['d'] },
+      ]);
+
+      const sig = yjsSignal<Array<{ id: number; tags: string[] }>>(yArray);
+
+      let spliceEvents = 0;
+      yArray.observe(() => {
+        spliceEvents++;
+      });
+
+      // Set structurally identical clones -> zero mutations
+      sig.set([
+        { id: 1, tags: ['a', 'b'] },
+        { id: 2, tags: ['c'] },
+        { id: 3, tags: ['d'] },
+      ]);
+      expect(spliceEvents).toBe(0);
+
+      // Modify only middle item -> only 1 event, prefix/suffix untouched
+      let deletedCount = 0;
+      yArray.observe((event) => {
+        for (const op of event.changes.delta) {
+          if (op.delete) deletedCount += op.delete;
+        }
+      });
+
+      sig.set([
+        { id: 1, tags: ['a', 'b'] },
+        { id: 2, tags: ['c', 'x'] },
+        { id: 3, tags: ['d'] },
+      ]);
+      expect(deletedCount).toBe(1);
+      expect(yArray.toArray()).toEqual([
+        { id: 1, tags: ['a', 'b'] },
+        { id: 2, tags: ['c', 'x'] },
+        { id: 3, tags: ['d'] },
+      ]);
+    });
+
+    it('should handle mixed equal, reconcilable, and replaced items plus tail delete/insert', () => {
+      const yArray = doc.getArray<any>('mixedPositional');
+      const m0 = new Y.Map<any>();
+      m0.set('v', 1);
+      const m2 = new Y.Map<any>();
+      m2.set('v', 3);
+      yArray.insert(0, [m0, 'mid', m2, 'tail']);
+
+      const sig = yjsSignal<any[]>(yArray);
+      // Update m0, keep 'mid', update m2, delete 'tail'
+      sig.set([{ v: 10 }, 'mid', { v: 30 }]);
+      expect(yArray.get(0)).toBe(m0);
+      expect(yArray.get(2)).toBe(m2);
+      expect(yArray.length).toBe(3);
+
+      // Update m0 and append new tail
+      sig.set([{ v: 11 }, 'mid-changed', { v: 30 }, 'new-tail']);
+      expect(yArray.get(0)).toBe(m0);
+      expect(yArray.get(2)).toBe(m2);
+      expect(yArray.toJSON()).toEqual([{ v: 11 }, 'mid-changed', { v: 30 }, 'new-tail']);
+    });
+  });
+
+  describe('trackBy reconciliation', () => {
+    interface RecordItem {
+      id: string;
+      label: string;
+    }
+
+    function createTrackedArray(targetDoc: Y.Doc): {
+      yArray: Y.Array<Y.Map<any>>;
+      maps: Map<string, Y.Map<any>>;
+    } {
+      const yArray = targetDoc.getArray<Y.Map<any>>('tracked');
+      const maps = new Map<string, Y.Map<any>>();
+      targetDoc.transact(() => {
+        for (const id of ['a', 'b', 'c', 'd']) {
+          const m = new Y.Map<any>();
+          m.set('id', id);
+          m.set('label', `Label ${id}`);
+          maps.set(id, m);
+          yArray.push([m]);
+        }
+      });
+      return { yArray, maps };
+    }
+
+    it('should preserve nested Y.Map identity when inserting at index 0', () => {
+      const { yArray, maps } = createTrackedArray(doc);
+      const sig = yjsSignal<RecordItem[]>(yArray, {
+        trackBy: (item) => item.id,
+      });
+
+      sig.update((items) => [
+        { id: 'new-0', label: 'Prepended' },
+        ...items.map((it) => (it.id === 'b' ? { ...it, label: 'Updated b' } : it)),
+      ]);
+
+      expect(yArray.length).toBe(5);
+      expect(yArray.get(1)).toBe(maps.get('a'));
+      expect(yArray.get(2)).toBe(maps.get('b'));
+      expect(yArray.get(3)).toBe(maps.get('c'));
+      expect(yArray.get(4)).toBe(maps.get('d'));
+      expect(maps.get('b')!.get('label')).toBe('Updated b');
+    });
+
+    it('should preserve nested Y.Map identity when deleting from the middle', () => {
+      const { yArray, maps } = createTrackedArray(doc);
+      const sig = yjsSignal<RecordItem[]>(yArray, {
+        trackBy: (item) => item.id,
+      });
+
+      sig.update((items) => items.filter((it) => it.id !== 'b' && it.id !== 'c'));
+
+      expect(yArray.length).toBe(2);
+      expect(yArray.get(0)).toBe(maps.get('a'));
+      expect(yArray.get(1)).toBe(maps.get('d'));
+    });
+
+    it('should preserve LIS Y.Map identities and CRDT structure when reordering items', () => {
+      const { yArray, maps } = createTrackedArray(doc);
+      const sig = yjsSignal<RecordItem[]>(yArray, {
+        trackBy: (item) => item.id,
+      });
+
+      // Move 'd' to the front: LIS is ['a', 'b', 'c']
+      sig.set([
+        { id: 'd', label: 'Moved d' },
+        { id: 'a', label: 'Label a' },
+        { id: 'b', label: 'Updated b' },
+        { id: 'c', label: 'Label c' },
+      ]);
+
+      expect(yArray.length).toBe(4);
+      expect(yArray.get(0)).toBeInstanceOf(Y.Map);
+      expect(yArray.get(0).get('id')).toBe('d');
+      expect(yArray.get(0).get('label')).toBe('Moved d');
+      expect(yArray.get(1)).toBe(maps.get('a'));
+      expect(yArray.get(2)).toBe(maps.get('b'));
+      expect(yArray.get(3)).toBe(maps.get('c'));
+      expect(maps.get('b')!.get('label')).toBe('Updated b');
+    });
+
+    it('should handle duplicate keys, undefined keys, and plain objects with trackBy', () => {
+      const yArray = doc.getArray<any>('trackedPlain');
+      yArray.insert(0, [{ id: 'dup', v: 1 }, { id: 'dup', v: 2 }, { v: 3 }]);
+
+      const sig = yjsSignal<any[]>(yArray, {
+        trackBy: (item) => item?.id,
+      });
+
+      sig.set([
+        { id: 'dup', v: 1 },
+        { id: 'dup', v: 20 },
+        { id: 'new', v: 4 },
+      ]);
+
+      expect(yArray.toJSON()).toEqual([
+        { id: 'dup', v: 1 },
+        { id: 'dup', v: 20 },
+        { id: 'new', v: 4 },
+      ]);
+    });
+  });
+
+  describe('Incremental Y.YEvent delta patching & structural sharing', () => {
+    it('should patch nested Y.Map inside Y.Array synchronously without calling yType.toJSON() and preserve sibling references', () => {
+      const yArray = doc.getArray<Y.Map<any>>('items');
+      doc.transact(() => {
+        for (let i = 0; i < 20; i++) {
+          const m = new Y.Map<any>();
+          m.set('id', i);
+          m.set('title', `Item ${i}`);
+          yArray.push([m]);
+        }
+      });
+
+      const sig = yjsSignal<Array<{ id: number; title: string }>>(yArray);
+      const before = sig();
+      const beforeItem0 = before[0];
+      const beforeItem5 = before[5];
+      const beforeItem19 = before[19];
+
+      const toJsonSpy = vi.spyOn(yArray, 'toJSON');
+
+      // Remote single-field update
+      doc.transact(() => {
+        yArray.get(5).set('title', 'Remote Item 5');
+      }, 'remote-peer');
+
+      const after = sig();
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(after).not.toBe(before);
+      expect(after[5]).not.toBe(beforeItem5);
+      expect(after[5].title).toBe('Remote Item 5');
+      // Previous snapshot is not mutated in place
+      expect(beforeItem5.title).toBe('Item 5');
+      // Unchanged siblings preserve strict === identity
+      expect(after[0]).toBe(beforeItem0);
+      expect(after[19]).toBe(beforeItem19);
+    });
+
+    it('should incrementally patch Y.MapEvent add, update, and delete on nested maps', () => {
+      const rootMap = doc.getMap<any>('root');
+      const left = new Y.Map<any>();
+      left.set('a', 1);
+      left.set('b', 2);
+      const right = new Y.Map<any>();
+      right.set('x', 10);
+      rootMap.set('left', left);
+      rootMap.set('right', right);
+
+      const sig = yjsSignal<Record<string, any>>(rootMap);
+      const before = sig();
+      const toJsonSpy = vi.spyOn(rootMap, 'toJSON');
+
+      doc.transact(() => {
+        left.set('a', 100);
+        left.set('c', 3);
+        left.delete('b');
+      }, 'remote-peer');
+
+      const after = sig();
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(after).not.toBe(before);
+      expect(after['left']).toEqual({ a: 100, c: 3 });
+      expect(after['right']).toBe(before['right']);
+      expect(before['left']).toEqual({ a: 1, b: 2 });
+    });
+
+    it('should incrementally patch Y.ArrayEvent insert, delete, and retain with structural sharing', () => {
+      const yArray = doc.getArray<Y.Map<any>>('list');
+      doc.transact(() => {
+        for (const id of ['a', 'b', 'c']) {
+          const m = new Y.Map<any>();
+          m.set('id', id);
+          yArray.push([m]);
+        }
+      });
+
+      const sig = yjsSignal<Array<{ id: string }>>(yArray);
+      const before = sig();
+      const toJsonSpy = vi.spyOn(yArray, 'toJSON');
+
+      doc.transact(() => {
+        const inserted = new Y.Map<any>();
+        inserted.set('id', 'x');
+        yArray.delete(1, 1);
+        yArray.insert(1, [inserted]);
+      }, 'remote-peer');
+
+      const after = sig();
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(after).toEqual([{ id: 'a' }, { id: 'x' }, { id: 'c' }]);
+      expect(after[0]).toBe(before[0]);
+      expect(after[2]).toBe(before[2]);
+    });
+
+    it('should incrementally patch Y.TextEvent on root and nested Y.Text without calling toJSON()', () => {
+      const rootMap = doc.getMap<any>('doc');
+      const bio = new Y.Text('Hello World');
+      const meta = new Y.Map<any>();
+      meta.set('author', 'Alice');
+      rootMap.set('bio', bio);
+      rootMap.set('meta', meta);
+
+      const sig = yjsSignal<{ bio: string; meta: { author: string } }>(rootMap);
+      const before = sig();
+      const toJsonSpy = vi.spyOn(rootMap, 'toJSON');
+
+      doc.transact(() => {
+        bio.delete(5, 6);
+        bio.insert(5, ' Angular');
+      }, 'remote-peer');
+
+      const after = sig();
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(after.bio).toBe('Hello Angular');
+      expect(after.meta).toBe(before.meta);
+    });
+
+    it('should queue and apply batched events in order and fall back to getSnapshot when queue overflows', async () => {
+      const yArray = doc.getArray<Y.Map<any>>('batched');
+      doc.transact(() => {
+        for (let i = 0; i < 5; i++) {
+          const m = new Y.Map<any>();
+          m.set('count', 0);
+          yArray.push([m]);
+        }
+      });
+
+      const sig = yjsSignal<Array<{ count: number }>>(yArray, { batching: 'microtask' });
+      const before = sig();
+      const toJsonSpy = vi.spyOn(yArray, 'toJSON');
+
+      // 3 queued remote transactions -> incremental patch, no toJSON()
+      doc.transact(() => yArray.get(0).set('count', 1), 'remote');
+      doc.transact(() => yArray.get(0).set('count', 2), 'remote');
+      doc.transact(() => yArray.get(2).set('count', 9), 'remote');
+
+      expect(sig()).toBe(before);
+      await Promise.resolve();
+
+      const afterSmallBatch = sig();
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(afterSmallBatch[0].count).toBe(2);
+      expect(afterSmallBatch[2].count).toBe(9);
+      expect(afterSmallBatch[4]).toBe(before[4]);
+
+      // Overflow queue (> 64 events) -> falls back to getSnapshot(yType)
+      for (let i = 0; i < 70; i++) {
+        doc.transact(() => yArray.get(1).set('count', i + 1), 'remote');
+      }
+      await Promise.resolve();
+
+      expect(toJsonSpy).toHaveBeenCalledTimes(1);
+      expect(sig()[1].count).toBe(70);
+    });
+
+    it('should discard stale queued patches when a local sig.set occurs before batch flush', async () => {
+      const yMap = doc.getMap<any>('race');
+      yMap.set('a', 1);
+      const sig = yjsSignal<Record<string, number>>(yMap, { batching: 'microtask' });
+
+      doc.transact(() => yMap.set('a', 2), 'remote');
+      // Local write overrides before microtask flushes
+      sig.set({ a: 99 });
+
+      await Promise.resolve();
+      expect(sig()).toEqual({ a: 99 });
+      expect(yMap.get('a')).toBe(99);
+    });
+
+    it('should fall back to getSnapshot for unsupported Y.XmlFragment events', () => {
+      const rootMap = doc.getMap<any>('xmlContainer');
+      const xml = new Y.XmlFragment();
+      rootMap.set('xml', xml);
+
+      const sig = yjsSignal<Record<string, any>>(rootMap);
+      const toJsonSpy = vi.spyOn(rootMap, 'toJSON');
+
+      doc.transact(() => {
+        const el = new Y.XmlElement('p');
+        el.insert(0, [new Y.XmlText('hi')]);
+        xml.insert(0, [el]);
+      }, 'remote-peer');
+
+      expect(toJsonSpy).toHaveBeenCalledTimes(1);
+      expect(sig()['xml']).toContain('<p>hi</p>');
+    });
+
+    it('should fall back to getSnapshot on multi-event transactions with array splice and child mutation', () => {
+      const yArray = doc.getArray<Y.Map<any>>('multiEvent');
+      const m0 = new Y.Map<any>();
+      m0.set('v', 'first');
+      const m1 = new Y.Map<any>();
+      m1.set('v', 'second');
+      yArray.insert(0, [m0, m1]);
+
+      const sig = yjsSignal<Array<{ v: string }>>(yArray);
+      const toJsonSpy = vi.spyOn(yArray, 'toJSON');
+
+      doc.transact(() => {
+        const prepended = new Y.Map<any>();
+        prepended.set('v', 'zero');
+        yArray.insert(0, [prepended]);
+        m0.set('v', 'first-edited');
+      }, 'remote-peer');
+
+      expect(toJsonSpy).toHaveBeenCalledTimes(1);
+      expect(sig()).toEqual([{ v: 'zero' }, { v: 'first-edited' }, { v: 'second' }]);
+    });
+
+    it('should fall back to getSnapshot when Y.Text receives a non-string embed delta', () => {
+      const yText = doc.getText('embedText');
+      yText.insert(0, 'abc');
+      const textSig = yjsSignal<string>(yText);
+      const textToJsonSpy = vi.spyOn(yText, 'toJSON');
+
+      doc.transact(() => {
+        yText.insertEmbed(1, { image: 'pic.png' });
+      }, 'remote-peer');
+
+      expect(textToJsonSpy).toHaveBeenCalledTimes(1);
+      expect(textSig()).toBe(yText.toJSON());
+    });
+
+    it('should patch multi-event transactions on disjoint branches without falling back to toJSON()', () => {
+      const rootMap = doc.getMap<any>('disjoint');
+      const items = new Y.Array<number>();
+      items.push([1, 2]);
+      const meta = new Y.Map<any>();
+      meta.set('title', 'v1');
+      rootMap.set('items', items);
+      rootMap.set('meta', meta);
+
+      const sig = yjsSignal<{ items: number[]; meta: { title: string } }>(rootMap);
+      const toJsonSpy = vi.spyOn(rootMap, 'toJSON');
+
+      doc.transact(() => {
+        items.push([3]);
+        meta.set('title', 'v2');
+      }, 'remote-peer');
+
+      expect(toJsonSpy).not.toHaveBeenCalled();
+      expect(sig()).toEqual({ items: [1, 2, 3], meta: { title: 'v2' } });
+    });
+
+    it('should preserve Y.Array and Y.Text CRDT types when reordered with trackBy', () => {
+      const yArray = doc.getArray<any>('reorderedCrdts');
+      const arrA = new Y.Array<string>();
+      arrA.push(['a1']);
+      const txtB = new Y.Text('b-text');
+      const mapC = new Y.Map<any>();
+      mapC.set('id', 'c');
+      yArray.insert(0, [arrA, txtB, mapC]);
+
+      const sig = yjsSignal<any[]>(yArray, {
+        trackBy: (item) =>
+          Array.isArray(item) ? item[0] : typeof item === 'string' ? item : item.id,
+      });
+
+      // Reverse order [2, 1, 0]: LIS picks index 0 (arrA); mapC and txtB are cloned as Y.Map / Y.Text
+      sig.set([{ id: 'c' }, 'b-text', ['a1', 'a2']]);
+
+      expect(yArray.get(0)).toBeInstanceOf(Y.Map);
+      expect(yArray.get(0).get('id')).toBe('c');
+      expect(yArray.get(1)).toBeInstanceOf(Y.Text);
+      expect(yArray.get(1).toString()).toBe('b-text');
+      expect(yArray.get(2)).toBe(arrA);
+      expect(yArray.get(2).toArray()).toEqual(['a1', 'a2']);
+
+      // Move arrA to index 0: LIS is [0, 1] (mapC, txtB); arrA is cloned as Y.Array
+      const currentMapC = yArray.get(0);
+      const currentTxtB = yArray.get(1);
+      sig.set([['a1', 'a2', 'a3'], { id: 'c' }, 'b-text']);
+
+      expect(yArray.get(0)).toBeInstanceOf(Y.Array);
+      expect(yArray.get(0).toArray()).toEqual(['a1', 'a2', 'a3']);
+      expect(yArray.get(1)).toBe(currentMapC);
+      expect(yArray.get(2)).toBe(currentTxtB);
+    });
+
+    it('should fall back to getSnapshot when snapshot shape does not match incoming patch path', () => {
+      const rootMap = doc.getMap<any>('shapeMismatch');
+      const nestedArr = new Y.Array<Y.Map<any>>();
+      const item0 = new Y.Map<any>();
+      item0.set('k', 'v1');
+      nestedArr.push([item0]);
+      rootMap.set('list', nestedArr);
+
+      const sig = yjsSignal<any>(rootMap);
+      const toJsonSpy = vi.spyOn(rootMap, 'toJSON');
+
+      // Detach-style signal mismatch: overwrite signal with incompatible shape via local update on a
+      // nested text/array/map while Yjs still has the original structure, then trigger remote event
+      const yArr = doc.getArray<any>('arrMismatch');
+      yArr.push(['hello']);
+      const arrSig = yjsSignal<any>(yArr, { batching: 0 });
+      const arrToJsonSpy = vi.spyOn(yArr, 'toJSON');
+      // Setting non-array clears yArr; next remote push works cleanly
+      arrSig.set('not-an-array');
+      doc.transact(() => yArr.push(['recovered']), 'remote-peer');
+      expect(arrToJsonSpy).toHaveBeenCalled();
+      expect(arrSig()).toEqual(['recovered']);
+
+      // Setting non-object on Y.Map signal triggers map leaf fallback on remote update
+      const yMapMismatch = doc.getMap<any>('mapMismatch');
+      yMapMismatch.set('a', 1);
+      const mapSig = yjsSignal<any>(yMapMismatch);
+      const mapToJsonSpy = vi.spyOn(yMapMismatch, 'toJSON');
+      mapSig.set('not-an-object');
+      doc.transact(() => yMapMismatch.set('b', 2), 'remote-peer');
+      expect(mapToJsonSpy).toHaveBeenCalled();
+      expect(mapSig()).toEqual({ b: 2 });
+
+      // Setting non-string on Y.Text signal triggers text leaf fallback on remote update
+      const yTextMismatch = doc.getText('textMismatch');
+      yTextMismatch.insert(0, 'hi');
+      const textMismatchSig = yjsSignal<any>(yTextMismatch);
+      const textMismatchSpy = vi.spyOn(yTextMismatch, 'toJSON');
+      textMismatchSig.set(123);
+      doc.transact(() => yTextMismatch.insert(0, '!'), 'remote-peer');
+      expect(textMismatchSpy).toHaveBeenCalled();
+      expect(textMismatchSig()).toBe('!123');
+
+      // Verify nested Y.Text mid-string edit preserves trailing text (cursor < node.length)
+      const yText = doc.getText('midEdit');
+      yText.insert(0, 'abcdef');
+      const textSig = yjsSignal<string>(yText);
+      doc.transact(() => {
+        yText.delete(1, 2);
+        yText.insert(1, 'XY');
+      }, 'remote-peer');
+      expect(textSig()).toBe('aXYdef');
+      expect(sig()).toEqual({ list: [{ k: 'v1' }] });
+      expect(toJsonSpy).not.toHaveBeenCalled();
+    });
+  });
 });
