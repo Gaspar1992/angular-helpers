@@ -1020,6 +1020,43 @@ describe('EntityStore Hardening & Ergonomics', () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(mockTransport.write).toHaveBeenCalledTimes(5);
     });
+
+    it('should bump version and trigger persistence when setAll([]) is called', async () => {
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'set_all_empty_store',
+          }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      let listEvaluations = 0;
+      const derivedList = computed(() => {
+        listEvaluations++;
+        return store.list();
+      });
+      expect(derivedList()).toEqual([]);
+      expect(listEvaluations).toBe(1);
+
+      store.setAll([]);
+      expect(derivedList()).toEqual([]);
+      expect(listEvaluations).toBe(2);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(mockTransport.write).toHaveBeenCalledTimes(1);
+      expect(mockTransport.write).toHaveBeenCalledWith('set_all_empty_store', [], undefined);
+    });
   });
 
   describe('Compile-time Type Safety', () => {

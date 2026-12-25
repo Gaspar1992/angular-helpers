@@ -140,17 +140,7 @@ export class EntityStore<Id, Entity> {
   setOne(entity: Entity): void {
     const id = this._idResolver(entity);
     const secureEntity = Object.freeze({ ...entity });
-
-    this._rawMap.set(id, secureEntity);
-    this.markDirty(id);
-    this._version.update((v) => v + 1);
-
-    const sig = this.getOrPromoteSignal(id);
-    if (sig) {
-      sig.set(secureEntity);
-    }
-
-    this.triggerPersist();
+    this.commitEntries([[id, secureEntity]]);
   }
 
   /**
@@ -159,21 +149,10 @@ export class EntityStore<Id, Entity> {
   setMany(entities: ReadonlyArray<Entity>): void {
     if (entities.length === 0) return;
 
-    for (const entity of entities) {
-      const id = this._idResolver(entity);
-      const secureEntity = Object.freeze({ ...entity });
-
-      this._rawMap.set(id, secureEntity);
-      this.markDirty(id);
-
-      const sig = this.getOrPromoteSignal(id);
-      if (sig) {
-        sig.set(secureEntity);
-      }
-    }
-
-    this._version.update((v) => v + 1);
-    this.triggerPersist();
+    const entries = entities.map(
+      (entity) => [this._idResolver(entity), Object.freeze({ ...entity })] as const,
+    );
+    this.commitEntries(entries);
   }
 
   /**
@@ -201,18 +180,7 @@ export class EntityStore<Id, Entity> {
       this._deletedIds.clear();
     }
 
-    for (const [id, secureEntity] of nextEntries.entries()) {
-      this._rawMap.set(id, secureEntity);
-      this.markDirty(id);
-
-      const sig = this.getOrPromoteSignal(id);
-      if (sig) {
-        sig.set(secureEntity);
-      }
-    }
-
-    this._version.update((v) => v + 1);
-    this.triggerPersist();
+    this.commitEntries(nextEntries.entries());
   }
 
   /**
@@ -231,32 +199,7 @@ export class EntityStore<Id, Entity> {
    * Updates multiple existing entities atomically with a single version bump and persistence write
    */
   updateMany(updates: ReadonlyArray<EntityUpdate<Id, Entity>>): void {
-    if (updates.length === 0) return;
-
-    const staged = new Map<Id, Entity>();
-    for (const { id, updater } of updates) {
-      const current = staged.has(id) ? staged.get(id) : this._rawMap.get(id);
-      if (!current) continue;
-
-      const next = updater(current);
-      this.assertUnchangedId(id, next, 'updateMany');
-      staged.set(id, Object.freeze({ ...next }));
-    }
-
-    if (staged.size === 0) return;
-
-    for (const [id, secureEntity] of staged.entries()) {
-      this._rawMap.set(id, secureEntity);
-      this.markDirty(id);
-
-      const sig = this.getOrPromoteSignal(id);
-      if (sig) {
-        sig.set(secureEntity);
-      }
-    }
-
-    this._version.update((v) => v + 1);
-    this.triggerPersist();
+    this.applyStagedBatch(updates, 'updateMany', (current, { updater }) => updater(current));
   }
 
   /**
@@ -275,32 +218,10 @@ export class EntityStore<Id, Entity> {
    * Applies partial patches to multiple existing entities atomically with a single version bump and persistence write
    */
   patchMany(patches: ReadonlyArray<EntityPatch<Id, Entity>>): void {
-    if (patches.length === 0) return;
-
-    const staged = new Map<Id, Entity>();
-    for (const { id, changes } of patches) {
-      const current = staged.has(id) ? staged.get(id) : this._rawMap.get(id);
-      if (!current) continue;
-
-      const next = { ...current, ...changes };
-      this.assertUnchangedId(id, next, 'patchMany');
-      staged.set(id, Object.freeze({ ...next }));
-    }
-
-    if (staged.size === 0) return;
-
-    for (const [id, secureEntity] of staged.entries()) {
-      this._rawMap.set(id, secureEntity);
-      this.markDirty(id);
-
-      const sig = this.getOrPromoteSignal(id);
-      if (sig) {
-        sig.set(secureEntity);
-      }
-    }
-
-    this._version.update((v) => v + 1);
-    this.triggerPersist();
+    this.applyStagedBatch(patches, 'patchMany', (current, { changes }) => ({
+      ...current,
+      ...changes,
+    }));
   }
 
   /**
@@ -379,6 +300,43 @@ export class EntityStore<Id, Entity> {
     this._entitySignals.clear();
 
     this.triggerPersist();
+  }
+
+  private commitEntries(entries: Iterable<readonly [Id, Entity]>): void {
+    for (const [id, secureEntity] of entries) {
+      this._rawMap.set(id, secureEntity);
+      this.markDirty(id);
+
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    this._version.update((v) => v + 1);
+    this.triggerPersist();
+  }
+
+  private applyStagedBatch<Item extends { readonly id: Id }>(
+    items: ReadonlyArray<Item>,
+    operation: string,
+    transform: (current: Entity, item: Item) => Entity,
+  ): void {
+    if (items.length === 0) return;
+
+    const staged = new Map<Id, Entity>();
+    for (const item of items) {
+      const current = staged.has(item.id) ? staged.get(item.id) : this._rawMap.get(item.id);
+      if (!current) continue;
+
+      const next = transform(current, item);
+      this.assertUnchangedId(item.id, next, operation);
+      staged.set(item.id, Object.freeze({ ...next }));
+    }
+
+    if (staged.size === 0) return;
+
+    this.commitEntries(staged.entries());
   }
 
   private markDirty(id: Id): void {
