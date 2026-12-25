@@ -2,10 +2,11 @@ import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
+import { sortApiEntries } from './api-explorer.models';
 import { ApiExplorerComponent } from './api-explorer.component';
 
 describe('ApiExplorerComponent', () => {
@@ -63,6 +64,10 @@ describe('ApiExplorerComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('lists all documented APIs for Angular v22 by default with 9 package filter chips', () => {
     setup();
     const el = fixture.nativeElement as HTMLElement;
@@ -96,6 +101,7 @@ describe('ApiExplorerComponent', () => {
   });
 
   it('filters by multi-select packages, FN/EXP toggles, keyword search, and updates URL with queryParamsHandling merge', () => {
+    vi.useFakeTimers();
     setup();
     const el = fixture.nativeElement as HTMLElement;
 
@@ -124,16 +130,26 @@ describe('ApiExplorerComponent', () => {
         .every((e) => e.packageId === 'core' || e.packageId === 'browser-web-apis'),
     ).toBe(true);
 
+    navigateSpy.mockClear();
+    announceMock.mockClear();
+
     // Search for injectResizeObserver (matches fnVersion.name on Resize Observer)
     const searchInput = el.querySelector('[data-testid="api-explorer-search"]') as HTMLInputElement;
     searchInput.value = 'injectResizeObserver';
     searchInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
+    // Local filtering updates synchronously before the debounce window settles
     const entries = fixture.componentInstance.filteredEntries();
     expect(entries.length).toBe(1);
     expect(entries[0].route).toBe('/docs/browser-web-apis/resize-observer');
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(announceMock).not.toHaveBeenCalled();
 
+    // After the debounce window settles, URL sync and live announcement fire once
+    vi.advanceTimersByTime(250);
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
     expect(navigateSpy).toHaveBeenLastCalledWith(
       [],
       expect.objectContaining({
@@ -149,6 +165,7 @@ describe('ApiExplorerComponent', () => {
       }),
     );
 
+    expect(announceMock).toHaveBeenCalledTimes(1);
     expect(announceMock).toHaveBeenCalledWith(expect.stringContaining('Showing 1 of'));
   });
 
@@ -200,5 +217,128 @@ describe('ApiExplorerComponent', () => {
 
     expect(fixture.componentInstance.filteredEntries().length).toBe(0);
     expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeTruthy();
+  });
+
+  it('updates filteredEntries synchronously on each of 10 rapid keystrokes while debouncing Router.navigate and LiveAnnouncerService.announce to 1 settled call', () => {
+    vi.useFakeTimers();
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector('[data-testid="api-explorer-search"]') as HTMLInputElement;
+
+    const target = 'visibility';
+    const countsPerKeystroke: number[] = [];
+
+    for (let i = 1; i <= target.length; i++) {
+      searchInput.value = target.slice(0, i);
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      countsPerKeystroke.push(fixture.componentInstance.filteredEntries().length);
+      vi.advanceTimersByTime(30);
+    }
+
+    // Immediate filtering on each keystroke, narrowing down to the final matches
+    expect(countsPerKeystroke.length).toBe(10);
+    expect(countsPerKeystroke[0]).toBeLessThanOrEqual(totalV22Apis);
+    expect(countsPerKeystroke[countsPerKeystroke.length - 1]).toBeGreaterThan(0);
+    expect(countsPerKeystroke[countsPerKeystroke.length - 1]).toBeLessThan(countsPerKeystroke[0]);
+
+    // Neither Router.navigate nor LiveAnnouncerService.announce has fired during rapid typing
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(announceMock).not.toHaveBeenCalled();
+
+    // Advance past the debounce window
+    vi.advanceTimersByTime(250);
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: {
+          q: 'visibility',
+          pkg: null,
+          fn: null,
+          exp: null,
+          sort: null,
+        },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+    expect(announceMock).toHaveBeenCalledTimes(1);
+    expect(announceMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Showing ${countsPerKeystroke[countsPerKeystroke.length - 1]} of ${totalV22Apis}`,
+      ),
+    );
+  });
+
+  it('cancels pending search debounce timers on discrete filter actions and component destroy', () => {
+    vi.useFakeTimers();
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector('[data-testid="api-explorer-search"]') as HTMLInputElement;
+
+    // Start typing, then immediately toggle FN before debounce settles
+    searchInput.value = 'vis';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    const fnBtn = el.querySelector('[data-testid="api-toggle-fn"]') as HTMLButtonElement;
+    fnBtn.click();
+    fixture.detectChanges();
+
+    // Immediate sync with both q=vis and fn=1; no stale second navigation after timer elapses
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ q: 'vis', fn: '1' }),
+      }),
+    );
+
+    vi.advanceTimersByTime(300);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+
+    // Start typing again, then destroy component before debounce settles
+    navigateSpy.mockClear();
+    announceMock.mockClear();
+    searchInput.value = 'visibility';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.destroy();
+
+    vi.advanceTimersByTime(300);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(announceMock).not.toHaveBeenCalled();
+  });
+
+  it('runs 0 localeCompare calls when query changes without sortBy changes while preserving exact sort order across sort modes', () => {
+    setup();
+    const cmp = fixture.componentInstance;
+
+    // Warm up initial sortedEntries() and filteredEntries()
+    expect(cmp.filteredEntries().length).toBe(totalV22Apis);
+
+    const localeCompareSpy = vi.spyOn(String.prototype, 'localeCompare');
+    const target = 'visibility';
+    for (let i = 1; i <= target.length; i++) {
+      cmp.query.set(target.slice(0, i));
+      cmp.filteredEntries();
+    }
+    expect(localeCompareSpy).not.toHaveBeenCalled();
+    localeCompareSpy.mockRestore();
+
+    // Verify exact sort order matches sortApiEntries for package, az, and section modes
+    cmp.query.set('observer');
+    for (const sortMode of ['package', 'az', 'section'] as const) {
+      cmp.sortBy.set(sortMode);
+      const actualIds = cmp.filteredEntries().map((e) => e.id);
+      const expectedIds = sortApiEntries(
+        cmp.allEntries().filter((e) => e.searchHaystack.includes('observer')),
+        sortMode,
+      ).map((e) => e.id);
+      expect(actualIds).toEqual(expectedIds);
+    }
   });
 });

@@ -99,5 +99,20 @@ describe('DocsHistoryService', () => {
       routerEvents$.next(new NavigationEnd(2, '/home', '/home'));
       expect(service.history()).toEqual(['/docs/core/worker-pool']);
     });
+
+    it('should not allocate a new history array or emit signal updates on query-only NavigationEnd for the current top path', () => {
+      routerEvents$.next(new NavigationEnd(1, '/docs/api', '/docs/api'));
+      const initialRef = service.history();
+      expect(initialRef).toEqual(['/docs/api']);
+
+      const updateSpy = vi.spyOn(service.history, 'update');
+
+      routerEvents$.next(new NavigationEnd(2, '/docs/api?q=v', '/docs/api?q=v'));
+      routerEvents$.next(new NavigationEnd(3, '/docs/api?q=vis', '/docs/api?q=vis'));
+      service.addToHistory('/docs/api?q=visibility');
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(service.history()).toBe(initialRef);
+    });
   });
 });

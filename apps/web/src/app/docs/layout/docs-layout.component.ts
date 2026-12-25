@@ -1010,8 +1010,13 @@ export class DocsLayoutComponent {
       const path = pathWithQuery.split('?')[0];
       const rawFragment = hashIdx === -1 ? null : url.slice(hashIdx + 1);
       const fragment = rawFragment ? this.decodeFragment(rawFragment) : null;
-      const pathChanged = this.lastUrlPath !== null && this.lastUrlPath !== path;
+      const isInitialLoad = this.lastUrlPath === null;
+      const pathChanged = !isInitialLoad && this.lastUrlPath !== path;
       this.lastUrlPath = path;
+
+      if (!isInitialLoad && !pathChanged && !fragment) {
+        return;
+      }
 
       // Wait for DOM update after navigation
       queueMicrotask(() => {
