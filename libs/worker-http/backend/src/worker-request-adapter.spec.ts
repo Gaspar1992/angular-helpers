@@ -349,6 +349,135 @@ describe('toHttpProgressEvent', () => {
       partialText: 'hello',
     });
   });
+
+  it('accumulates partialTextDelta into cumulative partialText using the provided buffer', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    const ev1 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, total: 15, partialTextDelta: 'Hello' },
+      req,
+      buffer,
+    );
+    const ev2 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 7, total: 15, partialTextDelta: '' },
+      req,
+      buffer,
+    );
+    const ev3 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 15, total: 15, partialTextDelta: ' 🌍!' },
+      req,
+      buffer,
+    );
+
+    expect(ev1).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      total: 15,
+      partialText: 'Hello',
+    });
+    expect(ev2).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 7,
+      total: 15,
+      partialText: 'Hello',
+    });
+    expect(ev3).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 15,
+      total: 15,
+      partialText: 'Hello 🌍!',
+    });
+
+    // Without a buffer, partialTextDelta maps directly to partialText
+    expect(
+      toHttpProgressEvent({ kind: 'download-progress', loaded: 5, partialTextDelta: 'Hello' }, req),
+    ).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      partialText: 'Hello',
+    });
+  });
+
+  it('resets the accumulated partialText buffer on sent and response-header events', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, partialTextDelta: 'stale' },
+      req,
+      buffer,
+    );
+    expect(buffer.text).toBe('stale');
+
+    // Reset via 'sent'
+    toHttpProgressEvent({ kind: 'sent' }, req, buffer);
+    expect(buffer.text).toBe('');
+
+    const afterSent = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 4, partialTextDelta: 'try2' },
+      req,
+      buffer,
+    );
+    expect(afterSent).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 4,
+      partialText: 'try2',
+    });
+
+    // Reset via 'response-header'
+    toHttpProgressEvent(
+      {
+        kind: 'response-header',
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        url: baseUrl,
+      },
+      req,
+      buffer,
+    );
+    expect(buffer.text).toBe('');
+
+    const afterHeader = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 4, partialTextDelta: 'try3' },
+      req,
+      buffer,
+    );
+    expect(afterHeader).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 4,
+      partialText: 'try3',
+    });
+  });
+
+  it('preserves backward-compatible legacy partialText pass-through when partialTextDelta is absent', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    const ev1 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, partialText: 'hello' },
+      req,
+      buffer,
+    );
+    const ev2 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 11, partialText: 'hello world' },
+      req,
+      buffer,
+    );
+
+    expect(ev1).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      partialText: 'hello',
+    });
+    expect(ev2).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 11,
+      partialText: 'hello world',
+    });
+    expect(buffer.text).toBe('hello world');
+  });
 });
 
 // ---------------------------------------------------------------------------

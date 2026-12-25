@@ -169,16 +169,21 @@ async function readStreamedBody(
         break;
       }
       if (value) {
-        chunks.push(value);
+        if (!textDecoder) {
+          chunks.push(value);
+        }
         loaded += value.byteLength;
-        if (textDecoder) {
-          partialText += textDecoder.decode(value, { stream: true });
+        const partialTextDelta = textDecoder
+          ? textDecoder.decode(value, { stream: true })
+          : undefined;
+        if (partialTextDelta !== undefined) {
+          partialText += partialTextDelta;
         }
         const progressEvent: SerializableDownloadProgressEvent = {
           kind: 'download-progress',
           loaded,
           ...(total !== undefined ? { total } : {}),
-          ...(textDecoder ? { partialText } : {}),
+          ...(partialTextDelta !== undefined ? { partialTextDelta } : {}),
         };
         onEvent(progressEvent);
       }
@@ -190,6 +195,13 @@ async function readStreamedBody(
     } catch {
       // Reader may already be released or cancelled
     }
+  }
+
+  if (textDecoder) {
+    return {
+      body: partialText + textDecoder.decode(),
+      ok: isOkStatus,
+    };
   }
 
   const combined = new Uint8Array(loaded);
@@ -205,11 +217,6 @@ async function readStreamedBody(
     case 'blob':
       return {
         body: new Blob([combined], { type: response.headers.get('content-type') || '' }),
-        ok: isOkStatus,
-      };
-    case 'text':
-      return {
-        body: textDecoder ? partialText + textDecoder.decode() : new TextDecoder().decode(combined),
         ok: isOkStatus,
       };
     default: {

@@ -208,13 +208,20 @@ export function isSerializableProgressEvent(value: unknown): value is Serializab
 export function toHttpProgressEvent(
   event: SerializableProgressEvent,
   req: HttpRequest<unknown>,
+  partialTextBuffer?: { text: string },
 ): HttpEvent<unknown> {
   switch (event.kind) {
     case 'sent': {
+      if (partialTextBuffer) {
+        partialTextBuffer.text = '';
+      }
       const sentEvent: HttpSentEvent = { type: HttpEventType.Sent };
       return sentEvent;
     }
     case 'response-header':
+      if (partialTextBuffer) {
+        partialTextBuffer.text = '';
+      }
       return new HttpHeaderResponse({
         headers: toHttpHeaders(event.headers),
         status: event.status,
@@ -222,11 +229,26 @@ export function toHttpProgressEvent(
         url: event.url || req.urlWithParams,
       });
     case 'download-progress': {
+      let partialText: string | undefined;
+      if (event.partialTextDelta !== undefined) {
+        if (partialTextBuffer) {
+          partialTextBuffer.text += event.partialTextDelta;
+          partialText = partialTextBuffer.text;
+        } else {
+          partialText = event.partialTextDelta;
+        }
+      } else if (event.partialText !== undefined) {
+        if (partialTextBuffer) {
+          partialTextBuffer.text = event.partialText;
+        }
+        partialText = event.partialText;
+      }
+
       const progressEvent: HttpDownloadProgressEvent = {
         type: HttpEventType.DownloadProgress,
         loaded: event.loaded,
         ...(event.total !== undefined ? { total: event.total } : {}),
-        ...(event.partialText !== undefined ? { partialText: event.partialText } : {}),
+        ...(partialText !== undefined ? { partialText } : {}),
       };
       return progressEvent;
     }

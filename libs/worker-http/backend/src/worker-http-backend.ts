@@ -267,10 +267,12 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
         ? { signal, timeout: timeout ?? undefined }
         : undefined;
 
+    const partialTextBuffer = { text: '' };
+
     return transport.execute(payload, executeOptions).pipe(
       map((msg): HttpEvent<unknown> => {
         if (isSerializableProgressEvent(msg)) {
-          return toHttpProgressEvent(msg, req);
+          return toHttpProgressEvent(msg, req, partialTextBuffer);
         }
         const res = msg as SerializableResponse;
         const isOk = res.ok ?? (res.status >= 200 && res.status < 300);
