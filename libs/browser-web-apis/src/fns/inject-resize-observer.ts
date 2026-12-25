@@ -32,8 +32,6 @@ export function injectResizeObserver(
       initialValue: () => null,
       isSupported: isResizeObserverSupported,
       createStream: (el) => resizeObserverStream(el, streamOpts),
-      debounceMs: observerOptions.debounceMs,
-      throttleMs: observerOptions.throttleMs,
       immediate,
     });
 
