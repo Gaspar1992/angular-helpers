@@ -1,13 +1,9 @@
-import { isPlatformBrowser, isPlatformServer } from '@angular/common';
 import {
   assertInInjectionContext,
   computed,
-  DestroyRef,
-  effect,
   inject,
   linkedSignal,
   makeStateKey,
-  PLATFORM_ID,
   resource,
   signal,
   TransferState,
@@ -15,17 +11,13 @@ import {
   type ResourceStatus,
   type Signal,
 } from '@angular/core';
-import { resolveStorageTransport } from '../utils/resolve-transport';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
 import {
   applyMergeDefaults,
   applyStorageKeyPrefix,
   decodeFromTransport,
   encodeForTransport,
-  resolveIncomingStorageValue,
-  shouldEnableCrossTabSync,
-  toTransportOptions,
 } from '../utils/storage-codec';
+import { bindCrossTabSync, resolveStorageContext } from '../utils/storage-primitive-helpers';
 import type { StorageTransport } from '../services/storage-transport';
 import type { StorageSignalOptions } from '../interfaces/storage.types';
 
@@ -154,16 +146,20 @@ export function storageResource<T, R = void>(
 ): StorageResourceRef<T> {
   assertInInjectionContext(storageResource);
 
-  const activeTransport = resolveStorageTransport({
-    transport: options.transport,
-    ssrInMemory: true,
-  });
-  const logger = resolveStorageLogger();
+  const ctx = resolveStorageContext(
+    { storageType: options.storageType ?? 'local', ...options.storageOptions },
+    { transport: options.transport, ssrInMemory: true },
+  );
+  const {
+    resolvedOptions: storageOpts,
+    transportOptions: transportOpts,
+    isBrowser,
+    isServer,
+    transport: activeTransport,
+    logger,
+  } = ctx;
   const useTransferState = options.transferState === true;
   const transferState = useTransferState ? inject(TransferState, { optional: true }) : null;
-  const platformId = inject(PLATFORM_ID);
-  const isServer = isPlatformServer(platformId);
-  const isBrowser = isPlatformBrowser(platformId);
 
   const writeTransferState = (resolvedKey: string, value: T | undefined): void => {
     if (!transferState || !isServer || value === undefined) {
@@ -183,18 +179,6 @@ export function storageResource<T, R = void>(
     }
   };
 
-  const { injector: _ignoredInjector, ...restStorageOptions } = options.storageOptions ?? {};
-  const storageOpts: StorageSignalOptions<T> = {
-    storageType: options.storageType ?? 'local',
-    serializer: restStorageOptions.serializer ?? 'json',
-    ...restStorageOptions,
-  };
-  const transportOpts = toTransportOptions(storageOpts);
-  const crossTabEnabled = shouldEnableCrossTabSync(
-    storageOpts.storageType,
-    storageOpts.crossTabSync,
-    isBrowser,
-  );
   const strategy = options.strategy ?? (options.loader ? 'stale-while-revalidate' : 'cache-first');
   const persistingError = signal<Error | null>(null);
   const revalidatedValue = signal<T | undefined>(undefined);
@@ -380,37 +364,18 @@ export function storageResource<T, R = void>(
   };
 
   // Cross-tab synchronization (reactive to dynamic key functions)
-  if (crossTabEnabled && activeTransport.onChange) {
-    const destroyRef = inject(DestroyRef);
-    let currentUnsub: (() => void) | undefined;
-    effect((onCleanup) => {
-      const currentReq = requestFn ? requestFn() : (undefined as unknown as R);
-      const key = resolvePrefixedKey(currentReq);
-      currentUnsub?.();
-      currentUnsub = activeTransport.onChange!<unknown>(
-        key,
-        (remoteVal) => {
-          const result = resolveIncomingStorageValue(
-            remoteVal,
-            options.defaultValue as T,
-            storageOpts,
-            () => {
-              logger.warn(
-                `[storageResource] Schema drift detected for key: ${key}. Cross-tab data failed validation.`,
-              );
-            },
-          );
-          optimisticValue.set(result.value);
-        },
-        transportOpts,
-      );
-      onCleanup(() => {
-        currentUnsub?.();
-        currentUnsub = undefined;
-      });
-    });
-    destroyRef.onDestroy(() => currentUnsub?.());
-  }
+  bindCrossTabSync(ctx, {
+    key:
+      typeof options.key === 'function'
+        ? () => resolvePrefixedKey(requestFn ? requestFn() : (undefined as unknown as R))
+        : resolvePrefixedKey(undefined as unknown as R),
+    defaultValue: options.defaultValue as T,
+    onValue: (value) => optimisticValue.set(value),
+    onDrift: (targetKey) =>
+      logger.warn(
+        `[storageResource] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
+      ),
+  });
 
   const combinedError = computed<Error | null>(() => {
     const writeErr = persistingError();

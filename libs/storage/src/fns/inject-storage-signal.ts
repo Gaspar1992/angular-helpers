@@ -1,26 +1,16 @@
-import { isPlatformBrowser } from '@angular/common';
-import {
-  inject,
-  signal,
-  effect,
-  untracked,
-  DestroyRef,
-  PLATFORM_ID,
-  type Signal,
-} from '@angular/core';
+import { signal, effect, untracked, type Signal } from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
-import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
-import { resolveStorageTransport } from '../utils/resolve-transport';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
 import {
   applyMergeDefaults,
   applyStorageKeyPrefix,
   decodeFromTransport,
   encodeForTransport,
-  resolveIncomingStorageValue,
-  shouldEnableCrossTabSync,
-  toTransportOptions,
 } from '../utils/storage-codec';
+import {
+  bindCrossTabSync,
+  createGenerationGuardedWriter,
+  resolveStorageContext,
+} from '../utils/storage-primitive-helpers';
 import type { StorageSignalOptions, StorageSignal } from '../interfaces/storage.types';
 
 function deepEqual(
@@ -123,21 +113,9 @@ export function injectStorageSignal<T>(
   defaultValue: T,
   options: StorageSignalOptions<T> = {},
 ): StorageSignal<T> {
-  const { injector, ...storageOptions } = options;
-
-  return assertInjector(injectStorageSignal, injector, () => {
-    const resolvedOptions: WorkerStorageSignalOptions<T> = {
-      storageType: 'local',
-      serializer: 'json',
-      ...storageOptions,
-    };
-    const transportOptions = toTransportOptions(resolvedOptions);
-    const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-    const crossTabEnabled = shouldEnableCrossTabSync(
-      resolvedOptions.storageType,
-      resolvedOptions.crossTabSync,
-      isBrowser,
-    );
+  return assertInjector(injectStorageSignal, options.injector, () => {
+    const ctx = resolveStorageContext(options);
+    const { resolvedOptions, transportOptions, transport, logger } = ctx;
     const isAsync =
       resolvedOptions.storageType === 'indexeddb' || resolvedOptions.storageType === 'cacheapi';
 
@@ -146,36 +124,19 @@ export function injectStorageSignal<T>(
     });
     const loadingSignal = signal<boolean>(isAsync);
     const errorSignal = signal<Error | null>(null);
-    let writeGeneration = 0;
 
     // Extract original signal method immediately to prevent TDZ and duplicate writes on initial load
     const originalSet = dataSignal.set.bind(dataSignal);
-
-    const transport = resolveStorageTransport();
-    const logger = resolveStorageLogger();
+    const writer = createGenerationGuardedWriter('injectStorageSignal', ctx, errorSignal);
     const resolveKey = (): string =>
       applyStorageKeyPrefix(
         typeof key === 'function' ? untracked(key) : key,
         resolvedOptions.prefix,
       );
 
-    const handleIncomingChange = (targetKey: string, rawValue: unknown): void => {
-      const result = resolveIncomingStorageValue(rawValue, defaultValue, resolvedOptions, () => {
-        const driftError = new Error(
-          `[injectStorageSignal] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
-        );
-        logger.warn(driftError.message);
-        errorSignal.set(driftError);
-      });
-      if (result.valid) {
-        errorSignal.set(null);
-      }
-      originalSet(result.value);
-    };
-
     const loadKey = (rawKey: string): void => {
       const currentKey = applyStorageKeyPrefix(rawKey, resolvedOptions.prefix);
-      const loadGeneration = ++writeGeneration;
+      const loadGeneration = writer.nextGeneration();
       if (isAsync) {
         loadingSignal.set(true);
       }
@@ -183,7 +144,7 @@ export function injectStorageSignal<T>(
       transport
         .read<unknown>(currentKey, transportOptions)
         .then((raw) => {
-          if (writeGeneration !== loadGeneration) {
+          if (!writer.isCurrentGeneration(loadGeneration)) {
             loadingSignal.set(false);
             return;
           }
@@ -218,7 +179,7 @@ export function injectStorageSignal<T>(
           loadingSignal.set(false);
         })
         .catch((error) => {
-          if (writeGeneration !== loadGeneration) {
+          if (!writer.isCurrentGeneration(loadGeneration)) {
             return;
           }
           errorSignal.set(error instanceof Error ? error : new Error(String(error)));
@@ -227,88 +188,62 @@ export function injectStorageSignal<T>(
     };
 
     if (typeof key === 'function') {
-      effect((onCleanup) => {
-        const currentRawKey = key();
-        const currentKey = applyStorageKeyPrefix(currentRawKey, resolvedOptions.prefix);
-        loadKey(currentRawKey);
-        if (crossTabEnabled && transport.onChange) {
-          const unsubscribe = transport.onChange<unknown>(
-            currentKey,
-            (newValue) => handleIncomingChange(currentKey, newValue),
-            transportOptions,
-          );
-          onCleanup(() => unsubscribe());
-        }
+      effect(() => {
+        loadKey(key());
       });
     } else {
-      const prefixedKey = applyStorageKeyPrefix(key, resolvedOptions.prefix);
       loadKey(key);
-      if (crossTabEnabled && transport.onChange) {
-        const unsubscribe = transport.onChange<unknown>(
-          prefixedKey,
-          (newValue) => handleIncomingChange(prefixedKey, newValue),
-          transportOptions,
-        );
-        inject(DestroyRef).onDestroy(() => unsubscribe());
-      }
     }
 
-    const persist = (targetKey: string, newData: T, generation: number) => {
-      const encoded = encodeForTransport(newData, resolvedOptions.serializer);
-      transport.write(targetKey, encoded, transportOptions).catch((err) => {
-        logger.error(`[injectStorageSignal] Error writing key: ${targetKey}`, err);
-        if (writeGeneration === generation) {
-          errorSignal.set(err instanceof Error ? err : new Error(String(err)));
+    bindCrossTabSync(ctx, {
+      key:
+        typeof key === 'function'
+          ? () => applyStorageKeyPrefix(key(), resolvedOptions.prefix)
+          : applyStorageKeyPrefix(key, resolvedOptions.prefix),
+      defaultValue,
+      onValue: (value, result) => {
+        if (result.valid) {
+          errorSignal.set(null);
         }
-      });
-    };
+        originalSet(value);
+      },
+      onDrift: (targetKey) => {
+        const driftError = new Error(
+          `[injectStorageSignal] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
+        );
+        logger.warn(driftError.message);
+        errorSignal.set(driftError);
+      },
+    });
 
     const remove = async (): Promise<void> => {
       const targetKey = resolveKey();
-      const generation = ++writeGeneration;
+      const generation = writer.nextGeneration();
       errorSignal.set(null);
       originalSet(defaultValue);
-      try {
-        await transport.delete(targetKey, transportOptions);
-      } catch (err) {
-        logger.error(`[injectStorageSignal] Error deleting key: ${targetKey}`, err);
-        if (writeGeneration === generation) {
-          errorSignal.set(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
+      await writer.deleteKey(targetKey, generation);
     };
 
-    const customSignal = dataSignal as unknown as StorageSignal<T>;
-
-    customSignal.set = (newValue: T) => {
-      if (resolvedOptions.removeOnNull && (newValue === null || newValue === undefined)) {
-        void remove();
-        return;
-      }
-      const current = untracked(dataSignal);
-      const generation = ++writeGeneration;
-      errorSignal.set(null);
-      if (safeEqual(current, newValue)) {
-        return;
-      }
-      originalSet(newValue);
-      persist(resolveKey(), newValue, generation);
-    };
-
-    customSignal.update = (updater: (value: T) => T) => {
-      const current = untracked(dataSignal);
-      const next = updater(current);
+    const applyWrite = (next: T, current = untracked(dataSignal)): void => {
       if (resolvedOptions.removeOnNull && (next === null || next === undefined)) {
         void remove();
         return;
       }
-      const generation = ++writeGeneration;
+      const generation = writer.nextGeneration();
       errorSignal.set(null);
       if (safeEqual(current, next)) {
         return;
       }
       originalSet(next);
-      persist(resolveKey(), next, generation);
+      writer.persist(resolveKey(), next, generation);
+    };
+
+    const customSignal = dataSignal as unknown as StorageSignal<T>;
+
+    customSignal.set = (newValue: T) => applyWrite(newValue);
+    customSignal.update = (updater: (value: T) => T) => {
+      const current = untracked(dataSignal);
+      applyWrite(updater(current), current);
     };
 
     customSignal.remove = remove;

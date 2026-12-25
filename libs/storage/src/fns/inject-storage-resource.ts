@@ -1,27 +1,16 @@
-import { isPlatformBrowser } from '@angular/common';
-import {
-  inject,
-  signal,
-  effect,
-  untracked,
-  DestroyRef,
-  PLATFORM_ID,
-  resource,
-  type Signal,
-} from '@angular/core';
+import { signal, untracked, resource, type Signal } from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
-import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
-import { resolveStorageTransport } from '../utils/resolve-transport';
-import { resolveStorageLogger } from '../tokens/storage.tokens';
 import {
   applyMergeDefaults,
   applyStorageKeyPrefix,
   decodeFromTransport,
   encodeForTransport,
-  resolveIncomingStorageValue,
-  shouldEnableCrossTabSync,
-  toTransportOptions,
 } from '../utils/storage-codec';
+import {
+  bindCrossTabSync,
+  createGenerationGuardedWriter,
+  resolveStorageContext,
+} from '../utils/storage-primitive-helpers';
 import type { StorageSignalOptions, StorageResource } from '../interfaces/storage.types';
 
 /**
@@ -38,23 +27,9 @@ export function injectStorageResource<T>(
   defaultValue: T,
   options: StorageSignalOptions<T> = {},
 ): StorageResource<T> {
-  const { injector, ...storageOptions } = options;
-
-  return assertInjector(injectStorageResource, injector, () => {
-    const resolvedOptions: WorkerStorageSignalOptions<T> = {
-      storageType: 'local',
-      serializer: 'json',
-      ...storageOptions,
-    };
-    const transportOptions = toTransportOptions(resolvedOptions);
-    const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-    const crossTabEnabled = shouldEnableCrossTabSync(
-      resolvedOptions.storageType,
-      resolvedOptions.crossTabSync,
-      isBrowser,
-    );
-    const transport = resolveStorageTransport();
-    const logger = resolveStorageLogger();
+  return assertInjector(injectStorageResource, options.injector, () => {
+    const ctx = resolveStorageContext(options);
+    const { resolvedOptions, transportOptions, transport, logger } = ctx;
     const resolveKey = (): string =>
       applyStorageKeyPrefix(
         typeof key === 'function' ? untracked(key) : key,
@@ -86,32 +61,14 @@ export function injectStorageResource<T>(
     });
 
     const writeErrorSignal = signal<Error | null>(null);
-    let writeGeneration = 0;
-
-    const persist = (targetKey: string, newData: T | undefined, generation: number) => {
-      const encoded =
-        newData === undefined ? undefined : encodeForTransport(newData, resolvedOptions.serializer);
-      transport.write(targetKey, encoded, transportOptions).catch((err) => {
-        logger.error(`[injectStorageResource] Error writing key: ${targetKey}`, err);
-        if (writeGeneration === generation) {
-          writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    };
+    const writer = createGenerationGuardedWriter('injectStorageResource', ctx, writeErrorSignal);
 
     const remove = async (): Promise<void> => {
       const targetKey = resolveKey();
-      const generation = ++writeGeneration;
+      const generation = writer.nextGeneration();
       writeErrorSignal.set(null);
       res.update(() => defaultValue);
-      try {
-        await transport.delete(targetKey, transportOptions);
-      } catch (err) {
-        logger.error(`[injectStorageResource] Error deleting key: ${targetKey}`, err);
-        if (writeGeneration === generation) {
-          writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
+      await writer.deleteKey(targetKey, generation);
     };
 
     const set = (newValue: T | undefined) => {
@@ -119,62 +76,39 @@ export function injectStorageResource<T>(
         void remove();
         return;
       }
-      const generation = ++writeGeneration;
+      const generation = writer.nextGeneration();
       writeErrorSignal.set(null);
-      persist(resolveKey(), newValue, generation);
+      writer.persist(resolveKey(), newValue, generation);
       res.update(() => newValue);
     };
 
     const update = (updater: (current: T | undefined) => T | undefined) => {
-      const generation = ++writeGeneration;
+      const generation = writer.nextGeneration();
       const targetKey = resolveKey();
       writeErrorSignal.set(null);
       res.update((current) => {
         const next = updater(current);
         if (resolvedOptions.removeOnNull && (next === null || next === undefined)) {
-          transport.delete(targetKey, transportOptions).catch((err) => {
-            logger.error(`[injectStorageResource] Error deleting key: ${targetKey}`, err);
-            if (writeGeneration === generation) {
-              writeErrorSignal.set(err instanceof Error ? err : new Error(String(err)));
-            }
-          });
+          void writer.deleteKey(targetKey, generation);
           return defaultValue;
         }
-        persist(targetKey, next, generation);
+        writer.persist(targetKey, next, generation);
         return next;
       });
     };
 
-    const handleIncomingChange = (targetKey: string, rawValue: unknown): void => {
-      const result = resolveIncomingStorageValue(rawValue, defaultValue, resolvedOptions, () => {
+    bindCrossTabSync(ctx, {
+      key:
+        typeof key === 'function'
+          ? () => applyStorageKeyPrefix(key(), resolvedOptions.prefix)
+          : applyStorageKeyPrefix(key, resolvedOptions.prefix),
+      defaultValue,
+      onValue: (value) => res.update(() => value),
+      onDrift: (targetKey) =>
         logger.warn(
           `[injectStorageResource] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
-        );
-      });
-      res.update(() => result.value);
-    };
-
-    if (crossTabEnabled && transport.onChange) {
-      if (typeof key === 'function') {
-        effect((onCleanup) => {
-          const currentKey = applyStorageKeyPrefix(key(), resolvedOptions.prefix);
-          const unsubscribe = transport.onChange!<unknown>(
-            currentKey,
-            (newValue) => handleIncomingChange(currentKey, newValue),
-            transportOptions,
-          );
-          onCleanup(() => unsubscribe());
-        });
-      } else {
-        const prefixedKey = applyStorageKeyPrefix(key, resolvedOptions.prefix);
-        const unsubscribe = transport.onChange<unknown>(
-          prefixedKey,
-          (newValue) => handleIncomingChange(prefixedKey, newValue),
-          transportOptions,
-        );
-        inject(DestroyRef).onDestroy(() => unsubscribe());
-      }
-    }
+        ),
+    });
 
     return {
       resource: res,
