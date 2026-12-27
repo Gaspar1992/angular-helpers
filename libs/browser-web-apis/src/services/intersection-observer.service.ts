@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BrowserApiBaseService } from './base/browser-api-base.service';
 import type { BrowserCapabilityId } from './browser-capability.service';
@@ -7,6 +7,7 @@ import {
   intersectionObserverEntriesStream,
   intersectionObserverStream,
 } from '../utils/intersection-observer.utils';
+import { isolateObservableInZone } from '../utils/observer-timing.internal';
 
 export interface IntersectionObserverOptions {
   root?: Element | Document | null;
@@ -18,6 +19,8 @@ export interface IntersectionObserverOptions {
 
 @Injectable()
 export class IntersectionObserverService extends BrowserApiBaseService {
+  private readonly ngZone = inject(NgZone, { optional: true });
+
   protected override getApiName(): string {
     return 'intersection-observer';
   }
@@ -34,7 +37,10 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('IntersectionObserver API not supported')));
     }
-    return intersectionObserverEntriesStream(element, options);
+    return isolateObservableInZone(
+      intersectionObserverEntriesStream(element, options),
+      this.ngZone,
+    );
   }
 
   /** Observes an element and emits a boolean indicating whether it is currently intersecting the viewport. */
@@ -45,6 +51,6 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     if (!this.isSupported()) {
       return new Observable((o) => o.error(new Error('IntersectionObserver API not supported')));
     }
-    return intersectionObserverStream(element, options);
+    return isolateObservableInZone(intersectionObserverStream(element, options), this.ngZone);
   }
 }
