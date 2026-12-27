@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { SecurityDemoLogService } from '../security/shared/security-demo-log.service';
@@ -103,45 +103,12 @@ import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-car
 export class SecurityUtilitiesDemoComponent {
   private readonly logService = inject(SecurityDemoLogService);
   private readonly deepLink = inject(DemoDeepLinkService);
-  private readonly validatorsCard = viewChild.required(SecurityValidatorsCardComponent);
-  private readonly jwtCard = viewChild.required(JwtCardComponent);
-  private readonly hibpCard = viewChild.required(HibpCardComponent);
-  private readonly clipboardCard = viewChild.required(SensitiveClipboardCardComponent);
 
   readonly logs = this.logService.logs;
 
   constructor() {
     this.deepLink.connect({ section: 'security' });
   }
-
-  get form() {
-    return this.validatorsCard().form;
-  }
-
-  get jwtInput() {
-    return this.jwtCard().jwtInput;
-  }
-
-  get hibpInput() {
-    return this.hibpCard().hibpInput;
-  }
-
-  get clipboardInput() {
-    return this.clipboardCard().clipboardInput;
-  }
-
-  inspectJwt(): void {
-    this.jwtCard().inspectJwt();
-  }
-
-  checkHibp(): Promise<void> {
-    return this.hibpCard().checkHibp();
-  }
-
-  copySensitive(clearAfterMs: number): void {
-    this.clipboardCard().copySensitive(clearAfterMs);
-  }
-
   clearLogs(): void {
     this.logService.clear();
   }

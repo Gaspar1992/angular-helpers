@@ -1,7 +1,8 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
@@ -9,7 +10,9 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
+import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
+import { getNpmPackageUrl } from '../../config/getting-started.data';
+import { DocsVersionService } from '../../services/docs-version.service';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
@@ -52,7 +55,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
         <div class="mt-6 flex flex-wrap items-center gap-3">
           <a
             routerLink="/docs/api"
-            queryParamsHandling="merge"
+            [queryParams]="versionQueryParams()"
             data-testid="docs-landing-api-explorer-link"
             class="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-xl bg-primary/15 border border-primary/40 text-sm font-bold text-primary hover:bg-primary/25 hover:border-primary/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
@@ -72,19 +75,53 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               <circle cx="12" cy="12" r="10" />
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
             </svg>
-            <span>Explore API Catalog ({{ totalApiCount }} APIs)</span>
+            <span>Explore API Catalog ({{ totalApiCount() }} APIs)</span>
             <span aria-hidden="true">→</span>
           </a>
         </div>
 
         <div class="mt-6 max-w-4xl">
           <app-package-manager-switcher
-            [pkg]="packages[0].npmPackage"
-            [packages]="packageOptions"
+            [pkg]="packages()[0]?.npmPackage ?? ''"
+            [packages]="packageOptions()"
             [compact]="true"
           />
         </div>
       </div>
+
+      <!-- Getting Started Callout Banner -->
+      <section
+        aria-labelledby="getting-started-callout-title"
+        class="mb-8 sm:mb-10 rounded-2xl bg-base-200 border border-primary/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+        data-testid="getting-started-banner"
+      >
+        <div class="space-y-1.5 min-w-0">
+          <div
+            class="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-widest text-primary"
+          >
+            <span>New to Angular Helpers?</span>
+          </div>
+          <h2
+            id="getting-started-callout-title"
+            class="text-lg sm:text-xl font-bold text-base-content tracking-tight m-0"
+          >
+            Start with the Getting Started Guide
+          </h2>
+          <p class="text-sm text-base-content/75 leading-relaxed m-0 max-w-2xl">
+            Step-by-step installation with <code class="docs-inline-code">ng add</code> or manual
+            package managers, Angular v20–v22 peer dependency matrix, SSR &amp; zoneless setup, and
+            v21 → v22 migration notes.
+          </p>
+        </div>
+        <a
+          routerLink="/docs/getting-started"
+          queryParamsHandling="merge"
+          class="inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2.5 rounded-xl bg-primary text-primary-content text-sm font-bold no-underline whitespace-nowrap shrink-0 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        >
+          <span>Getting Started</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </section>
 
       <!-- Grid of Packages -->
       <section
@@ -93,13 +130,13 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
       >
         <h2 id="packages-title" class="sr-only">Available Packages</h2>
 
-        @for (pkg of packages; track pkg.npmPackage) {
+        @for (pkg of packages(); track pkg.npmPackage) {
           <article
             class="bg-base-200 border border-base-content/5 rounded-3xl p-5 sm:p-6 flex flex-col gap-4 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group"
           >
             <a
               [routerLink]="pkg.docsLink"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               class="flex flex-col gap-4 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
             >
               <div class="flex flex-col gap-4 items-start">
@@ -139,6 +176,17 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               >
                 {{ pmService.getInstallCommand(pkg.npmPackage) }}
               </code>
+              <a
+                [href]="npmUrl(pkg.npmPackage)"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.aria-label]="
+                  'npm — view ' + pkg.npmPackage + ' on npmjs.com (opens in a new tab)'
+                "
+                class="inline-flex items-center min-h-7 px-2.5 py-1 rounded-lg text-[0.7rem] font-mono font-bold border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                npm <span aria-hidden="true" class="ml-0.5">↗</span>
+              </a>
               <button
                 type="button"
                 class="px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -181,27 +229,41 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 })
 export class DocsLandingComponent {
   private readonly seo = inject(SeoService);
+  private readonly analytics = inject(AnalyticsService);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly pmService = inject(PackageManagerService);
+  protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
+  private registeredPage?: LandingMarkdownData;
 
-  protected readonly packages: readonly PackageInfo[] = [...PACKAGES].sort((a, b) => {
-    const orderA = DOCS_NAV_LIBRARIES.findIndex((lib) => lib.id === a.name);
-    const orderB = DOCS_NAV_LIBRARIES.findIndex((lib) => lib.id === b.name);
-    return (
-      (orderA === -1 ? Number.MAX_SAFE_INTEGER : orderA) -
-      (orderB === -1 ? Number.MAX_SAFE_INTEGER : orderB)
+  private readonly navLibraries = computed(() =>
+    getNavLibrariesForVersion(this.docsVersion.version()),
+  );
+
+  protected readonly packages = computed<readonly PackageInfo[]>(() => {
+    const orderById = new Map(this.navLibraries().map((lib, index) => [lib.id, index]));
+    return PACKAGES.filter((pkg) => orderById.has(pkg.name)).sort(
+      (a, b) =>
+        (orderById.get(a.name) ?? Number.MAX_SAFE_INTEGER) -
+        (orderById.get(b.name) ?? Number.MAX_SAFE_INTEGER),
     );
   });
-  protected readonly packageOptions: readonly PackageInstallOption[] = this.packages.map((p) => ({
-    label: p.title ?? p.name,
-    npmPackage: p.npmPackage,
-  }));
-  protected readonly totalApiCount = DOCS_NAV_LIBRARIES.reduce(
-    (sum, lib) => sum + lib.sections.reduce((secSum, sec) => secSum + sec.items.length, 0),
-    0,
+
+  protected readonly packageOptions = computed<readonly PackageInstallOption[]>(() =>
+    this.packages().map((p) => ({
+      label: p.title ?? p.name,
+      npmPackage: p.npmPackage,
+    })),
+  );
+
+  protected readonly totalApiCount = computed(() =>
+    this.navLibraries().reduce(
+      (sum, lib) => sum + lib.sections.reduce((secSum, sec) => secSum + sec.items.length, 0),
+      0,
+    ),
   );
   protected readonly integrationCode = INTEGRATION_CODE;
   protected readonly copiedPkg = signal<string | null>(null);
@@ -216,26 +278,35 @@ export class DocsLandingComponent {
       url: '/docs',
     });
 
-    const pageData: LandingMarkdownData = {
-      kind: 'landing',
-      title: 'Documentation',
-      description:
-        'Explore the libraries, utilities, and architectural patterns that make Angular Helpers the premier choice for modern, high-performance web applications.',
-      packages: this.packages,
-      integrationTitle: 'Modular by design.',
-      integrationDescription:
-        'Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring your bundle stays small.',
-      integrationFilename: 'app.config.ts',
-      integrationCode: this.integrationCode,
-    };
-    this.docsMarkdown.register(pageData);
+    effect(() => {
+      const pageData: LandingMarkdownData = {
+        kind: 'landing',
+        title: 'Documentation',
+        description:
+          'Explore the libraries, utilities, and architectural patterns that make Angular Helpers the premier choice for modern, high-performance web applications.',
+        packages: this.packages(),
+        integrationTitle: 'Modular by design.',
+        integrationDescription:
+          'Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring your bundle stays small.',
+        integrationFilename: 'app.config.ts',
+        integrationCode: this.integrationCode,
+      };
+      this.registeredPage = pageData;
+      this.docsMarkdown.register(pageData);
+    });
 
     this.destroyRef.onDestroy(() => {
       if (this.copyResetTimer) {
         clearTimeout(this.copyResetTimer);
       }
-      this.docsMarkdown.clear(pageData);
+      if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+      }
     });
+  }
+
+  protected npmUrl(npmPackage: string): string {
+    return getNpmPackageUrl(npmPackage);
   }
 
   protected async copyInstallCommand(pkg: PackageInfo): Promise<void> {
@@ -243,6 +314,11 @@ export class DocsLandingComponent {
     const success = await this.clipboard.writeText(command);
     if (success) {
       this.copiedPkg.set(pkg.npmPackage);
+      this.analytics.trackEvent('copy_install_command', {
+        package: pkg.npmPackage,
+        package_manager: this.pmService.current(),
+        source: 'docs-landing',
+      });
       this.liveAnnouncer.announce(
         `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
       );

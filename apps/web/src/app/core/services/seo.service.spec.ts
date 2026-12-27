@@ -3,7 +3,7 @@ import { DOCUMENT } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SeoService, getPackageSpotlightImage } from './seo.service';
+import { SeoService, getPackageSpotlightImage, getSpotlightImageBySlug } from './seo.service';
 
 describe('SeoService', () => {
   let service: SeoService;
@@ -221,6 +221,52 @@ describe('SeoService', () => {
 
     expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
     expect(meta.getTag('property="og:image:alt"')?.content).toBe('Custom Core OG image alt');
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+  });
+
+  it('syncs documentElement lang and manages hreflang alternate links without disturbing RSS alternates', () => {
+    const rssLink = doc.createElement('link');
+    rssLink.setAttribute('rel', 'alternate');
+    rssLink.setAttribute('type', 'application/rss+xml');
+    rssLink.setAttribute('href', 'rss.xml');
+    doc.head.appendChild(rssLink);
+
+    service.updateMetadata({
+      title: 'Suite modular',
+      url: '/es',
+      locale: 'es_ES',
+      alternates: [
+        { hreflang: 'en', url: '/' },
+        { hreflang: 'es', url: '/es' },
+        { hreflang: 'x-default', url: '/' },
+        { hreflang: 'ES', url: '/es' },
+      ],
+    });
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    const esAlternates = Array.from(
+      doc.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'),
+    ).map((el) => ({
+      hreflang: el.getAttribute('hreflang'),
+      href: el.getAttribute('href'),
+    }));
+    expect(esAlternates).toEqual([
+      { hreflang: 'en', href: 'https://gaspar1992.github.io/angular-helpers' },
+      { hreflang: 'es', href: 'https://gaspar1992.github.io/angular-helpers/es' },
+      { hreflang: 'x-default', href: 'https://gaspar1992.github.io/angular-helpers' },
+    ]);
+    expect(doc.head.contains(rssLink)).toBe(true);
+
+    // Navigating to a route without alternates removes stale hreflang tags and restores lang="en"
+    service.updateMetadata({
+      title: 'Documentation',
+      url: '/docs',
+    });
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+    expect(doc.head.querySelectorAll('link[rel="alternate"][hreflang]')).toHaveLength(0);
+    expect(doc.head.contains(rssLink)).toBe(true);
+    rssLink.remove();
   });
 
   it('emits article:* tags and route-scoped JSON-LD on article routes and cleans them up on non-article routes', () => {
@@ -326,5 +372,51 @@ describe('getPackageSpotlightImage', () => {
     expect(getPackageSpotlightImage('')).toBeNull();
     expect(getPackageSpotlightImage('none')).toBeNull();
     expect(getPackageSpotlightImage('unknown-pkg')).toBeNull();
+  });
+});
+
+describe('getSpotlightImageBySlug', () => {
+  it('resolves feature spotlight slugs without stripping explicit feature identifiers', () => {
+    const featureSlugs = [
+      'core-router',
+      'core-rxjs-interop',
+      'openlayers-webgl',
+      'schematics-lts-migrations',
+    ];
+
+    for (const slug of featureSlugs) {
+      expect(getSpotlightImageBySlug(slug)).toEqual({
+        image: `/assets/social/spotlights/${slug}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `${slug} — Angular Helpers`,
+      });
+
+      expect(getSpotlightImageBySlug(slug, `Custom ${slug} alt`)).toEqual({
+        image: `/assets/social/spotlights/${slug}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `Custom ${slug} alt`,
+      });
+    }
+
+    expect(getSpotlightImageBySlug('/assets/social/spotlights/core-router.png')?.image).toBe(
+      '/assets/social/spotlights/core-router.png',
+    );
+  });
+
+  it('also resolves package slugs and returns null for unknown or empty slugs', () => {
+    expect(getSpotlightImageBySlug('core')).toEqual({
+      image: '/assets/social/spotlights/core.png',
+      imageWidth: '2400',
+      imageHeight: '1350',
+      imageAlt: '@angular-helpers/core — Angular Helpers',
+    });
+
+    expect(getSpotlightImageBySlug(null)).toBeNull();
+    expect(getSpotlightImageBySlug(undefined)).toBeNull();
+    expect(getSpotlightImageBySlug('')).toBeNull();
+    expect(getSpotlightImageBySlug('none')).toBeNull();
+    expect(getSpotlightImageBySlug('unknown-feature')).toBeNull();
   });
 });

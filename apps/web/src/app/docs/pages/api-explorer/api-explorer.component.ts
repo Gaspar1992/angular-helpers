@@ -1,5 +1,14 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  PLATFORM_ID,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -13,6 +22,9 @@ import {
   type ApiCatalogEntry,
   type ApiSortOption,
 } from './api-explorer.models';
+
+const SEARCH_URL_SYNC_DEBOUNCE_MS = 200;
+const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
 
 @Component({
   selector: 'app-api-explorer',
@@ -264,7 +276,7 @@ import {
               <div class="font-mono text-xs text-text-muted mb-2 truncate">
                 {{ entry.npmPackage }}
                 @if (entry.fnName && entry.fnName !== getCardTitle(entry)) {
-                  <span class="text-base-content/50"> · {{ entry.fnName }}()</span>
+                  <span class="text-text-muted"> · {{ entry.fnName }}()</span>
                 }
               </div>
 
@@ -311,8 +323,10 @@ export class ApiExplorerComponent {
   private readonly seo = inject(SeoService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly versionService = inject(DocsVersionService);
   protected readonly AngularVersion = AngularVersion;
+  private urlSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly query = signal('');
   readonly selectedPackages = signal<readonly string[]>([]);
@@ -320,13 +334,20 @@ export class ApiExplorerComponent {
   readonly expOnly = signal(false);
   readonly sortBy = signal<ApiSortOption>('package');
   private readonly hasUserInteracted = signal(false);
-  private readonly activeVersionQueryParam = signal<string | null>(null);
 
   readonly packageOptions = computed(() =>
     buildPackageOptionsForVersion(this.versionService.version()),
   );
 
+  private readonly validPackageIds = computed(
+    () => new Set(this.packageOptions().map((p) => p.id)),
+  );
+
   readonly allEntries = computed(() => buildApiCatalogForVersion(this.versionService.version()));
+
+  private readonly sortedEntries = computed<readonly ApiCatalogEntry[]>(() =>
+    sortApiEntries(this.allEntries(), this.sortBy()),
+  );
 
   readonly totalCount = computed(() => this.allEntries().length);
 
@@ -334,13 +355,7 @@ export class ApiExplorerComponent {
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
   );
 
-  readonly cardQueryParams = computed<Record<string, string> | null>(() => {
-    const v = this.activeVersionQueryParam();
-    if (v === '21' || v === '22') {
-      return { v };
-    }
-    return null;
-  });
+  readonly cardQueryParams = this.versionService.versionQueryParams;
 
   readonly hasActiveFilters = computed(
     () =>
@@ -352,7 +367,7 @@ export class ApiExplorerComponent {
   );
 
   readonly filteredEntries = computed<readonly ApiCatalogEntry[]>(() => {
-    const entries = this.allEntries();
+    const entries = this.sortedEntries();
     const rawQuery = this.query().trim().toLowerCase();
     const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
     const selectedPkgs = this.selectedPackages();
@@ -360,7 +375,11 @@ export class ApiExplorerComponent {
     const requireFn = this.fnOnly();
     const requireExp = this.expOnly();
 
-    const matches = entries.filter((entry) => {
+    if (!pkgSet && !requireFn && !requireExp && tokens.length === 0) {
+      return entries;
+    }
+
+    return entries.filter((entry) => {
       if (pkgSet && !pkgSet.has(entry.packageId)) {
         return false;
       }
@@ -375,8 +394,6 @@ export class ApiExplorerComponent {
       }
       return true;
     });
-
-    return sortApiEntries(matches, this.sortBy());
   });
 
   constructor() {
@@ -394,7 +411,9 @@ export class ApiExplorerComponent {
       this.applyQueryParams(paramMap);
     });
 
-    effect(() => {
+    this.destroyRef.onDestroy(() => this.clearPendingUrlSync());
+
+    effect((onCleanup) => {
       const count = this.filteredEntries().length;
       const total = this.totalCount();
       const interacted = untracked(() => this.hasUserInteracted());
@@ -402,7 +421,10 @@ export class ApiExplorerComponent {
         return;
       }
       const noun = count === 1 ? 'API' : 'APIs';
-      this.liveAnnouncer.announce(`Showing ${count} of ${total} ${noun}`);
+      const timer = setTimeout(() => {
+        this.liveAnnouncer.announce(`Showing ${count} of ${total} ${noun}`);
+      }, LIVE_ANNOUNCE_DEBOUNCE_MS);
+      onCleanup(() => clearTimeout(timer));
     });
   }
 
@@ -421,7 +443,7 @@ export class ApiExplorerComponent {
     const value = (event.target as HTMLInputElement | null)?.value ?? '';
     this.hasUserInteracted.set(true);
     this.query.set(value);
-    this.syncFiltersToUrl();
+    this.scheduleUrlSync();
   }
 
   protected onSearchEscape(event: Event): void {
@@ -486,10 +508,8 @@ export class ApiExplorerComponent {
   }
 
   private applyQueryParams(paramMap: ParamMap): void {
-    const validIds = new Set(this.packageOptions().map((p) => p.id));
-
-    const v = paramMap.get('v');
-    this.activeVersionQueryParam.set(v === '21' || v === '22' ? v : null);
+    this.clearPendingUrlSync();
+    const validIds = this.validPackageIds();
 
     const q = paramMap.get('q') ?? '';
     const rawPkgs = paramMap
@@ -519,7 +539,23 @@ export class ApiExplorerComponent {
     }
   }
 
+  private clearPendingUrlSync(): void {
+    if (this.urlSyncTimer !== null) {
+      clearTimeout(this.urlSyncTimer);
+      this.urlSyncTimer = null;
+    }
+  }
+
+  private scheduleUrlSync(): void {
+    this.clearPendingUrlSync();
+    this.urlSyncTimer = setTimeout(() => {
+      this.urlSyncTimer = null;
+      this.syncFiltersToUrl();
+    }, SEARCH_URL_SYNC_DEBOUNCE_MS);
+  }
+
   private syncFiltersToUrl(): void {
+    this.clearPendingUrlSync();
     const trimmedQuery = this.query().trim();
     const pkgs = this.selectedPackages();
     const sort = this.sortBy();

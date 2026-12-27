@@ -26,6 +26,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { getNavLibrariesForVersion, type NavSection } from '../config/docs-nav.data';
+import { GETTING_STARTED_GUIDE_ITEMS, type GuideNavItem } from '../config/getting-started.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
@@ -72,7 +73,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[var(--app-header-offset,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
@@ -85,6 +86,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             class="flex-1 min-w-0"
             [libraries]="libraries()"
             [activeLibrary]="activeLibrary()"
+            [isApiExplorer]="isApiExplorer()"
             (navigate)="closeSidebar()"
           />
           <button
@@ -97,11 +99,45 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
           </button>
         </div>
 
+        <!-- Persistent Sticky API Explorer Link -->
+        <div
+          class="flex-none sticky top-[57px] z-[15] flex items-center px-3 h-[52px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
+        >
+          <a
+            routerLink="/docs/api"
+            [queryParams]="versionQueryParams()"
+            routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: true }"
+            data-testid="sidebar-api-explorer-link"
+            class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            (click)="closeSidebar()"
+          >
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-4 h-4 shrink-0"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+            </svg>
+            <span>API Explorer</span>
+          </a>
+        </div>
+
         <!-- Sidebar Navigation -->
         @if (activeLibrary(); as lib) {
           <!-- Sticky Sidebar Quick-Filter -->
           <div
-            class="flex-none sticky top-[57px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
+            class="flex-none sticky top-[109px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
           >
             <div class="relative">
               <svg
@@ -199,7 +235,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             <!-- Overview Link -->
             <a
               [routerLink]="lib.overviewRoute"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               routerLinkActive="bg-primary/10 text-primary border-primary/20"
               ariaCurrentWhenActive="page"
               [routerLinkActiveOptions]="{ exact: true }"
@@ -225,7 +261,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                       <li>
                         <a
                           [routerLink]="item.route"
-                          queryParamsHandling="merge"
+                          [queryParams]="versionQueryParams()"
                           routerLinkActive="active bg-base-300 text-base-content font-bold"
                           ariaCurrentWhenActive="page"
                           [routerLinkActiveOptions]="{ exact: true }"
@@ -291,7 +327,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     <li>
                       <a
                         [routerLink]="item.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
@@ -310,37 +346,45 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
           </nav>
         } @else {
-          <!-- API Explorer Link on Root Catalog -->
-          <div class="px-3 pt-4 pb-1">
-            <a
-              routerLink="/docs/api"
-              queryParamsHandling="merge"
-              routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: true }"
-              data-testid="sidebar-api-explorer-link"
-              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              (click)="closeSidebar()"
+          <!-- Guide Navigation above Packages on /docs, /docs/getting-started, and /docs/api -->
+          <nav
+            class="flex-none pt-4 pb-1 px-3 flex flex-col gap-0.5 border-b border-border-subtle/60"
+            aria-label="Guide"
+          >
+            <div
+              class="px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-base-content/70 mb-1"
             >
-              <svg
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="w-4 h-4 shrink-0"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-              </svg>
-              <span>API Explorer</span>
-            </a>
-          </div>
+              Guide
+            </div>
+            <ul class="list-none p-0 m-0 flex flex-col gap-0.5 pb-3">
+              @for (item of guideItems; track item.id) {
+                <li>
+                  <a
+                    [routerLink]="item.route"
+                    [fragment]="item.fragment"
+                    queryParamsHandling="merge"
+                    [attr.aria-current]="isGuideItemActive(item) ? 'page' : null"
+                    [class.bg-primary/10]="isGuideItemActive(item)"
+                    [class.text-primary]="isGuideItemActive(item)"
+                    [class.font-bold]="isGuideItemActive(item)"
+                    [class.text-text-muted]="!isGuideItemActive(item)"
+                    [class.hover:text-base-content]="!isGuideItemActive(item)"
+                    [class.hover:bg-base-content/5]="!isGuideItemActive(item)"
+                    class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                    (click)="closeSidebar()"
+                  >
+                    <span
+                      class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
+                      [class.bg-primary]="isGuideItemActive(item)"
+                      [class.bg-transparent]="!isGuideItemActive(item)"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="truncate">{{ item.label }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          </nav>
 
           <!-- Catalog Navigation on /docs -->
           <nav class="flex-1 py-3 px-3 flex flex-col gap-1" aria-label="Packages">
@@ -352,7 +396,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             @for (lib of libraries(); track lib.id) {
               <a
                 [routerLink]="lib.overviewRoute"
-                queryParamsHandling="merge"
+                [queryParams]="versionQueryParams()"
                 routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
                 ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: false }"
@@ -382,7 +426,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     <li>
                       <a
                         [routerLink]="item.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
@@ -453,16 +497,23 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             >
               <a
                 routerLink="/docs"
-                queryParamsHandling="merge"
-                [attr.aria-current]="!activeLibrary() && !isApiExplorer() ? 'page' : null"
+                [queryParams]="versionQueryParams()"
+                [attr.aria-current]="
+                  !activeLibrary() && !isGettingStarted() && !isApiExplorer() ? 'page' : null
+                "
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
               >
-              @if (activeLibrary(); as lib) {
+              @if (isGettingStarted()) {
+                <span class="text-text-muted shrink-0">/</span>
+                <span aria-current="page" class="text-base-content truncate drop-shadow-sm"
+                  >Getting Started</span
+                >
+              } @else if (activeLibrary(); as lib) {
                 <span class="text-text-muted shrink-0">/</span>
                 <a
                   [routerLink]="lib.overviewRoute"
-                  queryParamsHandling="merge"
+                  [queryParams]="versionQueryParams()"
                   [attr.aria-current]="!activeItem() ? 'page' : null"
                   class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
                   >{{ lib.label }}</a
@@ -589,7 +640,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     @if (nav.prev; as prev) {
                       <a
                         [routerLink]="prev.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         class="flex flex-col gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors"
                       >
                         <span
@@ -605,7 +656,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     @if (nav.next; as next) {
                       <a
                         [routerLink]="next.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         class="flex flex-col items-end gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors text-right"
                       >
                         <span
@@ -711,7 +762,9 @@ export class DocsLayoutComponent {
   private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
+  readonly guideItems = GETTING_STARTED_GUIDE_ITEMS;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
+  readonly versionQueryParams = this.versionService.versionQueryParams;
 
   // Reactive signal that updates on every navigation (including same-fragment re-clicks)
   private currentUrl = toSignal(
@@ -721,6 +774,28 @@ export class DocsLayoutComponent {
     ),
     { initialValue: this.router.url, equal: () => false },
   );
+
+  readonly isGettingStarted = computed(() => {
+    const url = this.currentUrl().split(/[?#]/)[0];
+    return url === '/docs/getting-started';
+  });
+
+  private readonly currentFragment = computed(() => {
+    const url = this.currentUrl();
+    const hashIdx = url.indexOf('#');
+    return hashIdx === -1 ? null : this.decodeFragment(url.slice(hashIdx + 1));
+  });
+
+  protected isGuideItemActive(item: GuideNavItem): boolean {
+    if (!this.isGettingStarted()) {
+      return false;
+    }
+    const fragment = this.currentFragment();
+    if (!item.fragment) {
+      return !fragment || fragment === 'installation' || fragment === 'getting-started';
+    }
+    return fragment === item.fragment;
+  }
 
   private readonly childDocStatus = toSignal(
     this.router.events.pipe(
@@ -983,8 +1058,13 @@ export class DocsLayoutComponent {
       const path = pathWithQuery.split('?')[0];
       const rawFragment = hashIdx === -1 ? null : url.slice(hashIdx + 1);
       const fragment = rawFragment ? this.decodeFragment(rawFragment) : null;
-      const pathChanged = this.lastUrlPath !== null && this.lastUrlPath !== path;
+      const isInitialLoad = this.lastUrlPath === null;
+      const pathChanged = !isInitialLoad && this.lastUrlPath !== path;
       this.lastUrlPath = path;
+
+      if (!isInitialLoad && !pathChanged && !fragment) {
+        return;
+      }
 
       // Wait for DOM update after navigation
       queueMicrotask(() => {

@@ -150,10 +150,6 @@ export class YjsDemoComponent {
   protected readonly isBrowser = signal(false);
   private hasSeededDefaultText = false;
 
-  protected get presence() {
-    return this.awarenessWidget().presence;
-  }
-
   constructor() {
     this.deepLink.connect({ section: 'yjs' });
 
@@ -250,13 +246,5 @@ export class YjsDemoComponent {
         });
       }
     });
-  }
-
-  simulateRemoteUserJoin(): void {
-    this.awarenessWidget().simulateRemoteUserJoin();
-  }
-
-  removeSimulatedUser(clientID: number): void {
-    this.awarenessWidget().removeSimulatedUser(clientID);
   }
 }
