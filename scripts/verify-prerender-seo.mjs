@@ -219,6 +219,25 @@ function getCanonicalHref(html) {
   return (html.match(patternA) ?? html.match(patternB))?.[1] ?? null;
 }
 
+function getHtmlLang(html) {
+  const match = html.match(/<html\b[^>]*\blang=["']([^"']*)["'][^>]*>/i);
+  return match ? match[1].trim() : null;
+}
+
+function getHreflangLinks(html) {
+  const links = new Map();
+  const tagPattern = /<link\b[^>]*\brel=["']alternate["'][^>]*>/gi;
+  for (const match of html.matchAll(tagPattern)) {
+    const tag = match[0];
+    const hreflangMatch = tag.match(/\bhreflang=["']([^"']*)["']/i);
+    const hrefMatch = tag.match(/\bhref=["']([^"']*)["']/i);
+    if (hreflangMatch?.[1] && hrefMatch?.[1]) {
+      links.set(hreflangMatch[1].trim().toLowerCase(), hrefMatch[1].trim());
+    }
+  }
+  return links;
+}
+
 function getTitle(html) {
   const match = html.match(/<title>([\s\S]*?)<\/title>/i);
   return match ? match[1].trim() : null;
@@ -243,6 +262,9 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   const expectedUrl =
     options.expectedUrl ?? (routePath === '/' ? BASE_URL : `${BASE_URL}${routePath}`);
   const expectedImage = options.expectedImage ?? DEFAULT_IMAGE_SPEC;
+  const expectedLocale = options.expectedLocale ?? 'en_US';
+  const expectedLang = options.expectedLang ?? null;
+  const expectedHreflangs = options.expectedHreflangs ?? null;
 
   const ogImage = getMetaContent(html, 'property', 'og:image');
   const ogWidth = getMetaContent(html, 'property', 'og:image:width');
@@ -269,8 +291,14 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   if (!ogImageAlt || !ogImageAlt.trim()) {
     fail(`[${routePath}] og:image:alt is missing or empty`);
   }
-  if (ogLocale !== 'en_US') {
-    fail(`[${routePath}] og:locale is "${ogLocale}", expected "en_US"`);
+  if (ogLocale !== expectedLocale) {
+    fail(`[${routePath}] og:locale is "${ogLocale}", expected "${expectedLocale}"`);
+  }
+  if (expectedLang !== null) {
+    const htmlLang = getHtmlLang(html);
+    if (htmlLang !== expectedLang) {
+      fail(`[${routePath}] <html lang> is "${htmlLang}", expected "${expectedLang}"`);
+    }
   }
   if (ogUrl !== expectedUrl) {
     fail(`[${routePath}] og:url is "${ogUrl}", expected "${expectedUrl}"`);
@@ -280,6 +308,17 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   }
   if (canonical !== expectedUrl) {
     fail(`[${routePath}] link[rel="canonical"] is "${canonical}", expected "${expectedUrl}"`);
+  }
+  if (expectedHreflangs) {
+    const actualHreflangs = getHreflangLinks(html);
+    for (const [lang, href] of Object.entries(expectedHreflangs)) {
+      const actualHref = actualHreflangs.get(lang);
+      if (actualHref !== href) {
+        fail(
+          `[${routePath}] link[rel="alternate"][hreflang="${lang}"] is "${actualHref ?? null}", expected "${href}"`,
+        );
+      }
+    }
   }
 
   return html;
@@ -429,15 +468,33 @@ if (!fs.existsSync(browserDir)) {
     fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
   }
 
+  const homeHreflangs = {
+    en: BASE_URL,
+    es: `${BASE_URL}/es`,
+    'x-default': BASE_URL,
+  };
+
   const genericRoutes = [
-    ['/', path.join(browserDir, 'index.html')],
-    ['/docs', path.join(browserDir, 'docs', 'index.html')],
-    ['/blog', path.join(browserDir, 'blog', 'index.html')],
-    ['/demo', path.join(browserDir, 'demo', 'index.html')],
+    [
+      '/',
+      path.join(browserDir, 'index.html'),
+      { expectedLang: 'en', expectedLocale: 'en_US', expectedHreflangs: homeHreflangs },
+    ],
+    [
+      '/es',
+      path.join(browserDir, 'es', 'index.html'),
+      { expectedLang: 'es', expectedLocale: 'es_ES', expectedHreflangs: homeHreflangs },
+    ],
+    ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
+    ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],
+    ['/demo', path.join(browserDir, 'demo', 'index.html'), { expectedLang: 'en' }],
   ];
 
-  for (const [routePath, htmlPath] of genericRoutes) {
-    verifyRouteHtml(routePath, htmlPath, { expectedImage: DEFAULT_IMAGE_SPEC });
+  for (const [routePath, htmlPath, routeOptions] of genericRoutes) {
+    verifyRouteHtml(routePath, htmlPath, {
+      expectedImage: DEFAULT_IMAGE_SPEC,
+      ...routeOptions,
+    });
   }
 
   for (const pkg of DOC_PACKAGES) {

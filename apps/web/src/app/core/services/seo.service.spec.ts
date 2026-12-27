@@ -221,6 +221,52 @@ describe('SeoService', () => {
 
     expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
     expect(meta.getTag('property="og:image:alt"')?.content).toBe('Custom Core OG image alt');
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+  });
+
+  it('syncs documentElement lang and manages hreflang alternate links without disturbing RSS alternates', () => {
+    const rssLink = doc.createElement('link');
+    rssLink.setAttribute('rel', 'alternate');
+    rssLink.setAttribute('type', 'application/rss+xml');
+    rssLink.setAttribute('href', 'rss.xml');
+    doc.head.appendChild(rssLink);
+
+    service.updateMetadata({
+      title: 'Suite modular',
+      url: '/es',
+      locale: 'es_ES',
+      alternates: [
+        { hreflang: 'en', url: '/' },
+        { hreflang: 'es', url: '/es' },
+        { hreflang: 'x-default', url: '/' },
+        { hreflang: 'ES', url: '/es' },
+      ],
+    });
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    const esAlternates = Array.from(
+      doc.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'),
+    ).map((el) => ({
+      hreflang: el.getAttribute('hreflang'),
+      href: el.getAttribute('href'),
+    }));
+    expect(esAlternates).toEqual([
+      { hreflang: 'en', href: 'https://gaspar1992.github.io/angular-helpers' },
+      { hreflang: 'es', href: 'https://gaspar1992.github.io/angular-helpers/es' },
+      { hreflang: 'x-default', href: 'https://gaspar1992.github.io/angular-helpers' },
+    ]);
+    expect(doc.head.contains(rssLink)).toBe(true);
+
+    // Navigating to a route without alternates removes stale hreflang tags and restores lang="en"
+    service.updateMetadata({
+      title: 'Documentation',
+      url: '/docs',
+    });
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+    expect(doc.head.querySelectorAll('link[rel="alternate"][hreflang]')).toHaveLength(0);
+    expect(doc.head.contains(rssLink)).toBe(true);
+    rssLink.remove();
   });
 
   it('emits article:* tags and route-scoped JSON-LD on article routes and cleans them up on non-article routes', () => {

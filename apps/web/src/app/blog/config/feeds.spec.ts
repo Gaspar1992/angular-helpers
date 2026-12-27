@@ -95,6 +95,7 @@ describe('generate-feeds.mjs', () => {
 
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/</loc>');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/es</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/blog</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/demo</loc>');
