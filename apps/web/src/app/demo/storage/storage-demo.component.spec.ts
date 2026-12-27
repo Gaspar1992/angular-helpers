@@ -875,18 +875,16 @@ describe('StorageDemoComponent', () => {
     const { fixture, workerTransport } = setup({ workerWrite, workerRead });
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
-      cryptoModel: { set(v: string): void; (): string };
-      onEncrypt(): Promise<void>;
-      onDecrypt(): Promise<void>;
+      cryptoState: StorageCryptoState;
     };
 
     expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
 
-    component.cryptoModel.set('Classified launch codes');
+    component.cryptoState.cryptoModel.set('Classified launch codes');
     fixture.detectChanges();
 
-    await component.onEncrypt();
+    await component.cryptoState.onEncrypt();
     fixture.detectChanges();
 
     expect(workerTransport.write).toHaveBeenCalledWith(
@@ -902,11 +900,11 @@ describe('StorageDemoComponent', () => {
     expect(preview?.textContent).toContain('Stored encrypted in IndexedDB');
     expect(el.querySelector('#crypto-input')).toBeNull();
 
-    await component.onDecrypt();
+    await component.cryptoState.onDecrypt();
     fixture.detectChanges();
 
     expect(workerTransport.read).toHaveBeenCalledWith('secure_msg', STORAGE_DEMO_CRYPTO_OPTIONS);
-    expect(component.cryptoModel()).toBe('Classified launch codes');
+    expect(component.cryptoState.cryptoModel()).toBe('Classified launch codes');
     expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
     expect(el.querySelector('#crypto-input')).toBeTruthy();
@@ -919,18 +917,16 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      addSampleTasks(): void;
-      selectTaskForTelemetry(id: string): void;
-      selectedTaskId(): string | null;
+      entitiesState: StorageEntitiesState;
       toasterAlert(): { show: boolean; message: string } | null;
     };
 
     component.setTab('entities');
-    component.addSampleTasks();
-    component.selectTaskForTelemetry('task_sample_1');
+    component.entitiesState.addSampleTasks();
+    component.entitiesState.selectTaskForTelemetry('task_sample_1');
     fixture.detectChanges();
 
-    expect(component.selectedTaskId()).toBe('task_sample_1');
+    expect(component.entitiesState.selectedTaskId()).toBe('task_sample_1');
     expect(el.textContent).toContain('Live Granular Signal Telemetry');
 
     const clearBtn = Array.from(el.querySelectorAll('button')).find((b) =>
@@ -940,7 +936,7 @@ describe('StorageDemoComponent', () => {
     clearBtn.click();
     fixture.detectChanges();
 
-    expect(component.selectedTaskId()).toBeNull();
+    expect(component.entitiesState.selectedTaskId()).toBeNull();
     expect(el.textContent).not.toContain('Live Granular Signal Telemetry');
     expect(component.toasterAlert()).toEqual({
       show: true,
