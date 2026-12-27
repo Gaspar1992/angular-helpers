@@ -39,6 +39,7 @@ import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../services/docs-demo-registry';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
 
@@ -56,6 +57,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
     VitalsPanelComponent,
     PackageIconComponent,
     WidgetErrorFallbackComponent,
+    SiteFooterComponent,
     ResetBoundaryOnNavDirective,
     DialogFocusTrapDirective,
   ],
@@ -613,10 +615,10 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         <main
           #mainContent
           id="main-content"
-          class="flex-1 lg:overflow-y-auto no-scrollbar p-6 sm:p-10 lg:p-12 pb-24 sm:pb-24 lg:pb-24 lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
+          class="flex-1 flex flex-col lg:overflow-y-auto no-scrollbar lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
         >
-          <div class="w-full">
+          <div class="w-full flex-1 p-6 sm:p-10 lg:p-12 pb-12 sm:pb-14 lg:pb-16">
             @boundary {
               <router-outlet />
             } @error (let err) {
@@ -633,7 +635,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             }
             @if (activeLibrary(); as lib) {
               <footer
-                class="max-w-[900px] xl:max-w-[1160px] mx-auto mt-12 pt-8 pb-20 border-t border-border-subtle flex flex-col gap-6"
+                class="max-w-[900px] xl:max-w-[1160px] mx-auto mt-12 pt-8 pb-6 border-t border-border-subtle flex flex-col gap-6"
               >
                 @if (prevNextItems(); as nav) {
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -730,11 +732,12 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 }
               </footer>
             } @else if (isMobileViewport()) {
-              <footer class="max-w-[900px] mx-auto mt-10 pt-6 pb-12 border-t border-border-subtle">
+              <footer class="max-w-[900px] mx-auto mt-10 pt-6 pb-4 border-t border-border-subtle">
                 <app-vitals-panel variant="inline" />
               </footer>
             }
           </div>
+          <app-site-footer variant="compact" class="mt-auto block" />
         </main>
       </div>
     </div>

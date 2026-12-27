@@ -18,6 +18,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
+import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 import { DemoStylesComponent } from '../services/demo-styles.component';
 
@@ -102,6 +103,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    SiteFooterComponent,
     DemoStylesComponent,
   ],
   host: {
@@ -505,6 +507,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           </div>
         }
       </main>
+
+      <app-site-footer variant="compact" />
 
       <!-- Mobile All Demos Slide-Up Sheet -->
       @if (mobileSheetOpen()) {

@@ -65,4 +65,32 @@ describe('SiteFooterComponent', () => {
       expect(link.className).toContain('focus-visible:outline-primary');
     }
   });
+
+  it('supports compact variant with reduced padding while keeping all global links and 44px touch targets', () => {
+    TestBed.configureTestingModule({
+      imports: [SiteFooterComponent],
+      providers: [provideRouter([])],
+    });
+
+    const fixture = TestBed.createComponent(SiteFooterComponent);
+    fixture.componentRef.setInput('variant', 'compact');
+    fixture.detectChanges();
+
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer');
+    expect(footer?.getAttribute('data-variant')).toBe('compact');
+    expect(footer?.classList.contains('py-4')).toBe(true);
+    expect(footer?.classList.contains('py-12')).toBe(false);
+
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="Footer navigation"] a',
+      ),
+    );
+    expect(links).toHaveLength(7);
+    for (const link of links) {
+      expect(link.className).toContain('min-h-11');
+      expect(link.className).toContain('min-w-11');
+      expect(link.className).toContain('text-xs');
+    }
+  });
 });
