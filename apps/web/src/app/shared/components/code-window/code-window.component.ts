@@ -741,6 +741,7 @@ export class CodeWindowComponent {
   private readonly overflowMenuItems =
     viewChildren<ElementRef<HTMLButtonElement>>('overflowMenuItem');
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private lastActiveTab: number | null = null;
 
   protected readonly hasOverflow = signal(false);
   protected readonly canScrollLeft = signal(false);
@@ -757,10 +758,13 @@ export class CodeWindowComponent {
       const idx = this.activeTab();
       const buttons = this.tabButtons();
       if (!this.isBrowser) return;
-      const el = buttons[idx]?.nativeElement;
-      if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (this.lastActiveTab !== null && this.lastActiveTab !== idx) {
+        const el = buttons[idx]?.nativeElement;
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
       }
+      this.lastActiveTab = idx;
       this.scheduleOverflowMeasure();
     });
 

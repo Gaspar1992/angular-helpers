@@ -397,5 +397,27 @@ describe('CodeWindowComponent', () => {
       fixture.detectChanges();
       expect(fixture.componentInstance.activeTab()).toBe(0);
     });
+
+    it('does not call scrollIntoView on initial render, but scrolls when activeTab changes', () => {
+      const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+      const scrollSpy = vi.fn();
+      HTMLElement.prototype.scrollIntoView = scrollSpy;
+
+      try {
+        const fixture = TestBed.createComponent(CodeWindowComponent);
+        fixture.componentRef.setInput('tabs', nineTabs);
+        fixture.detectChanges();
+
+        expect(scrollSpy).not.toHaveBeenCalled();
+
+        fixture.componentInstance.activeTab.set(2);
+        fixture.detectChanges();
+
+        expect(scrollSpy).toHaveBeenCalledTimes(1);
+        expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      } finally {
+        HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+      }
+    });
   });
 });
