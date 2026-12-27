@@ -615,4 +615,58 @@ describe('OlMapComponent', () => {
       expect(mapService.rotation()).toBeCloseTo(0.4, 5);
     });
   });
+
+  describe('accessibility', () => {
+    it('should render focusable region container with default aria-label and inset :focus-visible styles', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 2,
+        },
+      });
+
+      const container = fixture.nativeElement.querySelector(
+        '.ol-map-container',
+      ) as HTMLDivElement | null;
+      expect(container).toBeTruthy();
+      expect(container?.getAttribute('tabindex')).toBe('0');
+      expect(container?.getAttribute('role')).toBe('region');
+      expect(container?.getAttribute('aria-label')).toBe('Interactive map');
+      expect(container?.getAttribute('aria-labelledby')).toBeNull();
+
+      const styles = (
+        (OlMapComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []
+      ).join('\n');
+      expect(styles).toMatch(/\.ol-map-container(?:\[[^\]]+\])?:focus-visible/);
+      expect(styles).toContain('outline: 2px solid #0b57d0');
+      expect(styles).toContain('outline-offset: -2px');
+      expect(styles).toContain('box-shadow: inset 0 0 0 4px #ffffff');
+    });
+
+    it('should support custom ariaLabel and prioritize ariaLabelledBy over ariaLabel', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 2,
+          ariaLabel: 'Buenos Aires transit map',
+        },
+      });
+
+      const container = fixture.nativeElement.querySelector('.ol-map-container') as HTMLDivElement;
+      expect(container.getAttribute('aria-label')).toBe('Buenos Aires transit map');
+      expect(container.getAttribute('aria-labelledby')).toBeNull();
+
+      fixture.componentRef.setInput('ariaLabelledBy', 'map-heading-id');
+      fixture.detectChanges();
+      expect(container.getAttribute('aria-labelledby')).toBe('map-heading-id');
+      expect(container.getAttribute('aria-label')).toBeNull();
+
+      fixture.componentRef.setInput('ariaLabelledBy', null);
+      fixture.detectChanges();
+      expect(container.getAttribute('aria-labelledby')).toBeNull();
+      expect(container.getAttribute('aria-label')).toBe('Buenos Aires transit map');
+    });
+  });
 });
