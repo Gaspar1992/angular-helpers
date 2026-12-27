@@ -10,6 +10,7 @@ excerpt: 'Four new inject* primitives complete the signal-first surface for ambi
 The `inject*` family in `@angular-helpers/browser-web-apis` already covered observers and ambient sensors (page visibility, resize, intersection, mutation, performance, network info, screen orientation, gamepad). `v21.9` ships the four pieces that were still missing:
 
 ```ts
+import { Component } from '@angular/core';
 import {
   injectClipboard,
   injectGeolocation,
@@ -17,7 +18,10 @@ import {
   injectWakeLock,
 } from '@angular-helpers/browser-web-apis';
 
-@Component({ ... })
+@Component({
+  selector: 'app-ambient-demo',
+  template: '',
+})
 export class MyComponent {
   clipboard = injectClipboard();
   geo = injectGeolocation({ watch: true });

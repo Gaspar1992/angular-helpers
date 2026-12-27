@@ -97,6 +97,7 @@ We also added `"sideEffects": false` to `package.json`. This tells webpack, Roll
 ### Granular (recommended for production)
 
 ```ts
+import { bootstrapApplication } from '@angular/platform-browser';
 import {
   provideCamera,
   provideGeolocation,
@@ -115,22 +116,23 @@ bootstrapApplication(AppComponent, {
 ### All-in-one (zero bundle budget concern)
 
 ```ts
-import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';
+import { bootstrapApplication } from '@angular/platform-browser';
+import {
+  provideBrowserWebApis,
+  withCamera,
+  withGeolocation,
+  withWebStorage,
+} from '@angular-helpers/browser-web-apis';
 
 bootstrapApplication(AppComponent, {
-  providers: [
-    provideBrowserWebApis({
-      enableCamera: true,
-      enableGeolocation: true,
-      enableWebStorage: true,
-    }),
-  ],
+  providers: [provideBrowserWebApis(withCamera(), withGeolocation(), withWebStorage())],
 });
 ```
 
 ### Combo providers
 
 ```ts
+import { bootstrapApplication } from '@angular/platform-browser';
 import { provideMediaApis, provideStorageApis } from '@angular-helpers/browser-web-apis';
 
 bootstrapApplication(AppComponent, {

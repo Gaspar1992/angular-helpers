@@ -2,8 +2,8 @@
 /**
  * TypeScript Snippet Validator for Social Content & Package READMEs
  *
- * Extracts fenced `ts` / `typescript` blocks from LinkedIn drafts, December 2026+
- * blog posts, spotlight code cards, and published `libs/<pkg>/README.md` files,
+ * Extracts fenced `ts` / `typescript` blocks from LinkedIn drafts, all blog
+ * posts, spotlight code cards, and published `libs/<pkg>/README.md` files,
  * then type-checks them against the workspace `tsconfig.json` path mappings using
  * the TypeScript compiler API.
  */
@@ -18,7 +18,7 @@ import {
 } from '@angular/compiler-cli';
 import ts from 'typescript';
 
-export const DEFAULT_BLOG_MIN_PUBLISHED_AT = '2026-12-01';
+export const DEFAULT_BLOG_MIN_PUBLISHED_AT = null;
 
 export const DEFAULT_ROOT_READMES = Object.freeze(['README.md', 'README.es.md']);
 
@@ -56,6 +56,9 @@ declare global {
   const yMap: Y.Map<unknown>;
   const createCustomLayer: LayerFactory;
   const MyComponent: Type<unknown>;
+  const App: Type<unknown>;
+  const AppComponent: Type<unknown>;
+  const CityCardComponent: Type<unknown>;
   const telemetry: {
     warn(message: string, ...args: unknown[]): void;
     error(message: string, ...args: unknown[]): void;
@@ -90,13 +93,19 @@ function extractPublishedAt(content) {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return null;
 
+  let fallbackDate = null;
   for (const line of match[1].split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (!trimmed.startsWith('publishedAt:')) continue;
-    const rawValue = trimmed.slice('publishedAt:'.length).trim();
-    return rawValue.replace(/^['"]|['"]$/g, '');
+    if (trimmed.startsWith('publishedAt:')) {
+      const rawValue = trimmed.slice('publishedAt:'.length).trim();
+      return rawValue.replace(/^['"]|['"]$/g, '');
+    }
+    if (fallbackDate === null && trimmed.startsWith('date:')) {
+      const rawValue = trimmed.slice('date:'.length).trim();
+      fallbackDate = rawValue.replace(/^['"]|['"]$/g, '');
+    }
   }
-  return null;
+  return fallbackDate;
 }
 
 /**
@@ -154,7 +163,8 @@ export function collectLinkedInSnippets(rootDir = path.resolve('docs/social/link
 }
 
 /**
- * Collects TypeScript snippets from blog posts published on or after `minPublishedAt`.
+ * Collects TypeScript snippets from blog posts (optionally filtered to posts
+ * published on or after `minPublishedAt`).
  */
 export function collectBlogSnippets({
   blogDir = path.resolve('apps/web/public/content/blog'),

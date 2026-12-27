@@ -13,6 +13,8 @@ import {
   validatePackageReadmes,
 } from './validate-linkedin-content.mjs';
 import {
+  DEFAULT_BLOG_MIN_PUBLISHED_AT,
+  collectBlogSnippets,
   collectPackageReadmeSnippets,
   collectRootReadmeSnippets,
   typeCheckSnippets,
@@ -1487,5 +1489,105 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('validates all blog posts by default and falls back to date: frontmatter when minPublishedAt is set', () => {
+    assert.equal(DEFAULT_BLOG_MIN_PUBLISHED_AT, null);
+
+    const blogDir = createTempDir();
+    fs.writeFileSync(
+      path.join(blogDir, 'legacy-date-post.md'),
+      [
+        '---',
+        "title: 'Legacy Date Frontmatter Post'",
+        "date: '2026-06-15'",
+        '---',
+        '',
+        '```typescript',
+        "import { injectPlatform } from '@angular-helpers/core';",
+        'export const platform = injectPlatform();',
+        '```',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(blogDir, 'pre-december-post.md'),
+      [
+        '---',
+        "title: 'Pre-December Published Post'",
+        "publishedAt: '2026-05-17'",
+        '---',
+        '',
+        '```typescript',
+        "import { provideStorage } from '@angular-helpers/storage';",
+        'export const storage = provideStorage();',
+        '```',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const allSnippets = collectBlogSnippets({ blogDir });
+    assert.equal(allSnippets.length, 2);
+
+    const filteredSnippets = collectBlogSnippets({ blogDir, minPublishedAt: '2026-06-01' });
+    assert.equal(filteredSnippets.length, 1);
+    assert.ok(filteredSnippets[0].sourcePath.endsWith('legacy-date-post.md'));
+  });
+
+  it('rejects broken TypeScript snippets in pre-December blog posts during full-archive validation', () => {
+    const dir = createTempDir();
+    const blogDir = createTempDir();
+
+    writeDraft(
+      dir,
+      'storage',
+      'v22.7.0',
+      'en',
+      makeValidDraft({ pkg: 'storage', release: 'v22.7.0', lang: 'en' }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v22.7.0',
+      'es',
+      makeValidDraft({ pkg: 'storage', release: 'v22.7.0', lang: 'es' }),
+    );
+
+    fs.writeFileSync(
+      path.join(blogDir, 'broken-historical-storage.md'),
+      [
+        '---',
+        "title: 'Broken Historical Storage Post'",
+        "publishedAt: '2026-05-17'",
+        '---',
+        '',
+        '```typescript',
+        "import { injectEntityStore } from '@angular-helpers/storage';",
+        "export const store = injectEntityStore({ idKey: 'id' });",
+        '```',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      blogDir,
+      includeBlogs: true,
+      includeCards: false,
+      includePackageReadmes: false,
+      includeRootReadmes: false,
+      checkTypeScript: true,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('broken-historical-storage.md') &&
+          e.includes('TS2305') &&
+          e.includes('injectEntityStore'),
+      ),
+      `Expected TS2305 error for broken pre-December blog post, got: ${result.errors.join('; ')}`,
+    );
   });
 });

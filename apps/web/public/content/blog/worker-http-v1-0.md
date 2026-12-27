@@ -221,6 +221,7 @@ ng add @angular-helpers/worker-http
 
 ```typescript
 // app.config.ts
+import type { ApplicationConfig } from '@angular/core';
 import { provideWorkerHttpClient, withWorkerConfigs } from '@angular-helpers/worker-http/backend';
 
 export const appConfig: ApplicationConfig = {
@@ -254,10 +255,19 @@ export class DataService {
 **Optional Safari polyfill:**
 
 ```typescript
-import { withWorkerStreamsPolyfill } from '@angular-helpers/worker-http/backend';
+import {
+  provideWorkerHttpClient,
+  withWorkerConfigs,
+  withWorkerStreamsPolyfill,
+} from '@angular-helpers/worker-http/backend';
 
 provideWorkerHttpClient(
-  withWorkerConfigs([...]),
+  withWorkerConfigs([
+    {
+      id: 'api',
+      workerUrl: new URL('./workers/api.worker', import.meta.url),
+    },
+  ]),
   withWorkerStreamsPolyfill(),
 );
 ```
@@ -324,9 +334,9 @@ Or if you prefer manual setup:
 npm install @angular-helpers/worker-http
 ```
 
-Full documentation: [README](https://github.com/Gaspar1992/angular-helpers/blob/main/packages/worker-http/README.md)
+Full documentation: [README](https://github.com/Gaspar1992/angular-helpers/blob/main/libs/worker-http/README.md)
 
-Migration guide: [MIGRATION.md](https://github.com/Gaspar1992/angular-helpers/blob/main/packages/worker-http/MIGRATION.md)
+Migration guide: [MIGRATION.md](https://github.com/Gaspar1992/angular-helpers/blob/main/libs/worker-http/MIGRATION.md)
 
 ---
 
