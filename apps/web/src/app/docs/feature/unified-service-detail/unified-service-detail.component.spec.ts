@@ -853,12 +853,16 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('h2#methods')).not.toBeNull();
     expect(el.querySelector('h3#clipboard-config')).not.toBeNull();
 
-    // Every heading has a clickable permalink anchor
-    expect(el.querySelector('h2#inputs a[data-testid="heading-permalink"]')).not.toBeNull();
-    expect(el.querySelector('h2#methods a[data-testid="heading-permalink"]')).not.toBeNull();
-    expect(
-      el.querySelector('h3#clipboard-config a[data-testid="heading-permalink"]'),
-    ).not.toBeNull();
+    // Every heading has a clickable permalink anchor placed after the heading text
+    for (const selector of ['h2#inputs', 'h2#outputs', 'h2#methods', 'h3#clipboard-config']) {
+      const heading = el.querySelector(selector);
+      expect(heading).not.toBeNull();
+      const labelSpan = heading?.querySelector(':scope > span');
+      const permalink = heading?.querySelector('a[data-testid="heading-permalink"]');
+      expect(labelSpan).not.toBeNull();
+      expect(permalink).not.toBeNull();
+      expect(labelSpan?.compareDocumentPosition(permalink!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
 
     // Desktop right rail & mobile disclosure render the same API TOC items
     const getDesktopTocLabels = () =>

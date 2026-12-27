@@ -75,16 +75,21 @@ describe('DocsPageHeaderComponent', () => {
     expect(sharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
   });
 
-  it('should apply responsive stacking classes to header-top and header-actions', () => {
+  it('should place header-actions in header-meta-bar below the lead paragraph and decoupled from header-top', () => {
+    fixture.componentRef.setInput('showShareActions', true);
+    fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');
     fixture.detectChanges();
 
     const headerTop = fixture.nativeElement.querySelector('.header-top') as HTMLElement;
+    const headerLead = fixture.nativeElement.querySelector('.docs-page-lead') as HTMLElement;
+    const headerMetaBar = fixture.nativeElement.querySelector('.header-meta-bar') as HTMLElement;
     const headerActions = fixture.nativeElement.querySelector('.header-actions') as HTMLElement;
 
-    expect(headerTop.classList.contains('flex')).toBe(true);
-    expect(headerTop.classList.contains('flex-col')).toBe(true);
-    expect(headerTop.classList.contains('sm:flex-row')).toBe(true);
-    expect(headerTop.classList.contains('sm:items-start')).toBe(true);
+    expect(headerTop.contains(headerActions)).toBe(false);
+    expect(headerMetaBar.contains(headerActions)).toBe(true);
+    expect(headerLead.compareDocumentPosition(headerMetaBar)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(headerActions.classList.contains('sm:ms-auto')).toBe(true);
   });
 
