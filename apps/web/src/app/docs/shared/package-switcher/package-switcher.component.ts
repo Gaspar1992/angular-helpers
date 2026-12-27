@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import type { LibraryNav } from '../../config/docs-nav.data';
+import { DocsVersionService } from '../../services/docs-version.service';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import { PopupDismissDirective } from '../../../shared/directives/popup-dismiss.directive';
 
@@ -35,7 +36,7 @@ interface SwitcherOption {
         type="button"
         id="package-switcher-trigger"
         role="combobox"
-        aria-label="Switch documentation package"
+        [attr.aria-label]="triggerAriaLabel()"
         aria-haspopup="listbox"
         [attr.aria-expanded]="isOpen()"
         [attr.aria-controls]="isOpen() ? 'package-switcher-listbox' : null"
@@ -71,7 +72,7 @@ interface SwitcherOption {
         <ul
           id="package-switcher-listbox"
           role="listbox"
-          aria-labelledby="package-switcher-trigger"
+          aria-label="Documentation packages"
           class="surface-elevated absolute left-0 right-0 mt-1.5 z-50 rounded-xl py-1.5 max-h-[65vh] overflow-y-auto shadow-xl focus:outline-none"
         >
           @for (option of options(); track option.id; let idx = $index) {
@@ -104,9 +105,11 @@ interface SwitcherOption {
 })
 export class PackageSwitcherComponent {
   private readonly router = inject(Router);
+  private readonly versionService = inject(DocsVersionService);
 
   readonly libraries = input.required<readonly LibraryNav[]>();
   readonly activeLibrary = input<LibraryNav | null>(null);
+  readonly isApiExplorer = input<boolean>(false);
   readonly navigate = output<void>();
 
   protected readonly isOpen = signal(false);
@@ -122,6 +125,12 @@ export class PackageSwitcherComponent {
       route: '/docs',
       iconPkg: 'home',
     },
+    {
+      id: 'api-explorer',
+      label: 'API Explorer',
+      route: '/docs/api',
+      iconPkg: 'api-explorer',
+    },
     ...this.libraries().map((lib) => ({
       id: lib.id,
       label: lib.label,
@@ -131,12 +140,20 @@ export class PackageSwitcherComponent {
   ]);
 
   protected readonly activeOption = computed<SwitcherOption>(() => {
+    const opts = this.options();
+    if (this.isApiExplorer()) {
+      return opts.find((o) => o.id === 'api-explorer') ?? opts[0];
+    }
     const active = this.activeLibrary();
     if (!active) {
-      return this.options()[0];
+      return opts[0];
     }
-    return this.options().find((o) => o.id === active.id) ?? this.options()[0];
+    return opts.find((o) => o.id === active.id) ?? opts[0];
   });
+
+  protected readonly triggerAriaLabel = computed(
+    () => `${this.activeOption().label}, switch documentation package`,
+  );
 
   protected readonly activeDescendantId = computed(() => {
     const opts = this.options();
@@ -154,7 +171,9 @@ export class PackageSwitcherComponent {
 
   protected selectOption(option: SwitcherOption): void {
     this.isOpen.set(false);
-    void this.router.navigate([option.route], { queryParamsHandling: 'merge' });
+    void this.router.navigate([option.route], {
+      queryParams: this.versionService.versionQueryParams(),
+    });
     this.navigate.emit();
     this.trigger()?.nativeElement.focus();
   }

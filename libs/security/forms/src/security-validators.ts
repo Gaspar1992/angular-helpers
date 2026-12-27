@@ -7,7 +7,7 @@ import {
   isHtmlSafe,
   isUrlSafe,
   type PasswordScore,
-} from '@angular-helpers/security';
+} from '@angular-helpers/security/sanitization';
 
 export interface StrongPasswordOptions {
   minScore?: PasswordScore;

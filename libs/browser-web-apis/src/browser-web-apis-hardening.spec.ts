@@ -20,7 +20,7 @@ import {
   CredentialManagementService as ExpCredentialManagementService,
   WebBluetoothService as ExpWebBluetoothService,
 } from '@angular-helpers/browser-web-apis/experimental';
-import { WebSocketClient } from './clients/web-socket.client';
+import { WebSocketClient } from './public-api';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 describe('browser-web-apis hardening regressions', () => {

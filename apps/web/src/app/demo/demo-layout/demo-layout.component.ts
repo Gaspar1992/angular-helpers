@@ -498,6 +498,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       <!-- Mobile All Demos Slide-Up Sheet -->
       @if (mobileSheetOpen()) {
         <div class="fixed inset-0 z-[150] lg:hidden flex items-end">
+          <!-- design-token-allow: modal-scrim -->
           <div
             class="fixed inset-0 bg-black/65 backdrop-blur-sm"
             data-testid="mobile-sheet-backdrop"
