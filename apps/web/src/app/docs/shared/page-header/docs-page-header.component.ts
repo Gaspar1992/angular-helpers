@@ -10,7 +10,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
     <header class="docs-page-header">
       <div class="header-top flex flex-col sm:flex-row sm:items-start sm:justify-between">
         <div class="header-title-group min-w-0 w-full sm:w-auto sm:flex-1">
-          <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
+          <h1 class="docs-page-title">
             {{ title() }}
           </h1>
 
@@ -115,11 +115,6 @@ import { DocsHistoryService } from '../../services/docs-history.service';
             color: CanvasText;
             -webkit-text-fill-color: CanvasText;
           }
-
-          &.title-mono {
-            font-family: var(--font-mono);
-            font-weight: 800;
-          }
         }
 
         .header-actions {
@@ -182,7 +177,6 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 })
 export class DocsPageHeaderComponent {
   readonly title = input.required<string>();
-  readonly titleMono = input(false);
   readonly badge = input<string>();
   readonly badgeVariant = input<'npm' | 'import'>('npm');
   readonly lead = input.required<string>();
