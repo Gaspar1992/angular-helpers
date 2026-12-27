@@ -7,6 +7,7 @@ import {
   DemoCardComponent,
   type DemoCardConfig,
 } from './demo-card.component';
+import { DemoDeepLinkService } from './demo-deep-link.service';
 import { StackBlitzService } from './stackblitz.service';
 
 @Component({
@@ -432,5 +433,57 @@ export class AppComponent {}`,
       extraDependencies: {},
     });
     minimalOpenSpy.mockRestore();
+  });
+
+  it('renders focus ring, Focused from docs badge, Back to Docs link, and dismiss button when targeted by DemoDeepLinkService', () => {
+    const deepLink = TestBed.inject(DemoDeepLinkService);
+    deepLink.focusedTarget.set({
+      anchorId: 'page-visibility',
+      serviceId: 'page-visibility',
+      docsRoute: '/docs/browser-web-apis/page-visibility',
+    });
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const article = el.querySelector('article');
+    expect(article?.classList.contains('demo-viewer-card--focused')).toBe(true);
+    expect(article?.getAttribute('data-demo-focused')).toBe('true');
+    expect(el.querySelector('[data-testid="demo-focused-badge"]')?.textContent).toContain(
+      'Focused from docs',
+    );
+    const backLink = el.querySelector<HTMLAnchorElement>('[data-testid="demo-back-to-docs"]');
+    expect(backLink?.getAttribute('href')).toBe('/docs/browser-web-apis/page-visibility');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="demo-focused-dismiss"]')?.click();
+    fixture.detectChanges();
+    expect(article?.classList.contains('demo-viewer-card--focused')).toBe(false);
+    expect(el.querySelector('[data-testid="demo-focused-badge"]')).toBeNull();
+  });
+
+  it('suppresses deep-link focus UI when embedded inside docs via DEMO_CARD_HIDE_DOCS_LINK', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [provideRouter([]), { provide: DEMO_CARD_HIDE_DOCS_LINK, useValue: true }],
+    });
+
+    const deepLink = TestBed.inject(DemoDeepLinkService);
+    deepLink.focusedTarget.set({
+      anchorId: 'page-visibility',
+      serviceId: 'page-visibility',
+      docsRoute: '/docs/browser-web-apis/page-visibility',
+    });
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('article')?.classList.contains('demo-viewer-card--focused')).toBe(
+      false,
+    );
+    expect(el.querySelector('[data-testid="demo-focused-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="demo-back-to-docs"]')).toBeNull();
   });
 });
