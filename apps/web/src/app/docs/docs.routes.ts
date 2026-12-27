@@ -15,6 +15,14 @@ export const DOCS_ROUTES: Routes = [
         title: 'Documentation — Angular Helpers',
       },
       {
+        path: 'getting-started',
+        loadComponent: () =>
+          import('./pages/getting-started/getting-started.component').then(
+            (m) => m.GettingStartedComponent,
+          ),
+        title: 'Getting Started — Angular Helpers',
+      },
+      {
         path: 'api',
         loadComponent: () =>
           import('./pages/api-explorer/api-explorer.component').then((m) => m.ApiExplorerComponent),
