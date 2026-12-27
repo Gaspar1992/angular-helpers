@@ -16,7 +16,7 @@ ng add @angular-helpers/openlayers
 ### 2. Provider Setup (`app.config.ts`)
 
 ```typescript
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import { provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { withControls } from '@angular-helpers/openlayers/controls';
 import { withInteractions, withSelectInteraction } from '@angular-helpers/openlayers/interactions';
@@ -49,7 +49,7 @@ import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
   imports: [OlMapComponent, OlVectorLayerComponent, OlZoomControlComponent],
   template: `
     <ol-map [center]="[-3.7038, 40.4168]" [zoom]="6" class="block h-96 w-full">
-      <ol-vector-layer />
+      <ol-vector-layer id="markers" />
       <ol-zoom-control />
     </ol-map>
   `,
@@ -61,14 +61,15 @@ export class MapViewComponent {}
 
 ## Secondary Entry Points
 
-| Entry Point                                | Description                                                                                                                                                   |
-| :----------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@angular-helpers/openlayers/core`         | `provideOpenLayers`, `OlMapComponent`, `OlMapService`, `OlTimeService`, generic `Feature<P>`.                                                                 |
-| `@angular-helpers/openlayers/layers`       | `withLayers`, `withKmlFormat`, `withTopoJsonFormat`, `provideLayerFactories`, `provideFormatFactories`, vector, cluster, heatmap, and WebGL layer components. |
-| `@angular-helpers/openlayers/controls`     | `withControls`, zoom, attribution, scale-line, fullscreen, rotate, basemap switcher, `<ol-timeline>`.                                                         |
-| `@angular-helpers/openlayers/interactions` | `withInteractions`, `withSelectInteraction`, `withDrawInteraction`, `withModifyInteraction`, `withMeasurementInteraction`.                                    |
-| `@angular-helpers/openlayers/overlays`     | `withOverlays`, `OlPopupComponent`, `OlTooltipDirective`.                                                                                                     |
-| `@angular-helpers/openlayers/testing`      | Test harnesses and mocks for OpenLayers specs.                                                                                                                |
+| Entry Point                                | Description                                                                                                                                            |
+| :----------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@angular-helpers/openlayers/core`         | `provideOpenLayers`, `OlMapComponent`, `OlMapService`, `OlTimeService`, generic `Feature<P>`.                                                          |
+| `@angular-helpers/openlayers/layers`       | `withLayers`, `withKmlFormat`, `withTopoJsonFormat`, `provideLayerFactories`, `provideFormatFactories`, vector, cluster, and heatmap layer components. |
+| `@angular-helpers/openlayers/webgl`        | `OlWebGLVectorLayerComponent` and `DEFAULT_WEBGL_FLAT_STYLE` for GPU-accelerated WebGL vector rendering.                                               |
+| `@angular-helpers/openlayers/controls`     | `withControls`, zoom, attribution, scale-line, fullscreen, rotate, basemap switcher, `<ol-timeline>`.                                                  |
+| `@angular-helpers/openlayers/interactions` | `withInteractions`, `withSelectInteraction`, `withDrawInteraction`, `withModifyInteraction`, `withMeasurementInteraction`.                             |
+| `@angular-helpers/openlayers/overlays`     | `withOverlays`, `OlPopupComponent`, `OlTooltipDirective`.                                                                                              |
+| `@angular-helpers/openlayers/testing`      | Test harnesses and mocks for OpenLayers specs.                                                                                                         |
 
 ### Optional Vector Formats (`KML` & `TopoJSON`)
 
