@@ -1,7 +1,22 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
+import {
+  convertToParamMap,
+  type ActivatedRouteSnapshot,
+  type RouterStateSnapshot,
+  type UrlSegment,
+} from '@angular/router';
 import { overviewResolver } from './overview.resolver';
-import { DocsVersionService } from './docs-version.service';
+import { AngularVersion, DocsVersionService } from './docs-version.service';
+
+function makeOverviewRoute(
+  section: string,
+  queryParams: Record<string, string> = {},
+): ActivatedRouteSnapshot {
+  return {
+    url: [{ path: section }] as UrlSegment[],
+    queryParamMap: convertToParamMap(queryParams),
+  } as ActivatedRouteSnapshot;
+}
 
 describe('overviewResolver', () => {
   let versionService: DocsVersionService;
@@ -13,12 +28,10 @@ describe('overviewResolver', () => {
     versionService = TestBed.inject(DocsVersionService);
   });
 
-  it('should resolve v21 data when version is v21', async () => {
-    versionService.activeVersionSignal.set('v21');
+  it('should resolve v21 data when ?v=21 is present even if DocsVersionService is v22', async () => {
+    (versionService as any).activeVersionSignal.set(AngularVersion.v22);
 
-    const route = new ActivatedRouteSnapshot();
-    route.url = [{ path: 'core' } as any];
-
+    const route = makeOverviewRoute('core', { v: '21' });
     const state = {} as RouterStateSnapshot;
 
     const result = (await TestBed.runInInjectionContext(() =>
@@ -30,21 +43,21 @@ describe('overviewResolver', () => {
     expect(platformService.description).toContain('[v21 Legacy]');
   });
 
-  it('should resolve v22 data when version is v22', async () => {
-    versionService.activeVersionSignal.set('v22');
-
-    const route = new ActivatedRouteSnapshot();
-    route.url = [{ path: 'core' } as any];
+  it('should resolve v22 data when ?v=22 is present or omitted even if DocsVersionService is v21', async () => {
+    (versionService as any).activeVersionSignal.set(AngularVersion.v21);
 
     const state = {} as RouterStateSnapshot;
 
-    const result = (await TestBed.runInInjectionContext(() =>
-      overviewResolver(route, state),
-    )) as any;
+    for (const queryParams of [{ v: '22' }, {}, { v: 'unknown' }]) {
+      const route = makeOverviewRoute('core', queryParams);
+      const result = (await TestBed.runInInjectionContext(() =>
+        overviewResolver(route, state),
+      )) as any;
 
-    // The inject-platform service should NOT have [v21 Legacy] in its description
-    const platformService = result.serviceGroups[0].items[0];
-    expect(platformService.description).not.toContain('[v21 Legacy]');
+      // The inject-platform service should NOT have [v21 Legacy] in its description
+      const platformService = result.serviceGroups[0].items[0];
+      expect(platformService.description).not.toContain('[v21 Legacy]');
+    }
   });
 
   it('should resolve all sections in v21 and v22 via getOverviewConfig', async () => {
@@ -58,6 +71,7 @@ describe('overviewResolver', () => {
       'openlayers',
       'yjs',
       'testing',
+      'schematics',
       'unknown-pkg',
     ];
     for (const version of ['v21', 'v22'] as const) {
@@ -66,6 +80,14 @@ describe('overviewResolver', () => {
         expect(cfg.packageName).toBe(sec);
       }
     }
+  });
+
+  it('should configure schematics overview with bash language and terminal filename', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+    const cfg = await getOverviewConfig('schematics', 'v22');
+    expect(cfg.providerExample).toBe('ng add @angular-helpers/schematics');
+    expect(cfg.providerLanguage).toBe('bash');
+    expect(cfg.providerFilename).toBe('terminal');
   });
 
   describe('overview.utils', () => {

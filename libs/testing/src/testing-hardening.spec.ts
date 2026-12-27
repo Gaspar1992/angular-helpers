@@ -2,13 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import {
-  render,
-  provideMockService,
-  provideMockActivatedRoute,
-  mockCanvas2D,
-  mockIndexedDB,
-} from './public-api';
+import { render, provideMockService, mockCanvas2D, mockIndexedDB } from './public-api';
+import { provideMockActivatedRoute } from '@angular-helpers/testing/router';
 
 describe('testing hardening regressions', () => {
   it('supports Signal input() typing and EnvironmentProviders in render()', async () => {

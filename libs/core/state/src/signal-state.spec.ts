@@ -122,11 +122,11 @@ describe('signalState', () => {
       });
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(observed).toEqual(['init']);
 
     patchState(state, { filter: { query: 'angular' } });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(observed).toEqual(['init', 'angular']);
   });
 

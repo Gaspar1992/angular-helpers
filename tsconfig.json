@@ -18,6 +18,7 @@
     "rootDir": ".",
     "paths": {
       "@angular-helpers/core": ["./libs/core/src/index.ts"],
+      "@angular-helpers/core/forms": ["./libs/core/forms/src/index.ts"],
       "@angular-helpers/core/router": ["./libs/core/router/src/index.ts"],
       "@angular-helpers/core/rxjs-interop": ["./libs/core/rxjs-interop/src/index.ts"],
       "@angular-helpers/core/state": ["./libs/core/state/src/index.ts"],
@@ -28,6 +29,8 @@
       "@angular-helpers/storage/transports": ["./libs/storage/transports/src/index.ts"],
       "@angular-helpers/storage/worker": ["./libs/storage/worker/src/index.ts"],
       "@angular-helpers/testing": ["./libs/testing/src/public-api.ts"],
+      "@angular-helpers/testing/forms": ["./libs/testing/forms/src/index.ts"],
+      "@angular-helpers/testing/router": ["./libs/testing/router/src/index.ts"],
       "@angular-helpers/browser-web-apis": ["./libs/browser-web-apis/src/index.ts"],
       "@angular-helpers/browser-web-apis/a11y": ["./libs/browser-web-apis/a11y/src/index.ts"],
       "@angular-helpers/browser-web-apis/experimental": [
@@ -61,6 +64,8 @@
       "@angular-helpers/yjs/websocket": ["./libs/yjs/websocket/src/index.ts"],
       "@angular-helpers/yjs/indexeddb": ["./libs/yjs/indexeddb/src/index.ts"],
       "@angular-helpers/yjs/awareness": ["./libs/yjs/awareness/src/index.ts"],
+      "@angular-helpers/ai": ["./libs/ai/src/index.ts"],
+      "@angular-helpers/ai/webmcp": ["./libs/ai/webmcp/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }
   },

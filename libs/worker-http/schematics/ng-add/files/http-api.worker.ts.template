@@ -1,19 +1,16 @@
-import {
-  createWorkerMessageLoop,
-  type WorkerMessageLoopConfig,
-} from '@angular-helpers/worker-http/backend';
+/// <reference lib="webworker" />
+
+import { createConfigurableWorkerPipeline } from '@angular-helpers/worker-http/interceptors';
 
 /**
  * HTTP API Worker
- * 
+ *
  * This worker handles HTTP requests off the main thread,
  * with configurable interceptors, serialization, and crypto.
- * 
- * Customize by importing interceptors and adding them to the config.
+ *
+ * Interceptors configured via `withWorkerInterceptors([...])` in
+ * `provideWorkerHttpClient()` are automatically wired during startup.
+ * Register custom factories with `registerInterceptor(name, factory)`
+ * before calling `createConfigurableWorkerPipeline()`.
  */
-const config: WorkerMessageLoopConfig = {
-  // Add custom interceptors here:
-  // interceptors: [loggingInterceptor, authInterceptor],
-};
-
-createWorkerMessageLoop(config);
+createConfigurableWorkerPipeline();

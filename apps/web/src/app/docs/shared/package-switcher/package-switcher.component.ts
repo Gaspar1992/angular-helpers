@@ -11,6 +11,7 @@ import {
 import { Router } from '@angular/router';
 import type { LibraryNav } from '../../config/docs-nav.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
+import { PopupDismissDirective } from '../../../shared/directives/popup-dismiss.directive';
 
 interface SwitcherOption {
   readonly id: string;
@@ -21,12 +22,14 @@ interface SwitcherOption {
 
 @Component({
   selector: 'app-package-switcher',
-  imports: [PackageIconComponent],
-  host: {
-    '(document:click)': 'onClickOutside($event)',
-  },
+  imports: [PackageIconComponent, PopupDismissDirective],
   template: `
-    <div class="relative w-full" #container>
+    <div
+      class="relative w-full"
+      [appPopupDismiss]="isOpen()"
+      [restoreFocusTarget]="trigger"
+      (popupDismiss)="closeDropdown()"
+    >
       <button
         #trigger
         type="button"
@@ -109,7 +112,7 @@ export class PackageSwitcherComponent {
   protected readonly isOpen = signal(false);
   protected readonly highlightedIndex = signal(0);
 
-  protected readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  private readonly popupDismiss = viewChild(PopupDismissDirective);
   protected readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   protected readonly options = computed<readonly SwitcherOption[]>(() => [
@@ -199,22 +202,14 @@ export class PackageSwitcherComponent {
         break;
       }
       case 'Escape':
-        event.preventDefault();
-        event.stopPropagation();
-        this.isOpen.set(false);
-        this.trigger()?.nativeElement.focus();
-        break;
       case 'Tab':
-        this.isOpen.set(false);
+        this.popupDismiss()?.handleKeydown(event);
         break;
     }
   }
 
-  protected onClickOutside(event: Event): void {
-    const containerEl = this.container();
-    if (this.isOpen() && containerEl && !containerEl.nativeElement.contains(event.target as Node)) {
-      this.isOpen.set(false);
-    }
+  protected closeDropdown(): void {
+    this.isOpen.set(false);
   }
 
   private syncHighlightToActive(): void {

@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.schematics.base.json",
+  "include": ["schematics/**/*"],
+  "exclude": ["**/*.spec.ts"]
+}

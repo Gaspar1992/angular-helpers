@@ -1,7 +1,9 @@
 import { Component, computed, signal } from '@angular/core';
 import { createUniversalLocation, createUniversalNavigator } from '@angular-helpers/core';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { TESTING_SNIPPETS } from './testing.snippets';
 
 interface SignalAssertionResult {
   readonly name: string;
@@ -11,7 +13,7 @@ interface SignalAssertionResult {
 
 @Component({
   selector: 'app-testing-demo',
-  imports: [DemoHeroComponent, CodeBlockComponent],
+  imports: [DemoHeroComponent, DemoCardComponent, CodeBlockComponent],
   template: `
     <div class="demo-page flex flex-col gap-6">
       <app-demo-hero
@@ -29,242 +31,222 @@ interface SignalAssertionResult {
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- 1. Mock Browser APIs Workbench -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6"
-          aria-labelledby="testing-mocks-heading"
-          data-testid="testing-mocks-card"
-        >
-          <div>
-            <h2 id="testing-mocks-heading" class="text-lg font-bold text-base-content m-0 mb-1">
-              Browser API Mocks Harness
-            </h2>
-            <p class="text-xs text-text-muted m-0">
-              Simulate offline states, custom routes, and isolated in-memory
-              <code>localStorage</code> entries via DI overrides.
-            </p>
-          </div>
-
-          <!-- Navigator & Location toggles -->
-          <div class="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-              [class.bg-success/15]="mockOnline()"
-              [class.text-success]="mockOnline()"
-              [class.border-success/35]="mockOnline()"
-              [class.bg-error/15]="!mockOnline()"
-              [class.text-error]="!mockOnline()"
-              [class.border-error/35]="!mockOnline()"
-              data-testid="testing-toggle-online"
-              (click)="toggleOnline()"
-            >
-              navigator.onLine: {{ mockOnline() ? 'true (Online)' : 'false (Offline)' }}
-            </button>
-
-            <div class="flex items-center gap-2 flex-1 min-w-[180px]">
-              <label
-                for="testing-pathname-select"
-                class="text-xs font-semibold text-base-content/80 shrink-0"
-              >
-                location.pathname
-              </label>
-              <select
-                id="testing-pathname-select"
-                class="select select-bordered select-sm bg-base-100 text-xs flex-1"
-                [value]="mockPathname()"
-                (change)="onPathnameChange($event)"
-              >
-                <option value="/dashboard">/dashboard</option>
-                <option value="/settings/profile">/settings/profile</option>
-                <option value="/checkout">/checkout</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- In-Memory Mock Storage -->
-          <div
-            class="rounded-xl bg-base-100/90 border border-base-content/10 p-4 flex flex-col gap-3"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-text-muted m-0">
-                In-Memory Mock localStorage ({{ storageEntries().length }} keys)
-              </h3>
+        <app-demo-card [demo]="snippets.browserApiMocks" data-testid="testing-mocks-card">
+          <div class="flex flex-col gap-4">
+            <!-- Navigator & Location toggles -->
+            <div class="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                class="text-xs font-semibold text-error hover:underline bg-transparent border-0 cursor-pointer"
-                [disabled]="storageEntries().length === 0"
-                (click)="clearStorage()"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+                [class.bg-success/15]="mockOnline()"
+                [class.text-success]="mockOnline()"
+                [class.border-success/35]="mockOnline()"
+                [class.bg-error/15]="!mockOnline()"
+                [class.text-error]="!mockOnline()"
+                [class.border-error/35]="!mockOnline()"
+                data-testid="testing-toggle-online"
+                (click)="toggleOnline()"
               >
-                Clear all
+                navigator.onLine: {{ mockOnline() ? 'true (Online)' : 'false (Offline)' }}
               </button>
+
+              <div class="flex items-center gap-2 flex-1 min-w-[180px]">
+                <label
+                  for="testing-pathname-select"
+                  class="text-xs font-semibold text-base-content/80 shrink-0"
+                >
+                  location.pathname
+                </label>
+                <select
+                  id="testing-pathname-select"
+                  class="select select-bordered select-sm bg-base-100 text-xs flex-1"
+                  [value]="mockPathname()"
+                  (change)="onPathnameChange($event)"
+                >
+                  <option value="/dashboard">/dashboard</option>
+                  <option value="/settings/profile">/settings/profile</option>
+                  <option value="/checkout">/checkout</option>
+                </select>
+              </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-              <input
-                type="text"
-                aria-label="Mock storage key"
-                class="input input-bordered input-sm bg-base-200 text-xs"
-                placeholder="Key (e.g. theme)"
-                [value]="storageKeyInput()"
-                (input)="storageKeyInput.set($any($event.target).value)"
-              />
-              <input
-                type="text"
-                aria-label="Mock storage value"
-                class="input input-bordered input-sm bg-base-200 text-xs"
-                placeholder="Value (e.g. dark)"
-                [value]="storageValueInput()"
-                (input)="storageValueInput.set($any($event.target).value)"
-              />
+            <!-- In-Memory Mock Storage -->
+            <div
+              class="rounded-xl bg-base-100/90 border border-base-content/10 p-4 flex flex-col gap-3"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-text-muted m-0">
+                  In-Memory Mock localStorage ({{ storageEntries().length }} keys)
+                </h3>
+                <button
+                  type="button"
+                  class="text-xs font-semibold text-error hover:underline bg-transparent border-0 cursor-pointer"
+                  [disabled]="storageEntries().length === 0"
+                  (click)="clearStorage()"
+                >
+                  Clear all
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                <input
+                  type="text"
+                  aria-label="Mock storage key"
+                  class="input input-bordered input-sm bg-base-200 text-xs"
+                  placeholder="Key (e.g. theme)"
+                  [value]="storageKeyInput()"
+                  (input)="storageKeyInput.set($any($event.target).value)"
+                />
+                <input
+                  type="text"
+                  aria-label="Mock storage value"
+                  class="input input-bordered input-sm bg-base-200 text-xs"
+                  placeholder="Value (e.g. dark)"
+                  [value]="storageValueInput()"
+                  (input)="storageValueInput.set($any($event.target).value)"
+                />
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  data-testid="testing-add-storage"
+                  (click)="setStorageItem()"
+                >
+                  setItem()
+                </button>
+              </div>
+
+              @if (storageEntries().length === 0) {
+                <p class="text-xs text-text-muted m-0">Mock storage is empty.</p>
+              } @else {
+                <ul class="list-none p-0 m-0 flex flex-col gap-1.5">
+                  @for (entry of storageEntries(); track entry.key) {
+                    <li
+                      class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-base-200/70 text-xs font-mono"
+                    >
+                      <span class="truncate">
+                        <span class="text-primary">{{ entry.key }}</span> = "{{ entry.value }}"
+                      </span>
+                      <button
+                        type="button"
+                        class="text-[11px] font-sans font-semibold text-text-muted hover:text-error bg-transparent border-0 cursor-pointer"
+                        [attr.aria-label]="'Remove ' + entry.key"
+                        (click)="removeStorageItem(entry.key)"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+
+            <!-- Simulated Consumer Output -->
+            <div class="rounded-xl bg-base-200/60 border border-base-content/10 p-3 text-xs">
+              <div class="font-bold text-base-content mb-1">Simulated Service Output</div>
+              <div class="font-mono text-base-content/80" data-testid="testing-mock-summary">
+                {{ simulatedServiceSummary() }}
+              </div>
+            </div>
+          </div>
+        </app-demo-card>
+
+        <!-- 2. Signal Stream Assertions -->
+        <app-demo-card [demo]="snippets.signalAssertions" data-testid="testing-signals-card">
+          <div class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 class="btn btn-primary btn-sm"
-                data-testid="testing-add-storage"
-                (click)="setStorageItem()"
+                data-testid="testing-emit-increment"
+                (click)="emitDelta(1)"
               >
-                setItem()
+                Emit +1
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm border border-base-content/15"
+                (click)="emitDelta(-1)"
+              >
+                Emit -1
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm border border-base-content/15"
+                data-testid="testing-emit-batch"
+                (click)="emitSequence([5, 10, 15])"
+              >
+                Emit [5, 10, 15]
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm text-base-content border border-base-content/15"
+                (click)="resetSignalStream()"
+              >
+                Reset
               </button>
             </div>
 
-            @if (storageEntries().length === 0) {
-              <p class="text-xs text-text-muted m-0">Mock storage is empty.</p>
-            } @else {
-              <ul class="list-none p-0 m-0 flex flex-col gap-1.5">
-                @for (entry of storageEntries(); track entry.key) {
-                  <li
-                    class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-base-200/70 text-xs font-mono"
+            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+              <div
+                class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1.5"
+              >
+                Recorded Emissions
+              </div>
+              <div class="flex flex-wrap gap-1.5" data-testid="testing-emissions-list">
+                @for (val of emissions(); track $index) {
+                  <span
+                    class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-primary/10 text-primary border border-primary/25"
                   >
-                    <span class="truncate">
-                      <span class="text-primary">{{ entry.key }}</span> = "{{ entry.value }}"
-                    </span>
-                    <button
-                      type="button"
-                      class="text-[11px] font-sans font-semibold text-text-muted hover:text-error bg-transparent border-0 cursor-pointer"
-                      [attr.aria-label]="'Remove ' + entry.key"
-                      (click)="removeStorageItem(entry.key)"
-                    >
-                      Remove
-                    </button>
-                  </li>
+                    {{ val }}
+                  </span>
                 }
-              </ul>
-            }
-          </div>
-
-          <!-- Simulated Consumer Output -->
-          <div class="rounded-xl bg-base-200/60 border border-base-content/10 p-3 text-xs">
-            <div class="font-bold text-base-content mb-1">Simulated Service Output</div>
-            <div class="font-mono text-base-content/80" data-testid="testing-mock-summary">
-              {{ simulatedServiceSummary() }}
+              </div>
             </div>
-          </div>
-        </section>
 
-        <!-- 2. Signal Stream Assertions -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6"
-          aria-labelledby="testing-signals-heading"
-          data-testid="testing-signals-card"
-        >
-          <div>
-            <h2 id="testing-signals-heading" class="text-lg font-bold text-base-content m-0 mb-1">
-              Signal Stream Assertions
-            </h2>
-            <p class="text-xs text-text-muted m-0">
-              Emit state transitions into a mock signal and verify synchronous emission sequences as
-              you would with <code>createMockSignal()</code> and <code>withFlushedEffects()</code>.
-            </p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              data-testid="testing-emit-increment"
-              (click)="emitDelta(1)"
+            <div
+              class="flex flex-col gap-2"
+              aria-live="polite"
+              data-testid="testing-assertions-list"
             >
-              Emit +1
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm border border-base-content/15"
-              (click)="emitDelta(-1)"
-            >
-              Emit -1
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm border border-base-content/15"
-              data-testid="testing-emit-batch"
-              (click)="emitSequence([5, 10, 15])"
-            >
-              Emit [5, 10, 15]
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm text-base-content border border-base-content/15"
-              (click)="resetSignalStream()"
-            >
-              Reset
-            </button>
-          </div>
-
-          <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-            <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1.5">
-              Recorded Emissions
-            </div>
-            <div class="flex flex-wrap gap-1.5" data-testid="testing-emissions-list">
-              @for (val of emissions(); track $index) {
-                <span
-                  class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-primary/10 text-primary border border-primary/25"
+              @for (check of assertionResults(); track check.name) {
+                <div
+                  class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-base-100/90 border border-base-content/10 text-xs"
                 >
-                  {{ val }}
-                </span>
+                  <div class="min-w-0">
+                    <div class="font-mono font-semibold text-base-content truncate">
+                      {{ check.name }}
+                    </div>
+                    <div class="text-[11px] text-text-muted">{{ check.detail }}</div>
+                  </div>
+                  <span
+                    class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold"
+                    [class.bg-success/15]="check.passed"
+                    [class.text-success]="check.passed"
+                    [class.bg-error/15]="!check.passed"
+                    [class.text-error]="!check.passed"
+                  >
+                    {{ check.passed ? 'PASS' : 'FAIL' }}
+                  </span>
+                </div>
               }
             </div>
           </div>
-
-          <div class="flex flex-col gap-2" aria-live="polite" data-testid="testing-assertions-list">
-            @for (check of assertionResults(); track check.name) {
-              <div
-                class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-base-100/90 border border-base-content/10 text-xs"
-              >
-                <div class="min-w-0">
-                  <div class="font-mono font-semibold text-base-content truncate">
-                    {{ check.name }}
-                  </div>
-                  <div class="text-[11px] text-text-muted">{{ check.detail }}</div>
-                </div>
-                <span
-                  class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold"
-                  [class.bg-success/15]="check.passed"
-                  [class.text-success]="check.passed"
-                  [class.bg-error/15]="!check.passed"
-                  [class.text-error]="!check.passed"
-                >
-                  {{ check.passed ? 'PASS' : 'FAIL' }}
-                </span>
-              </div>
-            }
-          </div>
-        </section>
+        </app-demo-card>
       </div>
 
       <!-- Generated TestBed Setup Snippet -->
-      <section class="demo-card p-6 flex flex-col gap-3" aria-labelledby="testing-snippet-heading">
-        <h2 id="testing-snippet-heading" class="text-base font-bold text-base-content m-0">
-          Generated Vitest / TestBed Snippet
-        </h2>
+      <app-demo-card [demo]="snippets.vitestSnippet" data-testid="testing-snippet-card">
         <app-code-block
           [code]="generatedTestSnippet()"
           language="typescript"
           filename="my-service.spec.ts"
         />
-      </section>
+      </app-demo-card>
     </div>
   `,
 })
 export class TestingDemoComponent {
+  protected readonly snippets = TESTING_SNIPPETS;
   protected readonly mockOnline = signal(true);
   protected readonly mockPathname = signal('/dashboard');
 
@@ -317,8 +299,16 @@ export class TestingDemoComponent {
 
   protected readonly generatedTestSnippet = computed(() => {
     const storageJson = JSON.stringify(this.storageMap(), null, 6);
-    const emissionsJson = JSON.stringify(this.emissions());
-    return `import { TestBed } from '@angular/core/testing';
+    const recorded = this.emissions();
+    const initialValue = recorded[0] ?? 0;
+    const transitions = recorded.slice(1);
+    const emissionsJson = JSON.stringify(recorded);
+    const stepLines = transitions
+      .map((val) => `withFlushedEffects(() => count.set(${val}));`)
+      .join('\n');
+    const flushSection = stepLines ? `\n${stepLines}` : '';
+    return `import { effect } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   provideBrowserApiMocks,
   createMockSignal,
@@ -335,9 +325,12 @@ TestBed.configureTestingModule({
   ],
 });
 
-const count = createMockSignal(0);
-const emissions: number[] = [count()];
-withFlushedEffects(() => count.set(${this.countSignal()}));
+const count = createMockSignal(${initialValue});
+const emissions: number[] = [];
+TestBed.runInInjectionContext(() => {
+  effect(() => emissions.push(count()));
+});
+TestBed.flushEffects();${flushSection}
 expect(emissions).toEqual(${emissionsJson});`;
   });
 

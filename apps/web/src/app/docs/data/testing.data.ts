@@ -14,33 +14,59 @@ export const TESTING_SERVICES: ServiceDoc[] = [
     notes: [
       'Automatically mounts standalone components into a managed test host.',
       'Supports setting input signals directly and intercepting output events.',
-      'Includes query helpers (getByRole, getByText, queryByTestId) similar to Testing Library.',
-      'Fully compatible with Zoneless Angular (Angular 22+).',
+      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText.',
+      'Supports passing queried HTMLElement instances or CSS selectors directly to click() and type() with automatic change detection.',
+      'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 22+).',
     ],
-    methods: [],
-    example: `import { render } from '@angular-helpers/testing';
+    methods: [
+      {
+        name: 'waitFor',
+        signature:
+          'waitFor<T>(callback: () => T | Promise<T>, options?: WaitForOptions): Promise<T>',
+        description:
+          'Polls an assertion or query callback while triggering TestBed.tick() on each cycle until it succeeds or times out.',
+        returns: 'Promise<T>',
+      },
+      {
+        name: 'waitForElementToBeRemoved',
+        signature:
+          'waitForElementToBeRemoved<T>(callback: (() => T) | T, options?: WaitForOptions): Promise<void>',
+        description:
+          'Waits until a previously present element (or query callback result) is removed from the DOM.',
+        returns: 'Promise<void>',
+      },
+    ],
+    example: `import { render, waitFor, waitForElementToBeRemoved } from '@angular-helpers/testing';
 import { UserCardComponent } from './user-card.component';
 
-it('renders user name and handles action', async () => {
-  const { getByText, fixture } = await render(UserCardComponent, {
-    inputs: { name: 'Alice', role: 'Admin' },
-  });
+it('renders user name, handles element events, and awaits async updates', async () => {
+  const { getByText, getByRole, queryByTestId, findByText, click } = await render(
+    UserCardComponent,
+    {
+      inputs: { name: 'Alice', role: 'Admin' },
+    },
+  );
 
   expect(getByText('Alice')).toBeDefined();
+  expect(queryByTestId('error-banner')).toBeNull();
+
+  click(getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(queryByTestId('status')).toBeTruthy());
+  expect(await findByText('Up to date')).toBeDefined();
 });`,
   },
   {
     id: 'mock-service',
     name: 'provideMockService',
     description:
-      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with Vitest spies while preserving type signatures.',
+      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with runner-agnostic spies (Vitest, Jest, Jasmine, or custom spyFactory) while preserving type signatures.',
     scope: 'provided',
     importPath: '@angular-helpers/testing',
     requiresSecureContext: false,
-    browserSupport: 'Test environment (Vitest / Jest)',
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     category: 'testing',
     notes: [
-      'Inspects service prototype and stubs all methods with vi.fn().',
+      'Inspects service prototype and stubs all methods using vi.fn(), jest.fn(), jasmine.createSpy(), a custom spyFactory, or a plain fallback spy.',
       'Provides the mock directly into TestBed or render() configuration.',
       'Preserves TypeScript types for full autocomplete on mock methods.',
     ],
@@ -67,6 +93,7 @@ TestBed.configureTestingModule({
       'Prevents deep component rendering hierarchies from executing in unit tests.',
       'Captures input values for easy assertions.',
       'Renders <ng-content> slots seamlessly.',
+      'For ControlValueAccessor stubs, import MockControlValueAccessorComponent from @angular-helpers/testing/forms.',
     ],
     methods: [],
     example: `import { MockComponent } from '@angular-helpers/testing';
@@ -102,19 +129,19 @@ TestBed.configureTestingModule({
     id: 'mock-router',
     name: 'provideMockRouter',
     description:
-      'Provides a mock Angular Router with spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
+      'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
     scope: 'provided',
-    importPath: '@angular-helpers/testing',
+    importPath: '@angular-helpers/testing/router',
     requiresSecureContext: false,
-    browserSupport: 'Test environment',
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     category: 'testing',
     notes: [
       'Eliminates the need for provideRouter([]) and RouterTestingModule in unit tests.',
-      'Exposes router.navigate as a spy for straightforward assertion.',
+      'Exposes router.navigate as a runner-agnostic spy (Vitest, Jest, Jasmine, or custom spyFactory) for straightforward assertion.',
     ],
     methods: [],
     example: `import { TestBed } from '@angular/core/testing';
-import { provideMockRouter } from '@angular-helpers/testing';
+import { provideMockRouter } from '@angular-helpers/testing/router';
 
 TestBed.configureTestingModule({
   providers: [provideMockRouter()],
@@ -126,7 +153,7 @@ TestBed.configureTestingModule({
     description:
       'Provides a mock ActivatedRoute with configurable params, queryParams, and data streams/signals.',
     scope: 'provided',
-    importPath: '@angular-helpers/testing',
+    importPath: '@angular-helpers/testing/router',
     requiresSecureContext: false,
     browserSupport: 'Test environment',
     category: 'testing',
@@ -136,7 +163,7 @@ TestBed.configureTestingModule({
     ],
     methods: [],
     example: `import { TestBed } from '@angular/core/testing';
-import { provideMockActivatedRoute } from '@angular-helpers/testing';
+import { provideMockActivatedRoute } from '@angular-helpers/testing/router';
 
 TestBed.configureTestingModule({
   providers: [

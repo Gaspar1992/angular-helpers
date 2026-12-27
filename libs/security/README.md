@@ -1,6 +1,6 @@
 # 🛡️ @angular-helpers/security
 
-Tree-shakable client-side security suite for Angular 22+ — ReDoS-safe Web Worker regexes, WebCrypto AES-GCM/HMAC, encrypted storage, XSS sanitization, rate limiting, session idle tracking, and Signal/Reactive Forms validators.
+Tree-shakable client-side security suite for Angular 20–22 — ReDoS-safe Web Worker regexes, WebCrypto AES-GCM/HMAC, encrypted storage, XSS sanitization, rate limiting, session idle tracking, and Signal/Reactive Forms validators.
 
 ---
 
@@ -10,6 +10,7 @@ Tree-shakable client-side security suite for Angular 22+ — ReDoS-safe Web Work
 
 ```bash
 pnpm add @angular-helpers/security
+ng add @angular-helpers/security
 ```
 
 ### 2. Tree-Shakable Provider Setup
@@ -17,7 +18,7 @@ pnpm add @angular-helpers/security
 Import only the security features your app needs using `with*()` helpers:
 
 ```typescript
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import {
   provideSecurity,
   withWebCrypto,

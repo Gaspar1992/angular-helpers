@@ -31,11 +31,11 @@ describe('signalMethod', () => {
       // Signal input runs reactively on change
       const count = signal(10);
       const sigRef = log(count);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10]);
 
       count.set(20);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
 
       // Destroying individual ref stops tracking that signal
@@ -44,7 +44,7 @@ describe('signalMethod', () => {
       sigRef.destroy();
 
       count.set(30);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
     });
   });
@@ -64,16 +64,16 @@ describe('signalMethod', () => {
       });
 
       runner(source);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       // Updating unrelated signal should NOT re-run the effect
       unrelated.set(1);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       source.set('b');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0', 'b:1']);
     });
   });
@@ -104,12 +104,12 @@ describe('signalMethod', () => {
     const runner = signalMethod<string>((v) => seen.push(v), { injector: parentInjector });
     const src = signal('hello');
     runner(src, { injector: callInjector });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
 
     callInjector.destroy();
     src.set('after-call-destroy');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
   });
 
@@ -131,14 +131,14 @@ describe('signalMethod', () => {
     const sig2 = signal(2);
     runner(sig1);
     runner(sig2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual([1, 2]);
 
     childInjector.destroy();
 
     sig1.set(10);
     sig2.set(20);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual([1, 2]);
 
     // Subsequent calls after destroy should be no-ops
@@ -147,25 +147,108 @@ describe('signalMethod', () => {
     expect(seen).toEqual([1, 2]);
   });
 
-  it('should be a safe no-op in SSR context', () => {
+  it('should reactively track multi-signal computation getter functions while keeping callback untracked', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const page = signal(1);
+      const filter = signal('all');
+      const unrelated = signal(0);
+      const seen: Array<{ page: number; filter: string; extra: number }> = [];
+
+      const runner = signalMethod<{ page: number; filter: string }>((params) => {
+        seen.push({ ...params, extra: unrelated() });
+      });
+
+      const ref = runner(() => ({ page: page(), filter: filter() }));
+      TestBed.tick();
+      expect(seen).toEqual([{ page: 1, filter: 'all', extra: 0 }]);
+
+      // Updating unrelated signal read inside processingFn does NOT re-trigger
+      unrelated.set(99);
+      TestBed.tick();
+      expect(seen).toEqual([{ page: 1, filter: 'all', extra: 0 }]);
+
+      // Updating either signal read inside the getter re-triggers
+      page.set(2);
+      TestBed.tick();
+      expect(seen).toEqual([
+        { page: 1, filter: 'all', extra: 0 },
+        { page: 2, filter: 'all', extra: 99 },
+      ]);
+
+      filter.set('active');
+      TestBed.tick();
+      expect(seen).toEqual([
+        { page: 1, filter: 'all', extra: 0 },
+        { page: 2, filter: 'all', extra: 99 },
+        { page: 2, filter: 'active', extra: 99 },
+      ]);
+
+      ref.destroy();
+      page.set(3);
+      TestBed.tick();
+      expect(seen).toHaveLength(3);
+    });
+  });
+
+  it('should execute in SSR context by default and clean up on DestroyRef teardown', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    const seen: string[] = [];
+
+    let runner!: ReturnType<typeof signalMethod<string>>;
+    runInInjectionContext(childInjector, () => {
+      runner = signalMethod<string>((v) => seen.push(v));
+    });
+
+    const src = signal('reactive');
+    const suffix = signal('v1');
+    runner('plain');
+    runner(src);
+    runner(() => `${src()}-${suffix()}`);
+    TestBed.tick();
+    expect(seen).toEqual(['plain', 'reactive', 'reactive-v1']);
+
+    src.set('updated');
+    TestBed.tick();
+    expect(seen).toEqual(['plain', 'reactive', 'reactive-v1', 'updated', 'updated-v1']);
+
+    childInjector.destroy();
+    src.set('after-destroy');
+    suffix.set('v2');
+    TestBed.tick();
+    runner('ignored');
+    expect(seen).toEqual(['plain', 'reactive', 'reactive-v1', 'updated', 'updated-v1']);
+  });
+
+  it('should skip execution in SSR context when browserOnly is true', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
 
     TestBed.runInInjectionContext(() => {
       const spy = vi.fn();
-      const runner = signalMethod<string>(spy);
+      const runner = signalMethod<string>(spy, { browserOnly: true });
 
       const ref1 = runner('plain');
       const src = signal('reactive');
       const ref2 = runner(src);
-      TestBed.flushEffects();
+      const ref3 = runner(() => `${src()}-computed`);
+      TestBed.tick();
 
       src.set('updated');
-      TestBed.flushEffects();
+      TestBed.tick();
 
       ref1.destroy();
       ref2.destroy();
+      ref3.destroy();
       runner.destroy();
 
       expect(spy).not.toHaveBeenCalled();

@@ -125,19 +125,19 @@ describe('injectEventListener', () => {
       const handler = vi.fn();
 
       const stop = injectEventListener(targetSignal, 'click', handler);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       el1.click();
       expect(handler).not.toHaveBeenCalled();
 
       targetSignal.set(el1);
-      TestBed.flushEffects();
+      TestBed.tick();
       el1.click();
       expect(handler).toHaveBeenCalledTimes(1);
 
       // Switch to ElementRef(el2): el1 should no longer trigger handler
       targetSignal.set(new ElementRef(el2));
-      TestBed.flushEffects();
+      TestBed.tick();
       el1.click();
       expect(handler).toHaveBeenCalledTimes(1);
       el2.click();
@@ -145,7 +145,7 @@ describe('injectEventListener', () => {
 
       // Reset to null: el2 should no longer trigger handler
       targetSignal.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
       el2.click();
       expect(handler).toHaveBeenCalledTimes(2);
 

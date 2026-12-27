@@ -27,3 +27,19 @@ export {
   type InjectFragmentTransformOptions,
 } from './inject-fragment';
 export { injectNavigationEnd, type InjectNavigationEndOptions } from './inject-navigation-end';
+export {
+  LINKED_QUERY_PARAM_CONFIG,
+  linkedQueryParam,
+  paramToBoolean,
+  paramToNumber,
+  provideLinkedQueryParamConfig,
+  type LinkedQueryParamBaseOptions,
+  type LinkedQueryParamConfig,
+  type LinkedQueryParamDefaultOptions,
+  type LinkedQueryParamOptions,
+  type LinkedQueryParamParseDefaultOptions,
+  type LinkedQueryParamParseOptions,
+  type LinkedQueryParamSerializedValue,
+  type LinkedQueryParamSourceOptions,
+  type ParamParserOptions,
+} from './linked-query-param';

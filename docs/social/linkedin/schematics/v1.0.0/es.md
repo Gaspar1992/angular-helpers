@@ -4,7 +4,7 @@ release: 1.0.0
 lang: es
 title: 'Onboarding en un comando y generadores de signal stores con @angular-helpers/schematics'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/docs/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/schematics.png'
 tags: ['Angular', 'AngularCLI', 'Schematics', 'Signals', 'DX']
 ---
@@ -31,6 +31,6 @@ Por qué los schematics aceleran a tu equipo:
 - `signal-store` genera actualizadores inmutables, selectores `computed()` y tests unitarios listos para ejecutar en un solo comando.
 
 Documentación completa de Schematics y opciones CLI:
-https://gaspar1992.github.io/angular-helpers/docs/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0
+https://gaspar1992.github.io/angular-helpers/docs/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0&utm_content=es
 
 #Angular #AngularCLI #Schematics #Signals #DX

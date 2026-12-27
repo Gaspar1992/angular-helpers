@@ -4,7 +4,7 @@ release: 22.8.0
 lang: es
 title: 'Desacoplando colas HTTP offline con OfflineQueueStore en Web Workers'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/worker-http.png'
 tags: ['Angular', 'WebWorkers', 'OfflineFirst', 'ArquitecturaLimpia', 'TypeScript']
 ---
@@ -40,7 +40,7 @@ Beneficios de arquitectura:
 - La lógica de reintento FIFO se prueba en milisegundos con `InMemoryQueueStore`.
 - Puedes conectar tu propio `OfflineQueueStore` cifrado o sobre OPFS sin tocar el interceptor.
 
-Artículo completo y guía de migración:
-https://gaspar1992.github.io/angular-helpers/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0
+Documentación completa de Worker HTTP y referencia de API:
+https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es
 
 #Angular #WebWorkers #OfflineFirst #ArquitecturaLimpia #TypeScript

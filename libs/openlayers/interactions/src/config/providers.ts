@@ -1,4 +1,4 @@
-import { ENVIRONMENT_INITIALIZER, inject } from '@angular/core';
+import { inject, provideEnvironmentInitializer, type Provider } from '@angular/core';
 import type { OlFeature } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import { OlInteractionService } from '../services/interaction.service';
@@ -10,6 +10,21 @@ import { MeasurementInteractionService } from '../services/measurement-interacti
 import type { SelectConfig, DrawConfig, ModifyConfig } from '../models/interaction.types';
 
 /**
+ * Component-scoped provider helper for interaction services bound to a map host or `<ol-map>` injector.
+ */
+export function provideMapInteractions(): Provider[] {
+  return [
+    OlLayerService, // DX: interactions often need layers
+    OlInteractionService,
+    InteractionStateService,
+    SelectInteractionService,
+    DrawInteractionService,
+    ModifyInteractionService,
+    MeasurementInteractionService,
+  ];
+}
+
+/**
  * Provide the interactions feature with OlInteractionService and all specialized services.
  * Note: ZoneHelper is inherited from core's provideOpenLayers.
  * @returns OlFeature configuration for interactions
@@ -17,15 +32,7 @@ import type { SelectConfig, DrawConfig, ModifyConfig } from '../models/interacti
 export function withInteractions(): OlFeature<'interactions'> {
   return {
     kind: 'interactions',
-    providers: [
-      OlLayerService, // DX: interactions often need layers
-      OlInteractionService,
-      InteractionStateService,
-      SelectInteractionService,
-      DrawInteractionService,
-      ModifyInteractionService,
-      MeasurementInteractionService,
-    ],
+    providers: provideMapInteractions(),
   };
 }
 
@@ -50,13 +57,9 @@ export function withSelectInteraction(
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableSelect(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableSelect(id, config);
+      }),
     ],
   };
 }
@@ -71,13 +74,9 @@ export function withDrawInteraction(id: string, config: DrawConfig): OlFeature<'
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableDraw(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableDraw(id, config);
+      }),
     ],
   };
 }
@@ -95,13 +94,9 @@ export function withModifyInteraction(
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(OlInteractionService).enableModify(id, config);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(OlInteractionService).enableModify(id, config);
+      }),
     ],
   };
 }
@@ -114,13 +109,9 @@ export function withMeasurementInteraction(): OlFeature<'interactions'> {
   return {
     kind: 'interactions',
     providers: [
-      {
-        provide: ENVIRONMENT_INITIALIZER,
-        multi: true,
-        useValue: () => {
-          inject(MeasurementInteractionService);
-        },
-      },
+      provideEnvironmentInitializer(() => {
+        inject(MeasurementInteractionService);
+      }),
     ],
   };
 }

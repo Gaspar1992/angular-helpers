@@ -202,6 +202,7 @@ export class UndoDemoComponent {
       'clearOnDestroy: Automatically clears local presence (setLocalState(null)) on component destruction to prevent zombie users.',
       'Provides setLocalState() and patchLocalState() helpers.',
       'Automatically unbinds Awareness change listeners on DestroyRef.',
+      'SSR-safe: accepts Awareness | null | undefined and returns inert signals when awareness is nullish or running on the server.',
     ],
     methods: [],
     fnVersion: {
@@ -212,8 +213,9 @@ export class UndoDemoComponent {
       fields: [
         {
           name: 'awareness',
-          type: 'Awareness',
-          description: 'The Yjs Awareness protocol instance (from y-websocket or custom provider).',
+          type: 'Awareness | null | undefined',
+          description:
+            'The Yjs Awareness protocol instance (from y-websocket or custom provider), or null/undefined in SSR.',
         },
         {
           name: 'initialLocalState?',

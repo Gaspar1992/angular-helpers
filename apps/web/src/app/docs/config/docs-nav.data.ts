@@ -101,6 +101,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'Pausable',
+            route: '/docs/core/pausable',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'derivedAsync',
+            route: '/docs/core/derived-async',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -121,6 +133,35 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'withStorageSync',
             route: '/docs/core/with-storage-sync',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+      {
+        title: 'Forms',
+        items: [
+          {
+            label: 'controlValueSignal',
+            route: '/docs/core/control-value-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlStatusSignal',
+            route: '/docs/core/control-status-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlStateSignal',
+            route: '/docs/core/control-state-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'controlEventsSignal',
+            route: '/docs/core/control-events-signal',
             hasFn: true,
             since: AngularVersion.v22,
           },
@@ -159,6 +200,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'linkedQueryParam',
+            route: '/docs/core/linked-query-param',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -173,6 +220,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'rxMutationSignal',
             route: '/docs/core/rx-mutation-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'rxDerivedAsync',
+            route: '/docs/core/rx-derived-async',
             hasFn: true,
             since: AngularVersion.v22,
           },
@@ -306,6 +359,54 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/browser-web-apis/performance-observer',
             hasFn: true,
           },
+          {
+            label: 'injectActiveElement',
+            route: '/docs/browser-web-apis/inject-active-element',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectClickOutside',
+            route: '/docs/browser-web-apis/inject-click-outside',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectElementBounding',
+            route: '/docs/browser-web-apis/inject-element-bounding',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectEventListener',
+            route: '/docs/browser-web-apis/inject-event-listener',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectWindowSize',
+            route: '/docs/browser-web-apis/inject-window-size',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectMediaQuery',
+            route: '/docs/browser-web-apis/inject-media-query',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectMousePosition',
+            route: '/docs/browser-web-apis/inject-mouse-position',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectWindowScroll',
+            route: '/docs/browser-web-apis/inject-window-scroll',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -335,6 +436,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'injectDocumentTitle',
+            route: '/docs/browser-web-apis/inject-document-title',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'Payment Request',
             route: '/docs/browser-web-apis/payment-request',
             experimental: true,
@@ -357,6 +464,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         title: 'Security',
         items: [
           { label: 'Permissions', route: '/docs/browser-web-apis/permissions' },
+          {
+            label: 'injectPermissionState',
+            route: '/docs/browser-web-apis/inject-permission-state',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           { label: 'Browser Capability', route: '/docs/browser-web-apis/browser-capability' },
         ],
       },

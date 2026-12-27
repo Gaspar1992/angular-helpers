@@ -7,15 +7,11 @@ import {
   withRouterResources,
   withViewTransitions,
 } from '@angular/router';
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 
 import { routes } from './app.routes';
 import { RouteErrorFallbackComponent } from './shared/components/route-error-fallback/route-error-fallback.component';
-import {
-  provideClientHydration,
-  withEventReplay,
-  withIncrementalHydration,
-} from '@angular/platform-browser';
+import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -31,7 +27,7 @@ export const appConfig: ApplicationConfig = {
       withRouterResources(),
       withViewTransitions(),
     ),
-    provideHttpClient(withFetch()),
-    provideClientHydration(withEventReplay(), withIncrementalHydration()),
+    provideHttpClient(),
+    provideClientHydration(withEventReplay()),
   ],
 };

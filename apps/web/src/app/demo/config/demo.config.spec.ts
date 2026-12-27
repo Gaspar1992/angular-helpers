@@ -12,7 +12,7 @@ import {
 } from './demo.config';
 
 describe('demo.config metadata catalog', () => {
-  it('covers /demo, all 9 unique package sections in PACKAGES, and all 3 sub-demo routes with /og-card.png', () => {
+  it('covers /demo with /og-card.png and maps all 9 package sections plus 3 sub-demo routes to spotlight cards', () => {
     expect(DEFAULT_DEMO_OG_IMAGE).toBe('/og-card.png');
     expect(PUBLIC_DEMO_SECTIONS).toHaveLength(PACKAGES.length);
     expect(PUBLIC_DEMO_METADATA).toHaveLength(13);
@@ -24,18 +24,27 @@ describe('demo.config metadata catalog', () => {
 
     expect(getDemoRouteMetadata('/demo')).toEqual(DEMO_HOME_METADATA);
     expect(DEMO_HOME_METADATA.image).toBe('/og-card.png');
+    expect(DEMO_HOME_METADATA.imageWidth).toBeUndefined();
+    expect(DEMO_HOME_METADATA.imageHeight).toBeUndefined();
     for (const section of PUBLIC_DEMO_SECTIONS) {
+      const slug = section.npmPackage.replace(/^@angular-helpers\//, '');
+      const expectedImage = `/assets/social/spotlights/${slug}.png`;
       const meta = getDemoRouteMetadata(section.path);
       expect(meta).not.toBeNull();
       expect(meta?.path).toBe(section.path);
       expect(meta?.description).toBe(section.description);
-      expect(meta?.image).toBe('/og-card.png');
+      expect(meta?.image).toBe(expectedImage);
+      expect(meta?.imageWidth).toBe('2400');
+      expect(meta?.imageHeight).toBe('1350');
+      expect(meta?.imageAlt).toBe(`${section.title} — Demo — Angular Helpers`);
 
       for (const sub of section.subDemos ?? []) {
         const subMeta = getDemoRouteMetadata(sub.path);
         expect(subMeta).not.toBeNull();
         expect(subMeta?.path).toBe(sub.path);
-        expect(subMeta?.image).toBe('/og-card.png');
+        expect(subMeta?.image).toBe(expectedImage);
+        expect(subMeta?.imageWidth).toBe('2400');
+        expect(subMeta?.imageHeight).toBe('1350');
       }
     }
   });

@@ -4,16 +4,169 @@ import type { Feature } from '../models/types';
 import type OLFeature from 'ol/Feature';
 import { olFeatureToFeature } from '../utils/feature-utils';
 
+const DEFAULT_CACHE_NAME = 'ol-vector-cache-v1';
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_CACHE_MAX_ENTRIES = 50;
+const CACHE_TIMESTAMP_HEADER = 'x-ol-vector-cached-at';
+
+/**
+ * Configuration options for browser Cache API caching in `createVectorResource`.
+ */
+export interface VectorResourceCacheOptions {
+  /** Whether to enable browser Cache API caching (default: true). */
+  enabled?: boolean;
+  /** Cache Storage bucket name (default: 'ol-vector-cache-v1'). */
+  cacheName?: string;
+  /** Time-to-live in milliseconds for cached entries (default: 300000 / 5 minutes). */
+  ttlMs?: number;
+  /** Maximum number of entries retained in the cache bucket (default: 50). */
+  maxEntries?: number;
+}
+
 export interface VectorResourceOptions {
   /** Optional custom fetch options */
   fetchOptions?: RequestInit;
+  /**
+   * Optional browser Cache API configuration.
+   * Pass `false` to disable caching, `true` to use defaults, or an options object.
+   */
+  cache?: boolean | VectorResourceCacheOptions;
+}
+
+interface ResolvedCacheConfig {
+  enabled: boolean;
+  cacheName: string;
+  ttlMs: number;
+  maxEntries: number;
+}
+
+function resolveCacheConfig(cacheOption: VectorResourceOptions['cache']): ResolvedCacheConfig {
+  if (cacheOption === false) {
+    return {
+      enabled: false,
+      cacheName: DEFAULT_CACHE_NAME,
+      ttlMs: DEFAULT_CACHE_TTL_MS,
+      maxEntries: DEFAULT_CACHE_MAX_ENTRIES,
+    };
+  }
+
+  if (cacheOption === true || cacheOption === undefined) {
+    return {
+      enabled: true,
+      cacheName: DEFAULT_CACHE_NAME,
+      ttlMs: DEFAULT_CACHE_TTL_MS,
+      maxEntries: DEFAULT_CACHE_MAX_ENTRIES,
+    };
+  }
+
+  return {
+    enabled: cacheOption.enabled ?? true,
+    cacheName: cacheOption.cacheName ?? DEFAULT_CACHE_NAME,
+    ttlMs: cacheOption.ttlMs ?? DEFAULT_CACHE_TTL_MS,
+    maxEntries: cacheOption.maxEntries ?? DEFAULT_CACHE_MAX_ENTRIES,
+  };
+}
+
+function isCachedResponseExpired(response: Response, ttlMs: number): boolean {
+  const cachedAtRaw = response.headers?.get(CACHE_TIMESTAMP_HEADER);
+  if (cachedAtRaw === null || cachedAtRaw === undefined) {
+    return false;
+  }
+
+  const cachedAt = Number(cachedAtRaw);
+  if (!Number.isFinite(cachedAt)) {
+    return false;
+  }
+
+  return Date.now() - cachedAt >= ttlMs;
+}
+
+function createTimestampedResponse(response: Response, bodyText: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set(CACHE_TIMESTAMP_HEADER, String(Date.now()));
+  return new Response(bodyText, {
+    status: response.status || 200,
+    statusText: response.statusText ?? '',
+    headers,
+  });
+}
+
+async function openVectorCache(cacheName: string): Promise<Cache | undefined> {
+  try {
+    return await caches.open(cacheName);
+  } catch {
+    return undefined;
+  }
+}
+
+async function matchValidCachedResponse(
+  cache: Cache,
+  fetchUrl: string,
+  ttlMs: number,
+): Promise<Response | undefined> {
+  let cachedResponse: Response | undefined;
+  try {
+    cachedResponse = await cache.match(fetchUrl);
+  } catch {
+    return undefined;
+  }
+
+  if (!cachedResponse) {
+    return undefined;
+  }
+
+  if (isCachedResponseExpired(cachedResponse, ttlMs)) {
+    try {
+      await cache.delete(fetchUrl);
+    } catch {
+      // Ignore cache deletion errors and fall through to network fetch.
+    }
+    return undefined;
+  }
+
+  return cachedResponse;
+}
+
+async function storeAndEvictCacheEntry(
+  cache: Cache,
+  fetchUrl: string,
+  response: Response,
+  bodyText: string,
+  maxEntries: number,
+): Promise<void> {
+  if (maxEntries <= 0) {
+    return;
+  }
+
+  try {
+    const cacheableResponse = createTimestampedResponse(response, bodyText);
+    await cache.put(fetchUrl, cacheableResponse);
+  } catch {
+    return;
+  }
+
+  try {
+    const keys = await cache.keys();
+    if (keys.length > maxEntries) {
+      const excessCount = keys.length - maxEntries;
+      for (let i = 0; i < excessCount; i++) {
+        try {
+          await cache.delete(keys[i]);
+        } catch {
+          // Ignore individual eviction failures.
+        }
+      }
+    }
+  } catch {
+    // Ignore cache.keys() failures.
+  }
 }
 
 /**
  * Creates an Angular resource for fetching and decoding GeoJSON into OpenLayers Features.
  * Must be called in an injection context.
  *
- * @param url The URL signal or string to fetch data from
+ * @param url The URL signal to fetch data from
  * @param options Additional vector resource options
  * @returns An Angular Resource containing an array of parsed Features
  */
@@ -21,20 +174,24 @@ export function createVectorResource(
   url: Signal<string | undefined>,
   options?: VectorResourceOptions,
 ): ResourceRef<Feature[] | undefined> {
-  return resource({
-    loader: async ({ abortSignal }) => {
-      const fetchUrl = url();
+  const cacheConfig = resolveCacheConfig(options?.cache);
+
+  return resource<Feature[] | undefined, string | undefined>({
+    params: () => url(),
+    defaultValue: [],
+    loader: async ({ params: fetchUrl, abortSignal }) => {
       if (!fetchUrl) return [];
-      const cacheKey = 'ol-vector-cache-v1';
-      const isBrowser = typeof caches !== 'undefined';
+
+      const shouldUseCache = cacheConfig.enabled && typeof caches !== 'undefined';
       let response: Response | undefined;
       let cache: Cache | undefined;
+      let fromCache = false;
 
-      if (isBrowser) {
-        cache = await caches.open(cacheKey);
-        const cachedResponse = await cache.match(fetchUrl);
-        if (cachedResponse) {
-          response = cachedResponse;
+      if (shouldUseCache) {
+        cache = await openVectorCache(cacheConfig.cacheName);
+        if (cache) {
+          response = await matchValidCachedResponse(cache, fetchUrl, cacheConfig.ttlMs);
+          fromCache = response !== undefined;
         }
       }
 
@@ -47,14 +204,16 @@ export function createVectorResource(
         if (!response.ok) {
           throw new Error(`Failed to fetch vector data: ${response.statusText}`);
         }
-
-        if (isBrowser && cache) {
-          await cache.put(fetchUrl, response.clone());
-        }
       }
+
       // We process the text since GeoJSON readFeatures accepts string or object.
       // Doing text() might be slightly faster before passing to OL's parser.
       const data = await response.text();
+
+      if (shouldUseCache && cache && !fromCache) {
+        await storeAndEvictCacheEntry(cache, fetchUrl, response, data, cacheConfig.maxEntries);
+      }
+
       const format = new GeoJSON();
 
       // We parse the GeoJSON string into OpenLayers features.

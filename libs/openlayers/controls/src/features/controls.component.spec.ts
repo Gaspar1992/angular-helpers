@@ -317,10 +317,37 @@ describe('Map Control Components', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
 
-    const styles = ((OlGeolocationControlComponent as any).ɵcmp?.styles ?? []).join('\n');
+    const styles = ((OlGeolocationControlComponent as any).ɵcmp?.styles ?? [])
+      .join('\n')
+      .replaceAll('--%NS%', '--');
     expect(styles).toContain('min-width: 24px');
     expect(styles).toContain('min-height: 24px');
     expect(styles).toContain(':focus-visible');
+    expect(styles).toContain('var(--ol-control-bg, rgba(255, 255, 255, 0.95))');
+    expect(styles).toContain('var(--ol-control-color, #333333)');
+    expect(styles).toContain('var(--ol-control-active-color, #1d4ed8)');
+    expect(styles).toContain('var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))');
+    expect(styles).toContain('var(--ol-control-focus-ring, #0b57d0)');
+
+    // Verify >= 3:1 non-text contrast for default (#333333) and active (#1d4ed8) icons over dark #111111 tiles
+    const toLinear = (c: number): number => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r, g, b]: [number, number, number]): number =>
+      0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    const contrast = (a: [number, number, number], b: [number, number, number]): number => {
+      const l1 = luminance(a);
+      const l2 = luminance(b);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const darkTileSurface: [number, number, number] = [
+      255 * 0.95 + 0x11 * 0.05,
+      255 * 0.95 + 0x11 * 0.05,
+      255 * 0.95 + 0x11 * 0.05,
+    ];
+    expect(contrast([0x33, 0x33, 0x33], darkTileSurface)).toBeGreaterThanOrEqual(3);
+    expect(contrast([0x1d, 0x4e, 0xd8], darkTileSurface)).toBeGreaterThanOrEqual(3);
 
     componentRef.instance.toggleTracking();
     componentRef.changeDetectorRef.detectChanges();

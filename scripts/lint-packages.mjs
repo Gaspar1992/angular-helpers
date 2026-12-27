@@ -3,7 +3,14 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import {
+  validatePackageManifestMetadata,
+  validatePackageReadmeExports,
+  validatePackageReadmeVersion,
+  validateReadmeLocaleParity,
+} from './package-metadata-checks.mjs';
 
 const PACKAGES = [
   'core',
@@ -14,6 +21,7 @@ const PACKAGES = [
   'openlayers',
   'testing',
   'yjs',
+  'ai',
 ];
 
 function getPackageName(specifier) {
@@ -55,7 +63,43 @@ function collectStaticImportSpecifiers(filePath, scriptKind) {
   return specifiers;
 }
 
-function validatePackageDependencies(pkg, distDir) {
+/**
+ * Temporary legacy allowlist for packages whose root FESM2022 entry point still statically
+ * imports optional peers until a dedicated follow-up splits them into secondary entry points.
+ */
+export const LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST = {
+  'browser-web-apis': new Set(['@angular/forms', '@angular/router']),
+};
+
+function resolveRootFesm2022Path(distDir, pkgJson) {
+  const rootExport = pkgJson.exports?.['.'];
+  let candidate = null;
+
+  if (typeof rootExport === 'string') {
+    candidate = rootExport;
+  } else if (rootExport && typeof rootExport === 'object') {
+    candidate =
+      rootExport.default ?? rootExport.esm2022 ?? rootExport.import ?? rootExport.module ?? null;
+  }
+
+  if (typeof candidate !== 'string' || candidate.trim().length === 0) {
+    return null;
+  }
+
+  const resolvedDistDir = path.resolve(distDir);
+  const resolvedBundle = path.resolve(resolvedDistDir, candidate);
+  if (
+    !resolvedBundle.startsWith(`${resolvedDistDir}${path.sep}`) ||
+    !fs.existsSync(resolvedBundle) ||
+    !fs.statSync(resolvedBundle).isFile()
+  ) {
+    return null;
+  }
+
+  return resolvedBundle;
+}
+
+export function validatePackageDependencies(pkg, distDir) {
   const pkgJsonPath = path.join(distDir, 'package.json');
   if (!fs.existsSync(pkgJsonPath)) {
     console.error(`❌ Missing package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`);
@@ -127,6 +171,41 @@ function validatePackageDependencies(pkg, distDir) {
     if (!optionalPeers.has(peerName) && !importedFromFiles.has(peerName)) {
       console.error(
         `❌ Unused required peerDependency "${peerName}" in ${pkgJson.name} — remove it or mark it optional in peerDependenciesMeta.`,
+      );
+      ok = false;
+    }
+  }
+
+  const rootFesmPath = resolveRootFesm2022Path(distDir, pkgJson);
+  if (!rootFesmPath) {
+    console.error(
+      `❌ Could not resolve root FESM2022 bundle from exports["."] for ${pkgJson.name} in ${distDir}.`,
+    );
+    ok = false;
+  } else if (optionalPeers.size > 0) {
+    const rootRelPath = path.relative(distDir, rootFesmPath);
+    const allowlistedOptionalPeers = LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST[pkg] ?? new Set();
+    const rootOptionalImports = new Set();
+
+    for (const specifier of collectStaticImportSpecifiers(rootFesmPath, ts.ScriptKind.JS)) {
+      if (
+        specifier.startsWith('.') ||
+        specifier.startsWith('/') ||
+        specifier.startsWith('node:') ||
+        isBuiltin(specifier)
+      ) {
+        continue;
+      }
+      const depName = getPackageName(specifier);
+      if (depName === pkgJson.name) continue;
+      if (optionalPeers.has(depName) && !allowlistedOptionalPeers.has(depName)) {
+        rootOptionalImports.add(depName);
+      }
+    }
+
+    for (const depName of [...rootOptionalImports].sort()) {
+      console.error(
+        `❌ Root FESM2022 bundle "${rootRelPath}" in ${pkgJson.name} statically imports optional peer "${depName}" — move helpers depending on "${depName}" to a secondary entry point.`,
       );
       ok = false;
     }
@@ -229,125 +308,305 @@ function validateNgUpdate(pkg, distDir) {
   return ok;
 }
 
-console.log('🔎 Starting package exports, types, peer dependency, and ng-update validation...');
+function validateSchematicsPackage(distDir) {
+  let ok = true;
 
-const results = [];
-let hasError = false;
-
-for (const pkg of PACKAGES) {
-  const distDir = path.resolve(`dist/${pkg}`);
-  if (!fs.existsSync(distDir)) {
-    console.error(
-      `❌ Dist folder missing for @angular-helpers/${pkg} at ${distDir}. Run build first.`,
-    );
-    results.push({
-      pkg,
-      publint: 'MISSING',
-      attw: 'MISSING',
-      peers: 'MISSING',
-      ngUpdate: 'MISSING',
-    });
-    hasError = true;
-    continue;
+  // 1. Validate dist/schematics/package.json has "ng-add": { "save": "devDependencies" }
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/schematics at ${pkgJsonPath}.`);
+    return false;
   }
 
-  console.log(`\n📦 Validating @angular-helpers/${pkg}...`);
+  let pkgJson;
+  try {
+    pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${pkgJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
 
-  // 1. Run publint
-  const publintRes = spawnSync('pnpm', ['publint', `dist/${pkg}`], {
-    stdio: 'inherit',
-    encoding: 'utf8',
-  });
-  const publintOk = publintRes.status === 0;
+  if (pkgJson['ng-add']?.save !== 'devDependencies') {
+    console.error(
+      `❌ @angular-helpers/schematics package.json must declare "ng-add": { "save": "devDependencies" } (found ${JSON.stringify(pkgJson['ng-add'])}).`,
+    );
+    ok = false;
+  }
 
-  // 2. Run attw (--profile esm-only, ignoring internal-resolution-error for Node10 intra-package imports)
-  const attwRes = spawnSync(
-    'pnpm',
-    [
-      'attw',
-      '--pack',
-      `dist/${pkg}`,
-      '--profile',
-      'esm-only',
-      '--ignore-rules',
-      'internal-resolution-error',
-    ],
-    {
+  if (pkgJson.devDependencies !== undefined) {
+    console.error(
+      `❌ @angular-helpers/schematics dist package.json must not include devDependencies.`,
+    );
+    ok = false;
+  }
+
+  if (JSON.stringify(pkgJson).includes('catalog:')) {
+    console.error(
+      `❌ @angular-helpers/schematics dist package.json must not contain catalog: protocol strings.`,
+    );
+    ok = false;
+  }
+
+  // 2. Validate dist/schematics/collection.json has no single-version Angular 22 text
+  const collectionJsonPath = path.join(distDir, 'collection.json');
+  if (!fs.existsSync(collectionJsonPath)) {
+    console.error(
+      `❌ Missing collection.json for @angular-helpers/schematics at ${collectionJsonPath}.`,
+    );
+    ok = false;
+  } else {
+    try {
+      const collectionJson = JSON.parse(fs.readFileSync(collectionJsonPath, 'utf8'));
+      const schematics = collectionJson?.schematics;
+      if (!schematics || typeof schematics !== 'object') {
+        console.error(
+          `❌ Invalid collection.json (missing "schematics" object) in ${collectionJsonPath}.`,
+        );
+        ok = false;
+      } else {
+        for (const [name, def] of Object.entries(schematics)) {
+          const description = typeof def?.description === 'string' ? def.description : '';
+          if (/\bAngular\s+22\b/i.test(description)) {
+            console.error(
+              `❌ Schematic "${name}" description in ${collectionJsonPath} references single-version "Angular 22" instead of Angular 20-22: "${description}".`,
+            );
+            ok = false;
+          }
+        }
+        for (const generatorName of ['api-service', 'signal-store']) {
+          const description =
+            typeof schematics[generatorName]?.description === 'string'
+              ? schematics[generatorName].description
+              : '';
+          if (!/Angular\s+20[-–]22/i.test(description)) {
+            console.error(
+              `❌ Schematic "${generatorName}" description in ${collectionJsonPath} must state Angular 20-22 support (found "${description}").`,
+            );
+            ok = false;
+          }
+        }
+      }
+    } catch (err) {
+      console.error(
+        `❌ Failed to parse ${collectionJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      ok = false;
+    }
+  }
+
+  // 3. Validate generated dist/schematics/utils/versions.json matches workspace library versions
+  const versionsJsonPath = path.join(distDir, 'utils', 'versions.json');
+  if (!fs.existsSync(versionsJsonPath)) {
+    console.error(
+      `❌ Missing generated version manifest for @angular-helpers/schematics at ${versionsJsonPath}.`,
+    );
+    ok = false;
+  } else {
+    try {
+      const versionsJson = JSON.parse(fs.readFileSync(versionsJsonPath, 'utf8'));
+      const expectedPackages = [
+        ['@angular-helpers/browser-web-apis', path.resolve('libs/browser-web-apis/package.json')],
+        ['@angular-helpers/core', path.resolve('libs/core/package.json')],
+      ];
+
+      for (const [pkgName, workspacePkgPath] of expectedPackages) {
+        if (!fs.existsSync(workspacePkgPath)) {
+          console.error(`❌ Workspace package.json not found at ${workspacePkgPath}.`);
+          ok = false;
+          continue;
+        }
+        const workspacePkg = JSON.parse(fs.readFileSync(workspacePkgPath, 'utf8'));
+        const expectedRange = `^${workspacePkg.version}`;
+        const actualRange = versionsJson[pkgName];
+        if (actualRange !== expectedRange) {
+          console.error(
+            `❌ Schematics version manifest drift for "${pkgName}": expected "${expectedRange}" (from ${workspacePkgPath}), found "${actualRange ?? 'undefined'}".`,
+          );
+          ok = false;
+        }
+      }
+    } catch (err) {
+      console.error(
+        `❌ Failed to parse ${versionsJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      ok = false;
+    }
+  }
+
+  return ok;
+}
+
+function validateMetadataAndReadme(pkg) {
+  const manifestRes = validatePackageManifestMetadata(pkg);
+  const readmeRes = validatePackageReadmeVersion(pkg);
+  const exportsRes = validatePackageReadmeExports(pkg);
+  for (const err of [...manifestRes.errors, ...readmeRes.errors, ...exportsRes.errors]) {
+    console.error(`❌ ${err}`);
+  }
+  return manifestRes.ok && readmeRes.ok && exportsRes.ok;
+}
+
+function main() {
+  console.log(
+    '🔎 Starting package exports, types, peer dependency, ng-update, and discovery metadata validation...',
+  );
+
+  const results = [];
+  let hasError = false;
+
+  for (const pkg of PACKAGES) {
+    const distDir = path.resolve(`dist/${pkg}`);
+    const metadataOk = validateMetadataAndReadme(pkg);
+    if (!metadataOk) {
+      hasError = true;
+    }
+
+    if (!fs.existsSync(distDir)) {
+      console.error(
+        `❌ Dist folder missing for @angular-helpers/${pkg} at ${distDir}. Run build first.`,
+      );
+      results.push({
+        pkg,
+        publint: 'MISSING',
+        attw: 'MISSING',
+        peers: 'MISSING',
+        ngUpdate: 'MISSING',
+        metadata: metadataOk ? 'PASS' : 'FAIL',
+      });
+      hasError = true;
+      continue;
+    }
+
+    console.log(`\n📦 Validating @angular-helpers/${pkg}...`);
+
+    // 1. Run publint
+    const publintRes = spawnSync('pnpm', ['publint', `dist/${pkg}`], {
       stdio: 'inherit',
       encoding: 'utf8',
-    },
-  );
-  const attwOk = attwRes.status === 0;
+    });
+    const publintOk = publintRes.status === 0;
 
-  // 3. Validate declared dependencies and peerDependencies against compiled imports
-  const peersOk = validatePackageDependencies(pkg, distDir);
+    // 2. Run attw (--profile esm-only, ignoring internal-resolution-error for Node10 intra-package imports)
+    const attwRes = spawnSync(
+      'pnpm',
+      [
+        'attw',
+        '--pack',
+        `dist/${pkg}`,
+        '--profile',
+        'esm-only',
+        '--ignore-rules',
+        'internal-resolution-error',
+      ],
+      {
+        stdio: 'inherit',
+        encoding: 'utf8',
+      },
+    );
+    const attwOk = attwRes.status === 0;
 
-  // 4. Validate ng-update migrations manifest and referenced factory files
-  const ngUpdateOk = validateNgUpdate(pkg, distDir);
+    // 3. Validate declared dependencies and peerDependencies against compiled imports
+    const peersOk = validatePackageDependencies(pkg, distDir);
 
-  if (!publintOk || !attwOk || !peersOk || !ngUpdateOk) {
+    // 4. Validate ng-update migrations manifest and referenced factory files
+    const ngUpdateOk = validateNgUpdate(pkg, distDir);
+
+    if (!publintOk || !attwOk || !peersOk || !ngUpdateOk || !metadataOk) {
+      hasError = true;
+    }
+
+    results.push({
+      pkg,
+      publint: publintOk ? 'PASS' : 'FAIL',
+      attw: attwOk ? 'PASS' : 'FAIL',
+      peers: peersOk ? 'PASS' : 'FAIL',
+      ngUpdate: ngUpdateOk ? 'PASS' : 'FAIL',
+      metadata: metadataOk ? 'PASS' : 'FAIL',
+    });
+  }
+
+  // Also validate @angular-helpers/schematics ng-update manifest, metadata, README, and generated version manifest
+  const schematicsDistDir = path.resolve('dist/schematics');
+  const schematicsMetadataOk = validateMetadataAndReadme('schematics');
+  if (!schematicsMetadataOk) {
     hasError = true;
   }
 
-  results.push({
-    pkg,
-    publint: publintOk ? 'PASS' : 'FAIL',
-    attw: attwOk ? 'PASS' : 'FAIL',
-    peers: peersOk ? 'PASS' : 'FAIL',
-    ngUpdate: ngUpdateOk ? 'PASS' : 'FAIL',
-  });
-}
-
-// Also validate @angular-helpers/schematics ng-update manifest & migrations
-const schematicsDistDir = path.resolve('dist/schematics');
-if (!fs.existsSync(schematicsDistDir)) {
-  console.error(
-    `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
-  );
-  results.push({
-    pkg: 'schematics',
-    publint: 'N/A',
-    attw: 'N/A',
-    peers: 'N/A',
-    ngUpdate: 'MISSING',
-  });
-  hasError = true;
-} else {
-  console.log('\n📦 Validating @angular-helpers/schematics ng-update manifest...');
-  const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
-  if (!schematicsNgUpdateOk) {
+  if (!fs.existsSync(schematicsDistDir)) {
+    console.error(
+      `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
+    );
+    results.push({
+      pkg: 'schematics',
+      publint: 'N/A',
+      attw: 'N/A',
+      peers: 'N/A',
+      ngUpdate: 'MISSING',
+      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+      schematics: 'MISSING',
+    });
     hasError = true;
+  } else {
+    console.log('\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...');
+    const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
+    const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
+    if (!schematicsNgUpdateOk || !schematicsMetaOk) {
+      hasError = true;
+    }
+    results.push({
+      pkg: 'schematics',
+      publint: 'N/A',
+      attw: 'N/A',
+      peers: 'N/A',
+      ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
+      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+      schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
+    });
   }
-  results.push({
-    pkg: 'schematics',
-    publint: 'N/A',
-    attw: 'N/A',
-    peers: 'N/A',
-    ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
-  });
+
+  // Validate root README.md <-> README.es.md parity
+  console.log('\n🌐 Validating README.md / README.es.md parity...');
+  const readmeParityRes = validateReadmeLocaleParity();
+  if (!readmeParityRes.ok) {
+    for (const err of readmeParityRes.errors) {
+      console.error(`❌ ${err}`);
+    }
+    hasError = true;
+  } else {
+    console.log('✅ README.md and README.es.md are in sync.');
+  }
+
+  console.log('\n========================================');
+  console.log('📋 Summary of Package Verification:');
+  console.log('========================================');
+  for (const r of results) {
+    const isOk =
+      (r.publint === 'PASS' || r.publint === 'N/A') &&
+      (r.attw === 'PASS' || r.attw === 'N/A') &&
+      (r.peers === 'PASS' || r.peers === 'N/A') &&
+      r.ngUpdate === 'PASS' &&
+      r.metadata === 'PASS' &&
+      (r.schematics === undefined || r.schematics === 'PASS');
+    const status = isOk ? '✅' : '❌';
+    const extra = r.schematics ? ` | schematics: ${r.schematics}` : '';
+    console.log(
+      `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate.padEnd(4)} | metadata: ${r.metadata}${extra}`,
+    );
+  }
+  console.log('========================================');
+
+  if (hasError) {
+    console.error('\n❌ Package validation failed.');
+    process.exit(1);
+  } else {
+    console.log(
+      '\n✅ All packages passed publint, attw, peer dependency, ng-update, and metadata checks successfully.',
+    );
+  }
 }
 
-console.log('\n========================================');
-console.log('📋 Summary of Package Verification:');
-console.log('========================================');
-for (const r of results) {
-  const isOk =
-    (r.publint === 'PASS' || r.publint === 'N/A') &&
-    (r.attw === 'PASS' || r.attw === 'N/A') &&
-    (r.peers === 'PASS' || r.peers === 'N/A') &&
-    r.ngUpdate === 'PASS';
-  const status = isOk ? '✅' : '❌';
-  console.log(
-    `${status} @angular-helpers/${r.pkg.padEnd(18)} | publint: ${r.publint.padEnd(4)} | attw: ${r.attw.padEnd(4)} | peers: ${r.peers.padEnd(4)} | ng-update: ${r.ngUpdate}`,
-  );
-}
-console.log('========================================');
-
-if (hasError) {
-  console.error('\n❌ Package validation failed.');
-  process.exit(1);
-} else {
-  console.log(
-    '\n✅ All packages passed publint, attw, peer dependency, and ng-update checks successfully.',
-  );
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
 }

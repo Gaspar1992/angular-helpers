@@ -310,18 +310,102 @@ describe('rxMutationSignal', () => {
     expect(evaluations).toBe(2);
   });
 
-  it('should not execute mutations in SSR context', async () => {
+  it('should execute mutations in SSR context by default and unsubscribe on DestroyRef teardown', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    const fn = vi.fn((label: string) => of(`ssr-${label}`));
+
+    const mutation = runInInjectionContext(childInjector, () => rxMutationSignal(fn));
+
+    const result = await mutation.mutate('ok');
+    expect(result).toBe('ssr-ok');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(mutation.status()).toBe('success');
+    expect(mutation.value()).toBe('ssr-ok');
+
+    // Verify in-flight SSR Observable is unsubscribed on DestroyRef teardown
+    let unsubscribed = false;
+    const inFlightMutation = runInInjectionContext(childInjector, () =>
+      rxMutationSignal<void, string>(
+        () =>
+          new Observable<string>(() => () => {
+            unsubscribed = true;
+          }),
+      ),
+    );
+
+    const pending = inFlightMutation.mutate();
+    childInjector.destroy();
+    expect(unsubscribed).toBe(true);
+    expect(await pending).toBeUndefined();
+    expect(await inFlightMutation.mutate()).toBeUndefined();
+  });
+
+  it('should skip mutations in SSR context when browserOnly is true', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
 
     const fn = vi.fn(() => of('ssr'));
-    const mutation = TestBed.runInInjectionContext(() => rxMutationSignal(fn));
+    const mutation = TestBed.runInInjectionContext(() =>
+      rxMutationSignal(fn, { browserOnly: true }),
+    );
 
     const result = await mutation.mutate();
     expect(result).toBeUndefined();
     expect(fn).not.toHaveBeenCalled();
     expect(mutation.status()).toBe('idle');
     expect(mutation.isPending()).toBe(false);
+  });
+
+  it('should remove abort listeners after normal Observable completion', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const addSpies: ReturnType<typeof vi.spyOn>[] = [];
+    const removeSpies: ReturnType<typeof vi.spyOn>[] = [];
+    const subject = new Subject<string>();
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      rxMutationSignal((mode: 'async' | 'sync' | 'empty' | 'error', { signal }) => {
+        addSpies.push(vi.spyOn(signal, 'addEventListener'));
+        removeSpies.push(vi.spyOn(signal, 'removeEventListener'));
+
+        if (mode === 'sync') {
+          return of('sync-value');
+        }
+        if (mode === 'empty') {
+          return EMPTY;
+        }
+        if (mode === 'error') {
+          return throwError(() => new Error('boom'));
+        }
+        return subject.asObservable();
+      }),
+    );
+
+    const asyncPromise = mutation.mutate('async');
+    expect(addSpies[0]).toHaveBeenCalledWith('abort', expect.any(Function), { once: true });
+    const asyncListener = addSpies[0].mock.calls[0][1];
+    expect(removeSpies[0]).not.toHaveBeenCalled();
+
+    subject.next('done');
+    subject.complete();
+    await asyncPromise;
+    expect(removeSpies[0]).toHaveBeenCalledWith('abort', asyncListener);
+
+    await mutation.mutate('sync');
+    expect(removeSpies[1]).toHaveBeenCalledWith('abort', addSpies[1].mock.calls[0][1]);
+
+    await mutation.mutate('empty');
+    expect(removeSpies[2]).toHaveBeenCalledWith('abort', addSpies[2].mock.calls[0][1]);
+
+    await mutation.mutate('error');
+    expect(removeSpies[3]).toHaveBeenCalledWith('abort', addSpies[3].mock.calls[0][1]);
   });
 });

@@ -18,6 +18,10 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/browser-apis.snippets';
+import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
+import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
+import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
+import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -41,6 +45,39 @@ const COVERED_BROWSER_API_SNIPPET_IDS = [
   'broadcast-channel',
   'geolocation',
 ] as const;
+
+const COVERED_DOC_EXAMPLES: ReadonlyArray<{
+  pkg: string;
+  docs: readonly ServiceDoc[];
+  ids: readonly string[];
+}> = [
+  {
+    pkg: 'openlayers',
+    docs: OPENLAYERS_SERVICES,
+    ids: ['webgl-vector-layer'],
+  },
+  {
+    pkg: 'core',
+    docs: CORE_SERVICES,
+    ids: ['pausable'],
+  },
+  {
+    pkg: 'browser-web-apis',
+    docs: BROWSER_WEB_APIS_SERVICES,
+    ids: [
+      'inject-active-element',
+      'inject-click-outside',
+      'inject-element-bounding',
+      'inject-event-listener',
+      'inject-window-size',
+      'inject-media-query',
+      'inject-mouse-position',
+      'inject-window-scroll',
+      'inject-document-title',
+      'inject-permission-state',
+    ],
+  },
+];
 
 function htmlToText(html: string): string {
   return JSDOM.fragment(html).textContent ?? '';
@@ -130,6 +167,24 @@ function verifySnippetsWithNgc(): boolean {
       snippetLabels.set(tsRelPath, `BROWSER_API_SNIPPETS[${id}] (tsCode)`);
     }
 
+    let coveredDocCount = 0;
+    for (const group of COVERED_DOC_EXAMPLES) {
+      for (const id of group.ids) {
+        const doc = group.docs.find((entry) => entry.id === id);
+        if (!doc) {
+          console.error(`❌ Covered doc example "${group.pkg}/${id}" not found in docs dataset`);
+          return false;
+        }
+        const relPath = path.join('docs', group.pkg, `${id}.example.ts`);
+        const absPath = path.join(tmpDir, relPath);
+        fs.mkdirSync(path.dirname(absPath), { recursive: true });
+        fs.writeFileSync(absPath, doc.example, 'utf8');
+        files.push(absPath);
+        snippetLabels.set(relPath, `DOCS[${group.pkg}/${id}]`);
+        coveredDocCount += 1;
+      }
+    }
+
     const tsconfigPath = path.join(tmpDir, 'tsconfig.json');
     const rootTsconfigPath = path.join(WORKSPACE_ROOT, 'tsconfig.json');
 
@@ -197,7 +252,7 @@ function verifySnippetsWithNgc(): boolean {
     }
 
     console.log(
-      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets and ${COVERED_BROWSER_API_SNIPPET_IDS.length} browser-apis demo snippets with 0 ngc errors\n`,
+      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets, ${COVERED_BROWSER_API_SNIPPET_IDS.length} browser-apis demo snippets, and ${coveredDocCount} docs examples with 0 ngc errors\n`,
     );
     return true;
   } finally {
