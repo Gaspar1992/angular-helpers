@@ -166,51 +166,67 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
         </div>
 
         <!-- Second Row: Multi-select Package Filter Chips -->
-        <div
-          class="flex flex-wrap items-center gap-2 pt-0.5"
-          role="group"
-          aria-label="Filter APIs by package"
-        >
-          <button
-            type="button"
-            data-testid="api-pkg-all"
-            [attr.aria-pressed]="selectedPackages().length === 0 ? 'true' : 'false'"
-            (click)="selectAllPackages()"
-            class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-            [class.border-primary]="selectedPackages().length === 0"
-            [class.bg-primary/15]="selectedPackages().length === 0"
-            [class.text-primary]="selectedPackages().length === 0"
-            [class.font-semibold]="selectedPackages().length === 0"
-            [class.border-border-subtle]="selectedPackages().length > 0"
-            [class.bg-base-100]="selectedPackages().length > 0"
-            [class.text-base-content/75]="selectedPackages().length > 0"
-            [class.hover:text-base-content]="selectedPackages().length > 0"
-            [class.hover:border-border]="selectedPackages().length > 0"
+        <div class="relative">
+          <div
+            class="flex flex-nowrap items-center gap-2 py-1 pr-6 sm:pr-0 overflow-x-auto no-scrollbar sm:flex-wrap [mask-image:linear-gradient(to_right,black_88%,transparent_100%)] sm:[mask-image:none]"
+            role="group"
+            aria-label="Filter APIs by package"
           >
-            All Packages
-          </button>
-
-          @for (pkg of packageOptions(); track pkg.id) {
-            @let active = isPackageSelected(pkg.id);
             <button
               type="button"
-              [attr.data-testid]="'api-pkg-' + pkg.id"
-              [attr.aria-pressed]="active ? 'true' : 'false'"
-              (click)="togglePackage(pkg.id)"
-              class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.border-primary]="active"
-              [class.bg-primary/15]="active"
-              [class.text-primary]="active"
-              [class.font-semibold]="active"
-              [class.border-border-subtle]="!active"
-              [class.bg-base-100]="!active"
-              [class.text-base-content/75]="!active"
-              [class.hover:text-base-content]="!active"
-              [class.hover:border-border]="!active"
+              data-testid="api-pkg-all"
+              [attr.aria-pressed]="selectedPackages().length === 0 ? 'true' : 'false'"
+              (click)="selectAllPackages()"
+              class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-primary]="selectedPackages().length === 0"
+              [class.bg-primary/15]="selectedPackages().length === 0"
+              [class.text-primary]="selectedPackages().length === 0"
+              [class.font-semibold]="selectedPackages().length === 0"
+              [class.border-border-subtle]="selectedPackages().length > 0"
+              [class.bg-base-100]="selectedPackages().length > 0"
+              [class.text-base-content/75]="selectedPackages().length > 0"
+              [class.hover:text-base-content]="selectedPackages().length > 0"
+              [class.hover:border-border]="selectedPackages().length > 0"
             >
-              {{ pkg.label }}
+              <span>All Packages</span>
+              <span
+                class="text-[11px] font-mono tabular-nums"
+                [class.text-primary]="selectedPackages().length === 0"
+                [class.text-text-muted]="selectedPackages().length > 0"
+              >
+                {{ totalCount() }}
+              </span>
             </button>
-          }
+
+            @for (pkg of packageOptions(); track pkg.id) {
+              @let active = isPackageSelected(pkg.id);
+              <button
+                type="button"
+                [attr.data-testid]="'api-pkg-' + pkg.id"
+                [attr.aria-pressed]="active ? 'true' : 'false'"
+                (click)="togglePackage(pkg.id)"
+                class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.border-primary]="active"
+                [class.bg-primary/15]="active"
+                [class.text-primary]="active"
+                [class.font-semibold]="active"
+                [class.border-border-subtle]="!active"
+                [class.bg-base-100]="!active"
+                [class.text-base-content/75]="!active"
+                [class.hover:text-base-content]="!active"
+                [class.hover:border-border]="!active"
+              >
+                <span>{{ pkg.label }}</span>
+                <span
+                  class="text-[11px] font-mono tabular-nums"
+                  [class.text-primary]="active"
+                  [class.text-text-muted]="!active"
+                >
+                  {{ pkg.count }}
+                </span>
+              </button>
+            }
+          </div>
         </div>
       </section>
 
@@ -241,7 +257,7 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
         <section
           aria-label="Filtered API results"
           data-testid="api-explorer-grid"
-          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+          class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           @for (entry of filteredEntries(); track entry.id) {
             <a
@@ -251,7 +267,7 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
             >
               <div class="flex items-start justify-between gap-2 mb-1.5">
                 <h2
-                  class="font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors truncate m-0 leading-snug"
+                  class="min-w-0 font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors break-words m-0 leading-snug"
                 >
                   {{ getCardTitle(entry) }}
                 </h2>
@@ -273,14 +289,18 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
                 }
               </div>
 
-              <div class="font-mono text-xs text-text-muted mb-2 truncate">
-                {{ entry.npmPackage }}
+              <div
+                class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-xs text-text-muted mb-2"
+              >
+                <span class="min-w-0 break-words">{{ entry.npmPackage }}</span>
                 @if (entry.fnName && entry.fnName !== getCardTitle(entry)) {
-                  <span class="text-text-muted"> · {{ entry.fnName }}()</span>
+                  <span class="min-w-0 break-words text-base-content/70"
+                    >· {{ entry.fnName }}()</span
+                  >
                 }
               </div>
 
-              <p class="text-sm text-base-content/75 m-0 truncate leading-relaxed">
+              <p class="text-sm text-base-content/75 m-0 line-clamp-2 leading-relaxed">
                 {{ entry.description }}
               </p>
             </a>

@@ -350,4 +350,30 @@ describe('ApiExplorerComponent', () => {
       expect(actualIds).toEqual(expectedIds);
     }
   });
+
+  it('renders package filter chips as a mobile horizontal scroll strip with per-package API counts', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const pkgGroup = el.querySelector('[aria-label="Filter APIs by package"]') as HTMLElement;
+    expect(pkgGroup).toBeTruthy();
+    expect(pkgGroup.classList.contains('flex-nowrap')).toBe(true);
+    expect(pkgGroup.classList.contains('overflow-x-auto')).toBe(true);
+    expect(pkgGroup.classList.contains('no-scrollbar')).toBe(true);
+    expect(pkgGroup.classList.contains('sm:flex-wrap')).toBe(true);
+
+    const chipButtons = Array.from(pkgGroup.querySelectorAll('button'));
+    expect(chipButtons.length).toBe(10);
+    expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
+
+    const allBtn = el.querySelector('[data-testid="api-pkg-all"]') as HTMLButtonElement;
+    expect(allBtn.textContent).toContain(String(totalV22Apis));
+
+    for (const pkg of fixture.componentInstance.packageOptions()) {
+      const btn = el.querySelector(`[data-testid="api-pkg-${pkg.id}"]`) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      expect(btn.textContent).toContain(pkg.label);
+      expect(btn.textContent).toContain(String(pkg.count));
+    }
+  });
 });
