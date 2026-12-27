@@ -22,12 +22,9 @@
         "@angular-devkit/core",
         "@oxc-project/runtime",
         "@schematics/angular",
-        "@tailwindcss/typography",
         "@toon-format/toon",
-        "concurrently",
         "daisyui",
         "seroval",
-        "vite-tsconfig-paths",
         "web-streams-polyfill",
         "y-indexeddb",
         "y-websocket"
