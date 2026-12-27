@@ -130,6 +130,11 @@ export class LoginGuardComponent {
 | `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                              |
 | `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                           |
 | `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                            |
+| `@angular-helpers/security/crypto`       | **Cryptography**      | `WebCryptoService`, `SecureStorageService`, `SecureMessageService`, and `injectSensitiveClipboard()`.      |
+| `@angular-helpers/security/auth`         | **Auth**              | `JwtService`, `WebAuthnService`, `PasswordStrengthService`, `HibpService`, `CsrfService`, and `inject*()`. |
+| `@angular-helpers/security/sanitization` | **XSS Defense**       | `InputSanitizerService`, `SafeHtmlDirective`, `CspService`, and validator core utilities.                  |
+| `@angular-helpers/security/regex`        | **ReDoS Defense**     | `RegexSecurityService`, `RegexAnalyzerService`, and `RegexWorkerPoolService`.                              |
+| `@angular-helpers/security/session`      | **Session**           | `SessionIdleService`, `RateLimiterService`, `injectSessionIdle()`, and `injectRateLimiter()`.              |
 | `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                            |
 | `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks.                                        |
 

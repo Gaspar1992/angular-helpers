@@ -1,46 +1,60 @@
 import type { Provider } from '@angular/core';
-import { BarcodeDetectorService } from './services/barcode-detector.service';
-import { BatteryService } from './services/battery.service';
-import { BroadcastChannelService } from './services/broadcast-channel.service';
-import { CameraService } from './services/camera.service';
-import { ClipboardService } from './services/clipboard.service';
-import { CompressionService } from './services/compression.service';
-import { CredentialManagementService } from './services/credential-management.service';
-import { DeviceMotionService } from './services/device-motion.service';
-import { DeviceOrientationService } from './services/device-orientation.service';
-import { EyeDropperService } from './services/eye-dropper.service';
-import { FileSystemAccessService } from './services/file-system-access.service';
-import { FullscreenService } from './services/fullscreen.service';
-import { GamepadService } from './services/gamepad.service';
-import { GeolocationService } from './services/geolocation.service';
-import { IdleDetectorService } from './services/idle-detector.service';
-import { IntersectionObserverService } from './services/intersection-observer.service';
-import { MediaDevicesService } from './services/media-devices.service';
-import { MediaRecorderService } from './services/media-recorder.service';
-import { MutationObserverService } from './services/mutation-observer.service';
-import { NetworkInformationService } from './services/network-information.service';
-import { NotificationService } from './services/notification.service';
-import { PageVisibilityService } from './services/page-visibility.service';
-import { PerformanceObserverService } from './services/performance-observer.service';
-import { PermissionsService } from './services/permissions.service';
-import { ResizeObserverService } from './services/resize-observer.service';
-import { ScreenOrientationService } from './services/screen-orientation.service';
-import { ScreenWakeLockService } from './services/screen-wake-lock.service';
-import { ServerSentEventsService } from './services/server-sent-events.service';
-import { SpeechRecognitionService } from './services/speech-recognition.service';
-import { SpeechSynthesisService } from './services/speech-synthesis.service';
-import { StorageManagerService } from './services/storage-manager.service';
-import { VibrationService } from './services/vibration.service';
-import { WebAudioService } from './services/web-audio.service';
-import { WebBluetoothService } from './services/web-bluetooth.service';
-import { WebHidService } from './services/web-hid.service';
-import { WebLocksService } from './services/web-locks.service';
-import { WebSerialService } from './services/web-serial.service';
-import { WebShareService } from './services/web-share.service';
-import { WebSocketService } from './services/web-socket.service';
-import { WebStorageService } from './services/web-storage.service';
-import { WebTransportService } from './services/web-transport.service';
-import { WebWorkerService } from './services/web-worker.service';
+import {
+  ClipboardService,
+  CompressionService,
+  FileSystemAccessService,
+  FullscreenService,
+  NotificationService,
+  StorageManagerService,
+  VibrationService,
+  WebLocksService,
+  WebShareService,
+  WebStorageService,
+} from '@angular-helpers/browser-web-apis/clipboard';
+import { PermissionsService } from '@angular-helpers/browser-web-apis/common';
+import {
+  BarcodeDetectorService,
+  CredentialManagementService,
+  EyeDropperService,
+  IdleDetectorService,
+} from '@angular-helpers/browser-web-apis/experimental';
+import {
+  WebBluetoothService,
+  WebHidService,
+  WebSerialService,
+} from '@angular-helpers/browser-web-apis/hardware';
+import {
+  CameraService,
+  MediaDevicesService,
+  MediaRecorderService,
+  SpeechRecognitionService,
+  SpeechSynthesisService,
+  WebAudioService,
+} from '@angular-helpers/browser-web-apis/media';
+import {
+  IntersectionObserverService,
+  MutationObserverService,
+  PerformanceObserverService,
+  ResizeObserverService,
+} from '@angular-helpers/browser-web-apis/observers';
+import {
+  BroadcastChannelService,
+  ServerSentEventsService,
+  WebSocketService,
+  WebTransportService,
+  WebWorkerService,
+} from '@angular-helpers/browser-web-apis/realtime';
+import {
+  BatteryService,
+  DeviceMotionService,
+  DeviceOrientationService,
+  GamepadService,
+  GeolocationService,
+  NetworkInformationService,
+  PageVisibilityService,
+  ScreenOrientationService,
+  ScreenWakeLockService,
+} from '@angular-helpers/browser-web-apis/sensors';
 
 export type BrowserWebApiFeatureKind =
   | 'permissions'

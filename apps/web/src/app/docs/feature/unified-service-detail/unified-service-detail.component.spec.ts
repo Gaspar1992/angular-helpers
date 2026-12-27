@@ -23,7 +23,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
 import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
-import { DemoCardComponent } from '../../../demo/shared/demo-card.component';
+import { DemoCardComponent, type DemoCardConfig } from '../../../demo/shared/demo-card.component';
+import { StackBlitzService } from '../../../demo/shared/stackblitz.service';
 
 const TEST_DEMO_TOKEN = new InjectionToken<string>('TEST_DEMO_TOKEN');
 
@@ -31,21 +32,22 @@ const TEST_DEMO_TOKEN = new InjectionToken<string>('TEST_DEMO_TOKEN');
   selector: 'app-test-embedded-demo',
   imports: [DemoCardComponent],
   template: `
-    <app-demo-card
-      demoId="clipboard"
-      title="Clipboard API"
-      docsRoute="/docs/browser-web-apis/clipboard"
-      sourcePath="apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts"
-      packageName="@angular-helpers/browser-web-apis"
-      tsCode="export class ClipboardDemoComponent {}"
-      htmlCode="<p>Clipboard</p>"
-    >
+    <app-demo-card [demo]="demo">
       <p data-testid="embedded-demo-value">{{ tokenValue }}</p>
     </app-demo-card>
   `,
 })
 class TestEmbeddedDemoComponent {
   readonly tokenValue = inject(TEST_DEMO_TOKEN);
+  readonly demo: DemoCardConfig = {
+    id: 'clipboard',
+    title: 'Clipboard API',
+    docsRoute: '/docs/browser-web-apis/clipboard',
+    sourcePath: 'apps/web/src/app/demo/services/clipboard/clipboard-demo.component.ts',
+    packageName: '@angular-helpers/browser-web-apis',
+    tsCode: 'export class ClipboardDemoComponent {}',
+    htmlCode: '<p>Clipboard</p>',
+  };
 }
 
 @Component({
@@ -204,6 +206,7 @@ describe('UnifiedServiceDetailComponent', () => {
           provide: DocsVersionService,
           useValue: {
             version: signal(AngularVersion.v21),
+            versionQueryParams: signal<Record<string, string> | null>({ v: '21' }),
             setVersion: setVersionSpy,
           },
         },
@@ -841,6 +844,280 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(cmp.apiVariant()).toBe('fn');
   });
 
+  it('shows Open in StackBlitz in Example tab only for runnable @Component snippets and passes expected payload', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    // Non-component snippet (plain statement) hides StackBlitz button
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
+
+    // Runnable @Component snippet shows StackBlitz button and opens StackBlitz with payload
+    const componentSnippet = [
+      "import { Component } from '@angular/core';",
+      "import { injectPlatform } from '@angular-helpers/core';",
+      '',
+      '@Component({',
+      "  selector: 'app-platform-aware',",
+      "  template: '<p>{{ platform.isBrowser }}</p>',",
+      '})',
+      'export class PlatformAwareComponent {',
+      '  protected readonly platform = injectPlatform();',
+      '}',
+    ].join('\n');
+
+    const runnableConfig: ServiceDetailConfig = {
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-platform',
+        name: 'injectPlatform',
+        description: 'SSR-safe platform detection',
+        importPath: '@angular-helpers/core',
+        example: componentSnippet,
+        fnVersion: undefined,
+      },
+      section: 'core',
+      backRoute: '/docs/core',
+      backLabel: 'core',
+    };
+
+    fixture.componentRef.setInput('config', runnableConfig);
+    fixture.detectChanges();
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '#panel-example .stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    expect(sbBtn?.getAttribute('aria-label')).toBe('Open in StackBlitz: injectPlatform');
+
+    sbBtn?.click();
+
+    expect(openDemoSpy).toHaveBeenCalledTimes(1);
+    expect(openDemoSpy).toHaveBeenCalledWith({
+      title: 'injectPlatform',
+      description: 'SSR-safe platform detection',
+      packageName: '@angular-helpers/core',
+      tsCode: componentSnippet,
+      htmlCode: '',
+    });
+  });
+
+  it('opens multi-file runnable guides in StackBlitz with extraFiles and hides button for non-component guides', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const componentTs = [
+      "import { Component } from '@angular/core';",
+      "import type { Product } from './product.model';",
+      '',
+      '@Component({',
+      "  selector: 'app-product-list',",
+      "  templateUrl: './product-list.component.html',",
+      '})',
+      'export class ProductListComponent {',
+      '  items: Product[] = [];',
+      '}',
+    ].join('\n');
+    const componentHtml =
+      '<ul>@for (item of items; track item.id) { <li>{{ item.name }}</li> }</ul>';
+    const modelTs = 'export interface Product { id: string; name: string; }';
+
+    const guidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      section: 'storage',
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-entity-store',
+        name: 'injectEntityStore',
+        importPath: '@angular-helpers/storage',
+        guides: [
+          {
+            title: 'Hexagonal Repository Guide',
+            description: 'Multi-file component guide with companion model',
+            files: [
+              { name: 'product.model.ts', language: 'ts', content: modelTs },
+              { name: 'product-list.component.ts', language: 'ts', content: componentTs },
+              { name: 'product-list.component.html', language: 'html', content: componentHtml },
+            ],
+          },
+          {
+            title: 'CLI Command Pattern',
+            description: 'Non-component CLI snippet',
+            code: 'ng add @angular-helpers/schematics',
+          },
+        ],
+      },
+    };
+
+    queryParamMap$.next(convertToParamMap({ tab: 'guides' }));
+    fixture.componentRef.setInput('config', guidesConfig);
+    fixture.detectChanges();
+
+    const sbButtons = fixture.nativeElement.querySelectorAll(
+      '#panel-guides .stackblitz-btn',
+    ) as NodeListOf<HTMLButtonElement>;
+    // Only the runnable component guide shows the StackBlitz button
+    expect(sbButtons.length).toBe(1);
+    expect(sbButtons[0].getAttribute('aria-label')).toBe(
+      'Open in StackBlitz: Hexagonal Repository Guide',
+    );
+
+    sbButtons[0].click();
+
+    expect(openDemoSpy).toHaveBeenCalledTimes(1);
+    expect(openDemoSpy).toHaveBeenCalledWith({
+      title: 'injectEntityStore — Hexagonal Repository Guide',
+      description: 'Multi-file component guide with companion model',
+      packageName: '@angular-helpers/storage',
+      tsCode: componentTs,
+      htmlCode: componentHtml,
+      extraFiles: {
+        'src/app/product.model.ts': modelTs,
+      },
+    });
+  });
+
+  it('opens single-snippet runnable guides and multi-file guides with fallback or missing HTML in StackBlitz', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const singleComponentTs = [
+      "import { Component } from '@angular/core';",
+      '@Component({ selector: "app-single", template: "<p>Single</p>" })',
+      'export class SingleGuideComponent {}',
+    ].join('\n');
+    const fallbackHtml = '<section>Fallback template</section>';
+    const tsOnlyComponent = [
+      "import { Component } from '@angular/core';",
+      '@Component({ selector: "app-inline", template: "<span>Inline</span>" })',
+      'export class InlineComponent {}',
+    ].join('\n');
+
+    const guidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      section: 'core',
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-platform',
+        name: 'injectPlatform',
+        importPath: '@angular-helpers/core',
+        guides: [
+          {
+            title: 'Single Snippet Component Guide',
+            description: 'Runnable single-snippet guide',
+            code: singleComponentTs,
+          },
+          {
+            title: 'Fallback HTML Guide',
+            description: 'Non-matching HTML filename with no extra files',
+            files: [
+              { name: 'custom.component.ts', language: 'typescript', content: tsOnlyComponent },
+              { name: 'layout-view.html', language: 'HTML', content: fallbackHtml },
+            ],
+          },
+          {
+            title: 'Inline Template Multi-file Guide',
+            description: 'TypeScript-only multi-file guide without HTML file',
+            files: [{ name: 'inline-only.ts', language: 'txt', content: tsOnlyComponent }],
+          },
+        ],
+      },
+    };
+
+    queryParamMap$.next(convertToParamMap({ tab: 'guides' }));
+    fixture.componentRef.setInput('config', guidesConfig);
+    fixture.detectChanges();
+
+    const sbButtons = fixture.nativeElement.querySelectorAll(
+      '#panel-guides .stackblitz-btn',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(sbButtons.length).toBe(3);
+
+    sbButtons[0].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(1, {
+      title: 'injectPlatform — Single Snippet Component Guide',
+      description: 'Runnable single-snippet guide',
+      packageName: '@angular-helpers/core',
+      tsCode: singleComponentTs,
+      htmlCode: '',
+    });
+
+    sbButtons[1].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(2, {
+      title: 'injectPlatform — Fallback HTML Guide',
+      description: 'Non-matching HTML filename with no extra files',
+      packageName: '@angular-helpers/core',
+      tsCode: tsOnlyComponent,
+      htmlCode: fallbackHtml,
+    });
+
+    sbButtons[2].click();
+    expect(openDemoSpy).toHaveBeenNthCalledWith(3, {
+      title: 'injectPlatform — Inline Template Multi-file Guide',
+      description: 'TypeScript-only multi-file guide without HTML file',
+      packageName: '@angular-helpers/core',
+      tsCode: tsOnlyComponent,
+      htmlCode: '',
+    });
+  });
+
+  it('guards StackBlitz helpers when package name or runnable component snippet is missing', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+    const cmp = component as any;
+
+    const noPackageConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      section: 'unknown-section',
+      service: {
+        ...mockServiceDoc,
+        importPath: '',
+        example: 'const x = 1;',
+      },
+    };
+    fixture.componentRef.setInput('config', noPackageConfig);
+    fixture.detectChanges();
+
+    expect(
+      cmp.canOpenGuideInStackBlitz({
+        title: 'No Package',
+        description: 'Desc',
+        code: '@Component({ template: "" }) export class A {}',
+      }),
+    ).toBe(false);
+    cmp.openExampleInStackBlitz();
+    cmp.openGuideInStackBlitz({
+      title: 'No Package',
+      description: 'Desc',
+      code: '@Component({ template: "" }) export class A {}',
+    });
+    expect(openDemoSpy).not.toHaveBeenCalled();
+
+    // Valid package name, but non-component examples & guides
+    fixture.componentRef.setInput('config', {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        example: 'const plain = true;',
+      },
+    });
+    fixture.detectChanges();
+
+    cmp.openExampleInStackBlitz();
+    cmp.openGuideInStackBlitz({
+      title: 'Empty Code Guide',
+      description: 'No code field',
+    });
+    cmp.openGuideInStackBlitz({
+      title: 'Non-component Multi-file Guide',
+      description: 'Only interface files',
+      files: [{ name: 'types.ts', language: 'ts', content: 'export interface Foo { a: string; }' }],
+    });
+    expect(openDemoSpy).not.toHaveBeenCalled();
+  });
+
   it('renders deterministic heading IDs, permalink anchors, and recomputes TOC on variant and tab switches', () => {
     fixture.componentRef.setInput('config', fullConfig);
     fixture.detectChanges();
@@ -902,6 +1179,75 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
   });
 
+  it('applies xl two-column grid and renders right-rail wrapper only when tocItems is non-empty', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = component as any;
+    const getServiceWrapper = () =>
+      el.querySelector('app-docs-page-header')?.parentElement?.parentElement as HTMLElement | null;
+    const getRightRailWrapper = () =>
+      getServiceWrapper()?.querySelector(':scope > div.xl\\:sticky') as HTMLElement | null;
+
+    const assertTwoColumnLayout = (expected: boolean) => {
+      const wrapper = getServiceWrapper();
+      expect(wrapper).not.toBeNull();
+      for (const cls of [
+        'xl:grid',
+        'xl:grid-cols-[minmax(0,1fr)_220px]',
+        'xl:gap-8',
+        '2xl:gap-10',
+        'items-start',
+      ]) {
+        expect(wrapper!.classList.contains(cls)).toBe(expected);
+      }
+      if (expected) {
+        const rightRail = getRightRailWrapper();
+        expect(rightRail).not.toBeNull();
+        expect(rightRail?.querySelector('app-docs-toc')).not.toBeNull();
+      } else {
+        expect(getRightRailWrapper()).toBeNull();
+        expect(el.querySelector('app-docs-toc')).toBeNull();
+      }
+    };
+
+    // API tab with inputs/outputs/methods/interfaces -> two-column layout + right rail
+    assertTwoColumnLayout(true);
+
+    // Guides tab with guide entries -> two-column layout + right rail
+    cmp.selectTab('guides');
+    fixture.detectChanges();
+    assertTwoColumnLayout(true);
+
+    // Example tab -> empty TOC -> collapses to single column with no right-rail wrapper
+    cmp.selectTab('example');
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+
+    // Demo tab -> empty TOC -> collapses to single column with no right-rail wrapper
+    cmp.selectTab('demo');
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+
+    // API tab with no inputs, outputs, methods, or interfaces -> empty TOC -> collapses to single column
+    const emptyApiConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      interfaces: [],
+      service: {
+        ...mockServiceDoc,
+        inputs: [],
+        outputs: [],
+        methods: [],
+        fnVersion: undefined,
+      },
+    };
+    cmp.selectTab('api');
+    fixture.componentRef.setInput('config', emptyApiConfig);
+    fixture.detectChanges();
+    assertTwoColumnLayout(false);
+  });
+
   it('renders focused widget inside chromeless embedded frame with a single h1 and no demo hero', async () => {
     const { resolveDocsDemo } = await import('../../services/docs-demo-registry');
     const workerHttpConfig: ServiceDetailConfig = {
@@ -960,6 +1306,57 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(root.querySelectorAll('h1').length).toBe(1);
     expect(frame?.querySelector('app-demo-hero')).toBeNull();
     expect(frame?.querySelectorAll('app-demo-card').length).toBe(1);
+
+    localFixture.destroy();
+  });
+
+  it('scopes version-unavailable overview link to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [UnifiedServiceDetailComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            isBookmarked: () => false,
+            toggleBookmark: () => undefined,
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+
+    const localFixture = TestBed.createComponent(UnifiedServiceDetailComponent);
+    localFixture.componentRef.setInput('config', {
+      status: 'version-unavailable',
+      section: 'core',
+      itemId: 'inject-error-boundary-reporter',
+      itemName: 'injectErrorBoundaryReporter',
+      currentVersion: AngularVersion.v21,
+      availableVersion: AngularVersion.v22,
+      backRoute: '/docs/core',
+      backLabel: 'core',
+      sectionLabel: 'Core Foundation',
+    });
+    localFixture.detectChanges();
+
+    const overviewLink = localFixture.nativeElement.querySelector(
+      '[data-testid="version-unavailable-overview-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core?v=21');
+
+    // Without ?v=, overview fallback link omits query string even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn');
+    localFixture.detectChanges();
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core');
 
     localFixture.destroy();
   });
