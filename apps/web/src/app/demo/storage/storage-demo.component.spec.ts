@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { StorageDemoComponent } from './storage-demo.component';
+import { STORAGE_DEMO_CRYPTO_OPTIONS } from './widgets/storage-crypto-widget.component';
+import { StorageSyncWidgetComponent } from './widgets/storage-sync-widget.component';
 
 function createFakeIndexedDb() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
@@ -869,5 +871,263 @@ describe('StorageDemoComponent', () => {
       expect(card?.querySelectorAll('h2').length).toBe(1);
     }
     fixture.destroy();
+  });
+
+  it('passes AES-GCM encryption options to worker transport, renders encrypted badge/preview, and restores plaintext on decrypt', async () => {
+    const workerWrite = vi.fn().mockResolvedValue(undefined);
+    const workerRead = vi.fn().mockResolvedValue('Classified launch codes');
+    const { fixture, workerTransport } = setup({ workerWrite, workerRead });
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      cryptoModel: { set(v: string): void; (): string };
+      onEncrypt(): Promise<void>;
+      onDecrypt(): Promise<void>;
+    };
+
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
+
+    component.cryptoModel.set('Classified launch codes');
+    fixture.detectChanges();
+
+    await component.onEncrypt();
+    fixture.detectChanges();
+
+    expect(workerTransport.write).toHaveBeenCalledWith(
+      'secure_msg',
+      'Classified launch codes',
+      STORAGE_DEMO_CRYPTO_OPTIONS,
+    );
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')?.textContent).toContain(
+      'Encrypted (AES-GCM)',
+    );
+    const preview = el.querySelector('[data-testid="crypto-ciphertext-preview"]');
+    expect(preview?.textContent).toContain('AES-GCM');
+    expect(preview?.textContent).toContain('Stored encrypted in IndexedDB');
+    expect(el.querySelector('#crypto-input')).toBeNull();
+
+    await component.onDecrypt();
+    fixture.detectChanges();
+
+    expect(workerTransport.read).toHaveBeenCalledWith('secure_msg', STORAGE_DEMO_CRYPTO_OPTIONS);
+    expect(component.cryptoModel()).toBe('Classified launch codes');
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
+    expect(el.querySelector('#crypto-input')).toBeTruthy();
+
+    fixture.destroy();
+  });
+
+  it('resets selectedTaskId, hides Live Granular Signal Telemetry, and shows toast when clicking Clear Store', () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      addSampleTasks(): void;
+      selectTaskForTelemetry(id: string): void;
+      selectedTaskId(): string | null;
+      toasterAlert(): { show: boolean; message: string } | null;
+    };
+
+    component.setTab('entities');
+    component.addSampleTasks();
+    component.selectTaskForTelemetry('task_sample_1');
+    fixture.detectChanges();
+
+    expect(component.selectedTaskId()).toBe('task_sample_1');
+    expect(el.textContent).toContain('Live Granular Signal Telemetry');
+
+    const clearBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Clear Store'),
+    ) as HTMLButtonElement;
+    expect(clearBtn).toBeTruthy();
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(component.selectedTaskId()).toBeNull();
+    expect(el.textContent).not.toContain('Live Granular Signal Telemetry');
+    expect(component.toasterAlert()).toEqual({
+      show: true,
+      message: 'Entity Store cleared.',
+    });
+
+    fixture.destroy();
+  });
+
+  it('shows inline success and error status banners in standalone StorageSyncWidgetComponent without [state] input', async () => {
+    const workerWrite = vi.fn().mockResolvedValue(undefined);
+    const workerRead = vi.fn().mockResolvedValue({
+      name: 'Linus',
+      role: 'Kernel Maintainer',
+      avatarColor: '#3b82f6',
+    });
+
+    TestBed.overrideProvider(WorkerStorageTransport, {
+      useValue: {
+        write: workerWrite,
+        read: workerRead,
+        onChange: vi.fn(() => () => undefined),
+      },
+    });
+
+    const fixture = TestBed.createComponent(StorageSyncWidgetComponent);
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="sync-status-banner"]')).toBeNull();
+
+    const submitBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Save in Worker'),
+    ) as HTMLButtonElement;
+    expect(submitBtn).toBeTruthy();
+    submitBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    let banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner).toBeTruthy();
+    expect(banner?.getAttribute('role')).toBe('status');
+    expect(banner?.textContent).toContain('Your profile was successfully saved in IndexedDB.');
+
+    // Failure case shows alert banner with Retry
+    workerWrite.mockRejectedValueOnce(new Error('Worker channel disconnected'));
+    submitBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('Worker channel disconnected');
+
+    // Retry succeeds
+    workerWrite.mockResolvedValueOnce(undefined);
+    const retryBtn = Array.from(banner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('status');
+
+    // Dismiss clears banner
+    const dismissBtn = banner?.querySelector('button[aria-label="Dismiss message"]') as
+      | HTMLButtonElement
+      | undefined;
+    dismissBtn?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="sync-status-banner"]')).toBeNull();
+
+    fixture.destroy();
+  });
+
+  it('renders horizontal tab scroll cues, updates via ResizeObserver, and scrolls active tab into view', () => {
+    const originalResizeObserver = globalThis.ResizeObserver;
+    const observers: Array<{
+      callback: ResizeObserverCallback;
+      observed: Element[];
+      disconnect: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockResizeObserver {
+      private readonly record: {
+        callback: ResizeObserverCallback;
+        observed: Element[];
+        disconnect: ReturnType<typeof vi.fn>;
+      };
+
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { callback: cb, observed: [], disconnect: vi.fn() };
+        observers.push(this.record);
+      }
+
+      observe(target: Element): void {
+        this.record.observed.push(target);
+      }
+
+      unobserve(): void {
+        // no-op
+      }
+
+      disconnect(): void {
+        this.record.disconnect();
+      }
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { fixture } = setup();
+      const el = fixture.nativeElement as HTMLElement;
+      const tablist = el.querySelector<HTMLElement>('nav[role="tablist"]');
+      expect(tablist).toBeTruthy();
+
+      const setMetrics = (clientWidth: number, scrollWidth: number, scrollLeft: number) => {
+        Object.defineProperty(tablist!, 'clientWidth', { configurable: true, value: clientWidth });
+        Object.defineProperty(tablist!, 'scrollWidth', { configurable: true, value: scrollWidth });
+        Object.defineProperty(tablist!, 'scrollLeft', {
+          configurable: true,
+          writable: true,
+          value: scrollLeft,
+        });
+      };
+
+      // Overflow at scroll start -> only right cue visible
+      setMetrics(360, 780, 0);
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
+      const rightCue = el.querySelector('[data-testid="tab-scroll-cue-right"]');
+      expect(rightCue).toBeTruthy();
+      expect(rightCue?.getAttribute('aria-hidden')).toBe('true');
+
+      // Mid-scroll -> both cues visible
+      tablist!.scrollLeft = 180;
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+
+      // End of scroll -> only left cue visible
+      tablist!.scrollLeft = 419.5;
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+
+      // Resize to desktop where all tabs fit -> ResizeObserver hides both cues
+      expect(observers.length).toBeGreaterThan(0);
+      setMetrics(900, 780, 0);
+      observers[0].callback([], {} as ResizeObserver);
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+
+      // Clicking a tab scrolls it smoothly into view
+      const entitiesTab = el.querySelector<HTMLButtonElement>('#storage-tab-entities');
+      const scrollSpy = vi.fn();
+      entitiesTab!.scrollIntoView = scrollSpy;
+      entitiesTab!.click();
+      fixture.detectChanges();
+
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      fixture.destroy();
+      expect(observers[0].disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalResizeObserver === undefined) {
+        delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+      } else {
+        globalThis.ResizeObserver = originalResizeObserver;
+      }
+    }
   });
 });

@@ -1,12 +1,15 @@
 import {
   afterNextRender,
   Component,
+  DestroyRef,
+  ElementRef,
   Injector,
   signal,
   computed,
   inject,
   type OnDestroy,
   effect,
+  viewChild,
 } from '@angular/core';
 import { JsonPipe } from '@angular/common';
 import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
@@ -91,13 +94,45 @@ export class StorageDemoComponent implements OnDestroy {
   protected readonly activeTab = signal<'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'>(
     'crypto',
   );
+  protected readonly canScrollLeft = signal(false);
+  protected readonly canScrollRight = signal(false);
+  private readonly tabListRef = viewChild<ElementRef<HTMLElement>>('tabList');
 
   protected setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void {
     this.activeTab.set(tab);
+    this.scrollActiveTabIntoView();
+  }
+
+  protected updateScrollCues(): void {
+    const el = this.tabListRef()?.nativeElement;
+    if (!el) {
+      this.canScrollLeft.set(false);
+      this.canScrollRight.set(false);
+      return;
+    }
+    const tolerance = 1;
+    this.canScrollLeft.set(el.scrollLeft > tolerance);
+    this.canScrollRight.set(el.scrollLeft + el.clientWidth < el.scrollWidth - tolerance);
+  }
+
+  private scrollActiveTabIntoView(): void {
+    afterNextRender(
+      () => {
+        const nav = this.tabListRef()?.nativeElement;
+        if (!nav) return;
+        const activeButton = nav.querySelector<HTMLElement>(`#storage-tab-${this.activeTab()}`);
+        if (typeof activeButton?.scrollIntoView === 'function') {
+          activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        this.updateScrollCues();
+      },
+      { injector: this.injector },
+    );
   }
 
   // Dependency Injections
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly localTransport = inject(LocalStorageTransport);
 
@@ -203,6 +238,15 @@ export class StorageDemoComponent implements OnDestroy {
       void this.syncState.loadInitialProfile();
       this.entitiesState.generateNewTaskId();
       void this.readDirectEntries();
+
+      this.updateScrollCues();
+      this.scrollActiveTabIntoView();
+      const tabListEl = this.tabListRef()?.nativeElement;
+      if (tabListEl && typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => this.updateScrollCues());
+        observer.observe(tabListEl);
+        this.destroyRef.onDestroy(() => observer.disconnect());
+      }
     });
   }
 
@@ -314,6 +358,10 @@ export class StorageDemoComponent implements OnDestroy {
 
   protected deleteTask(id: string): void {
     this.entitiesState.deleteTask(id);
+  }
+
+  protected clearStore(): void {
+    this.entitiesState.clearStore();
   }
 
   protected toggleTaskCompletion(task: TaskEntity): void {
