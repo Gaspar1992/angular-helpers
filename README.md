@@ -51,7 +51,7 @@ ng add @angular-helpers/schematics
 
 ```typescript
 // app.config.ts
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';
 import { provideSecurity, withWebCrypto, withRateLimiter } from '@angular-helpers/security';
 import { provideStorage } from '@angular-helpers/storage';
@@ -116,6 +116,7 @@ angular-helpers/
 | `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                           |
 | `pnpm nx serve web`        | Start local docs & demo dev server                                           |
 | `pnpm format:check`        | Verify formatting with `oxfmt`                                               |
+| `pnpm validate:social`     | Validate bilingual LinkedIn drafts, README snippets, and stable API rules    |
 
 ---
 

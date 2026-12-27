@@ -168,6 +168,22 @@ export function validatePackageManifestMetadata(pkg, repoRoot = process.cwd()) {
     errors.push(`Package ${pkgName} (libs/${pkg}/package.json) must declare non-empty "keywords".`);
   }
 
+  const seenKeywords = new Set();
+  const reportedDuplicates = new Set();
+  for (const rawKw of keywords) {
+    const normalized = rawKw.toLowerCase().trim();
+    if (seenKeywords.has(normalized)) {
+      if (!reportedDuplicates.has(normalized)) {
+        reportedDuplicates.add(normalized);
+        errors.push(
+          `Package ${pkgName} (libs/${pkg}/package.json) contains duplicate keyword "${rawKw.trim()}" in "keywords".`,
+        );
+      }
+    } else {
+      seenKeywords.add(normalized);
+    }
+  }
+
   if (pkgJson.exports && typeof pkgJson.exports === 'object' && !Array.isArray(pkgJson.exports)) {
     const publicSubEntries = Object.keys(pkgJson.exports)
       .filter((key) => key.startsWith('./') && key !== './package.json')
@@ -180,6 +196,59 @@ export function validatePackageManifestMetadata(pkg, repoRoot = process.cwd()) {
           `Package ${pkgName} (libs/${pkg}/package.json) exports public sub-entry "./${subEntry}" without matching coverage in "keywords".`,
         );
       }
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * Validates that every public secondary entry point declared in `libs/<pkg>/package.json`'s
+ * `exports` map (excluding `EXCLUDED_SUB_ENTRIES`) is documented in `libs/<pkg>/README.md`.
+ */
+export function validatePackageReadmeExports(pkg, repoRoot = process.cwd()) {
+  const errors = [];
+  const pkgJsonPath = path.join(repoRoot, 'libs', pkg, 'package.json');
+  const readmePath = path.join(repoRoot, 'libs', pkg, 'README.md');
+
+  if (!fs.existsSync(pkgJsonPath)) {
+    return {
+      ok: false,
+      errors: [`Missing source package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`],
+    };
+  }
+  if (!fs.existsSync(readmePath)) {
+    return {
+      ok: false,
+      errors: [`Missing README.md for @angular-helpers/${pkg} at ${readmePath}.`],
+    };
+  }
+
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  const pkgName = pkgJson.name ?? `@angular-helpers/${pkg}`;
+
+  if (!pkgJson.exports || typeof pkgJson.exports !== 'object' || Array.isArray(pkgJson.exports)) {
+    return { ok: true, errors: [] };
+  }
+
+  const publicSubEntries = Object.keys(pkgJson.exports)
+    .filter((key) => key.startsWith('./') && key !== './package.json')
+    .map((key) => key.slice(2))
+    .filter((subEntry) => !EXCLUDED_SUB_ENTRIES.has(subEntry));
+
+  if (publicSubEntries.length === 0) {
+    return { ok: true, errors: [] };
+  }
+
+  const readmeContent = fs.readFileSync(readmePath, 'utf8');
+  for (const subEntry of publicSubEntries) {
+    const fullEntry = `${pkgName}/${subEntry}`;
+    const escapedEntry = fullEntry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const entryPattern = new RegExp(`${escapedEntry}(?![A-Za-z0-9_-])`);
+    if (!entryPattern.test(readmeContent)) {
+      errors.push(
+        `README for ${pkgName} (libs/${pkg}/README.md) is missing documentation for exported secondary entry point "${fullEntry}" ("./${subEntry}").`,
+      );
     }
   }
 
