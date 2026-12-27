@@ -1,4 +1,4 @@
-<div data-app-shell>
+<div data-app-shell class="min-h-dvh flex flex-col">
   <a
     href="#main-content"
     (click)="skipToMain($event)"
@@ -6,8 +6,8 @@
   >
     Skip to main content
   </a>
-  <app-nav />
-  <app-release-announcement-banner />
+  <app-nav #appNav class="sticky top-0 z-[100] shrink-0" />
+  <app-release-announcement-banner #releaseBanner class="shrink-0" />
   <router-outlet />
 </div>
 @defer (when search.isOpen()) {

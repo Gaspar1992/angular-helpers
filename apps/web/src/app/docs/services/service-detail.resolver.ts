@@ -1,13 +1,13 @@
 import { type ActivatedRouteSnapshot, type ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
-import { AngularVersion, DocsVersionService } from '../services/docs-version.service';
+import { AngularVersion, resolveDocsVersion } from '../services/docs-version.service';
 import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import {
   type ServiceDetailConfig,
   type InterfaceDoc,
 } from '../feature/unified-service-detail/unified-service-detail.component';
 import type { ServiceDoc } from '../models/doc-meta.model';
-import { SeoService } from '../../core/services/seo.service';
+import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';
 
 const BASE_TITLE = 'Angular Helpers';
 const FALLBACK_DOCS_TITLE = `Documentation — ${BASE_TITLE}`;
@@ -200,10 +200,15 @@ export async function resolveServiceDetailData(
   const item = sectionData.dataSource.find((s) => s.id === itemId);
 
   if (item) {
+    const spotlight = getPackageSpotlightImage(
+      section,
+      `${item.name} — @angular-helpers/${section} — Angular Helpers`,
+    );
     seo.updateMetadata({
       title: item.name,
       description: item.description,
       url: `${sectionData.backRoute}/${itemId}`,
+      ...spotlight,
     });
 
     return {
@@ -235,10 +240,15 @@ export async function resolveServiceDetailData(
     const itemName = alternateItem?.name ?? navItem?.label ?? itemId;
     const sectionLabel = lib?.label ?? sectionData.backLabel;
 
+    const spotlight = getPackageSpotlightImage(
+      section,
+      `${itemName} (${availableVersion}) — @angular-helpers/${section} — Angular Helpers`,
+    );
     seo.updateMetadata({
       title: `${itemName} (${availableVersion})`,
       description: `${itemName} is available starting in Angular ${availableVersion}.`,
       url: routePath,
+      ...spotlight,
     });
 
     return {
@@ -267,25 +277,15 @@ export async function resolveServiceDetailData(
 
 export const serviceDetailResolver: ResolveFn<ServiceDetailResolution> = async (route) => {
   const seo = inject(SeoService);
-  const versionService = inject(DocsVersionService);
-
   const { section, itemId } = getDetailRouteParams(route);
-
-  const versionParam = route.queryParamMap?.get('v');
-  const activeVersion =
-    versionParam === '21'
-      ? AngularVersion.v21
-      : versionParam === '22'
-        ? AngularVersion.v22
-        : versionService.version();
+  const activeVersion = resolveDocsVersion(route.queryParamMap);
 
   return resolveServiceDetailData(section, itemId, activeVersion, seo);
 };
 
 export const docsDetailTitleResolver: ResolveFn<string> = async (route) => {
-  const versionService = inject(DocsVersionService);
   const { section, itemId } = getDetailRouteParams(route);
-  const isV21 = versionService.version() === 'v21';
+  const isV21 = resolveDocsVersion(route.queryParamMap) === AngularVersion.v21;
   const sectionData = await loadSectionData(section, isV21);
 
   if (!sectionData) {

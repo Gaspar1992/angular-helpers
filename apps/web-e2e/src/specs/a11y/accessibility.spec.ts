@@ -738,8 +738,8 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     await combobox.fill('storage');
     const firstOption = dialog.getByRole('option').first();
     await expect(firstOption).toBeVisible();
-    // Tab past the clear button and category filter chips to reach the first result option
-    for (let step = 0; step < 10; step++) {
+    // Tab past the clear button, category filter chips, and package filter chips to reach the first result option
+    for (let step = 0; step < 25; step++) {
       await page.keyboard.press('Tab');
       const isOptionFocused = await firstOption.evaluate((el) => el === document.activeElement);
       if (isOptionFocused) {
@@ -779,7 +779,9 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
           docsHeader ? docsHeader.getBoundingClientRect().bottom : 0,
         );
         const bottomObstruction =
-          mobileBottomNav && getComputedStyle(mobileBottomNav).display !== 'none'
+          mobileBottomNav &&
+          getComputedStyle(mobileBottomNav).display !== 'none' &&
+          getComputedStyle(mobileBottomNav).position === 'fixed'
             ? mobileBottomNav.getBoundingClientRect().top
             : window.innerHeight;
 
@@ -1083,19 +1085,31 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       expect(layout.headingOverflow, `Overflowing headings on ${route}`).toEqual([]);
     }
 
-    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/) and default (/docs, blog) modes
+    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/, blog) and default (/docs, blog) modes
     for (const route of ['/', '/docs', '/blog/worker-http-v1-0']) {
       await page.goto(route);
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       await waitForFiniteAnimations(page);
 
-      const tabs = page.locator('app-package-manager-switcher [role="tablist"] [role="tab"]');
-      await expect(tabs).toHaveCount(5);
+      const switchers = page.locator('app-package-manager-switcher:visible');
+      const switcherCount = await switchers.count();
+      expect(switcherCount, `Visible switchers on ${route}`).toBeGreaterThanOrEqual(1);
 
-      for (let i = 0; i < 5; i++) {
-        const box = await tabs.nth(i).boundingBox();
-        expect(box?.width ?? 0, `Tab ${i} width on ${route}`).toBeGreaterThanOrEqual(24);
-        expect(box?.height ?? 0, `Tab ${i} height on ${route}`).toBeGreaterThanOrEqual(24);
+      for (let s = 0; s < switcherCount; s++) {
+        const tabs = switchers.nth(s).locator('[role="tablist"] [role="tab"]');
+        await expect(tabs).toHaveCount(5);
+
+        for (let i = 0; i < 5; i++) {
+          const box = await tabs.nth(i).boundingBox();
+          expect(
+            box?.width ?? 0,
+            `Switcher ${s} tab ${i} width on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+          expect(
+            box?.height ?? 0,
+            `Switcher ${s} tab ${i} height on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+        }
       }
     }
 
@@ -1125,5 +1139,727 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const olScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
     const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
     expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
+  });
+
+  test('DaisyUI --border token and interactive controls meet WCAG 2.2 SC 1.4.11 (>= 3:1) contrast in light and dark themes', async ({
+    page,
+  }) => {
+    const controlChecks: ReadonlyArray<{ route: string; selector: string }> = [
+      { route: '/', selector: 'app-package-manager-switcher select' },
+      { route: '/docs', selector: 'app-package-manager-switcher select' },
+      { route: '/blog', selector: '#blog-article-search' },
+      { route: '/demo/schematics', selector: '#ng-add-project' },
+      { route: '/demo/schematics', selector: 'input[type="checkbox"].checkbox' },
+      { route: '/demo/core', selector: '#core-signal-query' },
+      { route: '/demo/testing', selector: '#testing-pathname-select' },
+      { route: '/demo/storage', selector: '#crypto-input' },
+      { route: '/demo/yjs', selector: '#yjs-doc-title' },
+      { route: '/demo/yjs', selector: '#yjs-doc-body' },
+      { route: '/demo/browser-apis', selector: '#resize-demo-width' },
+      { route: '/demo/security', selector: 'button.btn-secondary' },
+      { route: '/demo/worker-http', selector: 'button.btn-secondary' },
+    ];
+
+    for (const theme of ['angular-helpers-light', 'angular-helpers'] as const) {
+      for (const { route, selector } of controlChecks) {
+        await page.goto(route);
+        await page.evaluate((nextTheme) => {
+          document.documentElement.setAttribute('data-theme', nextTheme);
+        }, theme);
+        await waitForFiniteAnimations(page);
+
+        const target = page.locator(selector).first();
+        await expect(target, `Expected ${selector} visible on ${route}`).toBeVisible();
+
+        const metrics = await target.evaluate((el) => {
+          const rootBorder = getComputedStyle(document.documentElement)
+            .getPropertyValue('--border')
+            .trim();
+          const style = getComputedStyle(el);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 1;
+          canvas.height = 1;
+          const ctx = canvas.getContext('2d')!;
+          const toRgba = (color: string): [number, number, number, number] => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = '#000000';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
+          const blend = (
+            fg: [number, number, number, number],
+            bg: [number, number, number, number],
+          ): [number, number, number, number] => [
+            fg[0] * fg[3] + bg[0] * (1 - fg[3]),
+            fg[1] * fg[3] + bg[1] * (1 - fg[3]),
+            fg[2] * fg[3] + bg[2] * (1 - fg[3]),
+            1,
+          ];
+          const luminance = (c: [number, number, number, number]): number => {
+            const lin = (v: number) => {
+              const s = v / 255;
+              return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+          };
+
+          const layers: Array<[number, number, number, number]> = [];
+          let cur = el.parentElement;
+          while (cur) {
+            const bg = toRgba(getComputedStyle(cur).backgroundColor);
+            if (bg[3] > 0) {
+              layers.push(bg);
+              if (bg[3] >= 1) break;
+            }
+            cur = cur.parentElement;
+          }
+
+          let surface: [number, number, number, number] =
+            document.documentElement.getAttribute('data-theme') === 'angular-helpers-light'
+              ? [249, 249, 255, 1]
+              : [9, 9, 11, 1];
+          for (let i = layers.length - 1; i >= 0; i--) {
+            surface = blend(layers[i], surface);
+          }
+
+          const borderColor = blend(toRgba(style.borderTopColor), surface);
+          const l1 = luminance(borderColor);
+          const l2 = luminance(surface);
+          const contrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+
+          return {
+            rootBorder,
+            borderWidth: style.borderTopWidth,
+            borderStyle: style.borderTopStyle,
+            contrast,
+          };
+        });
+
+        expect(metrics.rootBorder, `--border token on ${route} (${theme})`).toBe('1px');
+        expect(metrics.borderWidth, `border-width on ${selector} at ${route} (${theme})`).toBe(
+          '1px',
+        );
+        expect(metrics.borderStyle, `border-style on ${selector} at ${route} (${theme})`).toBe(
+          'solid',
+        );
+        expect(
+          metrics.contrast,
+          `contrast on ${selector} at ${route} (${theme})`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  test('gradient-clipped display headings and stats maintain WCAG contrast in both light and dark themes across / and all /demo* routes', async ({
+    page,
+  }) => {
+    const routes = [
+      '/',
+      '/demo',
+      '/demo/browser-apis',
+      '/demo/security',
+      '/demo/openlayers',
+      '/demo/core',
+      '/demo/testing',
+      '/demo/schematics',
+      '/demo/storage',
+      '/demo/worker-http',
+      '/demo/yjs',
+    ] as const;
+
+    const themes = [
+      { preference: 'light', daisyTheme: 'angular-helpers-light' },
+      { preference: 'dark', daisyTheme: 'angular-helpers' },
+    ] as const;
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    for (const theme of themes) {
+      await page.addInitScript((pref) => {
+        window.localStorage.setItem('ah-theme-preference', pref);
+      }, theme.preference);
+
+      for (const route of routes) {
+        await page.goto(route);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme.daisyTheme);
+
+        if (route === '/') {
+          // Scroll through deferred Home sections so #packages-title and #cta-title hydrate
+          await page.evaluate(async () => {
+            const totalHeight = document.body.scrollHeight;
+            for (let y = 0; y <= totalHeight; y += 600) {
+              window.scrollTo(0, y);
+              await new Promise((r) => setTimeout(r, 80));
+            }
+            window.scrollTo(0, 0);
+          });
+          await expect(page.locator('#packages-title')).toBeVisible();
+          await expect(page.locator('#cta-title')).toBeVisible();
+        }
+
+        await waitForFiniteAnimations(page);
+
+        const gradientAudit = await page.evaluate(() => {
+          type Rgba = [number, number, number, number];
+          const canvas = document.createElement('canvas');
+          canvas.width = 1;
+          canvas.height = 1;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+
+          const toRgba = (colorStr: string): Rgba | null => {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+            ctx.fillStyle = colorStr.trim();
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
+
+          const compositeOver = (
+            fg: Rgba,
+            bg: [number, number, number],
+          ): [number, number, number] => {
+            const alpha = fg[3];
+            return [
+              Math.round(fg[0] * alpha + bg[0] * (1 - alpha)),
+              Math.round(fg[1] * alpha + bg[1] * (1 - alpha)),
+              Math.round(fg[2] * alpha + bg[2] * (1 - alpha)),
+            ];
+          };
+
+          const relativeLuminance = ([r, g, b]: [number, number, number]): number => {
+            const toLinear = (c: number) => {
+              const s = c / 255;
+              return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+          };
+
+          const contrastRatio = (
+            a: [number, number, number],
+            b: [number, number, number],
+          ): number => {
+            const l1 = relativeLuminance(a);
+            const l2 = relativeLuminance(b);
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          };
+
+          const resolveBackingRgb = (el: Element): [number, number, number] => {
+            const layers: Rgba[] = [];
+            let cur: Element | null = el;
+            while (cur) {
+              const bgStr = getComputedStyle(cur).backgroundColor;
+              const parsed = toRgba(bgStr);
+              if (parsed && parsed[3] > 0) {
+                layers.push(parsed);
+                if (parsed[3] >= 0.99) break;
+              }
+              cur = cur.parentElement;
+            }
+            const isLight = document.documentElement.dataset['theme'] === 'angular-helpers-light';
+            let rgb: [number, number, number] = isLight ? [249, 249, 255] : [9, 9, 11];
+            for (let i = layers.length - 1; i >= 0; i--) {
+              rgb = compositeOver(layers[i], rgb);
+            }
+            return rgb;
+          };
+
+          const extractGradientStops = (bgImage: string): string[] => {
+            const startIdx = bgImage.indexOf('linear-gradient(');
+            if (startIdx === -1) return [];
+            const contentStart = startIdx + 'linear-gradient('.length;
+            let depth = 1;
+            let endIdx = contentStart;
+            while (endIdx < bgImage.length && depth > 0) {
+              if (bgImage[endIdx] === '(') depth++;
+              else if (bgImage[endIdx] === ')') depth--;
+              endIdx++;
+            }
+            const inner = bgImage.slice(contentStart, endIdx - 1);
+            const parts: string[] = [];
+            let current = '';
+            let parenDepth = 0;
+            for (const ch of inner) {
+              if (ch === '(') parenDepth++;
+              else if (ch === ')') parenDepth--;
+              if (ch === ',' && parenDepth === 0) {
+                parts.push(current.trim());
+                current = '';
+              } else {
+                current += ch;
+              }
+            }
+            if (current.trim()) parts.push(current.trim());
+
+            const stops: string[] = [];
+            for (let i = 0; i < parts.length; i++) {
+              const part = parts[i];
+              if (
+                i === 0 &&
+                (/^(to\s|in\s)/i.test(part) || /^-?\d+(?:\.\d+)?(?:deg|rad|grad|turn)$/i.test(part))
+              ) {
+                continue;
+              }
+              // Strip trailing stop position tokens (e.g. "0%", "50%", "100%")
+              const colorToken = part.replace(/\s+-?\d+(?:\.\d+)?(?:%|px|rem|em)\b.*$/i, '').trim();
+              if (colorToken) stops.push(colorToken);
+            }
+            return stops;
+          };
+
+          const results: Array<{
+            selector: string;
+            text: string;
+            backgroundImage: string;
+            backingRgb: [number, number, number];
+            startStopRaw: string;
+            startStopRgb: [number, number, number];
+            startContrast: number;
+            minStopContrast: number;
+          }> = [];
+
+          for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+            const style = getComputedStyle(el);
+            const clip = style.backgroundClip || style.webkitBackgroundClip;
+            if (clip !== 'text' || !style.backgroundImage.includes('linear-gradient(')) {
+              continue;
+            }
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+
+            const stops = extractGradientStops(style.backgroundImage);
+            if (stops.length === 0) continue;
+
+            const backingRgb = resolveBackingRgb(el);
+            const resolvedStops = stops
+              .map((s) => toRgba(s))
+              .filter((c): c is Rgba => c !== null)
+              .map((c) => compositeOver(c, backingRgb));
+
+            if (resolvedStops.length === 0) continue;
+
+            const startContrast = contrastRatio(resolvedStops[0], backingRgb);
+            const minStopContrast = Math.min(
+              ...resolvedStops.map((stopRgb) => contrastRatio(stopRgb, backingRgb)),
+            );
+
+            const idPart = el.id ? `#${el.id}` : '';
+            const clsPart =
+              typeof el.className === 'string'
+                ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
+                : '';
+
+            results.push({
+              selector: `${el.tagName.toLowerCase()}${idPart}${clsPart}`,
+              text: (el.textContent ?? '').trim().slice(0, 40),
+              backgroundImage: style.backgroundImage,
+              backingRgb,
+              startStopRaw: stops[0],
+              startStopRgb: resolvedStops[0],
+              startContrast: Number(startContrast.toFixed(2)),
+              minStopContrast: Number(minStopContrast.toFixed(2)),
+            });
+          }
+
+          return results;
+        });
+
+        const expectedMinNodes = route === '/' ? 7 : 1;
+        expect(
+          gradientAudit.length,
+          `Expected at least ${expectedMinNodes} gradient-clipped text element(s) on ${route} (${theme.daisyTheme})`,
+        ).toBeGreaterThanOrEqual(expectedMinNodes);
+
+        for (const item of gradientAudit) {
+          expect(
+            item.startContrast,
+            `Starting gradient stop contrast too low on ${route} (${theme.daisyTheme}) for ${item.selector} ("${item.text}"): start=${item.startStopRaw} rgb(${item.startStopRgb.join(',')}) on rgb(${item.backingRgb.join(',')})`,
+          ).toBeGreaterThanOrEqual(4.5);
+
+          expect(
+            item.minStopContrast,
+            `Gradient stop contrast too low on ${route} (${theme.daisyTheme}) for ${item.selector} ("${item.text}"): bg=${item.backgroundImage} on rgb(${item.backingRgb.join(',')})`,
+          ).toBeGreaterThanOrEqual(3.0);
+
+          if (theme.daisyTheme === 'angular-helpers-light') {
+            expect(
+              item.startStopRgb,
+              `Hardcoded white gradient stop detected in light mode on ${route} for ${item.selector}`,
+            ).not.toEqual([255, 255, 255]);
+          }
+        }
+      }
+    }
+
+    // Verify forced-colors fallback resets gradient background-image on shared utility classes
+    await page.goto('/demo');
+    await expect(page.locator('.demo-hero__title')).toBeVisible();
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forcedTitleBg = await page
+      .locator('.demo-hero__title')
+      .evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(forcedTitleBg).toBe('none');
+    await page.emulateMedia({ forcedColors: 'none' });
+  });
+});
+
+test.describe('Light Theme Interactive Contrast (angular-helpers-light)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ah-theme-preference', 'light');
+    });
+  });
+
+  test('/demo/storage passes interactive WCAG AA contrast checks in light mode', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/demo/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+      .toBe('angular-helpers-light');
+
+    // 1. Multi-Tab User Profile Sync tab
+    await page.getByRole('tab', { name: /multi-tab sync/i }).click();
+    await expect(page.getByText('Reactive Entity Map')).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const profileScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(profileScan.violations, 'Light-mode violations on /demo/storage Multi-Tab Sync').toEqual(
+      [],
+    );
+
+    // 2. Entity Store tab with tasks, telemetry panel, and sync toast
+    await page.getByRole('tab', { name: /entity store/i }).click();
+    await page.getByRole('button', { name: /load sample tasks/i }).click();
+
+    const firstTaskButton = page.locator('#storage-panel-entities button[aria-pressed]').first();
+    await expect(firstTaskButton).toBeVisible();
+    await firstTaskButton.click();
+    await expect(page.getByText(/Live Granular Signal Telemetry/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Write 5 Independent Rows/i }).click();
+    const toast = page.locator('app-storage-demo [role="status"][aria-live="polite"]');
+    await expect(toast).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await waitForFiniteAnimations(page);
+
+    const entityScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      entityScan.violations,
+      'Light-mode violations on /demo/storage Entity Store + telemetry + toast',
+    ).toEqual([]);
+  });
+
+  test('/demo/worker-http passes interactive WCAG AA contrast checks in light mode', async ({
+    page,
+  }) => {
+    await page.route('https://jsonplaceholder.typicode.com/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/todos/1')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ userId: 1, id: 1, title: 'delectus aut autem', completed: false }),
+        });
+        return;
+      }
+      if (url.includes('/users/1')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 1, name: 'Leanne Graham', username: 'Bret' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, title: 'Sample item 1' },
+          { id: 2, title: 'Sample item 2' },
+        ]),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/demo/worker-http');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+      .toBe('angular-helpers-light');
+
+    // Trigger Streams Polyfill (native state first)
+    await page.getByRole('button', { name: 'Detect Capabilities' }).click();
+    await expect(page.getByText(/Polyfill Required/i)).toBeVisible();
+    await waitForFiniteAnimations(page);
+    const nativeStreamsScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      nativeStreamsScan.violations.filter((v) => v.id === 'color-contrast'),
+      'Light-mode contrast violations on /demo/worker-http after Detect Capabilities',
+    ).toEqual([]);
+
+    // Trigger remaining interactive cards
+    await page.getByRole('button', { name: 'Simulate Safari 17' }).click();
+    await expect(page.getByText(/Safari Version/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Hash Content' }).click();
+    await expect(page.getByText('SHA-256 Hash', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign Payload' }).click();
+    await expect(page.getByText('Signature', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Verify Signature' }).click();
+    await expect(page.getByText(/Valid Signature/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Encrypt', exact: true }).click();
+    await expect(page.getByText('Encrypted Payload', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Decrypt', exact: true }).click();
+    await expect(page.getByText('Decrypted Content', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Send Echo', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-transport-card').getByText('Result', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Pre-aborted', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-cancellation-card').getByText('Status', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'GET /todos/1', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-backend-card').getByText('RESPONSE', { exact: true }),
+    ).toBeVisible();
+
+    const serializerBtn = page
+      .locator('app-worker-http-serializer-comparison-card button.btn')
+      .first();
+    await serializerBtn.click();
+    await expect(
+      page.locator('app-worker-http-serializer-comparison-card table tbody tr').first(),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Fetch with HttpClient', exact: true }).click();
+    await expect(
+      page.locator('app-worker-http-vs-httpclient-card table tbody tr').first(),
+    ).toBeVisible();
+
+    await waitForFiniteAnimations(page);
+    const fullScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(
+      fullScan.violations.filter((v) => v.id === 'color-contrast'),
+      'Light-mode contrast violations on /demo/worker-http after interactive actions',
+    ).toEqual([]);
+  });
+
+  test('docs routes pass WCAG AA contrast checks in light mode', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const route of ['/docs/storage', '/docs/browser-web-apis/clipboard']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset['theme']))
+        .toBe('angular-helpers-light');
+      await waitForFiniteAnimations(page);
+
+      const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      expect(scanResults.violations, `Light-mode violations on ${route}`).toEqual([]);
+    }
+  });
+});
+
+const DUAL_THEMES = [
+  { name: 'angular-helpers', preference: 'dark' },
+  { name: 'angular-helpers-light', preference: 'light' },
+] as const;
+
+async function applyThemePreference(
+  page: Page,
+  theme: (typeof DUAL_THEMES)[number],
+): Promise<void> {
+  await page.addInitScript((pref: string) => {
+    window.localStorage.setItem('ah-theme-preference', pref);
+  }, theme.preference);
+}
+
+async function expectActiveTheme(page: Page, themeName: string): Promise<void> {
+  await expect
+    .poll(async () => page.evaluate(() => document.documentElement.dataset['theme']))
+    .toBe(themeName);
+}
+
+test.describe('Dual-Theme Contrast & Forced-Colors Guardrails (WCAG 2.2 AA)', () => {
+  for (const theme of DUAL_THEMES) {
+    test.describe(`theme=${theme.name}`, () => {
+      test('core, docs, and demo routes pass axe-core on desktop (1280x800) and mobile (320x640)', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+
+        const routes = [
+          '/',
+          '/demo/library-services',
+          '/demo/storage',
+          '/demo/worker-http',
+          '/demo/openlayers',
+          '/docs/browser-web-apis/clipboard',
+        ];
+
+        for (const viewport of [
+          { label: 'desktop', width: 1280, height: 800 },
+          { label: 'mobile', width: 320, height: 640 },
+        ]) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          for (const route of routes) {
+            await page.goto(route);
+            await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+            await expectActiveTheme(page, theme.name);
+            await waitForFiniteAnimations(page);
+
+            const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+            const contrastViolations = scanResults.violations.filter(
+              (v) => v.id === 'color-contrast',
+            );
+            expect(
+              contrastViolations,
+              `${theme.name} (${viewport.label}) color-contrast violations on ${route}`,
+            ).toEqual([]);
+            expect(
+              scanResults.violations,
+              `${theme.name} (${viewport.label}) WCAG violations on ${route}`,
+            ).toEqual([]);
+          }
+        }
+      });
+
+      test('storage interactive states (TOON savings, Entity Store telemetry, status toast) pass axe-core', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/demo/storage');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        // 1. TOON tab savings card
+        await page.getByRole('tab', { name: /TOON/i }).click();
+        await expect(page.getByTestId('toon-savings-card')).toBeVisible();
+        await waitForFiniteAnimations(page);
+        const toonScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(toonScan.violations, `${theme.name} violations on /demo/storage TOON tab`).toEqual(
+          [],
+        );
+
+        // 2. Entity Store tab: sample tasks, granular telemetry card, and status toast
+        await page.getByRole('tab', { name: /Entity Store/i }).click();
+        await page.getByRole('button', { name: /Load Sample Tasks/i }).click();
+        const firstTaskBtn = page.locator('#storage-panel-entities button[aria-pressed]').first();
+        await expect(firstTaskBtn).toBeVisible();
+        await firstTaskBtn.click();
+        await expect(page.getByText(/Live Granular Signal Telemetry/i)).toBeVisible();
+
+        await page.getByRole('button', { name: /Write 5 Independent Rows/i }).click();
+        const toast = page.locator('app-storage-demo [role="status"][aria-live="polite"]');
+        await expect(toast).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await waitForFiniteAnimations(page);
+
+        const entityScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          entityScan.violations,
+          `${theme.name} violations on /demo/storage Entity Store interactive states`,
+        ).toEqual([]);
+      });
+
+      test('SearchModalComponent GUIDE and BLOG badges pass axe-core', async ({ page }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        await page.getByRole('button', { name: /search/i }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+
+        const combobox = dialog.getByRole('combobox');
+        await combobox.fill('worker');
+        await dialog.getByRole('button', { name: /Guides & Blog/i }).click();
+        await expect(dialog.getByRole('option').first()).toBeVisible();
+        await waitForFiniteAnimations(page);
+
+        const searchScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          searchScan.violations,
+          `${theme.name} violations in SearchModalComponent results`,
+        ).toEqual([]);
+      });
+
+      test('mobile ThemeSwitcherComponent segmented active pill passes axe-core at 320x640', async ({
+        page,
+      }) => {
+        await applyThemePreference(page, theme);
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.goto('/');
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await expectActiveTheme(page, theme.name);
+
+        await page.getByRole('button', { name: 'Open navigation menu' }).click();
+        const drawer = page.locator('#mobile-nav-panel');
+        await expect(drawer).toBeVisible();
+        const radiogroup = drawer.getByRole('radiogroup');
+        await expect(radiogroup).toBeVisible();
+        await expect(radiogroup.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+        await waitForFiniteAnimations(page);
+
+        const drawerScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        expect(
+          drawerScan.violations,
+          `${theme.name} violations in mobile ThemeSwitcherComponent`,
+        ).toEqual([]);
+      });
+    });
+  }
+
+  test('forced-colors mode renders .text-gradient-display and .text-gradient-stat in visible CanvasText', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.emulateMedia({ forcedColors: 'active' });
+
+    const gradientStyles = await page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>('.text-gradient-display');
+      const stat = document.querySelector<HTMLElement>('.text-gradient-stat');
+      const read = (el: HTMLElement | null) => {
+        if (!el) return null;
+        const style = getComputedStyle(el);
+        return {
+          backgroundImage: style.backgroundImage,
+          color: style.color,
+          textFill: style.webkitTextFillColor,
+        };
+      };
+      return { title: read(title), stat: read(stat) };
+    });
+
+    expect(gradientStyles.title).not.toBeNull();
+    expect(gradientStyles.title!.backgroundImage).toBe('none');
+    expect(gradientStyles.title!.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(gradientStyles.title!.textFill).not.toBe('rgba(0, 0, 0, 0)');
+
+    expect(gradientStyles.stat).not.toBeNull();
+    expect(gradientStyles.stat!.backgroundImage).toBe('none');
+    expect(gradientStyles.stat!.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(gradientStyles.stat!.textFill).not.toBe('rgba(0, 0, 0, 0)');
+
+    await page.emulateMedia({ forcedColors: 'none' });
   });
 });

@@ -149,4 +149,62 @@ describe('OlLayerSwitcherComponent', () => {
     expect(result.query('.ol-layer-switcher')?.classList.contains('collapsed')).toBe(true);
     expect(document.activeElement).toBe(toggleBtn);
   });
+
+  it('uses shared --ol-control-* tokens and meets WCAG 2.2 AA (>= 4.5:1) badge contrast over light and dark tiles', () => {
+    const styles = ((OlLayerSwitcherComponent as any).ɵcmp?.styles ?? [])
+      .join('\n')
+      .replaceAll('--%NS%', '--');
+
+    expect(styles).toContain('var(--ol-control-bg, rgba(255, 255, 255, 0.95))');
+    expect(styles).toContain('var(--ol-control-color, #333333)');
+    expect(styles).toContain('var(--ol-control-active-color, #1d4ed8)');
+    expect(styles).toContain('var(--ol-control-focus-ring, #0b57d0)');
+    expect(styles).toContain('var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))');
+    expect(styles).toContain('var(--ol-control-badge-tile-color, #166534)');
+    expect(styles).toContain('var(--ol-control-badge-image-color, #92400e)');
+    expect(styles).toContain('var(--ol-control-badge-vector-color, #1d4ed8)');
+
+    const toLinear = (c: number): number => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r, g, b]: [number, number, number]): number =>
+      0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    const blend = (
+      fg: [number, number, number],
+      alpha: number,
+      bg: [number, number, number],
+    ): [number, number, number] => [
+      fg[0] * alpha + bg[0] * (1 - alpha),
+      fg[1] * alpha + bg[1] * (1 - alpha),
+      fg[2] * alpha + bg[2] * (1 - alpha),
+    ];
+    const contrast = (a: [number, number, number], b: [number, number, number]): number => {
+      const l1 = luminance(a);
+      const l2 = luminance(b);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const badges: Array<{
+      name: string;
+      fg: [number, number, number];
+      tint: [number, number, number];
+    }> = [
+      { name: 'tile', fg: [0x16, 0x65, 0x34], tint: [34, 197, 94] },
+      { name: 'image', fg: [0x92, 0x40, 0x0e], tint: [245, 158, 11] },
+      { name: 'vector', fg: [0x1d, 0x4e, 0xd8], tint: [59, 130, 246] },
+    ];
+    const mapBackgrounds: Array<[number, number, number]> = [
+      [0xff, 0xff, 0xff],
+      [0x11, 0x11, 0x11],
+    ];
+
+    for (const mapBg of mapBackgrounds) {
+      const panelSurface = blend([255, 255, 255], 0.95, mapBg);
+      for (const badge of badges) {
+        const badgeSurface = blend(badge.tint, 0.12, panelSurface);
+        expect(contrast(badge.fg, badgeSurface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });

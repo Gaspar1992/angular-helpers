@@ -31,11 +31,11 @@ describe('signalMethod', () => {
       // Signal input runs reactively on change
       const count = signal(10);
       const sigRef = log(count);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10]);
 
       count.set(20);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
 
       // Destroying individual ref stops tracking that signal
@@ -44,7 +44,7 @@ describe('signalMethod', () => {
       sigRef.destroy();
 
       count.set(30);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(seen).toEqual([1, 10, 20]);
     });
   });
@@ -64,16 +64,16 @@ describe('signalMethod', () => {
       });
 
       runner(source);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       // Updating unrelated signal should NOT re-run the effect
       unrelated.set(1);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0']);
 
       source.set('b');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(calls).toEqual(['a:0', 'b:1']);
     });
   });
@@ -104,12 +104,12 @@ describe('signalMethod', () => {
     const runner = signalMethod<string>((v) => seen.push(v), { injector: parentInjector });
     const src = signal('hello');
     runner(src, { injector: callInjector });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
 
     callInjector.destroy();
     src.set('after-call-destroy');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual(['hello']);
   });
 
@@ -131,14 +131,14 @@ describe('signalMethod', () => {
     const sig2 = signal(2);
     runner(sig1);
     runner(sig2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual([1, 2]);
 
     childInjector.destroy();
 
     sig1.set(10);
     sig2.set(20);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(seen).toEqual([1, 2]);
 
     // Subsequent calls after destroy should be no-ops
@@ -159,10 +159,10 @@ describe('signalMethod', () => {
       const ref1 = runner('plain');
       const src = signal('reactive');
       const ref2 = runner(src);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       src.set('updated');
-      TestBed.flushEffects();
+      TestBed.tick();
 
       ref1.destroy();
       ref2.destroy();

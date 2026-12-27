@@ -61,7 +61,7 @@ export default defineConfig({
     command: startCommand,
     url: baseUrl,
     ignoreHTTPSErrors: useHttps,
-    reuseExistingServer: !process.env['CI'],
+    reuseExistingServer: !process.env['CI'] && !process.env['BROWSER_TEST_SERVER_CMD'],
     timeout: 180_000,
   },
 });

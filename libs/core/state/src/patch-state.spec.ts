@@ -40,7 +40,7 @@ describe('patchState', () => {
       });
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(snapshots).toEqual(['Ada Byron (v0)']);
 
     patchState(
@@ -50,7 +50,7 @@ describe('patchState', () => {
       (s) => ({ version: s.version + 1 }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(snapshots).toEqual(['Ada Byron (v0)', 'Ada Lovelace (v2)']);
   });
 

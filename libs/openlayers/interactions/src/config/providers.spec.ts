@@ -21,8 +21,9 @@ describe('Interactions Providers', () => {
     const feature = provideInteractions();
     expect(feature.kind).toBe('interactions');
 
-    const injector = Injector.create({
-      providers: [
+    const parent = Injector.create({ providers: [] }) as EnvironmentInjector;
+    const injector = createEnvironmentInjector(
+      [
         { provide: OlMapService, useValue: { getMap: () => null } },
         {
           provide: OlZoneHelper,
@@ -30,7 +31,8 @@ describe('Interactions Providers', () => {
         },
         ...feature.providers,
       ],
-    });
+      parent,
+    );
 
     expect(injector.get(OlInteractionService)).toBeInstanceOf(OlInteractionService);
     expect(injector.get(InteractionStateService)).toBeInstanceOf(InteractionStateService);
@@ -41,6 +43,7 @@ describe('Interactions Providers', () => {
       MeasurementInteractionService,
     );
     expect(injector.get(OlLayerService)).toBeInstanceOf(OlLayerService);
+    injector.destroy();
   });
 
   it('withSelectInteraction initializes select config on OlInteractionService', () => {

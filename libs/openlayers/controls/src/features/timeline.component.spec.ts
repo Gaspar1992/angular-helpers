@@ -61,7 +61,7 @@ describe('OlTimelineComponent', () => {
     component.onScrub(mockEvent);
     expect(setTimeSpy).toHaveBeenCalledWith(2500);
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(timeChangeSpy).toHaveBeenCalledWith(2500);
   });
 
@@ -86,7 +86,7 @@ describe('OlTimelineComponent', () => {
     timeService.play();
     timeService.setTime(5500);
     result.fixture.detectChanges();
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(setTimeSpy).toHaveBeenCalledWith(1000);
   });
@@ -102,7 +102,7 @@ describe('OlTimelineComponent', () => {
     timeService.play();
     timeService.setTime(5500);
     result.fixture.detectChanges();
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(pauseSpy).toHaveBeenCalled();
     expect(setTimeSpy).toHaveBeenCalledWith(5000);

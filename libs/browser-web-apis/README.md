@@ -1,6 +1,6 @@
 # 🌐 @angular-helpers/browser-web-apis
 
-Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permissions, sensors, media, clipboard, fullscreen, notifications, and Web Share — built for zoneless Angular 22+.
+Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permissions, sensors, media, clipboard, fullscreen, notifications, and Web Share — built for zoneless Angular 20–22.
 
 ---
 
@@ -10,6 +10,7 @@ Signal-first, SSR-safe wrappers for modern Browser Web APIs — observers, permi
 
 ```bash
 pnpm add @angular-helpers/browser-web-apis
+ng add @angular-helpers/browser-web-apis
 ```
 
 ### 2. Signal-First `inject*()` Primitives
@@ -29,7 +30,7 @@ import {
     <button type="button" (click)="fullscreen.toggle()">
       {{ fullscreen.isFullscreen() ? 'Exit Fullscreen' : 'Enter Fullscreen' }}
     </button>
-    <span>Online: {{ network.isOnline() }}</span>
+    <span>Online: {{ network.online() }}</span>
   `,
 })
 export class DeviceBarComponent {
@@ -54,17 +55,18 @@ export const appConfig = {
 
 ## Core Primitives
 
-| Primitive                                             | Category          | Description                                                                               |
-| :---------------------------------------------------- | :---------------- | :---------------------------------------------------------------------------------------- |
-| `injectFullscreen()`                                  | **UI / Viewport** | Reactive `isFullscreen()`, `isSupported()`, `enter()`, `exit()`, `toggle()` with cleanup. |
-| `injectNotifications()`                               | **Messaging**     | Reactive `permission()`, `isSupported()`, `requestPermission()`, `show()`.                |
-| `injectWebShare()`                                    | **Sharing**       | Reactive `isSupported()`, `canShareFiles()`, `isSharing()`, `share(data)`.                |
-| `injectIntersectionObserver()`                        | **Observers**     | Signal-driven element visibility tracking with `DestroyRef` cleanup.                      |
-| `injectResizeObserver()`                              | **Observers**     | Reactive element dimension signals (`width`, `height`).                                   |
-| `injectNetworkInformation()`                          | **Connectivity**  | Online state, `effectiveType`, `downlink`, and `saveData` signals.                        |
-| `injectGeolocation()` / `injectGeolocationResource()` | **Location**      | Signal and `resource()` wrappers for Geolocation API.                                     |
-| `injectMediaQuery()` / `injectBreakpoints()`          | **Responsive**    | Reactive CSS media query and breakpoint signals.                                          |
-| `@angular-helpers/browser-web-apis/experimental`      | **Experimental**  | Web Locks, Storage Manager, Compression Streams, and emerging APIs.                       |
+| Primitive                                             | Category          | Description                                                                                        |
+| :---------------------------------------------------- | :---------------- | :------------------------------------------------------------------------------------------------- |
+| `injectFullscreen()`                                  | **UI / Viewport** | Reactive `isFullscreen()`, `isSupported()`, `enter()`, `exit()`, `toggle()` with cleanup.          |
+| `injectNotifications()`                               | **Messaging**     | Reactive `permission()`, `isSupported()`, `requestPermission()`, `show()`.                         |
+| `injectWebShare()`                                    | **Sharing**       | Reactive `isSupported()`, `canShareFiles()`, `isSharing()`, `share(data)`.                         |
+| `injectIntersectionObserver()`                        | **Observers**     | Signal-driven element visibility tracking with `DestroyRef` cleanup.                               |
+| `injectResizeObserver()`                              | **Observers**     | Reactive element dimension signals (`width`, `height`).                                            |
+| `injectNetworkInformation()`                          | **Connectivity**  | Online state, `effectiveType`, `downlink`, and `saveData` signals.                                 |
+| `injectGeolocation()` / `injectGeolocationResource()` | **Location**      | Signal and `resource()` wrappers for Geolocation API.                                              |
+| `injectMediaQuery()` / `injectBreakpoints()`          | **Responsive**    | Reactive CSS media query and breakpoint signals.                                                   |
+| `@angular-helpers/browser-web-apis/a11y`              | **Accessibility** | `LiveAnnouncerService` for WCAG-compliant ARIA live region announcements (`polite` / `assertive`). |
+| `@angular-helpers/browser-web-apis/experimental`      | **Experimental**  | Web Locks, Storage Manager, Compression Streams, and emerging APIs.                                |
 
 ---
 
@@ -78,7 +80,7 @@ export const appConfig = {
 ## Interactive Documentation & Demo
 
 👉 **[Browser Web APIs Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis)**
-👉 **[Browser Web APIs Live Demo](https://gasparrv92.github.io/angular-helpers/demo/browser-apis)**
+👉 **[Browser Web APIs Live Demo](https://gaspar1992.github.io/angular-helpers/demo/browser-apis)**
 
 ## License
 

@@ -51,7 +51,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('angular');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(executeMock).toHaveBeenCalledWith('search', { q: 'angular' });
@@ -71,7 +71,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('   ');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(executeMock).not.toHaveBeenCalled();
@@ -109,11 +109,11 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
 
     service.query.set('a');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     service.query.set('ab');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     await secondPromise;
@@ -149,7 +149,7 @@ describe('SearchService', () => {
     expect(service.searching()).toBe(false);
 
     service.query.set('angular');
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(service.searching()).toBe(true);
@@ -175,7 +175,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('security');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     // Wait for debounce and awaited fallback index loading to complete
     await vi.waitFor(() => {
       expect(service.results().length).toBeGreaterThan(0);
@@ -201,7 +201,7 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
     service.query.set('test-error');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     expect(consoleSpy).toHaveBeenCalled();
@@ -379,5 +379,194 @@ describe('SearchService', () => {
     const engine = await (service as any).enginePromise;
     expect(engine).toBeDefined();
     expect(await (service as any).loadSearchEngine()).toBe(engine);
+  });
+
+  it('hides Angular v22-only and experimental results when DocsVersionService is set to v21', async () => {
+    const { AngularVersion, DocsVersionService } =
+      await import('../../docs/services/docs-version.service');
+
+    const mockResults = [
+      {
+        type: 'docs' as const,
+        title: 'injectPlatform()',
+        description: 'v21+ compatible',
+        url: '/docs/core/inject-platform',
+        icon: '⚡',
+      },
+      {
+        type: 'docs' as const,
+        title: 'debouncedSignal()',
+        description: 'v22 only',
+        url: '/docs/core/debounced-signal',
+        icon: '⚡',
+      },
+      {
+        type: 'docs' as const,
+        title: 'Web Bluetooth',
+        description: 'experimental',
+        url: '/docs/browser-web-apis/web-bluetooth',
+        icon: '🌐',
+      },
+    ];
+    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+          warmUp: vi.fn(),
+        }) as any,
+    );
+
+    const versionService = TestBed.inject(DocsVersionService);
+    const service = TestBed.inject(SearchService);
+    service.query.set('signal');
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    // Under v22 (default), all 3 results are returned
+    expect(service.results().length).toBe(3);
+
+    // Switching to v21 hides debounced-signal (since: v22) and web-bluetooth (experimental)
+    versionService.setVersion(AngularVersion.v21);
+    TestBed.tick();
+    await vi.waitFor(() => {
+      expect(service.results().map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+    });
+
+    // searchSuggestions also respects v21
+    const suggestions = await service.searchSuggestions('signal');
+    expect(suggestions.map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
+  });
+
+  it('should set searching immediately before debounce and update settledQuery on completion', async () => {
+    let resolveSearch: (value: any[]) => void = () => undefined;
+    const searchPromise = new Promise<any[]>((resolve) => {
+      resolveSearch = resolve;
+    });
+    const executeMock = vi.fn().mockImplementation(() => searchPromise);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('');
+
+    service.query.set('  Angular ');
+    TestBed.tick();
+
+    // Immediately active during the 150ms debounce window before worker runs
+    expect(service.searching()).toBe(true);
+    expect(service.settledQuery()).toBe('');
+    expect(executeMock).not.toHaveBeenCalled();
+
+    await new Promise((resolve) => setTimeout(resolve, 170));
+    expect(executeMock).toHaveBeenCalledWith('search', { q: '  Angular ' });
+    expect(service.searching()).toBe(true);
+    expect(service.settledQuery()).toBe('');
+
+    resolveSearch([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('angular');
+  });
+
+  it('should advance settledQuery and clear searching when the worker rejects', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const executeMock = vi.fn().mockRejectedValue(new Error('Worker failed'));
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    service.query.set('Broken Query');
+    TestBed.tick();
+
+    expect(service.searching()).toBe(true);
+    expect(service.settledQuery()).toBe('');
+
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('broken query');
+    expect(service.results()).toEqual([]);
+    consoleSpy.mockRestore();
+  });
+
+  it('should reset searching to false when input reverts to the already settled query during debounce', async () => {
+    const executeMock = vi.fn().mockResolvedValue([
+      {
+        type: 'docs' as const,
+        title: 'Storage',
+        description: 'Storage package',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+    ]);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    service.query.set('storage');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('storage');
+    expect(executeMock).toHaveBeenCalledTimes(1);
+
+    // Type a new character, then revert back to 'storage' before 150ms elapses
+    service.query.set('storagex');
+    TestBed.tick();
+    expect(service.searching()).toBe(true);
+
+    service.query.set('storage');
+    TestBed.tick();
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('storage');
+
+    // Wait past debounce window to confirm distinctUntilChanged skipped re-querying
+    await new Promise((resolve) => setTimeout(resolve, 170));
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('storage');
+  });
+
+  it('should reset searching and settledQuery when the query is cleared', async () => {
+    const executeMock = vi.fn().mockResolvedValue([]);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    service.query.set('battery');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+    expect(service.settledQuery()).toBe('battery');
+
+    service.query.set('   ');
+    TestBed.tick();
+    expect(service.searching()).toBe(false);
+    expect(service.settledQuery()).toBe('');
   });
 });

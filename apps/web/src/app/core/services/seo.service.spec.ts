@@ -3,7 +3,7 @@ import { DOCUMENT } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SeoService } from './seo.service';
+import { SeoService, getPackageSpotlightImage } from './seo.service';
 
 describe('SeoService', () => {
   let service: SeoService;
@@ -282,5 +282,49 @@ describe('SeoService', () => {
     // Static SoftwareApplication JSON-LD script must remain intact
     expect(doc.head.contains(staticScript)).toBe(true);
     staticScript.remove();
+  });
+});
+
+describe('getPackageSpotlightImage', () => {
+  it('maps all nine package slugs and scoped npm names to 2400x1350 spotlight PNGs', () => {
+    const packages = [
+      'core',
+      'browser-web-apis',
+      'security',
+      'worker-http',
+      'storage',
+      'openlayers',
+      'yjs',
+      'testing',
+      'schematics',
+    ];
+
+    for (const pkg of packages) {
+      expect(getPackageSpotlightImage(pkg)).toEqual({
+        image: `/assets/social/spotlights/${pkg}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `@angular-helpers/${pkg} — Angular Helpers`,
+      });
+
+      expect(getPackageSpotlightImage(`@angular-helpers/${pkg}`, `Custom ${pkg} alt`)).toEqual({
+        image: `/assets/social/spotlights/${pkg}.png`,
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: `Custom ${pkg} alt`,
+      });
+    }
+
+    expect(getPackageSpotlightImage('@angular-helpers/security/signal-forms')?.image).toBe(
+      '/assets/social/spotlights/security.png',
+    );
+  });
+
+  it('returns null for unknown, empty, or opt-out package identifiers', () => {
+    expect(getPackageSpotlightImage(null)).toBeNull();
+    expect(getPackageSpotlightImage(undefined)).toBeNull();
+    expect(getPackageSpotlightImage('')).toBeNull();
+    expect(getPackageSpotlightImage('none')).toBeNull();
+    expect(getPackageSpotlightImage('unknown-pkg')).toBeNull();
   });
 });

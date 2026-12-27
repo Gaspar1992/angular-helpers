@@ -313,6 +313,20 @@ function createEntry(
   };
 }
 
+const KNOWN_PACKAGE_IDS = new Set(DOCS_NAV_LIBRARIES.map((lib) => lib.id));
+
+function normalizeDemoPackageId(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/^@angular-helpers\//, '')
+    .replace(/\/.*$/, '')
+    .trim();
+  if (cleaned === 'browser-apis') return 'browser-web-apis';
+  if (cleaned === 'worker-http-benchmark') return 'worker-http';
+  return KNOWN_PACKAGE_IDS.has(cleaned) ? cleaned : undefined;
+}
+
 export function buildSearchIndex(): SearchIndexEntry[] {
   const entries: SearchIndexEntry[] = [];
   const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
@@ -328,6 +342,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
           type: 'docs',
           kind: 'guide',
           category: 'guides',
+          packageId: pkg.name,
           symbolName: pkg.npmPackage,
           subtitle: pkg.npmPackage,
           title: pkg.title ?? pkg.name,
@@ -378,6 +393,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
             type: 'docs',
             kind: primaryKind,
             category: primaryCategory,
+            packageId,
             symbolName: standaloneFn ? nameParts[0] : doc.name,
             subtitle: doc.importPath,
             title: standaloneFn ? `${nameParts[0]}()` : doc.name,
@@ -403,6 +419,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
                   type: 'docs',
                   kind: 'function',
                   category: 'functions',
+                  packageId,
                   symbolName: part,
                   subtitle: doc.importPath,
                   title: `${part}()`,
@@ -430,6 +447,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               type: 'docs',
               kind: 'function',
               category: 'functions',
+              packageId,
               symbolName: doc.fnVersion.name,
               subtitle: doc.fnVersion.importPath || doc.importPath,
               title: `${doc.fnVersion.name}()`,
@@ -467,6 +485,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               type: 'docs',
               kind: 'method',
               category: 'methods',
+              packageId,
               symbolName: method.name,
               subtitle: `${doc.name} · ${packageId}`,
               title: `${method.name}()`,
@@ -491,6 +510,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               type: 'docs',
               kind: 'input',
               category: 'methods',
+              packageId,
               symbolName: inputDoc.name,
               subtitle: `${doc.name} · ${packageId}`,
               title: `[${inputDoc.name}]`,
@@ -515,6 +535,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               type: 'docs',
               kind: 'output',
               category: 'methods',
+              packageId,
               symbolName: outputDoc.name,
               subtitle: `${doc.name} · ${packageId}`,
               title: `(${outputDoc.name})`,
@@ -546,6 +567,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
               type: 'docs',
               kind: isFn ? 'function' : 'service',
               category: isFn ? 'functions' : 'services',
+              packageId: lib.id,
               symbolName: item.label,
               subtitle: `${lib.label} — ${section.title}`,
               title: item.label,
@@ -598,6 +620,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
           type: 'demo',
           kind: 'demo',
           category: 'demos',
+          packageId: normalizeDemoPackageId(demo.packageName),
           subtitle: demo.packageName,
           title: demo.title,
           description: demo.description,
@@ -622,6 +645,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
             type: 'demo',
             kind: 'demo',
             category: 'demos',
+            packageId: normalizeDemoPackageId(subPkg),
             subtitle: subPkg,
             title: sub.title,
             description: sub.description,
@@ -645,6 +669,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
           type: 'demo',
           kind: 'demo',
           category: 'demos',
+          packageId: 'browser-web-apis',
           subtitle: `Interactive Playground · ${demo.tab}`,
           title: demo.title,
           description: demo.description,

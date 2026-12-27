@@ -1,4 +1,5 @@
 import { PACKAGES, SERVICE_COUNT, type PackageInfo } from '../../core/config/packages.data';
+import { getPackageSpotlightImage } from '../../core/services/seo.service';
 
 export interface DemoSubSection {
   readonly path: string;
@@ -32,6 +33,9 @@ export interface DemoRouteMetadata {
   readonly title: string;
   readonly description: string;
   readonly image: string;
+  readonly imageWidth?: string;
+  readonly imageHeight?: string;
+  readonly imageAlt?: string;
   readonly keywords: string;
 }
 
@@ -286,13 +290,24 @@ export function getDemoPackageContext(url: string): DemoPackageContext {
 
 export const PUBLIC_DEMO_METADATA: readonly DemoRouteMetadata[] = [
   DEMO_HOME_METADATA,
-  ...ALL_DEMO_ENTRIES.map((section): DemoRouteMetadata => ({
-    path: section.path,
-    title: `${section.title} — Demo`,
-    description: section.description,
-    image: DEFAULT_DEMO_OG_IMAGE,
-    keywords: `Angular, ${section.title}, ${section.packageName}, interactive demo`,
-  })),
+  ...ALL_DEMO_ENTRIES.map((section): DemoRouteMetadata => {
+    const title = `${section.title} — Demo`;
+    const spotlight = getPackageSpotlightImage(section.npmPackage, `${title} — Angular Helpers`);
+    return {
+      path: section.path,
+      title,
+      description: section.description,
+      image: spotlight?.image ?? DEFAULT_DEMO_OG_IMAGE,
+      ...(spotlight
+        ? {
+            imageWidth: spotlight.imageWidth,
+            imageHeight: spotlight.imageHeight,
+            imageAlt: spotlight.imageAlt,
+          }
+        : {}),
+      keywords: `Angular, ${section.title}, ${section.packageName}, interactive demo`,
+    };
+  }),
 ];
 
 export const DEMO_ROUTE_METADATA: Readonly<Record<string, DemoRouteMetadata>> = Object.fromEntries(

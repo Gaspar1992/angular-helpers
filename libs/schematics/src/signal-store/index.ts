@@ -12,12 +12,11 @@ import {
   url,
 } from '@angular-devkit/schematics';
 import { normalize, strings } from '@angular-devkit/core';
+import { CORE_PKG, getPackageVersion } from '../utils/versions.js';
 import { addPackageJsonDependency, getProjectSourceRoot, readJson } from '../utils/workspace.js';
 import type { Schema } from './schema.js';
 
 const VALID_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9-_]*$/;
-const CORE_PKG = '@angular-helpers/core';
-const CORE_VERSION = '^22.8.0';
 
 export function signalStore(options: Schema): Rule {
   return (tree: Tree, context: SchematicContext) => {
@@ -49,14 +48,15 @@ export function signalStore(options: Schema): Rule {
         `Could not read package.json. Ensure ${CORE_PKG} is installed to use signalState() and patchState() from @angular-helpers/core/state (e.g. ng add ${CORE_PKG}).`,
       );
     } else {
+      const coreVersion = getPackageVersion(CORE_PKG);
       const addedCore = addPackageJsonDependency(tree, {
         name: CORE_PKG,
-        version: CORE_VERSION,
+        version: coreVersion,
         type: 'dependencies',
       });
       if (addedCore) {
         context.logger.info(
-          `Added ${CORE_PKG}@${CORE_VERSION} to package.json dependencies for @angular-helpers/core/state. Run your package manager install command to install it.`,
+          `Added ${CORE_PKG}@${coreVersion} to package.json dependencies for @angular-helpers/core/state. Run your package manager install command to install it.`,
         );
       }
     }

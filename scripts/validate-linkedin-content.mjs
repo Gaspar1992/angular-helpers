@@ -22,6 +22,9 @@ import {
   collectBlogSnippets,
   collectCardSnippets,
   collectLinkedInSnippets,
+  collectPackageReadmeSnippets,
+  collectRootReadmeSnippets,
+  extractTsSnippetsFromMarkdown,
   typeCheckSnippets,
 } from './validate-social-snippets.mjs';
 
@@ -37,9 +40,24 @@ export const PUBLISHED_PACKAGES = Object.freeze([
   'schematics',
 ]);
 
+const CANONICAL_DOCS_BASE_URL = 'https://gaspar1992.github.io/angular-helpers/';
+const MISSPELLED_HOST_PATTERN = /gasparrv92\.github\.io/i;
+const GITHUB_IO_ANGULAR_HELPERS_URL_REGEX =
+  /https?:\/\/[a-z0-9-]+\.github\.io\/angular-helpers[^\s)'"`<>]*/gi;
+
 const SPOTLIGHTS_DIR_PREFIX = 'apps/web/public/assets/social/spotlights/';
+const SITE_ORIGIN = 'https://gaspar1992.github.io';
+const SITE_BASE_PATH = '/angular-helpers';
+const PACKAGE_OPT_OUT = 'none';
+const PACKAGES_DATA_REL_PATH = 'apps/web/src/app/core/config/packages.data.ts';
 
 const ALLOWED_STATUSES = new Set(['draft', 'ready', 'published']);
+const PUBLISHABLE_STATUSES = new Set(['ready', 'published']);
+const DEFAULT_NPM_REGISTRY_URL = 'https://registry.npmjs.org';
+const RELEASE_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)(?:-[a-z0-9-]+)?$/i;
+const CODE_FENCE_REGEX = /```(?:typescript|ts|javascript|js|mts|mjs|cts|cjs)\r?\n([\s\S]*?)```/gi;
+const PACKAGE_IMPORT_SPECIFIER_REGEX =
+  /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"](@angular-helpers\/([a-z0-9-]+)(?:\/([^'"\s]+))?)['"]/g;
 
 const FORBIDDEN_PATTERNS = [
   {
@@ -107,7 +125,236 @@ export function parseFrontmatter(content) {
   return { frontmatter, body };
 }
 
-function validateUtmUrl(rawUrl, label, filePath, errors) {
+function normalizePackageIdentifier(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@angular-helpers\//, '');
+}
+
+function normalizeRoutePath(routePath) {
+  const trimmed = String(routePath ?? '').trim();
+  if (!trimmed) return null;
+  const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (withLeadingSlash.length > 1 && withLeadingSlash.endsWith('/')) {
+    return withLeadingSlash.replace(/\/+$/, '');
+  }
+  return withLeadingSlash;
+}
+
+export function extractNormalizedSitePath(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  if (
+    parsed.origin !== SITE_ORIGIN ||
+    (parsed.pathname !== SITE_BASE_PATH && !parsed.pathname.startsWith(`${SITE_BASE_PATH}/`))
+  ) {
+    return { isSiteUrl: false, routePath: null };
+  }
+
+  const relativePath = parsed.pathname.slice(SITE_BASE_PATH.length) || '/';
+  return {
+    isSiteUrl: true,
+    routePath: normalizeRoutePath(relativePath),
+  };
+}
+
+export function loadPackageRoutes(repoRoot = process.cwd()) {
+  const routesByPackage = new Map();
+  const packagesDataPath = path.resolve(repoRoot, PACKAGES_DATA_REL_PATH);
+
+  if (fs.existsSync(packagesDataPath)) {
+    const content = fs.readFileSync(packagesDataPath, 'utf8');
+    const entryPattern =
+      /name:\s*['"]([a-z0-9-]+)['"][\s\S]*?docsLink:\s*['"]([^'"]+)['"][\s\S]*?demoLink:\s*(?:['"]([^'"]+)['"]|null)/g;
+    for (const match of content.matchAll(entryPattern)) {
+      const [, pkgName, docsLink, demoLink] = match;
+      routesByPackage.set(pkgName, {
+        docsLink: normalizeRoutePath(docsLink),
+        demoLink: demoLink ? normalizeRoutePath(demoLink) : null,
+      });
+    }
+  }
+
+  for (const pkg of PUBLISHED_PACKAGES) {
+    if (!routesByPackage.has(pkg)) {
+      routesByPackage.set(pkg, {
+        docsLink: `/docs/${pkg}`,
+        demoLink: pkg === 'browser-web-apis' ? '/demo/browser-apis' : `/demo/${pkg}`,
+      });
+    }
+  }
+
+  return routesByPackage;
+}
+
+function parseBlogFrontmatter(raw) {
+  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    return { hasFrontmatter: false, tags: [], package: undefined };
+  }
+
+  const lines = match[1].split(/\r?\n/);
+  let tags = [];
+  let pkg;
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+
+    const key = line.slice(0, colonIdx).trim();
+    const value = line.slice(colonIdx + 1).trim();
+
+    if (key === 'tags') {
+      if (value === '') {
+        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
+          const bracketLines = [];
+          while (idx + 1 < lines.length) {
+            idx += 1;
+            bracketLines.push(lines[idx].trim());
+            if (lines[idx].includes(']')) break;
+          }
+          tags = bracketLines
+            .join(' ')
+            .replace(/^\[|\]$/g, '')
+            .split(',')
+            .map((t) => stripQuotes(t))
+            .filter(Boolean);
+        } else {
+          const listTags = [];
+          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
+            idx += 1;
+            const tag = stripQuotes(lines[idx].replace(/^\s*-\s+/, ''));
+            if (tag) listTags.push(tag);
+          }
+          tags = listTags;
+        }
+      } else {
+        tags = value
+          .replace(/^\[|\]$/g, '')
+          .split(',')
+          .map((t) => stripQuotes(t))
+          .filter(Boolean);
+      }
+    } else if (key === 'package') {
+      pkg = stripQuotes(value);
+    }
+  }
+
+  return { hasFrontmatter: true, tags, package: pkg };
+}
+
+function resolveBlogPostPackage(frontmatter) {
+  const normalizedPkg = frontmatter.package ? normalizePackageIdentifier(frontmatter.package) : '';
+  if (normalizedPkg === PACKAGE_OPT_OUT) {
+    return { optedOut: true, resolvedPkg: null };
+  }
+
+  if (normalizedPkg) {
+    return { optedOut: false, resolvedPkg: normalizedPkg };
+  }
+
+  for (const tag of frontmatter.tags ?? []) {
+    const candidate = normalizePackageIdentifier(tag);
+    if (PUBLISHED_PACKAGES.includes(candidate)) {
+      return { optedOut: false, resolvedPkg: candidate };
+    }
+  }
+
+  return { optedOut: false, resolvedPkg: null };
+}
+
+function matchesRoutePrefix(routePath, baseRoute) {
+  if (!baseRoute) return false;
+  return routePath === baseRoute || routePath.startsWith(`${baseRoute}/`);
+}
+
+function validateTargetRoute(
+  rawUrl,
+  label,
+  expectedPkg,
+  filePath,
+  { packageRoutes, blogDir },
+  errors,
+) {
+  if (!expectedPkg || !PUBLISHED_PACKAGES.includes(expectedPkg)) {
+    return;
+  }
+
+  const siteInfo = extractNormalizedSitePath(rawUrl);
+  if (!siteInfo) {
+    return;
+  }
+
+  const routes = packageRoutes.get(expectedPkg) ?? {
+    docsLink: `/docs/${expectedPkg}`,
+    demoLink: expectedPkg === 'browser-web-apis' ? '/demo/browser-apis' : `/demo/${expectedPkg}`,
+  };
+
+  if (!siteInfo.isSiteUrl || !siteInfo.routePath) {
+    errors.push(
+      `${filePath}: ${label} must target ${SITE_ORIGIN}${SITE_BASE_PATH}${routes.docsLink}, ${routes.demoLink ?? `/demo/${expectedPkg}`}, or a blog post for "${expectedPkg}"`,
+    );
+    return;
+  }
+
+  const { routePath } = siteInfo;
+  if (
+    matchesRoutePrefix(routePath, routes.docsLink) ||
+    matchesRoutePrefix(routePath, routes.demoLink)
+  ) {
+    return;
+  }
+
+  const blogMatch = routePath.match(/^\/blog\/([a-z0-9-]+)$/);
+  if (blogMatch) {
+    const slug = blogMatch[1];
+    const blogPostPath = path.join(blogDir, `${slug}.md`);
+    if (!fs.existsSync(blogPostPath)) {
+      errors.push(
+        `${filePath}: ${label} targets blog post "/blog/${slug}" which does not exist at "${blogPostPath}"`,
+      );
+      return;
+    }
+
+    const blogRaw = fs.readFileSync(blogPostPath, 'utf8');
+    const blogFrontmatter = parseBlogFrontmatter(blogRaw);
+    const { optedOut, resolvedPkg } = resolveBlogPostPackage(blogFrontmatter);
+
+    if (optedOut) {
+      errors.push(
+        `${filePath}: ${label} targets opted-out umbrella blog post "/blog/${slug}" (package: none), expected a "${expectedPkg}" landing page`,
+      );
+      return;
+    }
+
+    if (resolvedPkg !== expectedPkg) {
+      errors.push(
+        `${filePath}: ${label} targets blog post "/blog/${slug}" bound to package "${resolvedPkg ?? 'none'}", expected "${expectedPkg}"`,
+      );
+    }
+    return;
+  }
+
+  const allowedTargets = [routes.docsLink, routes.demoLink, `/blog/<${expectedPkg}-post>`]
+    .filter(Boolean)
+    .join(', ');
+  errors.push(
+    `${filePath}: ${label} targets route "${routePath}" which does not match package "${expectedPkg}" (allowed: ${allowedTargets})`,
+  );
+}
+
+function validateUtmUrl(rawUrl, label, expectedLang, filePath, errors) {
   let parsed;
   try {
     parsed = new URL(rawUrl);
@@ -130,6 +377,131 @@ function validateUtmUrl(rawUrl, label, filePath, errors) {
   if (!parsed.searchParams.get('utm_campaign')?.trim()) {
     errors.push(`${filePath}: ${label} must include a non-empty utm_campaign parameter`);
   }
+  if (parsed.searchParams.get('utm_content') !== expectedLang) {
+    errors.push(`${filePath}: ${label} must include utm_content=${expectedLang}`);
+  }
+}
+
+function parseReleaseVersion(release) {
+  const match = String(release ?? '')
+    .trim()
+    .match(RELEASE_VERSION_REGEX);
+  return match ? match[1] : null;
+}
+
+function compareSemver(a, b) {
+  const [aMaj, aMin, aPat] = a.split('.').map(Number);
+  const [bMaj, bMin, bPat] = b.split('.').map(Number);
+  if (aMaj !== bMaj) return aMaj - bMaj;
+  if (aMin !== bMin) return aMin - bMin;
+  return aPat - bPat;
+}
+
+function extractExportsSet(exportsField) {
+  if (typeof exportsField === 'string') {
+    return new Set(['.']);
+  }
+  if (!exportsField || typeof exportsField !== 'object' || Array.isArray(exportsField)) {
+    return new Set();
+  }
+  const keys = Object.keys(exportsField);
+  if (keys.length === 0) {
+    return new Set();
+  }
+  if (keys.some((key) => key.startsWith('.'))) {
+    return new Set(keys);
+  }
+  return new Set(['.']);
+}
+
+function loadLocalPackageManifests(libsDir) {
+  const manifests = new Map();
+  if (!libsDir || !fs.existsSync(libsDir)) {
+    return manifests;
+  }
+
+  for (const pkg of PUBLISHED_PACKAGES) {
+    const pkgJsonPath = path.join(libsDir, pkg, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) {
+      continue;
+    }
+    try {
+      const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+      manifests.set(pkg, {
+        name: pkgJson.name ?? `@angular-helpers/${pkg}`,
+        version: typeof pkgJson.version === 'string' ? pkgJson.version : null,
+        exports: extractExportsSet(pkgJson.exports),
+      });
+    } catch {
+      // Ignore unreadable package.json; handled elsewhere if needed.
+    }
+  }
+
+  return manifests;
+}
+
+function extractPackageImportsFromMarkdown(body) {
+  const seen = new Set();
+  const imports = [];
+
+  for (const fenceMatch of body.matchAll(CODE_FENCE_REGEX)) {
+    const code = fenceMatch[1] ?? '';
+    for (const importMatch of code.matchAll(PACKAGE_IMPORT_SPECIFIER_REGEX)) {
+      const specifier = importMatch[1];
+      const pkg = importMatch[2];
+      const rawSubpath = importMatch[3];
+      const subpath = rawSubpath ? `./${rawSubpath.replace(/^\/+|\/+$/g, '')}` : '.';
+
+      if (seen.has(specifier)) continue;
+      seen.add(specifier);
+      imports.push({ specifier, pkg, subpath });
+    }
+  }
+
+  return imports;
+}
+
+function validateLocalExportAndVersionParity({
+  filePath,
+  expectedPkg,
+  frontmatter,
+  body,
+  localManifests,
+  errors,
+}) {
+  if (!PUBLISHABLE_STATUSES.has(frontmatter.status)) {
+    return;
+  }
+
+  const releaseVersion = parseReleaseVersion(frontmatter.release);
+  if (frontmatter.release && !releaseVersion) {
+    errors.push(
+      `${filePath}: Frontmatter release "${frontmatter.release}" must start with a valid semver version (e.g. "22.9.0" or "22.9.0-router")`,
+    );
+  } else if (releaseVersion) {
+    const ownManifest = localManifests.get(expectedPkg);
+    if (ownManifest?.version && compareSemver(releaseVersion, ownManifest.version) > 0) {
+      errors.push(
+        `${filePath}: Frontmatter release "${frontmatter.release}" (version ${releaseVersion}) exceeds local libs/${expectedPkg}/package.json version "${ownManifest.version}"`,
+      );
+    }
+  }
+
+  const importedSpecifiers = extractPackageImportsFromMarkdown(body);
+  for (const { specifier, pkg, subpath } of importedSpecifiers) {
+    if (!PUBLISHED_PACKAGES.includes(pkg)) {
+      continue;
+    }
+    const manifest = localManifests.get(pkg);
+    if (!manifest) {
+      continue;
+    }
+    if (!manifest.exports.has(subpath)) {
+      errors.push(
+        `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is not declared in libs/${pkg}/package.json exports`,
+      );
+    }
+  }
 }
 
 function validateDraftFile({
@@ -138,6 +510,9 @@ function validateDraftFile({
   expectedRelease,
   expectedLang,
   repoRoot,
+  packageRoutes,
+  localManifests,
+  blogDir,
   errors,
 }) {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -198,7 +573,16 @@ function validateDraftFile({
   }
 
   if (frontmatter.target_url) {
-    validateUtmUrl(String(frontmatter.target_url), 'target_url', filePath, errors);
+    const targetUrl = String(frontmatter.target_url);
+    validateUtmUrl(targetUrl, 'target_url', expectedLang, filePath, errors);
+    validateTargetRoute(
+      targetUrl,
+      'target_url',
+      expectedPkg,
+      filePath,
+      { packageRoutes, blogDir },
+      errors,
+    );
   }
 
   if (frontmatter.image) {
@@ -236,7 +620,15 @@ function validateDraftFile({
 
   const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
   for (const match of bodyUrls) {
-    validateUtmUrl(match[0], `inline URL "${match[0]}"`, filePath, errors);
+    validateUtmUrl(match[0], `inline URL "${match[0]}"`, expectedLang, filePath, errors);
+    validateTargetRoute(
+      match[0],
+      `inline URL "${match[0]}"`,
+      expectedPkg,
+      filePath,
+      { packageRoutes, blogDir },
+      errors,
+    );
   }
 
   for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
@@ -261,7 +653,98 @@ function validateDraftFile({
     }
   }
 
+  validateLocalExportAndVersionParity({
+    filePath,
+    expectedPkg,
+    frontmatter,
+    body,
+    localManifests,
+    errors,
+  });
+
   return frontmatter;
+}
+
+/**
+ * Validates published package READMEs (`libs/<pkg>/README.md`) for canonical
+ * docs/demo host URLs, `ng add @angular-helpers/<pkg>` commands, disallowed
+ * experimental imports in TypeScript snippets, and optional TypeScript compilation.
+ */
+export function validatePackageReadmes({
+  libsDir = path.resolve('libs'),
+  packages = PUBLISHED_PACKAGES,
+  checkTypeScript = false,
+  repoRoot = process.cwd(),
+} = {}) {
+  const errors = [];
+  let checkedReadmes = 0;
+  let checkedSnippets = 0;
+
+  for (const pkg of packages) {
+    const readmePath = path.join(libsDir, pkg, 'README.md');
+    if (!fs.existsSync(readmePath)) {
+      errors.push(`${readmePath}: Missing package README.md`);
+      continue;
+    }
+
+    checkedReadmes += 1;
+    const content = fs.readFileSync(readmePath, 'utf8');
+
+    if (MISSPELLED_HOST_PATTERN.test(content)) {
+      errors.push(
+        `${readmePath}: Contains misspelled host "gasparrv92.github.io" (expected "gaspar1992.github.io")`,
+      );
+    }
+
+    for (const match of content.matchAll(GITHUB_IO_ANGULAR_HELPERS_URL_REGEX)) {
+      const url = match[0];
+      if (!url.startsWith(CANONICAL_DOCS_BASE_URL)) {
+        errors.push(
+          `${readmePath}: URL "${url}" must use exact canonical host "${CANONICAL_DOCS_BASE_URL}"`,
+        );
+      }
+    }
+
+    const docsUrlPattern = new RegExp(
+      `https:\\/\\/gaspar1992\\.github\\.io\\/angular-helpers\\/docs\\/${pkg}(?:[/?#\\s)'"\\]]|$)`,
+    );
+    if (!docsUrlPattern.test(content)) {
+      errors.push(`${readmePath}: Missing docs URL "${CANONICAL_DOCS_BASE_URL}docs/${pkg}"`);
+    }
+
+    const demoUrlPattern = /https:\/\/gaspar1992\.github\.io\/angular-helpers\/demo\/[a-z0-9-]+/;
+    if (!demoUrlPattern.test(content)) {
+      errors.push(`${readmePath}: Missing live demo URL under "${CANONICAL_DOCS_BASE_URL}demo/"`);
+    }
+
+    const expectedNgAdd = `ng add @angular-helpers/${pkg}`;
+    if (!content.includes(expectedNgAdd)) {
+      errors.push(`${readmePath}: Missing installation command "${expectedNgAdd}"`);
+    }
+
+    const snippets = extractTsSnippetsFromMarkdown(content, readmePath);
+    for (const snippet of snippets) {
+      for (const { pattern, reason } of FORBIDDEN_PATTERNS) {
+        if (pattern.test(snippet.code)) {
+          errors.push(`${readmePath} (snippet #${snippet.index}): ${reason}`);
+        }
+      }
+    }
+  }
+
+  if (checkTypeScript) {
+    const snippets = collectPackageReadmeSnippets({ libsDir, packages });
+    const tsResult = typeCheckSnippets(snippets, { repoRoot });
+    checkedSnippets = tsResult.checkedSnippets;
+    errors.push(...tsResult.errors);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    checkedReadmes,
+    checkedSnippets,
+  };
 }
 
 /**
@@ -275,12 +758,17 @@ export function validateContentBank({
   checkTypeScript = true,
   includeCards = false,
   includeBlogs = false,
+  includePackageReadmes = false,
+  includeRootReadmes = includePackageReadmes,
+  libsDir = path.resolve(repoRoot, 'libs'),
   blogDir = path.resolve('apps/web/public/content/blog'),
   blogMinPublishedAt = DEFAULT_BLOG_MIN_PUBLISHED_AT,
   cards = CARDS,
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
+  const packageRoutes = loadPackageRoutes(repoRoot);
+  const localManifests = loadLocalPackageManifests(libsDir);
   let checkedPairs = 0;
   let checkedSnippets = 0;
 
@@ -344,6 +832,9 @@ export function validateContentBank({
         expectedRelease: relEntry.name,
         expectedLang: 'en',
         repoRoot,
+        packageRoutes,
+        localManifests,
+        blogDir,
         errors,
       });
 
@@ -353,6 +844,9 @@ export function validateContentBank({
         expectedRelease: relEntry.name,
         expectedLang: 'es',
         repoRoot,
+        packageRoutes,
+        localManifests,
+        blogDir,
         errors,
       });
 
@@ -362,6 +856,15 @@ export function validateContentBank({
         }
         if (enMeta.release !== esMeta.release) {
           errors.push(`${releaseDir}: Release mismatch between en.md and es.md`);
+        }
+        if (enMeta.target_url && esMeta.target_url) {
+          const enSite = extractNormalizedSitePath(String(enMeta.target_url));
+          const esSite = extractNormalizedSitePath(String(esMeta.target_url));
+          if (enSite?.routePath && esSite?.routePath && enSite.routePath !== esSite.routePath) {
+            errors.push(
+              `${releaseDir}: Target URL path mismatch between en.md ("${enSite.routePath}") and es.md ("${esSite.routePath}")`,
+            );
+          }
         }
       }
 
@@ -384,18 +887,44 @@ export function validateContentBank({
     }
   }
 
+  if (includePackageReadmes) {
+    const readmeResult = validatePackageReadmes({
+      libsDir,
+      checkTypeScript: false,
+    });
+    errors.push(...readmeResult.errors);
+  }
+
   if (checkTypeScript) {
-    const snippets = [...collectLinkedInSnippets(rootDir)];
+    const socialSnippets = [...collectLinkedInSnippets(rootDir)];
     if (includeCards) {
-      snippets.push(...collectCardSnippets(cards));
+      socialSnippets.push(...collectCardSnippets(cards));
     }
     if (includeBlogs) {
-      snippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
+      socialSnippets.push(...collectBlogSnippets({ blogDir, minPublishedAt: blogMinPublishedAt }));
     }
 
-    const tsResult = typeCheckSnippets(snippets);
-    checkedSnippets = tsResult.checkedSnippets;
-    errors.push(...tsResult.errors);
+    const socialResult = typeCheckSnippets(socialSnippets, {
+      repoRoot,
+      useAngularCompiler: false,
+      verbatimModuleSyntax: false,
+    });
+    checkedSnippets += socialResult.checkedSnippets;
+    errors.push(...socialResult.errors);
+
+    const readmeSnippets = [];
+    if (includeRootReadmes) {
+      readmeSnippets.push(...collectRootReadmeSnippets({ repoRoot }));
+    }
+    if (includePackageReadmes) {
+      readmeSnippets.push(...collectPackageReadmeSnippets({ libsDir }));
+    }
+
+    if (readmeSnippets.length > 0) {
+      const readmeTsResult = typeCheckSnippets(readmeSnippets, { repoRoot });
+      checkedSnippets += readmeTsResult.checkedSnippets;
+      errors.push(...readmeTsResult.errors);
+    }
   }
 
   return {
@@ -407,6 +936,183 @@ export function validateContentBank({
   };
 }
 
+async function fetchNpmManifest({
+  pkgName,
+  version,
+  registryUrl,
+  fetchImpl,
+  retries = 0,
+  retryDelayMs = 3000,
+}) {
+  const base = registryUrl.replace(/\/+$/, '');
+  const url = `${base}/@angular-helpers/${pkgName}/${encodeURIComponent(version)}`;
+  let lastResult = { ok: false, status: 0, error: 'Unknown npm registry error', manifest: null };
+
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, {
+        headers: { accept: 'application/json' },
+      });
+      if (response.ok) {
+        const manifest = await response.json();
+        return { ok: true, status: response.status, error: null, manifest };
+      }
+      lastResult = {
+        ok: false,
+        status: response.status,
+        error: `HTTP ${response.status}`,
+        manifest: null,
+      };
+    } catch (err) {
+      lastResult = {
+        ok: false,
+        status: 0,
+        error: err instanceof Error ? err.message : String(err),
+        manifest: null,
+      };
+    }
+
+    if (attempt < retries && retryDelayMs > 0) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, retryDelayMs);
+      });
+    }
+  }
+
+  return lastResult;
+}
+
+/**
+ * Verifies live npm registry parity for all `status: ready` and `status: published`
+ * LinkedIn drafts: confirms each promoted package version exists on npm and that
+ * every imported `@angular-helpers/*` subpath is present in the published manifest `exports`.
+ */
+export async function validateNpmRegistryParity({
+  rootDir = path.resolve('docs/social/linkedin'),
+  libsDir = path.resolve('libs'),
+  targetPackage = 'all',
+  registryUrl = DEFAULT_NPM_REGISTRY_URL,
+  fetchImpl = globalThis.fetch,
+  retries = 0,
+  retryDelayMs = 3000,
+} = {}) {
+  const errors = [];
+
+  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+    errors.push(
+      `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
+    );
+    return { valid: false, errors, checkedManifests: 0 };
+  }
+
+  if (!fs.existsSync(rootDir)) {
+    errors.push(`Content bank directory not found: ${rootDir}`);
+    return { valid: false, errors, checkedManifests: 0 };
+  }
+
+  const localManifests = loadLocalPackageManifests(libsDir);
+  const manifestCache = new Map();
+
+  const getManifest = (pkgName, version) => {
+    const cacheKey = `${pkgName}@${version}`;
+    if (!manifestCache.has(cacheKey)) {
+      manifestCache.set(
+        cacheKey,
+        fetchNpmManifest({
+          pkgName,
+          version,
+          registryUrl,
+          fetchImpl,
+          retries,
+          retryDelayMs,
+        }),
+      );
+    }
+    return manifestCache.get(cacheKey);
+  };
+
+  const pkgEntries = fs
+    .readdirSync(rootDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && PUBLISHED_PACKAGES.includes(entry.name))
+    .filter((entry) => targetPackage === 'all' || entry.name === targetPackage);
+
+  for (const pkgEntry of pkgEntries) {
+    const pkgName = pkgEntry.name;
+    const pkgDir = path.join(rootDir, pkgName);
+    const releaseEntries = fs
+      .readdirSync(pkgDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory());
+
+    for (const relEntry of releaseEntries) {
+      const releaseDir = path.join(pkgDir, relEntry.name);
+      for (const langFile of ['en.md', 'es.md']) {
+        const filePath = path.join(releaseDir, langFile);
+        if (!fs.existsSync(filePath)) continue;
+
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const { frontmatter, body } = parseFrontmatter(raw);
+        if (!frontmatter || !PUBLISHABLE_STATUSES.has(frontmatter.status)) {
+          continue;
+        }
+
+        const releaseVersion = parseReleaseVersion(frontmatter.release);
+        if (!releaseVersion) {
+          errors.push(
+            `${filePath}: Cannot verify npm parity because frontmatter release "${frontmatter.release}" is not a valid semver version`,
+          );
+          continue;
+        }
+
+        const ownResult = await getManifest(pkgName, releaseVersion);
+        if (!ownResult.ok) {
+          errors.push(
+            `${filePath}: Promoted version "@angular-helpers/${pkgName}@${releaseVersion}" is not published on npm (${ownResult.error})`,
+          );
+          continue;
+        }
+
+        const ownPublishedExports = extractExportsSet(ownResult.manifest?.exports);
+        const importedSpecifiers = extractPackageImportsFromMarkdown(body);
+
+        for (const { specifier, pkg: importedPkg, subpath } of importedSpecifiers) {
+          if (!PUBLISHED_PACKAGES.includes(importedPkg)) {
+            continue;
+          }
+
+          if (importedPkg === pkgName) {
+            if (!ownPublishedExports.has(subpath)) {
+              errors.push(
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${pkgName}@${releaseVersion}"`,
+              );
+            }
+          } else {
+            const otherVersion = localManifests.get(importedPkg)?.version ?? 'latest';
+            const otherResult = await getManifest(importedPkg, otherVersion);
+            if (!otherResult.ok) {
+              errors.push(
+                `${filePath}: Imported package "@angular-helpers/${importedPkg}@${otherVersion}" is not published on npm (${otherResult.error})`,
+              );
+              continue;
+            }
+            const otherPublishedExports = extractExportsSet(otherResult.manifest?.exports);
+            if (!otherPublishedExports.has(subpath)) {
+              errors.push(
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${importedPkg}@${otherVersion}"`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    checkedManifests: manifestCache.size,
+  };
+}
+
 function parseCliArgs(argv) {
   const args = {
     rootDir: path.resolve('docs/social/linkedin'),
@@ -414,6 +1120,10 @@ function parseCliArgs(argv) {
     requireAllPackages: false,
     includeCards: true,
     includeBlogs: true,
+    includePackageReadmes: true,
+    checkNpm: false,
+    npmRetries: 0,
+    registryUrl: DEFAULT_NPM_REGISTRY_URL,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -429,6 +1139,16 @@ function parseCliArgs(argv) {
     } else if (token === '--linkedin-only') {
       args.includeCards = false;
       args.includeBlogs = false;
+      args.includePackageReadmes = false;
+    } else if (token === '--check-npm') {
+      args.checkNpm = true;
+    } else if (token === '--npm-retries' && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[i + 1], 10);
+      args.npmRetries = Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
+      i += 1;
+    } else if (token === '--registry' && argv[i + 1]) {
+      args.registryUrl = argv[i + 1];
+      i += 1;
     }
   }
 
@@ -441,17 +1161,31 @@ const isDirectExecution =
 if (isDirectExecution) {
   const options = parseCliArgs(process.argv.slice(2));
   const result = validateContentBank(options);
+  const allErrors = [...result.errors];
+  let checkedManifests = 0;
 
-  if (result.valid) {
+  if (options.checkNpm) {
+    const npmResult = await validateNpmRegistryParity({
+      rootDir: options.rootDir,
+      targetPackage: options.targetPackage,
+      registryUrl: options.registryUrl,
+      retries: options.npmRetries,
+    });
+    allErrors.push(...npmResult.errors);
+    checkedManifests = npmResult.checkedManifests;
+  }
+
+  if (allErrors.length === 0) {
+    const npmSummary = options.checkNpm ? `, ${checkedManifests} npm manifests verified` : '';
     console.log(
-      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled).`,
+      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
     );
     process.exit(0);
   } else {
     console.error(
-      `❌ LinkedIn content bank validation failed with ${result.errors.length} error(s):\n`,
+      `❌ LinkedIn content bank validation failed with ${allErrors.length} error(s):\n`,
     );
-    for (const err of result.errors) {
+    for (const err of allErrors) {
       console.error(`  - ${err}`);
     }
     process.exit(1);

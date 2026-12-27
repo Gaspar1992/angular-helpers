@@ -7,7 +7,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 | Document                                                          | Scope                                                                  |
 | :---------------------------------------------------------------- | :--------------------------------------------------------------------- |
 | [Root README](../README.md)                                       | Monorepo overview, 9-package matrix, quickstart, and scripts.          |
-| [Root README (Español)](../README.es.md)                          | Spanish onboarding guide for all 8 published packages.                 |
+| [Root README (Español)](../README.es.md)                          | Spanish onboarding guide for all 9 published packages.                 |
 | [Angular Version Compatibility](angular-compatibility.md)         | Supported Angular LTS versions (20, 21, 22) and entry point rules.     |
 | [CHANGELOG](../CHANGELOG.md)                                      | Workspace release history and modernization highlights.                |
 | [LinkedIn Integration](linkedin/README.md)                        | Bilingual LinkedIn post registry, OAuth scope setup, and verification. |
@@ -21,6 +21,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 ## Subdirectories
 
 - [Design Proposals](design-proposals/) — RFCs and architectural proposals.
+  - [`@angular-helpers/ai` (Prompt API + WebMCP)](design-proposals/ai-package-prompt-api-webmcp.md) — Architectural proposal unifying Chrome Prompt API, fallback providers, and Angular 22 WebMCP.
 - [Research](research/) — Technical spikes and benchmarks.
 
 ## Package READMEs
