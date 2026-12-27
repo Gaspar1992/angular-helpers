@@ -48,11 +48,20 @@ interface WorkerJobLog {
               />
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-semibold text-base-content/75">Debounce delay:</span>
+            <div
+              class="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-labelledby="core-debounce-delay-label"
+            >
+              <span
+                id="core-debounce-delay-label"
+                class="text-xs font-semibold text-base-content/75"
+                >Debounce delay:</span
+              >
               @for (ms of delayOptions; track ms) {
                 <button
                   type="button"
+                  [attr.aria-pressed]="delayMs() === ms"
                   class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
                   [class.bg-primary]="delayMs() === ms"
                   [class.text-primary-content]="delayMs() === ms"

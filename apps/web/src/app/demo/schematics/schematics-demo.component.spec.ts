@@ -244,4 +244,64 @@ describe('SchematicsDemoComponent', () => {
       host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
     ).toContain('api-service');
   });
+
+  it('exposes tablist/tab/tabpanel ARIA semantics and supports roving focus on generated file tabs', () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const tablist = host.querySelector<HTMLElement>(
+      '[role="tablist"][aria-label="Generated files"]',
+    );
+    expect(tablist).not.toBeNull();
+
+    const tabs = Array.from(tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+    expect(tabs.length).toBe(2);
+
+    const panel = host.querySelector<HTMLElement>('#schematics-file-panel[role="tabpanel"]');
+    expect(panel).not.toBeNull();
+
+    expect(tabs[0].id).toBe('schematics-file-tab-0');
+    expect(tabs[1].id).toBe('schematics-file-tab-1');
+    expect(tabs[0].getAttribute('aria-controls')).toBe('schematics-file-panel');
+    expect(tabs[1].getAttribute('aria-controls')).toBe('schematics-file-panel');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('tabindex')).toBe('0');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('false');
+    expect(tabs[1].getAttribute('tabindex')).toBe('-1');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-0');
+
+    // Click updates selected state and panel linkage
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('false');
+    expect(tabs[0].getAttribute('tabindex')).toBe('-1');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('tabindex')).toBe('0');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-1');
+
+    // Keyboard navigation via appRovingFocus (ArrowLeft, ArrowRight, End, Home)
+    tabs[1].focus();
+    tablist?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('tabindex')).toBe('0');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-0');
+
+    tablist?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('tabindex')).toBe('0');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-1');
+
+    tablist?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-0');
+
+    tablist?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(panel?.getAttribute('aria-labelledby')).toBe('schematics-file-tab-1');
+  });
 });

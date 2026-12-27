@@ -171,4 +171,42 @@ describe('CoreDemoComponent', () => {
       'persisted-state',
     );
   });
+
+  it('exposes a labeled group and toggles aria-pressed on debounce delay buttons', () => {
+    const fixture = TestBed.createComponent(CoreDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const group = host.querySelector<HTMLElement>(
+      '[role="group"][aria-labelledby="core-debounce-delay-label"]',
+    );
+    expect(group).not.toBeNull();
+
+    const label = host.querySelector<HTMLElement>('#core-debounce-delay-label');
+    expect(label?.textContent?.trim()).toBe('Debounce delay:');
+
+    const buttons = Array.from(group?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    expect(buttons.length).toBeGreaterThanOrEqual(3);
+
+    const activeInitially = buttons.filter((btn) => btn.getAttribute('aria-pressed') === 'true');
+    expect(activeInitially.length).toBe(1);
+    expect(activeInitially[0].textContent?.trim()).toBe('300ms');
+
+    const targetBtn = buttons.find((btn) => btn.textContent?.trim() === '150ms');
+    expect(targetBtn).toBeDefined();
+    targetBtn?.click();
+    fixture.detectChanges();
+
+    for (const btn of buttons) {
+      expect(btn.getAttribute('aria-pressed')).toBe(btn === targetBtn ? 'true' : 'false');
+    }
+
+    const otherBtn = buttons.find((btn) => btn.textContent?.trim() === '600ms') ?? buttons[0];
+    otherBtn.click();
+    fixture.detectChanges();
+
+    for (const btn of buttons) {
+      expect(btn.getAttribute('aria-pressed')).toBe(btn === otherBtn ? 'true' : 'false');
+    }
+  });
 });

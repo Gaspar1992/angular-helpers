@@ -479,10 +479,19 @@ const INTERFACE_COLUMNS = [
                                 class="text-[0.6rem] font-black uppercase tracking-widest text-text-muted mb-2 ml-1"
                                 >📂 Explorer</span
                               >
-                              <div class="flex flex-col gap-1">
+                              <div
+                                class="flex flex-col gap-1"
+                                role="group"
+                                aria-label="Guide files"
+                              >
                                 @for (file of guide.files; track file.name) {
                                   <button
                                     type="button"
+                                    [attr.aria-current]="
+                                      getActiveFile(idx, guide.files).name === file.name
+                                        ? 'true'
+                                        : null
+                                    "
                                     class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-bold font-mono transition-all select-none w-full cursor-pointer"
                                     [class.bg-primary]="
                                       getActiveFile(idx, guide.files).name === file.name

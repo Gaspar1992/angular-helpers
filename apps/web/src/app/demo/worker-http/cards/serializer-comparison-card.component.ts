@@ -18,12 +18,13 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
   imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">
-      <div class="flex flex-wrap gap-3 mb-8">
+      <div class="flex flex-wrap gap-3 mb-8" role="group" aria-label="Serializer payload samples">
         @for (sample of samples; track sample.id) {
           <button
             type="button"
             (click)="run(sample)"
             [disabled]="status() === 'running'"
+            [attr.aria-pressed]="selectedId() === sample.id"
             class="btn font-black px-6"
             [class.btn-primary]="selectedId() === sample.id"
             [class.btn-secondary]="selectedId() !== sample.id"

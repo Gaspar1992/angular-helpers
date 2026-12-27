@@ -959,4 +959,40 @@ describe('UnifiedServiceDetailComponent', () => {
 
     localFixture.destroy();
   });
+
+  it('exposes a named group and toggles aria-current on guide file explorer buttons', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const cmp = component as unknown as { selectTab: (tab: string) => void };
+    cmp.selectTab('guides');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerGroup = el.querySelector<HTMLElement>('[role="group"][aria-label="Guide files"]');
+    expect(explorerGroup).not.toBeNull();
+
+    const fileButtons = Array.from(
+      explorerGroup?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    );
+    expect(fileButtons.length).toBe(3);
+
+    expect(fileButtons[0].getAttribute('aria-current')).toBe('true');
+    expect(fileButtons[1].getAttribute('aria-current')).toBeNull();
+    expect(fileButtons[2].getAttribute('aria-current')).toBeNull();
+
+    fileButtons[1].click();
+    fixture.detectChanges();
+
+    expect(fileButtons[0].getAttribute('aria-current')).toBeNull();
+    expect(fileButtons[1].getAttribute('aria-current')).toBe('true');
+    expect(fileButtons[2].getAttribute('aria-current')).toBeNull();
+
+    fileButtons[2].click();
+    fixture.detectChanges();
+
+    expect(fileButtons[0].getAttribute('aria-current')).toBeNull();
+    expect(fileButtons[1].getAttribute('aria-current')).toBeNull();
+    expect(fileButtons[2].getAttribute('aria-current')).toBe('true');
+  });
 });

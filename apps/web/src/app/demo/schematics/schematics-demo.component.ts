@@ -275,17 +275,28 @@ function toPascalCase(dasherized: string): string {
             </div>
 
             <!-- File Tabs -->
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div
+              class="flex flex-wrap items-center gap-1.5"
+              role="tablist"
+              aria-label="Generated files"
+              appRovingFocus="horizontal"
+              (activeIndexChange)="selectedFileIndex.set($event)"
+            >
               @for (file of generatedFiles(); track file.path; let idx = $index) {
                 <button
                   type="button"
+                  role="tab"
+                  [id]="'schematics-file-tab-' + idx"
+                  [attr.aria-selected]="activeFileIndex() === idx"
+                  [attr.tabindex]="activeFileIndex() === idx ? 0 : -1"
+                  aria-controls="schematics-file-panel"
                   class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-                  [class.bg-primary/15]="selectedFileIndex() === idx"
-                  [class.text-primary]="selectedFileIndex() === idx"
-                  [class.border-primary/35]="selectedFileIndex() === idx"
-                  [class.bg-base-200/70]="selectedFileIndex() !== idx"
-                  [class.text-base-content/80]="selectedFileIndex() !== idx"
-                  [class.border-base-content/10]="selectedFileIndex() !== idx"
+                  [class.bg-primary/15]="activeFileIndex() === idx"
+                  [class.text-primary]="activeFileIndex() === idx"
+                  [class.border-primary/35]="activeFileIndex() === idx"
+                  [class.bg-base-200/70]="activeFileIndex() !== idx"
+                  [class.text-base-content/80]="activeFileIndex() !== idx"
+                  [class.border-base-content/10]="activeFileIndex() !== idx"
                   (click)="selectedFileIndex.set(idx)"
                 >
                   {{ file.path }}
@@ -294,11 +305,17 @@ function toPascalCase(dasherized: string): string {
             </div>
 
             @if (activeFile(); as file) {
-              <app-code-block
-                [code]="file.content"
-                [language]="file.language"
-                [filename]="file.path"
-              />
+              <div
+                id="schematics-file-panel"
+                role="tabpanel"
+                [attr.aria-labelledby]="'schematics-file-tab-' + activeFileIndex()"
+              >
+                <app-code-block
+                  [code]="file.content"
+                  [language]="file.language"
+                  [filename]="file.path"
+                />
+              </div>
             }
           </div>
         </app-demo-card>
@@ -516,10 +533,14 @@ describe('${className}', () => {
     }
   });
 
+  protected readonly activeFileIndex = computed(() => {
+    const files = this.generatedFiles();
+    return Math.max(0, Math.min(this.selectedFileIndex(), files.length - 1));
+  });
+
   protected readonly activeFile = computed(() => {
     const files = this.generatedFiles();
-    const index = Math.min(this.selectedFileIndex(), files.length - 1);
-    return files[Math.max(0, index)] ?? null;
+    return files[this.activeFileIndex()] ?? null;
   });
 
   protected selectSchematic(kind: SchematicKind): void {
