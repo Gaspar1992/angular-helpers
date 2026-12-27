@@ -46,7 +46,12 @@ describe('DemoCardComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TypeScript', 'HTML']);
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TS', 'HTML']);
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual([
+      'Preview',
+      'TypeScript',
+      'HTML',
+    ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].getAttribute('aria-controls')).toMatch(/-panel-preview$/);
     expect(tabs[1].getAttribute('aria-controls')).toBeNull();
@@ -133,7 +138,7 @@ describe('DemoCardComponent', () => {
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
   });
 
-  it('renders contextual Docs, Source, Report Issue links and triggers StackBlitz lazily on click', () => {
+  it('renders contextual Docs, Source, Report Issue links inside overflow menu and triggers StackBlitz lazily on click', () => {
     const stackBlitz = TestBed.inject(StackBlitzService);
     const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
 
@@ -141,10 +146,23 @@ describe('DemoCardComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    const sbBtn = el.querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]');
+    const menuTrigger = el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+
+    expect(sbBtn?.textContent?.trim()).toBe('StackBlitz');
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+
+    // Open overflow menu
+    menuTrigger.click();
+    fixture.detectChanges();
+
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[role="menu"]')).toBeTruthy();
+
     const docsLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Docs for"]');
     const sourceLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Source for"]');
     const issueLink = el.querySelector<HTMLAnchorElement>('a[aria-label^="Report Issue for"]');
-    const sbBtn = el.querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]');
 
     expect(docsLink?.getAttribute('href')).toBe('/docs/browser-web-apis/page-visibility');
     expect(sourceLink?.getAttribute('href')).toContain(
@@ -164,6 +182,63 @@ describe('DemoCardComponent', () => {
       }),
     );
     openSpy.mockRestore();
+  });
+
+  it('opens and closes overflow menu via click, outside click, and Escape with focus restoration', async () => {
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const menuTrigger = el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+
+    // Toggle open and closed via trigger click
+    menuTrigger.click();
+    fixture.detectChanges();
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[role="menu"]')).toBeTruthy();
+
+    menuTrigger.click();
+    fixture.detectChanges();
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+
+    // Open with ArrowDown keyboard navigation and traverse menu items
+    menuTrigger.focus();
+    menuTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const menuItems = Array.from(el.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(menuItems).toHaveLength(3);
+    expect(document.activeElement).toBe(menuItems[0]);
+
+    menuItems[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(menuItems[1]);
+
+    // Dismiss with Escape and restore focus to trigger
+    menuItems[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(menuTrigger);
+
+    // Open again and dismiss via outside click
+    menuTrigger.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeTruthy();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(menuTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+
+    // Open with ArrowUp focuses last item
+    menuTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    const reopenedItems = Array.from(el.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(document.activeElement).toBe(reopenedItems[reopenedItems.length - 1]);
   });
 
   it('supports standalone individual inputs without a demo config object and guards tab index bounds', async () => {
@@ -245,7 +320,7 @@ export class AppComponent {}`,
     openSpy.mockRestore();
   });
 
-  it('hides the Docs link when hideDocsLink input is true while preserving Source, Report Issue, and StackBlitz', () => {
+  it('hides the Docs link inside the overflow menu when hideDocsLink input is true while preserving Source, Report Issue, and StackBlitz', () => {
     const fixture = TestBed.createComponent(DemoCardComponent);
     fixture.componentRef.setInput('demoId', 'clipboard');
     fixture.componentRef.setInput('title', 'Clipboard API');
@@ -261,13 +336,16 @@ export class AppComponent {}`,
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    fixture.detectChanges();
+
     expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
     expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
     expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
     expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
   });
 
-  it('hides the Docs link when DEMO_CARD_HIDE_DOCS_LINK token is provided as true', () => {
+  it('hides the Docs link inside the overflow menu when DEMO_CARD_HIDE_DOCS_LINK token is provided as true', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [TestHostComponent],
@@ -278,8 +356,12 @@ export class AppComponent {}`,
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    fixture.detectChanges();
+
     expect(el.querySelector('a[aria-label^="Docs for"]')).toBeNull();
     expect(el.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
+    expect(el.querySelector('a[aria-label^="Report Issue for"]')).toBeTruthy();
     expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
   });
 

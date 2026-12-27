@@ -539,9 +539,12 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(panel?.querySelector('[data-testid="embedded-demo-value"]')?.textContent?.trim()).toBe(
       'scoped-provider-ok',
     );
+    // Open the overflow menu inside embedded DemoCardComponent to verify links
+    panel?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    localFixture.detectChanges();
     // Duplicate Docs link inside embedded DemoCardComponent must be hidden
     expect(panel?.querySelector('a[aria-label^="Docs for"]')).toBeNull();
-    // Source, Report Issue, and StackBlitz controls remain visible
+    // Source, Report Issue, and StackBlitz controls remain accessible
     expect(panel?.querySelector('a[aria-label^="Source for"]')).toBeTruthy();
     expect(panel?.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeTruthy();
 
