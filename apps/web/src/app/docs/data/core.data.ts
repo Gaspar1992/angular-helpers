@@ -83,9 +83,17 @@ console.log(isTransferable(42));       // false`,
     ],
     methods: [
       {
+        name: 'warmUp',
+        signature: 'warmUp(): void',
+        description: `Initializes the worker once if it has not been initialized yet.
+Safe to call multiple times — subsequent calls are no-ops once initialization
+has started, succeeded, or failed.`,
+        returns: 'void',
+      },
+      {
         name: 'execute',
         signature:
-          'execute(type: string, data: any, timeoutMsOrOptions?: number | { timeoutMs?: number; transfer?: Transferable[] }): Promise<T>',
+          'execute(type: string, data: unknown, timeoutMsOrOptions?: number | { timeoutMs?: number; transfer?: Transferable[] }): Promise<T>',
         description: 'Executes a task in the worker',
         returns: 'Promise<T>',
       },
@@ -193,8 +201,7 @@ export class DataLoaderComponent {
   {
     id: 'assert-injector',
     name: 'assertInjector',
-    description:
-      'Asserts that an Angular injection context is available — either via an explicit `Injector` or the active injection context — and optionally executes a runner callback inside `runInInjectionContext`.',
+    description: `Asserts that an Angular injection context is available — either via an explicit \`Injector\` or the active injection context — and optionally executes a runner callback inside \`runInInjectionContext\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -236,8 +243,7 @@ export function injectFeatureFlag(key: string, options?: InjectorOptions): boole
   {
     id: 'create-injection-token',
     name: 'createInjectionToken',
-    description:
-      'Creates a strongly typed Angular `InjectionToken` together with matching `inject` and `provide` helper functions, returning a readonly `[injectFn, provideFn, token]` tuple.',
+    description: `Creates a strongly typed Angular \`InjectionToken\` together with matching \`inject\` and \`provide\` helper functions, returning a readonly \`[injectFn, provideFn, token]\` tuple.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -284,8 +290,7 @@ export class StatusComponent {
   {
     id: 'debounced-signal',
     name: 'debouncedSignal',
-    description:
-      'Creates a readonly `Signal<T>` that delays propagating updates from a source signal until no new changes occur for `timeMs` milliseconds. Supports reactive delay signals, custom equality, and automatic `DestroyRef` cleanup.',
+    description: `Creates a readonly \`Signal<T>\` that delays propagating updates from a source signal until no new changes occur for \`timeMs\` milliseconds. Supports reactive delay signals, custom equality, and automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -325,8 +330,7 @@ export class SearchInputComponent {
   {
     id: 'throttled-signal',
     name: 'throttledSignal',
-    description:
-      'Creates a readonly `Signal<T>` that rate-limits emissions from a source signal to at most once per `timeMs` cooldown window, with configurable `leading` and `trailing` edges.',
+    description: `Creates a readonly \`Signal<T>\` that rate-limits emissions from a source signal to at most once per \`timeMs\` cooldown window, with configurable \`leading\` and \`trailing\` edges.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -363,8 +367,7 @@ export class ScrollTrackerComponent {
   {
     id: 'timer-signal',
     name: 'timerSignal',
-    description:
-      'Creates a readonly `Signal<number>` that emits `0` initially, increments to `1` after `delay` milliseconds, and optionally continues incrementing every `interval` milliseconds with automatic `DestroyRef` cleanup.',
+    description: `Creates a readonly \`Signal<number>\` that emits \`0\` initially, increments to \`1\` after \`delay\` milliseconds, and optionally continues incrementing every \`interval\` milliseconds with automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -400,8 +403,7 @@ export class ElapsedTicksComponent {
   {
     id: 'previous-signal',
     name: 'previousSignal',
-    description:
-      'Tracks the previous emitted value of a source `Signal<T>` purely with `linkedSignal` and `computed` — no `effect()` or injection context required.',
+    description: `Tracks the previous emitted value of a source \`Signal<T>\` purely with \`linkedSignal\` and \`computed\` — no \`effect()\` or injection context required.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -441,8 +443,7 @@ export class CounterDiffComponent {
   {
     id: 'signal-method',
     name: 'signalMethod',
-    description:
-      'Creates a typed side-effect runner that accepts a plain value, a reactive `Signal<Input>`, or a computation getter function `() => Input`. When invoked with a signal or getter, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
+    description: `Creates a typed side-effect runner that accepts a plain value, a reactive \`Signal<Input>\`, or a computation getter function \`() => Input\`. When invoked with a signal or getter, an Angular \`effect()\` automatically tracks updates and cleans up on \`DestroyRef\` teardown.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -494,8 +495,7 @@ export class AnalyticsTrackerComponent {
   {
     id: 'mutation-signal',
     name: 'mutationSignal',
-    description:
-      'Wraps an imperative async `Promise` workflow with reactive Angular signals (`status`, `isPending`, `value`, `error`) and automatic race-condition protection so stale requests never overwrite newer state.',
+    description: `Wraps an imperative async \`Promise\` workflow with reactive Angular signals (\`status\`, \`isPending\`, \`value\`, \`error\`) and automatic race-condition protection so stale requests never overwrite newer state.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -557,8 +557,7 @@ export class SaveProfileComponent {
   {
     id: 'history-signal',
     name: 'historySignal',
-    description:
-      'Wraps a `WritableSignal<T>` with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
+    description: `Wraps a \`WritableSignal<T>\` with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -623,8 +622,7 @@ export class DraftEditorComponent {
   {
     id: 'select-signal',
     name: 'selectSignal',
-    description:
-      'Derives a memoized readonly slice from a single `Signal<T>` or a tuple of signals with an optional custom `ValueEqualityFn<R>` comparator.',
+    description: `Derives a memoized readonly slice from a single \`Signal<T>\` or a tuple of signals with an optional custom \`ValueEqualityFn<R>\` comparator.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -673,8 +671,7 @@ export class UserSummaryComponent {
   {
     id: 'signal-state',
     name: 'signalState',
-    description:
-      'Creates a lightweight, deeply reactive readonly state container (`SignalState<T>`) exposing nested `DeepSignal` properties for plain object trees. Updates are applied immutably and atomically via `patchState`.',
+    description: `Creates a lightweight, deeply reactive readonly state container (\`SignalState<T>\`) exposing nested \`DeepSignal\` properties for plain object trees. Updates are applied immutably and atomically via \`patchState\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/state',
     requiresSecureContext: false,
@@ -724,8 +721,7 @@ export class FilterStore {
   {
     id: 'patch-state',
     name: 'patchState',
-    description:
-      'Applies one or more partial state objects or pure updater functions to a `SignalState` immutably and atomically in a single signal update.',
+    description: `Applies one or more partial state objects or pure updater functions to a \`SignalState\` immutably and atomically in a single signal update.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/state',
     requiresSecureContext: false,
@@ -761,8 +757,7 @@ patchState(
   {
     id: 'with-storage-sync',
     name: 'withStorageSync',
-    description:
-      'Hydrates a `SignalState` from a synchronous storage adapter on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
+    description: `Hydrates a \`SignalState\` from a synchronous storage adapter on initialization and automatically persists subsequent state updates via an Angular \`effect()\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/state',
     requiresSecureContext: false,
@@ -826,8 +821,7 @@ export class PreferencesStore {
   {
     id: 'control-value-signal',
     name: 'controlValueSignal',
-    description:
-      'Bridges an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls) to a strongly typed readonly `Signal<T>`.',
+    description: `Bridges an Angular Reactive Forms \`AbstractControl\` value (or raw value including disabled controls) to a strongly typed readonly \`Signal<T>\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
@@ -865,8 +859,7 @@ export class SearchInputComponent {
   {
     id: 'control-status-signal',
     name: 'controlStatusSignal',
-    description:
-      'Bridges `AbstractControl.status` to a readonly `Signal<FormControlStatus>` initialized synchronously and updated on validation or disabled status changes.',
+    description: `Bridges \`AbstractControl.status\` to a readonly \`Signal<FormControlStatus>\` initialized synchronously and updated on validation or disabled status changes.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
@@ -902,8 +895,7 @@ export class EmailStatusComponent {
   {
     id: 'control-state-signal',
     name: 'controlStateSignal',
-    description:
-      'Exposes a complete readonly signal bundle (value, rawValue, status, validity/interaction flags, errors, resetCount, submittedCount) backed by a single `AbstractControl.events` subscription.',
+    description: `Exposes a complete readonly signal bundle (value, rawValue, status, validity/interaction flags, errors, resetCount, submittedCount) backed by a single \`AbstractControl.events\` subscription.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
@@ -942,8 +934,7 @@ export class SignupSummaryComponent {
   {
     id: 'control-events-signal',
     name: 'controlEventsSignal',
-    description:
-      'Exposes the latest `ControlEvent` emitted by `AbstractControl.events` as a readonly `Signal<ControlEvent<TValue> | undefined>`, initialized to `undefined`.',
+    description: `Exposes the latest \`ControlEvent\` emitted by \`AbstractControl.events\` as a readonly \`Signal<ControlEvent<TValue> | undefined>\`, initialized to \`undefined\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
@@ -980,8 +971,7 @@ export class EventWatcherComponent {
   {
     id: 'inject-params',
     name: 'injectParams',
-    description:
-      'Reads route parameters from `ActivatedRoute.params` as a readonly Angular `Signal`, with optional single-key extraction, synchronous `transform`, and `defaultValue` fallback.',
+    description: `Reads route parameters from \`ActivatedRoute.params\` as a readonly Angular \`Signal\`, with optional single-key extraction, synchronous \`transform\`, and \`defaultValue\` fallback.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1017,8 +1007,7 @@ export class ProductDetailComponent {
   {
     id: 'inject-query-params',
     name: 'injectQueryParams',
-    description:
-      'Reads URL query parameters from `ActivatedRoute.queryParams` as a readonly Angular `Signal`, supporting single-key selection, `transform`, and `defaultValue`.',
+    description: `Reads URL query parameters from \`ActivatedRoute.queryParams\` as a readonly Angular \`Signal\`, supporting single-key selection, \`transform\`, and \`defaultValue\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1054,8 +1043,7 @@ export class CatalogComponent {
   {
     id: 'inject-route-data',
     name: 'injectRouteData',
-    description:
-      'Reads resolved and static route `data` from `ActivatedRoute.data` as a readonly Angular `Signal`, with optional key lookup, `transform`, and `defaultValue`.',
+    description: `Reads resolved and static route \`data\` from \`ActivatedRoute.data\` as a readonly Angular \`Signal\`, with optional key lookup, \`transform\`, and \`defaultValue\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1090,8 +1078,7 @@ export class PageHeaderComponent {
   {
     id: 'inject-fragment',
     name: 'injectFragment',
-    description:
-      'Reads the current URL hash fragment from `ActivatedRoute.fragment` as a readonly Angular `Signal`, with optional `transform` and `defaultValue`.',
+    description: `Reads the current URL hash fragment from \`ActivatedRoute.fragment\` as a readonly Angular \`Signal\`, with optional \`transform\` and \`defaultValue\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1126,8 +1113,7 @@ export class TocComponent {
   {
     id: 'inject-navigation-end',
     name: 'injectNavigationEnd',
-    description:
-      'Exposes the latest `NavigationEnd` event from Angular `Router.events` as a readonly `Signal<NavigationEnd | null>`.',
+    description: `Exposes the latest \`NavigationEnd\` event from Angular \`Router.events\` as a readonly \`Signal<NavigationEnd | null>\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1163,8 +1149,7 @@ export class BreadcrumbComponent {
   {
     id: 'linked-query-param',
     name: 'linkedQueryParam',
-    description:
-      'Creates a writable Angular `linkedSignal` synchronized two-way with a URL query parameter, with microtask write batching, `paramToNumber` / `paramToBoolean` parsers, and `provideLinkedQueryParamConfig`.',
+    description: `Creates a writable Angular \`linkedSignal\` synchronized two-way with a URL query parameter, with microtask write batching, \`paramToNumber\` / \`paramToBoolean\` parsers, and \`provideLinkedQueryParamConfig\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -1243,8 +1228,7 @@ export class CatalogComponent {
   {
     id: 'rx-method',
     name: 'rxMethod',
-    description:
-      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<Input>`, computation getter functions `() => Input`, or RxJS `Observable<Input>` triggers routed through one shared `Subject<Input>` with automatic `DestroyRef` cleanup.',
+    description: `Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular \`Signal<Input>\`, computation getter functions \`() => Input\`, or RxJS \`Observable<Input>\` triggers routed through one shared \`Subject<Input>\` with automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
@@ -1296,8 +1280,7 @@ export class SearchStore {
   {
     id: 'rx-mutation-signal',
     name: 'rxMutationSignal',
-    description:
-      'Wraps an imperative async workflow returning an RxJS `Observable<TResult>` or `Promise<TResult>` with reactive signals (`status`, `isPending`, `value`, `error`) and automatic unsubscribe / `AbortSignal` cancellation.',
+    description: `Wraps an imperative async workflow returning an RxJS \`Observable<TResult>\` or \`Promise<TResult>\` with reactive signals (\`status\`, \`isPending\`, \`value\`, \`error\`) and automatic unsubscribe / \`AbortSignal\` cancellation.`,
     scope: 'provided',
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
@@ -1347,8 +1330,7 @@ export class SaveProfileComponent {
     id: 'pausable',
     name: 'Pausable & createPausable',
     apiName: 'createPausable',
-    description:
-      'Shared lifecycle control contract (`Pausable`) and factory (`createPausable`) for pausable observers, listeners, and timers with idempotent `pause()`/`resume()`/`stop()` transitions, SSR guardrails, and automatic `DestroyRef` cleanup.',
+    description: `Shared lifecycle control contract (\`Pausable\`) and factory (\`createPausable\`) for pausable observers, listeners, and timers with idempotent \`pause()\`/\`resume()\`/\`stop()\` transitions, SSR guardrails, and automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -1453,8 +1435,7 @@ export class HeartbeatComponent {
   {
     id: 'derived-async',
     name: 'derivedAsync',
-    description:
-      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from a synchronous or `Promise`-returning computation with automatic `AbortSignal` cancellation and `previousValue` access.',
+    description: `Derives reactive signal state (\`value\`, \`status\`, \`isLoading\`, \`error\`) from a synchronous or \`Promise\`-returning computation with automatic \`AbortSignal\` cancellation and \`previousValue\` access.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -1505,8 +1486,7 @@ export class SearchResultsComponent {
   {
     id: 'rx-derived-async',
     name: 'rxDerivedAsync',
-    description:
-      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from an RxJS `Observable`, `Promise`, or synchronous value with configurable flattening (`switch`, `concat`, `merge`, or `exhaust`).',
+    description: `Derives reactive signal state (\`value\`, \`status\`, \`isLoading\`, \`error\`) from an RxJS \`Observable\`, \`Promise\`, or synchronous value with configurable flattening (\`switch\`, \`concat\`, \`merge\`, or \`exhaust\`).`,
     scope: 'provided',
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,

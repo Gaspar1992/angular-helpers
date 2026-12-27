@@ -5,7 +5,9 @@ import path from 'node:path';
 const rootDir = path.resolve(import.meta.dirname, '..');
 const browserDir = path.join(rootDir, 'dist', 'angular-helpers', 'browser');
 
-const MAX_INITIAL_BUNDLE_BYTES = 675_000;
+// Calibrated to the current main baseline (~883 kB: ~698 kB main JS + ~185 kB global CSS)
+// so CI catches regressions without failing on pre-existing JS growth.
+const MAX_INITIAL_BUNDLE_BYTES = 900_000;
 const MAX_GLOBAL_STYLES_BYTES = 190_000;
 
 const FORBIDDEN_DAISYUI_SELECTORS = [

@@ -4,11 +4,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: [
-      'libs/schematics/test/**/*.spec.ts',
-      'libs/*/schematics/ng-add/ng-add.spec.ts',
-      'libs/*/schematics/migrations/**/*.spec.ts',
-    ],
+    include: ['libs/schematics/test/**/*.spec.ts', 'libs/*/schematics/**/*.spec.ts'],
     server: {
       deps: {
         inline: ['ora', '@angular-devkit/schematics', '@angular-devkit/core'],

@@ -557,8 +557,8 @@ export class UserSettingsComponent {
       {
         name: 'isSupported',
         signature: 'isSupported(): boolean',
-        description:
-          'Returns true when running in a browser environment where input sanitization can operate.',
+        description: `Returns true when HTML sanitization can operate via browser DOMParser
+or an injected Angular DOCUMENT (including SSR).`,
         returns: 'boolean',
       },
       {
@@ -566,16 +566,16 @@ export class UserSettingsComponent {
         signature: 'sanitizeHtml(input: string): string',
         description: `Parses and sanitizes an HTML string, keeping only allowed tags and attributes.
 Leverages the native browser Sanitizer API (e.g. Element.prototype.setHTML) if available
-for high-performance execution, falling back to a custom DOMParser implementation on
-unsupported environments (such as older browsers or SSR).`,
+on browser platforms, falling back to a DOMParser or injected Document allowlist sanitizer
+on unsupported browsers and SSR.`,
         returns: 'string',
       },
       {
         name: 'getTrustedHtml',
-        signature: 'getTrustedHtml(input: string): any',
-        description: `Returns a TrustedHTML object (or similar if using a polyfill) if the Trusted Types policy
-is available, otherwise returns the raw input string.`,
-        returns: 'any',
+        signature: 'getTrustedHtml(input: string): TrustedHTML | string',
+        description: `Returns a TrustedHTML object if a Trusted Types policy is available,
+otherwise returns the sanitized HTML string.`,
+        returns: 'TrustedHTML | string',
       },
       {
         name: 'sanitizeUrl',
@@ -895,6 +895,13 @@ For undeclared keys, returns \`signal(Infinity)\`.`,
         returns: 'Signal<number>',
       },
       {
+        name: 'flush',
+        signature: 'flush(key?: string): Promise<void>',
+        description: `Flushes pending background persistence writes for \`key\`, or for all configured keys
+when \`key\` is omitted.`,
+        returns: 'Promise<void>',
+      },
+      {
         name: 'reset',
         signature: 'reset(key: string): Promise<void>',
         description: `Resets the counter for \`key\` to its maximum. No-op for undeclared keys.`,
@@ -1006,37 +1013,43 @@ export class ApiKeyPanel {
     methods: [
       {
         name: 'strongPassword',
-        signature: 'static strongPassword(options?: { minScore?: 0 | 1 | 2 | 3 | 4 }): ValidatorFn',
-        description:
-          'Returns ValidatorFn that fails with { weakPassword: { score, required } } when entropy score < minScore (default 2).',
+        signature: 'strongPassword(options: StrongPasswordOptions): ValidatorFn',
+        description: `Validates password strength using the shared entropy-based scoring logic.
+Returns \`{ weakPassword: { score, required } }\` when the score is below \`minScore\`.`,
         returns: 'ValidatorFn',
       },
       {
         name: 'safeHtml',
-        signature: 'static safeHtml(options?: HtmlSanitizerOptions): ValidatorFn',
-        description:
-          'Fails with { unsafeHtml: true } when sanitization would alter the input. Allowlist is configurable.',
+        signature: 'safeHtml(options: SafeHtmlOptions): ValidatorFn',
+        description: `Validates that the given HTML string contains no tags or attributes outside the allowlist.
+Returns \`{ unsafeHtml: true }\` when sanitization would alter the value.
+
+Requires a browser environment (DOMParser). In SSR contexts the validator returns \`null\`
+(no error) to avoid blocking forms server-side; re-validation happens automatically on
+hydration.`,
         returns: 'ValidatorFn',
       },
       {
         name: 'safeUrl',
-        signature: 'static safeUrl(options?: { schemes?: readonly string[] }): ValidatorFn',
-        description:
-          'Fails with { unsafeUrl: true } for malformed URLs or schemes outside the allowlist (default: http, https).',
+        signature: 'safeUrl(options: SafeUrlOptions): ValidatorFn',
+        description: `Validates that the given URL is well-formed and uses an allowed scheme.
+Returns \`{ unsafeUrl: true }\` for \`javascript:\`, \`data:\`, relative URLs, and other
+non-allowlisted protocols.`,
         returns: 'ValidatorFn',
       },
       {
         name: 'noScriptInjection',
-        signature: 'static noScriptInjection(): ValidatorFn',
-        description:
-          'Fails with { scriptInjection: true } for <script>, javascript:, or inline event handlers.',
+        signature: 'noScriptInjection(): ValidatorFn',
+        description: `Rejects values that look like script injection attempts (\`<script>\`, \`javascript:\`,
+or inline event handlers). Lightweight pattern check — NOT a substitute for a full
+HTML sanitizer.`,
         returns: 'ValidatorFn',
       },
       {
         name: 'noSqlInjectionHints',
-        signature: 'static noSqlInjectionHints(): ValidatorFn',
-        description:
-          'Fails with { sqlInjectionHint: true } for common SQLi sentinels — defense-in-depth; parameterize server-side queries.',
+        signature: 'noSqlInjectionHints(): ValidatorFn',
+        description: `Heuristic check for common SQL-injection sentinel strings. Intended as defense-in-depth
+for user-facing inputs. Use parameterized queries on the server as the primary defense.`,
         returns: 'ValidatorFn',
       },
     ],

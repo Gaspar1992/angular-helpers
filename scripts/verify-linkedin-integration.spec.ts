@@ -11,6 +11,7 @@ import {
 } from './verify-linkedin-integration.ts';
 
 const ALLOWED_PACKAGES = new Set([
+  '@angular-helpers/ai',
   '@angular-helpers/browser-web-apis',
   '@angular-helpers/core',
   '@angular-helpers/openlayers',
@@ -23,9 +24,10 @@ const ALLOWED_PACKAGES = new Set([
 ]);
 
 describe('discoverPublicPackages', () => {
-  it('discovers all 9 published @angular-helpers/* packages including schematics', () => {
+  it('discovers all 10 published @angular-helpers/* packages including schematics', () => {
     const packages = discoverPublicPackages(resolve(process.cwd()));
-    assert.equal(packages.size, 9);
+    assert.equal(packages.size, 10);
+    assert.equal(packages.has('@angular-helpers/ai'), true);
     assert.equal(packages.has('@angular-helpers/core'), true);
     assert.equal(packages.has('@angular-helpers/browser-web-apis'), true);
     assert.equal(packages.has('@angular-helpers/schematics'), true);

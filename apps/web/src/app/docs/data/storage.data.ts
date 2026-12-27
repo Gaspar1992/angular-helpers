@@ -561,8 +561,7 @@ export class MyCustomTransport implements StorageTransport {
   {
     id: 'storage-resource',
     name: 'storageResource',
-    description:
-      'Creates a reactive Angular `resource()` connected to a storage driver (`persistedResource` alias) with optimistic updates via `linkedSignal`, automatic rollback on write failure, Stale-While-Revalidate / Network-First / Cache-First strategies, and optional SSR `transferState` hydration.',
+    description: `Creates a reactive Angular \`resource()\` connected to a storage driver (\`persistedResource\` alias) with optimistic updates via \`linkedSignal\`, automatic rollback on write failure, Stale-While-Revalidate / Network-First / Cache-First strategies, and optional SSR \`transferState\` hydration.`,
     scope: 'provided',
     importPath: '@angular-helpers/storage',
     requiresSecureContext: false,
@@ -642,8 +641,7 @@ export class UserProfileComponent {
   {
     id: 'inject-storage-resource',
     name: 'injectStorageResource',
-    description:
-      'Injects a reactive Angular `resource()` synchronized with an L2 storage transport, accepting either a static `string` key or a reactive `Signal<string>` key with schema-drift validation and cross-tab sync.',
+    description: `Injects a reactive Angular \`resource()\` synchronized with an L2 storage transport, accepting either a static \`string\` key or a reactive \`Signal<string>\` key with schema-drift validation and cross-tab sync.`,
     scope: 'provided',
     importPath: '@angular-helpers/storage',
     requiresSecureContext: false,

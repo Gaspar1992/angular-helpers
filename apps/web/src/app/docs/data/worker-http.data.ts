@@ -704,8 +704,7 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
   {
     id: 'worker-http-resource',
     name: 'workerHttpResource',
-    description:
-      'Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`. Automatically merges `WORKER_TARGET` and `WORKER_HTTP_TIMEOUT` into a fresh `HttpContext` without mutating caller-supplied contexts.',
+    description: `Creates an Angular \`httpResource\` pre-configured for \`@angular-helpers/worker-http\`. Automatically merges \`WORKER_TARGET\` and \`WORKER_HTTP_TIMEOUT\` into a fresh \`HttpContext\` without mutating caller-supplied contexts.`,
     scope: 'provided',
     importPath: '@angular-helpers/worker-http/backend',
     requiresSecureContext: false,

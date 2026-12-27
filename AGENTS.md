@@ -69,14 +69,17 @@ pnpm run lint
 pnpm exec knip
 pnpm nx build @angular-helpers/schematics
 pnpm run test:ci
+pnpm run test:scripts
 pnpm nx run-many -t build:prod
 pnpm run lint:packages
 
 # 2. Documentation consistency
-pnpm exec tsx scripts/verify-docs-consistency.ts
+pnpm nx run web:test-docs
 
 # 3. Browser tests (Chromium)
 pnpm nx build web --configuration production
+pnpm run verify:seo
+pnpm run verify:css
 pnpm nx e2e web-e2e --configuration ci
 ```
 

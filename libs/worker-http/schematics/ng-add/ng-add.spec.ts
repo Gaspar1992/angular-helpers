@@ -217,6 +217,16 @@ describe('worker-http ng-add schematic', () => {
     expect(angularJson.projects.app.architect.test).toBeUndefined();
   });
 
+  it('does not overwrite an existing custom worker file', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree();
+    const customWorkerContent = '// existing custom worker\n';
+    tree.create('src/app/workers/http-api.worker.ts', customWorkerContent);
+
+    const resultTree = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(resultTree.readContent('src/app/workers/http-api.worker.ts')).toBe(customWorkerContent);
+  });
+
   it('is idempotent when run a second time', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
     const tree = createWorkspaceTree();

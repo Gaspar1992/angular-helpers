@@ -73,6 +73,9 @@ jobs:
           path: coverage/
           retention-days: 14
 
+      - name: Run script unit tests
+        run: pnpm run test:scripts
+
       - name: Build packages
         run: pnpm nx run-many -t build:prod
 
@@ -125,7 +128,7 @@ jobs:
         uses: ./.github/actions/setup
 
       - name: Verify docs consistency
-        run: pnpm exec tsx scripts/verify-docs-consistency.ts
+        run: pnpm nx run web:test-docs
 
       - name: Verify demo registry
         run: pnpm exec tsx scripts/verify-demo-registry.ts
@@ -161,6 +164,9 @@ jobs:
 
       - name: Verify prerendered SEO and blog CTAs
         run: pnpm run verify:seo
+
+      - name: Verify CSS bundle budgets and guardrails
+        run: pnpm run verify:css
 
       - name: Install Playwright Chromium
         if: steps.setup.outputs.playwright-cache-hit != 'true'

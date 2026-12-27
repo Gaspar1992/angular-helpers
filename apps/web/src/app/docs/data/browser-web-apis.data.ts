@@ -286,6 +286,13 @@ export class NetworkResourceComponent {
         returns: 'void',
       },
       {
+        name: 'requiresSecureContext',
+        signature: 'requiresSecureContext(capability: BrowserCapabilityId): boolean',
+        description:
+          'Returns true when the specified browser capability requires a secure context (HTTPS).',
+        returns: 'boolean',
+      },
+      {
         name: 'isSecureContext',
         signature: 'isSecureContext(): boolean',
         description:
@@ -894,9 +901,9 @@ export class PermissionCheckComponent {
       },
       {
         name: 'getNativeShare',
-        signature: 'getNativeShare(): typeof navigator.share',
+        signature: "getNativeShare(): Navigator['share']",
         description: 'Returns the underlying native navigator.share function.',
-        returns: 'typeof navigator.share',
+        returns: "Navigator['share']",
       },
     ],
     example: `import { WebShareService } from '@angular-helpers/browser-web-apis';
@@ -945,58 +952,6 @@ The returned client is automatically disposed when the host injector is destroye
         description: `Dispose every client created via \`createClient()\` (also called automatically on destroy).`,
         returns: 'void',
       },
-      {
-        name: 'client.status',
-        signature: 'client.status: Signal<WebSocketStatusV2>',
-        description:
-          'Readonly signal exposing the current connection state, reconnect attempts, and last error.',
-        returns: 'Signal<WebSocketStatusV2>',
-      },
-      {
-        name: 'client.messages$',
-        signature: 'client.messages$: Observable<WebSocketMessage>',
-        description: 'Stream of every parsed incoming WebSocket message.',
-        returns: 'Observable<WebSocketMessage>',
-      },
-      {
-        name: 'client.messagesByType',
-        signature: 'client.messagesByType<T>(type: string): Observable<WebSocketMessage<T>>',
-        description: 'Stream of incoming WebSocket messages filtered by message `type`.',
-        returns: 'Observable<WebSocketMessage<T>>',
-      },
-      {
-        name: 'client.send',
-        signature: 'client.send<T>(message: WebSocketMessage<T>): void',
-        description: 'Sends a structured JSON message over the active connection.',
-        returns: 'void',
-      },
-      {
-        name: 'client.sendRaw',
-        signature: 'client.sendRaw(data: string): void',
-        description: 'Sends a raw string payload over the active connection.',
-        returns: 'void',
-      },
-      {
-        name: 'client.request',
-        signature:
-          'client.request<TRes, TReq>(type: string, data: TReq, opts?: WebSocketRequestOptions): Promise<TRes>',
-        description:
-          'Sends a correlated request message and resolves with the matching response payload.',
-        returns: 'Promise<TRes>',
-      },
-      {
-        name: 'client.close',
-        signature: 'client.close(): void',
-        description:
-          'Idempotently closes the connection, clears timers, and completes message streams.',
-        returns: 'void',
-      },
-      {
-        name: 'client.getNativeSocket',
-        signature: 'client.getNativeSocket(): WebSocket | null',
-        description: 'Returns the underlying native `WebSocket` instance when open or connecting.',
-        returns: 'WebSocket | null',
-      },
     ],
     example: `import { Component, effect, inject } from '@angular/core';
 import {
@@ -1023,14 +978,13 @@ export class ChatComponent {
   {
     id: 'web-storage',
     name: 'WebStorageService',
-    description:
-      'Type-safe wrapper for localStorage and sessionStorage with unified `local` and `session` namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.',
+    description: `Type-safe wrapper for localStorage and sessionStorage with unified \`local\` and \`session\` namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     notes: [
-      'Use `storage.local` and `storage.session` namespaces for all read, write, watch, and clear operations.',
+      `Use \`storage.local\` and \`storage.session\` namespaces for all read, write, watch, and clear operations.`,
       'SecurityError-safe in Safari private mode and sandboxed iframes.',
       'Values are auto-serialized with JSON.stringify.',
     ],
@@ -1047,62 +1001,6 @@ export class ChatComponent {
         signature: 'getStorageEvents(): Observable<StorageEvent>',
         description: 'Stream of every storage mutation observed in this tab or other tabs.',
         returns: 'Observable<StorageEvent>',
-      },
-      {
-        name: 'local',
-        signature: 'readonly local: StorageNamespace',
-        description:
-          'Local storage namespace exposing `set`, `get`, `remove`, `clear`, `size`, `watch`, `native`, and `isSupported`.',
-        returns: 'StorageNamespace',
-      },
-      {
-        name: 'session',
-        signature: 'readonly session: StorageNamespace',
-        description:
-          'Session storage namespace exposing `set`, `get`, `remove`, `clear`, `size`, `watch`, `native`, and `isSupported`.',
-        returns: 'StorageNamespace',
-      },
-      {
-        name: 'namespace.set',
-        signature: 'set<T>(key: string, value: T, opts?: StorageOptions): boolean',
-        description: 'Stores a JSON-serialized value in `storage.local` or `storage.session`.',
-        returns: 'boolean',
-      },
-      {
-        name: 'namespace.get',
-        signature: 'get<T>(key: string, defaultValue?: T | null, opts?: StorageOptions): T | null',
-        description: 'Reads and deserializes a value from `storage.local` or `storage.session`.',
-        returns: 'T | null',
-      },
-      {
-        name: 'namespace.remove',
-        signature: 'remove(key: string, opts?: StorageOptions): boolean',
-        description: 'Removes a key from `storage.local` or `storage.session`.',
-        returns: 'boolean',
-      },
-      {
-        name: 'namespace.clear',
-        signature: 'clear(opts?: StorageOptions): boolean',
-        description: 'Clears all keys (or keys matching `opts.prefix`) in the namespace.',
-        returns: 'boolean',
-      },
-      {
-        name: 'namespace.size',
-        signature: 'size(opts?: StorageOptions): number',
-        description: 'Returns the approximate character size of stored entries in the namespace.',
-        returns: 'number',
-      },
-      {
-        name: 'namespace.watch',
-        signature: 'watch<T>(key: string, opts?: StorageOptions): Observable<T | null>',
-        description: 'Emits value changes for a key within `storage.local` or `storage.session`.',
-        returns: 'Observable<T | null>',
-      },
-      {
-        name: 'namespace.native',
-        signature: 'native(): Storage',
-        description: 'Returns the underlying native `Storage` instance for the namespace.',
-        returns: 'Storage',
       },
     ],
     example: `import { WebStorageService } from '@angular-helpers/browser-web-apis';
@@ -1894,7 +1792,7 @@ export class MobileComponent {
       },
       {
         name: 'request',
-        signature: 'request(element: Element): Promise<void>',
+        signature: 'request(element?: Element): Promise<void>',
         description:
           'Requests fullscreen mode for the specified DOM Element (defaults to document.documentElement).',
         returns: 'Promise<void>',
@@ -1907,7 +1805,7 @@ export class MobileComponent {
       },
       {
         name: 'toggle',
-        signature: 'toggle(element: Element): Promise<void>',
+        signature: 'toggle(element?: Element): Promise<void>',
         description:
           'Enters fullscreen for the target element if inactive, or exits fullscreen if already active.',
         returns: 'Promise<void>',
@@ -1952,12 +1850,6 @@ export class VideoPlayerComponent {
     ],
     category: 'storage-io',
     methods: [
-      {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Override to also assert secure context (required by the spec).',
-        returns: 'boolean',
-      },
       {
         name: 'openFile',
         signature: 'openFile(options: FileOpenOptions): Promise<File[]>',
@@ -2485,13 +2377,6 @@ export class MetricsComponent {
     category: 'media-device',
     methods: [
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description:
-          'Returns true when the browser supports the Idle Detection API (IdleDetector).',
-        returns: 'boolean',
-      },
-      {
         name: 'requestPermission',
         signature: 'requestPermission(): Promise<PermissionState>',
         description: 'Requests user permission to detect user and screen idle states.',
@@ -2569,12 +2454,6 @@ export class PresenceComponent {
     notes: ['Must be triggered by a user gesture.', 'Only available in Chromium-based browsers.'],
     category: 'media-device',
     methods: [
-      {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Override to also assert secure context (required by the spec).',
-        returns: 'boolean',
-      },
       {
         name: 'open',
         signature: 'open(options?: { signal?: AbortSignal }): Promise<EyeDropperResult>',
@@ -2872,13 +2751,6 @@ export class GameInputComponent {
     category: 'media-device',
     methods: [
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description:
-          'Returns true when the browser supports the Web Bluetooth API (navigator.bluetooth).',
-        returns: 'boolean',
-      },
-      {
         name: 'requestDevice',
         signature:
           'requestDevice(options?: BluetoothRequestDeviceOptions): Promise<BluetoothDevice>',
@@ -2967,8 +2839,14 @@ export class BleComponent {
     category: 'media-device',
     methods: [
       {
+        name: 'isSupported',
+        signature: 'isSupported(): boolean',
+        description: 'Returns whether the WebUSB API is available.',
+        returns: 'boolean',
+      },
+      {
         name: 'requestDevice',
-        signature: 'requestDevice(filters?: UsbDeviceFilterDef[]): Promise<UsbDeviceRef>',
+        signature: 'requestDevice(filters: UsbDeviceFilterDef[]): Promise<UsbDeviceRef>',
         description: 'Opens the USB device picker dialog.',
         returns: 'Promise<UsbDeviceRef>',
       },
@@ -2979,43 +2857,31 @@ export class BleComponent {
         returns: 'Promise<UsbDeviceRef[]>',
       },
       {
-        name: 'open',
-        signature: 'open(device: UsbDeviceRef): Promise<void>',
-        description: 'Opens a USB device for communication.',
-        returns: 'Promise<void>',
-      },
-      {
-        name: 'close',
-        signature: 'close(device: UsbDeviceRef): Promise<void>',
-        description: 'Closes a USB device.',
-        returns: 'Promise<void>',
-      },
-      {
-        name: 'transferIn',
+        name: 'watchDeviceChanges',
         signature:
-          'transferIn(device: UsbDeviceRef, endpointNumber: number, length: number): Promise<UsbTransferResult>',
-        description: 'Reads data from a USB endpoint.',
-        returns: 'Promise<UsbTransferResult>',
+          "watchDeviceChanges(): Observable<{ device: UsbDeviceRef; type: 'connect' | 'disconnect' }>",
+        description: 'Watches for USB device connection and disconnection events.',
+        returns: "Observable<{ device: UsbDeviceRef; type: 'connect' | 'disconnect' }>",
       },
       {
-        name: 'transferOut',
-        signature:
-          'transferOut(device: UsbDeviceRef, endpointNumber: number, data: BufferSource): Promise<UsbTransferResult>',
-        description: 'Writes data to a USB endpoint.',
-        returns: 'Promise<UsbTransferResult>',
-      },
-      {
-        name: 'watchConnection',
-        signature:
-          "watchConnection(): Observable<{ device: UsbDeviceRef; type: 'connect' | 'disconnect' }>",
-        description: 'Emits events when USB devices are connected or disconnected.',
-        returns: 'Observable<{ device: UsbDeviceRef; type: string }>',
-      },
-      {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Returns whether the WebUSB API is available.',
-        returns: 'boolean',
+        name: 'getDeviceInfo',
+        signature: `getDeviceInfo(device: UsbDeviceRef): {
+    vendorId: number;
+    productId: number;
+    productName: string | undefined;
+    manufacturerName: string | undefined;
+    serialNumber: string | undefined;
+    opened: boolean;
+  }`,
+        description: 'Extracts identifying metadata and open state from a connected USB device.',
+        returns: `{
+    vendorId: number;
+    productId: number;
+    productName: string | undefined;
+    manufacturerName: string | undefined;
+    serialNumber: string | undefined;
+    opened: boolean;
+  }`,
       },
     ],
     example: `import { WebUsbService } from '@angular-helpers/browser-web-apis/experimental';
@@ -3049,6 +2915,12 @@ export class UsbComponent {
     category: 'media-device',
     methods: [
       {
+        name: 'isSupported',
+        signature: 'isSupported(): boolean',
+        description: 'Returns whether the Web NFC API is available.',
+        returns: 'boolean',
+      },
+      {
         name: 'scan',
         signature: 'scan(): Observable<NdefReadingEvent>',
         description: 'Starts scanning for NFC tags and emits NDEF reading events.',
@@ -3060,12 +2932,6 @@ export class UsbComponent {
           'write(message: NdefMessage | string, options?: NdefWriteOptions): Promise<void>',
         description: 'Writes an NDEF message to an NFC tag.',
         returns: 'Promise<void>',
-      },
-      {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Returns whether the Web NFC API is available.',
-        returns: 'boolean',
       },
     ],
     example: `import { WebNfcService } from '@angular-helpers/browser-web-apis/experimental';
@@ -3104,6 +2970,12 @@ export class NfcComponent {
     category: 'system',
     methods: [
       {
+        name: 'isSupported',
+        signature: 'isSupported(): boolean',
+        description: 'Returns whether the Payment Request API is available.',
+        returns: 'boolean',
+      },
+      {
         name: 'canMakePayment',
         signature:
           'canMakePayment(methods: PaymentMethodConfig[], details: PaymentDetailsInit): Promise<boolean>',
@@ -3118,10 +2990,12 @@ export class NfcComponent {
         returns: 'Promise<PaymentResult>',
       },
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Returns whether the Payment Request API is available.',
-        returns: 'boolean',
+        name: 'abort',
+        signature:
+          'abort(methods: PaymentMethodConfig[], details: PaymentDetailsInit): Promise<void>',
+        description:
+          'Aborts an active payment request flow if the Payment Request API is supported.',
+        returns: 'Promise<void>',
       },
     ],
     example: `import { PaymentRequestService } from '@angular-helpers/browser-web-apis/experimental';
@@ -3576,22 +3450,21 @@ orientation.watch().subscribe((data) => console.log(data.alpha, data.beta, data.
     notes: [],
     methods: [
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Checks whether SpeechRecognition or webkitSpeechRecognition is available.',
-        returns: 'boolean',
-      },
-      {
-        name: 'listen',
-        signature:
-          'listen(options?: SpeechRecognitionOptions): Observable<SpeechRecognitionResult>',
-        description: 'Starts speech recognition and emits interim and final transcripts.',
-        returns: 'Observable<SpeechRecognitionResult>',
+        name: 'watch',
+        signature: 'watch(config: SpeechRecognitionConfig): Observable<SpeechRecognitionEvent>',
+        description: 'Watches speech recognition events in real-time.',
+        returns: 'Observable<SpeechRecognitionEvent>',
       },
       {
         name: 'stop',
         signature: 'stop(): void',
-        description: 'Stops the active speech recognition session.',
+        description: 'Stop the speech recognition service (saves recognized audio).',
+        returns: 'void',
+      },
+      {
+        name: 'abort',
+        signature: 'abort(): void',
+        description: 'Abort the speech recognition service (immediately drops connection).',
         returns: 'void',
       },
     ],
@@ -3614,22 +3487,60 @@ speech.listen({ lang: 'en-US', interimResults: true }).subscribe((res) => consol
     notes: [],
     methods: [
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Checks whether navigator.hid is available.',
-        returns: 'boolean',
-      },
-      {
         name: 'requestDevice',
         signature: 'requestDevice(options: HIDDeviceRequestOptions): Promise<HIDDevice[]>',
-        description: 'Prompts the user to select a HID device.',
+        description: 'Requests one or more HID devices from the user.',
         returns: 'Promise<HIDDevice[]>',
       },
       {
         name: 'getDevices',
         signature: 'getDevices(): Promise<HIDDevice[]>',
-        description: 'Returns previously paired HID devices.',
+        description: 'Gets a list of HID devices already paired with this origin.',
         returns: 'Promise<HIDDevice[]>',
+      },
+      {
+        name: 'openDevice',
+        signature: 'openDevice(device: HIDDevice): Promise<void>',
+        description: 'Opens the specified HID device.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'closeDevice',
+        signature: 'closeDevice(device: HIDDevice): Promise<void>',
+        description: 'Closes the specified HID device.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'sendReport',
+        signature:
+          'sendReport(device: HIDDevice, reportId: number, data: BufferSource): Promise<void>',
+        description: 'Sends an output report to the HID device.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'sendFeatureReport',
+        signature:
+          'sendFeatureReport(device: HIDDevice, reportId: number, data: BufferSource): Promise<void>',
+        description: 'Sends a feature report to the HID device.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'receiveFeatureReport',
+        signature: 'receiveFeatureReport(device: HIDDevice, reportId: number): Promise<DataView>',
+        description: 'Receives a feature report from the HID device.',
+        returns: 'Promise<DataView>',
+      },
+      {
+        name: 'watchDevices',
+        signature: 'watchDevices(): Observable<HIDConnectionEvent>',
+        description: 'Observes HID device connection and disconnection events.',
+        returns: 'Observable<HIDConnectionEvent>',
+      },
+      {
+        name: 'watchInputReports',
+        signature: 'watchInputReports(device: HIDDevice): Observable<HIDInputReportEvent>',
+        description: 'Observes input reports received from the specified HID device.',
+        returns: 'Observable<HIDInputReportEvent>',
       },
     ],
     example: `import { inject } from '@angular/core';
@@ -3651,22 +3562,47 @@ const devices = await hid.requestDevice({ filters: [] });`,
     notes: [],
     methods: [
       {
-        name: 'isSupported',
-        signature: 'isSupported(): boolean',
-        description: 'Checks whether navigator.serial is available.',
-        returns: 'boolean',
-      },
-      {
         name: 'requestPort',
         signature: 'requestPort(options?: SerialPortRequestOptions): Promise<SerialPort>',
-        description: 'Prompts the user to select a serial port.',
+        description: 'Requests a serial port from the user.',
         returns: 'Promise<SerialPort>',
       },
       {
         name: 'getPorts',
         signature: 'getPorts(): Promise<SerialPort[]>',
-        description: 'Returns previously authorized serial ports.',
+        description: 'Gets a list of serial ports the user has already granted access to.',
         returns: 'Promise<SerialPort[]>',
+      },
+      {
+        name: 'openPort',
+        signature: 'openPort(port: SerialPort, options: SerialOptions): Promise<void>',
+        description: 'Opens the serial port with the specified configuration options.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'closePort',
+        signature: 'closePort(port: SerialPort): Promise<void>',
+        description: 'Closes the serial port.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'read',
+        signature: 'read(port: SerialPort): Observable<Uint8Array>',
+        description: 'Streams incoming binary data from an open serial port.',
+        returns: 'Observable<Uint8Array>',
+      },
+      {
+        name: 'write',
+        signature:
+          'write(port: SerialPort, data: BufferSource | Uint8Array | string): Promise<void>',
+        description: 'Writes data to an open serial port.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'watchPorts',
+        signature: 'watchPorts(): Observable<SerialConnectionEvent>',
+        description: 'Observes serial port connection and disconnection events.',
+        returns: 'Observable<SerialConnectionEvent>',
       },
     ],
     example: `import { inject } from '@angular/core';
@@ -3694,7 +3630,7 @@ const port = await serial.requestPort();`,
     methods: [
       {
         name: 'announce',
-        signature: "announce(message: string, politeness?: 'polite' | 'assertive'): void",
+        signature: 'announce(message: string, politeness: LiveAnnouncerPoliteness): void',
         description:
           'Announces a message to screen readers via a shared visually-hidden ARIA live region.',
         returns: 'void',
@@ -3725,8 +3661,7 @@ export class SaveStatusComponent {
     id: 'inject-active-element',
     name: 'injectActiveElement',
     apiName: 'injectActiveElement',
-    description:
-      'Tracks the currently focused DOM element reactively via passive `focusin` and `focusout` document listeners, with optional open Shadow DOM traversal.',
+    description: `Tracks the currently focused DOM element reactively via passive \`focusin\` and \`focusout\` document listeners, with optional open Shadow DOM traversal.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -3764,7 +3699,7 @@ export class SaveStatusComponent {
           description: 'Optional Angular Injector when invoked outside an injection context.',
         },
       ],
-      example: `const activeElement = injectActiveElement({ deep: true });`,
+      example: 'const activeElement = injectActiveElement({ deep: true });',
     },
     example: `import { Component, computed } from '@angular/core';
 import { injectActiveElement } from '@angular-helpers/browser-web-apis';
@@ -3785,8 +3720,7 @@ export class FocusTrackerComponent {
     id: 'inject-click-outside',
     name: 'injectClickOutside',
     apiName: 'injectClickOutside',
-    description:
-      'Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM `composedPath()` support and ignored elements/selectors.',
+    description: `Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM \`composedPath()\` support and ignored elements/selectors.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -3830,7 +3764,7 @@ export class FocusTrackerComponent {
           description: 'Whether to listen in the capture phase (default: true).',
         },
       ],
-      example: `const stop = injectClickOutside(this.menuRef, () => this.open.set(false));`,
+      example: 'const stop = injectClickOutside(this.menuRef, () => this.open.set(false));',
     },
     example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { injectClickOutside } from '@angular-helpers/browser-web-apis';
@@ -3860,8 +3794,7 @@ export class DropdownComponent {
     id: 'inject-element-bounding',
     name: 'injectElementBounding',
     apiName: 'injectElementBounding',
-    description:
-      'Tracks reactive `DOMRect` coordinates (`x`, `y`, `top`, `right`, `bottom`, `left`, `width`, `height`) of an element by combining `ResizeObserver` with passive window scroll and resize listeners.',
+    description: `Tracks reactive \`DOMRect\` coordinates (\`x\`, \`y\`, \`top\`, \`right\`, \`bottom\`, \`left\`, \`width\`, \`height\`) of an element by combining \`ResizeObserver\` with passive window scroll and resize listeners.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -3916,7 +3849,7 @@ export class DropdownComponent {
           description: 'Manually recalculates the bounding rect on demand.',
         },
       ],
-      example: `const rect = injectElementBounding(this.boxRef);`,
+      example: 'const rect = injectElementBounding(this.boxRef);',
     },
     example: `import { Component, ElementRef, viewChild } from '@angular/core';
 import { injectElementBounding } from '@angular-helpers/browser-web-apis';
@@ -3938,8 +3871,7 @@ export class MeasuredCardComponent {
     id: 'inject-event-listener',
     name: 'injectEventListener',
     apiName: 'injectEventListener',
-    description:
-      'Attaches a strongly typed DOM event listener to `Window`, `Document`, `Element`, `ElementRef`, `EventTarget`, or a reactive `Signal` target with automatic `DestroyRef` cleanup.',
+    description: `Attaches a strongly typed DOM event listener to \`Window\`, \`Document\`, \`Element\`, \`ElementRef\`, \`EventTarget\`, or a reactive \`Signal\` target with automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -3977,7 +3909,7 @@ export class MeasuredCardComponent {
           description: 'Optional Angular Injector when invoked outside an injection context.',
         },
       ],
-      example: `const stop = injectEventListener(document, 'keydown', (e) => console.log(e.key));`,
+      example: "const stop = injectEventListener(document, 'keydown', (e) => console.log(e.key));",
     },
     example: `import { Component, DOCUMENT, inject, signal } from '@angular/core';
 import { injectEventListener } from '@angular-helpers/browser-web-apis';
@@ -4001,8 +3933,7 @@ export class ShortcutListenerComponent {
     id: 'inject-window-size',
     name: 'injectWindowSize',
     apiName: 'injectWindowSize',
-    description:
-      'Tracks reactive viewport `width` and `height` signals using passive `resize` and optional `orientationchange` listeners on `WINDOW`.',
+    description: `Tracks reactive viewport \`width\` and \`height\` signals using passive \`resize\` and optional \`orientationchange\` listeners on \`WINDOW\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4039,7 +3970,8 @@ export class ShortcutListenerComponent {
           description: 'Current viewport height in pixels.',
         },
       ],
-      example: `const { width, height } = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });`,
+      example:
+        'const { width, height } = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });',
     },
     example: `import { Component } from '@angular/core';
 import { injectWindowSize } from '@angular-helpers/browser-web-apis';
@@ -4056,8 +3988,7 @@ export class ViewportSizeComponent {
     id: 'inject-media-query',
     name: 'injectMediaQuery',
     apiName: 'injectMediaQuery',
-    description:
-      'Evaluates a static or reactive `Signal<string>` CSS media query via `window.matchMedia()` and returns a readonly `Signal<boolean>` (or a `Pausable` `MediaQueryRef` when `{ controls: true }` is passed).',
+    description: `Evaluates a static or reactive \`Signal<string>\` CSS media query via \`window.matchMedia()\` and returns a readonly \`Signal<boolean>\` (or a \`Pausable\` \`MediaQueryRef\` when \`{ controls: true }\` is passed).`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4101,7 +4032,7 @@ export class ViewportSizeComponent {
             'Present when controls: true; lifecycle controls for the media query listener.',
         },
       ],
-      example: `const isCompact = injectMediaQuery('(max-width: 768px)');`,
+      example: "const isCompact = injectMediaQuery('(max-width: 768px)');",
     },
     example: `import { Component } from '@angular/core';
 import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
@@ -4122,8 +4053,7 @@ export class ResponsiveNavComponent {
     id: 'inject-mouse-position',
     name: 'injectMousePosition',
     apiName: 'injectMousePosition',
-    description:
-      'Tracks mouse pointer coordinates (`x`, `y`, `clientX`, `clientY`, `pageX`, `pageY`, `screenX`, `screenY`) using a shared passive `mousemove` listener coalesced per animation frame outside `NgZone`.',
+    description: `Tracks mouse pointer coordinates (\`x\`, \`y\`, \`clientX\`, \`clientY\`, \`pageX\`, \`pageY\`, \`screenX\`, \`screenY\`) using a shared passive \`mousemove\` listener coalesced per animation frame outside \`NgZone\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4167,7 +4097,7 @@ export class ResponsiveNavComponent {
           description: 'Screen-relative pointer coordinates.',
         },
       ],
-      example: `const pointer = injectMousePosition();`,
+      example: 'const pointer = injectMousePosition();',
     },
     example: `import { Component } from '@angular/core';
 import { injectMousePosition } from '@angular-helpers/browser-web-apis';
@@ -4189,8 +4119,7 @@ export class PointerHudComponent {
     id: 'inject-window-scroll',
     name: 'injectWindowScroll',
     apiName: 'injectWindowScroll',
-    description:
-      'Tracks reactive window scroll coordinates (`x`, `y`) via a shared passive `scroll` listener coalesced to at most one signal flush per animation frame outside `NgZone`.',
+    description: `Tracks reactive window scroll coordinates (\`x\`, \`y\`) via a shared passive \`scroll\` listener coalesced to at most one signal flush per animation frame outside \`NgZone\`.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4229,7 +4158,7 @@ export class PointerHudComponent {
           description: 'Vertical scroll offset in pixels (window.scrollY).',
         },
       ],
-      example: `const scroll = injectWindowScroll();`,
+      example: 'const scroll = injectWindowScroll();',
     },
     example: `import { Component, computed } from '@angular/core';
 import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
@@ -4251,8 +4180,7 @@ export class StickyHeaderComponent {
     id: 'inject-document-title',
     name: 'injectDocumentTitle',
     apiName: 'injectDocumentTitle',
-    description:
-      'Syncs `document.title` reactively with a `WritableSignal<string>` and `Pausable` lifecycle controls, supporting static or reactive `Signal<string>` inputs and optional title restoration on destroy.',
+    description: `Syncs \`document.title\` reactively with a \`WritableSignal<string>\` and \`Pausable\` lifecycle controls, supporting static or reactive \`Signal<string>\` inputs and optional title restoration on destroy.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4291,7 +4219,7 @@ export class StickyHeaderComponent {
           description: 'Lifecycle controls for pausing or stopping title synchronization.',
         },
       ],
-      example: `const docTitle = injectDocumentTitle('Dashboard', { restoreOnDestroy: true });`,
+      example: "const docTitle = injectDocumentTitle('Dashboard', { restoreOnDestroy: true });",
     },
     example: `import { Component } from '@angular/core';
 import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
@@ -4310,8 +4238,7 @@ export class PageTitleComponent {
     id: 'inject-permission-state',
     name: 'injectPermissionState',
     apiName: 'injectPermissionState',
-    description:
-      'Queries and reactively tracks a browser `PermissionState` (`granted`, `denied`, `prompt`, `loading`, or `unsupported`) using the Permissions API with `Pausable` lifecycle controls.',
+    description: `Queries and reactively tracks a browser \`PermissionState\` (\`granted\`, \`denied\`, \`prompt\`, \`loading\`, or \`unsupported\`) using the Permissions API with \`Pausable\` lifecycle controls.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
@@ -4355,7 +4282,7 @@ export class PageTitleComponent {
           description: 'Lifecycle controls for pausing or stopping permission status observation.',
         },
       ],
-      example: `const geoPerm = injectPermissionState('geolocation');`,
+      example: "const geoPerm = injectPermissionState('geolocation');",
     },
     example: `import { Component } from '@angular/core';
 import { injectPermissionState } from '@angular-helpers/browser-web-apis';

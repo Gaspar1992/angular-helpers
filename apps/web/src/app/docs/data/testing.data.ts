@@ -161,7 +161,32 @@ TestBed.configureTestingModule({
       'Supports updating params dynamically during test execution.',
       'Provides both Observable and Signal forms of route state.',
     ],
-    methods: [],
+    methods: [
+      {
+        name: 'setParams',
+        signature: 'setParams(params: Record<string, any>): void',
+        description: 'Updates route params and emits the new params snapshot.',
+        returns: 'void',
+      },
+      {
+        name: 'setQueryParams',
+        signature: 'setQueryParams(queryParams: Record<string, any>): void',
+        description: 'Updates query params and emits the new queryParams snapshot.',
+        returns: 'void',
+      },
+      {
+        name: 'setData',
+        signature: 'setData(data: Record<string, any>): void',
+        description: 'Updates static route data and emits the new data object.',
+        returns: 'void',
+      },
+      {
+        name: 'setFragment',
+        signature: 'setFragment(fragment: string): void',
+        description: 'Updates the route URL fragment and emits the new value.',
+        returns: 'void',
+      },
+    ],
     example: `import { TestBed } from '@angular/core/testing';
 import { provideMockActivatedRoute } from '@angular-helpers/testing/router';
 
