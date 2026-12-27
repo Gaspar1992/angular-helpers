@@ -63,6 +63,26 @@ jobs:
             ${{ runner.os }}-nx-static-
             ${{ runner.os }}-nx-
 
+      - name: Verify Node.js runtime parity
+        run: |
+          NVMRC_VERSION="$(tr -d '[:space:]' < .nvmrc)"
+          DEV_ENGINES_VERSION="$(pnpm exec node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).devEngines.runtime.version")"
+          PATH_NODE_VERSION="$(node -v)"
+          PNPM_NODE_VERSION="$(pnpm exec node -v)"
+          EXPECTED="v${NVMRC_VERSION}"
+
+          echo ".nvmrc: ${NVMRC_VERSION}"
+          echo "package.json devEngines.runtime.version: ${DEV_ENGINES_VERSION}"
+          echo "node -v: ${PATH_NODE_VERSION}"
+          echo "pnpm exec node -v: ${PNPM_NODE_VERSION}"
+
+          if [ "${DEV_ENGINES_VERSION}" != "${NVMRC_VERSION}" ] || \
+             [ "${PATH_NODE_VERSION}" != "${EXPECTED}" ] || \
+             [ "${PNPM_NODE_VERSION}" != "${EXPECTED}" ]; then
+            echo "::error::Node.js runtime mismatch detected (expected ${EXPECTED} / ${NVMRC_VERSION})"
+            exit 1
+          fi
+
       - name: Check formatting
         run: pnpm run format:check
 
@@ -144,7 +164,7 @@ jobs:
 
       - name: Generate coverage summary
         if: always()
-        run: node scripts/generate-coverage-summary.js
+        run: pnpm exec node scripts/generate-coverage-summary.js
 
       - name: Upload coverage report
         if: always()
@@ -195,7 +215,7 @@ jobs:
         run: pnpm nx run-many -t build:prod
 
       - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
-        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+        run: pnpm exec node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
 
   docs-consistency:
     name: Documentation consistency
