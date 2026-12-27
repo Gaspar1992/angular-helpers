@@ -69,6 +69,8 @@ export const EXCLUDED_SECONDARY_ENTRY_POINTS = Object.freeze([
   'security/forms',
   'security/signal-forms',
   'storage/worker',
+  'testing/forms',
+  'testing/router',
   'worker-http/backend',
   'worker-http/crypto',
   'worker-http/esbuild-plugin',

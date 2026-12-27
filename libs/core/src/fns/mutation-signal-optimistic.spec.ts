@@ -221,7 +221,7 @@ describe('mutationSignal optimistic hooks', () => {
     expect(onSettled).not.toHaveBeenCalled();
   });
 
-  it('should skip onMutate and mutationFn in SSR context', async () => {
+  it('should skip onMutate and mutationFn in SSR context when browserOnly is true', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
@@ -229,7 +229,9 @@ describe('mutationSignal optimistic hooks', () => {
     const onMutate = vi.fn(() => ({ prev: 1 }));
     const mutationFn = vi.fn(async (x: number) => x * 2);
 
-    const mutation = TestBed.runInInjectionContext(() => mutationSignal(mutationFn, { onMutate }));
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal(mutationFn, { onMutate, browserOnly: true }),
+    );
 
     expect(await mutation.mutate(5)).toBeUndefined();
     expect(onMutate).not.toHaveBeenCalled();
