@@ -52,7 +52,7 @@ describe('DemoCardComponent', () => {
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Preview', 'TS', 'HTML']);
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual([
       'Preview',
-      'TypeScript',
+      'TS (TypeScript)',
       'HTML',
     ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');

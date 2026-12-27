@@ -150,7 +150,7 @@ describe('CoreDemoComponent', () => {
 
     const tabs = Array.from(card.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
     const previewTab = tabs.find((t) => t.textContent?.trim() === 'Preview')!;
-    const tsTab = tabs.find((t) => t.getAttribute('aria-label') === 'TypeScript')!;
+    const tsTab = tabs.find((t) => t.textContent?.trim() === 'TS')!;
     const htmlTab = tabs.find((t) => t.textContent?.trim() === 'HTML')!;
 
     tsTab.click();

@@ -380,7 +380,7 @@ export class DemoCardComponent {
   protected readonly menuOpen = signal(false);
   protected readonly tabs: ReadonlyArray<{ id: DemoCardTab; label: string; ariaLabel: string }> = [
     { id: 'preview', label: 'Preview', ariaLabel: 'Preview' },
-    { id: 'ts', label: 'TS', ariaLabel: 'TypeScript' },
+    { id: 'ts', label: 'TS', ariaLabel: 'TS (TypeScript)' },
     { id: 'html', label: 'HTML', ariaLabel: 'HTML' },
   ];
 
