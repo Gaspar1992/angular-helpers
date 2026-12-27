@@ -18,4 +18,9 @@ export interface BlogPost {
    * opt out of rendering a package-specific install switcher.
    */
   package?: BlogPostPackage;
+  /**
+   * Optional spotlight card slug (e.g. `'core-router'`, `'openlayers-webgl'`) that
+   * overrides the default package-derived Open Graph / Twitter / JSON-LD image.
+   */
+  spotlightImage?: string;
 }

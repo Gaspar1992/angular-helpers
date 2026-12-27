@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 
 export {
   getPackageSpotlightImage,
+  getSpotlightImageBySlug,
   type SpotlightImageMetadata,
 } from '../config/spotlight-image.config';
 

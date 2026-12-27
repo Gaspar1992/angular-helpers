@@ -3,6 +3,7 @@ title: 'GPU-Accelerated OpenLayers Maps with @angular-helpers/openlayers/webgl'
 publishedAt: '2026-12-24'
 tags: ['openlayers', 'webgl', 'angular', 'gis', 'performance', 'signals']
 package: 'openlayers'
+spotlightImage: 'openlayers-webgl'
 excerpt: 'Render 10,000+ vector features at 60 FPS using OlWebGLVectorLayerComponent from the dedicated @angular-helpers/openlayers/webgl entry point, with clean @defer bundle splitting.'
 ---
 
