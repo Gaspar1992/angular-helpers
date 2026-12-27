@@ -16,6 +16,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import {
   PACKAGES,
@@ -24,10 +25,7 @@ import {
   INJECT_FN_COUNT,
 } from '../apps/web/src/app/core/config/packages.data';
 import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
-import {
-  DOCS_NAV_LIBRARIES,
-  DOCS_NAV_SECTIONS,
-} from '../apps/web/src/app/docs/config/docs-nav.data';
+import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
@@ -46,6 +44,12 @@ import {
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import {
+  API_EXPLORER_META_OUTPUT_PATH,
+  API_EXPLORER_META_REL_PATH,
+  buildApiExplorerMeta,
+  type ApiExplorerDocMeta,
+} from './generate-api-explorer-meta.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -174,10 +178,66 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectWebShare',
     'version',
     'BrowserSupportUtil',
-    'permissionGuard',
-    'createPermissionGuard',
   ]),
-  'browser-web-apis/experimental': new Set(['defaultExperimentalWebApisConfig']),
+  'browser-web-apis/common': new Set([
+    'BrowserApiBaseService',
+    'ConnectionRegistryBaseService',
+    'injectPermissionState',
+    'warnExperimental',
+    'createBrowserSignal',
+    'injectIsBrowser',
+    'BrowserSupportUtil',
+  ]),
+  'browser-web-apis/router': new Set(['permissionGuard', 'createPermissionGuard']),
+  'browser-web-apis/clipboard': new Set([
+    'CopyButtonDirective',
+    'VibrateFeedbackDirective',
+    'FullscreenFocusDirective',
+    'injectWebShare',
+    'injectNotifications',
+    'injectFullscreen',
+  ]),
+  'browser-web-apis/dom': new Set([
+    'injectClickOutside',
+    'injectActiveElement',
+    'injectWindowSize',
+    'injectElementBounding',
+    'injectEventListener',
+    'injectMediaQuery',
+    'injectBreakpoints',
+    'injectPreferredColorScheme',
+    'injectReducedMotion',
+    'injectDocumentTitle',
+    'injectMousePosition',
+    'injectWindowScroll',
+    'injectKeyStroke',
+    'injectMagicKeys',
+    'injectKeyModifier',
+  ]),
+  'browser-web-apis/hardware': new Set(['injectBluetooth', 'injectSerial', 'injectHid']),
+  'browser-web-apis/media': new Set([
+    'VoiceInputDirective',
+    'injectSpeechRecognition',
+    'injectSpeechSynthesis',
+  ]),
+  'browser-web-apis/realtime': new Set([
+    'WebTransportService',
+    'injectWebTransport',
+    'injectBroadcastChannel',
+    'injectServerSentEvents',
+    'injectWebSocket',
+  ]),
+  'browser-web-apis/sensors': new Set([
+    'injectGeolocationResource',
+    'injectDeviceOrientation',
+    'injectDeviceMotion',
+    'injectIdleBatterySaver',
+  ]),
+  'browser-web-apis/experimental': new Set([
+    'defaultExperimentalWebApisConfig',
+    'injectEyeDropper',
+    'injectBarcodeDetector',
+  ]),
   // Internal OpenLayers plumbing, companion services, and secondary interaction/layer components
   'openlayers/controls': new Set([
     'OlRotateControlComponent',
@@ -241,6 +301,32 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'SafeHtmlDirective',
     'WebAuthnService',
   ]),
+  'security/auth': new Set([
+    'WebAuthnService',
+    'injectJwt',
+    'injectWebAuthn',
+    'injectPasswordStrength',
+    'injectHibp',
+  ]),
+  'security/crypto': new Set([
+    'SecureMessageService',
+    'ClipboardUnsupportedError',
+    'injectSensitiveClipboard',
+  ]),
+  'security/regex': new Set(['RegexAnalyzerService', 'RegexWorkerPoolService']),
+  'security/sanitization': new Set([
+    'assessPasswordStrength',
+    'containsScriptInjection',
+    'containsSqlInjectionHints',
+    'isHtmlSafe',
+    'isUrlSafe',
+    'SafeHtmlDirective',
+    'serializeCsp',
+    'parseCsp',
+    'CspPolicyBuilder',
+    'CspService',
+  ]),
+  'security/session': new Set(['SessionIdleService', 'injectSessionIdle', 'injectRateLimiter']),
   // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
   storage: new Set([
     'resolveStorageTransport',
@@ -453,8 +539,8 @@ console.log(`✅ Nav-to-data parity checked across ${DOCS_NAV_LIBRARIES.length} 
 
 // 3. Check inject function consistency (browser-web-apis)
 console.log('⚡ Checking inject function consistency...');
-const browserNav = DOCS_NAV_SECTIONS.find((s) => s.label === 'browser-web-apis');
-const navItems = browserNav?.serviceItems ?? [];
+const browserLib = DOCS_NAV_LIBRARIES.find((lib) => lib.id === 'browser-web-apis');
+const navItems = browserLib?.sections.flatMap((section) => section.items) ?? [];
 
 for (const doc of BROWSER_WEB_APIS_SERVICES) {
   if (doc.fnVersion) {
@@ -499,9 +585,8 @@ const expectedExperimental = [
   'credential-management',
 ];
 
-const browserNavItems = browserNav?.serviceItems ?? [];
 for (const expId of expectedExperimental) {
-  const navItem = browserNavItems.find((item) => {
+  const navItem = navItems.find((item) => {
     const parts = item.route.split('/');
     return parts[parts.length - 1] === expId;
   });
@@ -754,6 +839,74 @@ if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
 }
 
 console.log('✅ README.md / README.es.md parity checked\n');
+
+// 9. Check generated API Explorer metadata index parity
+console.log('🧭 Checking API Explorer generated metadata index...');
+if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
+  assert(
+    false,
+    `Missing generated API Explorer metadata index (${API_EXPLORER_META_REL_PATH}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+    API_EXPLORER_META_REL_PATH,
+  );
+} else {
+  const generatedMod = (await import(pathToFileURL(API_EXPLORER_META_OUTPUT_PATH).href)) as {
+    API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
+  };
+  const actualEntries = generatedMod.API_EXPLORER_DOC_META;
+  const expectedEntries = buildApiExplorerMeta();
+
+  if (!Array.isArray(actualEntries)) {
+    assert(
+      false,
+      `${API_EXPLORER_META_REL_PATH} must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+  } else {
+    assert(
+      actualEntries.length === expectedEntries.length,
+      `API Explorer metadata index has ${actualEntries.length} entries, expected ${expectedEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+
+    const actualByRoute = new Map(actualEntries.map((entry) => [entry.route, entry]));
+    const expectedByRoute = new Map(expectedEntries.map((entry) => [entry.route, entry]));
+
+    for (const expected of expectedEntries) {
+      const actual = actualByRoute.get(expected.route);
+      if (!actual) {
+        assert(
+          false,
+          `API Explorer metadata index is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+        continue;
+      }
+      if (
+        actual.description !== expected.description ||
+        actual.fnName !== expected.fnName ||
+        actual.apiName !== expected.apiName
+      ) {
+        assert(
+          false,
+          `API Explorer metadata index is out of sync for "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+
+    for (const actual of actualEntries) {
+      if (!expectedByRoute.has(actual.route)) {
+        assert(
+          false,
+          `API Explorer metadata index contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+  }
+}
+
+console.log('✅ API Explorer metadata index checked\n');
 
 // Summary
 console.log('='.repeat(50));

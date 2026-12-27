@@ -6,6 +6,7 @@ import { SearchModalComponent } from './search-modal.component';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
+import { AngularVersion, DocsVersionService } from '../../../docs/services/docs-version.service';
 
 describe('SearchModalComponent', () => {
   const isOpen = signal(true);
@@ -233,10 +234,12 @@ describe('SearchModalComponent', () => {
     expect(comp.activeIndex()).toBe(1);
 
     const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     comp.selectActiveResult();
-    expect(navigateSpy).toHaveBeenCalledWith('/demo/storage');
+    expect(navigateSpy).toHaveBeenCalledWith(['/demo/storage'], {
+      queryParamsHandling: 'merge',
+    });
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
     // No-op when results are empty
@@ -537,8 +540,149 @@ describe('SearchModalComponent', () => {
     fixture.componentInstance.selectActiveResult();
     expect(navigateSpy).toHaveBeenCalledWith(['/docs/browser-web-apis/clipboard'], {
       queryParams: { variant: 'fn' },
+      queryParamsHandling: 'merge',
     });
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides v22-only packages in v21 filter chips and quick-jump cards, and resets unavailable selectedPackage', () => {
+    const versionService = TestBed.inject(DocsVersionService);
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    // Select yjs while in v22
+    comp.selectPackage('yjs');
+    expect(comp.selectedPackage()).toBe('yjs');
+
+    // Switch to v21 -> yjs/testing chips disappear and selectedPackage resets to 'all'
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const pkgGroup = el.querySelector('[data-testid="search-package-filters"]');
+    // All Packages + 7 v21 packages = 8 pills
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(8);
+    expect(el.querySelector('[data-testid="search-pkg-yjs"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-pkg-testing"]')).toBeNull();
+    expect(comp.selectedPackage()).toBe('all');
+
+    // Selecting a v21-supported package stays selected
+    comp.selectPackage('storage');
+    expect(comp.selectedPackage()).toBe('storage');
+
+    // Quick-jump package links on zero-result query show only 7 v21 packages
+    results.set([]);
+    query.set('zzzz-unmatched-v21');
+    settledQuery.set('zzzz-unmatched-v21');
+    fixture.detectChanges();
+
+    const packageLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
+    );
+    expect(packageLinks.length).toBe(7);
+    expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/yjs'))).toBe(false);
+    expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/testing'))).toBe(
+      false,
+    );
+  });
+
+  it('preserves ?v=21 across search results, quick-jump links, recent history, and footer links', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    results.set([
+      {
+        id: 'fn:storage:inject-storage-signal',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        title: 'injectStorageSignal()',
+        description: 'Reactive storage signal',
+        url: '/docs/storage/inject-storage-signal',
+        queryParams: { variant: 'fn' },
+        icon: '💾',
+      },
+    ]);
+    query.set('storage');
+    settledQuery.set('storage');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const resultLink = el.querySelector('a[role="option"]') as HTMLAnchorElement;
+    expect(resultLink.getAttribute('href')).toBe(
+      '/docs/storage/inject-storage-signal?v=21&variant=fn',
+    );
+
+    const footerApiLink = el.querySelector(
+      '[data-testid="search-modal-api-explorer-link"]',
+    ) as HTMLAnchorElement;
+    expect(footerApiLink.getAttribute('href')).toBe('/docs/api?v=21');
+
+    const footerDocsLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="search-modal-full-docs-link"]',
+    );
+    expect(footerDocsLink?.getAttribute('href')).toBe('/docs?v=21');
+
+    // Quick-jump package links preserve ?v=21
+    results.set([]);
+    query.set('zzzz-empty');
+    settledQuery.set('zzzz-empty');
+    fixture.detectChanges();
+
+    const quickJumpLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
+    );
+    expect(quickJumpLinks.length).toBe(7);
+    expect(quickJumpLinks.every((a) => a.getAttribute('href')?.includes('v=21'))).toBe(true);
+  });
+
+  it('preserves ?v=21 on recent history links', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SearchModalComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen: signal(true),
+            query: signal(''),
+            searching: signal(false),
+            settledQuery: signal(''),
+            results: signal([]),
+            close: closeSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+            clear: vi.fn(),
+          },
+        },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            historyItems: signal([{ label: 'Storage', route: '/docs/storage' }]),
+            clearHistory: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const historyLink = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a'),
+    ).find((a) => a.textContent?.includes('/docs/storage'));
+    expect(historyLink?.getAttribute('href')).toBe('/docs/storage?v=21');
   });
 
   it('applies a visible 2px focus-within outline on the search input container', () => {
@@ -552,5 +696,75 @@ describe('SearchModalComponent', () => {
     expect(inputContainer.className).toContain('focus-within:outline-2');
     expect(inputContainer.className).toContain('focus-within:outline-offset-2');
     expect(inputContainer.className).toContain('focus-within:outline-primary');
+  });
+
+  it('bounds modal height to the viewport with pinned header/footer and flexible results container', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    const modalCard = el.querySelector('[data-testid="search-modal-card"]') as HTMLElement;
+    const header = el.querySelector('[data-testid="search-modal-header"]') as HTMLElement;
+    const resultsContainer = el.querySelector(
+      '[data-testid="search-results-container"]',
+    ) as HTMLElement;
+    const footer = el.querySelector('[data-testid="search-modal-footer"]') as HTMLElement;
+
+    expect(dialog.className).toContain('overflow-y-auto');
+    expect(dialog.className).toContain('py-4');
+    expect(modalCard.className).toContain('search-modal-card');
+    expect(modalCard.className).toContain('flex-col');
+    expect(header.className).toContain('shrink-0');
+    expect(footer.className).toContain('shrink-0');
+
+    expect(resultsContainer.className).toContain('flex-1');
+    expect(resultsContainer.className).toContain('min-h-0');
+    expect(resultsContainer.className).toContain('overflow-y-auto');
+    expect(resultsContainer.className).not.toContain('max-h-[430px]');
+  });
+
+  it('renders category and package filter chips in single-row horizontally scrollable strips', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryGroup = el.querySelector(
+      '[data-testid="search-category-filters"]',
+    ) as HTMLElement;
+    const packageGroup = el.querySelector('[data-testid="search-package-filters"]') as HTMLElement;
+
+    for (const group of [categoryGroup, packageGroup]) {
+      expect(group).toBeTruthy();
+      expect(group.className).toContain('flex-nowrap');
+      expect(group.className).toContain('overflow-x-auto');
+      expect(group.className).toContain('no-scrollbar');
+      expect(group.className).not.toContain('flex-wrap');
+    }
+
+    const categoryButtons = Array.from(categoryGroup.querySelectorAll('button'));
+    const packageButtons = Array.from(packageGroup.querySelectorAll('button'));
+    expect(categoryButtons.length).toBe(6);
+    expect(packageButtons.length).toBe(10);
+    expect(categoryButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
+    expect(packageButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
+  });
+
+  it('keeps footer links non-wrapping for narrow mobile viewports', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const apiExplorerLink = el.querySelector(
+      '[data-testid="search-modal-api-explorer-link"]',
+    ) as HTMLElement;
+    const fullDocsLink = el.querySelector(
+      '[data-testid="search-modal-full-docs-link"]',
+    ) as HTMLElement;
+
+    expect(apiExplorerLink.className).toContain('whitespace-nowrap');
+    expect(fullDocsLink.className).toContain('whitespace-nowrap');
+    expect(fullDocsLink.textContent).toContain('Full Docs');
+    expect(fullDocsLink.textContent).toContain('Full Documentation');
   });
 });

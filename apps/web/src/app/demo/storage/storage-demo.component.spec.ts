@@ -4,6 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { StorageDemoComponent } from './storage-demo.component';
+import {
+  STORAGE_DEMO_CRYPTO_OPTIONS,
+  type StorageCryptoState,
+} from './widgets/storage-crypto-widget.component';
+import {
+  StorageSyncWidgetComponent,
+  type StorageSyncState,
+} from './widgets/storage-sync-widget.component';
+import type { StorageBenchmarkState } from './widgets/storage-benchmark-widget.component';
+import type { StorageEntitiesState } from './widgets/storage-entities-widget.component';
+import type { StorageToonState } from './widgets/storage-toon-widget.component';
 
 function createFakeIndexedDb() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
@@ -225,19 +236,17 @@ describe('StorageDemoComponent', () => {
     const { fixture, workerTransport } = setup({ workerWrite });
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
-      cryptoModel: { set(v: string): void };
-      onEncrypt(): Promise<void>;
-      onDecrypt(): Promise<void>;
+      cryptoState: StorageCryptoState;
       clearLogs(): void;
     };
 
-    component.cryptoModel.set('Top secret payload');
+    component.cryptoState.cryptoModel.set('Top secret payload');
     fixture.detectChanges();
 
     const encryptBtn = el.querySelector('[data-testid="crypto-encrypt-btn"]') as HTMLButtonElement;
     const decryptBtn = el.querySelector('[data-testid="crypto-decrypt-btn"]') as HTMLButtonElement;
 
-    const encryptPromise = component.onEncrypt();
+    const encryptPromise = component.cryptoState.onEncrypt();
     fixture.detectChanges();
 
     expect(encryptBtn.disabled).toBe(true);
@@ -253,7 +262,7 @@ describe('StorageDemoComponent', () => {
 
     // Trigger encrypt failure and retry
     workerTransport.write.mockRejectedValueOnce(new Error('Worker write crashed'));
-    await component.onEncrypt();
+    await component.cryptoState.onEncrypt();
     fixture.detectChanges();
 
     let errorBanner = el.querySelector('[data-testid="crypto-error-banner"]');
@@ -271,7 +280,7 @@ describe('StorageDemoComponent', () => {
 
     // Trigger decrypt failure and retry
     workerTransport.read.mockRejectedValueOnce(new Error('Ciphertext corrupted'));
-    await component.onDecrypt();
+    await component.cryptoState.onDecrypt();
     fixture.detectChanges();
 
     errorBanner = el.querySelector('[data-testid="crypto-error-banner"]');
@@ -296,7 +305,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
     };
 
     component.setTab('toon');
@@ -310,14 +319,14 @@ describe('StorageDemoComponent', () => {
     expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeTruthy();
 
     // Simple primitive / small JSON object
-    component.toonModel.set('{"a":1}');
+    component.toonState.toonModel.set('{"a":1}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeNull();
 
     // Enter invalid JSON
-    component.toonModel.set('{ invalid json');
+    component.toonState.toonModel.set('{ invalid json');
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="toon-parse-error"]')?.getAttribute('role')).toBe(
@@ -331,7 +340,7 @@ describe('StorageDemoComponent', () => {
     );
 
     // Empty input also marks metrics unavailable
-    component.toonModel.set('   ');
+    component.toonState.toonModel.set('   ');
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="toon-parse-error"]')).toBeTruthy();
 
@@ -343,10 +352,9 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       jsonBytes(): number;
       toonBytes(): number;
-      toonRatio(): number;
       savingPercent(): number;
     };
 
@@ -358,7 +366,7 @@ describe('StorageDemoComponent', () => {
     const encoder = new TextEncoder();
 
     const flatPayload = { a: 1, b: 2 };
-    component.toonModel.set(JSON.stringify(flatPayload));
+    component.toonState.toonModel.set(JSON.stringify(flatPayload));
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -376,7 +384,7 @@ describe('StorageDemoComponent', () => {
         { id: 4, name: 'Margaret Hamilton', role: 'Director', active: true },
       ],
     };
-    component.toonModel.set(JSON.stringify(tabularPayload));
+    component.toonState.toonModel.set(JSON.stringify(tabularPayload));
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -395,12 +403,12 @@ describe('StorageDemoComponent', () => {
       'serializeToon',
     ).mockResolvedValueOnce('overhead: true\nextra_padding: "larger than json"');
 
-    component.toonModel.set('{"x":1}');
+    component.toonState.toonModel.set('{"x":1}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
 
-    expect(component.toonRatio()).toBeGreaterThan(100);
+    expect(component.toonState.toonRatio()).toBeGreaterThan(100);
     expect(component.savingPercent()).toBeLessThan(0);
     expect(el.querySelector('[data-testid="toon-overhead-card"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="toon-savings-card"]')).toBeNull();
@@ -412,7 +420,7 @@ describe('StorageDemoComponent', () => {
     const { fixture } = setup();
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       jsonBytes(): number;
       toonBytes(): number;
       serializeToon(data: unknown): Promise<string>;
@@ -439,10 +447,10 @@ describe('StorageDemoComponent', () => {
           }),
       );
 
-    component.toonModel.set('{"first":"slow-payload"}');
+    component.toonState.toonModel.set('{"first":"slow-payload"}');
     fixture.detectChanges();
 
-    component.toonModel.set('{"second":"fast"}');
+    component.toonState.toonModel.set('{"second":"fast"}');
     fixture.detectChanges();
 
     expect(spy).toHaveBeenCalledTimes(2);
@@ -473,7 +481,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      toonModel: { set(v: string): void };
+      toonState: StorageToonState;
       serializeToon(data: unknown): Promise<string>;
     };
 
@@ -483,7 +491,7 @@ describe('StorageDemoComponent', () => {
 
     vi.spyOn(component, 'serializeToon').mockImplementation(async (data) => JSON.stringify(data));
 
-    component.toonModel.set('{"fallback":true,"items":[1,2,3]}');
+    component.toonState.toonModel.set('{"fallback":true,"items":[1,2,3]}');
     fixture.detectChanges();
     await flushAsync();
     fixture.detectChanges();
@@ -508,17 +516,7 @@ describe('StorageDemoComponent', () => {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
       clearDirectEntries(): Promise<void>;
       generateDirectEntries(): Promise<void>;
-      addSampleTasks(): void;
-      addTask(): void;
-      taskModel: {
-        set(v: {
-          id: string;
-          title: string;
-          category: string;
-          priority: 'low' | 'medium' | 'high';
-          completed: boolean;
-        }): void;
-      };
+      entitiesState: StorageEntitiesState;
       selectTaskForTelemetry(id: string): void;
       toggleTaskCompletion(task: {
         id: string;
@@ -563,15 +561,15 @@ describe('StorageDemoComponent', () => {
     });
 
     // Entity store operations
-    component.addSampleTasks();
-    component.taskModel.set({
+    component.entitiesState.addSampleTasks();
+    component.entitiesState.taskModel.set({
       id: 'task_custom',
       title: 'Custom Task',
       category: 'Work',
       priority: 'high',
       completed: false,
     });
-    component.addTask();
+    component.entitiesState.addTask();
     component.selectTaskForTelemetry('task_custom');
     component.toggleTaskCompletion({
       id: 'task_custom',
@@ -597,8 +595,8 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      saveProfile(): Promise<void>;
-      runBenchmark(): Promise<void>;
+      syncState: StorageSyncState;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
@@ -616,7 +614,7 @@ describe('StorageDemoComponent', () => {
 
     // Sync event and save profile
     triggerSync({ name: 'Grace', role: 'Lead', avatarColor: '#3b82f6' });
-    await component.saveProfile();
+    await component.syncState.saveProfile();
     expect(workerTransport.write).toHaveBeenCalledWith('user_profile', {
       name: 'Grace',
       role: 'Lead',
@@ -624,11 +622,11 @@ describe('StorageDemoComponent', () => {
     });
 
     workerTransport.write.mockRejectedValueOnce(new Error('Save failed'));
-    await component.saveProfile();
+    await component.syncState.saveProfile();
 
     // Benchmark tab
     expect(component.getEnginePercent('indexeddb')).toBe(0);
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
     expect(component.getEnginePercent('local')).toBeGreaterThan(0);
 
@@ -660,7 +658,7 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
@@ -669,7 +667,7 @@ describe('StorageDemoComponent', () => {
 
     expect(el.textContent).not.toContain('LocalStorage (Simulated)');
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-value-indexeddb"]')?.textContent).toContain(
@@ -709,14 +707,14 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       getEnginePercent(engine: 'indexeddb' | 'cacheapi' | 'local'): number;
     };
 
     component.setTab('benchmark');
     fixture.detectChanges();
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-unavailable-indexeddb"]')?.textContent).toBe(
@@ -764,13 +762,13 @@ describe('StorageDemoComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const component = fixture.componentInstance as unknown as {
       setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
     };
 
     component.setTab('benchmark');
     fixture.detectChanges();
 
-    await component.runBenchmark();
+    await component.benchmarkState.runBenchmark();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="benchmark-unavailable-cacheapi"]')?.textContent).toBe(
@@ -819,11 +817,11 @@ describe('StorageDemoComponent', () => {
 
     const { fixture } = setup();
     const component = fixture.componentInstance as unknown as {
-      runBenchmark(): Promise<void>;
+      benchmarkState: StorageBenchmarkState;
       benchmarkResults(): unknown;
     };
 
-    const runPromise = component.runBenchmark();
+    const runPromise = component.benchmarkState.runBenchmark();
     await flushAsync(2);
 
     fixture.destroy();
@@ -869,5 +867,259 @@ describe('StorageDemoComponent', () => {
       expect(card?.querySelectorAll('h2').length).toBe(1);
     }
     fixture.destroy();
+  });
+
+  it('passes AES-GCM encryption options to worker transport, renders encrypted badge/preview, and restores plaintext on decrypt', async () => {
+    const workerWrite = vi.fn().mockResolvedValue(undefined);
+    const workerRead = vi.fn().mockResolvedValue('Classified launch codes');
+    const { fixture, workerTransport } = setup({ workerWrite, workerRead });
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      cryptoState: StorageCryptoState;
+    };
+
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
+
+    component.cryptoState.cryptoModel.set('Classified launch codes');
+    fixture.detectChanges();
+
+    await component.cryptoState.onEncrypt();
+    fixture.detectChanges();
+
+    expect(workerTransport.write).toHaveBeenCalledWith(
+      'secure_msg',
+      'Classified launch codes',
+      STORAGE_DEMO_CRYPTO_OPTIONS,
+    );
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')?.textContent).toContain(
+      'Encrypted (AES-GCM)',
+    );
+    const preview = el.querySelector('[data-testid="crypto-ciphertext-preview"]');
+    expect(preview?.textContent).toContain('AES-GCM');
+    expect(preview?.textContent).toContain('Stored encrypted in IndexedDB');
+    expect(el.querySelector('#crypto-input')).toBeNull();
+
+    await component.cryptoState.onDecrypt();
+    fixture.detectChanges();
+
+    expect(workerTransport.read).toHaveBeenCalledWith('secure_msg', STORAGE_DEMO_CRYPTO_OPTIONS);
+    expect(component.cryptoState.cryptoModel()).toBe('Classified launch codes');
+    expect(el.querySelector('[data-testid="crypto-encrypted-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="crypto-ciphertext-preview"]')).toBeNull();
+    expect(el.querySelector('#crypto-input')).toBeTruthy();
+
+    fixture.destroy();
+  });
+
+  it('resets selectedTaskId, hides Live Granular Signal Telemetry, and shows toast when clicking Clear Store', () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      entitiesState: StorageEntitiesState;
+      toasterAlert(): { show: boolean; message: string } | null;
+    };
+
+    component.setTab('entities');
+    component.entitiesState.addSampleTasks();
+    component.entitiesState.selectTaskForTelemetry('task_sample_1');
+    fixture.detectChanges();
+
+    expect(component.entitiesState.selectedTaskId()).toBe('task_sample_1');
+    expect(el.textContent).toContain('Live Granular Signal Telemetry');
+
+    const clearBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Clear Store'),
+    ) as HTMLButtonElement;
+    expect(clearBtn).toBeTruthy();
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(component.entitiesState.selectedTaskId()).toBeNull();
+    expect(el.textContent).not.toContain('Live Granular Signal Telemetry');
+    expect(component.toasterAlert()).toEqual({
+      show: true,
+      message: 'Entity Store cleared.',
+    });
+
+    fixture.destroy();
+  });
+
+  it('shows inline success and error status banners in standalone StorageSyncWidgetComponent without [state] input', async () => {
+    const workerWrite = vi.fn().mockResolvedValue(undefined);
+    const workerRead = vi.fn().mockResolvedValue({
+      name: 'Linus',
+      role: 'Kernel Maintainer',
+      avatarColor: '#3b82f6',
+    });
+
+    TestBed.overrideProvider(WorkerStorageTransport, {
+      useValue: {
+        write: workerWrite,
+        read: workerRead,
+        onChange: vi.fn(() => () => undefined),
+      },
+    });
+
+    const fixture = TestBed.createComponent(StorageSyncWidgetComponent);
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="sync-status-banner"]')).toBeNull();
+
+    const submitBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Save in Worker'),
+    ) as HTMLButtonElement;
+    expect(submitBtn).toBeTruthy();
+    submitBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    let banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner).toBeTruthy();
+    expect(banner?.getAttribute('role')).toBe('status');
+    expect(banner?.textContent).toContain('Your profile was successfully saved in IndexedDB.');
+
+    // Failure case shows alert banner with Retry
+    workerWrite.mockRejectedValueOnce(new Error('Worker channel disconnected'));
+    submitBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('Worker channel disconnected');
+
+    // Retry succeeds
+    workerWrite.mockResolvedValueOnce(undefined);
+    const retryBtn = Array.from(banner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('status');
+
+    // Dismiss clears banner
+    const dismissBtn = banner?.querySelector('button[aria-label="Dismiss message"]') as
+      | HTMLButtonElement
+      | undefined;
+    dismissBtn?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="sync-status-banner"]')).toBeNull();
+
+    fixture.destroy();
+  });
+
+  it('renders horizontal tab scroll cues, updates via ResizeObserver, and scrolls active tab into view', () => {
+    const originalResizeObserver = globalThis.ResizeObserver;
+    const observers: Array<{
+      callback: ResizeObserverCallback;
+      observed: Element[];
+      disconnect: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockResizeObserver {
+      private readonly record: {
+        callback: ResizeObserverCallback;
+        observed: Element[];
+        disconnect: ReturnType<typeof vi.fn>;
+      };
+
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { callback: cb, observed: [], disconnect: vi.fn() };
+        observers.push(this.record);
+      }
+
+      observe(target: Element): void {
+        this.record.observed.push(target);
+      }
+
+      unobserve(): void {
+        // no-op
+      }
+
+      disconnect(): void {
+        this.record.disconnect();
+      }
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { fixture } = setup();
+      const el = fixture.nativeElement as HTMLElement;
+      const tablist = el.querySelector<HTMLElement>('nav[role="tablist"]');
+      expect(tablist).toBeTruthy();
+
+      const setMetrics = (clientWidth: number, scrollWidth: number, scrollLeft: number) => {
+        Object.defineProperty(tablist!, 'clientWidth', { configurable: true, value: clientWidth });
+        Object.defineProperty(tablist!, 'scrollWidth', { configurable: true, value: scrollWidth });
+        Object.defineProperty(tablist!, 'scrollLeft', {
+          configurable: true,
+          writable: true,
+          value: scrollLeft,
+        });
+      };
+
+      // Overflow at scroll start -> only right cue visible
+      setMetrics(360, 780, 0);
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
+      const rightCue = el.querySelector('[data-testid="tab-scroll-cue-right"]');
+      expect(rightCue).toBeTruthy();
+      expect(rightCue?.getAttribute('aria-hidden')).toBe('true');
+
+      // Mid-scroll -> both cues visible
+      tablist!.scrollLeft = 180;
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+
+      // End of scroll -> only left cue visible
+      tablist!.scrollLeft = 419.5;
+      tablist!.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+
+      // Resize to desktop where all tabs fit -> ResizeObserver hides both cues
+      expect(observers.length).toBeGreaterThan(0);
+      setMetrics(900, 780, 0);
+      observers[0].callback([], {} as ResizeObserver);
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+
+      // Clicking a tab scrolls it smoothly into view
+      const entitiesTab = el.querySelector<HTMLButtonElement>('#storage-tab-entities');
+      const scrollSpy = vi.fn();
+      entitiesTab!.scrollIntoView = scrollSpy;
+      entitiesTab!.click();
+      fixture.detectChanges();
+
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      fixture.destroy();
+      expect(observers[0].disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalResizeObserver === undefined) {
+        delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+      } else {
+        globalThis.ResizeObserver = originalResizeObserver;
+      }
+    }
   });
 });

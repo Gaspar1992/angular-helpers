@@ -1,5 +1,5 @@
 import { PACKAGES, SERVICE_COUNT, type PackageInfo } from '../../core/config/packages.data';
-import { getPackageSpotlightImage } from '../../core/services/seo.service';
+import { getPackageSpotlightImage } from '../../core/config/spotlight-image.config';
 
 export interface DemoSubSection {
   readonly path: string;

@@ -24,6 +24,10 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Prerender,
   },
   {
+    path: 'docs/getting-started',
+    renderMode: RenderMode.Prerender,
+  },
+  {
     path: 'docs/api',
     renderMode: RenderMode.Prerender,
   },
