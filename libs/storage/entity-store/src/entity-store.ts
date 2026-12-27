@@ -1,22 +1,32 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
   signal,
   computed,
   inject,
   DestroyRef,
   Injector,
+  PLATFORM_ID,
   runInInjectionContext,
   type Signal,
   type WritableSignal,
   assertInInjectionContext,
 } from '@angular/core';
 import {
+  applyStorageKeyPrefix,
+  decodeFromTransport,
+  encodeForTransport,
   resolveStorageLogger,
   resolveStorageTransport,
+  shouldEnableCrossTabSync,
+  toTransportOptions,
   type EntityPatch,
   type EntityStoreOptions,
   type EntityUpdate,
-  type StorageSignalOptions,
 } from '@angular-helpers/storage';
+import type {
+  StorageSignalOptions as WorkerStorageSignalOptions,
+  StorageTransport,
+} from '@angular-helpers/storage/worker';
 
 export interface InjectEntityStoreOptions {
   injector?: Injector;
@@ -69,13 +79,12 @@ export class EntityStore<Id, Entity> {
   private readonly _dirtyIds = new Set<Id>();
   private readonly _deletedIds = new Set<Id>();
   private _clearedDuringRestore = false;
+  private _receivedRemoteChangeDuringRestore = false;
   private _isRestoring = false;
   private _destroyed = false;
   private _pendingPersist: Promise<void> | null = null;
-  private readonly _transport = resolveStorageTransport({
-    ssrInMemory: true,
-    allowOutsideInjectionContext: true,
-  });
+  private _unsubscribeOnChange: (() => void) | null = null;
+  private readonly _transport: StorageTransport | undefined;
   private readonly _logger = resolveStorageLogger();
 
   constructor(private readonly options: EntityStoreOptions<Id, Entity>) {
@@ -86,16 +95,31 @@ export class EntityStore<Id, Entity> {
     try {
       const destroyRef = inject(DestroyRef, { optional: true });
       destroyRef?.onDestroy(() => {
-        this._destroyed = true;
-        this._pendingPersist = null;
+        this.destroy();
       });
     } catch {
       // Usable outside an Angular injection context without automatic DestroyRef teardown
     }
 
     if (options.persistKey) {
-      this.initPersistence(options.persistKey);
+      this._transport = resolveStorageTransport({
+        ssrInMemory: true,
+        allowOutsideInjectionContext: true,
+      });
+      this.initPersistence(options.persistKey, this.detectIsBrowser());
     }
+  }
+
+  /**
+   * Tears down active storage listeners and cancels pending persistence writes.
+   * Invoked automatically via `DestroyRef` when created in an Angular injection context.
+   */
+  destroy(): void {
+    if (this._destroyed) return;
+    this._destroyed = true;
+    this._pendingPersist = null;
+    this._unsubscribeOnChange?.();
+    this._unsubscribeOnChange = null;
   }
 
   /**
@@ -455,40 +479,218 @@ export class EntityStore<Id, Entity> {
 
   // --- L2 Persistence Auxiliaries ---
 
-  private initPersistence(key: string): void {
+  private detectIsBrowser(): boolean {
+    try {
+      const platformId = inject(PLATFORM_ID, { optional: true });
+      if (platformId !== null) {
+        return isPlatformBrowser(platformId);
+      }
+    } catch {
+      // Outside injection context; fall back to global window check
+    }
+    return typeof window !== 'undefined';
+  }
+
+  private getTransportOptions(): WorkerStorageSignalOptions<unknown> | undefined {
+    const storageOpts = this.options.storageOptions;
+    if (!storageOpts) {
+      return undefined;
+    }
+    return toTransportOptions(storageOpts as unknown as WorkerStorageSignalOptions<unknown>);
+  }
+
+  private filterValidEntities(
+    items: readonly unknown[],
+    prefixedKey: string,
+  ): { validData: Entity[]; hadInvalid: boolean } {
+    const validator = this.options.storageOptions?.validator;
+    if (!validator) {
+      return { validData: items as Entity[], hadInvalid: false };
+    }
+
+    const validData = items.filter((item): item is Entity => {
+      const isValid = validator(item);
+      if (!isValid) {
+        this._logger.warn(
+          `[EntityStore] Schema drift detected for item in store: ${prefixedKey}. Filtering out.`,
+        );
+      }
+      return isValid;
+    });
+
+    return { validData, hadInvalid: validData.length !== items.length };
+  }
+
+  private reconcileIncomingChange(raw: unknown, prefixedKey: string): void {
+    if (this._destroyed) return;
+
+    const storageOpts = this.options.storageOptions;
+
+    if (raw === undefined) {
+      this._error.set(null);
+      if (this._isRestoring) {
+        this._receivedRemoteChangeDuringRestore = true;
+        if (this._clearedDuringRestore) {
+          return;
+        }
+        let changed = false;
+        for (const id of Array.from(this._rawMap.keys())) {
+          if (this._dirtyIds.has(id)) continue;
+          this._rawMap.delete(id);
+          changed = true;
+          const sig = this._entitySignals.get(id);
+          if (sig) {
+            sig.set(undefined);
+            this._entitySignals.delete(id);
+            this.detachSignal(id, sig);
+          }
+        }
+        if (changed) {
+          this._version.update((v) => v + 1);
+        }
+        return;
+      }
+
+      if (this._rawMap.size === 0 && this._entitySignals.size === 0) {
+        return;
+      }
+
+      this._rawMap.clear();
+      for (const [id, sig] of this._entitySignals.entries()) {
+        sig.set(undefined);
+        this.detachSignal(id, sig);
+      }
+      this._entitySignals.clear();
+      this._version.update((v) => v + 1);
+      return;
+    }
+
+    let decoded: Entity[];
+    try {
+      decoded = decodeFromTransport<Entity[]>(raw, storageOpts?.serializer);
+    } catch (err) {
+      const errorObj = err instanceof Error ? err : new Error(String(err));
+      this._error.set(errorObj);
+      this._logger.warn(
+        `[EntityStore] Failed to decode cross-tab payload for store: ${prefixedKey}.`,
+      );
+      return;
+    }
+
+    if (!Array.isArray(decoded)) {
+      this._logger.warn(
+        `[EntityStore] Invalid cross-tab payload for store: ${prefixedKey}. Expected an array.`,
+      );
+      return;
+    }
+
+    const { validData } = this.filterValidEntities(decoded, prefixedKey);
+    this._error.set(null);
+
+    const nextEntries = new Map<Id, Entity>();
+    for (const entity of validData) {
+      const id = this._idResolver(entity);
+      nextEntries.set(id, Object.freeze({ ...entity }));
+    }
+
+    if (this._isRestoring) {
+      this._receivedRemoteChangeDuringRestore = true;
+      if (this._clearedDuringRestore) {
+        return;
+      }
+
+      let changed = false;
+      for (const id of Array.from(this._rawMap.keys())) {
+        if (this._dirtyIds.has(id) || nextEntries.has(id)) continue;
+        this._rawMap.delete(id);
+        changed = true;
+        const sig = this._entitySignals.get(id);
+        if (sig) {
+          sig.set(undefined);
+          this._entitySignals.delete(id);
+          this.detachSignal(id, sig);
+        }
+      }
+
+      for (const [id, secureEntity] of nextEntries.entries()) {
+        if (this._dirtyIds.has(id) || this._deletedIds.has(id)) {
+          continue;
+        }
+        this._rawMap.set(id, secureEntity);
+        changed = true;
+        const sig = this.getOrPromoteSignal(id);
+        if (sig) {
+          sig.set(secureEntity);
+        }
+      }
+
+      if (changed) {
+        this._version.update((v) => v + 1);
+      }
+      return;
+    }
+
+    for (const [id, sig] of Array.from(this._entitySignals.entries())) {
+      if (!nextEntries.has(id)) {
+        sig.set(undefined);
+        this._entitySignals.delete(id);
+        this.detachSignal(id, sig);
+      }
+    }
+
+    this._rawMap.clear();
+    for (const [id, secureEntity] of nextEntries.entries()) {
+      this._rawMap.set(id, secureEntity);
+      const sig = this.getOrPromoteSignal(id);
+      if (sig) {
+        sig.set(secureEntity);
+      }
+    }
+
+    this._version.update((v) => v + 1);
+  }
+
+  private initPersistence(key: string, isBrowser: boolean): void {
+    const transport = this._transport;
+    if (!transport) return;
+
     this._isRestoring = true;
     this._isLoading.set(true);
     this._isHydrated.set(false);
     this._error.set(null);
 
-    const storageOpts = this.options.storageOptions as StorageSignalOptions<Entity> | undefined;
+    const storageOpts = this.options.storageOptions;
+    const prefixedKey = applyStorageKeyPrefix(key, storageOpts?.prefix);
+    const transportOpts = this.getTransportOptions();
     let needsRepair = false;
 
-    this._transport
-      .read<Entity[]>(key, storageOpts)
-      .then((data) => {
+    if (
+      shouldEnableCrossTabSync(storageOpts?.storageType, storageOpts?.crossTabSync, isBrowser) &&
+      transport.onChange
+    ) {
+      this._unsubscribeOnChange = transport.onChange<unknown>(
+        prefixedKey,
+        (raw) => this.reconcileIncomingChange(raw, prefixedKey),
+        transportOpts,
+      );
+    }
+
+    transport
+      .read<unknown>(prefixedKey, transportOpts)
+      .then((raw) => {
         if (this._destroyed) return;
 
         this._error.set(null);
 
-        if (data && Array.isArray(data)) {
-          let validData = data;
-          if (storageOpts?.validator) {
-            const validator = storageOpts.validator;
-            validData = data.filter((item): item is Entity => {
-              const isValid = validator(item);
-              if (!isValid) {
-                this._logger.warn(
-                  `[EntityStore] Schema drift detected for item in store: ${key}. Filtering out.`,
-                );
-              }
-              return isValid;
-            });
-            needsRepair = validData.length !== data.length;
-          }
+        if (raw !== undefined) {
+          const data = decodeFromTransport<Entity[]>(raw, storageOpts?.serializer);
+          if (Array.isArray(data)) {
+            const { validData, hadInvalid } = this.filterValidEntities(data, prefixedKey);
+            needsRepair = hadInvalid;
 
-          if (!this._clearedDuringRestore) {
-            this.applyHydratedEntities(validData);
+            if (!this._clearedDuringRestore && !this._receivedRemoteChangeDuringRestore) {
+              this.applyHydratedEntities(validData);
+            }
           }
         }
       })
@@ -507,6 +709,7 @@ export class EntityStore<Id, Entity> {
         this._dirtyIds.clear();
         this._deletedIds.clear();
         this._clearedDuringRestore = false;
+        this._receivedRemoteChangeDuringRestore = false;
         this._isRestoring = false;
         this._isLoading.set(false);
         this._isHydrated.set(true);
@@ -518,7 +721,13 @@ export class EntityStore<Id, Entity> {
   }
 
   private triggerPersist(): void {
-    if (this._destroyed || this._isRestoring || !this.options.persistKey || this._pendingPersist) {
+    if (
+      this._destroyed ||
+      this._isRestoring ||
+      !this.options.persistKey ||
+      !this._transport ||
+      this._pendingPersist
+    ) {
       return;
     }
 
@@ -527,13 +736,15 @@ export class EntityStore<Id, Entity> {
       if (this._pendingPersist === pending) {
         this._pendingPersist = null;
       }
-      if (this._destroyed || !this.options.persistKey) return;
+      if (this._destroyed || !this.options.persistKey || !this._transport) return;
 
-      const persistKey = this.options.persistKey;
-      const storageOpts = this.options.storageOptions as StorageSignalOptions<Entity> | undefined;
+      const storageOpts = this.options.storageOptions;
+      const prefixedKey = applyStorageKeyPrefix(this.options.persistKey, storageOpts?.prefix);
+      const transportOpts = this.getTransportOptions();
+      const payload = encodeForTransport(this.list(), storageOpts?.serializer);
 
       this._transport
-        .write(persistKey, this.list(), storageOpts)
+        .write(prefixedKey, payload, transportOpts)
         .then(() => {
           if (!this._destroyed) {
             this._error.set(null);
