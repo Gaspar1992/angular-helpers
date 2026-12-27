@@ -26,6 +26,7 @@
         "{workspaceRoot}/vite.config.ts",
         "{projectRoot}/src/workers/**/*",
         "{projectRoot}/src/app/docs/data/**/*",
+        "{projectRoot}/src/app/demo/worker-http-benchmark/services/benchmark-workload.ts",
         "{workspaceRoot}/libs/security/src/workers/**/*",
         "^production",
         "!{projectRoot}/public/assets/workers/**/*"

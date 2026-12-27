@@ -49,10 +49,15 @@ export interface EntityPatch<Id, Entity> {
   changes: Partial<Entity>;
 }
 
+export interface EntityStoreStorageOptions<Entity> extends Omit<
+  StorageSignalOptions<Entity>,
+  'serializer' | 'mergeDefaults' | 'removeOnNull' | 'injector'
+> {
+  serializer?: 'json' | 'toon' | StorageSerializer<Entity[]>;
+}
+
 export interface EntityStoreOptions<Id, Entity> {
   idKey: EntityIdKey<Entity, Id> | ((entity: Entity) => Id);
   persistKey?: string;
-  storageOptions?: Omit<StorageSignalOptions<Entity>, 'serializer'> & {
-    serializer?: 'json' | 'toon';
-  };
+  storageOptions?: EntityStoreStorageOptions<Entity>;
 }

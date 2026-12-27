@@ -21,6 +21,7 @@ import {
   type HighlightSegment,
 } from '../../../core/search/search-utils';
 import { PACKAGES } from '../../../core/config/packages.data';
+import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
@@ -54,9 +55,6 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 @Component({
   selector: 'app-search-modal',
   imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
-  host: {
-    '(window:keydown)': 'onWindowKeydown($event)',
-  },
   template: `
     @if (search.isOpen()) {
       @let results = filteredResults();
@@ -70,7 +68,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
         aria-modal="true"
         aria-labelledby="search-modal-title"
       >
-        <!-- Backdrop -->
+        <!-- Backdrop (design-token-allow: modal-scrim) -->
         <div
           class="fixed inset-0 bg-black/60 backdrop-blur-md animate-in fade-in duration-300 pointer-events-none"
         ></div>
@@ -108,7 +106,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 <input
                   #searchInput
                   type="text"
-                  class="w-full bg-transparent border-none p-0 text-[15px] text-base-content font-medium placeholder:text-base-content/55 focus:outline-none"
+                  class="w-full bg-transparent border-none p-0 text-[15px] text-base-content font-medium placeholder:text-text-muted focus:outline-none"
                   placeholder="Search functions, services, methods, demos..."
                   [value]="search.query()"
                   (input)="onQueryInput($event)"
@@ -304,7 +302,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <span
                       class="text-sm shrink-0 mt-1 transition-colors"
                       [class.text-primary]="i === activeIndex()"
-                      [class.text-base-content/45]="i !== activeIndex()"
+                      [class.text-text-muted]="i !== activeIndex()"
                       [class.group-hover:text-base-content/80]="i !== activeIndex()"
                       aria-hidden="true"
                       >→</span
@@ -451,7 +449,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                         </span>
                       </div>
                       <span
-                        class="text-base-content/50 group-hover:text-primary transition-colors text-sm font-bold"
+                        class="text-text-muted group-hover:text-primary transition-colors text-sm font-bold"
                         aria-hidden="true"
                         >→</span
                       >
@@ -621,6 +619,23 @@ export class SearchModalComponent {
   });
 
   constructor() {
+    const escapeKey = injectKeyStroke(
+      'Escape',
+      (event) => {
+        event.preventDefault();
+        this.close();
+      },
+      { immediate: false },
+    );
+
+    effect(() => {
+      if (this.search.isOpen()) {
+        escapeKey.resume();
+      } else {
+        escapeKey.pause();
+      }
+    });
+
     // Auto-focus input when modal opens; DialogFocusTrapDirective restores focus on close
     effect((onCleanup) => {
       if (this.search.isOpen()) {
@@ -682,14 +697,6 @@ export class SearchModalComponent {
 
   protected onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) {
-      this.close();
-    }
-  }
-
-  onWindowKeydown(e: KeyboardEvent) {
-    if (!this.search.isOpen()) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
       this.close();
     }
   }

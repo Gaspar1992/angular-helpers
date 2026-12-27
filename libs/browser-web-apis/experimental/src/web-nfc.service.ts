@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis';
+import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import {
   type NdefMessage,
   type NdefReadingEvent,

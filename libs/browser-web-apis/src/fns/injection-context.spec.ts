@@ -1,51 +1,60 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { Injector, signal } from '@angular/core';
-import { DeviceMotionService } from '../services/device-motion.service';
-import { DeviceOrientationService } from '../services/device-orientation.service';
-import { SpeechRecognitionService } from '../services/speech-recognition.service';
-import { injectActiveElement } from './inject-active-element';
-import { injectBarcodeDetector } from './inject-barcode-detector';
-import { injectBatteryResource } from './inject-battery-resource';
-import { injectBattery } from './inject-battery';
-import { injectBluetooth } from './inject-bluetooth';
-import { injectBreakpoints } from './inject-breakpoints';
-import { injectClickOutside } from './inject-click-outside';
-import { injectClipboard } from './inject-clipboard';
-import { injectDeviceMotion } from './inject-device-motion';
-import { injectDeviceOrientation } from './inject-device-orientation';
-import { injectDocumentTitle } from './inject-document-title';
-import { injectElementBounding } from './inject-element-bounding';
-import { injectEventListener } from './inject-event-listener';
-import { injectEyeDropper } from './inject-eye-dropper';
-import { injectFullscreen } from './inject-fullscreen';
-import { injectGamepad } from './inject-gamepad';
-import { injectGeolocationResource } from './inject-geolocation-resource';
-import { injectGeolocation } from './inject-geolocation';
-import { injectHid } from './inject-hid';
-import { injectIdleBatterySaver } from './inject-idle-battery-saver';
-import { injectIdleDetector } from './inject-idle-detector';
-import { injectIntersectionObserver } from './inject-intersection-observer';
-import { injectMediaQuery } from './inject-media-query';
-import { injectMousePosition } from './inject-mouse-position';
-import { injectMutationObserver } from './inject-mutation-observer';
-import { injectNetworkInformationResource } from './inject-network-information-resource';
-import { injectNetworkInformation } from './inject-network-information';
-import { injectNotifications } from './inject-notifications';
-import { injectPageVisibility } from './inject-page-visibility';
-import { injectPerformanceObserver } from './inject-performance-observer';
-import { injectPermissionState } from './inject-permission-state';
-import { injectPreferredColorScheme } from './inject-preferred-color-scheme';
-import { injectReducedMotion } from './inject-reduced-motion';
-import { injectResizeObserver } from './inject-resize-observer';
-import { injectScreenOrientation } from './inject-screen-orientation';
-import { injectSerial } from './inject-serial';
-import { injectSpeechRecognition } from './inject-speech-recognition';
-import { injectWakeLock } from './inject-wake-lock';
-import { injectWebShare } from './inject-web-share';
-import { injectWebTransport, injectWebTransportResource } from './inject-web-transport-resource';
-import { injectWindowScroll } from './inject-window-scroll';
-import { injectWindowSize } from './inject-window-size';
+import {
+  DeviceMotionService,
+  DeviceOrientationService,
+  injectActiveElement,
+  injectBarcodeDetector,
+  injectBattery,
+  injectBatteryResource,
+  injectBluetooth,
+  injectBreakpoints,
+  injectBroadcastChannel,
+  injectClickOutside,
+  injectClipboard,
+  injectDeviceMotion,
+  injectDeviceOrientation,
+  injectDocumentTitle,
+  injectElementBounding,
+  injectEventListener,
+  injectEyeDropper,
+  injectFullscreen,
+  injectGamepad,
+  injectGeolocation,
+  injectGeolocationResource,
+  injectHid,
+  injectIdleBatterySaver,
+  injectIdleDetector,
+  injectIntersectionObserver,
+  injectKeyModifier,
+  injectKeyStroke,
+  injectMagicKeys,
+  injectMediaQuery,
+  injectMousePosition,
+  injectMutationObserver,
+  injectNetworkInformation,
+  injectNetworkInformationResource,
+  injectNotifications,
+  injectPageVisibility,
+  injectPerformanceObserver,
+  injectPermissionState,
+  injectPreferredColorScheme,
+  injectReducedMotion,
+  injectResizeObserver,
+  injectScreenOrientation,
+  injectSerial,
+  injectServerSentEvents,
+  injectSpeechRecognition,
+  injectSpeechSynthesis,
+  injectWakeLock,
+  injectWebShare,
+  injectWebSocket,
+  injectWebTransport,
+  injectWebTransportResource,
+  injectWindowScroll,
+  injectWindowSize,
+} from '../public-api';
 
 interface InjectHelperCase {
   name: string;
@@ -83,6 +92,11 @@ const injectFns: InjectHelperCase[] = [
     name: 'injectBreakpoints',
     callWithoutInjector: () => injectBreakpoints({ sm: '(max-width: 640px)' }),
     callWithInjector: (injector) => injectBreakpoints({ sm: '(max-width: 640px)' }, { injector }),
+  },
+  {
+    name: 'injectBroadcastChannel',
+    callWithoutInjector: () => injectBroadcastChannel('test-channel'),
+    callWithInjector: (injector) => injectBroadcastChannel('test-channel', { injector }),
   },
   {
     name: 'injectClickOutside',
@@ -166,6 +180,21 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectIntersectionObserver(signal(null), { injector }),
   },
   {
+    name: 'injectKeyModifier',
+    callWithoutInjector: () => injectKeyModifier('Shift'),
+    callWithInjector: (injector) => injectKeyModifier('Shift', { injector }),
+  },
+  {
+    name: 'injectKeyStroke',
+    callWithoutInjector: () => injectKeyStroke('Escape', () => {}),
+    callWithInjector: (injector) => injectKeyStroke('Escape', () => {}, { injector }),
+  },
+  {
+    name: 'injectMagicKeys',
+    callWithoutInjector: () => injectMagicKeys(),
+    callWithInjector: (injector) => injectMagicKeys({ injector }),
+  },
+  {
     name: 'injectMediaQuery',
     callWithoutInjector: () => injectMediaQuery('(min-width: 768px)'),
     callWithInjector: (injector) => injectMediaQuery('(min-width: 768px)', { injector }),
@@ -237,9 +266,20 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectSerial({ injector }),
   },
   {
+    name: 'injectServerSentEvents',
+    callWithoutInjector: () => injectServerSentEvents('/events', { autoConnect: false }),
+    callWithInjector: (injector) =>
+      injectServerSentEvents('/events', { autoConnect: false, injector }),
+  },
+  {
     name: 'injectSpeechRecognition',
     callWithoutInjector: () => injectSpeechRecognition(),
     callWithInjector: (injector) => injectSpeechRecognition({ injector }),
+  },
+  {
+    name: 'injectSpeechSynthesis',
+    callWithoutInjector: () => injectSpeechSynthesis(),
+    callWithInjector: (injector) => injectSpeechSynthesis({ injector }),
   },
   {
     name: 'injectWakeLock',
@@ -250,6 +290,12 @@ const injectFns: InjectHelperCase[] = [
     name: 'injectWebShare',
     callWithoutInjector: () => injectWebShare(),
     callWithInjector: (injector) => injectWebShare({ injector }),
+  },
+  {
+    name: 'injectWebSocket',
+    callWithoutInjector: () => injectWebSocket({ url: 'wss://example.com', autoConnect: false }),
+    callWithInjector: (injector) =>
+      injectWebSocket({ url: 'wss://example.com', autoConnect: false, injector }),
   },
   {
     name: 'injectWebTransportResource',
@@ -279,12 +325,12 @@ const injectFns: InjectHelperCase[] = [
 describe('Browser Web APIs Injection Context Checks', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [DeviceMotionService, DeviceOrientationService, SpeechRecognitionService],
+      providers: [DeviceMotionService, DeviceOrientationService],
     });
   });
 
-  it('should cover all 43 browser-web-apis inject* helpers', () => {
-    expect(injectFns).toHaveLength(43);
+  it('should cover all 50 browser-web-apis inject* helpers', () => {
+    expect(injectFns).toHaveLength(50);
   });
 
   injectFns.forEach(({ name, callWithoutInjector, callWithInjector }) => {

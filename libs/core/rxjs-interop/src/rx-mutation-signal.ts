@@ -57,17 +57,18 @@ function observableToPromise<TResult>(
  * the owning `DestroyRef` unsubscribes from the active `Observable` (aborting underlying
  * `HttpClient` requests) and aborts the active `AbortSignal`.
  *
- * Safe for SSR: skips mutation execution when not running in a browser platform.
+ * Runs on both browser and server (SSR) platforms by default. Pass `{ browserOnly: true }`
+ * to skip mutation execution when not running in a browser platform.
  */
-export function rxMutationSignal<TInput, TResult, TError = unknown>(
+export function rxMutationSignal<TInput, TResult, TError = unknown, TContext = unknown>(
   mutationFn: (input: TInput, context: MutationContext) => RxMutationResult<TResult>,
-  options?: MutationSignalOptions<TResult, TError>,
+  options?: MutationSignalOptions<TResult, TError, TInput, TContext>,
 ): MutationSignal<TInput, TResult, TError> {
   if (!options?.injector) {
     assertInInjectionContext(rxMutationSignal);
   }
 
-  return mutationSignal<TInput, TResult, TError>((input, context) => {
+  return mutationSignal<TInput, TResult, TError, TContext>((input, context) => {
     const source = mutationFn(input, context);
     return isObservable(source) ? observableToPromise(source, context.signal) : source;
   }, options);

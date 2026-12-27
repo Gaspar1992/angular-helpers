@@ -1,5 +1,4 @@
-import { Component, EventEmitter, forwardRef, type Type, type Provider } from '@angular/core';
-import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
+import { Component, EventEmitter, type Type, type Provider } from '@angular/core';
 
 export interface MockOptions {
   selector: string;
@@ -13,6 +12,9 @@ export interface MockOptions {
 /**
  * Creates a simple dummy standalone component for the given options.
  * This approach requires explicit declaration of selector, inputs, and outputs.
+ *
+ * For components implementing `ControlValueAccessor`, use `MockControlValueAccessorComponent`
+ * from `@angular-helpers/testing/forms`.
  *
  * @param options Configuration for the mock component.
  * @returns A standalone dummy component class typed as T.
@@ -29,32 +31,12 @@ export function MockComponent<T>(options: MockOptions): Type<T> {
     });
   }
 
-  // Check if original component implements ControlValueAccessor
-  const isCVA =
-    options.originalComponent &&
-    typeof options.originalComponent.prototype.writeValue === 'function' &&
-    typeof options.originalComponent.prototype.registerOnChange === 'function';
-
-  class DummyComponent implements ControlValueAccessor {
+  class DummyComponent {
     constructor() {
       mergedOutputs.forEach((output) => {
         (this as any)[output] = new EventEmitter<any>();
       });
     }
-
-    // Dummy CVA implementations
-    writeValue(_obj: any): void {}
-    registerOnChange(_fn: any): void {}
-    registerOnTouched(_fn: any): void {}
-    setDisabledState(_isDisabled: boolean): void {}
-  }
-
-  if (isCVA) {
-    providers.push({
-      provide: NG_VALUE_ACCESSOR,
-      useExisting: forwardRef(() => DummyComponent),
-      multi: true,
-    });
   }
 
   const decorator = Component({

@@ -358,20 +358,293 @@ describe('rxMethod', () => {
     expect(seen).toEqual([2, 3, 1]);
   });
 
-  it('should be a safe no-op in SSR context', () => {
+  it('should reactively track multi-signal computation getter functions', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const page = signal(1);
+      const filter = signal('all');
+      const seen: Array<{ page: number; filter: string }> = [];
+
+      const load = rxMethod<{ page: number; filter: string }>(pipe(tap((val) => seen.push(val))));
+
+      const ref = load(() => ({ page: page(), filter: filter() }));
+      TestBed.tick();
+      expect(seen).toEqual([{ page: 1, filter: 'all' }]);
+
+      page.set(2);
+      TestBed.tick();
+      expect(seen).toEqual([
+        { page: 1, filter: 'all' },
+        { page: 2, filter: 'all' },
+      ]);
+
+      filter.set('open');
+      TestBed.tick();
+      expect(seen).toEqual([
+        { page: 1, filter: 'all' },
+        { page: 2, filter: 'all' },
+        { page: 2, filter: 'open' },
+      ]);
+
+      ref.destroy();
+      page.set(3);
+      TestBed.tick();
+      expect(seen).toHaveLength(3);
+    });
+  });
+
+  it('should coordinate switchMap across interleaved plain, signal, getter, and Observable calls', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const unsubscribed: string[] = [];
+      const subjects = new Map<string, Subject<string>>();
+      const results: string[] = [];
+
+      const search = rxMethod<string>(
+        pipe(
+          switchMap((term) => {
+            const inner$ = new Subject<string>();
+            subjects.set(term, inner$);
+            return new Observable<string>((subscriber) => {
+              const sub = inner$.subscribe(subscriber);
+              return () => {
+                unsubscribed.push(term);
+                sub.unsubscribe();
+              };
+            });
+          }),
+          tap((res) => results.push(res)),
+        ),
+      );
+
+      const query = signal('from-signal');
+      const prefix = signal('g');
+      const suffix = signal('1');
+      const stream$ = new Subject<string>();
+
+      // 1. Signal invocation
+      search(query);
+      TestBed.tick();
+      expect(unsubscribed).toEqual([]);
+
+      // 2. Plain invocation cancels active signal inner observable
+      search('from-plain');
+      expect(unsubscribed).toEqual(['from-signal']);
+
+      // 3. Getter invocation cancels active plain inner observable
+      search(() => `${prefix()}-${suffix()}`);
+      TestBed.tick();
+      expect(unsubscribed).toEqual(['from-signal', 'from-plain']);
+
+      // 4. Observable invocation cancels active getter inner observable
+      search(stream$);
+      stream$.next('from-obs');
+      expect(unsubscribed).toEqual(['from-signal', 'from-plain', 'g-1']);
+
+      subjects.get('from-signal')?.next('stale-1');
+      subjects.get('from-plain')?.next('stale-2');
+      subjects.get('g-1')?.next('stale-3');
+      subjects.get('from-obs')?.next('fresh-obs');
+      expect(results).toEqual(['fresh-obs']);
+
+      search.destroy();
+      expect(unsubscribed).toEqual(['from-signal', 'from-plain', 'g-1', 'from-obs']);
+    });
+  });
+
+  it('should coordinate exhaustMap across interleaved plain, signal, getter, and Observable calls', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const started: string[] = [];
+      const activeSubjects = new Map<string, Subject<string>>();
+      const results: string[] = [];
+
+      const submit = rxMethod<string>(
+        pipe(
+          exhaustMap((key) => {
+            started.push(key);
+            const inner$ = new Subject<string>();
+            activeSubjects.set(key, inner$);
+            return inner$;
+          }),
+          tap((res) => results.push(res)),
+        ),
+      );
+
+      const sig = signal('from-signal');
+      const a = signal('a');
+      const b = signal('b');
+      const stream$ = new Subject<string>();
+
+      // Signal starts inner #1
+      submit(sig);
+      TestBed.tick();
+      expect(started).toEqual(['from-signal']);
+
+      // Plain, getter, and Observable calls are ignored while #1 is in flight
+      submit('from-plain');
+      submit(() => `${a()}-${b()}`);
+      TestBed.tick();
+      submit(stream$);
+      stream$.next('from-obs');
+      expect(started).toEqual(['from-signal']);
+
+      // Complete inner #1
+      activeSubjects.get('from-signal')?.next('done-signal');
+      activeSubjects.get('from-signal')?.complete();
+      expect(results).toEqual(['done-signal']);
+
+      // Next emission from observable is now accepted
+      stream$.next('from-obs-2');
+      expect(started).toEqual(['from-signal', 'from-obs-2']);
+
+      // Updating getter while #2 is in flight is ignored
+      b.set('c');
+      TestBed.tick();
+      expect(started).toEqual(['from-signal', 'from-obs-2']);
+
+      activeSubjects.get('from-obs-2')?.next('done-obs');
+      activeSubjects.get('from-obs-2')?.complete();
+      expect(results).toEqual(['done-signal', 'done-obs']);
+
+      // Plain call accepted once #2 completes
+      submit('from-plain-2');
+      expect(started).toEqual(['from-signal', 'from-obs-2', 'from-plain-2']);
+    });
+  });
+
+  it('should stop only the destroyed invocation when ref.destroy() is called without breaking other active invocations', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const seen: string[] = [];
+      const runner = rxMethod<string>(pipe(tap((val) => seen.push(val))));
+
+      const sig = signal('sig-1');
+      const getterSig = signal('get-1');
+      const stream$ = new Subject<string>();
+
+      const sigRef = runner(sig);
+      const getterRef = runner(() => getterSig());
+      const obsRef = runner(stream$);
+      const plainRef = runner('plain-1');
+      TestBed.tick();
+      expect(seen).toEqual(['plain-1', 'sig-1', 'get-1']);
+
+      // Destroying plainRef does not break active reactive/observable invocations
+      plainRef.destroy();
+      stream$.next('obs-1');
+      expect(seen).toEqual(['plain-1', 'sig-1', 'get-1', 'obs-1']);
+
+      // Destroying sigRef stops only the signal effect
+      sigRef.destroy();
+      sig.set('sig-2');
+      getterSig.set('get-2');
+      stream$.next('obs-2');
+      TestBed.tick();
+      expect(seen).toEqual(['plain-1', 'sig-1', 'get-1', 'obs-1', 'obs-2', 'get-2']);
+
+      // Destroying obsRef stops only the observable subscription
+      obsRef.destroy();
+      stream$.next('obs-3');
+      getterSig.set('get-3');
+      runner('plain-2');
+      TestBed.tick();
+      expect(seen).toEqual([
+        'plain-1',
+        'sig-1',
+        'get-1',
+        'obs-1',
+        'obs-2',
+        'get-2',
+        'plain-2',
+        'get-3',
+      ]);
+
+      // Destroying getterRef stops the getter effect
+      getterRef.destroy();
+      getterSig.set('get-4');
+      TestBed.tick();
+      expect(seen).toEqual([
+        'plain-1',
+        'sig-1',
+        'get-1',
+        'obs-1',
+        'obs-2',
+        'get-2',
+        'plain-2',
+        'get-3',
+      ]);
+    });
+  });
+
+  it('should execute in SSR context by default and clean up on DestroyRef teardown', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    const seen: string[] = [];
+    let obsUnsubscribed = false;
+
+    let runner!: ReturnType<typeof rxMethod<string>>;
+    runInInjectionContext(childInjector, () => {
+      runner = rxMethod<string>(pipe(tap((val) => seen.push(val))));
+    });
+
+    const src = signal('reactive');
+    const tag = signal('v1');
+    const stream$ = new Observable<string>((subscriber) => {
+      subscriber.next('emitted');
+      return () => {
+        obsUnsubscribed = true;
+      };
+    });
+
+    runner('plain');
+    runner(src);
+    runner(() => `${src()}-${tag()}`);
+    runner(stream$);
+    TestBed.tick();
+    expect(seen).toEqual(['plain', 'emitted', 'reactive', 'reactive-v1']);
+
+    childInjector.destroy();
+    expect(obsUnsubscribed).toBe(true);
+
+    src.set('after-destroy');
+    tag.set('v2');
+    TestBed.tick();
+    runner('ignored');
+    expect(seen).toEqual(['plain', 'emitted', 'reactive', 'reactive-v1']);
+  });
+
+  it('should skip execution in SSR context when browserOnly is true', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
 
     TestBed.runInInjectionContext(() => {
       const spy = vi.fn();
-      const runner = rxMethod<string>(pipe(tap(spy)));
+      const runner = rxMethod<string>(pipe(tap(spy)), { browserOnly: true });
 
       const ref1 = runner('plain');
       const src = signal('reactive');
       const ref2 = runner(src);
+      const ref3 = runner(() => `${src()}-computed`);
       const stream$ = new Subject<string>();
-      const ref3 = runner(stream$);
+      const ref4 = runner(stream$);
 
       TestBed.tick();
       src.set('updated');
@@ -381,6 +654,7 @@ describe('rxMethod', () => {
       ref1.destroy();
       ref2.destroy();
       ref3.destroy();
+      ref4.destroy();
       runner.destroy();
 
       expect(spy).not.toHaveBeenCalled();

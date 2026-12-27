@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import {
+  type BrowserWebApiFeature,
   type BrowserWebApisConfig,
   provideBarcodeDetector,
   provideBattery,
@@ -51,49 +52,95 @@ import {
   provideWebWorker,
   WEB_TRANSPORT_SUPPORTED,
   WEB_TRANSPORT_TOKEN,
+  withBarcodeDetector,
+  withBattery,
+  withBroadcastChannel,
+  withCamera,
+  withClipboard,
+  withCommunicationApis,
+  withCompression,
+  withCredentialManagement,
+  withDeviceMotion,
+  withDeviceOrientation,
+  withEyeDropper,
+  withFileSystemAccess,
+  withFullscreen,
+  withGamepad,
+  withGeolocation,
+  withIdleDetector,
+  withIntersectionObserver,
+  withLocationApis,
+  withMediaApis,
+  withMediaDevices,
+  withMediaRecorder,
+  withMutationObserver,
+  withNetworkInformation,
+  withNotifications,
+  withPageVisibility,
+  withPerformanceObserver,
+  withPermissions,
+  withResizeObserver,
+  withScreenOrientation,
+  withScreenWakeLock,
+  withServerSentEvents,
+  withSpeechRecognition,
+  withSpeechSynthesis,
+  withStorageApis,
+  withStorageManager,
+  withVibration,
+  withWebAudio,
+  withWebBluetooth,
+  withWebHid,
+  withWebLocks,
+  withWebSerial,
+  withWebShare,
+  withWebSocket,
+  withWebStorage,
+  withWebTransport,
+  withWebWorker,
 } from './providers';
-import { BarcodeDetectorService } from './services/barcode-detector.service';
-import { BatteryService } from './services/battery.service';
-import { BroadcastChannelService } from './services/broadcast-channel.service';
-import { CameraService } from './services/camera.service';
-import { ClipboardService } from './services/clipboard.service';
-import { CompressionService } from './services/compression.service';
-import { CredentialManagementService } from './services/credential-management.service';
-import { DeviceMotionService } from './services/device-motion.service';
-import { DeviceOrientationService } from './services/device-orientation.service';
-import { EyeDropperService } from './services/eye-dropper.service';
-import { FileSystemAccessService } from './services/file-system-access.service';
-import { FullscreenService } from './services/fullscreen.service';
-import { GamepadService } from './services/gamepad.service';
-import { GeolocationService } from './services/geolocation.service';
-import { IdleDetectorService } from './services/idle-detector.service';
-import { IntersectionObserverService } from './services/intersection-observer.service';
-import { MediaDevicesService } from './services/media-devices.service';
-import { MediaRecorderService } from './services/media-recorder.service';
-import { MutationObserverService } from './services/mutation-observer.service';
-import { NetworkInformationService } from './services/network-information.service';
-import { NotificationService } from './services/notification.service';
-import { PageVisibilityService } from './services/page-visibility.service';
-import { PerformanceObserverService } from './services/performance-observer.service';
-import { PermissionsService } from './services/permissions.service';
-import { ResizeObserverService } from './services/resize-observer.service';
-import { ScreenOrientationService } from './services/screen-orientation.service';
-import { ScreenWakeLockService } from './services/screen-wake-lock.service';
-import { ServerSentEventsService } from './services/server-sent-events.service';
-import { SpeechRecognitionService } from './services/speech-recognition.service';
-import { SpeechSynthesisService } from './services/speech-synthesis.service';
-import { StorageManagerService } from './services/storage-manager.service';
-import { VibrationService } from './services/vibration.service';
-import { WebAudioService } from './services/web-audio.service';
-import { WebBluetoothService } from './services/web-bluetooth.service';
-import { WebHidService } from './services/web-hid.service';
-import { WebLocksService } from './services/web-locks.service';
-import { WebSerialService } from './services/web-serial.service';
-import { WebShareService } from './services/web-share.service';
-import { WebSocketService } from './services/web-socket.service';
-import { WebStorageService } from './services/web-storage.service';
-import { WebTransportService } from './services/web-transport.service';
-import { WebWorkerService } from './services/web-worker.service';
+import { BarcodeDetectorService } from './public-api';
+import { BatteryService } from './public-api';
+import { BroadcastChannelService } from './public-api';
+import { CameraService } from './public-api';
+import { ClipboardService } from './public-api';
+import { CompressionService } from './public-api';
+import { CredentialManagementService } from './public-api';
+import { DeviceMotionService } from './public-api';
+import { DeviceOrientationService } from './public-api';
+import { EyeDropperService } from './public-api';
+import { FileSystemAccessService } from './public-api';
+import { FullscreenService } from './public-api';
+import { GamepadService } from './public-api';
+import { GeolocationService } from './public-api';
+import { IdleDetectorService } from './public-api';
+import { IntersectionObserverService } from './public-api';
+import { MediaDevicesService } from './public-api';
+import { MediaRecorderService } from './public-api';
+import { MutationObserverService } from './public-api';
+import { NetworkInformationService } from './public-api';
+import { NotificationService } from './public-api';
+import { PageVisibilityService } from './public-api';
+import { PerformanceObserverService } from './public-api';
+import { PermissionsService } from './public-api';
+import { ResizeObserverService } from './public-api';
+import { ScreenOrientationService } from './public-api';
+import { ScreenWakeLockService } from './public-api';
+import { ServerSentEventsService } from './public-api';
+import { SpeechRecognitionService } from './public-api';
+import { SpeechSynthesisService } from './public-api';
+import { StorageManagerService } from './public-api';
+import { VibrationService } from './public-api';
+import { WebAudioService } from './public-api';
+import { WebBluetoothService } from './public-api';
+import { WebHidService } from './public-api';
+import { WebLocksService } from './public-api';
+import { WebSerialService } from './public-api';
+import { WebShareService } from './public-api';
+import { WebSocketService } from './public-api';
+import { WebStorageService } from './public-api';
+import { WebTransportService } from './public-api';
+import { WebWorkerService } from './public-api';
 
 type EnvironmentProvidersLike = {
   ɵproviders: unknown[];
@@ -228,6 +275,116 @@ describe('Browser Web APIs Providers', () => {
       expect(hasProvider(ep.ɵproviders, NotificationService)).toBe(true);
       expect(hasProvider(ep.ɵproviders, WebShareService)).toBe(true);
       expect(hasProvider(ep.ɵproviders, PermissionsService)).toBe(true);
+    });
+  });
+
+  describe('Variadic feature providers (provideBrowserWebApis(...features))', () => {
+    it('registers no providers and omits PermissionsService when called with no arguments', () => {
+      const ep = provideBrowserWebApis() as unknown as EnvironmentProvidersLike;
+      expect(ep.ɵproviders).toHaveLength(0);
+      expect(hasProvider(ep.ɵproviders, PermissionsService)).toBe(false);
+    });
+
+    it('registers only selected services and omits PermissionsService by default', () => {
+      const ep = provideBrowserWebApis(
+        withWebSocket(),
+        withBroadcastChannel(),
+      ) as unknown as EnvironmentProvidersLike;
+
+      expect(hasProvider(ep.ɵproviders, WebSocketService)).toBe(true);
+      expect(hasProvider(ep.ɵproviders, BroadcastChannelService)).toBe(true);
+      expect(hasProvider(ep.ɵproviders, PermissionsService)).toBe(false);
+      expect(hasProvider(ep.ɵproviders, CameraService)).toBe(false);
+    });
+
+    it('registers PermissionsService when withPermissions() is explicitly passed', () => {
+      const ep = provideBrowserWebApis(
+        withPermissions(),
+        withWebSocket(),
+      ) as unknown as EnvironmentProvidersLike;
+
+      expect(hasProvider(ep.ɵproviders, PermissionsService)).toBe(true);
+      expect(hasProvider(ep.ɵproviders, WebSocketService)).toBe(true);
+    });
+
+    const singleFeatureCases: [string, () => BrowserWebApiFeature, unknown][] = [
+      ['withPermissions', withPermissions, PermissionsService],
+      ['withCamera', withCamera, CameraService],
+      ['withGeolocation', withGeolocation, GeolocationService],
+      ['withNotifications', withNotifications, NotificationService],
+      ['withClipboard', withClipboard, ClipboardService],
+      ['withMediaDevices', withMediaDevices, MediaDevicesService],
+      ['withScreenWakeLock', withScreenWakeLock, ScreenWakeLockService],
+      ['withFileSystemAccess', withFileSystemAccess, FileSystemAccessService],
+      ['withMediaRecorder', withMediaRecorder, MediaRecorderService],
+      ['withBattery', withBattery, BatteryService],
+      ['withWebShare', withWebShare, WebShareService],
+      ['withWebStorage', withWebStorage, WebStorageService],
+      ['withWebSocket', withWebSocket, WebSocketService],
+      ['withWebTransport', withWebTransport, WebTransportService],
+      ['withWebWorker', withWebWorker, WebWorkerService],
+      ['withIntersectionObserver', withIntersectionObserver, IntersectionObserverService],
+      ['withResizeObserver', withResizeObserver, ResizeObserverService],
+      ['withPageVisibility', withPageVisibility, PageVisibilityService],
+      ['withBroadcastChannel', withBroadcastChannel, BroadcastChannelService],
+      ['withNetworkInformation', withNetworkInformation, NetworkInformationService],
+      ['withScreenOrientation', withScreenOrientation, ScreenOrientationService],
+      ['withFullscreen', withFullscreen, FullscreenService],
+      ['withServerSentEvents', withServerSentEvents, ServerSentEventsService],
+      ['withVibration', withVibration, VibrationService],
+      ['withSpeechSynthesis', withSpeechSynthesis, SpeechSynthesisService],
+      ['withSpeechRecognition', withSpeechRecognition, SpeechRecognitionService],
+      ['withMutationObserver', withMutationObserver, MutationObserverService],
+      ['withPerformanceObserver', withPerformanceObserver, PerformanceObserverService],
+      ['withWebAudio', withWebAudio, WebAudioService],
+      ['withGamepad', withGamepad, GamepadService],
+      ['withWebLocks', withWebLocks, WebLocksService],
+      ['withStorageManager', withStorageManager, StorageManagerService],
+      ['withCompression', withCompression, CompressionService],
+      ['withEyeDropper', withEyeDropper, EyeDropperService],
+      ['withIdleDetector', withIdleDetector, IdleDetectorService],
+      ['withBarcodeDetector', withBarcodeDetector, BarcodeDetectorService],
+      ['withCredentialManagement', withCredentialManagement, CredentialManagementService],
+      ['withDeviceOrientation', withDeviceOrientation, DeviceOrientationService],
+      ['withDeviceMotion', withDeviceMotion, DeviceMotionService],
+      ['withWebBluetooth', withWebBluetooth, WebBluetoothService],
+      ['withWebSerial', withWebSerial, WebSerialService],
+      ['withWebHid', withWebHid, WebHidService],
+    ];
+
+    it.each(singleFeatureCases)('%s registers %s', (_name, factory, expectedService) => {
+      const feature = factory();
+      expect(feature.kind).toBeTruthy();
+      const ep = provideBrowserWebApis(feature) as unknown as EnvironmentProvidersLike;
+      expect(hasProvider(ep.ɵproviders, expectedService)).toBe(true);
+    });
+
+    it('combo features register their expected services including PermissionsService', () => {
+      const media = provideBrowserWebApis(withMediaApis()) as unknown as EnvironmentProvidersLike;
+      expect(hasProvider(media.ɵproviders, PermissionsService)).toBe(true);
+      expect(hasProvider(media.ɵproviders, CameraService)).toBe(true);
+      expect(hasProvider(media.ɵproviders, MediaDevicesService)).toBe(true);
+
+      const location = provideBrowserWebApis(
+        withLocationApis(),
+      ) as unknown as EnvironmentProvidersLike;
+      expect(hasProvider(location.ɵproviders, PermissionsService)).toBe(true);
+      expect(hasProvider(location.ɵproviders, GeolocationService)).toBe(true);
+
+      const storage = provideBrowserWebApis(
+        withStorageApis(),
+      ) as unknown as EnvironmentProvidersLike;
+      expect(hasProvider(storage.ɵproviders, PermissionsService)).toBe(true);
+      expect(hasProvider(storage.ɵproviders, ClipboardService)).toBe(true);
+      expect(hasProvider(storage.ɵproviders, WebStorageService)).toBe(true);
+
+      const comm = provideBrowserWebApis(
+        withCommunicationApis(),
+      ) as unknown as EnvironmentProvidersLike;
+      expect(hasProvider(comm.ɵproviders, PermissionsService)).toBe(true);
+      expect(hasProvider(comm.ɵproviders, NotificationService)).toBe(true);
+      expect(hasProvider(comm.ɵproviders, WebShareService)).toBe(true);
+      expect(hasProvider(comm.ɵproviders, WebSocketService)).toBe(true);
     });
   });
 });

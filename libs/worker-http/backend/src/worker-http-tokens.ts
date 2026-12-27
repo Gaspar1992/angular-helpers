@@ -3,6 +3,7 @@ import { HttpContextToken } from '@angular/common/http';
 
 import type {
   WorkerConfig,
+  WorkerContextSerializer,
   WorkerFallbackStrategy,
   WorkerRoute,
 } from './worker-http-backend.types';
@@ -62,6 +63,30 @@ export const WORKER_HTTP_SIGNAL = new HttpContextToken<AbortSignal | null>(() =>
  * On expiry the request errors with `WorkerHttpTimeoutError`.
  */
 export const WORKER_HTTP_TIMEOUT = new HttpContextToken<number | null>(() => null);
+
+/**
+ * Per-request HttpContextToken carrying structured-clone-safe metadata entries
+ * to forward into `SerializableRequest.context` across the worker boundary
+ * (and into in-process fallback interceptors).
+ *
+ * @example
+ * ```typescript
+ * this.http.get('/api/data', {
+ *   context: new HttpContext().set(WORKER_HTTP_CONTEXT, { cacheBypass: true }),
+ * });
+ * ```
+ */
+export const WORKER_HTTP_CONTEXT = new HttpContextToken<Record<string, unknown>>(() => ({}));
+
+/**
+ * Registered `HttpContextToken` → `SerializableRequest.context` mappers
+ * provided via `withWorkerContextSerializers()`.
+ */
+export const WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN = new InjectionToken<
+  readonly WorkerContextSerializer[]
+>('WorkerHttpContextSerializers', {
+  factory: () => [],
+});
 
 /**
  * Registered worker definitions provided via `withWorkerConfigs()`.

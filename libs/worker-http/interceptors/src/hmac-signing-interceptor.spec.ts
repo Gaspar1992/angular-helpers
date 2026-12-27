@@ -82,4 +82,31 @@ describe('hmacSigningInterceptor', () => {
     expect(signatures[0]).toEqual(signatures[1]);
     expect(signatures[1]).toEqual(signatures[2]);
   });
+
+  it('skips signing when req.context sets hmacBypass, skipHmac, or hmacSigning=false', async () => {
+    const interceptor = hmacSigningInterceptor({ keyMaterial });
+
+    for (const ctx of [{ hmacBypass: true }, { skipHmac: true }, { hmacSigning: false }]) {
+      let capturedReq: SerializableRequest | null = null;
+      await interceptor({ ...baseReq, context: ctx }, (r) => {
+        capturedReq = r;
+        return Promise.resolve(okResponse);
+      });
+      expect(capturedReq!.headers['X-HMAC-Signature']).toBeUndefined();
+    }
+  });
+
+  it('honors per-request hmacHeaderName override from req.context', async () => {
+    let capturedReq: SerializableRequest | null = null;
+    const interceptor = hmacSigningInterceptor({ keyMaterial });
+
+    await interceptor({ ...baseReq, context: { hmacHeaderName: 'X-Per-Request-Sig' } }, (r) => {
+      capturedReq = r;
+      return Promise.resolve(okResponse);
+    });
+
+    expect(capturedReq!.headers['X-Per-Request-Sig']).toBeDefined();
+    expect(capturedReq!.headers['X-Per-Request-Sig'][0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(capturedReq!.headers['X-HMAC-Signature']).toBeUndefined();
+  });
 });

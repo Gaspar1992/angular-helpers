@@ -400,5 +400,201 @@ describe('worker-fetch-executor', () => {
       await expect(fetchPromise).rejects.toThrow('user cancelled');
       expect(cancelSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('emits incremental partialTextDelta without combined Uint8Array allocation for streamed text responses', async () => {
+      const encoder = new TextEncoder();
+      const chunk1 = encoder.encode('line-1\n');
+      const chunk2 = encoder.encode('line-2\n');
+      const chunk3 = encoder.encode('line-3');
+      const totalBytes = chunk1.byteLength + chunk2.byteLength + chunk3.byteLength;
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk1);
+          controller.enqueue(chunk2);
+          controller.enqueue(chunk3);
+          controller.close();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'content-length': String(totalBytes),
+          },
+        }),
+      );
+
+      const events: unknown[] = [];
+      const req: SerializableRequest = {
+        url: 'https://api.example.com/logs',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'text',
+        withCredentials: false,
+        reportProgress: true,
+        context: {},
+      };
+
+      const OriginalUint8Array = globalThis.Uint8Array;
+      let combinedAllocations = 0;
+      const SpyUint8Array = new Proxy(OriginalUint8Array, {
+        construct(target, args, newTarget) {
+          if (args.length === 1 && args[0] === totalBytes) {
+            combinedAllocations++;
+          }
+          return Reflect.construct(target, args, newTarget);
+        },
+      });
+      globalThis.Uint8Array = SpyUint8Array;
+
+      try {
+        const res = await executeFetch(req, undefined, (ev) => events.push(ev));
+
+        expect(combinedAllocations).toBe(0);
+        expect(events).toEqual([
+          { kind: 'sent' },
+          {
+            kind: 'response-header',
+            status: 200,
+            statusText: 'OK',
+            headers: expect.objectContaining({
+              'content-length': [String(totalBytes)],
+            }),
+            url: '',
+          },
+          {
+            kind: 'download-progress',
+            loaded: chunk1.byteLength,
+            total: totalBytes,
+            partialTextDelta: 'line-1\n',
+          },
+          {
+            kind: 'download-progress',
+            loaded: chunk1.byteLength + chunk2.byteLength,
+            total: totalBytes,
+            partialTextDelta: 'line-2\n',
+          },
+          {
+            kind: 'download-progress',
+            loaded: totalBytes,
+            total: totalBytes,
+            partialTextDelta: 'line-3',
+          },
+        ]);
+        expect(res.status).toBe(200);
+        expect(res.ok).toBe(true);
+        expect(res.body).toBe('line-1\nline-2\nline-3');
+      } finally {
+        globalThis.Uint8Array = OriginalUint8Array;
+      }
+    });
+
+    it('decodes multi-byte UTF-8 sequences split across stream chunk boundaries cleanly', async () => {
+      const fullText = 'Hello 🌍🚀 World';
+      const encoded = new TextEncoder().encode(fullText);
+      // Split right in the middle of the 4-byte 🌍 emoji (bytes 6..9)
+      const splitIndex = 8;
+      const chunk1 = encoded.slice(0, splitIndex);
+      const chunk2 = encoded.slice(splitIndex, splitIndex + 4);
+      const chunk3 = encoded.slice(splitIndex + 4);
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk1);
+          controller.enqueue(chunk2);
+          controller.enqueue(chunk3);
+          controller.close();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        }),
+      );
+
+      const progressEvents: Array<{ partialTextDelta?: string; partialText?: string }> = [];
+      const req: SerializableRequest = {
+        url: 'https://api.example.com/utf8',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'text',
+        withCredentials: false,
+        reportProgress: true,
+        context: {},
+      };
+
+      const res = await executeFetch(req, undefined, (ev) => {
+        if (ev.kind === 'download-progress') {
+          progressEvents.push(ev);
+        }
+      });
+
+      expect(progressEvents).toHaveLength(3);
+      for (const ev of progressEvents) {
+        expect(ev.partialText).toBeUndefined();
+        expect(ev.partialTextDelta).not.toContain('\uFFFD');
+      }
+      expect(progressEvents.map((e) => e.partialTextDelta).join('')).toBe(fullText);
+      expect(res.body).toBe(fullText);
+    });
+
+    it('scales total emitted partialTextDelta bytes linearly O(N) with response size', async () => {
+      const chunkCount = 64;
+      const chunkSize = 1024;
+      const chunkBytes = new TextEncoder().encode('a'.repeat(chunkSize));
+      const totalBytes = chunkCount * chunkSize;
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let i = 0; i < chunkCount; i++) {
+            controller.enqueue(chunkBytes);
+          }
+          controller.close();
+        },
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-length': String(totalBytes) },
+        }),
+      );
+
+      let totalEmittedChars = 0;
+      const req: SerializableRequest = {
+        url: 'https://api.example.com/linear-stream',
+        method: 'GET',
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'text',
+        withCredentials: false,
+        reportProgress: true,
+        context: {},
+      };
+
+      const res = await executeFetch(req, undefined, (ev) => {
+        if (ev.kind === 'download-progress') {
+          expect(ev.partialText).toBeUndefined();
+          totalEmittedChars += ev.partialTextDelta?.length ?? 0;
+        }
+      });
+
+      // Linear O(N): total emitted chars equals totalBytes (quadratic would be ~32.5x larger)
+      expect(totalEmittedChars).toBe(totalBytes);
+      expect((res.body as string).length).toBe(totalBytes);
+    });
   });
 });

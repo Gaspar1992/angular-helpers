@@ -6,7 +6,7 @@ import {
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
-import { YjsDocService } from './yjs-provider.service';
+import { provideYjsDoc, YJS_DOC, YjsDocService } from './yjs-provider.service';
 
 describe('injectYjsIndexeddb', () => {
   let doc: Y.Doc;
@@ -155,5 +155,85 @@ describe('injectYjsIndexeddb', () => {
 
     expect(offSpy).toHaveBeenCalledWith('synced', expect.any(Function));
     expect(destroySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should bind IndexeddbPersistence to scoped YJS_DOC from provideYjsDoc rather than YjsDocService.doc', () => {
+    const fakeRequest = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      result: {
+        createObjectStore: vi.fn(),
+        transaction: vi.fn(() => ({
+          objectStore: vi.fn(() => ({
+            get: vi.fn(() => ({ addEventListener: vi.fn() })),
+            put: vi.fn(() => ({ addEventListener: vi.fn() })),
+          })),
+        })),
+        onversionchange: null,
+      },
+    };
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn(() => fakeRequest),
+    });
+
+    const scopedInjector = createEnvironmentInjector([provideYjsDoc('room-42')], injector);
+    const docService = scopedInjector.get(YjsDocService);
+    const roomDoc = scopedInjector.get(YJS_DOC);
+
+    expect(roomDoc).not.toBe(docService.doc);
+
+    runInInjectionContext(scopedInjector, () => {
+      const dbRef = injectYjsIndexeddb('room-42-db');
+
+      expect(dbRef.provider).not.toBeNull();
+      expect(dbRef.provider!.doc).toBe(roomDoc);
+      expect(dbRef.provider!.doc).not.toBe(docService.doc);
+    });
+
+    scopedInjector.destroy();
+  });
+
+  it('should fall back to YjsDocService.doc when provideYjsDoc is omitted and respect explicit doc override', () => {
+    const fakeRequest = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      result: {
+        createObjectStore: vi.fn(),
+        transaction: vi.fn(() => ({
+          objectStore: vi.fn(() => ({
+            get: vi.fn(() => ({ addEventListener: vi.fn() })),
+            put: vi.fn(() => ({ addEventListener: vi.fn() })),
+          })),
+        })),
+        onversionchange: null,
+      },
+    };
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn(() => fakeRequest),
+    });
+
+    const docService = injector.get(YjsDocService);
+
+    runInInjectionContext(injector, () => {
+      const fallbackRef = injectYjsIndexeddb('fallback-db');
+      expect(fallbackRef.provider).not.toBeNull();
+      expect(fallbackRef.provider!.doc).toBe(docService.doc);
+    });
+
+    const scopedInjector = createEnvironmentInjector([provideYjsDoc('room-42')], injector);
+    const roomDoc = scopedInjector.get(YJS_DOC);
+    const explicitDoc = new Y.Doc();
+
+    runInInjectionContext(scopedInjector, () => {
+      const overrideRef = injectYjsIndexeddb('override-db', explicitDoc);
+      expect(overrideRef.provider).not.toBeNull();
+      expect(overrideRef.provider!.doc).toBe(explicitDoc);
+      expect(overrideRef.provider!.doc).not.toBe(roomDoc);
+    });
+
+    scopedInjector.destroy();
+    explicitDoc.destroy();
   });
 });
