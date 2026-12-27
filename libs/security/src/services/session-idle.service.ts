@@ -48,13 +48,33 @@ export class SessionIdleService {
   private lastActivityTime = 0;
   private timerInterval: ReturnType<typeof setInterval> | null = null;
   private eventSubscription?: Subscription;
+  private readonly activeOwners = new Set<symbol>();
 
   constructor() {
     this.destroyRef.onDestroy(() => this.stop());
   }
 
+  /**
+   * Registers an active owner lease for reference-counted teardown (used by `injectSessionIdle`).
+   */
+  acquireLease(owner: symbol): void {
+    this.activeOwners.add(owner);
+  }
+
+  /**
+   * Releases an owner lease. Stops idle monitoring only when the last active owner is released.
+   */
+  releaseLease(owner: symbol): void {
+    if (!this.activeOwners.delete(owner)) {
+      return;
+    }
+    if (this.activeOwners.size === 0) {
+      this.stop();
+    }
+  }
+
   start(config: SessionIdleConfig): void {
-    this.stop();
+    this.clearMonitoring();
     this.config = config;
     this._isIdle.set(false);
     this._isWarning.set(false);
@@ -84,6 +104,15 @@ export class SessionIdleService {
   }
 
   stop(): void {
+    this.clearMonitoring();
+    this.activeOwners.clear();
+    this.config = null;
+    this._timeRemaining.set(null);
+    this._isIdle.set(false);
+    this._isWarning.set(false);
+  }
+
+  private clearMonitoring(): void {
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
@@ -92,10 +121,6 @@ export class SessionIdleService {
       this.eventSubscription.unsubscribe();
       this.eventSubscription = undefined;
     }
-    this.config = null;
-    this._timeRemaining.set(null);
-    this._isIdle.set(false);
-    this._isWarning.set(false);
   }
 
   reset(): void {
@@ -135,14 +160,14 @@ export class SessionIdleService {
 
   private triggerTimeout(): void {
     const config = this.config;
-    this.stop();
-    // Restore config temporarily to check for autoClear flags
+    this.clearMonitoring();
     this.config = config;
 
     const runIn = (fn: () => void) => (this.ngZone ? this.ngZone.run(fn) : fn());
     runIn(() => {
       this._timeRemaining.set(0);
       this._isIdle.set(true);
+      this._isWarning.set(false);
       this._timeoutSubject.next();
 
       if (this.config?.autoClearStorage) {

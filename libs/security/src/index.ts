@@ -14,6 +14,11 @@ export * from './providers';
 export * from './features';
 export * from './fns/inject-session-idle';
 export * from './fns/inject-rate-limiter';
+export * from './fns/inject-jwt';
+export * from './fns/inject-password-strength';
+export * from './fns/inject-sensitive-clipboard';
+export * from './fns/inject-web-authn';
+export * from './fns/inject-hibp';
 export {
   assessPasswordStrength,
   containsScriptInjection,
