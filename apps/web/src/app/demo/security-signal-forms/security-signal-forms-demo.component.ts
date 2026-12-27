@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validators-card.component';
 
@@ -51,4 +52,10 @@ import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validat
     </div>
   `,
 })
-export class SecuritySignalFormsDemoComponent {}
+export class SecuritySignalFormsDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
+
+  constructor() {
+    this.deepLink.connect({ section: 'security-signal-forms' });
+  }
+}

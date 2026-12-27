@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { InputSanitizerCardComponent } from './cards/input-sanitizer-card.component';
 import { PasswordStrengthCardComponent } from './cards/password-strength-card.component';
@@ -103,6 +104,12 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
   `,
 })
 export class SecurityDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
+
+  constructor() {
+    this.deepLink.connect({ section: 'security' });
+  }
+
   private readonly logService = inject(SecurityDemoLogService);
 
   protected readonly logs = this.logService.logs;
