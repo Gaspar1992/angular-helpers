@@ -178,6 +178,83 @@ describe('storageResource', () => {
     });
   });
 
+  it('should preserve falsy params values (0, "", false) without invoking params twice', async () => {
+    const falsyParam = signal<number | string | boolean>(0);
+    const paramsSpy = vi.fn(() => falsyParam());
+    const loaderSpy = vi.fn(
+      async ({
+        request,
+        abortSignal,
+      }: {
+        request: number | string | boolean;
+        abortSignal: AbortSignal;
+      }) => {
+        expect(abortSignal).toBeInstanceOf(AbortSignal);
+        return `loaded:${String(request)}`;
+      },
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const res = storageResource<string, number | string | boolean>({
+        params: paramsSpy,
+        key: (value) => `falsy-${typeof value}-${String(value)}`,
+        strategy: 'network-first',
+        storageOptions: { crossTabSync: false },
+        loader: loaderSpy,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:0');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: 0,
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-number-0',
+        'loaded:0',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      const callsAfterZero = paramsSpy.mock.calls.length;
+
+      falsyParam.set('');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: '',
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-string-',
+        'loaded:',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      expect(paramsSpy.mock.calls.length).toBe(callsAfterZero + 1);
+
+      falsyParam.set(false);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(res.value()).toBe('loaded:false');
+      expect(loaderSpy).toHaveBeenLastCalledWith({
+        request: false,
+        abortSignal: expect.any(AbortSignal),
+      });
+      expect(mockTransport.write).toHaveBeenCalledWith(
+        'falsy-boolean-false',
+        'loaded:false',
+        expect.objectContaining({
+          serializer: 'json',
+          storageType: 'local',
+        }),
+      );
+      expect(paramsSpy.mock.calls.length).toBe(callsAfterZero + 2);
+    });
+  });
+
   it('should degrade cleanly to InMemoryStorageTransport in SSR without touching browser globals', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -1015,6 +1092,231 @@ describe('storageResource', () => {
           serializer: 'json',
           storageType: 'local',
         });
+      });
+    });
+  });
+
+  describe('error-state safety and recovery', () => {
+    it('should return undefined without throwing when reading value() in error state across all strategies and pure storage', async () => {
+      // 1. network-first failure (empty cache)
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'err-net-first',
+          strategy: 'network-first',
+          loader: vi.fn().mockRejectedValue(new Error('Network first failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.error()?.message).toBe('Network first failed');
+        expect(() => res.value()).not.toThrow();
+        expect(res.value()).toBeUndefined();
+      });
+
+      // 2. cache-first failure (cache miss + loader rejection)
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'err-cache-first',
+          strategy: 'cache-first',
+          loader: vi.fn().mockRejectedValue(new Error('Cache first failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.error()?.message).toBe('Cache first failed');
+        expect(() => res.value()).not.toThrow();
+        expect(res.value()).toBeUndefined();
+      });
+
+      // 3. stale-while-revalidate failure (cache miss + loader rejection)
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'err-swr',
+          strategy: 'stale-while-revalidate',
+          loader: vi.fn().mockRejectedValue(new Error('SWR failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.error()?.message).toBe('SWR failed');
+        expect(() => res.value()).not.toThrow();
+        expect(res.value()).toBeUndefined();
+      });
+
+      // 4. pure storage read failure (no loader)
+      mockTransport.read = vi.fn().mockRejectedValue(new Error('Storage read failed'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'err-pure-storage',
+          defaultValue: 'fallback',
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.error()?.message).toBe('Storage read failed');
+        expect(() => res.value()).not.toThrow();
+        expect(res.value()).toBeUndefined();
+      });
+    });
+
+    it('should allow set(), update(), remove(), and reset() recovery mutations while in error state', async () => {
+      // Recovery via set() in network-first error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'recover-set',
+          strategy: 'network-first',
+          loader: vi.fn().mockRejectedValue(new Error('Offline')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.value()).toBeUndefined();
+
+        await res.set('recovered-via-set');
+        expect(res.value()).toBe('recovered-via-set');
+        expect(mockTransport.write).toHaveBeenCalledWith('recover-set', 'recovered-via-set', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+      });
+
+      // Recovery via update() in cache-first error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'recover-update',
+          strategy: 'cache-first',
+          loader: vi.fn().mockRejectedValue(new Error('API error')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await res.update((curr) => (curr === undefined ? 'recovered-via-update' : curr));
+        expect(res.value()).toBe('recovered-via-update');
+        expect(mockTransport.write).toHaveBeenCalledWith('recover-update', 'recovered-via-update', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+      });
+
+      // Recovery via remove() in stale-while-revalidate error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'recover-remove',
+          strategy: 'stale-while-revalidate',
+          defaultValue: 'default-after-remove',
+          loader: vi.fn().mockRejectedValue(new Error('SWR error')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await res.remove();
+        expect(res.value()).toBe('default-after-remove');
+        expect(mockTransport.delete).toHaveBeenCalledWith('recover-remove', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+      });
+
+      // Recovery via reset() in pure storage error state
+      mockTransport.read = vi.fn().mockRejectedValue(new Error('Corrupt storage'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'recover-reset',
+          defaultValue: 'default-after-reset',
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await res.reset();
+        expect(res.value()).toBe('default-after-reset');
+        expect(mockTransport.delete).toHaveBeenCalledWith('recover-reset', {
+          serializer: 'json',
+          storageType: 'local',
+        });
+      });
+    });
+
+    it('should roll back to undefined and expose persistence error when recovery write or delete fails in error state', async () => {
+      // Failed write during set() in error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      mockTransport.write = vi.fn().mockRejectedValue(new Error('Write quota exceeded'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'rollback-set-err',
+          strategy: 'network-first',
+          loader: vi.fn().mockRejectedValue(new Error('Initial load failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+        expect(res.error()?.message).toBe('Initial load failed');
+
+        await expect(res.set('optimistic-value')).rejects.toThrow('Write quota exceeded');
+        expect(res.value()).toBeUndefined();
+        expect(res.error()?.message).toBe('Write quota exceeded');
+      });
+
+      // Failed write during update() in error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      mockTransport.write = vi.fn().mockRejectedValue(new Error('Update persist failed'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'rollback-update-err',
+          strategy: 'cache-first',
+          loader: vi.fn().mockRejectedValue(new Error('Cache miss load failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await expect(res.update(() => 'updated-value')).rejects.toThrow('Update persist failed');
+        expect(res.value()).toBeUndefined();
+        expect(res.error()?.message).toBe('Update persist failed');
+      });
+
+      // Failed delete during remove() in error state
+      mockTransport.read = vi.fn().mockRejectedValue(new Error('Storage read error'));
+      mockTransport.delete = vi.fn().mockRejectedValue(new Error('Delete transport failed'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'rollback-remove-err',
+          defaultValue: 'fallback-default',
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await expect(res.remove()).rejects.toThrow('Delete transport failed');
+        expect(res.value()).toBeUndefined();
+        expect(res.error()?.message).toBe('Delete transport failed');
+      });
+
+      // Failed delete during reset() in error state
+      mockTransport.read = vi.fn().mockResolvedValue(undefined);
+      mockTransport.delete = vi.fn().mockRejectedValue(new Error('Reset transport failed'));
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<string>({
+          key: 'rollback-reset-err',
+          strategy: 'stale-while-revalidate',
+          defaultValue: 'fallback-default',
+          loader: vi.fn().mockRejectedValue(new Error('SWR load failed')),
+        });
+
+        await new Promise((r) => setTimeout(r, 15));
+        expect(res.status()).toBe('error');
+
+        await expect(res.reset()).rejects.toThrow('Reset transport failed');
+        expect(res.value()).toBeUndefined();
+        expect(res.error()?.message).toBe('Reset transport failed');
       });
     });
   });

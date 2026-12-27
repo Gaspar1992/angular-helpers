@@ -228,6 +228,11 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'resolveStorageLogger',
     'detectTransferables',
     'StorageSerializers',
+    'applyStorageKeyPrefix',
+    'decodeFromTransport',
+    'encodeForTransport',
+    'shouldEnableCrossTabSync',
+    'toTransportOptions',
   ]),
   'storage/entity-store': new Set(['EntityStore']),
   'storage/transports': new Set([
