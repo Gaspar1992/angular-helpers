@@ -68,6 +68,7 @@ pnpm run format:check
 pnpm run lint
 pnpm exec knip
 pnpm run test:scripts
+pnpm run audit:deps
 pnpm nx build @angular-helpers/schematics
 pnpm nx test @angular-helpers/schematics
 pnpm nx run-many -t build:prod

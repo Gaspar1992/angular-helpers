@@ -19,6 +19,7 @@
     "lint": "oxlint --deny-warnings . && nx run-many -t lint && pnpm run lint:tokens",
     "lint:tokens": "node scripts/lint-design-tokens.mjs",
     "lint:packages": "node scripts/lint-packages.mjs",
+    "audit:deps": "pnpm audit --audit-level=high",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "generate:package": "nx generate ./tools/generators/collection.json:create-package",
