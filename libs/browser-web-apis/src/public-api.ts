@@ -338,6 +338,27 @@ export {
   type EventTargetInput,
 } from './fns/inject-event-listener';
 export {
+  injectKeyStroke,
+  type KeyStrokeEventName,
+  type KeyPredicate,
+  type KeyFilter,
+  type KeyStrokeOptions,
+  type KeyStrokeRef,
+} from './fns/inject-key-stroke';
+export {
+  injectMagicKeys,
+  type MagicKeysOptions,
+  type MagicKeysBase,
+  type MagicKeysRef,
+} from './fns/inject-magic-keys';
+export {
+  injectKeyModifier,
+  type KeyModifier,
+  type KeyModifierEventName,
+  type KeyModifierOptions,
+  type KeyModifierRef,
+} from './fns/inject-key-modifier';
+export {
   injectClickOutside,
   type ClickOutsideOptions,
   type ClickOutsideIgnoreTarget,
