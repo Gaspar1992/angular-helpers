@@ -16,6 +16,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  LINKEDIN_MAX_POST_LENGTH,
+  findRawMarkdownLeaks,
+  transformMarkdownToLinkedInText,
+} from './export-linkedin-posts.mjs';
 import { CARDS } from './generate-social-code-cards.mjs';
 import {
   DEFAULT_BLOG_MIN_PUBLISHED_AT,
@@ -693,6 +698,18 @@ function validateDraftFile({
     if (spamPattern.test(body)) {
       errors.push(`${filePath}: Contains disallowed promotional/spam language (${spamPattern})`);
     }
+  }
+
+  const exportedBody = transformMarkdownToLinkedInText(body, { lang: expectedLang });
+  if (exportedBody.length > LINKEDIN_MAX_POST_LENGTH) {
+    errors.push(
+      `${filePath}: Exported plain-text post length (${exportedBody.length} chars) exceeds LinkedIn limit of ${LINKEDIN_MAX_POST_LENGTH} characters`,
+    );
+  }
+
+  const markdownLeaks = findRawMarkdownLeaks(exportedBody);
+  for (const leak of markdownLeaks) {
+    errors.push(`${filePath}: Exported plain-text post contains raw Markdown leak: ${leak}`);
   }
 
   validateLocalExportAndVersionParity({

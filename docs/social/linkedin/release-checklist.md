@@ -14,11 +14,12 @@ Use this checklist whenever a new version of any published `@angular-helpers/*` 
 
 ## 2. Automated Verification
 
-Run the spotlight card generator and content validation checks locally (validation is also executed automatically in `.github/workflows/ci.yml` and `.github/workflows/release.yml`):
+Run the spotlight card generator, content validation checks, and plain-text exporter locally (validation and export are also executed automatically in `.github/workflows/ci.yml` and `.github/workflows/release.yml`):
 
 ```bash
 pnpm run generate:social-cards
 pnpm run validate:social
+pnpm run export:linkedin
 pnpm run test:social
 pnpm run verify:linkedin
 ```
@@ -27,6 +28,7 @@ When releasing a single package (e.g. `storage`), you can target it directly:
 
 ```bash
 pnpm run validate:social -- --package storage
+pnpm run export:linkedin -- --package storage
 ```
 
 ## 3. Post-Release Publishing (Human-in-the-Loop)
@@ -38,6 +40,6 @@ pnpm run validate:social -- --package storage
 pnpm run validate:social -- --check-npm
 ```
 
-- [ ] Review the English (`en.md`) and Spanish (`es.md`) drafts in `docs/social/linkedin/<package>/v<version>/` and attach the corresponding spotlight PNG from `apps/web/public/assets/social/spotlights/`.
+- [ ] Run `pnpm run export:linkedin` (or download the `linkedin-posts` artifact from `.github/workflows/release.yml`), copy the plain-text English (`en.txt`) and Spanish (`es.txt`) posts from `dist/social/linkedin/<package>/v<version>/`, and attach the corresponding spotlight PNG from `apps/web/public/assets/social/spotlights/`.
 - [ ] Publish the approved English and Spanish posts manually on LinkedIn (staggered or back-to-back per your weekly schedule).
 - [ ] Record each published post URN and metadata in `docs/linkedin/published-posts.json`, run `pnpm run verify:linkedin`, and update `status: published` in the frontmatter of the published draft pair in a follow-up commit.

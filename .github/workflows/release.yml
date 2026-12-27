@@ -71,6 +71,17 @@ jobs:
       - name: Validate bilingual LinkedIn content bank
         run: pnpm run validate:social -- --package "${{ github.event.inputs.package || 'all' }}"
 
+      - name: Export plain-text LinkedIn posts
+        run: pnpm run export:linkedin -- --package "${{ github.event.inputs.package || 'all' }}"
+
+      - name: Upload exported LinkedIn posts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linkedin-posts
+          path: dist/social/linkedin/
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Verify LinkedIn post registry (offline)
         run: pnpm run verify:linkedin
 
@@ -131,7 +142,8 @@ jobs:
             echo "Follow [docs/social/linkedin/release-checklist.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/social/linkedin/release-checklist.md) after publishing:"
             echo ""
             echo "- [ ] Verify paired English (\`en.md\`) and Spanish (\`es.md\`) drafts under \`docs/social/linkedin/\` for the released package(s)."
+            echo "- [ ] Run \`pnpm run export:linkedin\` (or download the \`linkedin-posts\` workflow artifact) to obtain copy-ready \`en.txt\` and \`es.txt\` files under \`dist/social/linkedin/\`."
             echo "- [ ] Confirm all snippets use only stable public exports (no \`@angular-helpers/browser-web-apis/experimental\`)."
-            echo "- [ ] Review and publish approved bilingual LinkedIn posts manually."
+            echo "- [ ] Copy the exported \`.txt\` posts, attach the matching spotlight PNG, and publish approved bilingual LinkedIn posts manually."
             echo "- [ ] Update \`status: published\` in the draft frontmatter once posted."
           } >> "$GITHUB_STEP_SUMMARY"

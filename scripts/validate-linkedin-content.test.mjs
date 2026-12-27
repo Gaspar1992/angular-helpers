@@ -4,10 +4,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
+  LINKEDIN_MAX_POST_LENGTH,
+  SPOTLIGHT_CARD_REFERENCE_BY_LANG,
+  exportLinkedInPosts,
+  findRawMarkdownLeaks,
+  transformMarkdownToLinkedInText,
+} from './export-linkedin-posts.mjs';
+import {
   EXCLUDED_SECONDARY_ENTRY_POINTS,
   EXCLUDED_SECONDARY_SUBPATHS,
   PUBLISHED_PACKAGES,
   discoverSecondaryEntryPoints,
+  parseFrontmatter,
   validateContentBank,
   validateNpmRegistryParity,
   validatePackageReadmes,
@@ -1487,5 +1495,210 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('transforms inline backticks, bold, italic, and fenced code blocks into clean LinkedIn plain text', () => {
+    const markdown = [
+      'In `@angular-helpers/security@22.12.0`, `provideSecurity(...features)` ships with **zero static references** and *zoneless* primitives (`@angular-helpers/*`).',
+      '',
+      '```typescript',
+      "import { provideSecurity } from '@angular-helpers/security';",
+      'export const providers = [provideSecurity()];',
+      '```',
+      '',
+      '- Preserves bullet items and `previousSignal()` identifiers.',
+      '1. Preserves numbered lists.',
+      '',
+      'Docs: https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en',
+      '',
+      '#Angular #Security',
+    ].join('\r\n');
+
+    const exportedEn = transformMarkdownToLinkedInText(markdown, { lang: 'en' });
+    const exportedEs = transformMarkdownToLinkedInText(markdown, { lang: 'es' });
+
+    assert.equal(exportedEn.includes('\r'), false, 'Expected LF-only line endings');
+    assert.equal(exportedEn.includes('`'), false, 'Expected zero backticks');
+    assert.equal(exportedEn.includes('**'), false, 'Expected zero bold markers');
+    assert.ok(exportedEn.includes('zero static references'));
+    assert.ok(exportedEn.includes('zoneless primitives (@angular-helpers/*)'));
+    assert.ok(exportedEn.includes('previousSignal()'));
+    assert.ok(exportedEn.includes('- Preserves bullet items and previousSignal() identifiers.'));
+    assert.ok(exportedEn.includes('1. Preserves numbered lists.'));
+    assert.ok(
+      exportedEn.includes(
+        'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en',
+      ),
+    );
+    assert.ok(exportedEn.endsWith('#Angular #Security'));
+    assert.ok(exportedEn.includes(SPOTLIGHT_CARD_REFERENCE_BY_LANG.en));
+    assert.ok(exportedEs.includes(SPOTLIGHT_CARD_REFERENCE_BY_LANG.es));
+    assert.deepEqual(findRawMarkdownLeaks(exportedEn), []);
+    assert.deepEqual(findRawMarkdownLeaks(exportedEs), []);
+  });
+
+  it('collapses multiple consecutive fenced code blocks into a single localized spotlight card reference', () => {
+    const storageDraft = fs.readFileSync(
+      path.resolve('docs/social/linkedin/storage/v22.8.0/en.md'),
+      'utf8',
+    );
+    const { body } = parseFrontmatter(storageDraft);
+    const exported = transformMarkdownToLinkedInText(body, { lang: 'en' });
+
+    const occurrences = exported.split(SPOTLIGHT_CARD_REFERENCE_BY_LANG.en).length - 1;
+    assert.equal(
+      occurrences,
+      1,
+      `Expected exactly 1 spotlight card reference for consecutive code fences, got ${occurrences}`,
+    );
+    assert.equal(exported.includes('```'), false);
+    assert.equal(exported.includes('`'), false);
+    assert.deepEqual(findRawMarkdownLeaks(exported), []);
+  });
+
+  it('exports all repository LinkedIn drafts cleanly with zero raw Markdown leaks and preserved UTM URLs', () => {
+    const outDir = createTempDir();
+    const rootDir = path.resolve('docs/social/linkedin');
+
+    const firstRun = exportLinkedInPosts({ rootDir, outDir });
+    assert.equal(firstRun.valid, true, `Unexpected export errors: ${firstRun.errors.join('; ')}`);
+    assert.ok(firstRun.count >= 26, `Expected at least 26 exported posts, got ${firstRun.count}`);
+
+    const firstSnapshot = new Map();
+    for (const item of firstRun.exportedFiles) {
+      const txt = fs.readFileSync(item.outputPath, 'utf8');
+      firstSnapshot.set(item.outputPath, txt);
+
+      assert.equal(txt.includes('\r'), false, `${item.outputPath}: Expected LF line endings`);
+      assert.equal(txt.endsWith('\n'), true, `${item.outputPath}: Expected trailing LF`);
+      assert.ok(
+        item.length <= LINKEDIN_MAX_POST_LENGTH,
+        `${item.outputPath}: Exceeded ${LINKEDIN_MAX_POST_LENGTH} chars (${item.length})`,
+      );
+      assert.deepEqual(
+        findRawMarkdownLeaks(txt),
+        [],
+        `${item.outputPath}: Unexpected raw Markdown leaks`,
+      );
+
+      const expectedRef = SPOTLIGHT_CARD_REFERENCE_BY_LANG[item.lang];
+      assert.ok(
+        txt.includes(expectedRef),
+        `${item.outputPath}: Missing localized spotlight card reference`,
+      );
+
+      const { frontmatter } = parseFrontmatter(fs.readFileSync(item.sourcePath, 'utf8'));
+      assert.ok(
+        txt.includes(String(frontmatter.target_url)),
+        `${item.outputPath}: Missing exact target_url ${frontmatter.target_url}`,
+      );
+      assert.match(txt.trim(), /#[A-Za-z0-9]+(?:\s+#[A-Za-z0-9]+)*$/);
+    }
+
+    const secondRun = exportLinkedInPosts({ rootDir, outDir });
+    assert.equal(secondRun.count, firstRun.count);
+    for (const item of secondRun.exportedFiles) {
+      assert.equal(
+        fs.readFileSync(item.outputPath, 'utf8'),
+        firstSnapshot.get(item.outputPath),
+        `${item.outputPath}: Expected deterministic output across runs`,
+      );
+    }
+
+    const scopedOutDir = createTempDir();
+    const scopedRun = exportLinkedInPosts({
+      rootDir,
+      outDir: scopedOutDir,
+      targetPackage: 'security',
+    });
+    assert.equal(scopedRun.valid, true);
+    assert.ok(scopedRun.count >= 2);
+    assert.ok(scopedRun.exportedFiles.every((item) => item.package === 'security'));
+  });
+
+  it('rejects drafts whose exported plain-text body exceeds 3,000 characters', () => {
+    const dir = createTempDir();
+    const longParagraph = 'Angular signals keep zoneless state deterministic. '.repeat(70);
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody: longParagraph,
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('exceeds LinkedIn limit of 3000 characters'),
+      ),
+      `Expected 3000-character limit error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts whose exported plain-text body retains raw Markdown leaks', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody:
+          'Check [the docs](https://gaspar1992.github.io/angular-helpers/docs/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en) and stray `unclosed.',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        extraBody: 'Texto con marcador **sin cerrar.',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('Markdown link syntax ([label](url))'),
+      ),
+      `Expected Markdown link leak error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) => e.includes('en.md') && e.includes('unstripped inline backtick (`)'),
+      ),
+      `Expected unstripped backtick leak error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md') && e.includes('bold Markdown marker (**)')),
+      `Expected bold marker leak error, got: ${result.errors.join('; ')}`,
+    );
   });
 });

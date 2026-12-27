@@ -65,13 +65,28 @@ tags: ['Angular', 'Signals', 'TypeScript', 'WebDev']
 
 ---
 
-## Validation
+## Validation & Plain-Text Export
 
 Run the automated policy validator locally before opening a PR or cutting a release:
 
 ```bash
 pnpm run validate:social
 pnpm run test:social
+```
+
+`validate:social` type-checks every fenced TypeScript snippet in the Markdown source drafts, runs the plain-text exporter in memory, verifies zero raw Markdown leaks remain, and enforces LinkedIn's 3,000-character post limit.
+
+To generate copy-ready plain-text `.txt` files (free of frontmatter, backticks, bold/italic markers, and raw code fences, with a localized note pointing to the attached spotlight PNG):
+
+```bash
+pnpm run export:linkedin
+```
+
+By default, plain-text posts are written to `dist/social/linkedin/<package>/<release>/{en,es}.txt`. Optional CLI flags match `validate:social`:
+
+```bash
+pnpm run export:linkedin -- --package core
+pnpm run export:linkedin -- --dir docs/social/linkedin --out-dir dist/social/linkedin
 ```
 
 See the [Release Content Checklist](release-checklist.md) for the maintainer release workflow.
