@@ -1,4 +1,15 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  PLATFORM_ID,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -88,41 +99,62 @@ const MAX_VISIBLE_TAGS = 4;
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter articles by topic"
-            appRovingFocus="horizontal"
-            itemSelector="button"
-            [manageTabindex]="true"
-            (activeIndexChange)="selectTopic(topics[$event].value)"
-            class="flex flex-wrap items-center gap-2"
-          >
-            @for (topic of topics; track topic.value) {
-              <button
-                type="button"
-                [attr.data-topic]="topic.value"
-                [attr.aria-pressed]="selectedTopic() === topic.value"
-                [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
-                (click)="selectTopic(topic.value)"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer"
-                [class.bg-primary]="selectedTopic() === topic.value"
-                [class.text-primary-content]="selectedTopic() === topic.value"
-                [class.border-primary]="selectedTopic() === topic.value"
-                [class.font-bold]="selectedTopic() === topic.value"
-                [class.bg-base-200]="selectedTopic() !== topic.value"
-                [class.text-base-content]="selectedTopic() !== topic.value"
-                [class.border-border-subtle]="selectedTopic() !== topic.value"
-                [class.hover:border-primary]="selectedTopic() !== topic.value"
-                [class.font-medium]="selectedTopic() !== topic.value"
-              >
-                <span>{{ topic.label }}</span>
-                <span
-                  class="font-mono text-[11px] tabular-nums"
-                  [class.opacity-80]="selectedTopic() === topic.value"
-                  [class.text-text-muted]="selectedTopic() !== topic.value"
-                  >{{ topic.count }}</span
+          <div class="relative -mx-1 sm:mx-0">
+            <div
+              #topicChipStrip
+              role="group"
+              aria-label="Filter articles by topic"
+              appRovingFocus="horizontal"
+              itemSelector="button"
+              [manageTabindex]="true"
+              (activeIndexChange)="selectTopic(topics[$event].value)"
+              (scroll)="updateChipScrollState()"
+              (focusin)="onChipFocusIn($event)"
+              class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 scroll-px-12 sm:flex-wrap sm:overflow-visible sm:py-0 sm:px-0 sm:scroll-px-0"
+            >
+              @for (topic of topics; track topic.value) {
+                <button
+                  type="button"
+                  [attr.data-topic]="topic.value"
+                  [attr.aria-pressed]="selectedTopic() === topic.value"
+                  [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
+                  (click)="selectTopic(topic.value)"
+                  class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  [class.bg-primary]="selectedTopic() === topic.value"
+                  [class.text-primary-content]="selectedTopic() === topic.value"
+                  [class.border-primary]="selectedTopic() === topic.value"
+                  [class.font-bold]="selectedTopic() === topic.value"
+                  [class.bg-base-200]="selectedTopic() !== topic.value"
+                  [class.text-base-content]="selectedTopic() !== topic.value"
+                  [class.border-border-subtle]="selectedTopic() !== topic.value"
+                  [class.hover:border-primary]="selectedTopic() !== topic.value"
+                  [class.font-medium]="selectedTopic() !== topic.value"
                 >
-              </button>
+                  <span>{{ topic.label }}</span>
+                  <span
+                    class="font-mono text-[11px] tabular-nums"
+                    [class.opacity-80]="selectedTopic() === topic.value"
+                    [class.text-text-muted]="selectedTopic() !== topic.value"
+                    >{{ topic.count }}</span
+                  >
+                </button>
+              }
+            </div>
+
+            @if (canScrollLeft()) {
+              <div
+                aria-hidden="true"
+                data-scroll-fade="left"
+                class="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-base-100 via-base-100/80 to-transparent sm:hidden"
+              ></div>
+            }
+
+            @if (canScrollRight()) {
+              <div
+                aria-hidden="true"
+                data-scroll-fade="right"
+                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent sm:hidden"
+              ></div>
             }
           </div>
         </section>
@@ -265,10 +297,16 @@ export class BlogComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly topicChipStrip = viewChild<ElementRef<HTMLElement>>('topicChipStrip');
 
   protected readonly posts = BLOG_POSTS;
   protected readonly topics = BLOG_TOPICS;
   protected readonly maxVisibleTags = MAX_VISIBLE_TAGS;
+  protected readonly canScrollLeft = signal(false);
+  protected readonly canScrollRight = signal(false);
 
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
   readonly selectedTopic = signal<BlogTopic>(
@@ -313,6 +351,24 @@ export class BlogComponent {
       }
       if (this.selectedTopic() !== topic) {
         this.selectedTopic.set(topic);
+        this.scrollTopicIntoView(topic);
+      }
+    });
+
+    afterNextRender(() => {
+      if (!isPlatformBrowser(this.platformId)) return;
+
+      this.updateChipScrollState();
+
+      const strip = this.topicChipStrip()?.nativeElement;
+      if (strip && typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => this.updateChipScrollState());
+        observer.observe(strip);
+        this.destroyRef.onDestroy(() => observer.disconnect());
+      }
+
+      if (this.selectedTopic() !== 'all') {
+        this.scrollTopicIntoView(this.selectedTopic());
       }
     });
   }
@@ -326,6 +382,7 @@ export class BlogComponent {
   protected selectTopic(topic: BlogTopic): void {
     this.selectedTopic.set(topic);
     this.syncQueryParams();
+    this.scrollTopicIntoView(topic);
     const count = this.filteredPosts().length;
     const topicLabel = topic === 'all' ? 'All topics' : topic;
     this.liveAnnouncer.announce(
@@ -337,7 +394,51 @@ export class BlogComponent {
     this.searchQuery.set('');
     this.selectedTopic.set('all');
     this.syncQueryParams();
+    this.scrollTopicIntoView('all');
     this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
+  }
+
+  protected updateChipScrollState(): void {
+    const strip = this.topicChipStrip()?.nativeElement;
+    if (!strip) return;
+
+    const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
+    this.canScrollLeft.set(strip.scrollLeft > 4);
+    this.canScrollRight.set(maxScrollLeft - strip.scrollLeft > 4);
+  }
+
+  protected onChipFocusIn(event: FocusEvent): void {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.matches('button[data-topic]')) {
+      this.scrollChipIntoView(target);
+    }
+  }
+
+  private scrollTopicIntoView(topic: BlogTopic): void {
+    const strip = this.topicChipStrip()?.nativeElement;
+    if (!strip) return;
+
+    const chip = Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-topic]')).find(
+      (btn) => btn.getAttribute('data-topic') === topic,
+    );
+    this.scrollChipIntoView(chip);
+  }
+
+  private scrollChipIntoView(chip: HTMLElement | null | undefined): void {
+    if (!isPlatformBrowser(this.platformId) || !chip || typeof chip.scrollIntoView !== 'function') {
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    chip.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'nearest',
+    });
   }
 
   private syncQueryParams(): void {
