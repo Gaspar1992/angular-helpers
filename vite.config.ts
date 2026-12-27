@@ -74,7 +74,10 @@ export default defineConfig({
           import.meta.dirname,
           'apps/web/src/workers/benchmark.worker.ts',
         ),
-        'regex.worker': resolve(import.meta.dirname, 'libs/security/src/workers/regex.worker.ts'),
+        'regex.worker': resolve(
+          import.meta.dirname,
+          'libs/security/regex/src/workers/regex.worker.ts',
+        ),
         'search.worker': resolve(import.meta.dirname, 'apps/web/src/workers/search.worker.ts'),
         'storage.worker': resolve(
           import.meta.dirname,

@@ -1,22 +1,20 @@
 import { makeEnvironmentProviders, type EnvironmentProviders, type Provider } from '@angular/core';
+import {
+  WebBluetoothService,
+  provideWebBluetooth,
+} from '@angular-helpers/browser-web-apis/hardware';
 
 import { WebUsbService } from './web-usb.service';
 import { WebNfcService } from './web-nfc.service';
 import { PaymentRequestService } from './payment-request.service';
-
-// Main entry point imports
-import {
-  BarcodeDetectorService,
-  CredentialManagementService,
-  WebBluetoothService,
-  IdleDetectorService,
-  EyeDropperService,
-  provideBarcodeDetector,
-  provideCredentialManagement,
-  provideWebBluetooth,
-  provideIdleDetector,
-  provideEyeDropper,
-} from '@angular-helpers/browser-web-apis';
+import { BarcodeDetectorService } from './services/barcode-detector.service';
+import { CredentialManagementService } from './services/credential-management.service';
+import { IdleDetectorService } from './services/idle-detector.service';
+import { EyeDropperService } from './services/eye-dropper.service';
+import { provideBarcodeDetector } from './providers/barcode-detector';
+import { provideCredentialManagement } from './providers/credential-management';
+import { provideIdleDetector } from './providers/idle-detector';
+import { provideEyeDropper } from './providers/eye-dropper';
 
 export {
   provideBarcodeDetector,
