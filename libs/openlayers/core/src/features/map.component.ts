@@ -32,7 +32,14 @@ export interface MapClickEvent {
 @Component({
   selector: 'ol-map',
   providers: [OlMapService],
-  template: `<div class="ol-map-container" #mapContainer></div>
+  template: `<div
+      class="ol-map-container"
+      #mapContainer
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="ariaLabelledBy() ? null : ariaLabel()"
+      [attr.aria-labelledby]="ariaLabelledBy()"
+    ></div>
     <ng-content />`,
   styles: [
     `
@@ -45,6 +52,11 @@ export interface MapClickEvent {
       .ol-map-container {
         width: 100%;
         height: 100%;
+      }
+      .ol-map-container:focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: -2px;
+        box-shadow: inset 0 0 0 4px #ffffff;
       }
     `,
   ],
@@ -65,6 +77,10 @@ export class OlMapComponent {
   extent: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
   enableRotation: InputSignal<boolean> = input<boolean>(true);
   useRootService: InputSignal<boolean> = input<boolean>(false);
+  /** Accessible label for the map region when `ariaLabelledBy` is not provided. */
+  readonly ariaLabel: InputSignal<string> = input<string>('Interactive map');
+  /** Optional element id that labels the map region. */
+  readonly ariaLabelledBy: InputSignal<string | null> = input<string | null>(null);
 
   private readonly mapReady$ = new Subject<OLMap>();
   readonly mapReady: OutputRef<OLMap> = outputFromObservable(this.mapReady$);
