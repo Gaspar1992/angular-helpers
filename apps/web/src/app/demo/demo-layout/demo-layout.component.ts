@@ -322,7 +322,12 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                     </svg>
                   </button>
                 </div>
-                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
+                <app-package-manager-switcher
+                  [pkg]="activePackage().npmPackage"
+                  [compact]="true"
+                  [stacked]="true"
+                  [embedded]="true"
+                />
               </div>
             }
           </div>
@@ -475,7 +480,12 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                     </svg>
                   </button>
                 </div>
-                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
+                <app-package-manager-switcher
+                  [pkg]="activePackage().npmPackage"
+                  [compact]="true"
+                  [stacked]="true"
+                  [embedded]="true"
+                />
               </div>
             }
           </div>

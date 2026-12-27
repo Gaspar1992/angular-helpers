@@ -103,24 +103,28 @@ describe('PackageManagerSwitcherComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
     ).toBe('pnpm add @angular-helpers/security');
 
-    // Stacked compact layout: controls sit above full-width command box without lg:flex-row or max-w cap
+    // Stacked compact layout: controls sit above full-width command box without inline row or max-w cap
     const container = fixture.nativeElement.firstElementChild as HTMLElement;
     const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    expect(container.classList.contains('@3xl:flex-row')).toBe(false);
     expect(container.classList.contains('lg:flex-row')).toBe(false);
     expect(panel.classList.contains('w-full')).toBe(true);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
   });
 
-  it('keeps inline desktop layout for compact single-package mode', () => {
+  it('uses container-query inline layout for compact single-package mode', () => {
     const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
     fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
     fixture.componentRef.setInput('compact', true);
     fixture.detectChanges();
 
+    const host = fixture.nativeElement as HTMLElement;
     const container = fixture.nativeElement.firstElementChild as HTMLElement;
     const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
-    expect(container.classList.contains('lg:flex-row')).toBe(true);
-    expect(panel.classList.contains('lg:flex-1')).toBe(true);
+    expect(host.classList.contains('@container')).toBe(true);
+    expect(container.classList.contains('@3xl:flex-row')).toBe(true);
+    expect(container.classList.contains('lg:flex-row')).toBe(false);
+    expect(panel.classList.contains('@3xl:flex-1')).toBe(true);
   });
 
   it('copies the active ng add command and announces confirmation via LiveAnnouncerService', async () => {
@@ -224,13 +228,14 @@ describe('PackageManagerSwitcherComponent', () => {
     const code = panel.querySelector('code') as HTMLElement;
 
     expect(container.classList.contains('flex-col')).toBe(true);
+    expect(container.classList.contains('@3xl:flex-row')).toBe(false);
     expect(container.classList.contains('lg:flex-row')).toBe(false);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
-    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
-    expect(code.classList.contains('overflow-x-auto')).toBe(true);
+    expect(code.classList.contains('whitespace-normal')).toBe(true);
+    expect(code.classList.contains('break-words')).toBe(true);
   });
 
-  it('keeps single-package compact mode inline on large screens without a 420px cap', () => {
+  it('uses container-query inline layout for single-package compact mode without a 420px cap', () => {
     const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
     fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
     fixture.componentRef.setInput('compact', true);
@@ -239,24 +244,27 @@ describe('PackageManagerSwitcherComponent', () => {
     const container = fixture.nativeElement.firstElementChild as HTMLElement;
     const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
 
-    expect(container.classList.contains('lg:flex-row')).toBe(true);
-    expect(panel.classList.contains('lg:flex-1')).toBe(true);
+    expect(container.classList.contains('@3xl:flex-row')).toBe(true);
+    expect(panel.classList.contains('@3xl:flex-1')).toBe(true);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
   });
 
-  it('keeps install commands on one scrollable line with whitespace-nowrap and overflow-x-auto', () => {
+  it('wraps install commands cleanly with whitespace-normal and break-words and keeps tabs on a single row', () => {
     const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
     fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
     fixture.detectChanges();
 
+    const tablist = fixture.nativeElement.querySelector('[role="tablist"]') as HTMLElement;
     const code = fixture.nativeElement.querySelector(
       '[data-testid="install-command"]',
     ) as HTMLElement;
+    expect(tablist.classList.contains('flex-nowrap')).toBe(true);
+    expect(tablist.classList.contains('flex-wrap')).toBe(false);
     expect(code).toBeTruthy();
-    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
-    expect(code.classList.contains('overflow-x-auto')).toBe(true);
-    expect(code.classList.contains('whitespace-normal')).toBe(false);
-    expect(code.classList.contains('break-words')).toBe(false);
+    expect(code.classList.contains('whitespace-normal')).toBe(true);
+    expect(code.classList.contains('break-words')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(false);
+    expect(code.classList.contains('overflow-x-auto')).toBe(false);
   });
 
   it('makes the install command keyboard-focusable via ScrollableRegionDirective when overflowing', () => {
