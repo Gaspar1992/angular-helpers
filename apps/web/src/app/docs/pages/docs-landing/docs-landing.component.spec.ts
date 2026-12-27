@@ -151,4 +151,14 @@ describe('DocsLandingComponent', () => {
       expect(code?.classList.contains('flex-1')).toBe(true);
     }
   });
+
+  it('renders a prominent link to /docs/api in the hero header', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(explorerLink).toBeTruthy();
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog');
+  });
 });

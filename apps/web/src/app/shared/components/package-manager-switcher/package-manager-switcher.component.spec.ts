@@ -225,8 +225,8 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(container.classList.contains('flex-col')).toBe(true);
     expect(container.classList.contains('lg:flex-row')).toBe(false);
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
-    expect(code.classList.contains('whitespace-normal')).toBe(true);
-    expect(code.classList.contains('break-words')).toBe(true);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(code.classList.contains('overflow-x-auto')).toBe(true);
   });
 
   it('keeps single-package compact mode inline on large screens without a 420px cap', () => {
@@ -243,7 +243,7 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(panel.classList.contains('lg:max-w-[420px]')).toBe(false);
   });
 
-  it('wraps install commands cleanly with whitespace-normal and break-words instead of clipping', () => {
+  it('keeps install commands on one scrollable line with whitespace-nowrap and overflow-x-auto', () => {
     const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
     fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
     fixture.detectChanges();
@@ -252,8 +252,68 @@ describe('PackageManagerSwitcherComponent', () => {
       '[data-testid="install-command"]',
     ) as HTMLElement;
     expect(code).toBeTruthy();
-    expect(code.classList.contains('whitespace-normal')).toBe(true);
-    expect(code.classList.contains('break-words')).toBe(true);
-    expect(code.classList.contains('whitespace-nowrap')).toBe(false);
+    expect(code.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(code.classList.contains('overflow-x-auto')).toBe(true);
+    expect(code.classList.contains('whitespace-normal')).toBe(false);
+    expect(code.classList.contains('break-words')).toBe(false);
+  });
+
+  it('makes the install command keyboard-focusable via ScrollableRegionDirective when overflowing', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+
+    const code = fixture.nativeElement.querySelector('code') as HTMLElement;
+    Object.defineProperty(code, 'scrollWidth', { value: 420, configurable: true });
+    Object.defineProperty(code, 'clientWidth', { value: 240, configurable: true });
+
+    fixture.detectChanges();
+
+    expect(code.getAttribute('tabindex')).toBe('0');
+    expect(code.getAttribute('role')).toBe('region');
+    expect(code.getAttribute('aria-label')).toBe(
+      'Install command for @angular-helpers/browser-web-apis',
+    );
+  });
+
+  it('supports stacked and embedded compact mode for narrow card containers while preserving roving focus', () => {
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/worker-http');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('stacked', true);
+    fixture.componentRef.setInput('embedded', true);
+    fixture.componentRef.setInput('commandTestId', 'sidebar-install-command');
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    const tablist = fixture.nativeElement.querySelector('[role="tablist"]') as HTMLElement;
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+    const tabs = Array.from(
+      fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+    ) as HTMLButtonElement[];
+
+    expect(container.classList.contains('lg:flex-row')).toBe(false);
+    expect(container.classList.contains('border')).toBe(false);
+    expect(container.classList.contains('bg-base-200')).toBe(false);
+    expect(tablist.classList.contains('w-full')).toBe(true);
+    expect(tablist.classList.contains('bg-base-100')).toBe(true);
+    expect(panel.classList.contains('w-full')).toBe(true);
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="sidebar-install-command"]')
+        ?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/worker-http');
+
+    // Keyboard roving focus still switches managers and persists to localStorage
+    tabs[1].focus();
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="sidebar-install-command"]')
+        ?.textContent?.trim(),
+    ).toBe('npm install @angular-helpers/worker-http');
+    expect(localStorage.getItem('ah-preferred-pm')).toBe('npm');
   });
 });

@@ -72,7 +72,7 @@ export interface ServiceDoc {
   name: string;
   apiName?: string;
   description: string;
-  scope: 'root' | 'component' | 'provided';
+  scope: 'root' | 'component' | 'provided' | 'injection-context' | 'helper';
   importPath: string;
   methods: MethodDoc[];
   example: string;

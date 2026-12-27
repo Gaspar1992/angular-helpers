@@ -1,6 +1,8 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { WorkerPool, debouncedSignal, injectPlatform, previousSignal } from '@angular-helpers/core';
+import { DemoCardComponent } from '../shared/demo-card.component';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { CORE_SNIPPETS } from './core.snippets';
 
 interface WorkerJobLog {
   readonly id: number;
@@ -12,7 +14,7 @@ interface WorkerJobLog {
 
 @Component({
   selector: 'app-core-demo',
-  imports: [DemoHeroComponent],
+  imports: [DemoHeroComponent, DemoCardComponent],
   template: `
     <div class="demo-page flex flex-col gap-6">
       <app-demo-hero
@@ -30,127 +32,106 @@ interface WorkerJobLog {
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- 1. Signal Operators: debouncedSignal() & previousSignal() -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6"
-          aria-labelledby="core-signals-heading"
-          data-testid="core-signals-card"
-        >
-          <div>
-            <h2 id="core-signals-heading" class="text-lg font-bold text-base-content m-0 mb-1">
-              debouncedSignal() &amp; previousSignal()
-            </h2>
-            <p class="text-xs text-text-muted m-0">
-              Type rapidly or click presets to compare raw signal updates against debounced output
-              and the previous emitted value.
-            </p>
-          </div>
-
-          <div class="flex flex-col gap-2">
-            <label for="core-signal-query" class="text-xs font-semibold text-base-content/85">
-              Source Signal Value
-            </label>
-            <input
-              id="core-signal-query"
-              type="text"
-              class="input input-bordered w-full bg-base-100 text-sm text-base-content"
-              [value]="query()"
-              placeholder="Type a search term..."
-              (input)="onQueryInput($event)"
-            />
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-semibold text-base-content/75">Debounce delay:</span>
-            @for (ms of delayOptions; track ms) {
-              <button
-                type="button"
-                class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-                [class.bg-primary]="delayMs() === ms"
-                [class.text-primary-content]="delayMs() === ms"
-                [class.border-primary]="delayMs() === ms"
-                [class.bg-base-200]="delayMs() !== ms"
-                [class.text-base-content]="delayMs() !== ms"
-                [class.border-base-content/15]="delayMs() !== ms"
-                (click)="delayMs.set(ms)"
-              >
-                {{ ms }}ms
-              </button>
-            }
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-semibold text-base-content/75">Presets:</span>
-            @for (preset of queryPresets; track preset) {
-              <button
-                type="button"
-                class="px-2.5 py-1 rounded-lg text-xs font-medium bg-base-200 hover:bg-base-300 border border-base-content/15 text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
-                (click)="applyPreset(preset)"
-              >
-                {{ preset }}
-              </button>
-            }
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-              <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1">
-                Raw Signal
-              </div>
-              <code
-                class="text-sm font-mono font-bold text-base-content break-all"
-                data-testid="core-raw-value"
-              >
-                {{ query() || '(empty)' }}
-              </code>
-              <div class="text-[11px] text-text-muted mt-1">Updates: {{ rawUpdates() }}</div>
+        <app-demo-card [demo]="snippets.signalOperators" data-testid="core-signals-card">
+          <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-2">
+              <label for="core-signal-query" class="text-xs font-semibold text-base-content/85">
+                Source Signal Value
+              </label>
+              <input
+                id="core-signal-query"
+                type="text"
+                class="input input-bordered w-full bg-base-100 text-sm text-base-content"
+                [value]="query()"
+                placeholder="Type a search term..."
+                (input)="onQueryInput($event)"
+              />
             </div>
 
-            <div class="rounded-xl bg-base-100/90 border border-primary/25 p-3">
-              <div class="text-[11px] font-semibold text-primary uppercase tracking-wider mb-1">
-                Debounced
-              </div>
-              <code
-                class="text-sm font-mono font-bold text-primary break-all"
-                data-testid="core-debounced-value"
-              >
-                {{ debouncedQuery() || '(empty)' }}
-              </code>
-              <div class="text-[11px] text-text-muted mt-1">
-                Emissions: {{ debouncedUpdates() }}
-              </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-base-content/75">Debounce delay:</span>
+              @for (ms of delayOptions; track ms) {
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+                  [class.bg-primary]="delayMs() === ms"
+                  [class.text-primary-content]="delayMs() === ms"
+                  [class.border-primary]="delayMs() === ms"
+                  [class.bg-base-200]="delayMs() !== ms"
+                  [class.text-base-content]="delayMs() !== ms"
+                  [class.border-base-content/15]="delayMs() !== ms"
+                  (click)="delayMs.set(ms)"
+                >
+                  {{ ms }}ms
+                </button>
+              }
             </div>
 
-            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-              <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1">
-                Previous
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-base-content/75">Presets:</span>
+              @for (preset of queryPresets; track preset) {
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-lg text-xs font-medium bg-base-200 hover:bg-base-300 border border-base-content/15 text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+                  (click)="applyPreset(preset)"
+                >
+                  {{ preset }}
+                </button>
+              }
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+                <div
+                  class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1"
+                >
+                  Raw Signal
+                </div>
+                <code
+                  class="text-sm font-mono font-bold text-base-content break-all"
+                  data-testid="core-raw-value"
+                >
+                  {{ query() || '(empty)' }}
+                </code>
+                <div class="text-[11px] text-text-muted mt-1">Updates: {{ rawUpdates() }}</div>
               </div>
-              <code
-                class="text-sm font-mono font-bold text-secondary break-all"
-                data-testid="core-previous-value"
-              >
-                {{ previousQuery() || '(initial)' }}
-              </code>
-              <div class="text-[11px] text-text-muted mt-1">Zero effect() overhead</div>
+
+              <div class="rounded-xl bg-base-100/90 border border-primary/25 p-3">
+                <div class="text-[11px] font-semibold text-primary uppercase tracking-wider mb-1">
+                  Debounced
+                </div>
+                <code
+                  class="text-sm font-mono font-bold text-primary break-all"
+                  data-testid="core-debounced-value"
+                >
+                  {{ debouncedQuery() || '(empty)' }}
+                </code>
+                <div class="text-[11px] text-text-muted mt-1">
+                  Emissions: {{ debouncedUpdates() }}
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+                <div
+                  class="text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1"
+                >
+                  Previous
+                </div>
+                <code
+                  class="text-sm font-mono font-bold text-secondary break-all"
+                  data-testid="core-previous-value"
+                >
+                  {{ previousQuery() || '(initial)' }}
+                </code>
+                <div class="text-[11px] text-text-muted mt-1">Zero effect() overhead</div>
+              </div>
             </div>
           </div>
-        </section>
+        </app-demo-card>
 
         <!-- 2. SSR-Safe Platform Detection -->
-        <section
-          class="demo-card flex flex-col gap-4 p-6"
-          aria-labelledby="core-platform-heading"
-          data-testid="core-platform-card"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 id="core-platform-heading" class="text-lg font-bold text-base-content m-0 mb-1">
-                injectPlatform() &amp; DI Tokens
-              </h2>
-              <p class="text-xs text-text-muted m-0">
-                Resolves browser globals safely across SSR prerendering and client hydration without
-                touching bare globals.
-              </p>
-            </div>
+        <app-demo-card [demo]="snippets.platformDetection" data-testid="core-platform-card">
+          <ng-container demo-badges>
             <span
               class="shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border"
               [class.bg-success/15]="platform.isBrowser"
@@ -163,7 +144,7 @@ interface WorkerJobLog {
             >
               {{ platform.isBrowser ? 'Browser' : 'Server (SSR)' }}
             </span>
-          </div>
+          </ng-container>
 
           <dl class="grid grid-cols-2 gap-3 m-0">
             <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
@@ -215,25 +196,12 @@ interface WorkerJobLog {
               </dd>
             </div>
           </dl>
-        </section>
+        </app-demo-card>
       </div>
 
       <!-- 3. WorkerPool Concurrency Playground -->
-      <section
-        class="demo-card flex flex-col gap-4 p-6"
-        aria-labelledby="core-worker-pool-heading"
-        data-testid="core-worker-pool-card"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 id="core-worker-pool-heading" class="text-lg font-bold text-base-content m-0 mb-1">
-              WorkerPool Task Queue &amp; Concurrency
-            </h2>
-            <p class="text-xs text-text-muted m-0">
-              Dispatch queued tasks through <code>WorkerPool.execute()</code> with automatic SSR /
-              fallback execution and deterministic completion tracking.
-            </p>
-          </div>
+      <app-demo-card [demo]="snippets.workerPool" data-testid="core-worker-pool-card">
+        <div class="flex flex-col gap-4">
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -261,79 +229,80 @@ interface WorkerJobLog {
               Clear
             </button>
           </div>
-        </div>
 
-        <div class="grid grid-cols-3 gap-3">
-          <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-            <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
-              Active Tasks
-            </div>
-            <div class="text-lg font-mono font-bold text-primary mt-0.5">{{ runningJobs() }}</div>
-          </div>
-          <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-            <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
-              Completed
-            </div>
-            <div
-              class="text-lg font-mono font-bold text-success mt-0.5"
-              data-testid="core-completed-jobs"
-            >
-              {{ completedJobs() }}
-            </div>
-          </div>
-          <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
-            <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
-              Avg Duration
-            </div>
-            <div class="text-lg font-mono font-bold text-base-content mt-0.5">
-              {{ avgDurationMs() }}ms
-            </div>
-          </div>
-        </div>
-
-        <div
-          class="rounded-xl bg-base-100/90 border border-base-content/10 p-3 flex flex-col gap-2 min-h-[120px]"
-          aria-live="polite"
-        >
-          @if (jobLogs().length === 0) {
-            <p class="text-xs text-text-muted m-0 py-6 text-center">
-              Click "Run 4 Concurrent Tasks" to execute queued jobs via <code>WorkerPool</code>.
-            </p>
-          } @else {
-            @for (job of jobLogs(); track job.id) {
-              <div
-                class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-base-200/70 border border-base-content/10 text-xs"
-              >
-                <span class="font-mono font-semibold text-base-content">
-                  #{{ job.id }} · {{ job.label }}
-                </span>
-                <span class="font-mono text-base-content/80">{{ job.result }}</span>
-                <span
-                  class="px-2 py-0.5 rounded-full text-[11px] font-bold"
-                  [class.bg-success/15]="job.status === 'completed'"
-                  [class.text-success]="job.status === 'completed'"
-                  [class.bg-warning/15]="job.status === 'running'"
-                  [class.text-warning]="job.status === 'running'"
-                  [class.bg-error/15]="job.status === 'failed'"
-                  [class.text-error]="job.status === 'failed'"
-                >
-                  {{
-                    job.status === 'completed'
-                      ? 'Done (' + job.durationMs + 'ms)'
-                      : job.status === 'running'
-                        ? 'Running...'
-                        : 'Failed'
-                  }}
-                </span>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+              <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                Active Tasks
               </div>
+              <div class="text-lg font-mono font-bold text-primary mt-0.5">{{ runningJobs() }}</div>
+            </div>
+            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+              <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                Completed
+              </div>
+              <div
+                class="text-lg font-mono font-bold text-success mt-0.5"
+                data-testid="core-completed-jobs"
+              >
+                {{ completedJobs() }}
+              </div>
+            </div>
+            <div class="rounded-xl bg-base-100/90 border border-base-content/10 p-3">
+              <div class="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
+                Avg Duration
+              </div>
+              <div class="text-lg font-mono font-bold text-base-content mt-0.5">
+                {{ avgDurationMs() }}ms
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="rounded-xl bg-base-100/90 border border-base-content/10 p-3 flex flex-col gap-2 min-h-[120px]"
+            aria-live="polite"
+          >
+            @if (jobLogs().length === 0) {
+              <p class="text-xs text-text-muted m-0 py-6 text-center">
+                Click "Run 4 Concurrent Tasks" to execute queued jobs via <code>WorkerPool</code>.
+              </p>
+            } @else {
+              @for (job of jobLogs(); track job.id) {
+                <div
+                  class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-base-200/70 border border-base-content/10 text-xs"
+                >
+                  <span class="font-mono font-semibold text-base-content">
+                    #{{ job.id }} · {{ job.label }}
+                  </span>
+                  <span class="font-mono text-base-content/80">{{ job.result }}</span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                    [class.bg-success/15]="job.status === 'completed'"
+                    [class.text-success]="job.status === 'completed'"
+                    [class.bg-warning/15]="job.status === 'running'"
+                    [class.text-warning]="job.status === 'running'"
+                    [class.bg-error/15]="job.status === 'failed'"
+                    [class.text-error]="job.status === 'failed'"
+                  >
+                    {{
+                      job.status === 'completed'
+                        ? 'Done (' + job.durationMs + 'ms)'
+                        : job.status === 'running'
+                          ? 'Running...'
+                          : 'Failed'
+                    }}
+                  </span>
+                </div>
+              }
             }
-          }
+          </div>
         </div>
-      </section>
+      </app-demo-card>
     </div>
   `,
 })
 export class CoreDemoComponent {
+  protected readonly snippets = CORE_SNIPPETS;
   protected readonly platform = injectPlatform();
   private readonly destroyRef = inject(DestroyRef);
 

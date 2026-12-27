@@ -1,6 +1,7 @@
 import {
   Component,
   DestroyRef,
+  EnvironmentInjector,
   Injector,
   createEnvironmentInjector,
   runInInjectionContext,
@@ -16,7 +17,7 @@ import { injectYjsUndoManager } from './yjs-undo';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import { injectYjsWebsocket } from '@angular-helpers/yjs/websocket';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
-import { YjsDocService } from './yjs-provider.service';
+import { provideYjsDoc, YJS_DOC, YjsDocService } from './yjs-provider.service';
 
 describe('Yjs Memory Leaks & Lifecycle Disposal Battery', () => {
   describe('yjsSignal cleanup & observer retention', () => {
@@ -269,6 +270,67 @@ describe('Yjs Memory Leaks & Lifecycle Disposal Battery', () => {
 
       service.ngOnDestroy();
       expect(destroySpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should destroy and evict named Y.Doc from provideYjsDoc when last consumer injector destroys', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const service = TestBed.inject(YjsDocService);
+
+      const injectorA = createEnvironmentInjector([provideYjsDoc('leak-room-a')], parent);
+      const injectorB = createEnvironmentInjector([provideYjsDoc('leak-room-a')], parent);
+
+      const docA = injectorA.get(YJS_DOC);
+      const docB = injectorB.get(YJS_DOC);
+      expect(docA).toBe(docB);
+      expect(service.hasDoc('leak-room-a')).toBe(true);
+
+      const destroySpy = vi.spyOn(docA, 'destroy');
+
+      injectorA.destroy();
+      expect(destroySpy).not.toHaveBeenCalled();
+      expect(service.hasDoc('leak-room-a')).toBe(true);
+
+      injectorB.destroy();
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+      expect(service.hasDoc('leak-room-a')).toBe(false);
+    });
+
+    it('should retain named Y.Doc when provideYjsDoc is configured with autoDestroy: false', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const service = TestBed.inject(YjsDocService);
+
+      const injector = createEnvironmentInjector(
+        [provideYjsDoc('leak-room-retained', { autoDestroy: false })],
+        parent,
+      );
+      const doc = injector.get(YJS_DOC);
+      const destroySpy = vi.spyOn(doc, 'destroy');
+
+      injector.destroy();
+
+      expect(destroySpy).not.toHaveBeenCalled();
+      expect(service.hasDoc('leak-room-retained')).toBe(true);
+
+      service.destroyDoc('leak-room-retained');
+      expect(service.hasDoc('leak-room-retained')).toBe(false);
+    });
+
+    it('should not leak named docs across sequential route-like injector teardowns', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const service = TestBed.inject(YjsDocService);
+
+      for (let i = 0; i < 20; i++) {
+        const roomName = `route-room-${i}`;
+        const routeInjector = createEnvironmentInjector([provideYjsDoc(roomName)], parent);
+        const doc = routeInjector.get(YJS_DOC);
+        const destroySpy = vi.spyOn(doc, 'destroy');
+
+        expect(service.hasDoc(roomName)).toBe(true);
+        routeInjector.destroy();
+
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+        expect(service.hasDoc(roomName)).toBe(false);
+      }
     });
   });
 });

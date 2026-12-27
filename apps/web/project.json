@@ -21,6 +21,16 @@
     },
     "build-workers": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/vite.config.ts",
+        "{projectRoot}/src/workers/**/*",
+        "{projectRoot}/src/app/docs/data/**/*",
+        "{workspaceRoot}/libs/security/src/workers/**/*",
+        "^production",
+        "!{projectRoot}/public/assets/workers/**/*"
+      ],
+      "outputs": ["{projectRoot}/public/assets/workers"],
       "options": {
         "command": "vite build"
       }
@@ -118,7 +128,7 @@
     },
     "serve": {
       "executor": "@angular/build:dev-server",
-      "dependsOn": ["ssl-generate"],
+      "dependsOn": ["ssl-generate", "build-workers"],
       "options": {
         "ssl": true,
         "sslKey": "apps/web/ssl/localhost.key",

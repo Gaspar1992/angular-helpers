@@ -30,7 +30,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
             </p>
             <a
               [routerLink]="migrationGuideUrl"
-              class="font-semibold text-primary underline underline-offset-2 hover:text-primary-active transition-colors whitespace-nowrap rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              class="a11y-target-min inline-flex items-center font-semibold text-primary underline underline-offset-2 hover:text-primary-active transition-colors whitespace-nowrap rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
               Read migration guide
             </a>

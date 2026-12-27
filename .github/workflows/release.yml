@@ -71,6 +71,9 @@ jobs:
       - name: Validate bilingual LinkedIn content bank
         run: pnpm run validate:social -- --package "${{ github.event.inputs.package || 'all' }}"
 
+      - name: Verify LinkedIn post registry (offline)
+        run: pnpm run verify:linkedin
+
       - name: Upload built packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,10 +98,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Setup workspace
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
           registry-url: 'https://registry.npmjs.org'
 
       - name: Download built packages
@@ -114,6 +116,10 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           GH_TOKEN: ${{ github.token }}
 
+      - name: Verify published npm export parity for LinkedIn drafts
+        if: ${{ !inputs.dry_run }}
+        run: pnpm run validate:social -- --check-npm --npm-retries 3 --package "${{ github.event.inputs.package || 'all' }}"
+
       - name: Append Release Content Checklist to Job Summary
         if: always()
         env:
@@ -125,7 +131,7 @@ jobs:
             echo "Follow [docs/social/linkedin/release-checklist.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/social/linkedin/release-checklist.md) after publishing:"
             echo ""
             echo "- [ ] Verify paired English (\`en.md\`) and Spanish (\`es.md\`) drafts under \`docs/social/linkedin/\` for the released package(s)."
-            echo "- [ ] Confirm all snippets use only stable public exports (no \`@angular-helpers/browser-web-apis/experimental\` or \`@angular-helpers/schematics\`)."
+            echo "- [ ] Confirm all snippets use only stable public exports (no \`@angular-helpers/browser-web-apis/experimental\`)."
             echo "- [ ] Review and publish approved bilingual LinkedIn posts manually."
             echo "- [ ] Update \`status: published\` in the draft frontmatter once posted."
           } >> "$GITHUB_STEP_SUMMARY"

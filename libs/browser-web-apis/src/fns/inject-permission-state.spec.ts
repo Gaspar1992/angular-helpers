@@ -159,7 +159,7 @@ describe('injectPermissionState', () => {
       expect(mockStatus.addEventListener).toHaveBeenCalledTimes(1);
 
       nameSig.set('microphone' as PermissionName);
-      TestBed.flushEffects();
+      TestBed.tick();
       await new Promise((resolve) => queueMicrotask(resolve));
 
       expect(mockStatus.removeEventListener).toHaveBeenCalledTimes(1);

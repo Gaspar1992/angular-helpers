@@ -4,7 +4,7 @@ release: 22.4.0
 lang: es
 title: 'Estado colaborativo multi-documento en Angular 22 con YjsDocService y Signals'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/yjs.png'
 tags: ['Angular', 'Yjs', 'CRDT', 'Signals', 'LocalFirst']
 ---
@@ -50,6 +50,6 @@ Claves de arquitectura:
 - Sub-entry points independientes (`@angular-helpers/yjs/websocket`, `/indexeddb`, `/awareness`) para cargar solo lo necesario.
 
 Guía completa y demo colaborativa:
-https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0
+https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0&utm_content=es
 
 #Angular #Yjs #CRDT #Signals #LocalFirst

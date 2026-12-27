@@ -1,4 +1,5 @@
-import { DestroyRef, inject, signal, type Signal } from '@angular/core';
+import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import type { Awareness } from 'y-protocols/awareness';
 
 export interface AwarenessUser<TState = Record<string, any>> {
@@ -34,13 +35,36 @@ export interface YjsAwarenessRef<TState extends Record<string, any> = Record<str
 
 /**
  * Connects an Angular component or service to a Yjs Awareness protocol instance.
+ * SSR-safe: returns an inert ref when `awareness` is nullish or when running outside a browser.
  */
 export function injectYjsAwareness<TState extends Record<string, any> = Record<string, any>>(
-  awareness: Awareness,
+  awareness: Awareness | null | undefined,
   initialLocalState?: TState,
   options?: YjsAwarenessOptions,
 ): YjsAwarenessRef<TState> {
   const destroyRef = inject(DestroyRef);
+  const platformId = inject(PLATFORM_ID, { optional: true });
+  const isBrowser = platformId ? isPlatformBrowser(platformId) : typeof window !== 'undefined';
+
+  if (!awareness || !isBrowser) {
+    const localStateSig = signal<TState | null>(initialLocalState ?? null);
+    const usersSig = signal<AwarenessUser<TState>[]>([]);
+    const remoteUsersSig = signal<AwarenessUser<TState>[]>([]);
+
+    return {
+      localState: localStateSig.asReadonly(),
+      users: usersSig.asReadonly(),
+      remoteUsers: remoteUsersSig.asReadonly(),
+      setLocalState(state: TState | null) {
+        localStateSig.set(state);
+      },
+      patchLocalState(patch: Partial<TState>) {
+        const current = localStateSig() ?? ({} as TState);
+        localStateSig.set({ ...current, ...patch });
+      },
+    };
+  }
+
   const autoResync = options?.autoResyncOnVisibility !== false;
 
   const localStateSig = signal<TState | null>(
