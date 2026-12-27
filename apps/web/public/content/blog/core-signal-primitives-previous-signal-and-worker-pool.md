@@ -118,4 +118,4 @@ Install `@angular-helpers/core` via Angular CLI or your package manager:
 ng add @angular-helpers/core
 ```
 
-Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core).
+Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core) or try the [interactive Core demo](https://gaspar1992.github.io/angular-helpers/demo/core).
