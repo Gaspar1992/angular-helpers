@@ -2,6 +2,15 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-forms-reactive-signal-bridges',
+    title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms',
+    publishedAt: '2026-12-25',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
+    excerpt:
+      'Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.',
+  },
+  {
     slug: 'core-router-signal-primitives',
     title: 'Signal-First Angular Routing with @angular-helpers/core/router',
     publishedAt: '2026-12-24',
