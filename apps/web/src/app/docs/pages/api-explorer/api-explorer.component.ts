@@ -320,7 +320,6 @@ export class ApiExplorerComponent {
   readonly expOnly = signal(false);
   readonly sortBy = signal<ApiSortOption>('package');
   private readonly hasUserInteracted = signal(false);
-  private readonly activeVersionQueryParam = signal<string | null>(null);
 
   readonly packageOptions = computed(() =>
     buildPackageOptionsForVersion(this.versionService.version()),
@@ -334,13 +333,7 @@ export class ApiExplorerComponent {
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
   );
 
-  readonly cardQueryParams = computed<Record<string, string> | null>(() => {
-    const v = this.activeVersionQueryParam();
-    if (v === '21' || v === '22') {
-      return { v };
-    }
-    return null;
-  });
+  readonly cardQueryParams = this.versionService.versionQueryParams;
 
   readonly hasActiveFilters = computed(
     () =>
@@ -487,9 +480,6 @@ export class ApiExplorerComponent {
 
   private applyQueryParams(paramMap: ParamMap): void {
     const validIds = new Set(this.packageOptions().map((p) => p.id));
-
-    const v = paramMap.get('v');
-    this.activeVersionQueryParam.set(v === '21' || v === '22' ? v : null);
 
     const q = paramMap.get('q') ?? '';
     const rawPkgs = paramMap

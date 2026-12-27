@@ -1,19 +1,32 @@
+import { signal } from '@angular/core';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PackageSwitcherComponent } from './package-switcher.component';
 import { DOCS_NAV_LIBRARIES, type LibraryNav } from '../../config/docs-nav.data';
+import { DocsVersionService } from '../../services/docs-version.service';
 
 describe('PackageSwitcherComponent', () => {
   let fixture: ComponentFixture<PackageSwitcherComponent>;
   let navigateMock: ReturnType<typeof vi.fn>;
+  let versionQueryParamsSignal: ReturnType<typeof signal<Record<string, string> | null>>;
 
-  function setup(activeLibrary: LibraryNav | null = DOCS_NAV_LIBRARIES[1]): void {
+  function setup(
+    activeLibrary: LibraryNav | null = DOCS_NAV_LIBRARIES[1],
+    initialVersionQueryParams: Record<string, string> | null = null,
+  ): void {
     navigateMock = vi.fn().mockResolvedValue(true);
+    versionQueryParamsSignal = signal<Record<string, string> | null>(initialVersionQueryParams);
 
     TestBed.configureTestingModule({
       imports: [PackageSwitcherComponent],
-      providers: [{ provide: Router, useValue: { navigate: navigateMock } }],
+      providers: [
+        { provide: Router, useValue: { navigate: navigateMock } },
+        {
+          provide: DocsVersionService,
+          useValue: { versionQueryParams: versionQueryParamsSignal },
+        },
+      ],
     });
 
     fixture = TestBed.createComponent(PackageSwitcherComponent);
@@ -70,7 +83,7 @@ describe('PackageSwitcherComponent', () => {
     expect(options[2].textContent).toContain('Browser Web APIs');
   });
 
-  it('should navigate with queryParamsHandling merge and emit navigate on option click', () => {
+  it('should navigate with versionQueryParams (null when unversioned) and emit navigate on option click', () => {
     setup(DOCS_NAV_LIBRARIES[1]);
     const navigateSpy = vi.fn();
     fixture.componentInstance.navigate.subscribe(navigateSpy);
@@ -88,10 +101,30 @@ describe('PackageSwitcherComponent', () => {
     fixture.detectChanges();
 
     expect(navigateMock).toHaveBeenCalledWith(['/docs/security'], {
-      queryParamsHandling: 'merge',
+      queryParams: null,
     });
     expect(navigateSpy).toHaveBeenCalledOnce();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('should preserve only explicit version query param when switching packages', () => {
+    setup(DOCS_NAV_LIBRARIES[1], { v: '21' });
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    const securityOption = fixture.nativeElement.querySelector(
+      '#package-option-security',
+    ) as HTMLLIElement;
+    securityOption.click();
+    fixture.detectChanges();
+
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/security'], {
+      queryParams: { v: '21' },
+    });
   });
 
   it('should support full keyboard navigation (ArrowDown, ArrowUp, Home, End, Enter, Space, Escape)', () => {
@@ -148,7 +181,7 @@ describe('PackageSwitcherComponent', () => {
 
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
     fixture.detectChanges();
-    expect(navigateMock).toHaveBeenCalledWith(['/docs'], { queryParamsHandling: 'merge' });
+    expect(navigateMock).toHaveBeenCalledWith(['/docs'], { queryParams: null });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -175,7 +208,7 @@ describe('PackageSwitcherComponent', () => {
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
     fixture.detectChanges();
 
-    expect(navigateMock).toHaveBeenCalledWith(['/docs/core'], { queryParamsHandling: 'merge' });
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/core'], { queryParams: null });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 

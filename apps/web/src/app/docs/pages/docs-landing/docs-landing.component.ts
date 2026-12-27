@@ -53,7 +53,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
         <div class="mt-6 flex flex-wrap items-center gap-3">
           <a
             routerLink="/docs/api"
-            queryParamsHandling="merge"
+            [queryParams]="versionQueryParams()"
             data-testid="docs-landing-api-explorer-link"
             class="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-xl bg-primary/15 border border-primary/40 text-sm font-bold text-primary hover:bg-primary/25 hover:border-primary/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
@@ -100,7 +100,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
           >
             <a
               [routerLink]="pkg.docsLink"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               class="flex flex-col gap-4 flex-1 no-underline rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4"
             >
               <div class="flex flex-col gap-4 items-start">
@@ -188,6 +188,7 @@ export class DocsLandingComponent {
   private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly pmService = inject(PackageManagerService);
+  protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
   private registeredPage?: LandingMarkdownData;
 
   private readonly navLibraries = computed(() =>

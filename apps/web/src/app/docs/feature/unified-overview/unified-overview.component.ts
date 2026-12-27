@@ -122,7 +122,7 @@ export interface OverviewConfig {
                 </button>
                 <a
                   routerLink="/docs"
-                  queryParamsHandling="merge"
+                  [queryParams]="versionQueryParams()"
                   data-testid="version-unavailable-docs-link"
                   class="btn rounded-lg border border-border bg-base-100 px-5 text-sm font-medium text-base-content hover:border-primary/40 hover:bg-base-300/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
@@ -148,7 +148,7 @@ export interface OverviewConfig {
                   @for (service of group.items; track service.id) {
                     <a
                       [routerLink]="[service.id]"
-                      queryParamsHandling="merge"
+                      [queryParams]="versionQueryParams()"
                       class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
                     >
                       <h3
@@ -197,6 +197,7 @@ export class UnifiedOverviewComponent {
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: OverviewMarkdownData;
+  protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
 
   protected readonly activeTocId = this.tocScrollSpy.activeId;
 

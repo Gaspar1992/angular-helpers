@@ -58,6 +58,7 @@ describe('DocsLayoutComponent', () => {
 
     mockVersionService = {
       version: signal('v22'),
+      versionQueryParams: signal<Record<string, string> | null>(null),
       setVersion: vi.fn(),
     };
 
@@ -1059,6 +1060,128 @@ describe('DocsLayoutComponent', () => {
         (a) => a.textContent?.includes('Edit this page on GitHub'),
       ),
     ).toBeUndefined();
+
+    hostFixture.destroy();
+  });
+
+  it('scopes all cross-route navigation links to ?v= only and strips route-local query params', async () => {
+    const { Component } = await import('@angular/core');
+    const { provideLocationMocks } = await import('@angular/common/testing');
+    const { provideRouter, RouterOutlet, withComponentInputBinding } =
+      await import('@angular/router');
+    const { DOCS_ROUTES } = await import('../docs.routes');
+
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class TestHostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideRouter([{ path: 'docs', children: DOCS_ROUTES }], withComponentInputBinding()),
+        provideLocationMocks(),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            bookmarkedItems: signal([
+              { route: '/docs/core/inject-platform', label: 'injectPlatform' },
+            ]),
+            historyItems: signal([]),
+            isBookmarked: vi.fn().mockReturnValue(false),
+            toggleBookmark: vi.fn(),
+            recordVisit: vi.fn(),
+          },
+        },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            location: { href: 'http://localhost/docs/core/inject-platform' },
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const hostFixture = TestBed.createComponent(TestHostComponent);
+    router.initialNavigation();
+
+    // 1. Service detail route with route-local params + explicit ?v=21
+    await router.navigateByUrl(
+      '/docs/core/inject-platform?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+    hostFixture.detectChanges();
+
+    const el = hostFixture.nativeElement as HTMLElement;
+    const overviewLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] > a',
+    );
+    const sidebarItemLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] ul a',
+    );
+    const bookmarkLink = el.querySelector<HTMLAnchorElement>('#sidebar-bookmarks a');
+    const breadcrumbLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Breadcrumb"] a'),
+    );
+    const prevNextLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('footer .grid a'));
+
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core?v=21');
+    expect(sidebarItemLink?.getAttribute('href')).toMatch(/^\/docs\/core\/[^?]+\?v=21$/);
+    expect(bookmarkLink?.getAttribute('href')).toBe('/docs/core/inject-platform?v=21');
+    expect(breadcrumbLinks.map((a) => a.getAttribute('href'))).toEqual([
+      '/docs?v=21',
+      '/docs/core?v=21',
+    ]);
+    expect(prevNextLinks.length).toBeGreaterThan(0);
+    for (const link of prevNextLinks) {
+      expect(link.getAttribute('href')).toMatch(/\?v=21$/);
+      expect(link.getAttribute('href')).not.toContain('tab=');
+      expect(link.getAttribute('href')).not.toContain('variant=');
+      expect(link.getAttribute('href')).not.toContain('q=');
+    }
+
+    // 2. Root catalog / API Explorer route with filter params + explicit ?v=21
+    await router.navigateByUrl('/docs/api?q=signal&pkg=core&fn=1&exp=1&sort=name&v=21');
+    hostFixture.detectChanges();
+
+    const apiExplorerSidebarLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="sidebar-api-explorer-link"]',
+    );
+    const rootPkgLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('aside nav[aria-label="Packages"] > a'),
+    );
+    const rootBookmarkLink = el.querySelector<HTMLAnchorElement>('#sidebar-bookmarks a');
+
+    expect(apiExplorerSidebarLink?.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(rootPkgLinks.length).toBeGreaterThan(0);
+    for (const link of rootPkgLinks) {
+      expect(link.getAttribute('href')).toMatch(/^\/docs\/[^?]+\?v=21$/);
+    }
+    expect(rootBookmarkLink?.getAttribute('href')).toBe('/docs/core/inject-platform?v=21');
+
+    // 3. Same routes without ?v= produce clean URLs with no query string
+    await router.navigateByUrl(
+      '/docs/core/signal-state?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name',
+    );
+    hostFixture.detectChanges();
+
+    const cleanOverview = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] > a',
+    );
+    const cleanBreadcrumbs = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Breadcrumb"] a'),
+    );
+    const cleanPrevNext = Array.from(el.querySelectorAll<HTMLAnchorElement>('footer .grid a'));
+
+    expect(cleanOverview?.getAttribute('href')).toBe('/docs/core');
+    expect(cleanBreadcrumbs.map((a) => a.getAttribute('href'))).toEqual(['/docs', '/docs/core']);
+    for (const link of cleanPrevNext) {
+      expect(link.getAttribute('href')).not.toContain('?');
+    }
 
     hostFixture.destroy();
   });

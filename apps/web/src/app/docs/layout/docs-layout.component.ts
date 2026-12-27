@@ -198,7 +198,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             <!-- Overview Link -->
             <a
               [routerLink]="lib.overviewRoute"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               routerLinkActive="bg-primary/10 text-primary border-primary/20"
               ariaCurrentWhenActive="page"
               [routerLinkActiveOptions]="{ exact: true }"
@@ -224,7 +224,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                       <li>
                         <a
                           [routerLink]="item.route"
-                          queryParamsHandling="merge"
+                          [queryParams]="versionQueryParams()"
                           routerLinkActive="active bg-base-300 text-base-content font-bold"
                           ariaCurrentWhenActive="page"
                           [routerLinkActiveOptions]="{ exact: true }"
@@ -290,7 +290,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     <li>
                       <a
                         [routerLink]="item.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
@@ -313,7 +313,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
           <div class="px-3 pt-4 pb-1">
             <a
               routerLink="/docs/api"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
               ariaCurrentWhenActive="page"
               [routerLinkActiveOptions]="{ exact: true }"
@@ -351,7 +351,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             @for (lib of libraries(); track lib.id) {
               <a
                 [routerLink]="lib.overviewRoute"
-                queryParamsHandling="merge"
+                [queryParams]="versionQueryParams()"
                 routerLinkActive="bg-base-200 text-base-content shadow-sm ring-1 ring-base-content/5"
                 ariaCurrentWhenActive="page"
                 [routerLinkActiveOptions]="{ exact: false }"
@@ -381,7 +381,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     <li>
                       <a
                         [routerLink]="item.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         routerLinkActive="active bg-base-300 text-base-content font-bold"
                         ariaCurrentWhenActive="page"
                         [routerLinkActiveOptions]="{ exact: true }"
@@ -452,7 +452,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
             >
               <a
                 routerLink="/docs"
-                queryParamsHandling="merge"
+                [queryParams]="versionQueryParams()"
                 [attr.aria-current]="!activeLibrary() && !isApiExplorer() ? 'page' : null"
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
@@ -461,7 +461,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                 <span class="text-text-muted shrink-0">/</span>
                 <a
                   [routerLink]="lib.overviewRoute"
-                  queryParamsHandling="merge"
+                  [queryParams]="versionQueryParams()"
                   [attr.aria-current]="!activeItem() ? 'page' : null"
                   class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
                   >{{ lib.label }}</a
@@ -588,7 +588,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     @if (nav.prev; as prev) {
                       <a
                         [routerLink]="prev.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         class="flex flex-col gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors"
                       >
                         <span
@@ -604,7 +604,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
                     @if (nav.next; as next) {
                       <a
                         [routerLink]="next.route"
-                        queryParamsHandling="merge"
+                        [queryParams]="versionQueryParams()"
                         class="flex flex-col items-end gap-1 p-4 rounded-2xl bg-base-200/60 border border-border-subtle hover:border-primary/40 no-underline transition-colors text-right"
                       >
                         <span
@@ -710,6 +710,7 @@ export class DocsLayoutComponent {
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
   readonly libraries = computed(() => getNavLibrariesForVersion(this.versionService.version()));
+  readonly versionQueryParams = this.versionService.versionQueryParams;
 
   // Reactive signal that updates on every navigation (including same-fragment re-clicks)
   private currentUrl = toSignal(

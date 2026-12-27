@@ -12,6 +12,7 @@ describe('ApiExplorerComponent', () => {
   let fixture: ComponentFixture<ApiExplorerComponent>;
   let queryParamMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let versionSignal: ReturnType<typeof signal<AngularVersion>>;
+  let versionQueryParamsSignal: ReturnType<typeof signal<Record<string, string> | null>>;
   let announceMock: ReturnType<typeof vi.fn>;
   let navigateSpy: ReturnType<typeof vi.spyOn>;
 
@@ -23,6 +24,10 @@ describe('ApiExplorerComponent', () => {
   function setup(initialParams: Record<string, string> = {}, initialVersion = AngularVersion.v22) {
     queryParamMap$ = new BehaviorSubject(convertToParamMap(initialParams));
     versionSignal = signal<AngularVersion>(initialVersion);
+    const v = initialParams['v'];
+    versionQueryParamsSignal = signal<Record<string, string> | null>(
+      v === '21' || v === '22' ? { v } : null,
+    );
     announceMock = vi.fn();
 
     TestBed.configureTestingModule({
@@ -42,7 +47,11 @@ describe('ApiExplorerComponent', () => {
           provide: DocsVersionService,
           useValue: {
             version: versionSignal,
-            setVersion: vi.fn((v: AngularVersion) => versionSignal.set(v)),
+            versionQueryParams: versionQueryParamsSignal,
+            setVersion: vi.fn((next: AngularVersion) => {
+              versionSignal.set(next);
+              versionQueryParamsSignal.set({ v: next === AngularVersion.v21 ? '21' : '22' });
+            }),
           },
         },
         {

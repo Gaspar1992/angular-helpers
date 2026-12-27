@@ -147,7 +147,7 @@ const INTERFACE_COLUMNS = [
             </button>
             <a
               [routerLink]="unavailable.backRoute"
-              queryParamsHandling="merge"
+              [queryParams]="versionQueryParams()"
               data-testid="version-unavailable-overview-link"
               class="btn rounded-lg border border-border bg-base-100 px-5 text-sm font-medium text-base-content hover:border-primary/40 hover:bg-base-300/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -592,6 +592,7 @@ export class UnifiedServiceDetailComponent {
   private loadedDemoKey: string | null = null;
   private demoLoadToken = 0;
 
+  protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
   protected readonly isBrowser = isPlatformBrowser(this.platformId);
   protected readonly demoEntry = computed<DocsDemoEntry | null>(() => {
     const cfg = this.resolvedConfig();
