@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import {
   validatePackageManifestMetadata,
+  validatePackageReadmeExports,
   validatePackageReadmeVersion,
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
@@ -20,6 +21,7 @@ const PACKAGES = [
   'openlayers',
   'testing',
   'yjs',
+  'ai',
 ];
 
 function getPackageName(specifier) {
@@ -439,10 +441,11 @@ function validateSchematicsPackage(distDir) {
 function validateMetadataAndReadme(pkg) {
   const manifestRes = validatePackageManifestMetadata(pkg);
   const readmeRes = validatePackageReadmeVersion(pkg);
-  for (const err of [...manifestRes.errors, ...readmeRes.errors]) {
+  const exportsRes = validatePackageReadmeExports(pkg);
+  for (const err of [...manifestRes.errors, ...readmeRes.errors, ...exportsRes.errors]) {
     console.error(`❌ ${err}`);
   }
-  return manifestRes.ok && readmeRes.ok;
+  return manifestRes.ok && readmeRes.ok && exportsRes.ok;
 }
 
 function main() {
