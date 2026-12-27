@@ -82,6 +82,7 @@ pnpm nx e2e web-e2e --configuration ci
 
 Prerequisites and notes:
 
+- `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm run test:ci`.
 - `pnpm run lint` enforces `oxlint --deny-warnings .` and `nx run-many -t lint`.
 - `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
