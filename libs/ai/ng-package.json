@@ -1,0 +1,8 @@
+{
+  "dest": "../../dist/ai",
+  "lib": {
+    "entryFile": "src/index.ts"
+  },
+  "assets": ["README.md"],
+  "allowedNonPeerDependencies": ["tslib"]
+}

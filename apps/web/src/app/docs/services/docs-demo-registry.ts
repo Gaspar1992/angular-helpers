@@ -331,6 +331,22 @@ const loadRegexSecurityCard: DemoLoader = async () => {
   };
 };
 
+const loadCoreDemo: DemoLoader = async () => {
+  const { CoreDemoComponent } = await import('../../demo/core/core-demo.component');
+  return { component: CoreDemoComponent };
+};
+
+const loadTestingDemo: DemoLoader = async () => {
+  const { TestingDemoComponent } = await import('../../demo/testing/testing-demo.component');
+  return { component: TestingDemoComponent };
+};
+
+const loadSchematicsDemo: DemoLoader = async () => {
+  const { SchematicsDemoComponent } =
+    await import('../../demo/schematics/schematics-demo.component');
+  return { component: SchematicsDemoComponent };
+};
+
 const SECURITY_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'regex-security': loadRegexSecurityCard,
   'regex-security-builder': loadRegexSecurityCard,
@@ -612,6 +628,12 @@ const SECTION_DEMO_LOADER_MAPS: Partial<
   yjs: YJS_DEMO_LOADERS,
 };
 
+const SECTION_DEMO_LOADERS: Partial<Readonly<Record<DocsDemoSection, DemoLoader>>> = {
+  core: loadCoreDemo,
+  testing: loadTestingDemo,
+  schematics: loadSchematicsDemo,
+};
+
 export function resolveDocsDemo(
   section: DocsDemoSection | undefined,
   serviceId: string | undefined,
@@ -621,8 +643,13 @@ export function resolveDocsDemo(
   }
 
   const sectionMap = SECTION_DEMO_LOADER_MAPS[section];
-  const load = sectionMap?.[serviceId];
-  return load ? { id: serviceId, section, load } : null;
+  if (sectionMap) {
+    const load = sectionMap[serviceId];
+    return load ? { id: serviceId, section, load } : null;
+  }
+
+  const sectionLoader = SECTION_DEMO_LOADERS[section];
+  return sectionLoader ? { id: serviceId, section, load: sectionLoader } : null;
 }
 
 export const DOCS_DEMO_RESOLVER = new InjectionToken<DocsDemoResolver>('DOCS_DEMO_RESOLVER', {

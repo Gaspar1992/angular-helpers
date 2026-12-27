@@ -76,7 +76,6 @@
   --ah-text-main: rgba(255, 255, 255, 0.92);
   --ah-text-secondary: rgba(255, 255, 255, 0.65);
   --ah-text-muted: #a1a1aa;
-  --ah-gradient-title-start: #ffffff;
   --ah-badge-secondary-text: oklch(76% 0.15 285);
   --ah-pill-active-text: oklch(78% 0.14 254);
 
@@ -124,6 +123,13 @@
   --ah-highlight-top: color-mix(in oklab, white 7%, transparent);
   --ah-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
+  /* Display & stat gradient text stops */
+  --ah-gradient-display-start: var(--color-base-content);
+  --ah-gradient-display-mid: var(--ah-primary);
+  --ah-gradient-display-end: var(--ah-accent);
+  --ah-gradient-stat-start: var(--color-base-content);
+  --ah-gradient-stat-end: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+
   --ah-shadow-card: 0 12px 36px -12px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ah-highlight-top);
   --ah-shadow-card-hover:
     0 20px 44px -14px rgba(0, 0, 0, 0.55),
@@ -164,7 +170,6 @@
   --ah-text-main: #141b2b;
   --ah-text-secondary: #464555;
   --ah-text-muted: #59586b;
-  --ah-gradient-title-start: #141b2b;
   --ah-badge-secondary-text: var(--ah-secondary);
   --ah-pill-active-text: var(--ah-primary);
 
@@ -192,6 +197,13 @@
   --ah-border-hover: color-mix(in oklab, var(--ah-primary) 45%, transparent);
   --ah-highlight-top: color-mix(in oklab, white 75%, transparent);
   --ah-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23141b2b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* Display & stat gradient text stops */
+  --ah-gradient-display-start: var(--ah-text-main);
+  --ah-gradient-display-mid: var(--ah-primary);
+  --ah-gradient-display-end: var(--ah-accent);
+  --ah-gradient-stat-start: var(--ah-text-main);
+  --ah-gradient-stat-end: color-mix(in oklab, var(--ah-text-main) 72%, var(--ah-primary));
 
   --ah-shadow-card: 0 8px 24px -10px rgba(20, 27, 43, 0.1), inset 0 1px 0 var(--ah-highlight-top);
   --ah-shadow-card-hover:
