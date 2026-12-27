@@ -380,17 +380,17 @@ export class DemoCardComponent {
   private readonly deepLink = inject(DemoDeepLinkService);
 
   protected readonly isFocused = computed(() => {
-    if (this.hideDocsLink() || this.hideDocsLinkFromContext) {
+    if (this.hideDocsLinkFromContext) {
       return false;
     }
-    const id = this.resolvedDemoId();
+    const id = this.demo().id;
     const target = this.deepLink.focusedTarget();
     return Boolean(id && target && target.anchorId === id);
   });
 
   protected readonly backToDocsRoute = computed(() => {
     const target = this.deepLink.focusedTarget();
-    return target?.docsRoute || this.resolvedDocsRoute() || null;
+    return target?.docsRoute || this.demo().docsRoute || null;
   });
 
   protected readonly sourceUrl = computed(() => {

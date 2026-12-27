@@ -56,6 +56,6 @@ export class SecuritySignalFormsDemoComponent {
   private readonly deepLink = inject(DemoDeepLinkService);
 
   constructor() {
-    this.deepLink.connect({ section: 'security-signal-forms' });
+    this.deepLink.connect({ section: 'security' });
   }
 }

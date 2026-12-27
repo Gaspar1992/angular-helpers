@@ -104,7 +104,7 @@ export class SecurityUtilitiesDemoComponent {
   private readonly deepLink = inject(DemoDeepLinkService);
 
   constructor() {
-    this.deepLink.connect({ section: 'security-utilities' });
+    this.deepLink.connect({ section: 'security' });
   }
 
   private readonly logService = inject(SecurityDemoLogService);
