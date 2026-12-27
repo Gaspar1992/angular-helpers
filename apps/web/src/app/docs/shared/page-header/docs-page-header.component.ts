@@ -28,6 +28,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
               [url]="shareUrl() ?? ''"
               subject="documentation page"
               [compact]="true"
+              utmCampaign="docs-share"
             />
           }
 

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SchematicsDemoComponent } from './schematics-demo.component';
@@ -11,6 +12,7 @@ describe('SchematicsDemoComponent', () => {
     TestBed.configureTestingModule({
       imports: [SchematicsDemoComponent],
       providers: [
+        provideRouter([]),
         {
           provide: LiveAnnouncerService,
           useValue: { announce: announceMock, clear: vi.fn() },
@@ -27,6 +29,9 @@ describe('SchematicsDemoComponent', () => {
     const fixture = TestBed.createComponent(SchematicsDemoComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelectorAll('app-demo-card').length).toBe(2);
+    expect(host.querySelectorAll('section.demo-card').length).toBe(0);
 
     const cmd = host.querySelector('[data-testid="schematics-cli-command"]') as HTMLElement;
     expect(cmd.textContent?.trim()).toBe('ng add @angular-helpers/schematics');

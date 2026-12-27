@@ -41,7 +41,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
         @if (result()) {
           <div class="mono-block break-all">
             <div class="flex justify-between items-center mb-4">
-              <span class="text-primary font-black uppercase tracking-widest text-[9px] opacity-70">
+              <span class="text-primary font-black uppercase tracking-widest text-[9px]">
                 Result
               </span>
               <span class="text-[10px] text-text-muted font-mono">{{ elapsedMs() }}ms</span>

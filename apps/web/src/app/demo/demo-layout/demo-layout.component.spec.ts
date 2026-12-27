@@ -464,4 +464,32 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
     expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
   });
+
+  it('tags desktop and mobile LinkedIn share links with utm_campaign=demo-share', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo/browser-apis');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const desktopLink = host.querySelector<HTMLAnchorElement>(
+      '.demo-header [data-testid="share-linkedin"]',
+    );
+    const mobileLink = host.querySelector<HTMLAnchorElement>(
+      '[data-testid="mobile-contextual-bar"] [data-testid="share-linkedin"]',
+    );
+
+    expect(desktopLink).not.toBeNull();
+    expect(mobileLink).not.toBeNull();
+
+    for (const link of [desktopLink, mobileLink]) {
+      const href = link?.getAttribute('href') ?? '';
+      const sharedTarget = new URL(decodeURIComponent(new URL(href).searchParams.get('url') ?? ''));
+      expect(sharedTarget.pathname).toBe('/angular-helpers/demo/browser-apis');
+      expect(sharedTarget.searchParams.get('utm_source')).toBe('linkedin');
+      expect(sharedTarget.searchParams.get('utm_medium')).toBe('social');
+      expect(sharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
+    }
+  });
 });
