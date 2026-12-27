@@ -3,7 +3,9 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DocsLandingComponent } from './docs-landing.component';
+import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -152,13 +154,95 @@ describe('DocsLandingComponent', () => {
     }
   });
 
+  it('renders a Getting Started callout banner above the package grid and npmjs.com links on every package card', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('[data-testid="getting-started-banner"]');
+    expect(banner).toBeTruthy();
+    const bannerLink = banner?.querySelector<HTMLAnchorElement>('a[href="/docs/getting-started"]');
+    expect(bannerLink).toBeTruthy();
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(PACKAGES.length);
+    for (const card of cards) {
+      const npmLink = card.querySelector<HTMLAnchorElement>(
+        'a[href^="https://www.npmjs.com/package/@angular-helpers/"]',
+      );
+      expect(npmLink).toBeTruthy();
+      expect(npmLink?.getAttribute('target')).toBe('_blank');
+      expect(npmLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+
+    // Ensure no anchor is nested inside another anchor (WCAG / Axe compliance)
+    expect(el.querySelectorAll('a a').length).toBe(0);
+  });
+
   it('renders a prominent link to /docs/api in the hero header', () => {
     const el = fixture.nativeElement as HTMLElement;
     const explorerLink = el.querySelector(
       '[data-testid="docs-landing-api-explorer-link"]',
     ) as HTMLAnchorElement | null;
+    const expectedV22ApiCount = DOCS_NAV_LIBRARIES.flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items),
+    ).length;
     expect(explorerLink).toBeTruthy();
     expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
-    expect(explorerLink?.textContent).toContain('Explore API Catalog');
+    expect(explorerLink?.textContent).toContain(
+      `Explore API Catalog (${expectedV22ApiCount} APIs)`,
+    );
+  });
+
+  it('reactively filters to 7 packages and 82 APIs without Yjs CRDT or Testing under Angular v21', () => {
+    const versionService = TestBed.inject(DocsVersionService);
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (82 APIs)');
+
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(7);
+
+    const titles = cards.map((card) => card.querySelector('h3')?.textContent?.trim());
+    expect(titles).not.toContain('Yjs CRDT');
+    expect(titles).not.toContain('Testing Utilities');
+
+    const markdownService = TestBed.inject(DocsMarkdownService);
+    const md = markdownService.toMarkdown('https://example.com/docs?v=21');
+    expect(md).not.toContain('@angular-helpers/yjs');
+    expect(md).not.toContain('@angular-helpers/testing');
+  });
+
+  it('scopes API Explorer CTA and package card links to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const explorerLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="docs-landing-api-explorer-link"]',
+    );
+    const packageLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('article > a'));
+
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(packageLinks.length).toBeGreaterThan(0);
+    expect(packageLinks.length).toBeLessThanOrEqual(PACKAGES.length);
+    for (const link of packageLinks) {
+      expect(link.getAttribute('href')).toMatch(/^\/docs\/[^?]+\?v=21$/);
+    }
+
+    // Without ?v=, links omit query strings even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn&q=http');
+    fixture.detectChanges();
+
+    expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
+    for (const link of packageLinks) {
+      expect(link.getAttribute('href')).not.toContain('?');
+    }
   });
 });

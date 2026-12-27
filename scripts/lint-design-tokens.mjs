@@ -22,15 +22,21 @@ const SVG_BRAND_ICON_FILES = new Set([
 ]);
 
 const DEPRECATED_PREFIX_RE = /--c-[a-z0-9-]+/g;
-const SLATE_950_RE = /\bbg-slate-950(?:\/\d+)?\b/g;
-const BG_BLACK_RE = /\bbg-black(?![/\w-])/g;
+const SLATE_SURFACE_RE = /\bbg-slate-\d+(?:\\?\/[\d.[\]]+)?\b/g;
+const BG_BLACK_RE = /\bbg-black(?![/\\\w-])/g;
+const BG_BLACK_OPACITY_RE = /\bbg-black\\?\/[\d.[\]]+/g;
 const CSS_COLOR_WHITE_RE = /(?<![a-zA-Z-])color\s*:\s*white\b/gi;
 const TEXT_WHITE_RE = /\btext-white(?:\/[\d.[\]]+)?(?![\w-])/g;
 const FROM_WHITE_RE = /\bfrom-white(?:\/\d+)?\b/g;
 const DARK_ONLY_PASTEL_TEXT_RE =
   /\btext-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:300|400)(?:\/\d+)?\b/g;
-const HOVER_BG_WHITE_RE = /\bhover:bg-white\/[\d.[\]]+/g;
+const LOW_OPACITY_BASE_CONTENT_RE = /\b(?:placeholder:)?text-base-content\\?\/(\d+(?:\.\d+)?)\b/g;
+const HOVER_BG_WHITE_RE = /\bhover:bg-white\\?\/[\d.[\]]+/g;
+const BG_TRANSPARENT_RE = /\bbg-transparent\b/g;
+const RAW_TEXT_TRANSPARENT_RE = /\btext-transparent\b/g;
 const ALLOW_TEXT_WHITE_MARKER = 'design-token-allow: text-white';
+const ALLOW_DECORATIVE_CONTRAST_MARKER = 'design-token-allow: decorative-contrast';
+const ALLOW_MODAL_SCRIM_MARKER = 'design-token-allow: modal-scrim';
 const CSS_HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const TAILWIND_ARBITRARY_HEX_RE =
   /\b[a-z-]+-\[[^\]]*(?<!&)#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
@@ -113,6 +119,7 @@ function lintFile(absPath) {
   const isTokenDef = HEX_TOKEN_DEF_FILES.has(relPath);
   const isSvgBrandIcon = SVG_BRAND_ICON_FILES.has(relPath);
   const isUnderApp = relPath.startsWith('apps/web/src/app/');
+  let inOlPopup = false;
 
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];
@@ -130,9 +137,13 @@ function lintFile(absPath) {
 
     if (isDocsData) continue;
 
-    // 2. Disallow off-palette bg-slate-950 and standalone bg-black overrides in apps/web/src/app/
+    // 2. Disallow off-palette bg-slate-* and bg-black* overrides in apps/web/src/app/
     if (isUnderApp) {
-      for (const match of line.matchAll(SLATE_950_RE)) {
+      if (line.includes('<ol-popup')) {
+        inOlPopup = true;
+      }
+
+      for (const match of line.matchAll(SLATE_SURFACE_RE)) {
         violations.push({
           file: relPath,
           line: lineNum,
@@ -148,8 +159,18 @@ function lintFile(absPath) {
           message: `Off-palette canvas class "${match[0]}" found; use semantic "bg-base-100" instead.`,
         });
       }
+      if (!hasLineAllowMarker(lines, idx, ALLOW_MODAL_SCRIM_MARKER)) {
+        for (const match of line.matchAll(BG_BLACK_OPACITY_RE)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-off-palette-surface',
+            message: `Off-palette dark surface "${match[0]}" found; use semantic "bg-base-*" tokens (or annotate fixed modal backdrops with "${ALLOW_MODAL_SCRIM_MARKER}").`,
+          });
+        }
+      }
 
-      // 2b. Disallow hardcoded color: white, unthemed text-white, from-white, hover:bg-white/*, and dark-only -300/-400 text utilities
+      // 2b. Disallow hardcoded color: white, unthemed text-white, from-white, low-opacity text, hover:bg-white/*, dark-only -300/-400 text utilities, transparent <ol-popup> surfaces, and raw text-transparent gradients
       for (const match of line.matchAll(CSS_COLOR_WHITE_RE)) {
         violations.push({
           file: relPath,
@@ -168,12 +189,32 @@ function lintFile(absPath) {
           });
         }
       }
+      if (!hasLineAllowMarker(lines, idx, ALLOW_DECORATIVE_CONTRAST_MARKER)) {
+        for (const match of line.matchAll(LOW_OPACITY_BASE_CONTENT_RE)) {
+          if (Number(match[1]) < 60) {
+            violations.push({
+              file: relPath,
+              line: lineNum,
+              rule: 'no-low-contrast-text',
+              message: `Low-opacity text class "${match[0]}" (< 60%) fails WCAG AA contrast; use semantic "text-text-muted" or "placeholder:text-text-muted" (or annotate purely decorative aria-hidden elements with "${ALLOW_DECORATIVE_CONTRAST_MARKER}").`,
+            });
+          }
+        }
+      }
       for (const match of line.matchAll(FROM_WHITE_RE)) {
         violations.push({
           file: relPath,
           line: lineNum,
           rule: 'no-unthemed-white-gradient',
           message: `Unthemed white gradient stop "${match[0]}" found; use shared ".text-gradient-display" or ".text-gradient-stat" utilities instead.`,
+        });
+      }
+      for (const match of line.matchAll(RAW_TEXT_TRANSPARENT_RE)) {
+        violations.push({
+          file: relPath,
+          line: lineNum,
+          rule: 'no-raw-gradient-text',
+          message: `Raw "${match[0]}" gradient text found without forced-colors fallback; use shared ".text-gradient-display" or ".text-gradient-stat" utilities instead.`,
         });
       }
       for (const match of line.matchAll(DARK_ONLY_PASTEL_TEXT_RE)) {
@@ -191,6 +232,19 @@ function lintFile(absPath) {
           rule: 'no-white-hover-overlay',
           message: `Hardcoded white hover overlay "${match[0]}" found; use theme-aware "hover:bg-base-content/5" or "hover:bg-base-content/10".`,
         });
+      }
+      if (inOlPopup) {
+        for (const match of line.matchAll(BG_TRANSPARENT_RE)) {
+          violations.push({
+            file: relPath,
+            line: lineNum,
+            rule: 'no-transparent-popup-surface',
+            message: `Transparent popup surface "${match[0]}" inside <ol-popup> found; use ".surface-elevated" or an opaque semantic "bg-base-*" surface.`,
+          });
+        }
+      }
+      if (line.includes('</ol-popup>')) {
+        inOlPopup = false;
       }
     }
 
