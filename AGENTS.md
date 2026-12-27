@@ -83,8 +83,9 @@ pnpm run verify:snippets
 pnpm run validate:social && pnpm run test:social
 pnpm run verify:linkedin
 
-# 4. Browser tests (Chromium — CI builds web once, runs verify:seo, and shards Playwright across 3 runners)
+# 4. Browser tests (Chromium — CI builds web once, runs verify:workers and verify:seo, and shards Playwright across 3 runners)
 pnpm nx build web --configuration production
+pnpm run verify:workers
 pnpm run verify:seo
 pnpm nx e2e web-e2e --configuration ci
 ```

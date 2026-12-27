@@ -203,10 +203,11 @@ function formatReleaseTag(version: string): string {
 
     <!-- Mobile Navigation Modal Drawer (outside header so backdrop-filter does not trap position: fixed) -->
     @if (mobileMenuOpen()) {
+      <!-- design-token-allow: modal-scrim -->
       <div
+        class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
         aria-hidden="true"
         data-dialog-backdrop
-        class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
         (click)="closeMobileMenu(true)"
       ></div>
 
@@ -260,7 +261,9 @@ function formatReleaseTag(version: string): string {
                   (click)="closeMobileMenu()"
                 >
                   <span>{{ item.label }}</span>
+                  <!-- design-token-allow: decorative-contrast -->
                   <svg
+                    class="text-base-content/50 shrink-0"
                     xmlns="http://www.w3.org/2000/svg"
                     width="16"
                     height="16"
@@ -271,7 +274,6 @@ function formatReleaseTag(version: string): string {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
-                    class="text-base-content/50 shrink-0"
                   >
                     <path d="m9 5 7 7-7 7" />
                   </svg>
@@ -287,7 +289,9 @@ function formatReleaseTag(version: string): string {
                 (click)="closeMobileMenu()"
               >
                 <span>GitHub</span>
+                <!-- design-token-allow: decorative-contrast -->
                 <svg
+                  class="text-base-content/50 shrink-0"
                   xmlns="http://www.w3.org/2000/svg"
                   width="16"
                   height="16"
@@ -298,7 +302,6 @@ function formatReleaseTag(version: string): string {
                   stroke-linecap="round"
                   stroke-linejoin="round"
                   aria-hidden="true"
-                  class="text-base-content/50 shrink-0"
                 >
                   <path d="M7 17 17 7M7 7h10v10" />
                 </svg>
@@ -319,7 +322,9 @@ function formatReleaseTag(version: string): string {
                   >
                     {{ releaseLabel }}
                   </span>
+                  <!-- design-token-allow: decorative-contrast -->
                   <svg
+                    class="text-base-content/50 shrink-0"
                     xmlns="http://www.w3.org/2000/svg"
                     width="16"
                     height="16"
@@ -330,7 +335,6 @@ function formatReleaseTag(version: string): string {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
-                    class="text-base-content/50 shrink-0"
                   >
                     <path d="M7 17 17 7M7 7h10v10" />
                   </svg>
