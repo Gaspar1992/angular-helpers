@@ -310,13 +310,50 @@ describe('rxMutationSignal', () => {
     expect(evaluations).toBe(2);
   });
 
-  it('should not execute mutations in SSR context', async () => {
+  it('should execute mutations in SSR context by default and unsubscribe on DestroyRef teardown', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    const fn = vi.fn((label: string) => of(`ssr-${label}`));
+
+    const mutation = runInInjectionContext(childInjector, () => rxMutationSignal(fn));
+
+    const result = await mutation.mutate('ok');
+    expect(result).toBe('ssr-ok');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(mutation.status()).toBe('success');
+    expect(mutation.value()).toBe('ssr-ok');
+
+    // Verify in-flight SSR Observable is unsubscribed on DestroyRef teardown
+    let unsubscribed = false;
+    const inFlightMutation = runInInjectionContext(childInjector, () =>
+      rxMutationSignal<void, string>(
+        () =>
+          new Observable<string>(() => () => {
+            unsubscribed = true;
+          }),
+      ),
+    );
+
+    const pending = inFlightMutation.mutate();
+    childInjector.destroy();
+    expect(unsubscribed).toBe(true);
+    expect(await pending).toBeUndefined();
+    expect(await inFlightMutation.mutate()).toBeUndefined();
+  });
+
+  it('should skip mutations in SSR context when browserOnly is true', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
 
     const fn = vi.fn(() => of('ssr'));
-    const mutation = TestBed.runInInjectionContext(() => rxMutationSignal(fn));
+    const mutation = TestBed.runInInjectionContext(() =>
+      rxMutationSignal(fn, { browserOnly: true }),
+    );
 
     const result = await mutation.mutate();
     expect(result).toBeUndefined();

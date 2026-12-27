@@ -1,9 +1,12 @@
 import {
   Component,
+  computed,
   createEnvironmentInjector,
   EnvironmentInjector,
   Injector,
+  isSignal,
   PLATFORM_ID,
+  signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -25,6 +28,11 @@ import {
   injectParams,
   injectQueryParams,
   injectRouteData,
+  LINKED_QUERY_PARAM_CONFIG,
+  linkedQueryParam,
+  paramToBoolean,
+  paramToNumber,
+  provideLinkedQueryParamConfig,
 } from './index';
 
 interface StubRouteController {
@@ -482,6 +490,459 @@ describe('@angular-helpers/core/router', () => {
       expect(child.page()).toBe(7);
       expect(child.fragment()).toBe('reviews');
       expect(child.navEnd()?.urlAfterRedirects).toBe('/items/100?page=7#reviews');
+    });
+  });
+
+  describe('paramToNumber', () => {
+    it('parses valid numbers and falls back to null when defaultValue is omitted', () => {
+      const parse = paramToNumber();
+      expect(parse('42')).toBe(42);
+      expect(parse('0')).toBe(0);
+      expect(parse('-3.5')).toBe(-3.5);
+      expect(parse(null)).toBeNull();
+      expect(parse('')).toBeNull();
+      expect(parse('   ')).toBeNull();
+      expect(parse('not-a-number')).toBeNull();
+    });
+
+    it('falls back to defaultValue when absent, empty, or NaN', () => {
+      const parse = paramToNumber({ defaultValue: 1 });
+      expect(parse('5')).toBe(5);
+      expect(parse('0')).toBe(0);
+      expect(parse(null)).toBe(1);
+      expect(parse('')).toBe(1);
+      expect(parse('abc')).toBe(1);
+    });
+  });
+
+  describe('paramToBoolean', () => {
+    it('parses "true" and "false" and falls back to null when defaultValue is omitted', () => {
+      const parse = paramToBoolean();
+      expect(parse('true')).toBe(true);
+      expect(parse('false')).toBe(false);
+      expect(parse(null)).toBeNull();
+      expect(parse('')).toBeNull();
+      expect(parse('1')).toBeNull();
+      expect(parse('yes')).toBeNull();
+    });
+
+    it('falls back to defaultValue when absent or unrecognized', () => {
+      const parse = paramToBoolean({ defaultValue: false });
+      expect(parse('true')).toBe(true);
+      expect(parse('false')).toBe(false);
+      expect(parse(null)).toBe(false);
+      expect(parse('invalid')).toBe(false);
+    });
+  });
+
+  describe('linkedQueryParam', () => {
+    const flushMicrotasks = (): Promise<void> => Promise.resolve();
+
+    it('throws when called outside an injection context without an injector option', () => {
+      expect(() => linkedQueryParam('q')).toThrow();
+    });
+
+    it('reads initial query params, supports set/update synchronously, and writes via Router.navigate', async () => {
+      const stub = createStubRoute({ queryParams: { q: 'angular', page: '2', compact: 'true' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const q = linkedQueryParam('q');
+        const page = linkedQueryParam('page', { parse: paramToNumber({ defaultValue: 1 }) });
+        const compact = linkedQueryParam('compact', {
+          parse: paramToBoolean({ defaultValue: false }),
+        });
+
+        expect(isSignal(q)).toBe(true);
+        expect(q()).toBe('angular');
+        expect(page()).toBe(2);
+        expect(compact()).toBe(true);
+
+        page.update((current) => current + 1);
+        expect(page()).toBe(3);
+        expect(navigate).not.toHaveBeenCalled();
+
+        await flushMicrotasks();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith([], {
+          queryParams: { page: '3' },
+          queryParamsHandling: 'merge',
+        });
+
+        compact.set(false);
+        expect(compact()).toBe(false);
+        await flushMicrotasks();
+        expect(navigate).toHaveBeenCalledTimes(2);
+        expect(navigate).toHaveBeenLastCalledWith([], {
+          queryParams: { compact: 'false' },
+          queryParamsHandling: 'merge',
+        });
+      });
+    });
+
+    it('batches synchronous writes to multiple linkedQueryParam signals into one Router.navigate call', async () => {
+      const stub = createStubRoute({ queryParams: { q: 'signals', topic: 'core' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const search = linkedQueryParam('q', {
+          defaultValue: '',
+          stringify: (v) => v.trim() || null,
+          replaceUrl: true,
+        });
+        const topic = linkedQueryParam<'all' | 'core' | 'router'>('topic', {
+          defaultValue: () => 'all',
+          stringify: (v) => (v === 'all' ? undefined : v),
+          replaceUrl: true,
+        });
+
+        expect(search()).toBe('signals');
+        expect(topic()).toBe('core');
+
+        // Clear both filters synchronously in one handler
+        search.set('   ');
+        topic.set('all');
+
+        expect(search()).toBe('   ');
+        expect(topic()).toBe('all');
+        expect(navigate).not.toHaveBeenCalled();
+
+        await flushMicrotasks();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith([], {
+          queryParams: { q: null, topic: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
+    });
+
+    it('clears query parameter with null when signal is set to null or undefined', async () => {
+      const stub = createStubRoute({ queryParams: { filter: 'active', page: '4' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const filter = linkedQueryParam('filter');
+        const page = linkedQueryParam('page', { parse: paramToNumber() });
+
+        filter.set(null);
+        page.set(null);
+
+        await flushMicrotasks();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith([], {
+          queryParams: { filter: null, page: null },
+          queryParamsHandling: 'merge',
+        });
+      });
+    });
+
+    it('recomputes when external ActivatedRoute.queryParams updates occur and handles arrays', () => {
+      const stub = createStubRoute({ queryParams: { tag: ['first', 'second'], page: '3' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const tag = linkedQueryParam('tag');
+        const page = linkedQueryParam('page', { parse: paramToNumber(), defaultValue: 1 });
+        const customParsed = linkedQueryParam('emptyArr', {
+          parse: (v) => (v ? v.toUpperCase() : null),
+          defaultValue: 'NONE',
+        });
+
+        expect(tag()).toBe('first');
+        expect(page()).toBe(3);
+        expect(customParsed()).toBe('NONE');
+
+        // Local override then external reset back to empty params
+        page.set(9);
+        expect(page()).toBe(9);
+
+        stub.emitQueryParams({ tag: 'updated', emptyArr: [], page: 'invalid' });
+        expect(tag()).toBe('updated');
+        expect(page()).toBe(1);
+        expect(customParsed()).toBe('NONE');
+
+        stub.emitQueryParams({});
+        expect(tag()).toBeNull();
+        expect(page()).toBe(1);
+      });
+    });
+
+    it('supports reactive source signal and custom equal function', () => {
+      const stub = createStubRoute({ queryParams: { tab: 'api' } });
+      const defaultTab = signal('overview');
+      const defaultPage = signal(1);
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stub.route }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const tab = linkedQueryParam('tab', { source: defaultTab });
+        const page = linkedQueryParam('page', {
+          source: defaultPage,
+          parse: paramToNumber(),
+        });
+
+        // URL wins on initial load when present; source wins when absent
+        expect(tab()).toBe('api');
+        expect(page()).toBe(1);
+
+        // Updating source updates linked signal
+        defaultTab.set('examples');
+        expect(tab()).toBe('examples');
+
+        // External URL change overrides again
+        stub.emitQueryParams({ tab: 'guide', page: 'not-a-num' });
+        expect(tab()).toBe('guide');
+        expect(page()).toBe(1);
+
+        // Custom equality prevents downstream recomputation for case-insensitive equal strings
+        let computeCount = 0;
+        const insensitive = linkedQueryParam('mode', {
+          defaultValue: 'light',
+          equal: (a, b) => a.toLowerCase() === b.toLowerCase(),
+        });
+        const label = computed(() => {
+          computeCount++;
+          return insensitive().toUpperCase();
+        });
+
+        expect(label()).toBe('LIGHT');
+        expect(computeCount).toBe(1);
+
+        stub.emitQueryParams({ mode: 'LIGHT' });
+        expect(label()).toBe('LIGHT');
+        expect(computeCount).toBe(1);
+
+        stub.emitQueryParams({ mode: 'dark' });
+        expect(label()).toBe('DARK');
+        expect(computeCount).toBe(2);
+      });
+    });
+
+    it('applies provideLinkedQueryParamConfig defaults and allows per-call overrides', async () => {
+      const stub = createStubRoute({ queryParams: {} });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+          provideLinkedQueryParamConfig({
+            replaceUrl: true,
+            preserveFragment: true,
+            onSameUrlNavigation: 'reload',
+          }),
+        ],
+      });
+
+      expect(TestBed.inject(LINKED_QUERY_PARAM_CONFIG)).toEqual({
+        replaceUrl: true,
+        preserveFragment: true,
+        onSameUrlNavigation: 'reload',
+      });
+
+      const { q, page } = TestBed.runInInjectionContext(() => ({
+        q: linkedQueryParam('q', { defaultValue: '' }),
+        page: linkedQueryParam('page', {
+          parse: paramToNumber({ defaultValue: 1 }),
+          replaceUrl: false,
+          skipLocationChange: true,
+          queryParamsHandling: '',
+        }),
+      }));
+
+      q.set('test');
+
+      await flushMicrotasks();
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith([], {
+        queryParams: { q: 'test' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+        preserveFragment: true,
+        onSameUrlNavigation: 'reload',
+      });
+
+      // Per-call options override global config
+      page.set(2);
+
+      await flushMicrotasks();
+      expect(navigate).toHaveBeenCalledTimes(2);
+      expect(navigate).toHaveBeenLastCalledWith([], {
+        queryParams: { page: '2' },
+        queryParamsHandling: '',
+        replaceUrl: false,
+        skipLocationChange: true,
+        preserveFragment: true,
+        onSameUrlNavigation: 'reload',
+      });
+    });
+
+    it('supports explicit injector, DestroyRef cleanup, and bare Injector.create fallback batching', async () => {
+      const stub = createStubRoute({ queryParams: { page: '1' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+
+      const page = linkedQueryParam('page', {
+        parse: paramToNumber({ defaultValue: 1 }),
+        injector: child,
+      });
+      expect(page()).toBe(1);
+
+      stub.emitQueryParams({ page: '4' });
+      expect(page()).toBe(4);
+
+      child.destroy();
+      stub.emitQueryParams({ page: '99' });
+      expect(page()).toBe(4);
+
+      // Bare Injector.create without EnvironmentInjector still batches via WeakMap fallback
+      const bareNavigate = vi.fn().mockResolvedValue(true);
+      const bareInjector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate: bareNavigate } },
+        ],
+      });
+
+      const a = linkedQueryParam('a', { injector: bareInjector });
+      const b = linkedQueryParam('b', { injector: bareInjector });
+      a.set('1');
+      b.set('2');
+
+      await flushMicrotasks();
+      expect(bareNavigate).toHaveBeenCalledTimes(1);
+      expect(bareNavigate).toHaveBeenCalledWith([], {
+        queryParams: { a: '1', b: '2' },
+        queryParamsHandling: 'merge',
+      });
+    });
+
+    it('falls back to a local writable signal under SSR or when ActivatedRoute/Router are absent', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const raw = linkedQueryParam('q');
+        const withDefault = linkedQueryParam('topic', { defaultValue: 'all' });
+        const parsed = linkedQueryParam('page', { parse: paramToNumber({ defaultValue: 1 }) });
+
+        expect(raw()).toBeNull();
+        expect(withDefault()).toBe('all');
+        expect(parsed()).toBe(1);
+
+        raw.set('ssr-query');
+        withDefault.set('core');
+        parsed.update((p) => p + 1);
+
+        await flushMicrotasks();
+        expect(raw()).toBe('ssr-query');
+        expect(withDefault()).toBe('core');
+        expect(parsed()).toBe(2);
+      });
+    });
+
+    it('syncs two-way with real Angular Router across batched writes and external navigations', async () => {
+      @Component({
+        selector: 'test-linked-filters',
+        template: `<p>{{ q() }}|{{ page() }}|{{ compact() }}</p>`,
+      })
+      class LinkedFiltersComponent {
+        readonly q = linkedQueryParam('q', {
+          defaultValue: '',
+          stringify: (v) => v.trim() || null,
+          replaceUrl: true,
+        });
+        readonly page = linkedQueryParam('page', {
+          parse: paramToNumber({ defaultValue: 1 }),
+          stringify: (v) => (v <= 1 ? null : String(v)),
+        });
+        readonly compact = linkedQueryParam('compact', {
+          parse: paramToBoolean({ defaultValue: false }),
+        });
+
+        clearFilters(): void {
+          this.q.set('');
+          this.page.set(1);
+          this.compact.set(false);
+        }
+      }
+
+      TestBed.configureTestingModule({
+        providers: [provideRouter([{ path: 'items/:id', component: LinkedFiltersComponent }])],
+      });
+
+      const router = TestBed.inject(Router);
+      const navigateSpy = vi.spyOn(router, 'navigate');
+      const harness = await RouterTestingHarness.create();
+      const cmp = await harness.navigateByUrl(
+        '/items/42?q=angular&page=3&compact=true',
+        LinkedFiltersComponent,
+      );
+
+      expect(cmp.q()).toBe('angular');
+      expect(cmp.page()).toBe(3);
+      expect(cmp.compact()).toBe(true);
+
+      navigateSpy.mockClear();
+      cmp.clearFilters();
+      expect(cmp.q()).toBe('');
+      expect(cmp.page()).toBe(1);
+      expect(cmp.compact()).toBe(false);
+
+      await flushMicrotasks();
+      expect(navigateSpy).toHaveBeenCalledTimes(1);
+      await navigateSpy.mock.results[0]?.value;
+      expect(router.url).toBe('/items/42?compact=false');
+
+      // External navigation updates all writable signals
+      await harness.navigateByUrl(
+        '/items/42?q=signals&page=5&compact=true',
+        LinkedFiltersComponent,
+      );
+      expect(cmp.q()).toBe('signals');
+      expect(cmp.page()).toBe(5);
+      expect(cmp.compact()).toBe(true);
     });
   });
 });
