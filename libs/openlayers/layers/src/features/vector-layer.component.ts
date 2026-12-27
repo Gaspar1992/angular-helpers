@@ -11,7 +11,11 @@ import {
   input,
   untracked,
 } from '@angular/core';
-import { type Feature, OlMapService } from '@angular-helpers/openlayers/core';
+import {
+  type Feature,
+  OlMapService,
+  resolveVectorSourceConfig,
+} from '@angular-helpers/openlayers/core';
 import FeatureFormat from 'ol/format/Feature';
 import { OlLayerService } from '../services/layer.service';
 import type {
@@ -20,7 +24,6 @@ import type {
   VectorLayerConfig,
   VectorSourceConfig,
 } from '../models/layer.types';
-import { resolveVectorSourceConfig } from '../utils/source-builders.util';
 import { OlClusterComponent } from './cluster.component';
 
 @Component({

@@ -15,5 +15,12 @@ export * from './tokens/worker.tokens';
 export * from './tokens/storage.tokens';
 export * from './utils/detect-transferables';
 export * from './utils/storage-serializers';
+export {
+  applyStorageKeyPrefix,
+  decodeFromTransport,
+  encodeForTransport,
+  shouldEnableCrossTabSync,
+  toTransportOptions,
+} from './utils/storage-codec';
 export * from './features';
 export * from './providers';

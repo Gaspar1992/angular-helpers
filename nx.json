@@ -39,6 +39,7 @@
       "{workspaceRoot}/pnpm-workspace.yaml",
       "{workspaceRoot}/tsconfig.json",
       "{workspaceRoot}/tsconfig.build.json",
+      "{workspaceRoot}/tsconfig.schematics.base.json",
       "{workspaceRoot}/scripts/post-build.js",
       "{workspaceRoot}/scripts/schematics/**/*"
     ],

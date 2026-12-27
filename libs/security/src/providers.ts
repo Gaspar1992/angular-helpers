@@ -1,10 +1,4 @@
 import { makeEnvironmentProviders, type EnvironmentProviders, type Provider } from '@angular/core';
-import type { RegexSecurityDefaults } from './services/regex-security.service';
-import type { SecureStorageConfig } from './services/secure-storage.service';
-import type { SanitizerConfig } from './services/input-sanitizer.service';
-import type { HibpConfig } from './services/hibp.service';
-import type { RateLimiterConfig } from './services/rate-limiter.service';
-import type { CsrfConfig } from './services/csrf.service';
 import {
   type SecurityFeature,
   withRegexSecurity,
@@ -24,6 +18,22 @@ import {
 } from './features';
 
 export { provideSecurity } from './provide-security';
+export { provideRegexSecurity } from '@angular-helpers/security/regex';
+export {
+  provideWebCrypto,
+  provideSecureStorage,
+  provideSensitiveClipboard,
+  provideSecureMessage,
+} from '@angular-helpers/security/crypto';
+export { provideInputSanitizer, provideCsp } from '@angular-helpers/security/sanitization';
+export {
+  providePasswordStrength,
+  provideJwt,
+  provideHibp,
+  provideCsrf,
+  provideWebAuthn,
+} from '@angular-helpers/security/auth';
+export { provideRateLimiter, provideSessionIdle } from '@angular-helpers/security/session';
 
 export interface SecurityConfig {
   enableRegexSecurity?: boolean;
@@ -102,60 +112,4 @@ export function provideSecurityConfig(config: SecurityConfig = {}): EnvironmentP
   }
 
   return makeEnvironmentProviders([...providers]);
-}
-
-export function provideRegexSecurity(config?: RegexSecurityDefaults): EnvironmentProviders {
-  return makeEnvironmentProviders(withRegexSecurity(config).providers);
-}
-
-export function provideWebCrypto(): EnvironmentProviders {
-  return makeEnvironmentProviders(withWebCrypto().providers);
-}
-
-export function provideSecureStorage(config?: SecureStorageConfig): EnvironmentProviders {
-  return makeEnvironmentProviders(withSecureStorage(config).providers);
-}
-
-export function provideInputSanitizer(config?: SanitizerConfig): EnvironmentProviders {
-  return makeEnvironmentProviders(withInputSanitizer(config).providers);
-}
-
-export function providePasswordStrength(): EnvironmentProviders {
-  return makeEnvironmentProviders(withPasswordStrength().providers);
-}
-
-export function provideJwt(): EnvironmentProviders {
-  return makeEnvironmentProviders(withJwt().providers);
-}
-
-export function provideSensitiveClipboard(): EnvironmentProviders {
-  return makeEnvironmentProviders(withSensitiveClipboard().providers);
-}
-
-export function provideHibp(config?: HibpConfig): EnvironmentProviders {
-  return makeEnvironmentProviders(withHibp(config).providers);
-}
-
-export function provideRateLimiter(config?: RateLimiterConfig): EnvironmentProviders {
-  return makeEnvironmentProviders(withRateLimiter(config).providers);
-}
-
-export function provideCsrf(config?: CsrfConfig): EnvironmentProviders {
-  return makeEnvironmentProviders(withCsrf(config).providers);
-}
-
-export function provideSessionIdle(): EnvironmentProviders {
-  return makeEnvironmentProviders(withSessionIdle().providers);
-}
-
-export function provideSecureMessage(): EnvironmentProviders {
-  return makeEnvironmentProviders(withSecureMessage().providers);
-}
-
-export function provideWebAuthn(): EnvironmentProviders {
-  return makeEnvironmentProviders(withWebAuthn().providers);
-}
-
-export function provideCsp(): EnvironmentProviders {
-  return makeEnvironmentProviders(withCsp().providers);
 }

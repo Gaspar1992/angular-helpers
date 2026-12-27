@@ -1,7 +1,15 @@
 // Layer types for @angular-helpers/openlayers/layers
 
-import FeatureFormat from 'ol/format/Feature';
-import type { Extent, Feature, Layer, Style } from '@angular-helpers/openlayers/core';
+import type {
+  AutoFitOptions,
+  Extent,
+  Feature,
+  Layer,
+  Style,
+  VectorSourceConfig,
+} from '@angular-helpers/openlayers/core';
+
+export type { AutoFitOptions, VectorSourceConfig };
 
 export interface LayerConfig extends Layer {
   type: 'vector' | 'tile' | 'image' | 'heatmap';
@@ -25,22 +33,6 @@ export interface ClusterConfig {
   spiderfyOnSelect?: boolean;
   /** Callback when a spider leg feature is clicked */
   onSpiderfyClick?: (feature: Feature) => void;
-}
-
-export interface AutoFitOptions {
-  padding?: number[];
-  duration?: number;
-}
-
-export interface VectorSourceConfig {
-  features?: Feature[];
-  url?: string;
-  format?: 'geojson' | 'topojson' | 'kml' | FeatureFormat;
-  coordinateProjection?: string;
-  autoFit?: boolean | AutoFitOptions;
-  onError?: (error: Error) => void;
-  onFeaturesLoaded?: (features: Feature[]) => void;
-  throttleTime?: number;
 }
 
 export interface VectorLayerConfig extends LayerConfig, VectorSourceConfig {

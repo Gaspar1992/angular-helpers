@@ -14,6 +14,7 @@ import { AppNavComponent } from './shared/nav/app-nav.component';
 import { ReleaseAnnouncementBannerComponent } from './shared/components/release-announcement-banner/release-announcement-banner.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { SearchService } from './core/services/search.service';
+import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Component({
@@ -24,9 +25,6 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
     ReleaseAnnouncementBannerComponent,
     SearchModalComponent,
   ],
-  host: {
-    '(window:keydown)': 'onWindowKeydown($event)',
-  },
   templateUrl: './app.html',
 })
 export class App {
@@ -51,6 +49,14 @@ export class App {
 
   constructor() {
     inject(LiveAnnouncerService);
+    injectKeyStroke(
+      (event) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k',
+      (event) => {
+        event.preventDefault();
+        this.search.toggle();
+      },
+      { dedupe: true },
+    );
 
     if (isPlatformBrowser(this.platformId)) {
       afterNextRender(() => {
@@ -91,12 +97,5 @@ export class App {
       observer.disconnect();
       rootStyle.removeProperty('--app-header-offset');
     });
-  }
-
-  onWindowKeydown(event: KeyboardEvent): void {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      this.search.toggle();
-    }
   }
 }
