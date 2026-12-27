@@ -7,7 +7,7 @@ import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { StorageSerializers } from '../utils/storage-serializers';
 import { provideStorage } from '../providers';
-import { withCrypto, withToon, withWebStorage } from '../features';
+import { withCacheApi, withCrypto, withToon, withWebStorage } from '../features';
 import {
   DefaultStorageTransport,
   WorkerStorageTransport,
@@ -946,6 +946,42 @@ describe('injectStorageSignal', () => {
         mockWindow.dispatchEvent(clearEvt);
         expect(sig()).toEqual({ role: 'guest', level: 1 });
       });
+    });
+
+    it('should update error() when CacheApiTransport cache.put or cache.delete rejects', async () => {
+      const mockCache = {
+        match: vi.fn().mockResolvedValue(undefined),
+        put: vi.fn().mockRejectedValue(new Error('QuotaExceededError')),
+        delete: vi.fn().mockRejectedValue(new Error('Cache delete failed')),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+      try {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [provideStorage(withCacheApi())],
+        });
+
+        await TestBed.runInInjectionContext(async () => {
+          const sig = injectStorageSignal('user#1', 'initial', {
+            storageType: 'cacheapi',
+          });
+
+          await vi.waitFor(() => {
+            expect(sig.loading()).toBe(false);
+          });
+
+          sig.set('updated');
+          await vi.waitFor(() => {
+            expect(sig.error()?.message).toBe('QuotaExceededError');
+          });
+
+          await sig.remove();
+          expect(sig.error()?.message).toBe('Cache delete failed');
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });

@@ -5,6 +5,8 @@ import { storageResource, persistedResource } from './storage-resource';
 import type { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { StorageSerializers } from '../utils/storage-serializers';
+import { provideStorage } from '../providers';
+import { withCacheApi } from '../features';
 
 describe('storageResource', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -1318,6 +1320,52 @@ describe('storageResource', () => {
         expect(res.value()).toBeUndefined();
         expect(res.error()?.message).toBe('Reset transport failed');
       });
+    });
+
+    it('should roll back optimistic state and set error() when CacheApiTransport cache.put or cache.delete rejects', async () => {
+      const cacheStore = new Map<string, Response>();
+      cacheStore.set(
+        'https://angular-helpers.local/storage-cache/user%231',
+        new Response(JSON.stringify('persisted')),
+      );
+      const mockCache = {
+        match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+        put: vi.fn().mockRejectedValue(new Error('QuotaExceededError')),
+        delete: vi.fn().mockRejectedValue(new Error('Cache delete failed')),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+      try {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            provideStorage(withCacheApi()),
+            { provide: PLATFORM_ID, useValue: 'browser' },
+          ],
+        });
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<string>({
+            key: 'user#1',
+            defaultValue: 'initial',
+            storageType: 'cacheapi',
+          });
+
+          await vi.waitFor(() => {
+            expect(res.value()).toBe('persisted');
+          });
+
+          await expect(res.set('next-value')).rejects.toThrow('QuotaExceededError');
+          expect(res.value()).toBe('persisted');
+          expect(res.error()?.message).toBe('QuotaExceededError');
+
+          await expect(res.remove()).rejects.toThrow('Cache delete failed');
+          expect(res.value()).toBe('persisted');
+          expect(res.error()?.message).toBe('Cache delete failed');
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });
