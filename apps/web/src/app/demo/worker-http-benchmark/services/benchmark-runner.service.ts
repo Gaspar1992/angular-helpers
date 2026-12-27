@@ -6,6 +6,15 @@ import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 import { MetricsCollector } from './metrics-collector';
 import type { BenchmarkMetrics, RequestMetrics, StageMetrics } from './metrics-collector';
 import type { BenchmarkScenario, ScenarioRequestSpec } from './benchmark-scenarios';
+import {
+  __getSpinSink,
+  burnCpu,
+  simulateBenchmarkResponse,
+  type BenchmarkResponse,
+} from './benchmark-workload';
+
+/** @public Kept exported to defeat dead-code elimination of spinSink. */
+export { __getSpinSink };
 
 /**
  * Granular request timing for pipeline stage analysis.
@@ -41,13 +50,6 @@ export interface BenchmarkRunResult {
   failureCount: number;
   /** Granular per-request metrics with pipeline stage breakdown */
   requestMetrics?: RequestMetrics[];
-}
-
-interface BenchmarkResponse {
-  generatedAt: number;
-  bytes: number;
-  payload?: string;
-  body?: any;
 }
 
 /**
@@ -169,19 +171,8 @@ export class BenchmarkRunnerService implements OnDestroy {
 
       // Stage 4: Worker processing (simulated on main thread)
       tracker.markStageStart('worker-processing');
-      const response = await simulateMainThreadResponse(req);
-
-      let streamBytesRead = 0;
-      if (response && response.body instanceof ReadableStream) {
-        const reader = response.body.getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            streamBytesRead += value.length;
-          }
-        }
-      }
+      const response = await simulateBenchmarkResponse(req);
+      await this.drainResponseStream(response);
       tracker.markStageEnd('worker-processing');
 
       // Stage 5: Transfer in (N/A for main thread)
@@ -240,7 +231,7 @@ export class BenchmarkRunnerService implements OnDestroy {
 
         // Stage 4: Worker processing (run on main thread)
         tracker.markStageStart('worker-processing');
-        response = await simulateMainThreadResponse(req);
+        response = await simulateBenchmarkResponse(req);
         receiveTime = performance.now();
         tracker.markStageEnd('worker-processing');
 
@@ -261,17 +252,7 @@ export class BenchmarkRunnerService implements OnDestroy {
         response = await firstValueFrom(transport.execute(req));
         receiveTime = performance.now();
 
-        let streamBytesRead = 0;
-        if (response && response.body instanceof ReadableStream) {
-          const reader = response.body.getReader();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) {
-              streamBytesRead += value.length;
-            }
-          }
-        }
+        await this.drainResponseStream(response);
 
         tracker.markStageEnd('transfer-out');
       }
@@ -329,6 +310,23 @@ export class BenchmarkRunnerService implements OnDestroy {
     };
   }
 
+  private async drainResponseStream(
+    response: BenchmarkResponse | null | undefined,
+  ): Promise<number> {
+    let streamBytesRead = 0;
+    if (response && response.body instanceof ReadableStream) {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          streamBytesRead += value.length;
+        }
+      }
+    }
+    return streamBytesRead;
+  }
+
   private getOrCreatePool(size: 1 | 4): WorkerTransport<ScenarioRequestSpec, BenchmarkResponse> {
     if (size === 4) {
       this.workerPool4 ??= createWorkerTransport<ScenarioRequestSpec, BenchmarkResponse>({
@@ -356,86 +354,6 @@ async function safeDispatch(
   } catch {
     return null;
   }
-}
-
-/**
- * Mirrors what benchmark.worker.ts does, but on the main thread.
- * Same cpu burn + same delay + same payload generation, so transport is
- * the only varying factor between modes.
- */
-async function simulateMainThreadResponse(req: ScenarioRequestSpec): Promise<BenchmarkResponse> {
-  burnCpu(req.cpuBurnMs);
-
-  if (req.streaming) {
-    const encoder = new TextEncoder();
-    const totalBytes = req.payloadBytes;
-    const chunkSize = 256 * 1024; // 256KB chunks
-    const chunkDelay =
-      req.delayMs > 0 ? req.delayMs / Math.max(1, Math.ceil(totalBytes / chunkSize)) : 0;
-
-    const body = new ReadableStream({
-      start(controller) {
-        let sent = 0;
-        const sendNext = () => {
-          if (sent >= totalBytes) {
-            controller.close();
-            return;
-          }
-          const size = Math.min(chunkSize, totalBytes - sent);
-          const chunkData = generatePayload(size);
-          controller.enqueue(encoder.encode(chunkData));
-          sent += size;
-
-          if (chunkDelay > 0) {
-            setTimeout(sendNext, chunkDelay);
-          } else {
-            sendNext();
-          }
-        };
-        sendNext();
-      },
-    });
-
-    return {
-      generatedAt: Date.now(),
-      bytes: req.payloadBytes,
-      body,
-    };
-  }
-
-  if (req.delayMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, req.delayMs));
-  }
-  const body = generatePayload(req.payloadBytes);
-  return {
-    generatedAt: Date.now(),
-    bytes: body.length,
-    payload: body,
-  };
-}
-
-function burnCpu(ms: number): void {
-  if (ms <= 0) return;
-  const start = performance.now();
-  let spin = 0;
-  while (performance.now() - start < ms) {
-    spin += 1;
-  }
-  // Read spin once to defeat dead-code elimination of the loop body.
-  spinSink = spin;
-}
-
-let spinSink = 0;
-/** @public Kept exported to defeat dead-code elimination of spinSink. */
-export function __getSpinSink(): number {
-  return spinSink;
-}
-
-function generatePayload(bytes: number): string {
-  if (bytes <= 0) return '';
-  const chunk = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  const repeats = Math.ceil(bytes / chunk.length);
-  return chunk.repeat(repeats).slice(0, bytes);
 }
 
 /**

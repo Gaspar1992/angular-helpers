@@ -254,6 +254,12 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
       priority: '1.0',
     }),
     buildUrlEntry({
+      loc: `${baseUrl}/es`,
+      lastmod: latestDate,
+      changefreq: 'weekly',
+      priority: '0.9',
+    }),
+    buildUrlEntry({
       loc: `${baseUrl}/docs`,
       lastmod: latestDate,
       changefreq: 'weekly',

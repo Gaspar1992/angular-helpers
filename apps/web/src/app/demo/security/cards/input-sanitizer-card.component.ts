@@ -1,13 +1,19 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { InputSanitizerService, SafeHtmlDirective } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 
+type UrlValidationState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'valid'; readonly url: string }
+  | { readonly status: 'rejected'; readonly input: string };
+
 @Component({
   selector: 'app-security-input-sanitizer-card',
-  imports: [FormsModule, SafeHtmlDirective, DemoCardComponent],
+  imports: [FormsModule, SafeHtmlDirective, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -58,19 +64,27 @@ import { SecurityDemoLogService } from '../shared/security-demo-log.service';
             >
           </div>
         }
-        @if (sanitizedUrl() !== null) {
-          <div
-            class="svc-result animate-in fade-in duration-300 flex items-center justify-between font-black text-sm"
-            [class.text-success]="sanitizedUrl()"
-            [class.text-error]="!sanitizedUrl()"
-          >
-            <span>{{ sanitizedUrl() ?? 'URL rejected by policy' }}</span>
-            @if (sanitizedUrl()) {
-              <span>✅</span>
-            } @else {
-              <span>❌</span>
-            }
-          </div>
+        @switch (urlValidation().status) {
+          @case ('valid') {
+            <app-demo-status-banner
+              tone="success"
+              title="URL validated"
+              [message]="sanitizedUrl() ?? ''"
+              [dismissible]="true"
+              testId="sanitizer-url-banner"
+              (dismiss)="resetUrlValidation()"
+            />
+          }
+          @case ('rejected') {
+            <app-demo-status-banner
+              tone="error"
+              title="URL rejected by policy"
+              message="Blocked unsafe URL scheme or invalid format. Only safe HTTP(S) and relative URLs are permitted."
+              [dismissible]="true"
+              testId="sanitizer-url-banner"
+              (dismiss)="resetUrlValidation()"
+            />
+          }
         }
 
         <div class="mt-4 p-4 bg-base-content/5 rounded-2xl border border-base-content/5">
@@ -91,7 +105,11 @@ export class InputSanitizerCardComponent {
   );
   readonly urlInput = signal('https://angular.dev');
   readonly sanitizedHtml = signal<string | null>(null);
-  readonly sanitizedUrl = signal<string | null>(null);
+  readonly urlValidation = signal<UrlValidationState>({ status: 'idle' });
+  readonly sanitizedUrl = computed(() => {
+    const state = this.urlValidation();
+    return state.status === 'valid' ? state.url : null;
+  });
 
   sanitizeHtml(): void {
     const clean = this.sanitizerService.sanitizeHtml(this.htmlInput());
@@ -110,12 +128,18 @@ export class InputSanitizerCardComponent {
   }
 
   sanitizeUrl(): void {
-    const clean = this.sanitizerService.sanitizeUrl(this.urlInput());
-    this.sanitizedUrl.set(clean);
+    const rawUrl = this.urlInput();
+    const clean = this.sanitizerService.sanitizeUrl(rawUrl);
     if (clean) {
+      this.urlValidation.set({ status: 'valid', url: clean });
       this.logService?.log('Sanitizer', `URL validated as safe: ${clean}`, 'success');
     } else {
+      this.urlValidation.set({ status: 'rejected', input: rawUrl });
       this.logService?.log('Sanitizer', 'URL rejected by security policy.', 'error');
     }
+  }
+
+  resetUrlValidation(): void {
+    this.urlValidation.set({ status: 'idle' });
   }
 }

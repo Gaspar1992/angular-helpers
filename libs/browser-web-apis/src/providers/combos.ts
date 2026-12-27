@@ -1,13 +1,14 @@
 import { makeEnvironmentProviders, type EnvironmentProviders } from '@angular/core';
-import { PermissionsService } from '../services/permissions.service';
-import { CameraService } from '../services/camera.service';
-import { MediaDevicesService } from '../services/media-devices.service';
-import { GeolocationService } from '../services/geolocation.service';
-import { ClipboardService } from '../services/clipboard.service';
-import { WebStorageService } from '../services/web-storage.service';
-import { NotificationService } from '../services/notification.service';
-import { WebShareService } from '../services/web-share.service';
-import { WebSocketService } from '../services/web-socket.service';
+import { PermissionsService } from '@angular-helpers/browser-web-apis/common';
+import { CameraService, MediaDevicesService } from '@angular-helpers/browser-web-apis/media';
+import { GeolocationService } from '@angular-helpers/browser-web-apis/sensors';
+import {
+  ClipboardService,
+  WebStorageService,
+  NotificationService,
+  WebShareService,
+} from '@angular-helpers/browser-web-apis/clipboard';
+import { WebSocketService } from '@angular-helpers/browser-web-apis/realtime';
 
 export function provideMediaApis(): EnvironmentProviders {
   return makeEnvironmentProviders([PermissionsService, CameraService, MediaDevicesService]);

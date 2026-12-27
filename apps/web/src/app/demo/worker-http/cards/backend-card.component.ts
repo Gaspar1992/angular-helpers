@@ -1,16 +1,19 @@
 import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 import { matchWorkerRoute } from '@angular-helpers/worker-http/backend';
 import type { SerializableResponse } from '@angular-helpers/worker-http/backend';
 import { DEMO_ROUTES, HTTP_API_WORKER_URL, ROUTING_TEST_URLS } from '../shared/samples';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-backend-card',
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full">
       <ng-container demo-badges>
@@ -43,7 +46,20 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
               GET /users/1
             </button>
           </div>
-          @if (result()) {
+          @if (error(); as errorMessage) {
+            <app-demo-status-banner
+              class="mt-auto"
+              tone="error"
+              title="Request failed"
+              [message]="errorMessage"
+              retryLabel="Retry"
+              [retryDisabled]="status() === 'running'"
+              [dismissible]="true"
+              testId="backend-error-banner"
+              (retry)="retry()"
+              (dismiss)="dismissError()"
+            />
+          } @else if (result()) {
             <div class="mono-block overflow-auto max-h-60 mt-auto">
               <div
                 class="text-success font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
@@ -95,6 +111,7 @@ export class BackendCardComponent implements OnDestroy {
 
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');
   protected readonly result = signal<string>('');
+  protected readonly error = signal<string | null>(null);
   protected readonly elapsedMs = signal<number>(0);
   protected readonly routingResults = ROUTING_TEST_URLS.map((url) => ({
     url,
@@ -102,55 +119,87 @@ export class BackendCardComponent implements OnDestroy {
   }));
 
   private transport: WorkerTransport<unknown, SerializableResponse> | null = null;
+  private activeSub: Subscription | null = null;
+  private lastUrl: string | null = null;
 
   fetch(url: string): void {
+    this.activeSub?.unsubscribe();
+    this.activeSub = null;
+    this.lastUrl = url;
     this.status.set('running');
     this.result.set('');
+    this.error.set(null);
+    this.elapsedMs.set(0);
     const start = performance.now();
 
-    if (!this.transport) {
-      this.transport = createWorkerTransport({
-        workerUrl: HTTP_API_WORKER_URL,
-        maxInstances: 1,
-        initMessage: {
-          type: 'init-interceptors',
-          specs: [
-            { kind: 'logging' },
-            { kind: 'retry', config: { maxRetries: 2, initialDelay: 500 } },
-            { kind: 'cache', config: { ttl: 30000, maxEntries: 50 } },
-          ],
+    try {
+      if (!this.transport) {
+        this.transport = createWorkerTransport({
+          workerUrl: HTTP_API_WORKER_URL,
+          maxInstances: 1,
+          initMessage: {
+            type: 'init-interceptors',
+            specs: [
+              { kind: 'logging' },
+              { kind: 'retry', config: { maxRetries: 2, initialDelay: 500 } },
+              { kind: 'cache', config: { ttl: 30000, maxEntries: 50 } },
+            ],
+          },
+        });
+      }
+
+      const request = {
+        method: 'GET',
+        url,
+        headers: {},
+        params: {},
+        body: null,
+        responseType: 'json',
+        withCredentials: false,
+        context: {},
+      };
+
+      this.activeSub = this.transport.execute(request).subscribe({
+        next: (res) => {
+          const elapsed = Math.round(performance.now() - start);
+          this.elapsedMs.set(elapsed);
+          this.result.set(JSON.stringify(res.body, null, 2));
+          this.error.set(null);
+          this.status.set('done');
+          this.log.log('Backend', `GET ${url} → ${res.status} in ${elapsed}ms`, 'success');
+        },
+        error: (err: unknown) => {
+          this.handleFetchError(url, err);
         },
       });
+    } catch (err: unknown) {
+      this.handleFetchError(url, err);
     }
+  }
 
-    const request = {
-      method: 'GET',
-      url,
-      headers: {},
-      params: {},
-      body: null,
-      responseType: 'json',
-      withCredentials: false,
-      context: {},
-    };
+  retry(): void {
+    if (this.lastUrl) {
+      this.fetch(this.lastUrl);
+    }
+  }
 
-    this.transport.execute(request).subscribe({
-      next: (res) => {
-        const elapsed = Math.round(performance.now() - start);
-        this.elapsedMs.set(elapsed);
-        this.result.set(JSON.stringify(res.body, null, 2));
-        this.status.set('done');
-        this.log.log('Backend', `GET ${url} → ${res.status} in ${elapsed}ms`, 'success');
-      },
-      error: (err) => {
-        this.status.set('error');
-        this.result.set(String(err));
-        this.log.log('Backend', `Error fetching ${url}: ${err}`, 'error');
-      },
-    });
+  dismissError(): void {
+    this.error.set(null);
+    if (this.status() === 'error') {
+      this.status.set('idle');
+    }
   }
 
   ngOnDestroy(): void {
+    this.activeSub?.unsubscribe();
     this.transport?.terminate();
+  }
+
+  private handleFetchError(url: string, err: unknown): void {
+    const message = extractErrorMessage(err, 'Worker HTTP request failed.');
+    this.status.set('error');
+    this.result.set('');
+    this.error.set(message);
+    this.log.log('Backend', `Error fetching ${url}: ${message}`, 'error');
   }
 }
