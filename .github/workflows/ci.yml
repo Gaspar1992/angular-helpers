@@ -94,6 +94,8 @@ jobs:
         with:
           name: vitest-shard-${{ matrix.shard }}
           path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   lint-and-unit:
