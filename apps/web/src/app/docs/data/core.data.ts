@@ -442,15 +442,16 @@ export class CounterDiffComponent {
     id: 'signal-method',
     name: 'signalMethod',
     description:
-      'Creates a typed side-effect runner that accepts either a plain value or a reactive `Signal<Input>`. When invoked with a signal, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
+      'Creates a typed side-effect runner that accepts a plain value, a reactive `Signal<Input>`, or a computation getter function `() => Input`. When invoked with a signal or getter, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     notes: [
-      'SSR safe: skips effect scheduling and side effects when not running in a browser platform.',
-      'Each invocation returns a SignalMethodRef with a destroy() method to stop tracking that individual signal.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server for browser-only side effects.',
+      'Accepts plain values, Signal<Input>, and multi-signal computation getter functions () => Input tracked inside effect().',
+      'Each invocation returns a SignalMethodRef with a destroy() method to stop tracking that individual signal or getter.',
       'Calling runner.destroy() stops all active reactive effects created by the signalMethod.',
       'Executes processingFn inside untracked() so nested signal reads do not create unintended dependencies.',
     ],
@@ -460,7 +461,7 @@ export class CounterDiffComponent {
         signature:
           'signalMethod<Input>(processingFn: (input: Input) => void, options?: SignalMethodOptions): SignalMethod<Input>',
         description:
-          'Creates a callable side-effect runner accepting plain values or Signal<Input> with automatic lifecycle cleanup.',
+          'Creates a callable side-effect runner accepting plain values, Signal<Input>, or () => Input getters with automatic lifecycle cleanup.',
         returns: 'SignalMethod<Input>',
       },
       {
@@ -501,8 +502,8 @@ export class AnalyticsTrackerComponent {
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     notes: [
-      'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically ignored.',
-      'SSR safe: mutate() resolves to undefined without invoking mutationFn on the server.',
+      'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically aborted and ignored.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server and resolve undefined.',
       'Supports initialValue, custom equal comparator, and lifecycle callbacks (onSuccess, onError, onSettled).',
       'Status transitions through idle -> pending -> success | error.',
     ],
@@ -1160,10 +1161,90 @@ export class BreadcrumbComponent {
 }`,
   },
   {
+    id: 'linked-query-param',
+    name: 'linkedQueryParam',
+    description:
+      'Creates a writable Angular `linkedSignal` synchronized two-way with a URL query parameter, with microtask write batching, `paramToNumber` / `paramToBoolean` parsers, and `provideLinkedQueryParamConfig`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Synchronous writes to multiple linkedQueryParam signals in the same tick coalesce into one Router.navigate call.',
+      'Configure default navigation extras (such as replaceUrl or queryParamsHandling) once via provideLinkedQueryParamConfig (backed by LINKED_QUERY_PARAM_CONFIG).',
+      'SSR safe: falls back to a local writable signal when ActivatedRoute or Router is absent.',
+    ],
+    methods: [
+      {
+        name: 'linkedQueryParam',
+        signature:
+          'linkedQueryParam<T>(key: string, options?: LinkedQueryParamBaseOptions<T>): WritableSignal<T>',
+        description:
+          'Creates a writable signal linked to a query parameter with optional parse, stringify, defaultValue, source, equal, and navigation extras.',
+        returns: 'WritableSignal<T>',
+      },
+      {
+        name: 'paramToNumber',
+        signature:
+          'paramToNumber(options?: { defaultValue: number }): (value: string | null) => number | null',
+        description:
+          'Parses numeric query parameter strings with an optional defaultValue fallback.',
+        returns: '(value: string | null) => number | null',
+      },
+      {
+        name: 'paramToBoolean',
+        signature:
+          'paramToBoolean(options?: { defaultValue: boolean }): (value: string | null) => boolean | null',
+        description:
+          'Parses boolean query parameter strings ("true" / "false") with an optional defaultValue fallback.',
+        returns: '(value: string | null) => boolean | null',
+      },
+      {
+        name: 'provideLinkedQueryParamConfig',
+        signature: 'provideLinkedQueryParamConfig(config: LinkedQueryParamConfig): Provider',
+        description:
+          'Provides default Router.navigate options for linkedQueryParam via LINKED_QUERY_PARAM_CONFIG.',
+        returns: 'Provider',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import {
+  linkedQueryParam,
+  paramToBoolean,
+  paramToNumber,
+} from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-catalog',
+  template: \`<button (click)="reset()">Reset</button>\`,
+})
+export class CatalogComponent {
+  readonly query = linkedQueryParam('q', {
+    defaultValue: '',
+    stringify: (v) => v.trim() || null,
+    replaceUrl: true,
+  });
+  readonly page = linkedQueryParam('page', {
+    parse: paramToNumber({ defaultValue: 1 }),
+  });
+  readonly compact = linkedQueryParam('compact', {
+    parse: paramToBoolean({ defaultValue: false }),
+  });
+
+  reset(): void {
+    this.query.set('');
+    this.page.set(1);
+    this.compact.set(false);
+  }
+}`,
+  },
+  {
     id: 'rx-method',
     name: 'rxMethod',
     description:
-      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<T>`, or RxJS `Observable<T>` triggers with automatic `DestroyRef` cleanup.',
+      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<Input>`, computation getter functions `() => Input`, or RxJS `Observable<Input>` triggers routed through one shared `Subject<Input>` with automatic `DestroyRef` cleanup.',
     scope: 'provided',
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
@@ -1171,17 +1252,17 @@ export class BreadcrumbComponent {
     category: 'signals',
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
-      'Compose with RxJS pipe(...) operators such as debounceTime, switchMap, exhaustMap, and tap.',
-      'SSR safe: skips subscriptions and effect scheduling when running on the server.',
-      'Returns an RxMethodRef with destroy() for per-invocation cancellation, plus a top-level destroy() method.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip subscriptions and effect scheduling on the server.',
+      'Routes plain values, Signal<Input>, () => Input getters, and Observable<Input> inputs through one shared Subject<Input> so switchMap and exhaustMap coordinate across invocations.',
+      'Returns an RxMethodRef with destroy() to stop that invocation without tearing down the shared pipeline, plus a top-level destroy() method.',
     ],
     methods: [
       {
         name: 'rxMethod',
         signature:
-          'rxMethod<Input>(generator: (source$: Observable<Input>) => Observable<unknown>, options?: { injector?: Injector }): RxMethod<Input>',
+          'rxMethod<Input>(generator: (source$: Observable<Input>) => Observable<unknown>, options?: RxMethodOptions): RxMethod<Input>',
         description:
-          'Creates a callable reactive method that pipes plain values, Signals, or Observables through an RxJS operator chain.',
+          'Creates a callable reactive method that routes plain values, Signals, () => Input getters, or Observables through one shared RxJS operator pipeline.',
         returns: 'RxMethod<Input>',
       },
       {
@@ -1225,7 +1306,7 @@ export class SearchStore {
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Calling mutate() while a request is in flight, calling reset(), or destroying the owning DestroyRef unsubscribes from the active Observable and aborts the active AbortSignal.',
-      'SSR safe: skips mutation execution when not running in a browser platform.',
+      'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip mutation execution on the server.',
     ],
     methods: [
       {
@@ -1367,6 +1448,107 @@ export class HeartbeatComponent {
       return () => clearInterval(id);
     },
   });
+}`,
+  },
+  {
+    id: 'derived-async',
+    name: 'derivedAsync',
+    description:
+      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from a synchronous or `Promise`-returning computation with automatic `AbortSignal` cancellation and `previousValue` access.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Zero RxJS dependency — keeps the root @angular-helpers/core bundle tree-shakable for non-RxJS apps.',
+      'Aborts in-flight AbortSignal instances automatically when tracked signals change or DestroyRef tears down, ignoring late settlements from stale runs.',
+      'Supports initialValue, equal, keepPreviousValue (default true), and injector options.',
+      'SSR safe: skips async execution on the server and returns initialValue cleanly.',
+    ],
+    methods: [
+      {
+        name: 'derivedAsync',
+        signature:
+          'derivedAsync<T, TError = unknown>(computation: (ctx: { signal: AbortSignal; previousValue: T | undefined }) => T | Promise<T>, options?: DerivedAsyncOptions<T, TError>): DerivedAsyncSignal<T | undefined, TError>',
+        description:
+          'Creates reactive value, status, isLoading, and error signals backed by a tracked synchronous or Promise computation.',
+        returns: 'DerivedAsyncSignal<T | undefined, TError>',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { derivedAsync } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-search-results',
+  template: \`
+    @if (results.isLoading()) {
+      <p>Searching...</p>
+    }
+    <p>{{ results.value().length }} results</p>
+  \`,
+})
+export class SearchResultsComponent {
+  readonly query = signal('angular');
+
+  readonly results = derivedAsync(
+    async ({ signal: abortSignal }) => {
+      const res = await fetch(\`/api/search?q=\${encodeURIComponent(this.query())}\`, {
+        signal: abortSignal,
+      });
+      return (await res.json()) as string[];
+    },
+    { initialValue: [] as string[] },
+  );
+}`,
+  },
+  {
+    id: 'rx-derived-async',
+    name: 'rxDerivedAsync',
+    description:
+      'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from an RxJS `Observable`, `Promise`, or synchronous value with configurable flattening (`switch`, `concat`, `merge`, or `exhaust`).',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/rxjs-interop',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    notes: [
+      'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
+      'Supports switch (default), concat, merge, and exhaust flattening strategies via the behavior option.',
+      'Automatically manages subscriptions and unsubscribes on re-trigger or DestroyRef teardown.',
+      'SSR safe: skips subscriptions and effect scheduling on the server and returns initialValue cleanly.',
+    ],
+    methods: [
+      {
+        name: 'rxDerivedAsync',
+        signature:
+          'rxDerivedAsync<T, TError = unknown>(computation: (ctx: { previousValue: T | undefined }) => Observable<T> | Promise<T> | T, options?: RxDerivedAsyncOptions<T, TError>): DerivedAsyncSignal<T | undefined, TError>',
+        description:
+          'Creates reactive value, status, isLoading, and error signals from an Observable, Promise, or synchronous value using the configured RxJS flattening strategy.',
+        returns: 'DerivedAsyncSignal<T | undefined, TError>',
+      },
+    ],
+    example: `import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { rxDerivedAsync } from '@angular-helpers/core/rxjs-interop';
+
+@Component({
+  selector: 'app-user-profile',
+  template: \`
+    @if (profile.isLoading()) {
+      <p>Loading profile...</p>
+    }
+    <p>{{ profile.value()?.name }}</p>
+  \`,
+})
+export class UserProfileComponent {
+  private readonly http = inject(HttpClient);
+  readonly userId = signal(1);
+
+  readonly profile = rxDerivedAsync(
+    () => this.http.get<{ name: string }>(\`/api/users/\${this.userId()}\`),
+    { behavior: 'switch' },
+  );
 }`,
   },
 ];

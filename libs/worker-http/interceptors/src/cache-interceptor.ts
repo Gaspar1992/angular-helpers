@@ -35,7 +35,21 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return next(req);
     }
 
-    if (ttl === 0) {
+    const ctx = req.context;
+    if (
+      ctx &&
+      (ctx['cacheBypass'] === true || ctx['skipCache'] === true || ctx['cache'] === false)
+    ) {
+      return next(req);
+    }
+
+    const contextTtl = ctx?.['cacheTtl'];
+    const effectiveTtl =
+      typeof contextTtl === 'number' && Number.isFinite(contextTtl) && contextTtl >= 0
+        ? contextTtl
+        : ttl;
+
+    if (effectiveTtl === 0) {
       return next(req);
     }
 
@@ -72,7 +86,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       }
     }
 
-    cache.set(cacheKey, { response, expiresAt: now + ttl });
+    cache.set(cacheKey, { response, expiresAt: now + effectiveTtl });
 
     return response;
   };

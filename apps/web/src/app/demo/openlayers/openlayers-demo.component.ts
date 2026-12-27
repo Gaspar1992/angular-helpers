@@ -225,7 +225,7 @@ export class OpenLayersDemoComponent {
     const layer = this.mapWidget()?.webglLayer();
     if (layer) {
       layer.updateVariables({
-        time: this.timeSvc.currentTime(),
+        time: this.timeSvc.getCurrentTime(),
         baseRadius: val,
       });
     }

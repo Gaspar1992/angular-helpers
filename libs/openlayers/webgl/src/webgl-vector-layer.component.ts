@@ -11,15 +11,16 @@ import {
   inject,
   input,
 } from '@angular/core';
-import type { Feature } from '@angular-helpers/openlayers/core';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import {
   clearFeatureSyncCache,
+  OlMapService,
+  OlZoneHelper,
   resolveVectorSourceConfig,
   syncVectorSourceFeatures,
   type AutoFitOptions,
+  type Feature,
   type VectorSourceConfig,
-} from '@angular-helpers/openlayers/layers';
+} from '@angular-helpers/openlayers/core';
 import VectorSource from 'ol/source/Vector';
 import WebGLVectorLayer from 'ol/layer/WebGLVector';
 import type { FlatStyleLike } from 'ol/style/flat';

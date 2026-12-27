@@ -5,7 +5,6 @@ import {
   type EffectRef,
   inject,
   Injector,
-  isSignal,
   runInInjectionContext,
   type Signal,
   untracked,
@@ -15,6 +14,8 @@ import { injectPlatform } from '../utils/platform';
 export interface SignalMethodOptions {
   /** Optional injector used when called outside an injection context. */
   injector?: Injector;
+  /** When `true`, skips execution on non-browser platforms (SSR). Defaults to `false`. */
+  browserOnly?: boolean;
 }
 
 export interface SignalMethodCallOptions {
@@ -23,31 +24,34 @@ export interface SignalMethodCallOptions {
 }
 
 export interface SignalMethodRef {
-  /** Stops tracking the signal passed to this invocation. */
+  /** Stops tracking the signal or computation function passed to this invocation. */
   destroy(): void;
 }
 
 export type SignalMethod<Input> = ((
   ...args: Input extends void
-    ? [input?: Input | Signal<Input>, options?: SignalMethodCallOptions]
-    : [input: Input | Signal<Input>, options?: SignalMethodCallOptions]
+    ? [input?: Input | Signal<Input> | (() => Input), options?: SignalMethodCallOptions]
+    : [input: Input | Signal<Input> | (() => Input), options?: SignalMethodCallOptions]
 ) => SignalMethodRef) & {
   /** Destroys all active reactive effects created by this signalMethod. */
   destroy(): void;
 };
 
 /**
- * Creates a typed side-effect runner that accepts either a plain value or a `Signal<Input>`.
- * When invoked with a signal, an Angular `effect()` tracks changes automatically and cleans up
- * when the owning `DestroyRef` is destroyed or when `destroy()` is called.
+ * Creates a typed side-effect runner that accepts a plain value, a `Signal<Input>`, or a
+ * computation getter function `() => Input`. When invoked with a signal or getter function,
+ * an Angular `effect()` tracks changes automatically and cleans up when the owning `DestroyRef`
+ * is destroyed or when `destroy()` is called.
  *
- * Safe for SSR: skips effect scheduling and side effects when not running in a browser platform.
+ * Runs on both browser and server (SSR) platforms by default. Pass `{ browserOnly: true }`
+ * to skip effect scheduling and side effects when not running in a browser platform.
  */
 export function signalMethod<Input>(
   processingFn: (input: Input) => void,
   options?: SignalMethodOptions,
 ): SignalMethod<Input> {
   const providedInjector = options?.injector;
+  const browserOnly = options?.browserOnly ?? false;
   if (!providedInjector) {
     assertInInjectionContext(signalMethod);
   }
@@ -77,18 +81,19 @@ export function signalMethod<Input>(
   destroyRef.onDestroy(destroyAll);
 
   const runner = (
-    input?: Input | Signal<Input>,
+    input?: Input | Signal<Input> | (() => Input),
     callOptions?: SignalMethodCallOptions,
   ): SignalMethodRef => {
-    if (isDestroyed || !platform.isBrowser) {
+    if (isDestroyed || (browserOnly && !platform.isBrowser)) {
       return { destroy: () => {} };
     }
 
-    if (isSignal(input)) {
+    if (typeof input === 'function') {
       const callInjector = callOptions?.injector ?? defaultInjector;
+      const getter = input as () => Input;
       const effectRef = effect(
         () => {
-          const value = input();
+          const value = getter();
           untracked(() => processingFn(value));
         },
         { injector: callInjector },
