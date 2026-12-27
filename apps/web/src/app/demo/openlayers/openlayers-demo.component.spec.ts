@@ -15,6 +15,10 @@ import { OlPopupService } from '@angular-helpers/openlayers/overlays';
 import { FeatureInspectorComponent } from './components/feature-inspector.component';
 import { MapTelemetryComponent } from './components/map-telemetry.component';
 import { OpenLayersDemoComponent } from './openlayers-demo.component';
+import type { OpenLayersMapController } from './widgets/openlayers-map-widget.component';
+
+const getMapController = (component: OpenLayersDemoComponent): OpenLayersMapController =>
+  (component as unknown as { mapController: OpenLayersMapController }).mapController;
 
 describe('OpenLayersDemoComponent', () => {
   beforeEach(async () => {
@@ -34,6 +38,7 @@ describe('OpenLayersDemoComponent', () => {
   it('does not throw TypeError when onMapClick, fitToCities, or openRandomCityComponentPopup are called before mapService resolves', () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
+    const mapController = getMapController(component);
 
     const popupService = fixture.debugElement.injector.get(OlPopupService);
     const openPopupSpy = vi.spyOn(popupService, 'openComponent').mockReturnValue({
@@ -50,7 +55,7 @@ describe('OpenLayersDemoComponent', () => {
       originalEvent: new MouseEvent('click'),
     };
 
-    expect(() => component.onMapClick(clickEvent)).not.toThrow();
+    expect(() => mapController.onMapClick(clickEvent)).not.toThrow();
     expect(component.lastClick()).toEqual(clickEvent);
     expect(() => component.fitToCities()).not.toThrow();
     expect(() => component.openRandomCityComponentPopup()).not.toThrow();
@@ -60,6 +65,7 @@ describe('OpenLayersDemoComponent', () => {
   it('delegates to mapService methods once mapServicePromise resolves and handles empty hit-testing', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
+    const mapController = getMapController(component);
 
     const mapService = fixture.debugElement.injector.get(OlMapService);
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
@@ -86,7 +92,7 @@ describe('OpenLayersDemoComponent', () => {
     getMapSpy.mockClear();
 
     // Empty click clears selection
-    component.onMapClick({
+    mapController.onMapClick({
       coordinate: [2.17, 41.38],
       pixel: [50, 50],
       originalEvent: new MouseEvent('click'),
@@ -96,7 +102,7 @@ describe('OpenLayersDemoComponent', () => {
 
     // Hit click keeps selection
     mockMap.forEachFeatureAtPixel.mockImplementation((_px: unknown, cb: () => boolean) => cb());
-    component.onMapClick({
+    mapController.onMapClick({
       coordinate: [2.17, 41.38],
       pixel: [50, 50],
       originalEvent: new MouseEvent('click'),
@@ -107,7 +113,7 @@ describe('OpenLayersDemoComponent', () => {
     mockMap.forEachFeatureAtPixel.mockImplementation(() => {
       throw new Error('hit detection disabled');
     });
-    component.onMapClick({
+    mapController.onMapClick({
       coordinate: [2.17, 41.38],
       pixel: [50, 50],
       originalEvent: new MouseEvent('click'),
@@ -130,6 +136,7 @@ describe('OpenLayersDemoComponent', () => {
   it('manages view, layers, interactions, measurement, WebGL points, and feature styling', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
+    const mapController = getMapController(component);
 
     const layerService = fixture.debugElement.injector.get(OlLayerService);
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
@@ -161,50 +168,50 @@ describe('OpenLayersDemoComponent', () => {
     expect(component.center()).toEqual([2.17, 41.38]);
 
     // Basemap & layers
-    component.onBasemapChange('osm');
-    component.onBasemapChange('non-existent');
-    component.onLayerVisibilityChange({ id: 'cities', visible: false });
-    component.onLayerOpacityChange({ id: 'cities', opacity: 0.5 });
+    mapController.onBasemapChange('osm');
+    mapController.onBasemapChange('non-existent');
+    mapController.onLayerVisibilityChange({ id: 'cities', visible: false });
+    mapController.onLayerOpacityChange({ id: 'cities', opacity: 0.5 });
     component.toggleLayerVisibility('cities');
     component.setActiveLayer('cities');
     expect(component.activeLayerId()).toBe('cities');
     expect(component.layerVisibility()['cities']).toBeDefined();
-    expect(Array.isArray(component.layerSwitcherItems())).toBe(true);
+    expect(Array.isArray(mapController.layerSwitcherItems())).toBe(true);
 
     // Selected city derived signals
-    expect(component.selectedCity()).toBeNull();
-    expect(component.selectedCityCoord()).toBeNull();
-    expect(component.selectedCityInfo()).toBeNull();
-    component.onSpiderfyClick(component.cityFeatures()[0]);
-    expect(component.selectedCity()?.id).toBe('barcelona-1');
-    expect(component.selectedCityCoord()).not.toBeNull();
-    expect(component.selectedCityInfo()?.name).toBe('Barcelona Centro');
+    expect(mapController.selectedCity()).toBeNull();
+    expect(mapController.selectedCityCoord()).toBeNull();
+    expect(mapController.selectedCityInfo()).toBeNull();
+    mapController.onSpiderfyClick(component.cityFeatures()[0]);
+    expect(mapController.selectedCity()?.id).toBe('barcelona-1');
+    expect(mapController.selectedCityCoord()).not.toBeNull();
+    expect(mapController.selectedCityInfo()?.name).toBe('Barcelona Centro');
     component.clearSelection();
 
     // Interactions & lazy measurement toggles
-    component.toggleSelect();
-    component.toggleDraw();
-    component.toggleModify();
-    component.toggleMeasure();
-    expect(component.measureActive()).toBe(true);
+    mapController.toggleSelect();
+    mapController.toggleDraw();
+    mapController.toggleModify();
+    mapController.toggleMeasure();
+    expect(mapController.measureActive()).toBe(true);
     await vi.waitFor(() => {
       expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
     });
-    component.onMeasureTypeClick('Polygon');
-    expect(component.measureType()).toBe('Polygon');
+    mapController.onMeasureTypeClick('Polygon');
+    expect(mapController.measureType()).toBe('Polygon');
     expect(startMeasuringSpy).toHaveBeenCalledWith('Polygon');
-    component.toggleMeasure();
-    expect(component.measureActive()).toBe(false);
+    mapController.toggleMeasure();
+    expect(mapController.measureActive()).toBe(false);
     expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
-    component.onMeasureTypeClick('LineString');
+    mapController.onMeasureTypeClick('LineString');
 
     // Toggle when already active
     vi.spyOn(interactionService, 'isActive').mockReturnValue(true);
-    component.toggleSelect();
-    component.toggleDraw();
-    component.toggleModify();
-    component.onDrawTypeClick('Circle');
-    expect(component.drawType()).toBe('Circle');
+    mapController.toggleSelect();
+    mapController.toggleDraw();
+    mapController.toggleModify();
+    mapController.onDrawTypeClick('Circle');
+    expect(mapController.drawType()).toBe('Circle');
 
     // WebGL points & radius
     component.webglPointCount.set(5);
@@ -258,17 +265,17 @@ describe('OpenLayersDemoComponent', () => {
 
   it('cancels in-flight lazy MeasurementInteractionService start when toggled off rapidly', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
-    const component = fixture.componentInstance;
+    const mapController = getMapController(fixture.componentInstance);
 
     const startMeasuringSpy = vi
       .spyOn(MeasurementInteractionService.prototype, 'startMeasuring')
       .mockImplementation(() => undefined);
 
     // Rapidly toggle on then off before dynamic import resolves
-    component.toggleMeasure();
-    expect(component.measureActive()).toBe(true);
-    component.toggleMeasure();
-    expect(component.measureActive()).toBe(false);
+    mapController.toggleMeasure();
+    expect(mapController.measureActive()).toBe(true);
+    mapController.toggleMeasure();
+    expect(mapController.measureActive()).toBe(false);
 
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(startMeasuringSpy).not.toHaveBeenCalled();
@@ -279,16 +286,17 @@ describe('OpenLayersDemoComponent', () => {
   it('defaults activeLayerId to cities and webglActive to true', () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
     const component = fixture.componentInstance;
+    const mapController = getMapController(component);
 
     expect(component.activeLayerId()).toBe('cities');
     expect(component.webglActive()).toBe(true);
-    expect(component.activeTool()).toBe('none');
-    expect(component.activeToolHint()).toBeNull();
+    expect(mapController.activeTool()).toBe('none');
+    expect(mapController.activeToolHint()).toBeNull();
   });
 
   it('enforces exclusive tool modes and allows Select alongside Modify only in modify mode', async () => {
     const fixture = TestBed.createComponent(OpenLayersDemoComponent);
-    const component = fixture.componentInstance;
+    const mapController = getMapController(fixture.componentInstance);
 
     const interactionService = fixture.debugElement.injector.get(OlInteractionService);
     const measurementProto = Object.getPrototypeOf(
@@ -316,59 +324,59 @@ describe('OpenLayersDemoComponent', () => {
       .mockImplementation(() => undefined);
 
     // Select -> Draw disables Select
-    component.toggleSelect();
-    expect(component.activeTool()).toBe('select');
-    expect(component.selectActive()).toBe(true);
+    mapController.toggleSelect();
+    expect(mapController.activeTool()).toBe('select');
+    expect(mapController.selectActive()).toBe(true);
     expect(enableSelectSpy).toHaveBeenCalledTimes(1);
 
-    component.toggleDraw();
-    expect(component.activeTool()).toBe('draw');
-    expect(component.selectActive()).toBe(false);
-    expect(component.drawActive()).toBe(true);
+    mapController.toggleDraw();
+    expect(mapController.activeTool()).toBe('draw');
+    expect(mapController.selectActive()).toBe(false);
+    expect(mapController.drawActive()).toBe(true);
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-select');
     expect(enableDrawSpy).toHaveBeenCalledTimes(1);
-    expect(component.activeToolHint()).toBe('Click to add points, double-click to finish');
+    expect(mapController.activeToolHint()).toBe('Click to add points, double-click to finish');
 
     // Changing draw shape updates hint
-    component.onDrawTypeClick('Point');
-    expect(component.activeToolHint()).toBe('Click on the map to place a point');
-    component.onDrawTypeClick('Circle');
-    expect(component.activeToolHint()).toBe('Click center, drag to size, click to finish');
+    mapController.onDrawTypeClick('Point');
+    expect(mapController.activeToolHint()).toBe('Click on the map to place a point');
+    mapController.onDrawTypeClick('Circle');
+    expect(mapController.activeToolHint()).toBe('Click center, drag to size, click to finish');
 
     // Draw -> Modify disables Draw and enables Select + Modify
-    component.toggleModify();
-    expect(component.activeTool()).toBe('modify');
-    expect(component.drawActive()).toBe(false);
-    expect(component.modifyActive()).toBe(true);
+    mapController.toggleModify();
+    expect(mapController.activeTool()).toBe('modify');
+    expect(mapController.drawActive()).toBe(false);
+    expect(mapController.modifyActive()).toBe(true);
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-draw');
     expect(enableSelectSpy).toHaveBeenCalledTimes(2);
     expect(enableModifySpy).toHaveBeenCalledTimes(1);
 
     // Modify -> Measure disables Modify and Select, starts Measure lazily
-    component.toggleMeasure();
-    expect(component.activeTool()).toBe('measure');
-    expect(component.modifyActive()).toBe(false);
-    expect(component.measureActive()).toBe(true);
+    mapController.toggleMeasure();
+    expect(mapController.activeTool()).toBe('measure');
+    expect(mapController.modifyActive()).toBe(false);
+    expect(mapController.measureActive()).toBe(true);
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-modify');
     expect(disableInteractionSpy).toHaveBeenCalledWith('demo-select');
     await vi.waitFor(() => {
       expect(startMeasuringSpy).toHaveBeenCalledWith('LineString');
     });
-    expect(component.activeToolHint()).toBe(
+    expect(mapController.activeToolHint()).toBe(
       'Click points to measure distance, double-click to finish',
     );
 
-    component.onMeasureTypeClick('Polygon');
-    expect(component.activeToolHint()).toBe(
+    mapController.onMeasureTypeClick('Polygon');
+    expect(mapController.activeToolHint()).toBe(
       'Click corners to measure area, double-click to finish',
     );
 
     // Cancel exits active tool cleanly
-    component.cancelActiveTool();
-    expect(component.activeTool()).toBe('none');
-    expect(component.measureActive()).toBe(false);
+    mapController.cancelActiveTool();
+    expect(mapController.activeTool()).toBe('none');
+    expect(mapController.measureActive()).toBe(false);
     expect(stopMeasuringSpy).toHaveBeenCalledTimes(1);
-    expect(component.activeToolHint()).toBeNull();
+    expect(mapController.activeToolHint()).toBeNull();
 
     startMeasuringSpy.mockRestore();
     stopMeasuringSpy.mockRestore();

@@ -149,15 +149,9 @@ import {
             <p class="api-panel-detail">{{ alert.detail }}</p>
           }
           <div class="api-panel-actions">
-            @if (showRetry()) {
-              <button
-                type="button"
-                class="api-action-btn api-action-btn--danger"
-                (click)="onRetry()"
-              >
-                {{ retryLabel() }}
-              </button>
-            }
+            <button type="button" class="api-action-btn api-action-btn--danger" (click)="onRetry()">
+              {{ retryLabel() }}
+            </button>
             @if (showReset()) {
               <button
                 type="button"
@@ -423,7 +417,6 @@ export class ApiSupportBannerComponent {
   readonly deniedTitle = input<string>('');
   readonly deniedMessage = input<string>('');
   readonly retryLabel = input<string>('Retry');
-  readonly showRetry = input<boolean>(true);
   readonly showReset = input<boolean>(true);
   readonly embedded = input<boolean>(false);
 
