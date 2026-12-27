@@ -128,17 +128,49 @@ const CALLOUT_LABELS: Record<string, { label: string; icon: string }> = {
   CAUTION: { label: 'Caution', icon: '🚨' },
 };
 
+function getNormalizedBasePrefix(prepareInternalUrl?: (path: string) => string): string {
+  if (!prepareInternalUrl) return '';
+  const trimmed = prepareInternalUrl('/').replace(/\/+$/, '');
+  return trimmed === '' || trimmed === '/' ? '' : trimmed;
+}
+
+function hasBasePrefix(href: string, basePrefix: string): boolean {
+  if (!basePrefix || !href.startsWith(basePrefix)) return false;
+  if (href.length === basePrefix.length) return true;
+  const nextChar = href[basePrefix.length];
+  return nextChar === '/' || nextChar === '?' || nextChar === '#';
+}
+
 export function renderMarkedWithEnhancements(
   markdown: string,
   slug?: string,
+  prepareInternalUrl?: (path: string) => string,
 ): {
   html: string;
   toc: BlogTocItem[];
 } {
   const toc: BlogTocItem[] = [];
   const localRenderer = new marked.Renderer();
+  const basePrefix = getNormalizedBasePrefix(prepareInternalUrl);
   let codeBlockCount = 0;
   let tableCount = 0;
+
+  localRenderer.link = function (token) {
+    const href = token.href;
+    if (
+      prepareInternalUrl &&
+      typeof href === 'string' &&
+      href.startsWith('/') &&
+      !href.startsWith('//') &&
+      !hasBasePrefix(href, basePrefix)
+    ) {
+      return marked.Renderer.prototype.link.call(this, {
+        ...token,
+        href: prepareInternalUrl(href),
+      });
+    }
+    return marked.Renderer.prototype.link.call(this, token);
+  };
 
   localRenderer.code = ({ text, lang }: { text: string; lang?: string }) => {
     const rawLang = (lang || 'plaintext').trim();

@@ -1,3 +1,4 @@
+import { APP_BASE_HREF } from '@angular/common';
 import { RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -433,6 +434,7 @@ describe('BlogPostComponent', () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(false);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
@@ -452,14 +454,22 @@ describe('BlogPostComponent', () => {
     const scrollIntoViewSpy = vi.fn();
     headingEl.scrollIntoView = scrollIntoViewSpy;
 
-    // Non-fragment / empty-fragment links are ignored
-    for (const selector of ['.no-href', '.no-hash', '.empty-hash']) {
+    // Missing href and empty-fragment links are ignored
+    for (const selector of ['.no-href', '.empty-hash']) {
       const link = el.querySelector<HTMLAnchorElement>(selector)!;
       const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
       link.dispatchEvent(evt);
       expect(evt.defaultPrevented).toBe(false);
     }
     expect(navigateSpy).not.toHaveBeenCalled();
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
+
+    // Internal non-fragment links route via Angular Router navigateByUrl
+    const docsLink = el.querySelector<HTMLAnchorElement>('.no-hash')!;
+    const docsEvt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    docsLink.dispatchEvent(docsEvt);
+    expect(docsEvt.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/docs');
 
     // When router.navigate resolves false (same fragment), scrolls target into view (smooth)
     const anchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
@@ -491,6 +501,102 @@ describe('BlogPostComponent', () => {
       fragment: '%E0%A4%A',
       queryParamsHandling: 'preserve',
     });
+  });
+
+  it('intercepts subpath-prefixed internal links via Router.navigateByUrl and preserves modifier clicks and external links', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([]),
+        { provide: APP_BASE_HREF, useValue: '/angular-helpers/' },
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <p><a class="subpath-docs" href="/angular-helpers/docs/browser-web-apis">Docs</a></p>
+        <p><a class="subpath-blog" href="/angular-helpers/blog/openlayers-phase2">Blog</a></p>
+        <p><a class="subpath-root" href="/angular-helpers/">Home</a></p>
+        <p><a class="external-https" href="https://angular.dev">Angular</a></p>
+        <p><a class="external-mailto" href="mailto:test@example.com">Email</a></p>
+        <p><a class="protocol-relative" href="//example.com/path">Protocol Relative</a></p>
+        <p><a class="blank-target" href="/angular-helpers/docs" target="_blank">Blank</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Unmodified left-click strips /angular-helpers base href and routes via SPA router
+    const docsLink = el.querySelector<HTMLAnchorElement>('.subpath-docs')!;
+    const docsClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    docsLink.dispatchEvent(docsClick);
+    expect(docsClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/docs/browser-web-apis');
+
+    navigateByUrlSpy.mockClear();
+
+    const blogLink = el.querySelector<HTMLAnchorElement>('.subpath-blog')!;
+    const blogClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    blogLink.dispatchEvent(blogClick);
+    expect(blogClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/blog/openlayers-phase2');
+
+    navigateByUrlSpy.mockClear();
+
+    const rootLink = el.querySelector<HTMLAnchorElement>('.subpath-root')!;
+    const rootClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    rootLink.dispatchEvent(rootClick);
+    expect(rootClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/');
+
+    navigateByUrlSpy.mockClear();
+
+    // Modifier clicks and middle-clicks preserve browser defaults
+    const modifierEvents = [
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, shiftKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, altKey: true }),
+    ];
+    for (const evt of modifierEvents) {
+      docsLink.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
+
+    // External, mailto, protocol-relative, and target="_blank" links are not intercepted
+    for (const selector of [
+      '.external-https',
+      '.external-mailto',
+      '.protocol-relative',
+      '.blank-target',
+    ]) {
+      const link = el.querySelector<HTMLAnchorElement>(selector)!;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
   });
 
   it('renders a dedicated network error state with a Retry button that reloads the current route', async () => {

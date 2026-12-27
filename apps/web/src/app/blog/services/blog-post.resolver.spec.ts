@@ -1,10 +1,17 @@
+import { APP_BASE_HREF, Location } from '@angular/common';
 import { TransferState } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
-import { of, throwError, firstValueFrom } from 'rxjs';
+import {
+  ActivatedRouteSnapshot,
+  convertToParamMap,
+  type RouterStateSnapshot,
+} from '@angular/router';
+import { isObservable, of, throwError, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import {
+  blogPostResolver,
   createBlogPostStateKey,
   fetchBlogPost,
   parseFrontmatter,
@@ -649,5 +656,93 @@ Hello world.
       expect(item.text).not.toMatch(/<\/?(?:a|span|script)\b/i);
       expect(item.id).not.toContain('<');
     }
+  });
+
+  it('rewrites root-relative markdown links against APP_BASE_HREF while preserving external, protocol-relative, fragment, and already-prefixed links', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: APP_BASE_HREF, useValue: '/angular-helpers/' }],
+    });
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const location = TestBed.inject(Location);
+
+    const md = `---
+title: Subpath Links
+publishedAt: 2026-12-25
+tags: [angular]
+excerpt: Verifies subpath link rewriting.
+---
+
+- [Docs](/docs)
+- [Browser APIs](/docs/browser-web-apis)
+- [Blog Post](/blog/openlayers-phase2)
+- [Demo](/demo/worker-http)
+- [Already Prefixed](/angular-helpers/docs)
+- [External](https://angular.dev)
+- [Email](mailto:test@example.com)
+- [Protocol Relative](//example.com/resource)
+- [Fragment](#section)
+- [Unsafe](javascript:alert(1))
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('subpath-links', http, sanitizer, seo, {
+        prepareInternalUrl: (path) => location.prepareExternalUrl(path),
+      }),
+    );
+
+    expect(result.status).toBe('found');
+    const htmlStr = result.status === 'found' ? String(result.post.html) : '';
+
+    expect(htmlStr).toContain('href="/angular-helpers/docs"');
+    expect(htmlStr).toContain('href="/angular-helpers/docs/browser-web-apis"');
+    expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
+    expect(htmlStr).toContain('href="/angular-helpers/demo/worker-http"');
+    expect(htmlStr).not.toContain('/angular-helpers/angular-helpers/');
+    expect(htmlStr).toContain('href="https://angular.dev"');
+    expect(htmlStr).toContain('href="mailto:test@example.com"');
+    expect(htmlStr).toContain('href="//example.com/resource"');
+    expect(htmlStr).toContain('href="#section"');
+    expect(htmlStr).not.toContain('javascript:');
+  });
+
+  it('blogPostResolver injects Location.prepareExternalUrl to rewrite internal links under subpath deployments', async () => {
+    const md = `---
+title: Resolver Base Href
+publishedAt: 2026-12-25
+tags: [angular]
+excerpt: Resolver integration check.
+---
+
+Read the [documentation](/docs) and [previous post](/blog/openlayers-phase2).
+`;
+    const httpMock = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: APP_BASE_HREF, useValue: '/angular-helpers/' },
+        { provide: HttpClient, useValue: httpMock },
+      ],
+    });
+
+    const route = {
+      paramMap: convertToParamMap({ slug: 'resolver-base-href' }),
+    } as unknown as ActivatedRouteSnapshot;
+    const state = {} as RouterStateSnapshot;
+
+    const resolved$ = TestBed.runInInjectionContext(() => blogPostResolver(route, state));
+    const result = isObservable(resolved$) ? await firstValueFrom(resolved$) : await resolved$;
+
+    expect(result.status).toBe('found');
+    const htmlStr = result.status === 'found' ? String(result.post.html) : '';
+    expect(htmlStr).toContain('href="/angular-helpers/docs"');
+    expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
   });
 });
