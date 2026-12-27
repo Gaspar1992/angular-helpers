@@ -1,0 +1,53 @@
+{
+  "name": "@angular-helpers/ai",
+  "version": "0.1.0",
+  "description": "Unified browser-native AI utilities for Angular: Chrome Prompt API, pluggable fallback providers, and Angular 22 WebMCP tool bridging",
+  "schematics": "./schematics/collection.json",
+  "ng-update": {
+    "migrations": "./schematics/migrations.json"
+  },
+  "keywords": [
+    "angular",
+    "ai",
+    "prompt-api",
+    "language-model",
+    "webmcp",
+    "mcp",
+    "signals",
+    "ssr"
+  ],
+  "author": "Angular Helpers Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gaspar1992/angular-helpers.git",
+    "directory": "libs/ai"
+  },
+  "bugs": {
+    "url": "https://github.com/Gaspar1992/angular-helpers/issues"
+  },
+  "homepage": "https://gaspar1992.github.io/angular-helpers/docs/ai",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./webmcp": "./webmcp/src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "nx run @angular-helpers/ai:build",
+    "build:prod": "nx run @angular-helpers/ai:build:prod",
+    "build:schematics": "node ../../scripts/schematics/build-schematics.mjs ai",
+    "clean": "node ../../scripts/clean.js",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. libs/ai"
+  },
+  "peerDependencies": {
+    "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0"
+  },
+  "dependencies": {
+    "tslib": "catalog:"
+  }
+}
