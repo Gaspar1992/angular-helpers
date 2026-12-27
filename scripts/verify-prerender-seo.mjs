@@ -1,6 +1,7 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { CARDS } from './generate-social-code-cards.mjs';
 import { parseDemoRoutes } from './generate-feeds.mjs';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 
@@ -71,6 +72,8 @@ const DOC_PACKAGES = [
   'schematics',
 ];
 const VALID_PACKAGE_NAMES = new Set(DOC_PACKAGES);
+const SPOTLIGHT_SLUGS = CARDS.map((card) => card.slug);
+const VALID_SPOTLIGHT_SLUGS = new Set(SPOTLIGHT_SLUGS);
 
 const GENERIC_DOCS_TITLES = new Set([
   'Utility — Angular Helpers',
@@ -138,10 +141,10 @@ function verifyOgCardAsset(filePath, label, expectedWidth = 1200, expectedHeight
   }
 }
 
-function getExpectedImageSpec(packageSlug) {
-  if (packageSlug && VALID_PACKAGE_NAMES.has(packageSlug)) {
+function getExpectedImageSpec(spotlightSlug) {
+  if (spotlightSlug && VALID_SPOTLIGHT_SLUGS.has(spotlightSlug)) {
     return {
-      url: `${BASE_URL}/assets/social/spotlights/${packageSlug}.png`,
+      url: `${BASE_URL}/assets/social/spotlights/${spotlightSlug}.png`,
       width: String(SPOTLIGHT_WIDTH),
       height: String(SPOTLIGHT_HEIGHT),
     };
@@ -219,6 +222,25 @@ function getCanonicalHref(html) {
   return (html.match(patternA) ?? html.match(patternB))?.[1] ?? null;
 }
 
+function getHtmlLang(html) {
+  const match = html.match(/<html\b[^>]*\blang=["']([^"']*)["'][^>]*>/i);
+  return match ? match[1].trim() : null;
+}
+
+function getHreflangLinks(html) {
+  const links = new Map();
+  const tagPattern = /<link\b[^>]*\brel=["']alternate["'][^>]*>/gi;
+  for (const match of html.matchAll(tagPattern)) {
+    const tag = match[0];
+    const hreflangMatch = tag.match(/\bhreflang=["']([^"']*)["']/i);
+    const hrefMatch = tag.match(/\bhref=["']([^"']*)["']/i);
+    if (hreflangMatch?.[1] && hrefMatch?.[1]) {
+      links.set(hreflangMatch[1].trim().toLowerCase(), hrefMatch[1].trim());
+    }
+  }
+  return links;
+}
+
 function getTitle(html) {
   const match = html.match(/<title>([\s\S]*?)<\/title>/i);
   return match ? match[1].trim() : null;
@@ -243,6 +265,9 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   const expectedUrl =
     options.expectedUrl ?? (routePath === '/' ? BASE_URL : `${BASE_URL}${routePath}`);
   const expectedImage = options.expectedImage ?? DEFAULT_IMAGE_SPEC;
+  const expectedLocale = options.expectedLocale ?? 'en_US';
+  const expectedLang = options.expectedLang ?? null;
+  const expectedHreflangs = options.expectedHreflangs ?? null;
 
   const ogImage = getMetaContent(html, 'property', 'og:image');
   const ogWidth = getMetaContent(html, 'property', 'og:image:width');
@@ -269,8 +294,14 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   if (!ogImageAlt || !ogImageAlt.trim()) {
     fail(`[${routePath}] og:image:alt is missing or empty`);
   }
-  if (ogLocale !== 'en_US') {
-    fail(`[${routePath}] og:locale is "${ogLocale}", expected "en_US"`);
+  if (ogLocale !== expectedLocale) {
+    fail(`[${routePath}] og:locale is "${ogLocale}", expected "${expectedLocale}"`);
+  }
+  if (expectedLang !== null) {
+    const htmlLang = getHtmlLang(html);
+    if (htmlLang !== expectedLang) {
+      fail(`[${routePath}] <html lang> is "${htmlLang}", expected "${expectedLang}"`);
+    }
   }
   if (ogUrl !== expectedUrl) {
     fail(`[${routePath}] og:url is "${ogUrl}", expected "${expectedUrl}"`);
@@ -280,6 +311,17 @@ function verifyRouteHtml(routePath, htmlPath, options = {}) {
   }
   if (canonical !== expectedUrl) {
     fail(`[${routePath}] link[rel="canonical"] is "${canonical}", expected "${expectedUrl}"`);
+  }
+  if (expectedHreflangs) {
+    const actualHreflangs = getHreflangLinks(html);
+    for (const [lang, href] of Object.entries(expectedHreflangs)) {
+      const actualHref = actualHreflangs.get(lang);
+      if (actualHref !== href) {
+        fail(
+          `[${routePath}] link[rel="alternate"][hreflang="${lang}"] is "${actualHref ?? null}", expected "${href}"`,
+        );
+      }
+    }
   }
 
   return html;
@@ -384,7 +426,28 @@ function verifyBlogMarkdownFrontmatter() {
       );
     }
 
-    metaBySlug.set(slug, { optedOut, resolvedPkg, tags: fm.tags });
+    let resolvedSpotlightImage = null;
+    if (fm.spotlightImage) {
+      const normalizedSpotlight = fm.spotlightImage
+        .trim()
+        .toLowerCase()
+        .replace(/^\/?assets\/social\/spotlights\//, '')
+        .replace(/\.png$/, '');
+      if (!VALID_SPOTLIGHT_SLUGS.has(normalizedSpotlight)) {
+        fail(
+          `[blog/${fileName}] unknown frontmatter spotlightImage "${fm.spotlightImage}" (expected one of: ${SPOTLIGHT_SLUGS.join(', ')})`,
+        );
+      } else {
+        resolvedSpotlightImage = normalizedSpotlight;
+      }
+    }
+
+    metaBySlug.set(slug, {
+      optedOut,
+      resolvedPkg,
+      spotlightImage: resolvedSpotlightImage,
+      tags: fm.tags,
+    });
   }
 
   return metaBySlug;
@@ -397,16 +460,16 @@ const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
 
 verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
 verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
-for (const pkg of DOC_PACKAGES) {
+for (const slug of SPOTLIGHT_SLUGS) {
   verifyOgCardAsset(
-    path.join(publicSpotlightsDir, `${pkg}.png`),
-    `apps/web/public/assets/social/spotlights/${pkg}.png`,
+    path.join(publicSpotlightsDir, `${slug}.png`),
+    `apps/web/public/assets/social/spotlights/${slug}.png`,
     SPOTLIGHT_WIDTH,
     SPOTLIGHT_HEIGHT,
   );
   verifyOgCardAsset(
-    path.join(distSpotlightsDir, `${pkg}.png`),
-    `dist/angular-helpers/browser/assets/social/spotlights/${pkg}.png`,
+    path.join(distSpotlightsDir, `${slug}.png`),
+    `dist/angular-helpers/browser/assets/social/spotlights/${slug}.png`,
     SPOTLIGHT_WIDTH,
     SPOTLIGHT_HEIGHT,
   );
@@ -429,15 +492,33 @@ if (!fs.existsSync(browserDir)) {
     fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
   }
 
+  const homeHreflangs = {
+    en: BASE_URL,
+    es: `${BASE_URL}/es`,
+    'x-default': BASE_URL,
+  };
+
   const genericRoutes = [
-    ['/', path.join(browserDir, 'index.html')],
-    ['/docs', path.join(browserDir, 'docs', 'index.html')],
-    ['/blog', path.join(browserDir, 'blog', 'index.html')],
-    ['/demo', path.join(browserDir, 'demo', 'index.html')],
+    [
+      '/',
+      path.join(browserDir, 'index.html'),
+      { expectedLang: 'en', expectedLocale: 'en_US', expectedHreflangs: homeHreflangs },
+    ],
+    [
+      '/es',
+      path.join(browserDir, 'es', 'index.html'),
+      { expectedLang: 'es', expectedLocale: 'es_ES', expectedHreflangs: homeHreflangs },
+    ],
+    ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
+    ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],
+    ['/demo', path.join(browserDir, 'demo', 'index.html'), { expectedLang: 'en' }],
   ];
 
-  for (const [routePath, htmlPath] of genericRoutes) {
-    verifyRouteHtml(routePath, htmlPath, { expectedImage: DEFAULT_IMAGE_SPEC });
+  for (const [routePath, htmlPath, routeOptions] of genericRoutes) {
+    verifyRouteHtml(routePath, htmlPath, {
+      expectedImage: DEFAULT_IMAGE_SPEC,
+      ...routeOptions,
+    });
   }
 
   for (const pkg of DOC_PACKAGES) {
@@ -556,10 +637,11 @@ if (!fs.existsSync(browserDir)) {
   for (const slug of blogSlugs) {
     const routePath = `/blog/${slug}`;
     const fmInfo = blogFrontmatterBySlug.get(slug);
-    const expectedBlogImage =
-      fmInfo && !fmInfo.optedOut && fmInfo.resolvedPkg
-        ? getExpectedImageSpec(fmInfo.resolvedPkg)
-        : DEFAULT_IMAGE_SPEC;
+    const expectedSpotlightSlug =
+      fmInfo?.spotlightImage ?? (fmInfo && !fmInfo.optedOut ? fmInfo.resolvedPkg : null);
+    const expectedBlogImage = expectedSpotlightSlug
+      ? getExpectedImageSpec(expectedSpotlightSlug)
+      : DEFAULT_IMAGE_SPEC;
     const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
       expectedImage: expectedBlogImage,
     });

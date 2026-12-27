@@ -1,10 +1,17 @@
+import { APP_BASE_HREF, Location } from '@angular/common';
 import { TransferState } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
-import { of, throwError, firstValueFrom } from 'rxjs';
+import {
+  ActivatedRouteSnapshot,
+  convertToParamMap,
+  type RouterStateSnapshot,
+} from '@angular/router';
+import { isObservable, of, throwError, firstValueFrom } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import {
+  blogPostResolver,
   createBlogPostStateKey,
   fetchBlogPost,
   parseFrontmatter,
@@ -321,6 +328,97 @@ Body content.`;
     expect(callArg?.image).toBeUndefined();
     expect(callArg?.imageWidth).toBeUndefined();
     expect(callArg?.imageHeight).toBeUndefined();
+  });
+
+  it('prefers frontmatter spotlightImage over package spotlight for OG, Twitter, and BlogPosting JSON-LD', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: Signal-First Angular Routing
+publishedAt: '2026-12-24'
+package: 'core'
+spotlightImage: 'core-router'
+tags: ['core', 'router', 'signals']
+excerpt: Synchronous router signal primitives.
+---
+
+Body content.`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('core-router-signal-primitives', http, sanitizer, seo),
+    );
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.post.meta.package).toBe('core');
+      expect(result.post.meta.spotlightImage).toBe('core-router');
+    }
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-router.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        imageAlt: 'Signal-First Angular Routing — Angular Helpers',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png',
+        }),
+      }),
+    );
+  });
+
+  it('falls back to BLOG_POSTS spotlightImage when frontmatter omits it and to package spotlight when invalid', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of('# Article Body\n\nSome content.'))
+        .mockReturnValueOnce(
+          of(`---
+title: Invalid Spotlight Override
+publishedAt: '2026-12-24'
+package: 'openlayers'
+spotlightImage: 'does-not-exist'
+tags: ['openlayers']
+excerpt: Fallback check.
+---
+
+Body content.`),
+        ),
+    } as unknown as HttpClient;
+
+    await firstValueFrom(
+      fetchBlogPost('openlayers-webgl-vector-layer-entry-point', http, sanitizer, seo),
+    );
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/openlayers-webgl.png',
+        jsonLd: expect.objectContaining({
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png',
+        }),
+      }),
+    );
+
+    await firstValueFrom(fetchBlogPost('invalid-spotlight-post', http, sanitizer, seo));
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/openlayers.png',
+        jsonLd: expect.objectContaining({
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers.png',
+        }),
+      }),
+    );
   });
 });
 
@@ -649,5 +747,93 @@ Hello world.
       expect(item.text).not.toMatch(/<\/?(?:a|span|script)\b/i);
       expect(item.id).not.toContain('<');
     }
+  });
+
+  it('rewrites root-relative markdown links against APP_BASE_HREF while preserving external, protocol-relative, fragment, and already-prefixed links', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: APP_BASE_HREF, useValue: '/angular-helpers/' }],
+    });
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const location = TestBed.inject(Location);
+
+    const md = `---
+title: Subpath Links
+publishedAt: 2026-12-25
+tags: [angular]
+excerpt: Verifies subpath link rewriting.
+---
+
+- [Docs](/docs)
+- [Browser APIs](/docs/browser-web-apis)
+- [Blog Post](/blog/openlayers-phase2)
+- [Demo](/demo/worker-http)
+- [Already Prefixed](/angular-helpers/docs)
+- [External](https://angular.dev)
+- [Email](mailto:test@example.com)
+- [Protocol Relative](//example.com/resource)
+- [Fragment](#section)
+- [Unsafe](javascript:alert(1))
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('subpath-links', http, sanitizer, seo, {
+        prepareInternalUrl: (path) => location.prepareExternalUrl(path),
+      }),
+    );
+
+    expect(result.status).toBe('found');
+    const htmlStr = result.status === 'found' ? String(result.post.html) : '';
+
+    expect(htmlStr).toContain('href="/angular-helpers/docs"');
+    expect(htmlStr).toContain('href="/angular-helpers/docs/browser-web-apis"');
+    expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
+    expect(htmlStr).toContain('href="/angular-helpers/demo/worker-http"');
+    expect(htmlStr).not.toContain('/angular-helpers/angular-helpers/');
+    expect(htmlStr).toContain('href="https://angular.dev"');
+    expect(htmlStr).toContain('href="mailto:test@example.com"');
+    expect(htmlStr).toContain('href="//example.com/resource"');
+    expect(htmlStr).toContain('href="#section"');
+    expect(htmlStr).not.toContain('javascript:');
+  });
+
+  it('blogPostResolver injects Location.prepareExternalUrl to rewrite internal links under subpath deployments', async () => {
+    const md = `---
+title: Resolver Base Href
+publishedAt: 2026-12-25
+tags: [angular]
+excerpt: Resolver integration check.
+---
+
+Read the [documentation](/docs) and [previous post](/blog/openlayers-phase2).
+`;
+    const httpMock = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: APP_BASE_HREF, useValue: '/angular-helpers/' },
+        { provide: HttpClient, useValue: httpMock },
+      ],
+    });
+
+    const route = {
+      paramMap: convertToParamMap({ slug: 'resolver-base-href' }),
+    } as unknown as ActivatedRouteSnapshot;
+    const state = {} as RouterStateSnapshot;
+
+    const resolved$ = TestBed.runInInjectionContext(() => blogPostResolver(route, state));
+    const result = isObservable(resolved$) ? await firstValueFrom(resolved$) : await resolved$;
+
+    expect(result.status).toBe('found');
+    const htmlStr = result.status === 'found' ? String(result.post.html) : '';
+    expect(htmlStr).toContain('href="/angular-helpers/docs"');
+    expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
   });
 });

@@ -1,12 +1,15 @@
 import {
   afterNextRender,
   Component,
+  DestroyRef,
+  ElementRef,
   Injector,
   signal,
   computed,
   inject,
   type OnDestroy,
   effect,
+  viewChild,
 } from '@angular/core';
 import { JsonPipe } from '@angular/common';
 import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
@@ -91,13 +94,45 @@ export class StorageDemoComponent implements OnDestroy {
   protected readonly activeTab = signal<'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'>(
     'crypto',
   );
+  protected readonly canScrollLeft = signal(false);
+  protected readonly canScrollRight = signal(false);
+  private readonly tabListRef = viewChild<ElementRef<HTMLElement>>('tabList');
 
   protected setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void {
     this.activeTab.set(tab);
+    this.scrollActiveTabIntoView();
+  }
+
+  protected updateScrollCues(): void {
+    const el = this.tabListRef()?.nativeElement;
+    if (!el) {
+      this.canScrollLeft.set(false);
+      this.canScrollRight.set(false);
+      return;
+    }
+    const tolerance = 1;
+    this.canScrollLeft.set(el.scrollLeft > tolerance);
+    this.canScrollRight.set(el.scrollLeft + el.clientWidth < el.scrollWidth - tolerance);
+  }
+
+  private scrollActiveTabIntoView(): void {
+    afterNextRender(
+      () => {
+        const nav = this.tabListRef()?.nativeElement;
+        if (!nav) return;
+        const activeButton = nav.querySelector<HTMLElement>(`#storage-tab-${this.activeTab()}`);
+        if (typeof activeButton?.scrollIntoView === 'function') {
+          activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        this.updateScrollCues();
+      },
+      { injector: this.injector },
+    );
   }
 
   // Dependency Injections
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly localTransport = inject(LocalStorageTransport);
 
@@ -130,37 +165,21 @@ export class StorageDemoComponent implements OnDestroy {
     this.triggerToast(message),
   );
 
-  // Forwarded signals for template & tests
+  // Forwarded signals for template
   protected readonly taskStore = this.entitiesState.taskStore;
-  protected readonly taskModel = this.entitiesState.taskModel;
-  protected readonly taskForm = this.entitiesState.taskForm;
   protected readonly selectedTaskId = this.entitiesState.selectedTaskId;
   protected readonly selectedTaskSignal = this.entitiesState.selectedTaskSignal;
 
-  protected readonly cryptoModel = this.cryptoState.cryptoModel;
-  protected readonly cryptoForm = this.cryptoState.cryptoForm;
-  protected readonly isEncrypted = this.cryptoState.isEncrypted;
-  protected readonly cryptoAction = this.cryptoState.cryptoAction;
-  protected readonly pendingCryptoOp = this.cryptoState.pendingCryptoOp;
-  protected readonly lastCryptoOp = this.cryptoState.lastCryptoOp;
-
-  protected readonly profileModel = this.syncState.profileModel;
-  protected readonly profileForm = this.syncState.profileForm;
   protected readonly activeProfile = this.syncState.activeProfile;
 
-  protected readonly toonModel = this.toonState.toonModel;
-  protected readonly toonForm = this.toonState.toonForm;
   protected readonly toonParseError = this.toonState.toonParseError;
   protected readonly toonFallbackToJson = this.toonState.toonFallbackToJson;
   protected readonly toonBytes = this.toonState.toonBytes;
   protected readonly jsonBytes = this.toonState.jsonBytes;
-  protected readonly toonRatio = this.toonState.toonRatio;
   protected readonly savingPercent = this.toonState.savingPercent;
   protected readonly jsonBarPercent = this.toonState.jsonBarPercent;
   protected readonly toonBarPercent = this.toonState.toonBarPercent;
 
-  protected readonly benchmarkIterations = this.benchmarkState.benchmarkIterations;
-  protected readonly isBenchmarking = this.benchmarkState.isBenchmarking;
   protected readonly benchmarkResults = this.benchmarkState.benchmarkResults;
 
   // Direct Multi-Entry Tab properties
@@ -203,6 +222,15 @@ export class StorageDemoComponent implements OnDestroy {
       void this.syncState.loadInitialProfile();
       this.entitiesState.generateNewTaskId();
       void this.readDirectEntries();
+
+      this.updateScrollCues();
+      this.scrollActiveTabIntoView();
+      const tabListEl = this.tabListRef()?.nativeElement;
+      if (tabListEl && typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => this.updateScrollCues());
+        observer.observe(tabListEl);
+        this.destroyRef.onDestroy(() => observer.disconnect());
+      }
     });
   }
 
@@ -246,29 +274,8 @@ export class StorageDemoComponent implements OnDestroy {
     }, 4000);
   }
 
-  // Forwarded methods for existing tests
-  async onEncrypt(): Promise<void> {
-    await this.cryptoState.onEncrypt();
-  }
-
-  async onDecrypt(): Promise<void> {
-    await this.cryptoState.onDecrypt();
-  }
-
-  protected async retryLastCryptoOp(): Promise<void> {
-    await this.cryptoState.retryLastCryptoOp();
-  }
-
-  async saveProfile(): Promise<void> {
-    await this.syncState.saveProfile();
-  }
-
   protected serializeToon(data: unknown): Promise<string> {
     return serializeData(data, true);
-  }
-
-  async runBenchmark(): Promise<void> {
-    await this.benchmarkState.runBenchmark();
   }
 
   protected formatBenchmarkDuration(durationMs: number): string {
@@ -300,20 +307,12 @@ export class StorageDemoComponent implements OnDestroy {
     }
   }
 
-  protected generateNewTaskId(): void {
-    this.entitiesState.generateNewTaskId();
-  }
-
-  protected addTask(): void {
-    this.entitiesState.addTask();
-  }
-
-  protected addSampleTasks(): void {
-    this.entitiesState.addSampleTasks();
-  }
-
   protected deleteTask(id: string): void {
     this.entitiesState.deleteTask(id);
+  }
+
+  protected clearStore(): void {
+    this.entitiesState.clearStore();
   }
 
   protected toggleTaskCompletion(task: TaskEntity): void {

@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type HibpResult, HibpService } from '@angular-helpers/security';
+import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validators-card.component';
 import { SecuritySignalFormsDemoComponent } from './security-signal-forms-demo.component';
 
 describe('SecuritySignalFormsDemoComponent', () => {
@@ -23,10 +25,12 @@ describe('SecuritySignalFormsDemoComponent', () => {
 
     const fixture = TestBed.createComponent(SecuritySignalFormsDemoComponent);
     fixture.detectChanges();
+    const card = fixture.debugElement.query(By.directive(SignalFormsValidatorsCardComponent))
+      .componentInstance as SignalFormsValidatorsCardComponent;
     return {
       fixture,
       el: fixture.nativeElement as HTMLElement,
-      component: fixture.componentInstance,
+      card,
       isPasswordLeaked,
     };
   }
@@ -37,13 +41,13 @@ describe('SecuritySignalFormsDemoComponent', () => {
   }
 
   it('masks non-empty passwords with bullets in sf-value and never renders plaintext password', () => {
-    const { fixture, el, component } = setup();
+    const { fixture, el, card } = setup();
 
     const valuePre = el.querySelector('[data-testid="sf-value"]') as HTMLElement;
     expect(JSON.parse(valuePre.textContent ?? '{}').password).toBe('');
 
     const secret = 'SuperSecret#2026!';
-    component.model.update((m) => ({ ...m, password: secret }));
+    card.model.update((m) => ({ ...m, password: secret }));
     fixture.detectChanges();
 
     const parsed = JSON.parse(valuePre.textContent ?? '{}');

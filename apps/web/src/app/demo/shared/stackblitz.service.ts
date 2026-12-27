@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { DOCUMENT, Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { AnalyticsService } from '../../core/services/analytics.service';
 import {
   BASE_ANGULAR_DEPENDENCIES,
   buildStackBlitzPayload,
@@ -22,6 +23,7 @@ const STACKBLITZ_RUN_URL = 'https://stackblitz.com/run';
 export class StackBlitzService {
   private readonly document = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly analytics = inject(AnalyticsService);
 
   buildPayload(options: StackBlitzDemoOptions): StackBlitzPayload {
     return buildStackBlitzPayload(options);
@@ -57,6 +59,10 @@ export class StackBlitzService {
     }
 
     this.document.body.appendChild(form);
+    this.analytics.trackEvent('open_stackblitz', {
+      title: options.title,
+      package: options.packageName,
+    });
     form.submit();
     form.remove();
   }
