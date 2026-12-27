@@ -1,4 +1,5 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { CorePlatformWidgetComponent } from './widgets/core-platform-widget.component';
 import { CoreSignalsWidgetComponent } from './widgets/core-signals-widget.component';
@@ -37,6 +38,12 @@ import { CoreWorkerPoolWidgetComponent } from './widgets/core-worker-pool-widget
   `,
 })
 export class CoreDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
+
+  constructor() {
+    this.deepLink.connect({ section: 'core' });
+  }
+
   private readonly workerPoolWidget = viewChild.required(CoreWorkerPoolWidgetComponent);
 
   protected get pool() {

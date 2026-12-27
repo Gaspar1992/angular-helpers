@@ -290,7 +290,9 @@ describe('BrowserApisComponent', () => {
     expect(host.querySelector('#panel-media')).toBeTruthy();
   });
 
-  it('displays the dynamic count of 21 registered Browser API demos in the hero subtitle', () => {
+  it('renders the dynamic 21 native Web APIs hero subtitle and activates tab + focus target from ?tab=media&service=camera', () => {
+    queryParamMap$.next(convertToParamMap({ tab: 'media', service: 'camera' }));
+
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.detectChanges();
 
@@ -298,5 +300,7 @@ describe('BrowserApisComponent', () => {
     const hero = host.querySelector('app-demo-hero');
     expect(hero?.textContent).toContain('21 native Web APIs');
     expect(hero?.textContent).not.toContain('18 native Web APIs');
+    expect(fixture.componentInstance.activeTab()).toBe('media');
+    expect(host.querySelector('#panel-media')).toBeTruthy();
   });
 });

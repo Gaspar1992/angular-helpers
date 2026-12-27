@@ -34,12 +34,12 @@ createConfigurableWorkerPipeline();
 
 export const WORKER_HTTP_SNIPPETS = {
   transport: {
-    id: 'worker-http-transport',
+    id: 'transport',
     title: 'WorkerTransport',
     icon: '⚡',
     description: 'Typed RPC bridge with request/response correlation and worker pool.',
     packageName: PKG,
-    docsRoute: '/docs/worker-http',
+    docsRoute: '/docs/worker-http/transport',
     sourcePath: 'libs/worker-http/transport/src/index.ts',
     extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     extraFiles: {
@@ -75,13 +75,13 @@ export class AppComponent implements OnDestroy {
 <pre>{{ result() | json }}</pre>`,
   },
   backend: {
-    id: 'worker-http-backend',
+    id: 'backend',
     title: 'HttpBackend',
     icon: '🔀',
     description:
       'WorkerHttpBackend routes real HTTP requests off the main thread via provideWorkerHttpClient() with retry and cache interceptors.',
     packageName: PKG,
-    docsRoute: '/docs/worker-http',
+    docsRoute: '/docs/worker-http/backend',
     sourcePath: 'libs/worker-http/backend/src/index.ts',
     extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     providers: [
@@ -252,13 +252,13 @@ export class AppComponent {
 <p>{{ decrypted() }}</p>`,
   },
   serializerComparison: {
-    id: 'worker-http-serializer',
+    id: 'serializer',
     title: 'Serializer Comparison',
     icon: '🧬',
     description:
       'Compare structuredClone, seroval, TOON, and createAutoSerializer() byte size and encoding time on real payloads.',
     packageName: PKG,
-    docsRoute: '/docs/worker-http',
+    docsRoute: '/docs/worker-http/serializer',
     sourcePath: 'libs/worker-http/serializer/src/index.ts',
     extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';
@@ -281,13 +281,13 @@ export class AppComponent {
 <p>Picked format: {{ format() }}</p>`,
   },
   streamsPolyfill: {
-    id: 'worker-http-streams-polyfill',
+    id: 'streams-polyfill',
     title: 'Streams Polyfill',
     icon: '🌊',
     description:
       'Detects Safari 16-17 transferable streams limitation and provides ponyfill when needed.',
     packageName: PKG,
-    docsRoute: '/docs/worker-http',
+    docsRoute: '/docs/worker-http/streams-polyfill',
     sourcePath: 'libs/worker-http/streams-polyfill/src/index.ts',
     extraDependencies: WORKER_HTTP_PEER_DEPENDENCIES,
     tsCode: `import { Component, signal } from '@angular/core';

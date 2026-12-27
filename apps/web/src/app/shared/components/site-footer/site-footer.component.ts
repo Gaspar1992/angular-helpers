@@ -74,6 +74,24 @@ export type SiteFooterVariant = 'default' | 'compact';
             >Blog</a
           >
           <a
+            routerLink="/es"
+            hreflang="es"
+            class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
+            [class.text-sm]="variant() === 'default'"
+            [class.text-xs]="variant() === 'compact'"
+            >Español</a
+          >
+          <a
+            href="https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            hreflang="es"
+            class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
+            [class.text-sm]="variant() === 'default'"
+            [class.text-xs]="variant() === 'compact'"
+            >README.es.md <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
+          >
+          <a
             href="https://github.com/Gaspar1992/angular-helpers"
             target="_blank"
             rel="noopener noreferrer"

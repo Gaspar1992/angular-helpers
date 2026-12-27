@@ -129,6 +129,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                 <div
                   class="relative"
                   tabindex="-1"
+                  data-demo-dropdown-root
                   (mouseenter)="openDropdown(group.label)"
                   (mouseleave)="scheduleClose(group.label)"
                   (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
@@ -828,7 +829,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         gap: 0.4rem;
         min-height: 40px;
         padding: 0.45rem 0.75rem;
-        border-radius: var(--r-xl);
+        border-radius: var(--ah-radius-xl);
         font-size: 0.75rem;
         font-weight: 700;
         color: var(--ah-text-muted);
@@ -854,7 +855,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         gap: 0.45rem;
         min-height: 40px;
         padding: 0.45rem 0.85rem;
-        border-radius: var(--r-xl);
+        border-radius: var(--ah-radius-xl);
         font-size: 0.75rem;
         font-weight: 700;
         color: var(--ah-primary);
@@ -890,7 +891,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         justify-content: center;
         width: 36px;
         height: 36px;
-        border-radius: var(--r-xl);
+        border-radius: var(--ah-radius-xl);
         color: var(--ah-text-muted);
         background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
         border: 1px solid var(--ah-border-subtle);
@@ -904,7 +905,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       .mobile-sheet__group {
         padding: 0.5rem 0.25rem;
-        border-radius: var(--r-2xl);
+        border-radius: var(--ah-radius-2xl);
         background: color-mix(in oklab, var(--ah-text-main), transparent 97%);
         border: 1px solid var(--ah-border-subtle);
       }
@@ -932,7 +933,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         gap: 0.65rem;
         min-height: 44px;
         padding: 0.6rem 0.85rem;
-        border-radius: var(--r-xl);
+        border-radius: var(--ah-radius-xl);
         font-size: 0.875rem;
         font-weight: 600;
         color: var(--ah-text-secondary);
@@ -1161,12 +1162,18 @@ export class DemoLayoutComponent {
   }
 
   protected onDocumentClick(event: Event): void {
-    if (!this.installPopoverSource()) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('[data-install-popover-root]')) {
-      return;
+    if (this.installPopoverSource()) {
+      if (!(target instanceof Element && target.closest('[data-install-popover-root]'))) {
+        this.installPopoverSource.set(null);
+      }
     }
-    this.installPopoverSource.set(null);
+    if (this.dropdownOpen() !== null) {
+      if (!(target instanceof Element && target.closest('[data-demo-dropdown-root]'))) {
+        this.cancelClose();
+        this.dropdownOpen.set(null);
+      }
+    }
   }
 
   protected onDocumentEscape(): void {
@@ -1176,6 +1183,11 @@ export class DemoLayoutComponent {
     }
     if (this.mobileSheetOpen()) {
       this.closeMobileSheet();
+      return;
+    }
+    if (this.dropdownOpen() !== null) {
+      this.cancelClose();
+      this.dropdownOpen.set(null);
     }
   }
 }
