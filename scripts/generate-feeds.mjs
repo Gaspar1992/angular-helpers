@@ -358,6 +358,15 @@ ${itemsXml}
 `;
 }
 
+function writeFileIfChanged(filePath, content) {
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+  if (existing === content) {
+    return false;
+  }
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+}
+
 export function generateFeeds() {
   if (!fs.existsSync(PUBLIC_DIR)) {
     fs.mkdirSync(PUBLIC_DIR, { recursive: true });
@@ -378,13 +387,19 @@ export function generateFeeds() {
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
 
   console.log('🗺️  Generating sitemap.xml and rss.xml...');
-  fs.writeFileSync(sitemapPath, sitemapXml, 'utf8');
-  console.log(
-    `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
-  );
+  if (writeFileIfChanged(sitemapPath, sitemapXml)) {
+    console.log(
+      `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
+    );
+  } else {
+    console.log(`✅ ${sitemapPath} is already up to date`);
+  }
 
-  fs.writeFileSync(rssPath, rssXml, 'utf8');
-  console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  if (writeFileIfChanged(rssPath, rssXml)) {
+    console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  } else {
+    console.log(`✅ ${rssPath} is already up to date`);
+  }
 }
 
 const isMain =

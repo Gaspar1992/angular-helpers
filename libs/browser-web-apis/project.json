@@ -7,6 +7,13 @@
   "targets": {
     "sync-versions": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/sync-versions.js",
+        "{projectRoot}/package.json",
+        "{projectRoot}/src/public-api.ts"
+      ],
+      "outputs": ["{projectRoot}/src/public-api.ts"],
       "options": {
         "command": "node ../../scripts/sync-versions.js . src/public-api.ts",
         "cwd": "libs/browser-web-apis"
