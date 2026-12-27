@@ -180,6 +180,9 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'createVectorResource',
     'olFeatureToFeature',
     'featureToOlFeature',
+    'clearFeatureSyncCache',
+    'syncVectorSourceFeatures',
+    'resolveVectorSourceConfig',
   ]),
   'openlayers/interactions': new Set([
     'OlInteractionService',
@@ -195,6 +198,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   'openlayers/layers': new Set([
     'OlImageLayerComponent',
     'OlLayerService',
+    'DEFAULT_WEBGL_FLAT_STYLE',
     'clearFeatureSyncCache',
     'syncVectorSourceFeatures',
     'resolveVectorSourceConfig',
@@ -228,6 +232,11 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'resolveStorageLogger',
     'detectTransferables',
     'StorageSerializers',
+    'applyStorageKeyPrefix',
+    'decodeFromTransport',
+    'encodeForTransport',
+    'shouldEnableCrossTabSync',
+    'toTransportOptions',
   ]),
   'storage/entity-store': new Set(['EntityStore']),
   'storage/transports': new Set([
