@@ -289,4 +289,14 @@ describe('BrowserApisComponent', () => {
     fixture.detectChanges();
     expect(host.querySelector('#panel-media')).toBeTruthy();
   });
+
+  it('displays the dynamic count of 21 registered Browser API demos in the hero subtitle', () => {
+    const fixture = TestBed.createComponent(BrowserApisComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const hero = host.querySelector('app-demo-hero');
+    expect(hero?.textContent).toContain('21 native Web APIs');
+    expect(hero?.textContent).not.toContain('18 native Web APIs');
+  });
 });

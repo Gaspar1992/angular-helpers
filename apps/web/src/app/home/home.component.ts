@@ -1,7 +1,17 @@
-import { Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
+import { PackageManagerService } from '../core/services/package-manager.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
@@ -182,12 +192,56 @@ import {
                             </div>
 
                             <div class="mt-2.5 min-w-0">
-                              <code
-                                data-testid="package-npm-badge"
-                                class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
+                              <button
+                                type="button"
+                                data-testid="package-copy-install"
+                                class="inline-flex items-center gap-2 min-h-11 sm:min-h-8 max-w-full rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                                [class.text-success]="copiedPkg() === p.npmPackage"
+                                [class.border-success/40]="copiedPkg() === p.npmPackage"
+                                [class.bg-success/10]="copiedPkg() === p.npmPackage"
+                                (click)="copyPackageInstallCommand(p)"
+                                [attr.title]="pmService.getInstallCommand(p.npmPackage)"
                               >
-                                {{ p.npmPackage }}
-                              </code>
+                                <code data-testid="package-npm-badge" class="truncate min-w-0">
+                                  {{ pmService.getInstallCommand(p.npmPackage) }}
+                                </code>
+                                <span
+                                  class="inline-flex items-center gap-1 shrink-0 text-[10px] font-sans font-bold uppercase tracking-wider"
+                                >
+                                  @if (copiedPkg() === p.npmPackage) {
+                                    <svg
+                                      aria-hidden="true"
+                                      class="w-3.5 h-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2.2"
+                                      viewBox="0 0 24 24"
+                                    >
+                                      <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M5 13l4 4L19 7"
+                                      />
+                                    </svg>
+                                    <span>Copied!</span>
+                                  } @else {
+                                    <svg
+                                      aria-hidden="true"
+                                      class="w-3.5 h-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="1.8"
+                                      viewBox="0 0 24 24"
+                                    >
+                                      <rect height="13" rx="2" width="13" x="9" y="9" />
+                                      <path
+                                        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+                                      />
+                                    </svg>
+                                    <span>Copy</span>
+                                  }
+                                </span>
+                              </button>
                             </div>
 
                             @if (p.tags?.length) {
@@ -320,12 +374,56 @@ import {
                         </div>
 
                         <div class="mt-2.5 min-w-0">
-                          <code
-                            data-testid="package-npm-badge"
-                            class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
+                          <button
+                            type="button"
+                            data-testid="package-copy-install"
+                            class="inline-flex items-center gap-2 min-h-11 sm:min-h-8 max-w-full rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                            [class.text-success]="copiedPkg() === p.npmPackage"
+                            [class.border-success/40]="copiedPkg() === p.npmPackage"
+                            [class.bg-success/10]="copiedPkg() === p.npmPackage"
+                            (click)="copyPackageInstallCommand(p)"
+                            [attr.title]="pmService.getInstallCommand(p.npmPackage)"
                           >
-                            {{ p.npmPackage }}
-                          </code>
+                            <code data-testid="package-npm-badge" class="truncate min-w-0">
+                              {{ pmService.getInstallCommand(p.npmPackage) }}
+                            </code>
+                            <span
+                              class="inline-flex items-center gap-1 shrink-0 text-[10px] font-sans font-bold uppercase tracking-wider"
+                            >
+                              @if (copiedPkg() === p.npmPackage) {
+                                <svg
+                                  aria-hidden="true"
+                                  class="w-3.5 h-3.5"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2.2"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M5 13l4 4L19 7"
+                                  />
+                                </svg>
+                                <span>Copied!</span>
+                              } @else {
+                                <svg
+                                  aria-hidden="true"
+                                  class="w-3.5 h-3.5"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.8"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <rect height="13" rx="2" width="13" x="9" y="9" />
+                                  <path
+                                    d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+                                  />
+                                </svg>
+                                <span>Copy</span>
+                              }
+                            </span>
+                          </button>
                         </div>
 
                         @if (p.tags?.length) {
@@ -547,7 +645,14 @@ import {
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly pmService = inject(PackageManagerService);
   private readonly installBar = viewChild(PackageManagerSwitcherComponent);
+
+  protected readonly copiedPkg = signal<string | null>(null);
+  private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     this.seo.updateMetadata({
@@ -556,6 +661,12 @@ export class HomeComponent {
         'Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.',
       keywords:
         'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
     });
   }
 
@@ -617,5 +728,22 @@ export class HomeComponent {
 
   async copyInstallCommand(): Promise<void> {
     await this.installBar()?.copy();
+  }
+
+  protected async copyPackageInstallCommand(pkg: PackageInfo): Promise<void> {
+    const command = this.pmService.getInstallCommand(pkg.npmPackage);
+    const success = await this.clipboard.writeText(command);
+    if (success) {
+      this.copiedPkg.set(pkg.npmPackage);
+      this.liveAnnouncer.announce(
+        `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
+      );
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => {
+        this.copiedPkg.set(null);
+      }, 2000);
+    }
   }
 }

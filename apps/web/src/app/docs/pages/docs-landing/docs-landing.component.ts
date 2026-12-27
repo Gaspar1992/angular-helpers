@@ -131,7 +131,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               </div>
             </a>
             <div
-              class="bg-base-content/5 border border-base-content/10 rounded-xl px-3.5 py-2.5 mt-auto flex items-center justify-between gap-2 min-w-0"
+              class="bg-base-content/5 border border-base-content/10 rounded-xl px-3.5 py-2 mt-auto flex items-center justify-between gap-2 min-w-0"
             >
               <code
                 class="text-xs text-base-content/80 font-mono select-all overflow-x-auto whitespace-nowrap no-scrollbar min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
@@ -141,7 +141,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               </code>
               <button
                 type="button"
-                class="px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 [class.text-success]="copiedPkg() === pkg.npmPackage"
                 [class.border-success/40]="copiedPkg() === pkg.npmPackage"
                 [class.bg-success/10]="copiedPkg() === pkg.npmPackage"
@@ -154,6 +154,29 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               >
                 {{ copiedPkg() === pkg.npmPackage ? 'Copied!' : 'Copy' }}
               </button>
+            </div>
+            <div
+              class="border-t border-base-content/10 pt-3.5 flex flex-wrap items-center justify-between gap-2"
+            >
+              <a
+                [routerLink]="pkg.docsLink"
+                queryParamsHandling="merge"
+                data-testid="docs-card-docs-link"
+                class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <span>Explore documentation</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              @if (pkg.demoLink) {
+                <a
+                  [routerLink]="pkg.demoLink"
+                  data-testid="docs-card-demo-link"
+                  class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                >
+                  <span aria-hidden="true">▶</span>
+                  <span>Live Demo</span>
+                </a>
+              }
             </div>
           </article>
         }

@@ -161,4 +161,39 @@ describe('DocsLandingComponent', () => {
     expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
     expect(explorerLink?.textContent).toContain('Explore API Catalog');
   });
+
+  it('renders Explore documentation and Live Demo links matching pkg.demoLink on all 9 package cards', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards).toHaveLength(PACKAGES.length);
+
+    const demoLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="docs-card-demo-link"]'),
+    );
+    const docsLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="docs-card-docs-link"]'),
+    );
+
+    expect(demoLinks).toHaveLength(PACKAGES.length);
+    expect(docsLinks).toHaveLength(PACKAGES.length);
+
+    const expectedByTitle = new Map(PACKAGES.map((pkg) => [pkg.title ?? pkg.name, pkg]));
+
+    for (const card of cards) {
+      const title = card.querySelector('h3')?.textContent?.trim() ?? '';
+      const pkg = expectedByTitle.get(title);
+      expect(pkg).toBeTruthy();
+
+      const docsLink = card.querySelector<HTMLAnchorElement>('[data-testid="docs-card-docs-link"]');
+      const demoLink = card.querySelector<HTMLAnchorElement>('[data-testid="docs-card-demo-link"]');
+
+      expect(docsLink?.getAttribute('href')).toBe(pkg?.docsLink);
+      expect(docsLink?.textContent).toContain('Explore documentation');
+      expect(docsLink?.classList.contains('min-h-11')).toBe(true);
+
+      expect(demoLink?.getAttribute('href')).toBe(pkg?.demoLink);
+      expect(demoLink?.textContent).toContain('Live Demo');
+      expect(demoLink?.classList.contains('min-h-11')).toBe(true);
+    }
+  });
 });

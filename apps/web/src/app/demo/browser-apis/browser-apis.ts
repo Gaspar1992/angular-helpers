@@ -38,6 +38,30 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
 
 export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' | 'location';
 
+export const BROWSER_API_DEMO_COMPONENTS = [
+  PageVisibilityDemoComponent,
+  NetworkInformationDemoComponent,
+  ResizeObserverDemoComponent,
+  IntersectionObserverDemoComponent,
+  CameraDemoComponent,
+  MediaDevicesDemoComponent,
+  MediaRecorderDemoComponent,
+  SpeechSynthesisDemoComponent,
+  ScreenWakeLockDemoComponent,
+  ScreenOrientationDemoComponent,
+  FullscreenDemoComponent,
+  VibrationDemoComponent,
+  ClipboardDemoComponent,
+  FileSystemAccessDemoComponent,
+  BroadcastChannelDemoComponent,
+  ServerSentEventsDemoComponent,
+  WebTransportDemoComponent,
+  GeolocationDemoComponent,
+  NotificationDemoComponent,
+  EyeDropperDemoComponent,
+  IdleDetectorDemoComponent,
+] as const;
+
 @Component({
   selector: 'app-browser-apis',
   imports: [
@@ -75,7 +99,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
           icon="🌐"
           eyebrow="@angular-helpers/browser-web-apis"
           title="Browser Web APIs"
-          subtitle="Interactive demonstrations of 18 native Web APIs powered by Angular signals."
+          [subtitle]="heroSubtitle"
           [tags]="[
             { label: 'Angular 22+', tone: 'primary' },
             { label: 'Signals', tone: 'secondary' },
@@ -542,6 +566,8 @@ export class BrowserApisComponent {
   private readonly tabListRef = viewChild<ElementRef<HTMLElement>>('tabList');
 
   activeTab = signal<DemoTab>('observers');
+  protected readonly demoCount = BROWSER_API_DEMO_COMPONENTS.length;
+  protected readonly heroSubtitle = `Interactive demonstrations of ${this.demoCount} native Web APIs powered by Angular signals.`;
   protected readonly canScrollLeft = signal(false);
   protected readonly canScrollRight = signal(false);
 

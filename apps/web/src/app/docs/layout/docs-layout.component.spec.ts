@@ -130,6 +130,31 @@ describe('DocsLayoutComponent', () => {
     expect(el.querySelector('aside')?.getAttribute('aria-label')).toBe('Documentation navigation');
   });
 
+  it('should render compact app-site-footer inside #main-content on both /docs overview and library subpages', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const main = el.querySelector('main#main-content') as HTMLElement;
+    expect(main).toBeTruthy();
+
+    // Library subpage (/docs/core)
+    const libSiteFooter = main.querySelector('app-site-footer footer[data-variant="compact"]');
+    expect(libSiteFooter).toBeTruthy();
+    expect(libSiteFooter?.textContent).toContain('GitHub');
+    expect(libSiteFooter?.textContent).toContain('Report Issue');
+    expect(libSiteFooter?.textContent).toContain('Blog');
+
+    // Overview route (/docs)
+    routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+    fixture.detectChanges();
+    const overviewSiteFooter = main.querySelector('app-site-footer footer[data-variant="compact"]');
+    expect(overviewSiteFooter).toBeTruthy();
+    expect(
+      overviewSiteFooter?.querySelectorAll('nav[aria-label="Footer navigation"] a'),
+    ).toHaveLength(7);
+  });
+
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
     const markdownService = TestBed.inject(DocsMarkdownService);
     markdownService.register({

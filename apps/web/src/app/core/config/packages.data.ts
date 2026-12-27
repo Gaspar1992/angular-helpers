@@ -30,7 +30,7 @@ export const PACKAGES: readonly PackageInfo[] = [
       'Geolocation · Camera · MediaDevices · MediaRecorder',
       'WebSocket · WebWorker · ServerSentEvents · BroadcastChannel',
       'Clipboard · Notifications · WebStorage · FileSystemAccess',
-      'WebLocks · StorageManager · Compression · Gamepad · +28 more',
+      `WebLocks · StorageManager · Compression · Gamepad · +${SERVICE_COUNT - 16} more`,
       'Dedicated /a11y entry point (LiveAnnouncerService) & BrowserApiError',
     ],
     highlightsLabel: 'Included services',
