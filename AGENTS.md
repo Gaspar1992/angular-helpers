@@ -67,6 +67,7 @@ Before opening a pull request, run the CI verification commands from `.github/wo
 pnpm run format:check
 pnpm run lint
 pnpm exec knip
+pnpm run audit:deps
 pnpm nx build @angular-helpers/schematics
 pnpm run test:ci
 pnpm nx run-many -t build:prod

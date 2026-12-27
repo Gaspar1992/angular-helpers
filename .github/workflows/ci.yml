@@ -24,6 +24,22 @@ env:
 permissions: {}
 
 jobs:
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
+
   lint-and-unit:
     name: Lint, format and unit tests
     runs-on: ubuntu-latest

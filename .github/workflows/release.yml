@@ -56,6 +56,9 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup
 
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
+
       - name: Check formatting and lint
         run: pnpm run format:check && pnpm run lint
 
