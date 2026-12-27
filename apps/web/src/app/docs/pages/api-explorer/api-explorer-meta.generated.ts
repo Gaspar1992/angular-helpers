@@ -82,7 +82,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/signal-method',
     description:
-      'Creates a typed side-effect runner that accepts either a plain value or a reactive Signal<Input>. When invoked with a signal, an Angular effect() automatically tracks updates and cleans up on DestroyRef teardown.',
+      'Creates a typed side-effect runner that accepts a plain value, a reactive Signal<Input>, or a computation getter function () => Input. When invoked with a signal or getter, an Angular effect() automatically tracks updates and cleans up on DestroyRef teardown.',
     fnName: null,
     apiName: null,
   },
@@ -192,9 +192,16 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
   },
   {
+    route: '/docs/core/linked-query-param',
+    description:
+      'Creates a writable Angular linkedSignal synchronized two-way with a URL query parameter, with microtask write batching, paramToNumber / paramToBoolean parsers, and provideLinkedQueryParamConfig.',
+    fnName: null,
+    apiName: null,
+  },
+  {
     route: '/docs/core/rx-method',
     description:
-      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular Signal<T>, or RxJS Observable<T> triggers with automatic DestroyRef cleanup.',
+      'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular Signal<Input>, computation getter functions () => Input, or RxJS Observable<Input> triggers routed through one shared Subject<Input> with automatic DestroyRef cleanup.',
     fnName: null,
     apiName: null,
   },
@@ -211,6 +218,20 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Shared lifecycle control contract (Pausable) and factory (createPausable) for pausable observers, listeners, and timers with idempotent pause()/resume()/stop() transitions, SSR guardrails, and automatic DestroyRef cleanup.',
     fnName: 'createPausable',
     apiName: 'createPausable',
+  },
+  {
+    route: '/docs/core/derived-async',
+    description:
+      'Derives reactive signal state (value, status, isLoading, error) from a synchronous or Promise-returning computation with automatic AbortSignal cancellation and previousValue access.',
+    fnName: null,
+    apiName: null,
+  },
+  {
+    route: '/docs/core/rx-derived-async',
+    description:
+      'Derives reactive signal state (value, status, isLoading, error) from an RxJS Observable, Promise, or synchronous value with configurable flattening (switch, concat, merge, or exhaust).',
+    fnName: null,
+    apiName: null,
   },
   {
     route: '/docs/browser-web-apis/battery',
@@ -1026,7 +1047,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/testing/mock-service',
     description:
-      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with Vitest spies while preserving type signatures.',
+      'Creates auto-spied mocks for Angular services and providers. Replaces all methods with runner-agnostic spies (Vitest, Jest, Jasmine, or custom spyFactory) while preserving type signatures.',
     fnName: null,
     apiName: null,
   },
@@ -1047,7 +1068,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/testing/mock-router',
     description:
-      'Provides a mock Angular Router with spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
+      'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
     fnName: null,
     apiName: null,
   },
