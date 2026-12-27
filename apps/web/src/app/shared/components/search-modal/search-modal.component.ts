@@ -21,6 +21,7 @@ import {
   type HighlightSegment,
 } from '../../../core/search/search-utils';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
+import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
@@ -51,9 +52,6 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 @Component({
   selector: 'app-search-modal',
   imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
-  host: {
-    '(window:keydown)': 'onWindowKeydown($event)',
-  },
   template: `
     @if (search.isOpen()) {
       @let results = filteredResults();
@@ -641,6 +639,23 @@ export class SearchModalComponent {
   });
 
   constructor() {
+    const escapeKey = injectKeyStroke(
+      'Escape',
+      (event) => {
+        event.preventDefault();
+        this.close();
+      },
+      { immediate: false },
+    );
+
+    effect(() => {
+      if (this.search.isOpen()) {
+        escapeKey.resume();
+      } else {
+        escapeKey.pause();
+      }
+    });
+
     // Auto-focus input when modal opens; DialogFocusTrapDirective restores focus on close
     effect((onCleanup) => {
       if (this.search.isOpen()) {
@@ -702,14 +717,6 @@ export class SearchModalComponent {
 
   protected onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) {
-      this.close();
-    }
-  }
-
-  onWindowKeydown(e: KeyboardEvent) {
-    if (!this.search.isOpen()) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
       this.close();
     }
   }

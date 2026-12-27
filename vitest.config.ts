@@ -65,6 +65,18 @@ export default defineConfig({
           branches: 85,
           statements: 95,
         },
+        'libs/ai/src/**/*.ts': {
+          lines: 90,
+          functions: 90,
+          branches: 80,
+          statements: 90,
+        },
+        'libs/ai/webmcp/src/**/*.ts': {
+          lines: 90,
+          functions: 90,
+          branches: 80,
+          statements: 90,
+        },
         'libs/storage/**/*.ts': {
           lines: 90,
           functions: 90,
@@ -117,6 +129,8 @@ export default defineConfig({
       '@angular-helpers/core/state': here('./libs/core/state/src/index.ts'),
       '@angular-helpers/core/utils': here('./libs/core/utils/src/index.ts'),
       '@angular-helpers/core': here('./libs/core/src/index.ts'),
+      '@angular-helpers/testing/forms': here('./libs/testing/forms/src/index.ts'),
+      '@angular-helpers/testing/router': here('./libs/testing/router/src/index.ts'),
       '@angular-helpers/testing': here('./libs/testing/src/public-api.ts'),
       '@angular-helpers/storage/entity-store': here('./libs/storage/entity-store/src/index.ts'),
       '@angular-helpers/storage/offline-sync': here('./libs/storage/offline-sync/src/index.ts'),
@@ -163,6 +177,8 @@ export default defineConfig({
       '@angular-helpers/yjs/indexeddb': here('./libs/yjs/indexeddb/src/index.ts'),
       '@angular-helpers/yjs/awareness': here('./libs/yjs/awareness/src/index.ts'),
       '@angular-helpers/yjs': here('./libs/yjs/src/index.ts'),
+      '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
+      '@angular-helpers/ai': here('./libs/ai/src/index.ts'),
     },
   },
 });

@@ -19,8 +19,8 @@ import OLMap from 'ol/Map';
 import View from 'ol/View';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
-import { get as getProjection, transform } from 'ol/proj';
-import type { Coordinate, Pixel, ViewState } from '../models/types';
+import { get as getProjection, transform, transformExtent } from 'ol/proj';
+import type { Coordinate, Extent, Pixel, ViewState } from '../models/types';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
 
@@ -31,6 +31,7 @@ export interface MapClickEvent {
 
 @Component({
   selector: 'ol-map',
+  providers: [OlMapService],
   template: `<div class="ol-map-container" #mapContainer></div>
     <ng-content />`,
   styles: [
@@ -49,15 +50,24 @@ export interface MapClickEvent {
   ],
 })
 export class OlMapComponent {
-  private mapService = inject(OlMapService);
-  private zoneHelper = inject(OlZoneHelper);
-  private destroyRef = inject(DestroyRef);
+  private readonly localMapService = inject(OlMapService, { self: true });
+  private readonly parentMapService = inject(OlMapService, { skipSelf: true, optional: true });
+  private readonly zoneHelper = inject(OlZoneHelper);
+  private readonly destroyRef = inject(DestroyRef);
 
   center: InputSignal<Coordinate> = input<Coordinate>([0, 0]);
   zoom: InputSignal<number> = input<number>(0);
   rotation: InputSignal<number> = input<number>(0);
   projection: InputSignal<string> = input<string>('EPSG:3857');
   coordinateProjection: InputSignal<string> = input<string>('EPSG:4326'); // Dynamic input for coordinate systems
+  minZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
+  maxZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
+  extent: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
+  enableRotation: InputSignal<boolean> = input<boolean>(true);
+  useRootService: InputSignal<boolean> = input<boolean>(false);
+
+  private readonly mapReady$ = new Subject<OLMap>();
+  readonly mapReady: OutputRef<OLMap> = outputFromObservable(this.mapReady$);
 
   private readonly viewChange$ = new Subject<ViewState>();
   readonly viewChange: OutputRef<ViewState> = outputFromObservable(this.viewChange$);
@@ -71,10 +81,18 @@ export class OlMapComponent {
   mapContainerRef: Signal<ElementRef<HTMLDivElement>> =
     viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: OLMap;
+  private syncParentMapService: OlMapService | null = null;
   private resizeObserver?: ResizeObserver;
   private resizeRafId: number | null = null;
   private viewChangeRafId: number | null = null;
   private readonly listenerKeys: EventsKey[] = [];
+
+  /** Readonly accessor for this map component's active OlMapService instance. */
+  get mapService(): OlMapService {
+    return this.useRootService() && this.parentMapService
+      ? this.parentMapService
+      : this.localMapService;
+  }
 
   constructor() {
     afterNextRender(() => this.initMap());
@@ -91,6 +109,14 @@ export class OlMapComponent {
       const rotation = this.rotation();
       if (this.map) this.updateRotation(rotation);
     });
+    effect(() => {
+      const minZoom = this.minZoom();
+      if (this.map && minZoom !== undefined) this.updateMinZoom(minZoom);
+    });
+    effect(() => {
+      const maxZoom = this.maxZoom();
+      if (this.map && maxZoom !== undefined) this.updateMaxZoom(maxZoom);
+    });
 
     // Cleanup when component is destroyed
     this.destroyRef.onDestroy(() => this.destroyMap());
@@ -103,6 +129,13 @@ export class OlMapComponent {
     return transform(coord, coordProj, mapProj) as Coordinate;
   }
 
+  private getProjectedExtent(extent: Extent): Extent {
+    const coordProj = this.coordinateProjection();
+    const mapProj = this.projection();
+    if (coordProj === mapProj) return extent;
+    return transformExtent(extent, coordProj, mapProj) as Extent;
+  }
+
   private getExternalCoordinate(coord: number[] | Coordinate): Coordinate {
     const coordProj = this.coordinateProjection();
     const mapProj = this.projection();
@@ -112,15 +145,26 @@ export class OlMapComponent {
 
   private initMap(): void {
     const container = this.mapContainerRef().nativeElement;
+    this.syncParentMapService =
+      this.useRootService() && this.parentMapService ? this.parentMapService : null;
+
     this.zoneHelper.runOutsideAngular(() => {
+      const minZoom = this.minZoom();
+      const maxZoom = this.maxZoom();
+      const extent = this.extent();
       const view = new View({
         center: this.getProjectedCoordinate(this.center()),
         zoom: this.zoom(),
         rotation: this.rotation(),
         projection: this.projection(),
+        enableRotation: this.enableRotation(),
+        ...(minZoom !== undefined ? { minZoom } : {}),
+        ...(maxZoom !== undefined ? { maxZoom } : {}),
+        ...(extent !== undefined ? { extent: this.getProjectedExtent(extent) } : {}),
       });
       this.map = new OLMap({ target: container, view, layers: [], controls: [] });
-      this.mapService.setMap(this.map);
+      this.localMapService.setMap(this.map);
+      this.syncParentMapService?.setMap(this.map);
 
       // Add ResizeObserver to handle container size changes (e.g. sidebars, window resize)
       if (typeof ResizeObserver !== 'undefined') {
@@ -140,7 +184,9 @@ export class OlMapComponent {
           this.scheduleViewChange();
         }),
         view.on('change:resolution', () => {
-          this.mapService.setResolution(view.getResolution() ?? 1);
+          const resolution = view.getResolution() ?? 1;
+          this.localMapService.setResolution(resolution);
+          this.syncParentMapService?.setResolution(resolution);
           this.scheduleViewChange();
         }),
         view.on('change:rotation', () => {
@@ -168,6 +214,11 @@ export class OlMapComponent {
         }),
       );
     });
+
+    const readyMap = this.map;
+    if (readyMap && this.mapReady$.observed) {
+      this.zoneHelper.runInsideAngular(() => this.mapReady$.next(readyMap));
+    }
     this.emitViewChange();
   }
 
@@ -196,8 +247,11 @@ export class OlMapComponent {
         this.map!.dispose();
       });
       this.map = undefined;
-      this.mapService.setMap(null);
+      this.localMapService.setMap(null);
+      this.syncParentMapService?.setMap(null);
+      this.syncParentMapService = null;
     }
+    this.mapReady$.complete();
     this.viewChange$.complete();
     this.mapClick$.complete();
     this.mapDblClick$.complete();
@@ -240,6 +294,22 @@ export class OlMapComponent {
     }
   }
 
+  private updateMinZoom(minZoom: number): void {
+    if (!this.map) return;
+    const view = this.map.getView();
+    if (view.getMinZoom() !== minZoom) {
+      this.zoneHelper.runOutsideAngular(() => view.setMinZoom(minZoom));
+    }
+  }
+
+  private updateMaxZoom(maxZoom: number): void {
+    if (!this.map) return;
+    const view = this.map.getView();
+    if (view.getMaxZoom() !== maxZoom) {
+      this.zoneHelper.runOutsideAngular(() => view.setMaxZoom(maxZoom));
+    }
+  }
+
   private scheduleViewChange(): void {
     if (this.viewChangeRafId !== null) return;
 
@@ -265,7 +335,8 @@ export class OlMapComponent {
     const zoom = view.getZoom() ?? 0;
     const rotation = view.getRotation() ?? 0;
 
-    this.mapService.updateViewState(externalCenter, zoom, rotation);
+    this.localMapService.updateViewState(externalCenter, zoom, rotation);
+    this.syncParentMapService?.updateViewState(externalCenter, zoom, rotation);
 
     if (this.viewChange$.observed) {
       this.zoneHelper.runInsideAngular(() => {

@@ -7,11 +7,28 @@ import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { SelectConfig, DrawConfig, ModifyConfig } from '../models/interaction.types';
 import { InteractionStateService } from './interaction-state.service';
 import { SelectInteractionService } from './select-interaction.service';
-import type { createDrawInteractionImpl } from './draw-interaction.impl';
-import type { createModifyInteractionImpl } from './modify-interaction.impl';
 
 interface PendingActivation {
   cancelled: boolean;
+}
+
+interface LazyInteractionDeps {
+  layerService: OlLayerService;
+  stateService: InteractionStateService;
+  zoneHelper: OlZoneHelper;
+}
+
+function createLazyLoader<T>(load: () => Promise<T>): () => Promise<T> {
+  let promise: Promise<T> | null = null;
+  return () => {
+    if (!promise) {
+      promise = load().catch((err: unknown) => {
+        promise = null;
+        throw err;
+      });
+    }
+    return promise;
+  };
 }
 
 /**
@@ -42,8 +59,12 @@ export class OlInteractionService {
 
   // Specialized interaction services — Draw and Modify are loaded lazily on demand
   private selectService = inject(SelectInteractionService);
-  private drawImplPromise: Promise<typeof createDrawInteractionImpl> | null = null;
-  private modifyImplPromise: Promise<typeof createModifyInteractionImpl> | null = null;
+  private loadDrawImpl = createLazyLoader(() =>
+    import('./draw-interaction.impl').then((m) => m.createDrawInteractionImpl),
+  );
+  private loadModifyImpl = createLazyLoader(() =>
+    import('./modify-interaction.impl').then((m) => m.createModifyInteractionImpl),
+  );
   private pendingActivations = new Map<string, PendingActivation>();
 
   // Public signals and observables delegated to state service
@@ -67,28 +88,53 @@ export class OlInteractionService {
     });
   }
 
-  private loadDrawImpl(): Promise<typeof createDrawInteractionImpl> {
-    if (!this.drawImplPromise) {
-      this.drawImplPromise = import('./draw-interaction.impl')
-        .then((m) => m.createDrawInteractionImpl)
-        .catch((err) => {
-          this.drawImplPromise = null;
-          throw err;
-        });
+  private activateLazyInteraction<TImpl>(
+    id: string,
+    loadImpl: () => Promise<TImpl>,
+    attach: (impl: TImpl, deps: LazyInteractionDeps, map: OLMap) => void,
+  ): { cleanup: () => void } {
+    const cleanup = () => this.disableInteraction(id);
+    if (this.stateService.findInteraction(id) || this.pendingActivations.has(id)) {
+      return { cleanup };
     }
-    return this.drawImplPromise;
-  }
 
-  private loadModifyImpl(): Promise<typeof createModifyInteractionImpl> {
-    if (!this.modifyImplPromise) {
-      this.modifyImplPromise = import('./modify-interaction.impl')
-        .then((m) => m.createModifyInteractionImpl)
-        .catch((err) => {
-          this.modifyImplPromise = null;
-          throw err;
+    const activation: PendingActivation = { cancelled: false };
+    this.pendingActivations.set(id, activation);
+
+    const clearPending = () => {
+      if (this.pendingActivations.get(id) === activation) {
+        this.pendingActivations.delete(id);
+      }
+    };
+
+    void loadImpl()
+      .then((impl) => {
+        if (activation.cancelled || this.stateService.findInteraction(id)) {
+          clearPending();
+          return;
+        }
+        const layerService = this.injector.get(OlLayerService);
+        this.mapService.onReady((map: OLMap) => {
+          clearPending();
+          if (activation.cancelled || this.stateService.findInteraction(id)) {
+            return;
+          }
+          attach(
+            impl,
+            {
+              layerService,
+              stateService: this.stateService,
+              zoneHelper: this.zoneHelper,
+            },
+            map,
+          );
         });
-    }
-    return this.modifyImplPromise;
+      })
+      .catch(() => {
+        clearPending();
+      });
+
+    return { cleanup };
   }
 
   /**
@@ -116,47 +162,17 @@ export class OlInteractionService {
    * @returns Object with cleanup method and isActive signal
    */
   enableDraw(id: string, config: DrawConfig): { cleanup: () => void; isActive: () => boolean } {
-    if (this.stateService.findInteraction(id) || this.pendingActivations.has(id)) {
-      return { cleanup: () => this.disableInteraction(id), isActive: () => false };
-    }
-
     let isActive = false;
-    const activation: PendingActivation = { cancelled: false };
-    this.pendingActivations.set(id, activation);
-
-    void this.loadDrawImpl()
-      .then((createDraw) => {
-        if (this.pendingActivations.get(id) === activation) {
-          this.pendingActivations.delete(id);
-        }
-        if (activation.cancelled || this.stateService.findInteraction(id)) {
-          return;
-        }
-        const layerService = this.injector.get(OlLayerService);
-        this.mapService.onReady((map: OLMap) => {
-          if (activation.cancelled || this.stateService.findInteraction(id)) {
-            return;
-          }
-          isActive = createDraw(
-            {
-              layerService,
-              stateService: this.stateService,
-              zoneHelper: this.zoneHelper,
-            },
-            id,
-            config,
-            map,
-          );
-        });
-      })
-      .catch(() => {
-        if (this.pendingActivations.get(id) === activation) {
-          this.pendingActivations.delete(id);
-        }
-      });
+    const { cleanup } = this.activateLazyInteraction(
+      id,
+      this.loadDrawImpl,
+      (createDraw, deps, map) => {
+        isActive = createDraw(deps, id, config, map);
+      },
+    );
 
     return {
-      cleanup: () => this.disableInteraction(id),
+      cleanup,
       isActive: () => isActive,
     };
   }
@@ -168,45 +184,9 @@ export class OlInteractionService {
    * @returns Object with cleanup method
    */
   enableModify(id: string, config: ModifyConfig = {}): { cleanup: () => void } {
-    if (this.stateService.findInteraction(id) || this.pendingActivations.has(id)) {
-      return { cleanup: () => this.disableInteraction(id) };
-    }
-
-    const activation: PendingActivation = { cancelled: false };
-    this.pendingActivations.set(id, activation);
-
-    void this.loadModifyImpl()
-      .then((createModify) => {
-        if (this.pendingActivations.get(id) === activation) {
-          this.pendingActivations.delete(id);
-        }
-        if (activation.cancelled || this.stateService.findInteraction(id)) {
-          return;
-        }
-        const layerService = this.injector.get(OlLayerService);
-        this.mapService.onReady((map: OLMap) => {
-          if (activation.cancelled || this.stateService.findInteraction(id)) {
-            return;
-          }
-          createModify(
-            {
-              layerService,
-              stateService: this.stateService,
-              zoneHelper: this.zoneHelper,
-            },
-            id,
-            config,
-            map,
-          );
-        });
-      })
-      .catch(() => {
-        if (this.pendingActivations.get(id) === activation) {
-          this.pendingActivations.delete(id);
-        }
-      });
-
-    return { cleanup: () => this.disableInteraction(id) };
+    return this.activateLazyInteraction(id, this.loadModifyImpl, (createModify, deps, map) => {
+      createModify(deps, id, config, map);
+    });
   }
 
   /**

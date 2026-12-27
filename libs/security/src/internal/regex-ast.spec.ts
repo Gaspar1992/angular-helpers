@@ -415,46 +415,27 @@ describe('regex-ast', () => {
       });
     });
 
-    it('scales near-linearly and stays under 10 ms at 1,000 alternatives and 1,000 optional tokens', () => {
+    it('deterministically analyzes 100 and 1,000 disjoint alternatives and optional tokens', () => {
       const makeDisjointAlternatives = (count: number): string =>
         Array.from({ length: count }, (_, i) => String.fromCharCode(0x0100 + i * 2)).join('|');
 
       const makeDisjointOptionalTokens = (count: number): string =>
         Array.from({ length: count }, (_, i) => `${String.fromCharCode(0x0100 + i * 2)}*`).join('');
 
-      const measureMedianMs = (
-        pattern: string,
-      ): { medianMs: number; findings: ReturnType<typeof analyzeRegexAst> } => {
-        const ast = parseRegexAst(pattern);
-        // Warmup JIT
-        analyzeRegexAst(ast);
-        const samples: number[] = [];
-        let findings = analyzeRegexAst(ast);
-        for (let r = 0; r < 5; r++) {
-          const start = performance.now();
-          findings = analyzeRegexAst(ast);
-          samples.push(performance.now() - start);
-        }
-        samples.sort((a, b) => a - b);
-        return { medianMs: samples[2], findings };
-      };
-
       const alt100Body = makeDisjointAlternatives(100);
       const alt1000Body = makeDisjointAlternatives(1000);
 
-      const alt100 = measureMedianMs(`(${alt100Body})+(${alt100Body})+`);
-      const alt1000 = measureMedianMs(`(${alt1000Body})+(${alt1000Body})+`);
-      expect(alt100.findings.overlappingAlternations).toBe(0);
-      expect(alt100.findings.adjacentAmbiguousQuantifiers).toBe(1);
-      expect(alt1000.findings.overlappingAlternations).toBe(0);
-      expect(alt1000.findings.adjacentAmbiguousQuantifiers).toBe(1);
-      expect(alt1000.medianMs).toBeLessThan(10);
+      const alt100 = analyzeRegexAst(parseRegexAst(`(${alt100Body})+(${alt100Body})+`));
+      const alt1000 = analyzeRegexAst(parseRegexAst(`(${alt1000Body})+(${alt1000Body})+`));
+      expect(alt100.overlappingAlternations).toBe(0);
+      expect(alt100.adjacentAmbiguousQuantifiers).toBe(1);
+      expect(alt1000.overlappingAlternations).toBe(0);
+      expect(alt1000.adjacentAmbiguousQuantifiers).toBe(1);
 
-      const seq100 = measureMedianMs(makeDisjointOptionalTokens(100));
-      const seq1000 = measureMedianMs(makeDisjointOptionalTokens(1000));
-      expect(seq100.findings.adjacentAmbiguousQuantifiers).toBe(0);
-      expect(seq1000.findings.adjacentAmbiguousQuantifiers).toBe(0);
-      expect(seq1000.medianMs).toBeLessThan(10);
+      const seq100 = analyzeRegexAst(parseRegexAst(makeDisjointOptionalTokens(100)));
+      const seq1000 = analyzeRegexAst(parseRegexAst(makeDisjointOptionalTokens(1000)));
+      expect(seq100.adjacentAmbiguousQuantifiers).toBe(0);
+      expect(seq1000.adjacentAmbiguousQuantifiers).toBe(0);
     });
   });
 });

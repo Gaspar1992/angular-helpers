@@ -6,7 +6,7 @@ import {
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { injectYjsWebsocket } from '@angular-helpers/yjs/websocket';
-import { YjsDocService } from './yjs-provider.service';
+import { provideYjsDoc, YJS_DOC, YjsDocService } from './yjs-provider.service';
 import { Awareness } from 'y-protocols/awareness';
 
 describe('injectYjsWebsocket', () => {
@@ -23,6 +23,8 @@ describe('injectYjsWebsocket', () => {
   });
 
   it('should initialize status and synced signals with default disconnected state when connect is false (and default doc to YjsDocService)', () => {
+    const docService = injector.get(YjsDocService);
+
     runInInjectionContext(injector, () => {
       const wsRef = injectYjsWebsocket('ws://localhost:1234', 'test-room', undefined, {
         connect: false,
@@ -31,8 +33,48 @@ describe('injectYjsWebsocket', () => {
       expect(wsRef.status()).toBe('disconnected');
       expect(wsRef.isSynced()).toBe(false);
       expect(wsRef.provider).toBeDefined();
-      expect(wsRef.provider.roomname).toBe('test-room');
+      expect(wsRef.provider!.roomname).toBe('test-room');
+      expect(wsRef.provider!.doc).toBe(docService.doc);
     });
+  });
+
+  it('should resolve scoped YJS_DOC from provideYjsDoc before falling back to YjsDocService.doc', () => {
+    const scopedInjector = createEnvironmentInjector([provideYjsDoc('room-42')], injector);
+    const docService = scopedInjector.get(YjsDocService);
+    const roomDoc = scopedInjector.get(YJS_DOC);
+
+    expect(roomDoc).not.toBe(docService.doc);
+
+    runInInjectionContext(scopedInjector, () => {
+      const wsRef = injectYjsWebsocket('ws://localhost:1234', 'room-42', undefined, {
+        connect: false,
+      });
+
+      expect(wsRef.provider).not.toBeNull();
+      expect(wsRef.provider!.doc).toBe(roomDoc);
+      expect(wsRef.provider!.doc).not.toBe(docService.doc);
+    });
+
+    scopedInjector.destroy();
+  });
+
+  it('should prefer explicit doc argument over provided YJS_DOC and YjsDocService.doc', () => {
+    const scopedInjector = createEnvironmentInjector([provideYjsDoc('room-42')], injector);
+    const roomDoc = scopedInjector.get(YJS_DOC);
+    const explicitDoc = new Y.Doc();
+
+    runInInjectionContext(scopedInjector, () => {
+      const wsRef = injectYjsWebsocket('ws://localhost:1234', 'override-room', explicitDoc, {
+        connect: false,
+      });
+
+      expect(wsRef.provider).not.toBeNull();
+      expect(wsRef.provider!.doc).toBe(explicitDoc);
+      expect(wsRef.provider!.doc).not.toBe(roomDoc);
+    });
+
+    scopedInjector.destroy();
+    explicitDoc.destroy();
   });
 
   it('should pass custom options (params, awareness, maxBackoffTime) to WebsocketProvider', () => {

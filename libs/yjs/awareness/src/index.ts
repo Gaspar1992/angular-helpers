@@ -33,6 +33,24 @@ export interface YjsAwarenessRef<TState extends Record<string, any> = Record<str
   patchLocalState(patch: Partial<TState>): void;
 }
 
+interface AwarenessChange {
+  added: number[];
+  updated: number[];
+  removed: number[];
+}
+
+function hasOwnKeys(state: Record<string, unknown> | null | undefined): boolean {
+  if (!state) {
+    return false;
+  }
+  for (const key in state) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Connects an Angular component or service to a Yjs Awareness protocol instance.
  * SSR-safe: returns an inert ref when `awareness` is nullish or when running outside a browser.
@@ -67,45 +85,91 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
 
   const autoResync = options?.autoResyncOnVisibility !== false;
 
-  const localStateSig = signal<TState | null>(
-    initialLocalState ?? (awareness.getLocalState() as TState | null),
-  );
-  const usersSig = signal<AwarenessUser<TState>[]>([]);
-  const remoteUsersSig = signal<AwarenessUser<TState>[]>([]);
-
   if (initialLocalState !== undefined) {
     awareness.setLocalState(initialLocalState);
   }
 
-  const syncUsers = () => {
-    const states = awareness.getStates();
-    const localId = awareness.clientID;
-    const allUsers: AwarenessUser<TState>[] = [];
+  const localId = awareness.clientID;
+  const peers = new Map<number, AwarenessUser<TState>>();
+
+  const buildRemoteUsers = (): AwarenessUser<TState>[] => {
     const remoteUsers: AwarenessUser<TState>[] = [];
-
-    states.forEach((state, clientID) => {
-      if (state && Object.keys(state).length > 0) {
-        const user: AwarenessUser<TState> = {
-          clientID,
-          state: state as TState,
-          isLocal: clientID === localId,
-        };
-        allUsers.push(user);
-        if (!user.isLocal) {
-          remoteUsers.push(user);
-        }
+    for (const user of peers.values()) {
+      if (!user.isLocal) {
+        remoteUsers.push(user);
       }
-    });
-
-    usersSig.set(allUsers);
-    remoteUsersSig.set(remoteUsers);
-    localStateSig.set((awareness.getLocalState() as TState | null) ?? null);
+    }
+    return remoteUsers;
   };
 
-  syncUsers();
+  awareness.getStates().forEach((state, clientID) => {
+    if (hasOwnKeys(state)) {
+      peers.set(clientID, {
+        clientID,
+        state: state as TState,
+        isLocal: clientID === localId,
+      });
+    }
+  });
 
-  const handleUpdate = () => {
-    syncUsers();
+  const localStateSig = signal<TState | null>((awareness.getLocalState() as TState | null) ?? null);
+  const usersSig = signal<AwarenessUser<TState>[]>(Array.from(peers.values()));
+  const remoteUsersSig = signal<AwarenessUser<TState>[]>(buildRemoteUsers());
+
+  const handleUpdate = (changes: AwarenessChange) => {
+    const states = awareness.getStates();
+    let localChanged = false;
+    let remoteChanged = false;
+    let usersChanged = false;
+
+    const reconcileClient = (clientID: number) => {
+      const state = states.get(clientID);
+      const isLocal = clientID === localId;
+
+      if (hasOwnKeys(state)) {
+        peers.set(clientID, {
+          clientID,
+          state: state as TState,
+          isLocal,
+        });
+        usersChanged = true;
+        if (isLocal) {
+          localChanged = true;
+        } else {
+          remoteChanged = true;
+        }
+      } else {
+        const deleted = peers.delete(clientID);
+        if (deleted) {
+          usersChanged = true;
+        }
+        if (isLocal) {
+          localChanged = true;
+        } else if (deleted) {
+          remoteChanged = true;
+        }
+      }
+    };
+
+    for (const clientID of changes.added) {
+      reconcileClient(clientID);
+    }
+    for (const clientID of changes.updated) {
+      reconcileClient(clientID);
+    }
+    for (const clientID of changes.removed) {
+      reconcileClient(clientID);
+    }
+
+    if (usersChanged) {
+      usersSig.set(Array.from(peers.values()));
+    }
+    if (remoteChanged) {
+      remoteUsersSig.set(buildRemoteUsers());
+    }
+    if (localChanged) {
+      localStateSig.set((awareness.getLocalState() as TState | null) ?? null);
+    }
   };
 
   awareness.on('change', handleUpdate);
@@ -139,13 +203,11 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     remoteUsers: remoteUsersSig.asReadonly(),
     setLocalState(state: TState | null) {
       awareness.setLocalState(state);
-      localStateSig.set(state);
     },
     patchLocalState(patch: Partial<TState>) {
       const current = (awareness.getLocalState() as TState | null) ?? ({} as TState);
       const updated = { ...current, ...patch };
       awareness.setLocalState(updated);
-      localStateSig.set(updated);
     },
   };
 }

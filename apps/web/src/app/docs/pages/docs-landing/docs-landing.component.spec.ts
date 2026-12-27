@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DocsLandingComponent } from './docs-landing.component';
+import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { PACKAGES } from '../../../core/config/packages.data';
@@ -158,9 +159,14 @@ describe('DocsLandingComponent', () => {
     const explorerLink = el.querySelector(
       '[data-testid="docs-landing-api-explorer-link"]',
     ) as HTMLAnchorElement | null;
+    const expectedV22ApiCount = DOCS_NAV_LIBRARIES.flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items),
+    ).length;
     expect(explorerLink).toBeTruthy();
     expect(explorerLink?.getAttribute('href')).toBe('/docs/api');
-    expect(explorerLink?.textContent).toContain('Explore API Catalog (156 APIs)');
+    expect(explorerLink?.textContent).toContain(
+      `Explore API Catalog (${expectedV22ApiCount} APIs)`,
+    );
   });
 
   it('reactively filters to 7 packages and 82 APIs without Yjs CRDT or Testing under Angular v21', () => {

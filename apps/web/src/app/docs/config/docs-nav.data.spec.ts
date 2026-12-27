@@ -1,4 +1,4 @@
-import { getNavLibrariesForVersion } from './docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
 
 describe('docs-nav.data versioning', () => {
@@ -73,14 +73,17 @@ describe('docs-nav.data versioning', () => {
     ).toBe(false);
   });
 
-  it('should preserve all 9 libraries and 156 total items for v22', () => {
+  it('should preserve all 9 libraries and all nav items for v22', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v22);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
+    const expectedTotalItems = DOCS_NAV_LIBRARIES.flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items),
+    ).length;
 
     expect(libraries.length).toBe(9);
     expect(ids).toContain('yjs');
     expect(ids).toContain('testing');
-    expect(allItems.length).toBe(156);
+    expect(allItems.length).toBe(expectedTotalItems);
   });
 });

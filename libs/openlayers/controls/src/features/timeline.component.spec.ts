@@ -134,4 +134,54 @@ describe('OlTimelineComponent', () => {
     result.fixture.detectChanges();
     expect(statusNode.textContent?.trim()).toBe('Playback paused');
   });
+
+  it('does not re-invoke the default locale formatter on sub-second updates within the same second', () => {
+    const formatSpy = vi.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get');
+    // Force initial evaluation at t = 1000ms
+    expect(component.formattedTime()).toBeTruthy();
+    formatSpy.mockClear();
+
+    // Sub-second updates within the [1000, 1999] second window should not re-format
+    for (const ts of [1016, 1050, 1250, 1500, 1999]) {
+      timeService.setTime(ts);
+      result.fixture.detectChanges();
+      expect(component.formattedTime()).toBeTruthy();
+    }
+    expect(formatSpy).not.toHaveBeenCalled();
+
+    // Crossing into the next second (2000ms) invokes the formatter exactly once
+    timeService.setTime(2000);
+    result.fixture.detectChanges();
+    expect(component.formattedTime()).toBeTruthy();
+    expect(formatSpy).toHaveBeenCalledTimes(1);
+
+    // Further sub-second updates within [2000, 2999] do not re-format
+    timeService.setTime(2500);
+    result.fixture.detectChanges();
+    expect(component.formattedTime()).toBeTruthy();
+    expect(formatSpy).toHaveBeenCalledTimes(1);
+
+    formatSpy.mockRestore();
+  });
+
+  it('uses shared --ol-control-* CSS custom properties with WCAG AA fallbacks and forced-colors rules', () => {
+    const styles = (
+      (OlTimelineComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []
+    )
+      .join('\n')
+      .replaceAll('--%NS%', '--');
+
+    expect(styles).toContain('var(--ol-control-bg, rgba(255, 255, 255, 0.95))');
+    expect(styles).toContain('var(--ol-control-color, #333333)');
+    expect(styles).toContain('var(--ol-control-active-color, #1d4ed8)');
+    expect(styles).toContain('var(--ol-control-slider-track, #767676)');
+    expect(styles).toContain('var(--ol-control-input-border, #767676)');
+    expect(styles).toContain('var(--ol-control-focus-ring, #0b57d0)');
+    expect(styles).toContain('var(--ol-control-focus-halo, #ffffff)');
+    expect(styles).toContain('var(--ol-control-shadow, 0 1px 4px rgba(0, 0, 0, 0.3))');
+    expect(styles).toContain('@media (forced-colors: active)');
+    expect(styles).toContain('1px solid CanvasText');
+    expect(styles).toContain('Highlight');
+    expect(styles).toContain('ButtonBorder');
+  });
 });

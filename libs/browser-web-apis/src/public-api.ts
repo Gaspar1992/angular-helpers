@@ -263,6 +263,18 @@ export {
   injectSpeechRecognition,
   type SpeechRecognitionRef,
 } from './fns/inject-speech-recognition';
+export { injectSpeechSynthesis, type SpeechSynthesisRef } from './fns/inject-speech-synthesis';
+export {
+  injectBroadcastChannel,
+  type BroadcastChannelOptions,
+  type BroadcastChannelRef,
+} from './fns/inject-broadcast-channel';
+export {
+  injectServerSentEvents,
+  type ServerSentEventsOptions,
+  type ServerSentEventsRef,
+} from './fns/inject-server-sent-events';
+export { injectWebSocket, type WebSocketOptions, type WebSocketRef } from './fns/inject-web-socket';
 export {
   injectDeviceOrientation,
   type DeviceOrientationRef,
@@ -308,7 +320,21 @@ export {
   type MediaQueryOptions,
   type MediaQueryRef,
 } from './fns/inject-media-query';
-export { injectBreakpoints, type BreakpointsOptions } from './fns/inject-breakpoints';
+export {
+  BREAKPOINTS_TAILWIND,
+  BREAKPOINTS_BOOTSTRAP,
+  BREAKPOINTS_MATERIAL,
+} from './fns/breakpoints.presets';
+export {
+  injectBreakpoints,
+  type BreakpointsOptions,
+  type BreakpointsRef,
+  type BreakpointsStrategy,
+  type BreakpointUnit,
+  type BreakpointValue,
+  type BreakpointsMap,
+  type ReservedBreakpointKey,
+} from './fns/inject-breakpoints';
 export {
   injectPreferredColorScheme,
   type PreferredColorSchemeOptions,
@@ -337,6 +363,27 @@ export {
   type EventListenerCleanup,
   type EventTargetInput,
 } from './fns/inject-event-listener';
+export {
+  injectKeyStroke,
+  type KeyStrokeEventName,
+  type KeyPredicate,
+  type KeyFilter,
+  type KeyStrokeOptions,
+  type KeyStrokeRef,
+} from './fns/inject-key-stroke';
+export {
+  injectMagicKeys,
+  type MagicKeysOptions,
+  type MagicKeysBase,
+  type MagicKeysRef,
+} from './fns/inject-magic-keys';
+export {
+  injectKeyModifier,
+  type KeyModifier,
+  type KeyModifierEventName,
+  type KeyModifierOptions,
+  type KeyModifierRef,
+} from './fns/inject-key-modifier';
 export {
   injectClickOutside,
   type ClickOutsideOptions,

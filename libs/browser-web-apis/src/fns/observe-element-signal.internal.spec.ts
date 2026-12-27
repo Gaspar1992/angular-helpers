@@ -3,6 +3,7 @@ import {
   createEnvironmentInjector,
   ElementRef,
   EnvironmentInjector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -156,39 +157,47 @@ describe('observeElementSignal', () => {
     expect(teardowns.get(div3)).toHaveBeenCalledTimes(1);
   });
 
-  it('should apply debounceMs when specified', () => {
-    vi.useFakeTimers();
+  it('should subscribe and unsubscribe outside NgZone and re-enter via ngZone.run on emission', () => {
+    const runOutsideAngular = vi.fn((fn: () => unknown) => fn());
+    const run = vi.fn((fn: () => unknown) => fn());
+    const mockZone = { runOutsideAngular, run } as unknown as NgZone;
+
     TestBed.configureTestingModule({
-      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: mockZone },
+      ],
     });
 
     const subject = new Subject<number>();
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const el = document.createElement('div');
 
-    TestBed.runInInjectionContext(() => {
-      const ref = observeElementSignal(el, {
+    const ref = runInInjectionContext(envInjector, () =>
+      observeElementSignal(el, {
         initialValue: () => 0,
         isSupported: () => true,
         createStream: () => subject.asObservable(),
-        debounceMs: 50,
-      });
+      }),
+    );
 
-      subject.next(1);
-      subject.next(2);
-      expect(ref.value()).toBe(0);
+    expect(runOutsideAngular).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
 
-      vi.advanceTimersByTime(49);
-      expect(ref.value()).toBe(0);
+    subject.next(42);
+    expect(ref.value()).toBe(42);
+    expect(run).toHaveBeenCalledTimes(1);
 
-      vi.advanceTimersByTime(1);
-      expect(ref.value()).toBe(2);
-    });
+    envInjector.destroy();
+    expect(runOutsideAngular).toHaveBeenCalledTimes(2);
   });
 
-  it('should apply throttleMs with leading and trailing emissions when specified', () => {
-    vi.useFakeTimers();
+  it('should work cleanly without NgZone (zoneless)', () => {
     TestBed.configureTestingModule({
-      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
     });
 
     const subject = new Subject<number>();
@@ -199,44 +208,10 @@ describe('observeElementSignal', () => {
         initialValue: () => 0,
         isSupported: () => true,
         createStream: () => subject.asObservable(),
-        throttleMs: 50,
       });
 
-      subject.next(1);
-      expect(ref.value()).toBe(1); // Leading emission
-
-      subject.next(2);
-      subject.next(3);
-      expect(ref.value()).toBe(1); // Throttled within window
-
-      vi.advanceTimersByTime(50);
-      expect(ref.value()).toBe(3); // Trailing emission
-    });
-  });
-
-  it('should prefer debounceMs over throttleMs when both are positive', () => {
-    vi.useFakeTimers();
-    TestBed.configureTestingModule({
-      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
-    });
-
-    const subject = new Subject<number>();
-    const el = document.createElement('div');
-
-    TestBed.runInInjectionContext(() => {
-      const ref = observeElementSignal(el, {
-        initialValue: () => 0,
-        isSupported: () => true,
-        createStream: () => subject.asObservable(),
-        debounceMs: 40,
-        throttleMs: 100,
-      });
-
-      subject.next(10);
-      expect(ref.value()).toBe(0); // Debounced (no leading emission)
-
-      vi.advanceTimersByTime(40);
-      expect(ref.value()).toBe(10);
+      subject.next(7);
+      expect(ref.value()).toBe(7);
     });
   });
 

@@ -7,7 +7,12 @@ import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import {
+  clearFeatureSyncCache,
+  OlMapService,
+  OlZoneHelper,
+  syncVectorSourceFeatures,
+} from '@angular-helpers/openlayers/core';
 import type {
   VectorLayerConfig,
   HeatmapLayerConfig,
@@ -15,7 +20,6 @@ import type {
   AutoFitOptions,
 } from '../models/layer.types';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
-import { clearFeatureSyncCache, syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import {
   buildClusterSource,
   CORE_LAYER_FACTORIES,
