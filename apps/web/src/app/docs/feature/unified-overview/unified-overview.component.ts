@@ -12,6 +12,7 @@ import {
   DocsMarkdownService,
   type OverviewMarkdownData,
 } from '../../services/docs-markdown.service';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 
 export interface ServiceGroupItem {
   id: string;
@@ -81,45 +82,95 @@ export interface OverviewConfig {
             />
           </div>
 
-          @for (group of groupEntries(); track group.id) {
-            <section class="mt-16 scroll-mt-20 lg:scroll-mt-4" [id]="group.id">
-              <h2
-                class="text-2xl font-black text-base-content flex items-center gap-3 sm:gap-4 mb-8 tracking-tight group"
-              >
-                <div
-                  class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 shadow-inner shrink-0"
+          @if (isVersionUnavailable()) {
+            <section
+              aria-labelledby="overview-version-unavailable-heading"
+              data-testid="version-unavailable-panel"
+              class="mt-12 rounded-2xl border border-warning/30 bg-base-200/80 p-6 sm:p-10 shadow-xl space-y-6"
+            >
+              <div class="flex flex-wrap items-center gap-3">
+                <span
+                  class="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-wider text-warning"
                 >
-                  <span class="text-2xl leading-none">{{ group.icon }}</span>
-                </div>
-                <span class="min-w-0">{{ group.label }}</span>
-                <app-docs-heading-anchor [fragment]="group.id" [label]="group.label" />
-              </h2>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                @for (service of group.items; track service.id) {
-                  <a
-                    [routerLink]="[service.id]"
-                    queryParamsHandling="merge"
-                    class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
-                  >
-                    <h3
-                      class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
-                    >
-                      {{ service.name }}
-                    </h3>
-                    <p
-                      class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
-                      [innerHTML]="formatDescription(service.description)"
-                    ></p>
-                    <div
-                      class="flex items-center gap-1.5 text-primary text-sm font-bold mt-5 group-hover:translate-x-1 transition-transform"
-                    >
-                      <span>Explore API</span>
-                      <span>→</span>
-                    </div>
-                  </a>
-                }
+                  Requires Angular v22
+                </span>
+                <span class="font-mono text-xs text-text-muted">Viewing Angular v21</span>
+              </div>
+
+              <div class="space-y-3">
+                <h2
+                  id="overview-version-unavailable-heading"
+                  class="text-2xl sm:text-3xl font-bold tracking-tight text-base-content m-0"
+                >
+                  {{ config().npmPackage }} is not available in Angular v21
+                </h2>
+                <p class="text-base leading-relaxed text-text-secondary max-w-2xl m-0">
+                  <code class="docs-inline-code">{{ config().npmPackage }}</code> is available
+                  starting in Angular v22. Switch documentation versions to explore this package, or
+                  browse the Angular v21 documentation.
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  data-testid="switch-version-btn"
+                  (click)="switchToV22()"
+                  class="btn btn-primary rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Switch to Angular v22
+                </button>
+                <a
+                  routerLink="/docs"
+                  queryParamsHandling="merge"
+                  data-testid="version-unavailable-docs-link"
+                  class="btn rounded-lg border border-border bg-base-100 px-5 text-sm font-medium text-base-content hover:border-primary/40 hover:bg-base-300/60 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Browse Angular v21 Docs
+                </a>
               </div>
             </section>
+          } @else {
+            @for (group of groupEntries(); track group.id) {
+              <section class="mt-16 scroll-mt-20 lg:scroll-mt-4" [id]="group.id">
+                <h2
+                  class="text-2xl font-black text-base-content flex items-center gap-3 sm:gap-4 mb-8 tracking-tight group"
+                >
+                  <div
+                    class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 shadow-inner shrink-0"
+                  >
+                    <span class="text-2xl leading-none">{{ group.icon }}</span>
+                  </div>
+                  <span class="min-w-0">{{ group.label }}</span>
+                  <app-docs-heading-anchor [fragment]="group.id" [label]="group.label" />
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  @for (service of group.items; track service.id) {
+                    <a
+                      [routerLink]="[service.id]"
+                      queryParamsHandling="merge"
+                      class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
+                    >
+                      <h3
+                        class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
+                      >
+                        {{ service.name }}
+                      </h3>
+                      <p
+                        class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
+                        [innerHTML]="formatDescription(service.description)"
+                      ></p>
+                      <div
+                        class="flex items-center gap-1.5 text-primary text-sm font-bold mt-5 group-hover:translate-x-1 transition-transform"
+                      >
+                        <span>Explore API</span>
+                        <span>→</span>
+                      </div>
+                    </a>
+                  }
+                </div>
+              </section>
+            }
           }
         </div>
 
@@ -142,11 +193,18 @@ export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly docsVersion = inject(DocsVersionService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: OverviewMarkdownData;
 
   protected readonly activeTocId = this.tocScrollSpy.activeId;
+
+  protected readonly isVersionUnavailable = computed(
+    () =>
+      this.docsVersion.version() === AngularVersion.v21 &&
+      this.config().serviceGroups.every((group) => group.items.length === 0),
+  );
 
   protected readonly groupEntries = computed(() => {
     const groups = this.config().serviceGroups;
@@ -196,6 +254,10 @@ export class UnifiedOverviewComponent {
         this.docsMarkdown.clear(this.registeredPage);
       }
     });
+  }
+
+  protected switchToV22(): void {
+    this.docsVersion.setVersion(AngularVersion.v22);
   }
 
   protected onTocItemSelect(id: string): void {

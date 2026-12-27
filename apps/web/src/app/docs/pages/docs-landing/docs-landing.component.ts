@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
@@ -9,7 +9,8 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
+import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
+import { DocsVersionService } from '../../services/docs-version.service';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
 import {
@@ -72,15 +73,15 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               <circle cx="12" cy="12" r="10" />
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
             </svg>
-            <span>Explore API Catalog ({{ totalApiCount }} APIs)</span>
+            <span>Explore API Catalog ({{ totalApiCount() }} APIs)</span>
             <span aria-hidden="true">→</span>
           </a>
         </div>
 
         <div class="mt-6 max-w-4xl">
           <app-package-manager-switcher
-            [pkg]="packages[0].npmPackage"
-            [packages]="packageOptions"
+            [pkg]="packages()[0]?.npmPackage ?? ''"
+            [packages]="packageOptions()"
             [compact]="true"
           />
         </div>
@@ -93,7 +94,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
       >
         <h2 id="packages-title" class="sr-only">Available Packages</h2>
 
-        @for (pkg of packages; track pkg.npmPackage) {
+        @for (pkg of packages(); track pkg.npmPackage) {
           <article
             class="bg-base-200 border border-base-content/5 rounded-3xl p-5 sm:p-6 flex flex-col gap-4 hover:border-primary/40 hover:shadow-2xl transition-all duration-300 group"
           >
@@ -184,24 +185,36 @@ export class DocsLandingComponent {
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly pmService = inject(PackageManagerService);
+  private registeredPage?: LandingMarkdownData;
 
-  protected readonly packages: readonly PackageInfo[] = [...PACKAGES].sort((a, b) => {
-    const orderA = DOCS_NAV_LIBRARIES.findIndex((lib) => lib.id === a.name);
-    const orderB = DOCS_NAV_LIBRARIES.findIndex((lib) => lib.id === b.name);
-    return (
-      (orderA === -1 ? Number.MAX_SAFE_INTEGER : orderA) -
-      (orderB === -1 ? Number.MAX_SAFE_INTEGER : orderB)
+  private readonly navLibraries = computed(() =>
+    getNavLibrariesForVersion(this.docsVersion.version()),
+  );
+
+  protected readonly packages = computed<readonly PackageInfo[]>(() => {
+    const orderById = new Map(this.navLibraries().map((lib, index) => [lib.id, index]));
+    return PACKAGES.filter((pkg) => orderById.has(pkg.name)).sort(
+      (a, b) =>
+        (orderById.get(a.name) ?? Number.MAX_SAFE_INTEGER) -
+        (orderById.get(b.name) ?? Number.MAX_SAFE_INTEGER),
     );
   });
-  protected readonly packageOptions: readonly PackageInstallOption[] = this.packages.map((p) => ({
-    label: p.title ?? p.name,
-    npmPackage: p.npmPackage,
-  }));
-  protected readonly totalApiCount = DOCS_NAV_LIBRARIES.reduce(
-    (sum, lib) => sum + lib.sections.reduce((secSum, sec) => secSum + sec.items.length, 0),
-    0,
+
+  protected readonly packageOptions = computed<readonly PackageInstallOption[]>(() =>
+    this.packages().map((p) => ({
+      label: p.title ?? p.name,
+      npmPackage: p.npmPackage,
+    })),
+  );
+
+  protected readonly totalApiCount = computed(() =>
+    this.navLibraries().reduce(
+      (sum, lib) => sum + lib.sections.reduce((secSum, sec) => secSum + sec.items.length, 0),
+      0,
+    ),
   );
   protected readonly integrationCode = INTEGRATION_CODE;
   protected readonly copiedPkg = signal<string | null>(null);
@@ -216,25 +229,30 @@ export class DocsLandingComponent {
       url: '/docs',
     });
 
-    const pageData: LandingMarkdownData = {
-      kind: 'landing',
-      title: 'Documentation',
-      description:
-        'Explore the libraries, utilities, and architectural patterns that make Angular Helpers the premier choice for modern, high-performance web applications.',
-      packages: this.packages,
-      integrationTitle: 'Modular by design.',
-      integrationDescription:
-        'Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring your bundle stays small.',
-      integrationFilename: 'app.config.ts',
-      integrationCode: this.integrationCode,
-    };
-    this.docsMarkdown.register(pageData);
+    effect(() => {
+      const pageData: LandingMarkdownData = {
+        kind: 'landing',
+        title: 'Documentation',
+        description:
+          'Explore the libraries, utilities, and architectural patterns that make Angular Helpers the premier choice for modern, high-performance web applications.',
+        packages: this.packages(),
+        integrationTitle: 'Modular by design.',
+        integrationDescription:
+          'Pick only what you need. Our library is designed to be treeshakeable and lean, ensuring your bundle stays small.',
+        integrationFilename: 'app.config.ts',
+        integrationCode: this.integrationCode,
+      };
+      this.registeredPage = pageData;
+      this.docsMarkdown.register(pageData);
+    });
 
     this.destroyRef.onDestroy(() => {
       if (this.copyResetTimer) {
         clearTimeout(this.copyResetTimer);
       }
-      this.docsMarkdown.clear(pageData);
+      if (this.registeredPage) {
+        this.docsMarkdown.clear(this.registeredPage);
+      }
     });
   }
 
