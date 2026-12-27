@@ -5,7 +5,8 @@ Use this checklist whenever a new version of any published `@angular-helpers/*` 
 ## 1. Pre-Release Authoring
 
 - [ ] Review the new stable capabilities added in `CHANGELOG.md` for the released package(s).
-- [ ] Create a versioned folder under `docs/social/linkedin/<package>/v<version>/` with paired `en.md` and `es.md` drafts.
+- [ ] Audit newly published or updated secondary entry points under `libs/<package>/*/ng-package.json` (excluding `@angular-helpers/browser-web-apis/experimental`) and review the secondary entry-point coverage report printed by `pnpm run validate:social`.
+- [ ] Create a versioned folder under `docs/social/linkedin/<package>/v<version>/` (or `docs/social/linkedin/<package>/v<version>-<entry-point>/` for promoted secondary entry points) with paired `en.md` and `es.md` drafts, and add promoted flagship entry points to `REQUIRED_SECONDARY_ENTRY_POINTS` in `scripts/validate-linkedin-content.mjs`.
 - [ ] Verify every code snippet uses only stable public exports from the 9 published packages (`core`, `browser-web-apis`, `security`, `storage`, `worker-http`, `openlayers`, `yjs`, `testing`, `schematics`).
 - [ ] Confirm zero references to `@angular-helpers/browser-web-apis/experimental`.
 - [ ] Run `pnpm run generate:social-cards` to refresh spotlight PNG assets under `apps/web/public/assets/social/spotlights/` and reference each draft's PNG in the `image` frontmatter field.

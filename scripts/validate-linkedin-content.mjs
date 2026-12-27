@@ -61,25 +61,36 @@ export const EXCLUDED_SECONDARY_SUBPATHS = Object.freeze([
 export const EXCLUDED_SECONDARY_ENTRY_POINTS = Object.freeze([
   'browser-web-apis/experimental',
   'core/utils',
-  'core/state',
   'openlayers/controls',
   'openlayers/interactions',
   'openlayers/overlays',
   'openlayers/testing',
   'security/forms',
-  'security/signal-forms',
   'storage/worker',
   'testing/forms',
   'testing/router',
   'worker-http/backend',
   'worker-http/crypto',
   'worker-http/esbuild-plugin',
-  'worker-http/realtime',
   'worker-http/serializer',
   'worker-http/streams-polyfill',
   'worker-http/transport',
   'yjs/awareness',
   'yjs/indexeddb',
+]);
+
+/**
+ * Curated list of promoted flagship secondary entry points (`<pkg>/<subpath>`)
+ * that must maintain bilingual LinkedIn draft coverage.
+ */
+export const REQUIRED_SECONDARY_ENTRY_POINTS = Object.freeze([
+  'core/forms',
+  'core/router',
+  'core/rxjs-interop',
+  'core/state',
+  'openlayers/webgl',
+  'security/signal-forms',
+  'worker-http/realtime',
 ]);
 
 const CANONICAL_DOCS_BASE_URL = 'https://gaspar1992.github.io/angular-helpers/';
@@ -316,9 +327,12 @@ function resolveBlogPostPackage(frontmatter) {
   return { optedOut: false, resolvedPkg: null };
 }
 
-function matchesRoutePrefix(routePath, baseRoute) {
+function matchesRoutePrefix(routePath, baseRoute, { allowHyphenSubroute = false } = {}) {
   if (!baseRoute) return false;
-  return routePath === baseRoute || routePath.startsWith(`${baseRoute}/`);
+  if (routePath === baseRoute || routePath.startsWith(`${baseRoute}/`)) {
+    return true;
+  }
+  return allowHyphenSubroute && routePath.startsWith(`${baseRoute}-`);
 }
 
 function validateTargetRoute(
@@ -353,7 +367,7 @@ function validateTargetRoute(
   const { routePath } = siteInfo;
   if (
     matchesRoutePrefix(routePath, routes.docsLink) ||
-    matchesRoutePrefix(routePath, routes.demoLink)
+    matchesRoutePrefix(routePath, routes.demoLink, { allowHyphenSubroute: true })
   ) {
     return;
   }
@@ -878,6 +892,49 @@ export function discoverSecondaryEntryPoints({
 }
 
 /**
+ * Scans `libs/<pkg>/<subpath>/ng-package.json` across `packages` to discover all
+ * non-experimental secondary entry points (`<pkg>/<subpath>`), explicitly
+ * excluding `browser-web-apis/experimental`.
+ */
+export function discoverSecondaryNgPackages({
+  libsDir = path.resolve('libs'),
+  packages = PUBLISHED_PACKAGES,
+} = {}) {
+  if (!fs.existsSync(libsDir)) {
+    return [];
+  }
+
+  const discovered = new Set();
+
+  for (const pkg of packages) {
+    const pkgDir = path.join(libsDir, pkg);
+    if (!fs.existsSync(pkgDir)) {
+      continue;
+    }
+
+    const entries = fs.readdirSync(pkgDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      const ngPackagePath = path.join(pkgDir, entry.name, 'ng-package.json');
+      if (!fs.existsSync(ngPackagePath)) {
+        continue;
+      }
+
+      const entryPoint = `${pkg}/${entry.name}`;
+      if (entryPoint === 'browser-web-apis/experimental') {
+        continue;
+      }
+
+      discovered.add(entryPoint);
+    }
+  }
+
+  return Array.from(discovered).sort();
+}
+
+/**
  * Validates the bilingual LinkedIn content bank at `rootDir`.
  */
 export function validateContentBank({
@@ -896,14 +953,18 @@ export function validateContentBank({
   cards = CARDS,
   excludedSecondarySubpaths = EXCLUDED_SECONDARY_SUBPATHS,
   excludedSecondaryEntryPoints = EXCLUDED_SECONDARY_ENTRY_POINTS,
+  requiredSecondaryEntryPoints,
 } = {}) {
   const errors = [];
   const coveredPackages = new Set();
   const coveredSecondaryEntryPoints = new Set();
+  const dedicatedSecondaryEntryPoints = new Set();
   const packageRoutes = loadPackageRoutes(repoRoot);
   const localManifests = loadLocalPackageManifests(libsDir);
   let checkedPairs = 0;
   let checkedSnippets = 0;
+
+  const emptyCoverage = { total: 0, dedicated: [], mentioned: [], uncovered: [] };
 
   if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
     errors.push(
@@ -915,6 +976,7 @@ export function validateContentBank({
       checkedPairs,
       coveredPackages: [],
       coveredSecondaryEntryPoints: [],
+      secondaryEntryPointCoverage: emptyCoverage,
       checkedSnippets,
     };
   }
@@ -927,6 +989,7 @@ export function validateContentBank({
       checkedPairs,
       coveredPackages: [],
       coveredSecondaryEntryPoints: [],
+      secondaryEntryPointCoverage: emptyCoverage,
       checkedSnippets,
     };
   }
@@ -1026,13 +1089,41 @@ export function validateContentBank({
         fs.readFileSync(esPath, 'utf8'),
         pkgName,
       );
+      const normalizedRelFolder = relEntry.name.toLowerCase();
       for (const entryPoint of enSecondary) {
         if (esSecondary.has(entryPoint)) {
           coveredSecondaryEntryPoints.add(entryPoint);
+          const subpath = entryPoint.slice(pkgName.length + 1).toLowerCase();
+          if (normalizedRelFolder.endsWith(`-${subpath}`)) {
+            dedicatedSecondaryEntryPoints.add(entryPoint);
+          }
         }
       }
     }
   }
+
+  const allNgSecondaryEntryPoints = discoverSecondaryNgPackages({
+    libsDir,
+    packages: PUBLISHED_PACKAGES,
+  });
+  const dedicatedList = [];
+  const mentionedList = [];
+  const uncoveredList = [];
+  for (const entryPoint of allNgSecondaryEntryPoints) {
+    if (dedicatedSecondaryEntryPoints.has(entryPoint)) {
+      dedicatedList.push(entryPoint);
+    } else if (coveredSecondaryEntryPoints.has(entryPoint)) {
+      mentionedList.push(entryPoint);
+    } else {
+      uncoveredList.push(entryPoint);
+    }
+  }
+  const secondaryEntryPointCoverage = {
+    total: allNgSecondaryEntryPoints.length,
+    dedicated: dedicatedList,
+    mentioned: mentionedList,
+    uncovered: uncoveredList,
+  };
 
   if (targetPackage !== 'all') {
     if (!coveredPackages.has(targetPackage)) {
@@ -1047,13 +1138,21 @@ export function validateContentBank({
       }
     }
 
-    const requiredSecondaryEntryPoints = discoverSecondaryEntryPoints({
+    const discoveredRequired = discoverSecondaryEntryPoints({
       libsDir,
       packages: PUBLISHED_PACKAGES,
       excludedSubpaths: excludedSecondarySubpaths,
       excludedEntryPoints: excludedSecondaryEntryPoints,
     });
-    for (const entryPoint of requiredSecondaryEntryPoints) {
+    const ngSecondarySet = new Set(allNgSecondaryEntryPoints);
+    const curatedRequired =
+      requiredSecondaryEntryPoints !== undefined
+        ? requiredSecondaryEntryPoints.map((entry) => normalizePackageIdentifier(entry))
+        : REQUIRED_SECONDARY_ENTRY_POINTS.filter((entry) => ngSecondarySet.has(entry));
+    const combinedRequired = Array.from(
+      new Set([...discoveredRequired, ...curatedRequired]),
+    ).sort();
+    for (const entryPoint of combinedRequired) {
       if (!coveredSecondaryEntryPoints.has(entryPoint)) {
         errors.push(
           `Published secondary entry point "@angular-helpers/${entryPoint}" is missing bilingual LinkedIn draft coverage`,
@@ -1108,6 +1207,7 @@ export function validateContentBank({
     checkedPairs,
     coveredPackages: Array.from(coveredPackages),
     coveredSecondaryEntryPoints: Array.from(coveredSecondaryEntryPoints).sort(),
+    secondaryEntryPointCoverage,
     checkedSnippets,
   };
 }
@@ -1356,6 +1456,21 @@ if (isDirectExecution) {
     console.log(
       `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
     );
+    const cov = result.secondaryEntryPointCoverage;
+    if (cov && cov.total > 0) {
+      console.log(
+        `📊 Secondary entry-point coverage (${cov.total} non-experimental): ${cov.dedicated.length} dedicated, ${cov.mentioned.length} mentioned, ${cov.uncovered.length} uncovered`,
+      );
+      if (cov.dedicated.length > 0) {
+        console.log(`   Dedicated: ${cov.dedicated.join(', ')}`);
+      }
+      if (cov.mentioned.length > 0) {
+        console.log(`   Mentioned: ${cov.mentioned.join(', ')}`);
+      }
+      if (cov.uncovered.length > 0) {
+        console.log(`   Uncovered: ${cov.uncovered.join(', ')}`);
+      }
+    }
     process.exit(0);
   } else {
     console.error(

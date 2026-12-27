@@ -7,7 +7,9 @@ import {
   EXCLUDED_SECONDARY_ENTRY_POINTS,
   EXCLUDED_SECONDARY_SUBPATHS,
   PUBLISHED_PACKAGES,
+  REQUIRED_SECONDARY_ENTRY_POINTS,
   discoverSecondaryEntryPoints,
+  discoverSecondaryNgPackages,
   validateContentBank,
   validateNpmRegistryParity,
   validatePackageReadmes,
@@ -1487,5 +1489,202 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('accepts hyphenated demo subroutes for the matching package and rejects mismatched packages', () => {
+    const dir = createTempDir();
+    const demoUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/demo/security-signal-forms?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0-signal-forms&utm_content=en';
+    const demoUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/demo/security-signal-forms?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0-signal-forms&utm_content=es';
+
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0-signal-forms',
+      'en',
+      `${makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0-signal-forms',
+        lang: 'en',
+        targetUrl: demoUrlEn,
+      })}\nDemo: ${demoUrlEn}\n`,
+    );
+    writeDraft(
+      dir,
+      'security',
+      'v22.12.0-signal-forms',
+      'es',
+      `${makeValidDraft({
+        pkg: 'security',
+        release: 'v22.12.0-signal-forms',
+        lang: 'es',
+        targetUrl: demoUrlEs,
+      })}\nDemo: ${demoUrlEs}\n`,
+    );
+
+    const validResult = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(validResult.valid, true, `Unexpected errors: ${validResult.errors.join('; ')}`);
+
+    const mismatchDir = createTempDir();
+    writeDraft(
+      mismatchDir,
+      'storage',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'en',
+        targetUrl: demoUrlEn,
+      }),
+    );
+    writeDraft(
+      mismatchDir,
+      'storage',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl: demoUrlEs,
+      }),
+    );
+
+    const invalidResult = validateContentBank({ rootDir: mismatchDir, checkTypeScript: false });
+    assert.equal(invalidResult.valid, false);
+    assert.ok(
+      invalidResult.errors.some(
+        (e) =>
+          e.includes('/demo/security-signal-forms') &&
+          e.includes('does not match package "storage"'),
+      ),
+      `Expected mismatched hyphenated demo route error, got: ${invalidResult.errors.join('; ')}`,
+    );
+  });
+
+  it('discovers non-experimental secondary entry points from libs/<pkg>/*/ng-package.json and excludes browser-web-apis/experimental', () => {
+    const libsDir = createTempDir();
+    const createNgPkg = (pkg, subpath) => {
+      const target = path.join(libsDir, pkg, subpath);
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(
+        path.join(target, 'ng-package.json'),
+        '{"lib":{"entryFile":"src/index.ts"}}',
+      );
+    };
+
+    createNgPkg('security', 'signal-forms');
+    createNgPkg('core', 'state');
+    createNgPkg('worker-http', 'realtime');
+    createNgPkg('worker-http', 'streams-polyfill');
+    createNgPkg('browser-web-apis', 'a11y');
+    createNgPkg('browser-web-apis', 'experimental');
+
+    const discovered = discoverSecondaryNgPackages({ libsDir });
+    assert.deepEqual(discovered, [
+      'browser-web-apis/a11y',
+      'core/state',
+      'security/signal-forms',
+      'worker-http/realtime',
+      'worker-http/streams-polyfill',
+    ]);
+    assert.equal(discovered.includes('browser-web-apis/experimental'), false);
+  });
+
+  it('classifies secondary entry-point coverage as dedicated, mentioned, or uncovered and enforces requiredSecondaryEntryPoints', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    const createNgPkg = (pkg, subpath) => {
+      const target = path.join(libsDir, pkg, subpath);
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(
+        path.join(target, 'ng-package.json'),
+        '{"lib":{"entryFile":"src/index.ts"}}',
+      );
+    };
+
+    createNgPkg('core', 'state');
+    createNgPkg('security', 'signal-forms');
+    createNgPkg('worker-http', 'realtime');
+    createNgPkg('worker-http', 'streams-polyfill');
+    createNgPkg('openlayers', 'testing');
+    createNgPkg('browser-web-apis', 'experimental');
+
+    for (const pkg of PUBLISHED_PACKAGES) {
+      const extraBody =
+        pkg === 'worker-http' ? 'Mentions `@angular-helpers/worker-http/realtime`.' : '';
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'en',
+        makeValidDraft({ pkg, release: 'v22.8.0', lang: 'en', extraBody }),
+      );
+      writeDraft(
+        dir,
+        pkg,
+        'v22.8.0',
+        'es',
+        makeValidDraft({ pkg, release: 'v22.8.0', lang: 'es', extraBody }),
+      );
+    }
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-state',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-state',
+        lang: 'en',
+        extraBody: 'Dedicated post for `@angular-helpers/core/state`.',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-state',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-state',
+        lang: 'es',
+        extraBody: 'Publicación dedicada para `@angular-helpers/core/state`.',
+      }),
+    );
+
+    const missingReqResult = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      requireAllPackages: true,
+      checkTypeScript: false,
+      requiredSecondaryEntryPoints: ['core/state', 'security/signal-forms'],
+    });
+
+    assert.equal(missingReqResult.valid, false);
+    assert.ok(
+      missingReqResult.errors.some((e) => e.includes('@angular-helpers/security/signal-forms')),
+      `Expected missing required entry point error, got: ${missingReqResult.errors.join('; ')}`,
+    );
+    assert.equal(
+      missingReqResult.errors.some(
+        (e) => e.includes('openlayers/testing') || e.includes('worker-http/streams-polyfill'),
+      ),
+      false,
+      'Omitted internal/polyfill entry points must not fail validation',
+    );
+    assert.deepEqual(missingReqResult.secondaryEntryPointCoverage, {
+      total: 5,
+      dedicated: ['core/state'],
+      mentioned: ['worker-http/realtime'],
+      uncovered: ['openlayers/testing', 'security/signal-forms', 'worker-http/streams-polyfill'],
+    });
+    assert.ok(REQUIRED_SECONDARY_ENTRY_POINTS.includes('security/signal-forms'));
+    assert.ok(REQUIRED_SECONDARY_ENTRY_POINTS.includes('core/state'));
+    assert.ok(REQUIRED_SECONDARY_ENTRY_POINTS.includes('worker-http/realtime'));
   });
 });

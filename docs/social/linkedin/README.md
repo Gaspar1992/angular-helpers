@@ -12,16 +12,41 @@ Each post focuses on practical Angular 22+ code examples, architecture tradeoffs
 docs/social/linkedin/
 ├── README.md
 ├── release-checklist.md
-├── core/v22.8.0/{en,es}.md
+├── core/
+│   ├── v22.8.0/{en,es}.md
+│   ├── v22.8.0-forms/{en,es}.md
+│   ├── v22.8.0-state/{en,es}.md
+│   ├── v22.9.0-router/{en,es}.md
+│   └── v22.9.0-rxjs-interop/{en,es}.md
 ├── browser-web-apis/v22.11.0/{en,es}.md
-├── security/v22.12.0/{en,es}.md
+├── security/
+│   ├── v22.12.0/{en,es}.md
+│   └── v22.12.0-signal-forms/{en,es}.md
 ├── storage/v22.8.0/{en,es}.md
-├── worker-http/v22.8.0/{en,es}.md
-├── openlayers/v22.11.0/{en,es}.md
+├── worker-http/
+│   ├── v22.8.0/{en,es}.md
+│   └── v22.8.0-realtime/{en,es}.md
+├── openlayers/
+│   ├── v22.11.0/{en,es}.md
+│   └── v22.12.0-webgl/{en,es}.md
 ├── yjs/v22.4.0/{en,es}.md
 ├── testing/v22.4.0/{en,es}.md
-└── schematics/v1.0.0/{en,es}.md
+└── schematics/
+    ├── v1.0.0/{en,es}.md
+    └── v1.0.0-lts-migrations/{en,es}.md
 ```
+
+### Secondary Entry-Point Draft Convention
+
+When promoting a secondary entry point (`@angular-helpers/<package>/<entry-point>`), place the bilingual pair under:
+
+```text
+docs/social/linkedin/<package>/v<version>-<entry-point>/{en,es}.md
+```
+
+- Set `release: <version>-<entry-point>` in both `en.md` and `es.md` frontmatter (for example, `release: 22.12.0-signal-forms` inside `security/v22.12.0-signal-forms/`).
+- Add a dedicated spotlight card in `scripts/generate-social-code-cards.mjs` when the entry point introduces a flagship capability.
+- `pnpm run validate:social` scans `libs/<package>/*/ng-package.json` (excluding `@angular-helpers/browser-web-apis/experimental`), classifies each secondary entry point as **dedicated**, **mentioned**, or **uncovered**, prints a coverage report, and enforces `REQUIRED_SECONDARY_ENTRY_POINTS`.
 
 ---
 

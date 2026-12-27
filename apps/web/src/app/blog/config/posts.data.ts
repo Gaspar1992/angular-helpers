@@ -2,6 +2,25 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-signal-state-and-storage-sync',
+    title: 'Lightweight Deep Signal State and Storage Sync with @angular-helpers/core/state',
+    publishedAt: '2026-12-27',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'signals', 'state-management', 'zoneless', 'ssr'],
+    excerpt:
+      'Build fine-grained, readonly signal stores with signalState(), atomic updates via patchState(), DeepSignal typing, and SSR-safe persistence using withStorageSync() from @angular-helpers/core/state.',
+  },
+  {
+    slug: 'worker-http-realtime-websocket-and-sse',
+    title:
+      'Off-Main-Thread WebSockets and SSE in Angular with @angular-helpers/worker-http/realtime',
+    publishedAt: '2026-12-27',
+    readingTimeMinutes: 3,
+    tags: ['worker-http', 'angular', 'web-workers', 'websockets', 'sse', 'signals', 'performance'],
+    excerpt:
+      'Move high-frequency WebSocket and Server-Sent Events streams into a Web Worker with attachRealtimeWorker(), WorkerWebSocketClient, and WorkerSseClient from @angular-helpers/worker-http/realtime.',
+  },
+  {
     slug: 'core-forms-reactive-signal-bridges',
     title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms',
     publishedAt: '2026-12-25',
