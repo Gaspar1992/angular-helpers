@@ -201,4 +201,57 @@ describe('ApiExplorerComponent', () => {
     expect(fixture.componentInstance.filteredEntries().length).toBe(0);
     expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeTruthy();
   });
+
+  it('uses 2-column laptop grid (xl:grid-cols-3), non-truncating card titles/subtitles, and 2-line descriptions', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const grid = el.querySelector('[data-testid="api-explorer-grid"]') as HTMLElement;
+    expect(grid).toBeTruthy();
+    expect(grid.classList.contains('grid-cols-1')).toBe(true);
+    expect(grid.classList.contains('md:grid-cols-2')).toBe(true);
+    expect(grid.classList.contains('xl:grid-cols-3')).toBe(true);
+    expect(grid.classList.contains('lg:grid-cols-3')).toBe(false);
+
+    const firstCard = grid.querySelector('a') as HTMLElement;
+    expect(firstCard).toBeTruthy();
+
+    const title = firstCard.querySelector('h2') as HTMLElement;
+    expect(title.classList.contains('break-words')).toBe(true);
+    expect(title.classList.contains('truncate')).toBe(false);
+
+    const subtitle = firstCard.querySelector('div.font-mono') as HTMLElement;
+    expect(subtitle.classList.contains('flex-wrap')).toBe(true);
+    expect(subtitle.classList.contains('truncate')).toBe(false);
+
+    const description = firstCard.querySelector('p') as HTMLElement;
+    expect(description.classList.contains('line-clamp-2')).toBe(true);
+    expect(description.classList.contains('truncate')).toBe(false);
+  });
+
+  it('renders package filter chips as a mobile horizontal scroll strip with per-package API counts', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const pkgGroup = el.querySelector('[aria-label="Filter APIs by package"]') as HTMLElement;
+    expect(pkgGroup).toBeTruthy();
+    expect(pkgGroup.classList.contains('flex-nowrap')).toBe(true);
+    expect(pkgGroup.classList.contains('overflow-x-auto')).toBe(true);
+    expect(pkgGroup.classList.contains('no-scrollbar')).toBe(true);
+    expect(pkgGroup.classList.contains('sm:flex-wrap')).toBe(true);
+
+    const chipButtons = Array.from(pkgGroup.querySelectorAll('button'));
+    expect(chipButtons.length).toBe(10);
+    expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
+
+    const allBtn = el.querySelector('[data-testid="api-pkg-all"]') as HTMLButtonElement;
+    expect(allBtn.textContent).toContain(String(totalV22Apis));
+
+    for (const pkg of fixture.componentInstance.packageOptions()) {
+      const btn = el.querySelector(`[data-testid="api-pkg-${pkg.id}"]`) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      expect(btn.textContent).toContain(pkg.label);
+      expect(btn.textContent).toContain(String(pkg.count));
+    }
+  });
 });
