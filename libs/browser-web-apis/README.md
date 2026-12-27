@@ -65,6 +65,15 @@ export const appConfig = {
 | `injectNetworkInformation()`                          | **Connectivity**  | Online state, `effectiveType`, `downlink`, and `saveData` signals.                                 |
 | `injectGeolocation()` / `injectGeolocationResource()` | **Location**      | Signal and `resource()` wrappers for Geolocation API.                                              |
 | `injectMediaQuery()` / `injectBreakpoints()`          | **Responsive**    | Reactive CSS media query and breakpoint signals.                                                   |
+| `@angular-helpers/browser-web-apis/common`            | **Common**        | Shared base classes, `PermissionsService`, logger tokens, and common types.                        |
+| `@angular-helpers/browser-web-apis/dom`               | **DOM**           | Click-outside, active element, viewport, breakpoints, scroll, mouse, and keyboard signal helpers.  |
+| `@angular-helpers/browser-web-apis/observers`         | **Observers**     | `IntersectionObserver`, `ResizeObserver`, `MutationObserver`, and `PerformanceObserver` helpers.   |
+| `@angular-helpers/browser-web-apis/sensors`           | **Sensors**       | Geolocation, battery, orientation, motion, gamepad, network, wake lock, and page visibility APIs.  |
+| `@angular-helpers/browser-web-apis/media`             | **Media**         | Camera, media devices, recorder, Web Audio, speech synthesis, and speech recognition helpers.      |
+| `@angular-helpers/browser-web-apis/clipboard`         | **Clipboard**     | Clipboard, share, notifications, fullscreen, vibration, file system, storage, locks, compression.  |
+| `@angular-helpers/browser-web-apis/realtime`          | **Realtime**      | WebSocket, WebTransport, Server-Sent Events, BroadcastChannel, and Web Worker helpers.             |
+| `@angular-helpers/browser-web-apis/hardware`          | **Hardware**      | Web Bluetooth, Web Serial, and Web HID API services and providers.                                 |
+| `@angular-helpers/browser-web-apis/router`            | **Router**        | Permission route guards decoupled from the root entry point.                                       |
 | `@angular-helpers/browser-web-apis/a11y`              | **Accessibility** | `LiveAnnouncerService` for WCAG-compliant ARIA live region announcements (`polite` / `assertive`). |
 | `@angular-helpers/browser-web-apis/experimental`      | **Experimental**  | Web Locks, Storage Manager, Compression Streams, and emerging APIs.                                |
 
