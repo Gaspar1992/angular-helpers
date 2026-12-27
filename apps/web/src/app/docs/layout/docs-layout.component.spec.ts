@@ -58,6 +58,7 @@ describe('DocsLayoutComponent', () => {
 
     mockVersionService = {
       version: signal('v22'),
+      versionQueryParams: signal<Record<string, string> | null>(null),
       setVersion: vi.fn(),
     };
 
@@ -153,6 +154,42 @@ describe('DocsLayoutComponent', () => {
     expect(
       overviewSiteFooter?.querySelectorAll('nav[aria-label="Footer navigation"] a'),
     ).toHaveLength(7);
+  });
+
+  it('should render the Guide section above Packages and highlight active guide links with breadcrumb on /docs/getting-started', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(new NavigationEnd(1, '/docs/getting-started', '/docs/getting-started'));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const asideNavs = Array.from(el.querySelectorAll('aside nav'));
+    expect(asideNavs.map((n) => n.getAttribute('aria-label'))).toEqual(['Guide', 'Packages']);
+
+    const guideLinks = Array.from(asideNavs[0].querySelectorAll('a'));
+    expect(guideLinks.length).toBe(4);
+    expect(guideLinks[0].getAttribute('aria-current')).toBe('page');
+    expect(guideLinks[1].getAttribute('aria-current')).toBeNull();
+
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(breadcrumb?.textContent).toContain('Getting Started');
+    expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
+      'Getting Started',
+    );
+
+    routerEvents$.next(
+      new NavigationEnd(
+        2,
+        '/docs/getting-started#compatibility',
+        '/docs/getting-started#compatibility',
+      ),
+    );
+    fixture.detectChanges();
+
+    const updatedGuideLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
+    expect(updatedGuideLinks[0].getAttribute('aria-current')).toBeNull();
+    expect(updatedGuideLinks[1].getAttribute('aria-current')).toBe('page');
   });
 
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
@@ -823,25 +860,123 @@ describe('DocsLayoutComponent', () => {
     expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
   });
 
-  it('renders API Explorer link in root sidebar and shows API Explorer breadcrumb on /docs/api', async () => {
+  it('renders API Explorer link persistently across package and root routes, stacks cleanly above quick-filter, and syncs package switcher on /docs/api', async () => {
     const { NavigationEnd } = await import('@angular/router');
     fixture.detectChanges();
 
-    routerEvents$.next(new NavigationEnd(1, '/docs/api', '/docs/api'));
-    fixture.detectChanges();
-
     const el = fixture.nativeElement as HTMLElement;
-    const explorerLink = el.querySelector(
-      '[data-testid="sidebar-api-explorer-link"]',
-    ) as HTMLAnchorElement | null;
-    expect(explorerLink).toBeTruthy();
-    expect(explorerLink?.textContent).toContain('API Explorer');
+
+    // On /docs/core (package route), API Explorer link is visible directly below switcher header with no duplicates
+    const coreLinks = el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]');
+    expect(coreLinks.length).toBe(1);
+    const explorerLink = coreLinks[0] as HTMLAnchorElement;
+    expect(explorerLink.textContent).toContain('API Explorer');
+
+    const explorerWrapper = explorerLink.parentElement as HTMLElement;
+    expect(explorerWrapper.className).toContain('sticky');
+    expect(explorerWrapper.className).toContain('top-[57px]');
+    expect(explorerWrapper.className).toContain('h-[52px]');
+
+    // Package quick-filter container is offset below switcher header (57px) + API Explorer row (52px) = 109px
+    const quickFilterInput = el.querySelector(
+      '[data-testid="sidebar-quick-filter"]',
+    ) as HTMLInputElement;
+    const quickFilterStickyContainer = quickFilterInput.closest('.sticky') as HTMLElement;
+    expect(quickFilterStickyContainer).toBeTruthy();
+    expect(quickFilterStickyContainer.className).toContain('top-[109px]');
+
+    // Clicking the persistent link closes the mobile sidebar drawer
+    fixture.componentInstance.toggleSidebar();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarOpen()).toBe(true);
+    explorerLink.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarOpen()).toBe(false);
+
+    // On /docs (root catalog), still exactly one API Explorer link (no duplicate in @else branch)
+    routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+
+    // On /docs/api, breadcrumb and package switcher trigger both reflect API Explorer
+    routerEvents$.next(new NavigationEnd(2, '/docs/api', '/docs/api'));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+
+    const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('API Explorer');
 
     const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
     expect(breadcrumb?.textContent).toContain('API Explorer');
     expect(breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
       'API Explorer',
     );
+  });
+
+  it('preserves active version query param and sets aria-current="page" when navigating to /docs/api via sidebar link', async () => {
+    const { Component } = await import('@angular/core');
+    const { provideLocationMocks } = await import('@angular/common/testing');
+    const { provideRouter, RouterOutlet, withComponentInputBinding } =
+      await import('@angular/router');
+    const { DOCS_ROUTES } = await import('../docs.routes');
+
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class TestHostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideRouter([{ path: 'docs', children: DOCS_ROUTES }], withComponentInputBinding()),
+        provideLocationMocks(),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            bookmarkedItems: signal([]),
+            historyItems: signal([]),
+            isBookmarked: vi.fn().mockReturnValue(false),
+            toggleBookmark: vi.fn(),
+            recordVisit: vi.fn(),
+          },
+        },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            location: { href: 'http://localhost/docs/core?v=21' },
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const hostFixture = TestBed.createComponent(TestHostComponent);
+    router.initialNavigation();
+
+    await router.navigateByUrl('/docs/core?v=21');
+    hostFixture.detectChanges();
+
+    const explorerLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="sidebar-api-explorer-link"]',
+    ) as HTMLAnchorElement;
+    expect(explorerLink).toBeTruthy();
+    expect(explorerLink.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(explorerLink.getAttribute('aria-current')).toBeNull();
+
+    await router.navigateByUrl('/docs/api?v=21');
+    hostFixture.detectChanges();
+
+    expect(explorerLink.getAttribute('aria-current')).toBe('page');
+    const switcherTrigger = hostFixture.nativeElement.querySelector(
+      '#package-switcher-trigger',
+    ) as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('API Explorer');
+
+    hostFixture.destroy();
   });
 
   it('filters package sidebar by query, FN, and EXP toggles, hides empty sections, and resets on clear or package switch', async () => {
@@ -914,7 +1049,7 @@ describe('DocsLayoutComponent', () => {
     expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
   });
 
-  it('should align mobile sidebar drawer with --app-header-offset across sub-640px, banner-visible, and banner-dismissed states', () => {
+  it('should align mobile sidebar drawer with --ah-nav-height across sub-640px, banner-visible, and banner-dismissed states', () => {
     const mockMql = {
       matches: false,
       addEventListener: vi.fn(),
@@ -948,25 +1083,26 @@ describe('DocsLayoutComponent', () => {
     const aside = el.querySelector('aside') as HTMLElement;
     expect(aside).toBeTruthy();
 
-    // Uses dynamic --app-header-offset with 56px fallback (eliminates sub-640px 52px navbar overlap)
+    // Uses --ah-nav-height with 56px fallback so the drawer stays flush under the sticky navbar
     expect(aside.className).toContain('fixed');
-    expect(aside.className).toContain('top-[var(--app-header-offset,56px)]');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
+    expect(aside.className).not.toContain('top-[var(--app-header-offset,56px)]');
     expect(aside.className).not.toContain('top-[52px]');
     expect(aside.className).toContain('lg:sticky');
     expect(aside.className).toContain('lg:top-0');
 
-    // Banner visible -> --app-header-offset reflects combined nav + banner height
-    document.documentElement.style.setProperty('--app-header-offset', '104px');
+    // Banner visible -> --app-header-offset increases for shell height while drawer stays anchored to --ah-nav-height
+    document.documentElement.style.setProperty('--app-header-offset', '171px');
     mobileFixture.componentInstance.toggleSidebar();
     mobileFixture.detectChanges();
     expect(aside.getAttribute('role')).toBe('dialog');
     expect(aside.className).toContain('left-0');
-    expect(document.documentElement.style.getPropertyValue('--app-header-offset')).toBe('104px');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
 
-    // Banner dismissed -> --app-header-offset shrinks to 56px navbar height
+    // Banner dismissed -> --app-header-offset shrinks to 56px navbar height and drawer remains anchored to --ah-nav-height
     document.documentElement.style.setProperty('--app-header-offset', '56px');
     mobileFixture.detectChanges();
-    expect(document.documentElement.style.getPropertyValue('--app-header-offset')).toBe('56px');
+    expect(aside.className).toContain('top-[var(--ah-nav-height,56px)]');
 
     document.documentElement.style.removeProperty('--app-header-offset');
   });
@@ -1086,5 +1222,221 @@ describe('DocsLayoutComponent', () => {
     ).toBeUndefined();
 
     hostFixture.destroy();
+  });
+
+  it('scopes all cross-route navigation links to ?v= only and strips route-local query params', async () => {
+    const { Component } = await import('@angular/core');
+    const { provideLocationMocks } = await import('@angular/common/testing');
+    const { provideRouter, RouterOutlet, withComponentInputBinding } =
+      await import('@angular/router');
+    const { DOCS_ROUTES } = await import('../docs.routes');
+
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class TestHostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideRouter([{ path: 'docs', children: DOCS_ROUTES }], withComponentInputBinding()),
+        provideLocationMocks(),
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            bookmarkedItems: signal([
+              { route: '/docs/core/inject-platform', label: 'injectPlatform' },
+            ]),
+            historyItems: signal([]),
+            isBookmarked: vi.fn().mockReturnValue(false),
+            toggleBookmark: vi.fn(),
+            recordVisit: vi.fn(),
+          },
+        },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        {
+          provide: WINDOW,
+          useValue: {
+            document: { querySelectorAll: vi.fn().mockReturnValue([]) },
+            location: { href: 'http://localhost/docs/core/inject-platform' },
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const hostFixture = TestBed.createComponent(TestHostComponent);
+    router.initialNavigation();
+
+    // 1. Service detail route with route-local params + explicit ?v=21
+    await router.navigateByUrl(
+      '/docs/core/inject-platform?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+    hostFixture.detectChanges();
+
+    const el = hostFixture.nativeElement as HTMLElement;
+    const overviewLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] > a',
+    );
+    const sidebarItemLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] ul a',
+    );
+    const bookmarkLink = el.querySelector<HTMLAnchorElement>('#sidebar-bookmarks a');
+    const breadcrumbLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Breadcrumb"] a'),
+    );
+    const prevNextLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('footer .grid a'));
+
+    expect(overviewLink?.getAttribute('href')).toBe('/docs/core?v=21');
+    expect(sidebarItemLink?.getAttribute('href')).toMatch(/^\/docs\/core\/[^?]+\?v=21$/);
+    expect(bookmarkLink?.getAttribute('href')).toBe('/docs/core/inject-platform?v=21');
+    expect(breadcrumbLinks.map((a) => a.getAttribute('href'))).toEqual([
+      '/docs?v=21',
+      '/docs/core?v=21',
+    ]);
+    expect(prevNextLinks.length).toBeGreaterThan(0);
+    for (const link of prevNextLinks) {
+      expect(link.getAttribute('href')).toMatch(/\?v=21$/);
+      expect(link.getAttribute('href')).not.toContain('tab=');
+      expect(link.getAttribute('href')).not.toContain('variant=');
+      expect(link.getAttribute('href')).not.toContain('q=');
+    }
+
+    // 2. Root catalog / API Explorer route with filter params + explicit ?v=21
+    await router.navigateByUrl('/docs/api?q=signal&pkg=core&fn=1&exp=1&sort=name&v=21');
+    hostFixture.detectChanges();
+
+    const apiExplorerSidebarLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="sidebar-api-explorer-link"]',
+    );
+    const rootPkgLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('aside nav[aria-label="Packages"] > a'),
+    );
+    const rootBookmarkLink = el.querySelector<HTMLAnchorElement>('#sidebar-bookmarks a');
+
+    expect(apiExplorerSidebarLink?.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(rootPkgLinks.length).toBeGreaterThan(0);
+    for (const link of rootPkgLinks) {
+      expect(link.getAttribute('href')).toMatch(/^\/docs\/[^?]+\?v=21$/);
+    }
+    expect(rootBookmarkLink?.getAttribute('href')).toBe('/docs/core/inject-platform?v=21');
+
+    // 3. Same routes without ?v= produce clean URLs with no query string
+    await router.navigateByUrl(
+      '/docs/core/signal-state?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name',
+    );
+    hostFixture.detectChanges();
+
+    const cleanOverview = el.querySelector<HTMLAnchorElement>(
+      'aside nav[aria-label="Documentation sections"] > a',
+    );
+    const cleanBreadcrumbs = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Breadcrumb"] a'),
+    );
+    const cleanPrevNext = Array.from(el.querySelectorAll<HTMLAnchorElement>('footer .grid a'));
+
+    expect(cleanOverview?.getAttribute('href')).toBe('/docs/core');
+    expect(cleanBreadcrumbs.map((a) => a.getAttribute('href'))).toEqual(['/docs', '/docs/core']);
+    for (const link of cleanPrevNext) {
+      expect(link.getAttribute('href')).not.toContain('?');
+    }
+
+    hostFixture.destroy();
+  });
+
+  it('skips sidebar DOM scans, getBoundingClientRect reads, and DocsHistoryService updates on query-only NavigationEnd updates for bookmarked /docs/api', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    const { effect } = await import('@angular/core');
+    localStorage.clear();
+
+    const querySelectorAllSpy = vi.fn().mockReturnValue([]);
+    const getBoundingClientRectSpy = vi.fn(() => ({ top: 0, bottom: 300, height: 300 }));
+    const mockWindow = {
+      document: {
+        querySelectorAll: querySelectorAllSpy,
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      localStorage: window.localStorage,
+    };
+
+    mockRouter.url = '/docs/api';
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsLayoutComponent],
+      providers: [
+        { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: mockActivatedRoute },
+        DocsHistoryService,
+        { provide: DocsVersionService, useValue: mockVersionService },
+        { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+        { provide: WINDOW, useValue: mockWindow },
+      ],
+    });
+
+    const historyService = TestBed.inject(DocsHistoryService);
+    historyService.toggleBookmark('/docs/api');
+    historyService.addToHistory('/docs/api');
+
+    let historyUpdates = 0;
+    const historyEffectRef = TestBed.runInInjectionContext(() =>
+      effect(() => {
+        historyService.history();
+        historyUpdates++;
+      }),
+    );
+
+    const apiFixture = TestBed.createComponent(DocsLayoutComponent);
+    apiFixture.detectChanges();
+    await Promise.resolve();
+
+    const sidebarEl = apiFixture.nativeElement.querySelector('aside') as HTMLElement;
+    expect(sidebarEl).toBeTruthy();
+    const bookmarkedLink = sidebarEl.querySelector('#sidebar-bookmarks a') as HTMLElement;
+    expect(bookmarkedLink).toBeTruthy();
+    bookmarkedLink.classList.add('active');
+    sidebarEl.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof sidebarEl.getBoundingClientRect;
+    bookmarkedLink.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof bookmarkedLink.getBoundingClientRect;
+    querySelectorAllSpy.mockReturnValue([sidebarEl]);
+
+    // Reset counters after initial load settles
+    querySelectorAllSpy.mockClear();
+    getBoundingClientRectSpy.mockClear();
+    const historyUpdatesAfterInit = historyUpdates;
+
+    // Emit query-only NavigationEnd updates on /docs/api
+    for (const q of ['v', 'vi', 'vis', 'visibility']) {
+      routerEvents$.next(new NavigationEnd(1, `/docs/api?q=${q}`, `/docs/api?q=${q}`));
+      apiFixture.detectChanges();
+      await Promise.resolve();
+    }
+
+    expect(querySelectorAllSpy).not.toHaveBeenCalled();
+    expect(getBoundingClientRectSpy).not.toHaveBeenCalled();
+    expect(historyUpdates).toBe(historyUpdatesAfterInit);
+
+    // Navigating to a different docs path still triggers sidebar scan and history update
+    routerEvents$.next(new NavigationEnd(2, '/docs/core', '/docs/core'));
+    apiFixture.detectChanges();
+    const activeLinkAfterNav = apiFixture.nativeElement.querySelector(
+      'aside #sidebar-bookmarks a',
+    ) as HTMLElement;
+    activeLinkAfterNav.classList.add('active');
+    activeLinkAfterNav.getBoundingClientRect =
+      getBoundingClientRectSpy as unknown as typeof activeLinkAfterNav.getBoundingClientRect;
+    await Promise.resolve();
+
+    expect(querySelectorAllSpy).toHaveBeenCalledWith('aside');
+    expect(getBoundingClientRectSpy).toHaveBeenCalled();
+    expect(historyUpdates).toBe(historyUpdatesAfterInit + 1);
+    expect(historyService.history()[0]).toBe('/docs/core');
+
+    historyEffectRef.destroy();
+    apiFixture.destroy();
   });
 });
