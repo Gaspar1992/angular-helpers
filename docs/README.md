@@ -21,6 +21,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 ## Subdirectories
 
 - [Design Proposals](design-proposals/) — RFCs and architectural proposals.
+  - [`@angular-helpers/ai` (Prompt API + WebMCP)](design-proposals/ai-package-prompt-api-webmcp.md) — Architectural proposal unifying Chrome Prompt API, fallback providers, and Angular 22 WebMCP.
 - [Research](research/) — Technical spikes and benchmarks.
 
 ## Package READMEs
