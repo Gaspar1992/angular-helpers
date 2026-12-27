@@ -683,7 +683,7 @@ export function resolveDocsDemo(
   }
 
   const sectionMap = SECTION_DEMO_LOADER_MAPS[section];
-  const load = sectionMap[serviceId];
+  const load = sectionMap?.[serviceId];
   return load ? { id: serviceId, section, load } : null;
 }
 

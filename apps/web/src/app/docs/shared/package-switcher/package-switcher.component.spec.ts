@@ -89,7 +89,7 @@ describe('PackageSwitcherComponent', () => {
   });
 
   it('should display API Explorer as active option with checkmark when isApiExplorer is true', () => {
-    setup(null, true);
+    setup(null, null, true);
 
     const trigger = fixture.nativeElement.querySelector(
       'button[role="combobox"]',
@@ -110,7 +110,7 @@ describe('PackageSwitcherComponent', () => {
     expect(explorerOption.textContent).toContain('✓');
   });
 
-  it('should navigate to /docs/api with queryParamsHandling merge when API Explorer option is clicked', () => {
+  it('should navigate to /docs/api with versionQueryParams when API Explorer option is clicked', () => {
     setup(DOCS_NAV_LIBRARIES[0]);
     const navigateSpy = vi.fn();
     fixture.componentInstance.navigate.subscribe(navigateSpy);
@@ -128,7 +128,7 @@ describe('PackageSwitcherComponent', () => {
     fixture.detectChanges();
 
     expect(navigateMock).toHaveBeenCalledWith(['/docs/api'], {
-      queryParamsHandling: 'merge',
+      queryParams: null,
     });
     expect(navigateSpy).toHaveBeenCalledOnce();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

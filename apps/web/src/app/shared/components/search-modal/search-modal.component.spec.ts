@@ -621,8 +621,8 @@ describe('SearchModalComponent', () => {
     ) as HTMLAnchorElement;
     expect(footerApiLink.getAttribute('href')).toBe('/docs/api?v=21');
 
-    const footerDocsLink = Array.from(el.querySelectorAll<HTMLAnchorElement>('a')).find(
-      (a) => a.textContent?.trim() === 'Full Documentation',
+    const footerDocsLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="search-modal-full-docs-link"]',
     );
     expect(footerDocsLink?.getAttribute('href')).toBe('/docs?v=21');
 

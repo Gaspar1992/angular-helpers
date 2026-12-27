@@ -104,7 +104,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         >
           <a
             routerLink="/docs/api"
-            queryParamsHandling="merge"
+            [queryParams]="versionQueryParams()"
             routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
             ariaCurrentWhenActive="page"
             [routerLinkActiveOptions]="{ exact: true }"
