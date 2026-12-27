@@ -317,6 +317,48 @@ test.describe('Accessibility Audits (Axe Core / WCAG 2.2 AA & Best Practices)', 
     await expect(menuTrigger).toBeFocused();
   });
 
+  test('hovered demo dropdown dismisses on Escape without moving focus, and closes on Tab and outside click', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/demo/browser-apis');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    const outsideControl = page.getByTestId('demo-contextual-docs');
+    await expect(outsideControl).toBeVisible();
+    await outsideControl.focus();
+    await expect(outsideControl).toBeFocused();
+
+    const menuTrigger = page.locator('app-demo-layout button[aria-haspopup="menu"]').first();
+    const dropdown = page.locator('app-demo-layout .demo-dropdown');
+    await expect(menuTrigger).toBeVisible();
+
+    // Hover opens dropdown without moving focus; Escape dismisses while pointer stays still
+    await menuTrigger.hover();
+    await expect(menuTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(dropdown).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dropdown).toBeHidden();
+    await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(outsideControl).toBeFocused();
+
+    // Tab dismisses keyboard-opened dropdown
+    await menuTrigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(dropdown).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(dropdown).toBeHidden();
+    await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Outside click dismisses click-opened dropdown
+    await menuTrigger.click();
+    await expect(dropdown).toBeVisible();
+    await page.getByRole('heading', { level: 1 }).first().click();
+    await expect(dropdown).toBeHidden();
+    await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('storage demo should maintain continuous heading hierarchy across all tabs', async ({
     page,
   }) => {

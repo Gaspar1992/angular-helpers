@@ -122,6 +122,123 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('dismisses hover-opened dropdown on document Escape without moving focus from an outside element', () => {
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const trigger = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+    const wrapper = trigger.parentElement as HTMLElement;
+    const outsideLink = host.querySelector(
+      '[data-testid="demo-contextual-docs"]',
+    ) as HTMLAnchorElement;
+    expect(outsideLink).toBeTruthy();
+
+    outsideLink.focus();
+    expect(document.activeElement).toBe(outsideLink);
+
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('.demo-dropdown')).toBeTruthy();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.demo-dropdown')).toBeNull();
+    expect(document.activeElement).toBe(outsideLink);
+  });
+
+  it('dismisses open dropdown on Tab, focusout to outside control, and outside click', () => {
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const trigger = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+    const wrapper = trigger.parentElement as HTMLElement;
+    const outsideLink = host.querySelector(
+      '[data-testid="demo-contextual-docs"]',
+    ) as HTMLAnchorElement;
+
+    // Tab dismisses without preventing default
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    const firstMenuItem = host.querySelector('[role="menu"] [role="menuitem"]') as HTMLElement;
+    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    firstMenuItem.dispatchEvent(tabEvent);
+    fixture.detectChanges();
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.demo-dropdown')).toBeNull();
+
+    // focusout to inside or null keeps dropdown open; focusout to outside closes it
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    wrapper.dispatchEvent(new FocusEvent('focusout', { relatedTarget: trigger, bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    wrapper.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null, bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    wrapper.dispatchEvent(
+      new FocusEvent('focusout', { relatedTarget: outsideLink, bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.demo-dropdown')).toBeNull();
+
+    // Outside click dismisses open dropdown
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.demo-dropdown')).toBeNull();
+  });
+
+  it('cancels queued mouseleave close timeout on Escape so a newly opened dropdown stays open', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const triggers = Array.from(
+      host.querySelectorAll('button[aria-haspopup="menu"]'),
+    ) as HTMLButtonElement[];
+    expect(triggers.length).toBeGreaterThanOrEqual(2);
+
+    const firstWrapper = triggers[0].parentElement as HTMLElement;
+    const secondWrapper = triggers[1].parentElement as HTMLElement;
+
+    firstWrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(triggers[0].getAttribute('aria-expanded')).toBe('true');
+
+    firstWrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(triggers[0].getAttribute('aria-expanded')).toBe('false');
+
+    secondWrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(triggers[1].getAttribute('aria-expanded')).toBe('true');
+
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+    expect(triggers[1].getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('renders slim desktop subnav without duplicate logo and with contextual Docs and Install actions', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();

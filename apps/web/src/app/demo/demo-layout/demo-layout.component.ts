@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   ElementRef,
   Injector,
   afterNextRender,
@@ -14,6 +15,10 @@ import { filter, map } from 'rxjs';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import {
+  PopupDismissDirective,
+  type PopupDismissEvent,
+} from '../../shared/directives/popup-dismiss.directive';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
@@ -98,6 +103,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     PackageIconComponent,
     DialogFocusTrapDirective,
     WidgetErrorFallbackComponent,
+    PopupDismissDirective,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
@@ -125,11 +131,14 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               @if (group.items) {
                 <!-- Dropdown Group -->
                 <div
+                  #dropdownWrapper
                   class="relative"
                   tabindex="-1"
+                  [appPopupDismiss]="dropdownOpen() === group.label"
+                  [restoreFocusOnEscape]="false"
+                  (popupDismiss)="onDropdownDismiss($event, dropdownWrapper, menuTrigger)"
                   (mouseenter)="openDropdown(group.label)"
                   (mouseleave)="scheduleClose(group.label)"
-                  (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
                 >
                   <button
                     #menuTrigger
@@ -971,6 +980,7 @@ export class DemoLayoutComponent {
   protected readonly installPopoverSource = signal<'desktop' | 'mobile' | null>(null);
 
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly activeMenu = viewChild(RovingFocusDirective);
@@ -1071,10 +1081,14 @@ export class DemoLayoutComponent {
     );
   }
 
-  protected closeMenuAndRestoreFocus(trigger: HTMLButtonElement): void {
-    if (this.dropdownOpen() !== null) {
-      this.cancelClose();
-      this.dropdownOpen.set(null);
+  protected onDropdownDismiss(
+    event: PopupDismissEvent,
+    wrapper: HTMLElement,
+    trigger: HTMLButtonElement,
+  ): void {
+    this.cancelClose();
+    this.dropdownOpen.set(null);
+    if (event.reason === 'escape' && wrapper.contains(this.document.activeElement)) {
       trigger.focus();
     }
   }
@@ -1171,6 +1185,11 @@ export class DemoLayoutComponent {
     }
     if (this.mobileSheetOpen()) {
       this.closeMobileSheet();
+      return;
+    }
+    if (this.dropdownOpen() !== null) {
+      this.cancelClose();
+      this.dropdownOpen.set(null);
     }
   }
 }
