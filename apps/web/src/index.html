@@ -111,6 +111,20 @@
     <link rel="icon" type="image/svg+xml" href="icon.svg?v=2" />
     <link rel="icon" type="image/png" sizes="512x512" href="icon.png?v=2" />
     <link rel="apple-touch-icon" href="icon.png?v=2" />
+
+    <!-- Privacy-first, cookie-free analytics (manual SPA pageviews via AnalyticsService) -->
+    <script
+      defer
+      data-domain="gaspar1992.github.io"
+      src="https://plausible.io/js/script.manual.js"
+    ></script>
+    <script>
+      window.plausible =
+        window.plausible ||
+        function () {
+          (window.plausible.q = window.plausible.q || []).push(arguments);
+        };
+    </script>
   </head>
   <body>
     <app-root></app-root>

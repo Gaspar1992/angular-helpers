@@ -44,7 +44,9 @@ describe('DOCS_ROUTES and docsDetailTitleResolver', () => {
       expect(route.title).toBe(docsDetailTitleResolver);
     }
 
-    expect(overviewRoutes.length).toBe(11);
+    expect(overviewRoutes.length).toBe(12);
+    expect(overviewRoutes.some((route) => route.path === 'getting-started')).toBe(true);
+    expect(overviewRoutes.some((route) => route.path === 'api')).toBe(true);
     for (const route of overviewRoutes) {
       expect(typeof route.title).toBe('string');
     }
