@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { JwtService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../../security/security.snippets';
 import { SecurityDemoLogService } from '../../security/shared/security-demo-log.service';
 
 @Component({
   selector: 'app-security-jwt-card',
-  imports: [FormsModule, DemoCardComponent, DemoFieldComponent],
+  imports: [FormsModule, DemoCardComponent, DemoFieldComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card" data-testid="jwt-card">
@@ -59,14 +60,12 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
           </div>
         </div>
       }
-      @if (jwtError(); as err) {
-        <div
-          class="mt-6 p-5 bg-error/10 rounded-2xl border border-error/20 flex items-center gap-3 text-xs text-error font-black"
-          data-testid="jwt-error"
-        >
-          <span class="text-2xl">⚠️</span> {{ err }}
-        </div>
-      }
+      <app-demo-status-banner
+        [class.mt-6]="!!jwtError()"
+        tone="error"
+        [message]="jwtError() ?? ''"
+        testId="jwt-error"
+      />
     </app-demo-card>
   `,
 })

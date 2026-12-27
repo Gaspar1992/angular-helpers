@@ -1,13 +1,17 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SecureStorageService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import {
+  DemoStatusBannerComponent,
+  type DemoBannerTone,
+} from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 
 @Component({
   selector: 'app-security-secure-storage-card',
-  imports: [FormsModule, DemoCardComponent],
+  imports: [FormsModule, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -62,15 +66,11 @@ import { SecurityDemoLogService } from '../shared/security-demo-log.service';
             Clear All
           </button>
         </div>
-        @if (storageResult(); as result) {
-          <div
-            class="svc-result animate-in fade-in duration-300 font-black text-sm"
-            [class.text-success]="result.startsWith('✅')"
-            [class.text-error]="result.startsWith('❌')"
-          >
-            {{ result }}
-          </div>
-        }
+        <app-demo-status-banner
+          [tone]="storageStatus()?.tone ?? 'info'"
+          [message]="storageStatus()?.message ?? ''"
+          testId="secure-storage-status-banner"
+        />
       </div>
     </app-demo-card>
   `,
@@ -82,16 +82,23 @@ export class SecureStorageCardComponent {
 
   readonly storageKey = signal('user_preferences');
   readonly storageValue = signal('{"theme": "dark", "notifications": true}');
-  readonly storageResult = signal<string | null>(null);
+  readonly storageStatus = signal<{ tone: DemoBannerTone; message: string } | null>(null);
+  readonly storageResult = computed(() => this.storageStatus()?.message ?? null);
 
   async storeData(): Promise<void> {
     try {
       const value: unknown = JSON.parse(this.storageValue());
       await this.storageService.set(this.storageKey(), value);
-      this.storageResult.set(`✅ Stored encrypted value for key: ${this.storageKey()}`);
+      this.storageStatus.set({
+        tone: 'success',
+        message: `Stored encrypted value for key: ${this.storageKey()}`,
+      });
       this.logService?.log('Storage', `Encrypted and saved key: ${this.storageKey()}`, 'success');
     } catch {
-      this.storageResult.set('❌ Invalid JSON value');
+      this.storageStatus.set({
+        tone: 'error',
+        message: 'Invalid JSON value',
+      });
       this.logService?.log('Storage', 'Failed to store: Invalid JSON format', 'error');
     }
   }
@@ -99,14 +106,20 @@ export class SecureStorageCardComponent {
   async retrieveData(): Promise<void> {
     const data = await this.storageService.get<unknown>(this.storageKey());
     if (data !== null) {
-      this.storageResult.set(`✅ Retrieved: ${JSON.stringify(data)}`);
+      this.storageStatus.set({
+        tone: 'success',
+        message: `Retrieved: ${JSON.stringify(data)}`,
+      });
       this.logService?.log(
         'Storage',
         `Successfully decrypted data for: ${this.storageKey()}`,
         'success',
       );
     } else {
-      this.storageResult.set('❌ Key not found or decryption failed');
+      this.storageStatus.set({
+        tone: 'error',
+        message: 'Key not found or decryption failed',
+      });
       this.logService?.log(
         'Storage',
         `Failed to retrieve or decrypt: ${this.storageKey()}`,
@@ -119,14 +132,20 @@ export class SecureStorageCardComponent {
     const pass = prompt('Enter a passphrase for storage encryption:');
     if (pass) {
       await this.storageService.initWithPassphrase(pass);
-      this.storageResult.set('✅ Storage initialized with PBKDF2 derived key');
+      this.storageStatus.set({
+        tone: 'success',
+        message: 'Storage initialized with PBKDF2 derived key',
+      });
       this.logService?.log('Storage', 'Derived stable encryption key from passphrase.', 'success');
     }
   }
 
   clearStorage(): void {
     this.storageService.clear();
-    this.storageResult.set('✅ Storage cleared');
+    this.storageStatus.set({
+      tone: 'success',
+      message: 'Storage cleared',
+    });
     this.logService?.log('Storage', 'All encrypted storage entries removed.', 'info');
   }
 }

@@ -8,11 +8,15 @@ import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
 import { ECHO_WORKER_URL } from '../shared/samples';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import {
+  DemoStatusBannerComponent,
+  type DemoBannerTone,
+} from '../../shared/demo-status-banner.component';
 import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-cancellation-card',
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
@@ -54,14 +58,12 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       </div>
 
       <div class="mt-auto">
-        @if (result()) {
-          <div class="font-mono text-[11px] break-all" [class]="resultClass()">
-            <div class="font-black mb-2 uppercase tracking-widest text-[9px] opacity-70">
-              Status
-            </div>
-            {{ result() }}
-          </div>
-        }
+        <app-demo-status-banner
+          [tone]="resultTone()"
+          title="Status"
+          [message]="result()"
+          testId="cancellation-status-banner"
+        />
       </div>
     </app-demo-card>
   `,
@@ -73,7 +75,7 @@ export class CancellationCardComponent implements OnDestroy {
 
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');
   protected readonly result = signal<string>('');
-  protected readonly resultClass = signal<string>('mono-block');
+  protected readonly resultTone = signal<DemoBannerTone>('info');
   protected currentAbortController: AbortController | null = null;
 
   private transport: WorkerTransport<unknown, unknown> | null = null;
@@ -101,7 +103,7 @@ export class CancellationCardComponent implements OnDestroy {
         next: () => {
           const elapsed = Math.round(performance.now() - start);
           this.status.set('done');
-          this.resultClass.set('feedback feedback-success');
+          this.resultTone.set('success');
           this.result.set(`Completed in ${elapsed}ms (no abort)`);
           this.currentAbortController = null;
           this.log.log('Cancel', `Slow request completed in ${elapsed}ms`, 'success');
@@ -127,7 +129,7 @@ export class CancellationCardComponent implements OnDestroy {
       .subscribe({
         next: () => {
           this.status.set('done');
-          this.resultClass.set('feedback feedback-success');
+          this.resultTone.set('success');
           this.result.set('Completed before timeout');
         },
         error: (err) => this.handleError(err, start),
@@ -159,18 +161,18 @@ export class CancellationCardComponent implements OnDestroy {
     this.status.set('error');
 
     if (err instanceof WorkerHttpAbortError) {
-      this.resultClass.set('feedback feedback-warning');
+      this.resultTone.set('warning');
       this.result.set(`WorkerHttpAbortError after ${elapsed}ms — reason: ${String(err.reason)}`);
       this.log.log('Cancel', `Aborted via signal in ${elapsed}ms (${String(err.reason)})`, 'info');
       return;
     }
     if (err instanceof WorkerHttpTimeoutError) {
-      this.resultClass.set('feedback feedback-error');
+      this.resultTone.set('error');
       this.result.set(`WorkerHttpTimeoutError after ${elapsed}ms (timeoutMs=${err.timeoutMs})`);
       this.log.log('Cancel', `Timed out after ${err.timeoutMs}ms`, 'error');
       return;
     }
-    this.resultClass.set('feedback feedback-error');
+    this.resultTone.set('error');
     this.result.set(`Error: ${String(err)}`);
     this.log.log('Cancel', `Unexpected error: ${String(err)}`, 'error');
   }

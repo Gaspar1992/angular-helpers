@@ -1,7 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RegexSecurityService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import {
+  DemoStatusBannerComponent,
+  type DemoBannerTone,
+} from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
 
@@ -34,7 +38,7 @@ const REGEX_PRESETS: readonly RegexPreset[] = [
 
 @Component({
   selector: 'app-security-regex-card',
-  imports: [FormsModule, DemoCardComponent],
+  imports: [FormsModule, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -100,20 +104,12 @@ const REGEX_PRESETS: readonly RegexPreset[] = [
             Analyze Pattern
           </button>
         </div>
-        @if (regexResult()) {
-          <div
-            class="svc-result animate-in fade-in duration-300 flex items-center justify-between font-black"
-            [class.text-success]="regexStatus() === 'done'"
-            [class.text-error]="regexStatus() === 'error'"
-          >
-            <span class="tracking-tight">{{ regexResult() }}</span>
-            @if (regexTime()) {
-              <span class="text-[10px] text-text-muted font-black uppercase tracking-[0.2em]"
-                >{{ regexTime() }}ms</span
-              >
-            }
-          </div>
-        }
+        <app-demo-status-banner
+          [tone]="regexTone()"
+          [message]="regexResult() ?? ''"
+          [meta]="regexMeta()"
+          testId="regex-status-banner"
+        />
       </div>
     </app-demo-card>
   `,
@@ -127,8 +123,12 @@ export class RegexSecurityCardComponent {
   readonly regexPattern = signal(SAFE_EMAIL_PATTERN);
   readonly regexInput = signal('test@example.com');
   readonly regexStatus = signal<'idle' | 'running' | 'done' | 'error'>('idle');
+  readonly regexTone = signal<DemoBannerTone>('info');
   readonly regexResult = signal<string | null>(null);
   readonly regexTime = signal<number | null>(null);
+  protected readonly regexMeta = computed(() =>
+    this.regexTime() !== null ? `${this.regexTime()}ms` : '',
+  );
 
   applyRegexPreset(preset: RegexPreset): void {
     this.regexPattern.set(preset.pattern);
@@ -136,6 +136,7 @@ export class RegexSecurityCardComponent {
     this.regexResult.set(null);
     this.regexTime.set(null);
     this.regexStatus.set('idle');
+    this.regexTone.set('info');
   }
 
   async testRegex(): Promise<void> {
@@ -150,11 +151,13 @@ export class RegexSecurityCardComponent {
 
     if (result.error) {
       this.regexStatus.set('error');
+      this.regexTone.set('error');
       this.regexResult.set(`Error: ${result.error}`);
       this.logService?.log('Regex', `Test failed: ${result.error}`, 'error');
     } else {
       this.regexStatus.set('done');
-      this.regexResult.set(result.match ? '✅ Match found' : '❌ No match');
+      this.regexTone.set(result.match ? 'success' : 'info');
+      this.regexResult.set(result.match ? 'Match found' : 'No match');
       this.logService?.log(
         'Regex',
         `Test complete: ${result.match ? 'Match' : 'No match'}`,
@@ -164,6 +167,7 @@ export class RegexSecurityCardComponent {
   }
 
   async analyzePattern(): Promise<void> {
+    this.regexTime.set(null);
     this.logService?.log('Regex', 'Analyzing pattern complexity...');
     const analysis = await this.regexService.analyzePatternSecurity(this.regexPattern());
 
@@ -171,6 +175,9 @@ export class RegexSecurityCardComponent {
       `Complexity: ${analysis.complexity} | Risk: ${analysis.risk.toUpperCase()}`,
     );
     this.regexStatus.set('done');
+    this.regexTone.set(
+      analysis.warnings.length > 0 || analysis.risk !== 'low' ? 'warning' : 'info',
+    );
 
     if (analysis.warnings.length > 0) {
       this.logService?.log('Regex', `Warnings found: ${analysis.warnings.join(', ')}`, 'error');

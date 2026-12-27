@@ -1,13 +1,17 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { createHmacSigner } from '@angular-helpers/worker-http/crypto';
 import type { HmacSigner } from '@angular-helpers/worker-http/crypto';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import {
+  DemoStatusBannerComponent,
+  type DemoBannerTone,
+} from '../../shared/demo-status-banner.component';
 import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-hmac-card',
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">
       <ng-container demo-badges>
@@ -35,19 +39,11 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
             {{ signature() }}
           </div>
         }
-        @if (verified() !== null) {
-          <div
-            class="feedback font-black text-sm"
-            [class.feedback-success]="verified()"
-            [class.feedback-error]="!verified()"
-          >
-            @if (verified()) {
-              <span>✅ Valid Signature</span>
-            } @else {
-              <span>❌ Invalid Signature</span>
-            }
-          </div>
-        }
+        <app-demo-status-banner
+          [tone]="verificationTone()"
+          [message]="verificationMessage()"
+          testId="hmac-verification-banner"
+        />
       </div>
     </app-demo-card>
   `,
@@ -59,6 +55,14 @@ export class HmacCardComponent {
 
   protected readonly signature = signal<string>('');
   protected readonly verified = signal<boolean | null>(null);
+  protected readonly verificationTone = computed<DemoBannerTone>(() =>
+    this.verified() === false ? 'error' : 'success',
+  );
+  protected readonly verificationMessage = computed(() => {
+    const isVerified = this.verified();
+    if (isVerified === null) return '';
+    return isVerified ? 'Valid Signature' : 'Invalid Signature';
+  });
   private signer: HmacSigner | null = null;
 
   async initAndSign(): Promise<void> {

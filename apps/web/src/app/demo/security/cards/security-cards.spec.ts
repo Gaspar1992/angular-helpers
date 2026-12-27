@@ -94,20 +94,39 @@ describe('Extracted demo cards & shared log service', () => {
     }
 
     await component.storeData();
+    fixture.detectChanges();
     expect(component.storageResult()).toContain('Stored encrypted value');
+    expect(component.storageResult()).not.toContain('✅');
+    const el = fixture.nativeElement as HTMLElement;
+    const statusBanner = el.querySelector(
+      '[data-testid="secure-storage-status-banner"]',
+    ) as HTMLElement;
+    expect(statusBanner.getAttribute('role')).toBe('status');
+    expect(statusBanner.getAttribute('aria-live')).toBe('polite');
 
     await component.retrieveData();
+    fixture.detectChanges();
     expect(component.storageResult()).toContain('Retrieved:');
 
     component.storageValue.set('{invalid json');
     await component.storeData();
+    fixture.detectChanges();
     expect(component.storageResult()).toContain('Invalid JSON');
+    expect(component.storageResult()).not.toContain('❌');
+    expect(statusBanner.getAttribute('role')).toBe('alert');
+    expect(statusBanner.getAttribute('aria-live')).toBe('assertive');
 
     component.clearStorage();
+    fixture.detectChanges();
     expect(component.storageResult()).toContain('Storage cleared');
+    expect(statusBanner.getAttribute('role')).toBe('status');
+    expect(statusBanner.getAttribute('aria-live')).toBe('polite');
 
     await component.retrieveData();
+    fixture.detectChanges();
     expect(component.storageResult()).toContain('Key not found');
+    expect(statusBanner.getAttribute('role')).toBe('alert');
+    expect(statusBanner.getAttribute('aria-live')).toBe('assertive');
     fixture.destroy();
   });
 

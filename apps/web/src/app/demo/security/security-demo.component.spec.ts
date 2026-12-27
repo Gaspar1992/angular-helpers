@@ -73,7 +73,7 @@ describe('SecurityDemoComponent', () => {
     fixture.detectChanges();
 
     expect(component.regexStatus()).toBe('done');
-    expect(component.regexResult()).toBe('✅ Match found');
+    expect(component.regexResult()).toBe('Match found');
   });
 
   it('applies presets, clears prior regex results, and rejects the ReDoS demo pattern', async () => {
@@ -82,8 +82,12 @@ describe('SecurityDemoComponent', () => {
     // Run default safe test first so prior result/time/status are populated
     await component.testRegex();
     fixture.detectChanges();
-    expect(component.regexResult()).toBe('✅ Match found');
+    expect(component.regexResult()).toBe('Match found');
     expect(component.regexTime()).not.toBeNull();
+    const matchBanner = el.querySelector('[data-testid="regex-status-banner"]') as HTMLElement;
+    expect(matchBanner.getAttribute('role')).toBe('status');
+    expect(matchBanner.getAttribute('aria-live')).toBe('polite');
+    expect(matchBanner.textContent).toContain('ms');
 
     // Select ReDoS Demo Pattern preset
     const redosPresetBtn = el.querySelector(
@@ -104,6 +108,9 @@ describe('SecurityDemoComponent', () => {
 
     expect(component.regexStatus()).toBe('error');
     expect(component.regexResult()).toContain('Pattern rejected');
+    const errorBanner = el.querySelector('[data-testid="regex-status-banner"]') as HTMLElement;
+    expect(errorBanner.getAttribute('role')).toBe('alert');
+    expect(errorBanner.getAttribute('aria-live')).toBe('assertive');
 
     // Select Safe Email preset -> restores defaults and clears error state
     const safeEmailPresetBtn = el.querySelector(

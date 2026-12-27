@@ -3,12 +3,13 @@ import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-media-recorder-demo',
   providers: [MediaRecorderService],
-  imports: [DemoCardComponent, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
@@ -26,7 +27,9 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         (resetError)="resetError()"
       >
         @if (recording()) {
-          <span apiHeaderBadges class="badge badge-primary animate-pulse font-black">REC</span>
+          <span apiHeaderBadges class="badge badge-primary motion-safe:animate-pulse font-black"
+            >REC</span
+          >
         }
 
         <div apiControls class="svc-controls mb-8">
@@ -49,12 +52,11 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
         </div>
 
         <div class="space-y-6">
-          @if (recording()) {
-            <div class="feedback feedback-info animate-pulse">
-              <span class="w-3 h-3 rounded-full bg-primary animate-ping"></span>
-              <span>Recording in progress... chunks are being buffered.</span>
-            </div>
-          }
+          <app-demo-status-banner
+            tone="info"
+            [message]="recording() ? 'Recording in progress... chunks are being buffered.' : ''"
+            testId="media-recorder-status-banner"
+          />
 
           @if (videoUrl()) {
             <div class="svc-result space-y-4 animate-in zoom-in-95 duration-500">
