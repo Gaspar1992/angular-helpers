@@ -43,4 +43,7 @@ Architecture payoff:
 Full Worker HTTP documentation & API reference:
 https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=en
+
 #Angular #WebWorkers #OfflineFirst #CleanArchitecture #TypeScript

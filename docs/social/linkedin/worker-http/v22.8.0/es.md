@@ -43,4 +43,7 @@ Beneficios de arquitectura:
 Documentación completa de Worker HTTP y referencia de API:
 https://gaspar1992.github.io/angular-helpers/docs/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/worker-http?utm_source=linkedin&utm_medium=social&utm_campaign=worker-http-v22.8.0&utm_content=es
+
 #Angular #WebWorkers #OfflineFirst #ArquitecturaLimpia #TypeScript

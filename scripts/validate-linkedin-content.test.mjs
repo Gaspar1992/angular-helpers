@@ -43,6 +43,10 @@ function writeDraft(rootDir, pkg, release, lang, content) {
   fs.writeFileSync(path.join(dir, `${lang}.md`), content, 'utf8');
 }
 
+function defaultDemoRouteForPackage(pkg) {
+  return pkg === 'browser-web-apis' ? '/demo/browser-apis' : `/demo/${pkg}`;
+}
+
 function makeValidDraft({
   pkg,
   release,
@@ -51,6 +55,8 @@ function makeValidDraft({
   extraImport = '',
   customCode = null,
   extraBody = '',
+  includeDemoLink = true,
+  demoUrl = `https://gaspar1992.github.io/angular-helpers${defaultDemoRouteForPackage(pkg)}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
   image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
   targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
 }) {
@@ -59,6 +65,10 @@ function makeValidDraft({
     : ['```typescript', VALID_IMPORT_BY_PKG[pkg] ?? '', extraImport, '```']
         .filter(Boolean)
         .join('\n');
+
+  const demoSection = includeDemoLink
+    ? [lang === 'es' ? `Demo interactiva: ${demoUrl}` : `Live demo: ${demoUrl}`]
+    : [];
 
   return [
     '---',
@@ -76,6 +86,7 @@ function makeValidDraft({
     ...(extraBody ? ['', extraBody] : []),
     '',
     codeBlock,
+    ...(demoSection.length > 0 ? ['', ...demoSection] : []),
     '',
   ].join('\n');
 }
@@ -1487,5 +1498,121 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('passes when a draft keeps a docs target_url and includes a valid UTM-tagged inline /demo/ URL', () => {
+    const dir = createTempDir();
+    const demoUrlEn =
+      'https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en';
+    const demoUrlEs =
+      'https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es';
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        includeDemoLink: false,
+        extraBody: `Try the live interactive demo: ${demoUrlEn}`,
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        includeDemoLink: false,
+        extraBody: `Prueba la demo interactiva en vivo: ${demoUrlEs}`,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('rejects drafts omitting a /demo/ URL when packages.data.ts defines demoLink', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        includeDemoLink: false,
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        includeDemoLink: false,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('en.md') && e.includes('/demo/core')),
+      `Expected missing /demo/core error for en.md, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md') && e.includes('/demo/core')),
+      `Expected missing /demo/core error for es.md, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects drafts whose only /demo/ URL omits required UTM parameters', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'testing',
+      'v22.4.0',
+      'en',
+      makeValidDraft({
+        pkg: 'testing',
+        release: 'v22.4.0',
+        lang: 'en',
+        includeDemoLink: false,
+        extraBody: 'Try the demo: https://gaspar1992.github.io/angular-helpers/demo/testing',
+      }),
+    );
+    writeDraft(
+      dir,
+      'testing',
+      'v22.4.0',
+      'es',
+      makeValidDraft({
+        pkg: 'testing',
+        release: 'v22.4.0',
+        lang: 'es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('en.md') &&
+          e.includes('at least one valid UTM-tagged live demo URL matching "/demo/testing"'),
+      ),
+      `Expected invalid UTM demo URL error for en.md, got: ${result.errors.join('; ')}`,
+    );
   });
 });

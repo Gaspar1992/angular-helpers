@@ -68,4 +68,7 @@ Why this architecture matters:
 Full Security documentation & API reference:
 https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en
+
 #Angular #Security #TreeShaking #Signals #TypeScript

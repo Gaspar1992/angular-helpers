@@ -33,4 +33,7 @@ Qué garantiza esto en tus actualizaciones:
 Guía completa de LTS y migraciones:
 https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=es
+
 #Angular #AngularLTS #AngularCLI #Schematics #Migraciones

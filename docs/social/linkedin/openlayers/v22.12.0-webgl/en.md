@@ -55,4 +55,7 @@ Why the dedicated `/webgl` entry point matters:
 Full walkthrough & API reference:
 https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=en
+
 #Angular #OpenLayers #WebGL #GIS #Performance

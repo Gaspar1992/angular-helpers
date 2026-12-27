@@ -74,4 +74,4 @@ export class TelemetryMapComponent {
 
 ## Documentation
 
-Read the full input/output API reference in the [OlWebGLVectorLayerComponent docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers/webgl-vector-layer).
+Read the full input/output API reference in the [OlWebGLVectorLayerComponent docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers/webgl-vector-layer) or try the [interactive OpenLayers demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers).

@@ -91,4 +91,4 @@ Calling `mutate()` while a previous request is still in flight, calling `reset()
 
 Both primitives ship inside `@angular-helpers/core` under the `@angular-helpers/core/rxjs-interop` secondary entry point — zero extra package install required if you already use `@angular-helpers/core`.
 
-Explore the API docs for [rxMethod](https://gaspar1992.github.io/angular-helpers/docs/core/rx-method) and [rxMutationSignal](https://gaspar1992.github.io/angular-helpers/docs/core/rx-mutation-signal).
+Explore the API docs for [rxMethod](https://gaspar1992.github.io/angular-helpers/docs/core/rx-method) and [rxMutationSignal](https://gaspar1992.github.io/angular-helpers/docs/core/rx-mutation-signal), or try the [interactive Core demo](https://gaspar1992.github.io/angular-helpers/demo/core).

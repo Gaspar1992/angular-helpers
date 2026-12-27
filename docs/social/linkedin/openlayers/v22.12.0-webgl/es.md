@@ -55,4 +55,7 @@ Por qué importa separar `/webgl`:
 Guía completa y referencia de API:
 https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=es
+
 #Angular #OpenLayers #WebGL #GIS #Rendimiento

@@ -40,4 +40,7 @@ const activeUser = users.entitySignal('user-42'); // Solo reacciona si cambia 'u
 Documentación completa de Storage y referencia de API:
 https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=es
+
 #Angular #IndexedDB #TreeShaking #Signals #Arquitectura

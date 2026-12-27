@@ -84,4 +84,4 @@ export class DocsHeaderComponent {
 
 Because `@angular-helpers/core/router` lives in its own secondary entry point, apps that only use `@angular-helpers/core` signal primitives never pay for `@angular/router` bindings, and apps that use the router get full strict typing across Angular 20, 21, and 22 LTS.
 
-Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core).
+Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core) or try the [interactive Core demo](https://gaspar1992.github.io/angular-helpers/demo/core).

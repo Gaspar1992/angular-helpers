@@ -33,4 +33,7 @@ What this guarantees for your upgrade path:
 Full LTS & migration guide:
 https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/schematics?utm_source=linkedin&utm_medium=social&utm_campaign=schematics-v1.0.0-lts-migrations&utm_content=en
+
 #Angular #AngularLTS #AngularCLI #Schematics #Migrations

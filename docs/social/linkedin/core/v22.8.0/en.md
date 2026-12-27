@@ -48,4 +48,7 @@ Architecture takeaway:
 Full walkthrough and code examples:
 https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en
+
 #Angular #Angular22 #Signals #TypeScript #WebDev

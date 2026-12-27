@@ -48,4 +48,7 @@ Architecture highlights:
 Read the full walkthrough:
 https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-rxjs-interop&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-rxjs-interop&utm_content=en
+
 #Angular #Angular22 #Signals #RxJS #TypeScript

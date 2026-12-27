@@ -58,4 +58,7 @@ Why teams adopt `@angular-helpers/core/forms`:
 Full guide & examples:
 https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en
+
 #Angular #Angular22 #Signals #ReactiveForms #TypeScript

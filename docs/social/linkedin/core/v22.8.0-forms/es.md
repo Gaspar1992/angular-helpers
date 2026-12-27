@@ -58,4 +58,7 @@ Por qué elegir `@angular-helpers/core/forms`:
 Guía completa y ejemplos:
 https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es
+
 #Angular #Angular22 #Signals #ReactiveForms #TypeScript

@@ -416,26 +416,32 @@ function validateUtmUrl(rawUrl, label, expectedLang, filePath, errors) {
     parsed = new URL(rawUrl);
   } catch {
     errors.push(`${filePath}: ${label} must be a valid https:// URL`);
-    return;
+    return false;
   }
 
   if (parsed.protocol !== 'https:') {
     errors.push(`${filePath}: ${label} must be a valid https:// URL`);
-    return;
+    return false;
   }
 
+  let valid = true;
   if (parsed.searchParams.get('utm_source') !== 'linkedin') {
     errors.push(`${filePath}: ${label} must include utm_source=linkedin`);
+    valid = false;
   }
   if (parsed.searchParams.get('utm_medium') !== 'social') {
     errors.push(`${filePath}: ${label} must include utm_medium=social`);
+    valid = false;
   }
   if (!parsed.searchParams.get('utm_campaign')?.trim()) {
     errors.push(`${filePath}: ${label} must include a non-empty utm_campaign parameter`);
+    valid = false;
   }
   if (parsed.searchParams.get('utm_content') !== expectedLang) {
     errors.push(`${filePath}: ${label} must include utm_content=${expectedLang}`);
+    valid = false;
   }
+  return valid;
 }
 
 function parseReleaseVersion(release) {
@@ -628,9 +634,25 @@ function validateDraftFile({
     );
   }
 
+  const expectedDemoLink = packageRoutes.get(expectedPkg)?.demoLink ?? null;
+  let hasValidDemoUrl = false;
+  const recordValidDemoUrl = (rawUrl, isUtmValid) => {
+    if (!expectedDemoLink || !isUtmValid) return;
+    const siteInfo = extractNormalizedSitePath(rawUrl);
+    if (siteInfo?.isSiteUrl && matchesRoutePrefix(siteInfo.routePath, expectedDemoLink)) {
+      hasValidDemoUrl = true;
+    }
+  };
+
   if (frontmatter.target_url) {
     const targetUrl = String(frontmatter.target_url);
-    validateUtmUrl(targetUrl, 'target_url', expectedLang, filePath, errors);
+    const isTargetUtmValid = validateUtmUrl(
+      targetUrl,
+      'target_url',
+      expectedLang,
+      filePath,
+      errors,
+    );
     validateTargetRoute(
       targetUrl,
       'target_url',
@@ -639,6 +661,7 @@ function validateDraftFile({
       { packageRoutes, blogDir },
       errors,
     );
+    recordValidDemoUrl(targetUrl, isTargetUtmValid);
   }
 
   if (frontmatter.image) {
@@ -676,7 +699,13 @@ function validateDraftFile({
 
   const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
   for (const match of bodyUrls) {
-    validateUtmUrl(match[0], `inline URL "${match[0]}"`, expectedLang, filePath, errors);
+    const isInlineUtmValid = validateUtmUrl(
+      match[0],
+      `inline URL "${match[0]}"`,
+      expectedLang,
+      filePath,
+      errors,
+    );
     validateTargetRoute(
       match[0],
       `inline URL "${match[0]}"`,
@@ -684,6 +713,13 @@ function validateDraftFile({
       filePath,
       { packageRoutes, blogDir },
       errors,
+    );
+    recordValidDemoUrl(match[0], isInlineUtmValid);
+  }
+
+  if (expectedDemoLink && !hasValidDemoUrl) {
+    errors.push(
+      `${filePath}: Draft must include at least one valid UTM-tagged live demo URL matching "${expectedDemoLink}"`,
     );
   }
 

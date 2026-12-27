@@ -52,4 +52,7 @@ Claves de arquitectura:
 Guía completa y demo colaborativa:
 https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0&utm_content=es
 
+Prueba la demo interactiva en vivo:
+https://gaspar1992.github.io/angular-helpers/demo/yjs?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0&utm_content=es
+
 #Angular #Yjs #CRDT #Signals #LocalFirst

@@ -40,4 +40,7 @@ const activeUser = users.entitySignal('user-42'); // Only triggers when 'user-42
 Full Storage documentation & API reference:
 https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en
+
 #Angular #IndexedDB #TreeShaking #Signals #Architecture

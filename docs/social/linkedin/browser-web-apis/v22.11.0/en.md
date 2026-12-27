@@ -52,4 +52,7 @@ Why this pattern works well in zoneless Angular 22:
 Full Browser Web APIs documentation & API reference:
 https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/browser-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en
+
 #Angular #BrowserAPIs #Signals #Accessibility #SSR #TypeScript

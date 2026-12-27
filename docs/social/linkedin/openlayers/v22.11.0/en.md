@@ -44,4 +44,7 @@ Why DI registries shine for GIS apps:
 Full OpenLayers documentation & API reference:
 https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=en
+
 #Angular #OpenLayers #GIS #DependencyInjection #TypeScript

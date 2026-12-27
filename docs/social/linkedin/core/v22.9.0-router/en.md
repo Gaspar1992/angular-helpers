@@ -43,4 +43,7 @@ Why teams adopt `@angular-helpers/core/router`:
 Full guide & examples:
 https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-router&utm_content=en
 
+Try the live interactive demo:
+https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-router&utm_content=en
+
 #Angular #Angular22 #Signals #Router #TypeScript
