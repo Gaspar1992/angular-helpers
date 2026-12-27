@@ -26,6 +26,8 @@ export interface MutationSignalOptions<
 > {
   /** Optional injector used when called outside an injection context. */
   injector?: Injector;
+  /** When `true`, skips execution on non-browser platforms (SSR). Defaults to `false`. */
+  browserOnly?: boolean;
   /** Optional initial value before any mutation succeeds and after `reset()`. */
   initialValue?: TResult;
   /** Optional equality comparator for the `value` signal. */
@@ -114,12 +116,16 @@ function awaitWithAbort<T>(
  * Each `mutate()` invocation receives an optional `{ signal }` (`AbortSignal`) as its second
  * argument. Superseded in-flight requests and requests settling after `DestroyRef` teardown
  * or `reset()` are aborted and ignored so stale results or abort errors never overwrite newer state.
+ *
+ * Runs on both browser and server (SSR) platforms by default. Pass `{ browserOnly: true }`
+ * to skip execution on non-browser platforms.
  */
 export function mutationSignal<TInput, TResult, TError = unknown, TContext = unknown>(
   mutationFn: (input: TInput, context: MutationContext) => Promise<TResult>,
   options?: MutationSignalOptions<TResult, TError, TInput, TContext>,
 ): MutationSignal<TInput, TResult, TError> {
   const injector = options?.injector;
+  const browserOnly = options?.browserOnly ?? false;
   if (!injector) {
     assertInInjectionContext(mutationSignal);
   }
@@ -204,7 +210,7 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
   };
 
   const mutate = async (input?: TInput): Promise<TResult | undefined> => {
-    if (isDestroyed || !platform.isBrowser) {
+    if (isDestroyed || (browserOnly && !platform.isBrowser)) {
       return undefined;
     }
 
