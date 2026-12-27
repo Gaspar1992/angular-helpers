@@ -1,10 +1,10 @@
 ---
 package: openlayers
-release: 22.11.0-webgl
+release: 22.12.0-webgl
 lang: es
 title: 'Renderiza +10.000 puntos en OpenLayers a 60 FPS con @angular-helpers/openlayers/webgl'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl&utm_content=es'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/openlayers.png'
 tags: ['Angular', 'OpenLayers', 'WebGL', 'GIS', 'Rendimiento']
 ---
@@ -53,6 +53,6 @@ Por qué importa separar `/webgl`:
 - Liberación automática de buffers GPU con `DestroyRef` al desmontar la capa.
 
 Guía completa y referencia de API:
-https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0-webgl&utm_content=es
+https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.12.0-webgl&utm_content=es
 
 #Angular #OpenLayers #WebGL #GIS #Rendimiento

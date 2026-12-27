@@ -20,7 +20,7 @@ Plain JSON `localStorage` / `sessionStorage` with SSR in-memory fallback works o
 Opt into additional transports, encryption, or TOON serialization using composable `with*()` features:
 
 ```typescript
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import {
   provideStorage,
   withWebStorage,
