@@ -22,6 +22,7 @@ export { OlSelectInteractionComponent } from './features/select-interaction.comp
 export {
   withInteractions,
   provideInteractions,
+  provideMapInteractions,
   withSelectInteraction,
   withDrawInteraction,
   withModifyInteraction,

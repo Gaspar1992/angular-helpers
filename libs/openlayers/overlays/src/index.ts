@@ -3,7 +3,7 @@
 export { OlPopupComponent } from './features/popup.component';
 export { OlTooltipDirective } from './features/tooltip.directive';
 export { OlPopupService } from './services/popup.service';
-export { withOverlays, provideOverlays } from './config/providers';
+export { withOverlays, provideOverlays, provideMapOverlays } from './config/providers';
 export type {
   OverlayConfig,
   OverlayPositioning,
