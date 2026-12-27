@@ -222,16 +222,16 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               [url]="currentUrl()"
               subject="demo"
               [compact]="true"
+              [iconOnlyBelowXl]="true"
               utmCampaign="demo-share"
             />
 
             <a
               [routerLink]="activePackage().docsLink"
-              class="demo-action-link"
+              class="demo-action-link demo-action-link--icon-below-xl"
               data-testid="demo-contextual-docs"
-              [attr.aria-label]="
-                activePackage().isPackageDemo ? 'Docs for ' + activePackage().packageTitle : 'Docs'
-              "
+              [attr.aria-label]="docsAriaLabel()"
+              [attr.title]="docsAriaLabel()"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -249,7 +249,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                   d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
                 />
               </svg>
-              <span>Docs</span>
+              <span class="hidden xl:inline">Docs</span>
             </a>
 
             <button
@@ -663,6 +663,15 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         border-color: var(--ah-border);
       }
 
+      @media (max-width: 1279.98px) {
+        .demo-action-link--icon-below-xl {
+          justify-content: center;
+          width: 1.75rem;
+          height: 1.75rem;
+          padding: 0;
+        }
+      }
+
       .demo-action-install {
         display: inline-flex;
         align-items: center;
@@ -1004,6 +1013,10 @@ export class DemoLayoutComponent {
     this.activePackage().isPackageDemo
       ? `${this.activePackage().packageTitle} Demo`
       : 'Angular Helpers Demos',
+  );
+
+  protected readonly docsAriaLabel = computed(() =>
+    this.activePackage().isPackageDemo ? `Docs for ${this.activePackage().packageTitle}` : 'Docs',
   );
 
   protected readonly activeDemo = computed<{ label: string; iconId: string }>(() => {

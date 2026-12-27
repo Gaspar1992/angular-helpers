@@ -492,4 +492,59 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(sharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
     }
   });
+
+  it('compacts desktop share and docs labels below xl while preserving accessible labels and leaving mobile unchanged', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo/browser-apis');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const desktopHeader = host.querySelector('.demo-header') as HTMLElement;
+    const desktopShare = desktopHeader.querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    const desktopCopy = desktopHeader.querySelector<HTMLButtonElement>(
+      '[data-testid="share-copy-link"]',
+    );
+    const desktopDocs = desktopHeader.querySelector<HTMLAnchorElement>(
+      '[data-testid="demo-contextual-docs"]',
+    );
+    const desktopInstall = desktopHeader.querySelector<HTMLButtonElement>(
+      '[data-testid="demo-contextual-install"]',
+    );
+
+    expect(desktopShare?.querySelector('[data-testid="share-linkedin-icon"]')).not.toBeNull();
+    expect(desktopShare?.querySelector('span')?.classList.contains('hidden')).toBe(true);
+    expect(desktopShare?.querySelector('span')?.classList.contains('xl:inline')).toBe(true);
+    expect(desktopShare?.getAttribute('aria-label')).toContain('Share on LinkedIn:');
+    expect(desktopShare?.getAttribute('title')).toBe(desktopShare?.getAttribute('aria-label'));
+
+    expect(desktopCopy?.querySelector('[data-testid="share-copy-icon"]')).not.toBeNull();
+    expect(desktopCopy?.querySelector('span')?.classList.contains('hidden')).toBe(true);
+    expect(desktopCopy?.querySelector('span')?.classList.contains('xl:inline')).toBe(true);
+    expect(desktopCopy?.getAttribute('aria-label')).toBe('Copy link to this demo');
+    expect(desktopCopy?.getAttribute('title')).toBe('Copy link to this demo');
+
+    expect(desktopDocs?.classList.contains('demo-action-link--icon-below-xl')).toBe(true);
+    expect(desktopDocs?.querySelector('svg')).not.toBeNull();
+    expect(desktopDocs?.querySelector('span')?.classList.contains('hidden')).toBe(true);
+    expect(desktopDocs?.querySelector('span')?.classList.contains('xl:inline')).toBe(true);
+    expect(desktopDocs?.getAttribute('aria-label')).toBe('Docs for Browser Web APIs');
+    expect(desktopDocs?.getAttribute('title')).toBe('Docs for Browser Web APIs');
+
+    const installLabel = desktopInstall?.querySelector('span');
+    expect(installLabel?.textContent?.trim()).toBe('Install');
+    expect(installLabel?.classList.contains('hidden')).toBe(false);
+
+    // Mobile contextual bar remains unchanged (no iconOnlyBelowXl)
+    const mobileBar = host.querySelector('[data-testid="mobile-contextual-bar"]') as HTMLElement;
+    const mobileShare = mobileBar.querySelector('[data-testid="share-linkedin"]');
+    const mobileCopy = mobileBar.querySelector('[data-testid="share-copy-link"]');
+    const mobileDocs = mobileBar.querySelector('[data-testid="mobile-contextual-docs"]');
+    expect(mobileShare?.querySelector('[data-testid="share-linkedin-icon"]')).toBeNull();
+    expect(mobileCopy?.querySelector('[data-testid="share-copy-icon"]')).toBeNull();
+    expect(mobileDocs?.classList.contains('demo-action-link--icon-below-xl')).toBe(false);
+  });
 });
