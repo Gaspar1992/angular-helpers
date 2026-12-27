@@ -3,6 +3,7 @@ import {
   HttpEventType,
   HttpHeaderResponse,
   HttpHeaders,
+  HttpParams,
   HttpRequest,
   HttpResponse,
   type HttpDownloadProgressEvent,
@@ -17,7 +18,9 @@ import type {
   SerializedFormDataBody,
   SerializedFormDataEntry,
   SerializedUrlSearchParamsBody,
+  WorkerContextSerializer,
 } from './worker-http-backend.types';
+import { WORKER_HTTP_CONTEXT } from './worker-http-tokens';
 
 function encodeRequestBody(body: unknown): unknown {
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
@@ -47,18 +50,95 @@ function encodeRequestBody(body: unknown): unknown {
   return body;
 }
 
+function assertStructuredCloneSafe(key: string, value: unknown): unknown {
+  if (typeof value === 'function' || typeof value === 'symbol') {
+    throw new Error(
+      `[WorkerHttpBackend] Context entry "${key}" has non-serializable type "${typeof value}" and cannot cross the worker boundary.`,
+    );
+  }
+
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    typeof value === 'number' ||
+    typeof value === 'string' ||
+    typeof value === 'bigint'
+  ) {
+    return value;
+  }
+
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `[WorkerHttpBackend] Context entry "${key}" is not structured-clone serializable: ${detail}`,
+        { cause: err },
+      );
+    }
+  }
+
+  return value;
+}
+
+function serializeRequestContext(
+  req: HttpRequest<unknown>,
+  contextSerializers?: readonly WorkerContextSerializer[],
+): Record<string, unknown> {
+  const context: Record<string, unknown> = {};
+
+  if (contextSerializers && contextSerializers.length > 0) {
+    for (const serializer of contextSerializers) {
+      if (!req.context.has(serializer.token)) {
+        continue;
+      }
+      const rawValue = req.context.get(serializer.token);
+      let mappedValue: unknown;
+      if (serializer.serialize) {
+        try {
+          mappedValue = serializer.serialize(rawValue);
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          throw new Error(
+            `[WorkerHttpBackend] Context serializer for key "${serializer.key}" threw: ${detail}`,
+            { cause: err },
+          );
+        }
+      } else {
+        mappedValue = rawValue;
+      }
+      context[serializer.key] = assertStructuredCloneSafe(serializer.key, mappedValue);
+    }
+  }
+
+  if (req.context.has(WORKER_HTTP_CONTEXT)) {
+    const rawContext = req.context.get(WORKER_HTTP_CONTEXT);
+    if (rawContext && typeof rawContext === 'object') {
+      for (const [key, value] of Object.entries(rawContext)) {
+        context[key] = assertStructuredCloneSafe(key, value);
+      }
+    }
+  }
+
+  return context;
+}
+
 /**
  * Converts an Angular `HttpRequest` into a structured-clone-safe POJO
  * that can be sent to a web worker via `postMessage`.
  *
  * Notes:
- * - `urlWithParams` is used so query params embedded via `HttpParams` are included.
- * - The `context` field is intentionally left empty: `HttpContext` uses class references
- *   as keys which cannot cross the worker boundary.
+ * - `context` is populated from registered `WorkerContextSerializer` mappings
+ *   and `WORKER_HTTP_CONTEXT` entries, validated for structured-clone safety.
  * - `FormData` and `URLSearchParams` bodies are encoded into structured-clone-safe
  *   descriptors so they cross `postMessage` without `DataCloneError`.
  */
-export function toSerializableRequest(req: HttpRequest<unknown>): SerializableRequest {
+export function toSerializableRequest(
+  req: HttpRequest<unknown>,
+  contextSerializers?: readonly WorkerContextSerializer[],
+): SerializableRequest {
   const headers: Record<string, string[]> = {};
   for (const name of req.headers.keys()) {
     headers[name.toLowerCase()] = req.headers.getAll(name) ?? [];
@@ -78,8 +158,53 @@ export function toSerializableRequest(req: HttpRequest<unknown>): SerializableRe
     responseType: req.responseType as SerializableRequest['responseType'],
     withCredentials: req.withCredentials,
     reportProgress: req.reportProgress,
-    context: {},
+    context: serializeRequestContext(req, contextSerializers),
   };
+}
+
+/**
+ * Applies any mutations made by in-process `WorkerInterceptorFn`s back onto
+ * an Angular `HttpRequest` before delegating to `FetchBackend`.
+ */
+export function applySerializableRequest(
+  originalReq: HttpRequest<unknown>,
+  initial: SerializableRequest,
+  modified: SerializableRequest,
+): HttpRequest<unknown> {
+  const headersChanged = modified.headers !== initial.headers;
+  const paramsChanged = modified.params !== initial.params;
+  const bodyChanged = modified.body !== initial.body;
+  const urlChanged = modified.url !== initial.url;
+  const withCredentialsChanged = modified.withCredentials !== initial.withCredentials;
+  const reportProgressChanged = Boolean(modified.reportProgress) !== originalReq.reportProgress;
+  const responseTypeChanged = modified.responseType !== initial.responseType;
+
+  if (
+    !headersChanged &&
+    !paramsChanged &&
+    !bodyChanged &&
+    !urlChanged &&
+    !withCredentialsChanged &&
+    !reportProgressChanged &&
+    !responseTypeChanged
+  ) {
+    return originalReq;
+  }
+
+  let nextParams = originalReq.params;
+  if (paramsChanged) {
+    nextParams = new HttpParams({ fromObject: modified.params });
+  }
+
+  return originalReq.clone({
+    ...(urlChanged ? { url: modified.url } : {}),
+    ...(headersChanged ? { headers: toHttpHeaders(modified.headers) } : {}),
+    ...(paramsChanged ? { params: nextParams } : {}),
+    ...(bodyChanged ? { body: modified.body } : {}),
+    ...(withCredentialsChanged ? { withCredentials: modified.withCredentials } : {}),
+    ...(reportProgressChanged ? { reportProgress: Boolean(modified.reportProgress) } : {}),
+    ...(responseTypeChanged ? { responseType: modified.responseType } : {}),
+  });
 }
 
 interface WorkerRouteRule {

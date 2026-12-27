@@ -1,18 +1,41 @@
 // @vitest-environment jsdom
 import '@angular/compiler';
+import { ReadableStream } from 'node:stream/web';
+import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, HttpContext } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import {
+  HttpClient,
+  HttpContext,
+  HttpContextToken,
+  HttpErrorResponse,
+  HttpEventType,
+  HttpHeaderResponse,
+  HttpResponse,
+} from '@angular/common/http';
+import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
+
+import {
+  registerInterceptor,
+  workerCache,
+  workerCustom,
+  workerHmacSigning,
+  workerLogging,
+  workerRetry,
+} from '@angular-helpers/worker-http/interceptors';
+import { __clearCustomRegistry } from '../../interceptors/src/configurable-pipeline';
 
 import { getRequestBodySize } from './worker-http-backend';
 import {
   provideWorkerHttpClient,
+  withTelemetry,
   withWorkerConfigs,
+  withWorkerContextSerializers,
+  withWorkerInterceptors,
   withWorkerRoutes,
   withMinPayloadSizeForWorker,
 } from './worker-http-providers';
-import { WORKER_TARGET } from './worker-http-tokens';
+import { WORKER_HTTP_CONTEXT, WORKER_HTTP_SIGNAL, WORKER_TARGET } from './worker-http-tokens';
 
 interface FakePostedMessage {
   type: 'request' | 'cancel' | string;
@@ -346,6 +369,371 @@ describe('WorkerHttpBackend', () => {
         globalThis.RegExp = OriginalRegExp;
         sortSpy.mockRestore();
       }
+    });
+  });
+
+  describe('fallback interceptor pipeline', () => {
+    let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      FakeWorker.instances = [];
+      vi.stubGlobal('crypto', webcrypto);
+      __clearCustomRegistry();
+    });
+
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      delete (globalThis as { Worker?: unknown }).Worker;
+      fetchSpy?.mockRestore();
+      __clearCustomRegistry();
+    });
+
+    it('executes withWorkerInterceptors() (retry, cache, hmac, logging) during SSR when Worker is undefined', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      const keyMaterial = new TextEncoder().encode('ssr-secret-key-32bytes-padding!!');
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true, attempt: 2 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      const telemetryEvents: string[] = [];
+
+      try {
+        TestBed.configureTestingModule({
+          providers: [
+            provideWorkerHttpClient(
+              withWorkerConfigs([{ id: 'secure', workerUrl: WORKER_URL }]),
+              withWorkerRoutes([{ pattern: /\/api\/secure\//, worker: 'secure' }]),
+              withWorkerInterceptors({
+                '*': [workerLogging(), workerCache({ ttl: 60_000 })],
+                secure: [
+                  workerRetry({ maxRetries: 2, initialDelay: 0 }),
+                  workerHmacSigning({ keyMaterial }),
+                ],
+              }),
+              withTelemetry({
+                onRequest: (e) => telemetryEvents.push(`req:${e.transport}:${e.workerId}`),
+                onResponse: (e) => telemetryEvents.push(`res:${e.status}:${e.workerId}`),
+                onError: () => telemetryEvents.push('err'),
+              }),
+            ),
+          ],
+        });
+
+        const http = TestBed.inject(HttpClient);
+        const first = await firstValueFrom(
+          http.get<{ ok: boolean; attempt: number }>('/api/secure/profile'),
+        );
+        expect(first).toEqual({ ok: true, attempt: 2 });
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+        // Verify HMAC signature header reached fetch
+        const firstCall = fetchSpy.mock.calls[0];
+        const reqInit = firstCall[1] as RequestInit | undefined;
+        const headers = new Headers(
+          firstCall[0] instanceof Request ? firstCall[0].headers : reqInit?.headers,
+        );
+        expect(headers.get('x-hmac-signature')).toMatch(/^[0-9a-f]{64}$/);
+
+        // Second identical request is served from the in-process fallback cache
+        const second = await firstValueFrom(
+          http.get<{ ok: boolean; attempt: number }>('/api/secure/profile'),
+        );
+        expect(second).toEqual({ ok: true, attempt: 2 });
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+        // Telemetry preserves workerId: null for SSR fallback
+        expect(telemetryEvents).toEqual([
+          'req:fallback-fetch:null',
+          'res:200:null',
+          'req:fallback-fetch:null',
+          'res:200:null',
+        ]);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+
+    it('executes wildcard withWorkerInterceptors() on unmatched routes and respects context overrides', async () => {
+      (globalThis as { Worker?: unknown }).Worker = FakeWorker;
+      const IS_CACHE_ENABLED = new HttpContextToken<boolean>(() => true);
+
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ v: 1 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ v: 2 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerCache({ ttl: 60_000 })]),
+            withWorkerContextSerializers([
+              {
+                token: IS_CACHE_ENABLED,
+                key: 'cacheBypass',
+                serialize: (enabled: boolean) => !enabled,
+              },
+            ]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      // Unmatched route (/other/item) falls back and populates cache
+      const r1 = await firstValueFrom(http.get<{ v: number }>('/other/item'));
+      const r1Cached = await firstValueFrom(http.get<{ v: number }>('/other/item'));
+      expect(r1).toEqual({ v: 1 });
+      expect(r1Cached).toEqual({ v: 1 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Registered HttpContextToken bypasses fallback cache
+      const r2 = await firstValueFrom(
+        http.get<{ v: number }>('/other/item', {
+          context: new HttpContext().set(IS_CACHE_ENABLED, false),
+        }),
+      );
+      expect(r2).toEqual({ v: 2 });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('executes worker-specific interceptors during minPayloadSize bypasses', async () => {
+      (globalThis as { Worker?: unknown }).Worker = FakeWorker;
+      const keyMaterial = new TextEncoder().encode('bypass-secret-key-32bytes-pad!!!');
+
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response('Temporary failure', { status: 503 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ saved: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withMinPayloadSizeForWorker(1024),
+            withWorkerInterceptors({
+              api: [
+                workerRetry({ maxRetries: 1, initialDelay: 0 }),
+                workerHmacSigning({ keyMaterial }),
+              ],
+            }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const res = await firstValueFrom(http.post<{ saved: boolean }>('/api/small', { a: 1 }));
+      expect(res).toEqual({ saved: true });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(FakeWorker.instances).toHaveLength(0);
+
+      const firstCall = fetchSpy.mock.calls[0];
+      const reqInit = firstCall[1] as RequestInit | undefined;
+      const headers = new Headers(
+        firstCall[0] instanceof Request ? firstCall[0].headers : reqInit?.headers,
+      );
+      expect(headers.get('x-hmac-signature')).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('preserves HttpEvent progress streams during fallback interceptor execution', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      const encoder = new TextEncoder();
+      const chunk1 = encoder.encode('{"hello":');
+      const chunk2 = encoder.encode('"ssr"}');
+      const total = chunk1.byteLength + chunk2.byteLength;
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chunk1);
+          controller.enqueue(chunk2);
+          controller.close();
+        },
+      });
+
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          statusText: 'OK',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': String(total),
+          },
+        }),
+      );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerRetry({ maxRetries: 1, initialDelay: 0 })]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const events = await lastValueFrom(
+        http
+          .get<{ hello: string }>('/api/stream', {
+            observe: 'events',
+            reportProgress: true,
+          })
+          .pipe(toArray()),
+      );
+
+      expect(events[0]).toEqual({ type: HttpEventType.Sent });
+      expect(events.some((e) => e instanceof HttpHeaderResponse)).toBe(true);
+      expect(events.some((e) => e.type === HttpEventType.DownloadProgress)).toBe(true);
+      const finalEvent = events[events.length - 1];
+      expect(finalEvent).toBeInstanceOf(HttpResponse);
+      expect((finalEvent as HttpResponse<{ hello: string }>).body).toEqual({ hello: 'ssr' });
+    });
+
+    it('honors AbortSignal cancellation during fallback interceptor execution', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () => new Promise(() => undefined), // never resolves
+      );
+
+      const errorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerRetry({ maxRetries: 2, initialDelay: 0 })]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const controller = new AbortController();
+
+      const promise = firstValueFrom(
+        http.get('/api/slow', {
+          context: new HttpContext().set(WORKER_HTTP_SIGNAL, controller.signal),
+        }),
+      );
+
+      controller.abort();
+
+      await expect(promise).rejects.toSatisfy(
+        (err: unknown) =>
+          err instanceof HttpErrorResponse &&
+          err.status === 0 &&
+          err.statusText === 'Request Aborted',
+      );
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('emits a clear error for unregistered workerCustom() during fallback and runs it if registered', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      const errorSpy = vi.fn();
+
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerCustom('worker-only-auth')]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      await expect(firstValueFrom(http.get('/api/custom'))).rejects.toThrow(
+        /Cannot execute custom worker interceptor "worker-only-auth" during main-thread\/SSR fallback/,
+      );
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+
+      // Registering the custom interceptor on the main thread allows fallback execution
+      registerInterceptor('worker-only-auth', () => async (req, next) => {
+        return next({
+          ...req,
+          headers: { ...req.headers, 'x-custom-tag': [String(req.context['tag'] ?? 'none')] },
+        });
+      });
+
+      const res = await firstValueFrom(
+        http.get<{ ok: boolean }>('/api/custom', {
+          context: new HttpContext().set(WORKER_HTTP_CONTEXT, { tag: 'ssr-ok' }),
+        }),
+      );
+      expect(res).toEqual({ ok: true });
+      const call = fetchSpy.mock.calls[0];
+      const reqInit = call[1] as RequestInit | undefined;
+      const headers = new Headers(call[0] instanceof Request ? call[0].headers : reqInit?.headers);
+      expect(headers.get('x-custom-tag')).toBe('ssr-ok');
+    });
+
+    it('honors AbortSignal cancellation during direct fallback without interceptors', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise(() => undefined));
+
+      const errorSpy = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const controller = new AbortController();
+      const promise = firstValueFrom(
+        http.get('/api/direct-slow', {
+          context: new HttpContext().set(WORKER_HTTP_SIGNAL, controller.signal),
+        }),
+      );
+
+      controller.abort();
+
+      await expect(promise).rejects.toSatisfy(
+        (err: unknown) =>
+          err instanceof HttpErrorResponse &&
+          err.status === 0 &&
+          err.statusText === 'Request Aborted',
+      );
+      expect(errorSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

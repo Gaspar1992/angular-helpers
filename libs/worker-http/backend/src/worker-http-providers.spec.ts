@@ -1,7 +1,9 @@
+import { HttpContextToken } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 
 import {
   withWorkerConfigs,
+  withWorkerContextSerializers,
   withWorkerFallback,
   withWorkerInterceptors,
   withWorkerRoutes,
@@ -10,6 +12,7 @@ import {
 } from './worker-http-providers';
 import {
   WORKER_HTTP_CONFIGS_TOKEN,
+  WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
   WORKER_HTTP_FALLBACK_TOKEN,
   WORKER_HTTP_INTERCEPTORS_TOKEN,
   WORKER_HTTP_ROUTES_TOKEN,
@@ -156,5 +159,29 @@ describe('withWorkerStreamsPolyfill', () => {
     const provider = feature.providers[0] as { provide: unknown; useValue: unknown };
     expect(provider.provide).toBe(WORKER_HTTP_STREAMS_POLYFILL_TOKEN);
     expect(provider.useValue).toBe(true);
+  });
+});
+
+describe('withWorkerContextSerializers', () => {
+  it('returns kind WorkerContextSerializers and multi-provides each serializer', () => {
+    const TOKEN_A = new HttpContextToken<boolean>(() => false);
+    const TOKEN_B = new HttpContextToken<number>(() => 0);
+    const sA = { token: TOKEN_A, key: 'cacheBypass' };
+    const sB = { token: TOKEN_B, key: 'retryMaxRetries', serialize: (n: number) => n };
+
+    const feature = withWorkerContextSerializers([sA, sB]);
+
+    expect(feature.kind).toBe('WorkerContextSerializers');
+    expect(feature.providers).toHaveLength(2);
+    expect(feature.providers[0]).toEqual({
+      provide: WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
+      useValue: sA,
+      multi: true,
+    });
+    expect(feature.providers[1]).toEqual({
+      provide: WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
+      useValue: sB,
+      multi: true,
+    });
   });
 });
