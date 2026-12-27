@@ -168,6 +168,7 @@ npm i @angular-helpers/openlayers ol
 ```
 
 ```typescript
+import { Component, inject } from '@angular/core';
 import { OlMapComponent, OlMapService } from '@angular-helpers/openlayers/core';
 import {
   OlInteractionService,
