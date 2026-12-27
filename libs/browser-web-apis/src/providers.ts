@@ -1,5 +1,8 @@
 import { makeEnvironmentProviders, type EnvironmentProviders } from '@angular/core';
 import { PermissionsService } from './services/permissions.service';
+import type { BrowserWebApiFeature } from './features';
+
+export * from './features';
 
 export { providePermissions } from './providers/permissions';
 export { provideCamera } from './providers/camera';
@@ -55,21 +58,60 @@ export {
 } from './providers/combos';
 
 /**
- * Composition-first config: pass an array of `provide*()` calls and we merge them
+ * Legacy composition config: pass an array of `provide*()` calls and merge them
  * into a single `EnvironmentProviders`.
  *
+ * @deprecated Use variadic `with*()` feature functions instead:
  * ```ts
- * provideBrowserWebApis({
- *   services: [provideCamera(), provideClipboard(), provideMediaApis()],
- * })
+ * provideBrowserWebApis(withWebSocket(), withBroadcastChannel())
  * ```
  */
 export interface BrowserWebApisConfig {
   services?: EnvironmentProviders[];
 }
 
-export function provideBrowserWebApis(config: BrowserWebApisConfig = {}): EnvironmentProviders {
-  const { services = [] } = config;
+function isBrowserWebApiFeature(value: unknown): value is BrowserWebApiFeature {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'kind' in value &&
+    'providers' in value &&
+    Array.isArray((value as BrowserWebApiFeature).providers)
+  );
+}
 
-  return makeEnvironmentProviders([PermissionsService, ...services]);
+/**
+ * Configures `@angular-helpers/browser-web-apis` using tree-shakable `with*()` feature functions.
+ *
+ * Only the selected feature providers are registered (`PermissionsService` is not registered
+ * unless `withPermissions()` or a permission-requiring feature/combo is passed).
+ *
+ * @example
+ * ```ts
+ * provideBrowserWebApis(withWebSocket(), withBroadcastChannel())
+ * ```
+ */
+export function provideBrowserWebApis(...features: BrowserWebApiFeature[]): EnvironmentProviders;
+/**
+ * Legacy configuration overload. Registers `PermissionsService` along with any `services`.
+ *
+ * @deprecated Pass variadic `with*()` feature functions instead, e.g.
+ * `provideBrowserWebApis(withWebSocket(), withBroadcastChannel())`.
+ */
+export function provideBrowserWebApis(config?: BrowserWebApisConfig): EnvironmentProviders;
+export function provideBrowserWebApis(
+  ...args: (BrowserWebApiFeature | BrowserWebApisConfig | undefined)[]
+): EnvironmentProviders {
+  if (args.length === 0) {
+    return makeEnvironmentProviders([]);
+  }
+
+  if (args.length === 1 && !isBrowserWebApiFeature(args[0])) {
+    const config = (args[0] as BrowserWebApisConfig | undefined) ?? {};
+    const { services = [] } = config;
+    return makeEnvironmentProviders([PermissionsService, ...services]);
+  }
+
+  const features = args.filter((arg): arg is BrowserWebApiFeature => isBrowserWebApiFeature(arg));
+  return makeEnvironmentProviders(features.flatMap((feature) => feature.providers));
 }
