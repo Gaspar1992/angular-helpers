@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { validatePackageDependencies } from './lint-packages.mjs';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const tempDirs = [];
+
+function createTempDist() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ah-lint-packages-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeFile(root, relPath, content) {
+  const fullPath = path.join(root, relPath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, content, 'utf8');
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('validatePackageDependencies optional peer root bundle guard', () => {
+  it('passes when root bundle only imports required peers and secondary entry point imports optional peers', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/testing',
+        exports: {
+          '.': {
+            types: './types/angular-helpers-testing.d.ts',
+            default: './fesm2022/angular-helpers-testing.mjs',
+          },
+          './router': {
+            types: './types/angular-helpers-testing-router.d.ts',
+            default: './fesm2022/angular-helpers-testing-router.mjs',
+          },
+        },
+        peerDependencies: {
+          '@angular/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          '@angular/router': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          vitest: '^3.0.0 || ^4.0.0',
+        },
+        peerDependenciesMeta: {
+          '@angular/router': { optional: true },
+          vitest: { optional: true },
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-testing.mjs',
+      `import { Component } from '@angular/core';\nexport const ok = Component;\n`,
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-testing-router.mjs',
+      `import { Router } from '@angular/router';\nexport const router = Router;\n`,
+    );
+
+    assert.equal(validatePackageDependencies('testing', distDir), true);
+  });
+
+  it('fails when root FESM2022 bundle statically imports an optional peer', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/testing',
+        exports: {
+          '.': {
+            types: './types/angular-helpers-testing.d.ts',
+            default: './fesm2022/angular-helpers-testing.mjs',
+          },
+        },
+        peerDependencies: {
+          '@angular/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          vitest: '^3.0.0 || ^4.0.0',
+        },
+        peerDependenciesMeta: {
+          vitest: { optional: true },
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-testing.mjs',
+      `import { Component } from '@angular/core';\nimport { vi } from 'vitest';\nexport const spy = () => [Component, vi.fn()];\n`,
+    );
+
+    assert.equal(validatePackageDependencies('testing', distDir), false);
+  });
+
+  it('allows explicitly allowlisted legacy optional peers for browser-web-apis only', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/browser-web-apis',
+        exports: {
+          '.': {
+            default: './fesm2022/angular-helpers-browser-web-apis.mjs',
+          },
+        },
+        peerDependencies: {
+          '@angular/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          '@angular/forms': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          '@angular/router': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          vitest: '^3.0.0 || ^4.0.0',
+        },
+        peerDependenciesMeta: {
+          '@angular/forms': { optional: true },
+          '@angular/router': { optional: true },
+          vitest: { optional: true },
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-browser-web-apis.mjs',
+      `import { Injectable } from '@angular/core';\nimport { NG_VALUE_ACCESSOR } from '@angular/forms';\nimport { Router } from '@angular/router';\nexport const legacy = [Injectable, NG_VALUE_ACCESSOR, Router];\n`,
+    );
+
+    assert.equal(validatePackageDependencies('browser-web-apis', distDir), true);
+
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-browser-web-apis.mjs',
+      `import { Injectable } from '@angular/core';\nimport { vi } from 'vitest';\nexport const bad = [Injectable, vi];\n`,
+    );
+
+    assert.equal(validatePackageDependencies('browser-web-apis', distDir), false);
+  });
+});
+
+describe('isolated @angular-helpers/testing root bundle import', () => {
+  const distTestingDir = path.join(REPO_ROOT, 'dist/testing');
+  const distCoreDir = path.join(REPO_ROOT, 'dist/core');
+
+  it(
+    'imports @angular-helpers/testing without vitest, @angular/router, or @angular/forms installed',
+    { skip: !fs.existsSync(distTestingDir) || !fs.existsSync(distCoreDir) },
+    () => {
+      const isolatedDir = createTempDist();
+      const nm = path.join(isolatedDir, 'node_modules');
+      fs.mkdirSync(path.join(nm, '@angular'), { recursive: true });
+      fs.mkdirSync(path.join(nm, '@angular-helpers'), { recursive: true });
+
+      // Copy built packages so Node resolves strictly inside isolatedDir/node_modules
+      fs.cpSync(distCoreDir, path.join(nm, '@angular-helpers/core'), { recursive: true });
+      fs.cpSync(distTestingDir, path.join(nm, '@angular-helpers/testing'), { recursive: true });
+
+      // Copy ONLY required peers — explicitly excluding vitest, @angular/router, and @angular/forms
+      for (const pkg of [
+        '@angular/core',
+        '@angular/common',
+        '@angular/platform-browser',
+        '@angular/compiler',
+        'rxjs',
+        'tslib',
+      ]) {
+        fs.cpSync(path.join(REPO_ROOT, 'node_modules', pkg), path.join(nm, pkg), {
+          recursive: true,
+          dereference: true,
+        });
+      }
+
+      writeFile(isolatedDir, 'package.json', JSON.stringify({ type: 'module' }));
+      writeFile(
+        isolatedDir,
+        'verify.mjs',
+        `import assert from 'node:assert/strict';
+
+for (const optionalPeer of ['vitest', '@angular/router', '@angular/forms']) {
+  let missing = false;
+  try {
+    await import(optionalPeer);
+  } catch (err) {
+    missing = err?.code === 'ERR_MODULE_NOT_FOUND';
+  }
+  assert.equal(missing, true, 'Expected ' + optionalPeer + ' to be absent in isolated environment');
+}
+
+const testing = await import('@angular-helpers/testing');
+assert.equal(typeof testing.provideMockService, 'function');
+assert.equal(typeof testing.MockComponent, 'function');
+assert.equal(typeof testing.createMockSpy, 'function');
+assert.equal(typeof testing.render, 'function');
+assert.equal(typeof testing.flushEffects, 'function');
+assert.equal(typeof testing.setupHeadlessBrowserMocks, 'function');
+
+class IsolatedService {
+  ping(value) {
+    return value;
+  }
+}
+
+const provider = testing.provideMockService(IsolatedService);
+provider.useValue.ping('ok');
+assert.deepEqual(provider.useValue.ping.calls, [['ok']]);
+`,
+      );
+
+      execFileSync(process.execPath, [path.join(isolatedDir, 'verify.mjs')], {
+        cwd: isolatedDir,
+        stdio: 'inherit',
+      });
+    },
+  );
+});

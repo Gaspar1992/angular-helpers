@@ -1,30 +1,15 @@
-export * from './services/regex-security.service';
-export * from './services/web-crypto.service';
-export * from './services/secure-storage.service';
-export * from './services/input-sanitizer.service';
-export * from './services/password-strength.service';
-export * from './services/jwt.service';
-export * from './services/sensitive-clipboard.service';
-export * from './services/hibp.service';
-export * from './services/rate-limiter.service';
-export * from './services/csrf.service';
-export * from './services/session-idle.service';
-export * from './services/secure-message.service';
-export * from './providers';
-export * from './features';
-export * from './fns/inject-session-idle';
-export * from './fns/inject-rate-limiter';
+// Domain secondary entry points (re-exported for backwards compatibility; prefer importing from domain entry points)
+export * from '@angular-helpers/security/crypto';
+export * from '@angular-helpers/security/auth';
+export * from '@angular-helpers/security/sanitization';
+export * from '@angular-helpers/security/regex';
+export * from '@angular-helpers/security/session';
+
+// Root composition providers and feature types
 export {
-  assessPasswordStrength,
-  containsScriptInjection,
-  containsSqlInjectionHints,
-  isHtmlSafe,
-  isUrlSafe,
-  type HtmlSanitizerOptions,
-  type PasswordScore,
-} from './internal/validators-core';
-export * from './services/regex-analyzer.service';
-export * from './services/regex-worker-pool.service';
-export * from './services/csp.service';
-export * from './directives/safe-html.directive';
-export * from './services/web-authn.service';
+  provideSecurity,
+  provideSecurityConfig,
+  type SecurityConfig,
+  defaultSecurityConfig,
+} from './providers';
+export { type SecurityFeature, type SecurityFeatureKind } from './features';

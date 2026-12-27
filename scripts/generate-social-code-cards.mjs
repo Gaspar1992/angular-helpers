@@ -25,6 +25,27 @@ export const CARDS = [
     ].join('\n'),
   },
   {
+    slug: 'core-forms',
+    filename: 'core-forms.ts',
+    code: [
+      `import { FormControl, FormGroup, Validators } from '@angular/forms';`,
+      `import {`,
+      `  controlValueSignal,`,
+      `  controlStatusSignal,`,
+      `  controlStateSignal,`,
+      `  controlEventsSignal,`,
+      `} from '@angular-helpers/core/forms';`,
+      ``,
+      `const form = new FormGroup({`,
+      `  name: new FormControl('', Validators.required),`,
+      `});`,
+      `const value = controlValueSignal(form, { raw: true });`,
+      `const status = controlStatusSignal(form);`,
+      `const state = controlStateSignal(form);`,
+      `const event = controlEventsSignal(form);`,
+    ].join('\n'),
+  },
+  {
     slug: 'browser-web-apis',
     filename: 'browser-apis.ts',
     code: [

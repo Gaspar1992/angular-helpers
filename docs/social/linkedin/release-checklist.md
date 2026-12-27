@@ -32,6 +32,12 @@ pnpm run validate:social -- --package storage
 ## 3. Post-Release Publishing (Human-in-the-Loop)
 
 - [ ] Confirm the npm release and GitHub Release succeeded in `.github/workflows/release.yml`.
+- [ ] Verify live npm manifest parity for all `status: ready` and `status: published` LinkedIn drafts (also executed automatically post-publish in `.github/workflows/release.yml`):
+
+```bash
+pnpm run validate:social -- --check-npm
+```
+
 - [ ] Review the English (`en.md`) and Spanish (`es.md`) drafts in `docs/social/linkedin/<package>/v<version>/` and attach the corresponding spotlight PNG from `apps/web/public/assets/social/spotlights/`.
 - [ ] Publish the approved English and Spanish posts manually on LinkedIn (staggered or back-to-back per your weekly schedule).
 - [ ] Record each published post URN and metadata in `docs/linkedin/published-posts.json`, run `pnpm run verify:linkedin`, and update `status: published` in the frontmatter of the published draft pair in a follow-up commit.

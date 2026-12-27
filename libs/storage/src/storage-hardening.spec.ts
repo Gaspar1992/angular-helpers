@@ -1,17 +1,46 @@
 import { describe, it, expect, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { bytesToBase64 } from '@angular-helpers/core/utils';
 import { injectStorageSignal, storageResource, STORAGE_TRANSPORT } from './public-api';
 import { EntityStore } from '@angular-helpers/storage/entity-store';
 import { PBKDF2_ITERATIONS, encrypt, decrypt } from '../worker/src/utils/crypto.utils';
 import type { StorageTransport } from './services/storage-transport';
 
 describe('storage hardening regressions', () => {
-  it('enforces OWASP 600,000 PBKDF2 iterations and round-trips v2 encryption', async () => {
+  it('enforces OWASP 600,000 PBKDF2 iterations, round-trips v3 encryption, and decrypts v2 payloads', async () => {
     expect(PBKDF2_ITERATIONS).toBe(600_000);
-    const cipher = await encrypt('sensitive-payload', 'strong-secret-123');
-    expect(cipher.startsWith('v2:')).toBe(true);
-    expect(await decrypt(cipher, 'strong-secret-123')).toBe('sensitive-payload');
+    const secret = 'strong-secret-123';
+    const cipher = await encrypt('sensitive-payload', secret);
+    expect(cipher.startsWith('v3:')).toBe(true);
+    expect(await decrypt(cipher, secret)).toBe('sensitive-payload');
+
+    // Verify backward compatibility with v2: payloads
+    const enc = new TextEncoder();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, [
+      'deriveKey',
+    ]);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    );
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      enc.encode('legacy-v2-payload'),
+    );
+    const cipherBytes = new Uint8Array(encrypted);
+    const combined = new Uint8Array(salt.length + iv.length + cipherBytes.length);
+    combined.set(salt, 0);
+    combined.set(iv, salt.length);
+    combined.set(cipherBytes, salt.length + iv.length);
+    const v2Cipher = `v2:${bytesToBase64(combined)}`;
+    expect(await decrypt(v2Cipher, secret)).toBe('legacy-v2-payload');
   });
 
   it('rolls back optimistic value in storageResource when transport.write throws', async () => {

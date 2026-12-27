@@ -264,7 +264,7 @@ import {
               <div class="font-mono text-xs text-text-muted mb-2 truncate">
                 {{ entry.npmPackage }}
                 @if (entry.fnName && entry.fnName !== getCardTitle(entry)) {
-                  <span class="text-base-content/50"> · {{ entry.fnName }}()</span>
+                  <span class="text-text-muted"> · {{ entry.fnName }}()</span>
                 }
               </div>
 
