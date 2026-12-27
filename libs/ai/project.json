@@ -1,0 +1,33 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "@angular-helpers/ai",
+  "projectType": "library",
+  "sourceRoot": "libs/ai/src",
+  "prefix": "lib",
+  "targets": {
+    "compile": {
+      "executor": "@angular/build:library",
+      "outputs": ["{workspaceRoot}/dist/ai"],
+      "options": {
+        "tsConfig": "tsconfig.build.json",
+        "outputPath": "dist/ai",
+        "allowedNonPeerDependencies": ["tslib"]
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["compile", "^build"],
+      "outputs": ["{workspaceRoot}/dist/ai"],
+      "options": {
+        "command": "node ../../scripts/post-build.js ../../dist/ai && pnpm run build:schematics",
+        "cwd": "libs/ai"
+      }
+    },
+    "build:prod": {
+      "executor": "nx:noop",
+      "dependsOn": ["build", "^build:prod"],
+      "outputs": ["{workspaceRoot}/dist/ai"]
+    }
+  },
+  "tags": ["type:lib", "scope:ai"]
+}
