@@ -1,3 +1,4 @@
+import { APP_BASE_HREF } from '@angular/common';
 import { RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -433,6 +434,7 @@ describe('BlogPostComponent', () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(false);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
@@ -452,14 +454,22 @@ describe('BlogPostComponent', () => {
     const scrollIntoViewSpy = vi.fn();
     headingEl.scrollIntoView = scrollIntoViewSpy;
 
-    // Non-fragment / empty-fragment links are ignored
-    for (const selector of ['.no-href', '.no-hash', '.empty-hash']) {
+    // Missing href and empty-fragment links are ignored
+    for (const selector of ['.no-href', '.empty-hash']) {
       const link = el.querySelector<HTMLAnchorElement>(selector)!;
       const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
       link.dispatchEvent(evt);
       expect(evt.defaultPrevented).toBe(false);
     }
     expect(navigateSpy).not.toHaveBeenCalled();
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
+
+    // Internal non-fragment links route via Angular Router navigateByUrl
+    const docsLink = el.querySelector<HTMLAnchorElement>('.no-hash')!;
+    const docsEvt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    docsLink.dispatchEvent(docsEvt);
+    expect(docsEvt.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/docs');
 
     // When router.navigate resolves false (same fragment), scrolls target into view (smooth)
     const anchor = el.querySelector<HTMLAnchorElement>('.heading-anchor')!;
@@ -491,6 +501,102 @@ describe('BlogPostComponent', () => {
       fragment: '%E0%A4%A',
       queryParamsHandling: 'preserve',
     });
+  });
+
+  it('intercepts subpath-prefixed internal links via Router.navigateByUrl and preserves modifier clicks and external links', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([]),
+        { provide: APP_BASE_HREF, useValue: '/angular-helpers/' },
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <p><a class="subpath-docs" href="/angular-helpers/docs/browser-web-apis">Docs</a></p>
+        <p><a class="subpath-blog" href="/angular-helpers/blog/openlayers-phase2">Blog</a></p>
+        <p><a class="subpath-root" href="/angular-helpers/">Home</a></p>
+        <p><a class="external-https" href="https://angular.dev">Angular</a></p>
+        <p><a class="external-mailto" href="mailto:test@example.com">Email</a></p>
+        <p><a class="protocol-relative" href="//example.com/path">Protocol Relative</a></p>
+        <p><a class="blank-target" href="/angular-helpers/docs" target="_blank">Blank</a></p>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Unmodified left-click strips /angular-helpers base href and routes via SPA router
+    const docsLink = el.querySelector<HTMLAnchorElement>('.subpath-docs')!;
+    const docsClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    docsLink.dispatchEvent(docsClick);
+    expect(docsClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/docs/browser-web-apis');
+
+    navigateByUrlSpy.mockClear();
+
+    const blogLink = el.querySelector<HTMLAnchorElement>('.subpath-blog')!;
+    const blogClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    blogLink.dispatchEvent(blogClick);
+    expect(blogClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/blog/openlayers-phase2');
+
+    navigateByUrlSpy.mockClear();
+
+    const rootLink = el.querySelector<HTMLAnchorElement>('.subpath-root')!;
+    const rootClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    rootLink.dispatchEvent(rootClick);
+    expect(rootClick.defaultPrevented).toBe(true);
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/');
+
+    navigateByUrlSpy.mockClear();
+
+    // Modifier clicks and middle-clicks preserve browser defaults
+    const modifierEvents = [
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, shiftKey: true }),
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, altKey: true }),
+    ];
+    for (const evt of modifierEvents) {
+      docsLink.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
+
+    // External, mailto, protocol-relative, and target="_blank" links are not intercepted
+    for (const selector of [
+      '.external-https',
+      '.external-mailto',
+      '.protocol-relative',
+      '.blank-target',
+    ]) {
+      const link = el.querySelector<HTMLAnchorElement>(selector)!;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+    expect(navigateByUrlSpy).not.toHaveBeenCalled();
   });
 
   it('renders a dedicated network error state with a Retry button that reloads the current route', async () => {
@@ -864,6 +970,165 @@ describe('BlogPostComponent', () => {
     expect(postLinks).toHaveLength(2);
     expect(postLinks[0].textContent).toContain('Next article');
     expect(postLinks[1].textContent).toContain('Related article');
+  });
+
+  it('closes mobile TOC on heading selection, uses lg:hidden breakpoint, and re-scrolls on repeated active heading clicks', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="overview">Overview</h2>
+        <p>Intro content.</p>
+        <h2 id="deep-dive">Deep Dive</h2>
+        <p>Details content.</p>
+      `),
+      toc: [
+        { id: 'overview', text: 'Overview', level: 2 },
+        { id: 'deep-dive', text: 'Deep Dive', level: 2 },
+      ],
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const overviewHeading = el.querySelector<HTMLElement>('#overview')!;
+    const deepDiveHeading = el.querySelector<HTMLElement>('#deep-dive')!;
+    const overviewScrollSpy = vi.fn();
+    const deepDiveScrollSpy = vi.fn();
+    overviewHeading.scrollIntoView = overviewScrollSpy;
+    deepDiveHeading.scrollIntoView = deepDiveScrollSpy;
+
+    const mobileToc = el.querySelector<HTMLDetailsElement>('details[data-purpose="mobile-toc"]')!;
+    expect(mobileToc.classList.contains('lg:hidden')).toBe(true);
+    expect(mobileToc.classList.contains('xl:hidden')).toBe(false);
+
+    const desktopTocList = el.querySelector<HTMLUListElement>(
+      'aside nav[data-purpose="table-of-contents"] ul',
+    )!;
+    expect(desktopTocList.style.maxHeight).toBe('calc(100dvh - 22rem)');
+
+    // Open mobile TOC and tap Deep Dive
+    mobileToc.open = true;
+    const mobileDeepDiveLink = mobileToc.querySelector<HTMLAnchorElement>('a[href*="#deep-dive"]')!;
+    mobileDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(mobileToc.open).toBe(false);
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(
+      el
+        .querySelector<HTMLAnchorElement>(
+          'aside nav[data-purpose="table-of-contents"] a[href*="#deep-dive"]',
+        )
+        ?.getAttribute('aria-current'),
+    ).toBe('location');
+
+    // Re-open mobile TOC and click the already-active Deep Dive heading again
+    deepDiveScrollSpy.mockClear();
+    mobileToc.open = true;
+    mobileDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(mobileToc.open).toBe(false);
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Clicking the already-active desktop TOC heading also scrolls back into view
+    deepDiveScrollSpy.mockClear();
+    const desktopDeepDiveLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[data-purpose="table-of-contents"] a[href*="#deep-dive"]',
+    )!;
+    desktopDeepDiveLink.click();
+    fixture.detectChanges();
+
+    expect(deepDiveScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+    // Clicking Overview scrolls Overview into view and updates aria-current
+    const desktopOverviewLink = el.querySelector<HTMLAnchorElement>(
+      'aside nav[data-purpose="table-of-contents"] a[href*="#overview"]',
+    )!;
+    desktopOverviewLink.click();
+    fixture.detectChanges();
+
+    expect(overviewScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(desktopOverviewLink.getAttribute('aria-current')).toBe('location');
+    expect(desktopDeepDiveLink.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('tracks active desktop TOC heading via IntersectionObserver and omits TOC when fewer than 2 headings exist', () => {
+    let observerCallback: IntersectionObserverCallback | null = null;
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+
+    class MockIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb;
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+      takeRecords = vi.fn().mockReturnValue([]);
+      root = null;
+      rootMargin = '';
+      thresholds = [];
+    }
+
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
+
+    try {
+      const sanitizer = TestBed.inject(DomSanitizer);
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        html: sanitizer.bypassSecurityTrustHtml(`
+          <h2 id="intro">Intro</h2>
+          <h2 id="architecture">Architecture</h2>
+        `),
+        toc: [
+          { id: 'intro', text: 'Intro', level: 2 },
+          { id: 'architecture', text: 'Architecture', level: 2 },
+        ],
+      });
+      fixture.detectChanges();
+      vi.advanceTimersByTime(16);
+
+      const el = fixture.nativeElement as HTMLElement;
+      const introHeading = el.querySelector<HTMLElement>('#intro')!;
+      const archHeading = el.querySelector<HTMLElement>('#architecture')!;
+
+      const desktopNav = el.querySelector('aside nav[data-purpose="table-of-contents"]')!;
+      expect(desktopNav.querySelector('a[href*="#intro"]')?.getAttribute('aria-current')).toBe(
+        'location',
+      );
+      expect(observerCallback).not.toBeNull();
+
+      observerCallback!(
+        [
+          { target: introHeading, isIntersecting: false } as unknown as IntersectionObserverEntry,
+          { target: archHeading, isIntersecting: true } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+      fixture.detectChanges();
+
+      expect(
+        desktopNav.querySelector('a[href*="#intro"]')?.getAttribute('aria-current'),
+      ).toBeNull();
+      expect(
+        desktopNav.querySelector('a[href*="#architecture"]')?.getAttribute('aria-current'),
+      ).toBe('location');
+
+      // Single-heading post omits both mobile and desktop TOCs
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        toc: [{ id: 'only-one', text: 'Only One', level: 2 }],
+      });
+      fixture.detectChanges();
+
+      expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
+      expect(el.querySelector('aside nav[data-purpose="table-of-contents"]')).toBeNull();
+    } finally {
+      globalThis.IntersectionObserver = originalIntersectionObserver;
+    }
   });
 
   it('renders historical release banner on pre-December posts linking to related package docs or /docs fallback', () => {

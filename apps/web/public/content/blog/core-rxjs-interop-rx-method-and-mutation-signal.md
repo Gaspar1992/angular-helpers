@@ -3,6 +3,7 @@ title: 'Bridging Signals and RxJS Cleanly with @angular-helpers/core/rxjs-intero
 publishedAt: '2026-12-24'
 tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless', 'ssr']
 package: 'core'
+spotlightImage: 'core-rxjs-interop'
 excerpt: 'Use rxMethod() and rxMutationSignal() from @angular-helpers/core/rxjs-interop to combine Angular Signals with RxJS switchMap, debounceTime, and automatic cancellation.'
 ---
 

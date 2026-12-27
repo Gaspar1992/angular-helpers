@@ -2,55 +2,15 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Title, Meta } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 
-export interface SpotlightImageMetadata {
-  readonly image: string;
-  readonly imageWidth: string;
-  readonly imageHeight: string;
-  readonly imageAlt: string;
-}
+export {
+  getPackageSpotlightImage,
+  getSpotlightImageBySlug,
+  type SpotlightImageMetadata,
+} from '../config/spotlight-image.config';
 
-const PACKAGE_SPOTLIGHT_SLUGS = new Set([
-  'core',
-  'browser-web-apis',
-  'security',
-  'worker-http',
-  'storage',
-  'openlayers',
-  'yjs',
-  'testing',
-  'schematics',
-]);
-
-const SPOTLIGHT_IMAGE_WIDTH = '2400';
-const SPOTLIGHT_IMAGE_HEIGHT = '1350';
-
-/**
- * Resolves a package slug or scoped npm name (`@angular-helpers/<pkg>`) to its
- * pre-generated spotlight Open Graph image metadata (`2400x1350`).
- * Returns `null` when the identifier does not map to one of the 9 packages so
- * callers fall back to the default `/og-card.png` (`1200x627`).
- */
-export function getPackageSpotlightImage(
-  packageIdentifier: string | null | undefined,
-  imageAlt?: string,
-): SpotlightImageMetadata | null {
-  if (!packageIdentifier) return null;
-  const normalized = packageIdentifier
-    .trim()
-    .toLowerCase()
-    .replace(/^@angular-helpers\//, '')
-    .split('/')[0];
-
-  if (!PACKAGE_SPOTLIGHT_SLUGS.has(normalized)) {
-    return null;
-  }
-
-  return {
-    image: `/assets/social/spotlights/${normalized}.png`,
-    imageWidth: SPOTLIGHT_IMAGE_WIDTH,
-    imageHeight: SPOTLIGHT_IMAGE_HEIGHT,
-    imageAlt: imageAlt?.trim() || `@angular-helpers/${normalized} — Angular Helpers`,
-  };
+export interface SeoAlternateLink {
+  readonly hreflang: string;
+  readonly url: string;
 }
 
 export interface SeoMetadata {
@@ -64,6 +24,7 @@ export interface SeoMetadata {
   url?: string;
   type?: string;
   locale?: string;
+  alternates?: readonly SeoAlternateLink[];
   publishedTime?: string;
   author?: string;
   tags?: readonly string[];
@@ -99,7 +60,11 @@ export class SeoService {
       config.imageHeight ?? (isDefaultImage ? this.defaultImageHeight : undefined);
     const imageAlt = config.imageAlt?.trim() || fullTitle;
     const locale = config.locale?.trim() || this.defaultLocale;
+    const htmlLang = this.resolveHtmlLang(locale);
     const ogType = config.type || 'website';
+
+    // 0. Document language
+    this.document.documentElement?.setAttribute('lang', htmlLang);
 
     // 1. Title
     this.title.setTitle(fullTitle);
@@ -143,8 +108,9 @@ export class SeoService {
     this.meta.updateTag({ name: 'twitter:url', content: url });
     this.meta.updateTag({ name: 'twitter:image', content: imageUrl });
 
-    // 6. Canonical URL
+    // 6. Canonical URL & hreflang alternates
     this.updateCanonicalUrl(url);
+    this.updateAlternateLinks(config.alternates);
 
     // 7. Route-scoped JSON-LD (leaves static SoftwareApplication script in index.html intact)
     this.updateRouteJsonLd(config.jsonLd ?? null);
@@ -230,6 +196,33 @@ export class SeoService {
   private normalizeImagePath(image?: string): string {
     const imagePath = image || this.defaultImage;
     return imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
+  }
+
+  private resolveHtmlLang(locale: string): string {
+    const primarySubtag = locale.split(/[-_]/, 1)[0]?.trim().toLowerCase();
+    return primarySubtag || 'en';
+  }
+
+  private updateAlternateLinks(alternates?: readonly SeoAlternateLink[]): void {
+    const existingLinks = this.document.head.querySelectorAll('link[rel="alternate"][hreflang]');
+    existingLinks.forEach((el) => el.remove());
+
+    if (!alternates?.length) {
+      return;
+    }
+
+    const seen = new Set<string>();
+    for (const alternate of alternates) {
+      const hreflang = alternate.hreflang.trim().toLowerCase();
+      if (!hreflang || seen.has(hreflang)) continue;
+      seen.add(hreflang);
+
+      const link = this.document.createElement('link');
+      link.setAttribute('rel', 'alternate');
+      link.setAttribute('hreflang', hreflang);
+      link.setAttribute('href', this.resolveCanonicalUrl(alternate.url));
+      this.document.head.appendChild(link);
+    }
   }
 
   private updateCanonicalUrl(url: string): void {

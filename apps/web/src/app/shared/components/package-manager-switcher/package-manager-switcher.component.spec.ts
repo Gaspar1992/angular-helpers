@@ -5,6 +5,7 @@ import {
   type PackageInstallOption,
 } from './package-manager-switcher.component';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 
 describe('PackageManagerSwitcherComponent', () => {
@@ -315,5 +316,28 @@ describe('PackageManagerSwitcherComponent', () => {
         ?.textContent?.trim(),
     ).toBe('npm install @angular-helpers/worker-http');
     expect(localStorage.getItem('ah-preferred-pm')).toBe('npm');
+  });
+
+  it('tracks copy_install_command analytics event when copying the install command', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/core');
+    fixture.detectChanges();
+
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
+    const ok = await fixture.componentInstance.copy();
+    expect(ok).toBe(true);
+    expect(trackEventSpy).toHaveBeenCalledWith('copy_install_command', {
+      package: '@angular-helpers/core',
+      package_manager: 'pnpm',
+      source: 'package-manager-switcher',
+    });
   });
 });

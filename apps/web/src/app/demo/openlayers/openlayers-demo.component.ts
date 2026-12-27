@@ -11,12 +11,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import {
-  OlMapService,
-  OlTimeService,
-  type Feature,
-  type MapClickEvent,
-} from '@angular-helpers/openlayers/core';
+import { OlMapService, OlTimeService, type Feature } from '@angular-helpers/openlayers/core';
 import { fromLonLat } from 'ol/proj';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import { ROTATE_CONTROL_MAP_SERVICE } from '@angular-helpers/openlayers/controls';
@@ -35,7 +30,6 @@ import { DemoFieldComponent } from '../shared/demo-field.component';
 import {
   OpenLayersMapController,
   OpenLayersMapWidgetComponent,
-  type DrawGeometryType,
   type MapToolMode,
 } from './widgets/openlayers-map-widget.component';
 
@@ -94,14 +88,12 @@ export class OpenLayersDemoComponent {
   private fpsFrameCount = 0;
 
   protected readonly isBrowser = this.mapController.isBrowser;
-  protected readonly basemaps = this.mapController.basemaps;
 
   readonly center = this.mapController.center;
   readonly zoom = this.mapController.zoom;
 
   // WebGL Performance Demo state
   readonly webglActive = this.mapController.webglActive;
-  readonly heatmapActive = this.mapController.heatmapActive;
   readonly webglPointCount = this.mapController.webglPointCount;
   readonly webglFeatures = this.mapController.webglFeatures;
   readonly lastGenerationTimeMs = signal<number | null>(null);
@@ -115,24 +107,10 @@ export class OpenLayersDemoComponent {
   readonly webglPointRadius = this.mapController.webglPointRadius;
 
   readonly lastClick = this.mapController.lastClick;
-  readonly activeBasemap = this.mapController.activeBasemap;
-
-  readonly activeTool = this.mapController.activeTool;
-  readonly selectActive = this.mapController.selectActive;
-  readonly drawActive = this.mapController.drawActive;
-  readonly modifyActive = this.mapController.modifyActive;
-  readonly measureActive = this.mapController.measureActive;
-  readonly drawType = this.mapController.drawType;
-  readonly measureType = this.mapController.measureType;
-  readonly activeToolHint = this.mapController.activeToolHint;
   readonly drawnCount = this.mapController.drawnCount;
   readonly layerVisibility = this.mapController.layerVisibility;
   readonly activeLayerId = signal<string | null>('cities');
   readonly cityFeatures = this.mapController.cityFeatures;
-  readonly selectedCity = this.mapController.selectedCity;
-  readonly selectedCityCoord = this.mapController.selectedCityCoord;
-  readonly selectedCityInfo = this.mapController.selectedCityInfo;
-  readonly layerSwitcherItems = this.mapController.layerSwitcherItems;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -155,64 +133,12 @@ export class OpenLayersDemoComponent {
     });
   }
 
-  onMapClick(event: MapClickEvent): void {
-    this.mapController.onMapClick(event);
-  }
-
-  onSpiderfyClick(feature: Feature): void {
-    this.mapController.onSpiderfyClick(feature);
-  }
-
-  onBasemapChange(basemapId: string): void {
-    this.mapController.onBasemapChange(basemapId);
-  }
-
-  onLayerVisibilityChange(event: { id: string; visible: boolean }): void {
-    this.mapController.onLayerVisibilityChange(event);
-  }
-
-  onLayerOpacityChange(event: { id: string; opacity: number }): void {
-    this.mapController.onLayerOpacityChange(event);
-  }
-
   jumpTo(coords: [number, number], zoom: number): void {
     this.mapController.jumpTo(coords, zoom);
   }
 
-  setActiveTool(mode: MapToolMode): void {
-    this.mapController.setActiveTool(mode);
-  }
-
-  cancelActiveTool(): void {
-    this.mapController.cancelActiveTool();
-  }
-
-  toggleMeasure(): void {
-    this.mapController.toggleMeasure();
-  }
-
-  onMeasureTypeClick(type: 'Polygon' | 'LineString'): void {
-    this.mapController.onMeasureTypeClick(type);
-  }
-
   fitToCities(): void {
     this.mapController.fitToCities();
-  }
-
-  toggleSelect(): void {
-    this.mapController.toggleSelect();
-  }
-
-  toggleDraw(): void {
-    this.mapController.toggleDraw();
-  }
-
-  toggleModify(): void {
-    this.mapController.toggleModify();
-  }
-
-  onDrawTypeClick(type: string): void {
-    this.mapController.onDrawTypeClick(type);
   }
 
   onPointRadiusChange(event: Event): void {
@@ -225,10 +151,6 @@ export class OpenLayersDemoComponent {
         baseRadius: val,
       });
     }
-  }
-
-  setDrawType(type: DrawGeometryType): void {
-    this.mapController.setDrawType(type);
   }
 
   updateSelectedFeatureStyle(

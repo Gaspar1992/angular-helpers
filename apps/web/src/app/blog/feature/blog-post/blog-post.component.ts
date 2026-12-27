@@ -1,4 +1,4 @@
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -17,6 +17,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
+import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
+import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
@@ -41,7 +44,9 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
     NotFoundComponent,
+    DocsTocComponent,
   ],
+  providers: [DocsTocScrollSpyService],
   styleUrl: './blog-post.component.css',
   host: {
     '(click)': 'onArticleClick($event)',
@@ -191,39 +196,14 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                 </section>
               }
 
-              @if (d.toc && d.toc.length > 1) {
-                <details
-                  class="lg:hidden mb-6 rounded-xl border border-border-subtle bg-base-200/60 group"
-                  data-purpose="mobile-toc"
-                >
-                  <summary
-                    class="flex items-center justify-between cursor-pointer list-none px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-widest text-text-muted hover:text-base-content select-none min-h-10"
-                  >
-                    <span>On this page ({{ d.toc.length }})</span>
-                    <span
-                      aria-hidden="true"
-                      class="transition-transform duration-200 group-open:rotate-180"
-                    >
-                      ▾
-                    </span>
-                  </summary>
-                  <ul
-                    class="list-none px-4 pb-3 pt-1 m-0 flex flex-col gap-1 text-xs border-t border-border-subtle"
-                  >
-                    @for (heading of d.toc; track heading.id) {
-                      <li [class.pl-3.5]="heading.level === 3">
-                        <a
-                          [routerLink]="[]"
-                          [fragment]="heading.id"
-                          queryParamsHandling="preserve"
-                          class="block py-1 text-base-content/80 hover:text-primary no-underline font-medium transition-colors"
-                        >
-                          {{ heading.text }}
-                        </a>
-                      </li>
-                    }
-                  </ul>
-                </details>
+              @if (tocItems().length > 0) {
+                <app-docs-toc
+                  variant="mobile"
+                  mobileBreakpoint="lg"
+                  [items]="tocItems()"
+                  [activeId]="activeTocId()"
+                  (itemSelect)="onTocItemSelect($event)"
+                />
               }
 
               <div class="prose-angular" [innerHTML]="d.html"></div>
@@ -485,37 +465,14 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                 </div>
               }
 
-              @if (d.toc && d.toc.length > 1) {
-                <nav
-                  aria-label="On this page"
-                  class="rounded-xl border border-border-subtle bg-base-200 p-4"
-                  data-purpose="table-of-contents"
-                >
-                  <h2
-                    class="mb-3 font-mono text-[10px] font-bold uppercase tracking-widest text-text-muted m-0"
-                  >
-                    On this page
-                  </h2>
-                  <ul
-                    class="list-none p-0 m-0 space-y-1 text-xs max-h-[calc(100vh-22rem)] overflow-y-auto"
-                  >
-                    @for (heading of d.toc; track heading.id) {
-                      <li [class.pl-3.5]="heading.level === 3">
-                        <a
-                          [routerLink]="[]"
-                          [fragment]="heading.id"
-                          queryParamsHandling="preserve"
-                          class="block py-1 border-l-2 border-transparent hover:border-primary pl-2.5 no-underline hover:text-primary transition-colors"
-                          [class.text-base-content/85]="heading.level === 2"
-                          [class.font-medium]="heading.level === 2"
-                          [class.text-text-muted]="heading.level === 3"
-                        >
-                          {{ heading.text }}
-                        </a>
-                      </li>
-                    }
-                  </ul>
-                </nav>
+              @if (tocItems().length > 0) {
+                <app-docs-toc
+                  variant="desktop"
+                  desktopMaxHeight="calc(100dvh - 22rem)"
+                  [items]="tocItems()"
+                  [activeId]="activeTocId()"
+                  (itemSelect)="onTocItemSelect($event)"
+                />
               }
             </aside>
           </div>
@@ -570,9 +527,11 @@ export class BlogPostComponent {
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly shareActions = viewChild(ShareActionsComponent);
@@ -584,6 +543,7 @@ export class BlogPostComponent {
   private isDestroyed = false;
 
   readonly copiedLink = computed(() => this.shareActions()?.copied() ?? false);
+  protected readonly activeTocId = this.tocScrollSpy.activeId;
 
   private readonly routeDataPost = toSignal(
     this.route.data.pipe(
@@ -609,6 +569,18 @@ export class BlogPostComponent {
   readonly data = computed<BlogPostData | null>(() => {
     const res = this.resolution();
     return res.status === 'found' ? res.post : null;
+  });
+
+  readonly tocItems = computed<readonly DocsTocItem[]>(() => {
+    const toc = this.data()?.toc;
+    if (!toc || toc.length <= 1) {
+      return [];
+    }
+    return toc.map((heading) => ({
+      id: heading.id,
+      label: heading.text,
+      level: heading.level,
+    }));
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
@@ -652,13 +624,15 @@ export class BlogPostComponent {
       }
     });
 
+    this.tocScrollSpy.connect(this.tocItems);
+
     effect(() => {
       const postData = this.data();
       const fragment = this.routeFragment();
       if (!postData || !fragment || !isPlatformBrowser(this.platformId)) return;
       afterNextRender(
         () => {
-          this.scrollToHeading(fragment);
+          this.tocScrollSpy.selectHeading(fragment);
         },
         { injector: this.injector },
       );
@@ -675,6 +649,10 @@ export class BlogPostComponent {
 
   protected getTagQueryParams(tag: string): { topic: string } | { q: string } {
     return getTagFilterQueryParams(tag);
+  }
+
+  protected onTocItemSelect(id: string): void {
+    this.tocScrollSpy.selectHeading(id);
   }
 
   retryLoad(): void {
@@ -724,62 +702,85 @@ export class BlogPostComponent {
     const anchor = target?.closest('.prose-angular a') as HTMLAnchorElement | null;
     if (!anchor) return;
 
-    const rawHref = anchor.getAttribute('href');
-    if (!rawHref) return;
-
-    const hashIdx = rawHref.indexOf('#');
-    if (hashIdx === -1) return;
-
-    const pathPart = rawHref.slice(0, hashIdx);
-    const rawFragment = rawHref.slice(hashIdx + 1);
-    if (!rawFragment) return;
-
-    const slug = this.data()?.meta.slug;
-    const isHeadingAnchor = anchor.classList.contains('heading-anchor');
-    const isBareFragment = pathPart === '';
-    const isCurrentPostAnchor =
-      Boolean(slug) &&
-      (pathPart === `/blog/${slug}` ||
-        pathPart === `blog/${slug}` ||
-        pathPart === `/blog/${encodeURIComponent(slug ?? '')}` ||
-        pathPart === `blog/${encodeURIComponent(slug ?? '')}`);
-
-    if (!isHeadingAnchor && !isBareFragment && !isCurrentPostAnchor) return;
-
-    event.preventDefault();
-
-    let fragment: string;
-    try {
-      fragment = decodeURIComponent(rawFragment);
-    } catch {
-      fragment = rawFragment;
+    const anchorTarget = anchor.getAttribute('target');
+    if ((anchorTarget && anchorTarget !== '_self') || anchor.hasAttribute('download')) {
+      return;
     }
 
-    const isSameFragment = this.route.snapshot.fragment === fragment;
-    void this.router
-      .navigate([], {
-        relativeTo: this.route,
-        fragment,
-        queryParamsHandling: 'preserve',
-      })
-      .then((navigated) => {
-        if (isSameFragment || !navigated) {
-          this.scrollToHeading(fragment);
+    const rawHref = anchor.getAttribute('href')?.trim();
+    if (!rawHref) return;
+
+    if (rawHref.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(rawHref)) {
+      return;
+    }
+
+    const normalizedHref = this.stripBaseHref(rawHref);
+    const hashIdx = normalizedHref.indexOf('#');
+
+    if (hashIdx !== -1) {
+      const pathPart = normalizedHref.slice(0, hashIdx);
+      const rawFragment = normalizedHref.slice(hashIdx + 1);
+      if (pathPart === '' && !rawFragment) return;
+
+      const slug = this.data()?.meta.slug;
+      const isHeadingAnchor = anchor.classList.contains('heading-anchor');
+      const isBareFragment = pathPart === '';
+      const isCurrentPostAnchor =
+        Boolean(slug) &&
+        (pathPart === `/blog/${slug}` ||
+          pathPart === `blog/${slug}` ||
+          pathPart === `/blog/${encodeURIComponent(slug ?? '')}` ||
+          pathPart === `blog/${encodeURIComponent(slug ?? '')}`);
+
+      if (rawFragment && (isHeadingAnchor || isBareFragment || isCurrentPostAnchor)) {
+        event.preventDefault();
+
+        let fragment: string;
+        try {
+          fragment = decodeURIComponent(rawFragment);
+        } catch {
+          fragment = rawFragment;
         }
-      });
+
+        const isSameFragment = this.route.snapshot.fragment === fragment;
+        void this.router
+          .navigate([], {
+            relativeTo: this.route,
+            fragment,
+            queryParamsHandling: 'preserve',
+          })
+          .then((navigated) => {
+            if (isSameFragment || !navigated) {
+              this.tocScrollSpy.selectHeading(fragment);
+            }
+          });
+        return;
+      }
+    }
+
+    if (!normalizedHref.startsWith('/') || normalizedHref.startsWith('//')) {
+      return;
+    }
+
+    event.preventDefault();
+    void this.router.navigateByUrl(normalizedHref);
   }
 
-  private scrollToHeading(fragment: string): void {
-    if (typeof document === 'undefined') return;
-    const target = document.getElementById(fragment);
-    if (!target) return;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
+  private stripBaseHref(href: string): string {
+    const basePrefix = this.location.prepareExternalUrl('/').replace(/\/+$/, '');
+    if (!basePrefix || basePrefix === '/' || !href.startsWith(basePrefix)) {
+      return href;
+    }
+    if (href.length === basePrefix.length) {
+      return '/';
+    }
+    const nextChar = href[basePrefix.length];
+    if (nextChar === '/') {
+      return href.slice(basePrefix.length) || '/';
+    }
+    if (nextChar === '?' || nextChar === '#') {
+      return `/${href.slice(basePrefix.length)}`;
+    }
+    return href;
   }
 }

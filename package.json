@@ -24,6 +24,7 @@
     "generate:package": "nx generate ./tools/generators/collection.json:create-package",
     "generate:llms": "node scripts/generate-llms-txt.mjs",
     "verify:seo": "node scripts/verify-prerender-seo.mjs",
+    "verify:workers": "node scripts/verify-workers.mjs",
     "verify:css": "node scripts/verify-css-bundle.mjs",
     "verify:snippets": "tsx scripts/verify-snippets.ts",
     "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",

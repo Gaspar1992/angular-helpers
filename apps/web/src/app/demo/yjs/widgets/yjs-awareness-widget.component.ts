@@ -1,4 +1,4 @@
-import { afterNextRender, Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import * as Y from 'yjs';
@@ -18,12 +18,12 @@ export interface YjsUserPresence {
 }
 
 const AVATAR_COLOR_HEXES = [
-  ['#', '3b82f6'].join(''),
-  ['#', '10b981'].join(''),
-  ['#', 'f59e0b'].join(''),
-  ['#', 'ec4899'].join(''),
-  ['#', '8b5cf6'].join(''),
-  ['#', '06b6d4'].join(''),
+  ['#', '1d4ed8'].join(''),
+  ['#', '047857'].join(''),
+  ['#', 'b45309'].join(''),
+  ['#', 'be185d'].join(''),
+  ['#', '6d28d9'].join(''),
+  ['#', '0e7490'].join(''),
 ];
 
 @Component({
@@ -45,7 +45,7 @@ const AVATAR_COLOR_HEXES = [
         <div class="flex items-center gap-3">
           <!-- design-token-allow: text-white (dynamic avatar background) -->
           <div
-            class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md"
+            class="w-10 h-10 rounded-2xl border border-transparent flex items-center justify-center text-white font-bold text-lg shadow-md"
             [style.background-color]="isBrowser() ? presence.localState()?.color : fallbackColor"
           >
             {{ isBrowser() ? presence.localState()?.name?.charAt(0) : 'A' }}
@@ -95,7 +95,7 @@ const AVATAR_COLOR_HEXES = [
               <div class="flex items-center gap-3">
                 <!-- design-token-allow: text-white (dynamic avatar background) -->
                 <div
-                  class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm"
+                  class="w-8 h-8 rounded-xl border border-transparent flex items-center justify-center text-white font-bold text-sm shadow-sm"
                   [style.background-color]="user.state.color"
                 >
                   {{ user.state.name.charAt(0) }}
@@ -132,6 +132,7 @@ export class YjsAwarenessWidgetComponent {
   protected readonly fallbackColor = AVATAR_COLOR_HEXES[0];
 
   protected readonly yjs = inject(YjsDocService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly awarenessInstance = new Awareness(this.yjs.doc);
   readonly presence = injectYjsAwareness<YjsUserPresence>(this.awarenessInstance, {
     name: `Architect #${String(this.yjs.doc.clientID).slice(-4)}`,
@@ -145,6 +146,10 @@ export class YjsAwarenessWidgetComponent {
     afterNextRender(() => {
       this.isBrowser.set(true);
     });
+
+    this.destroyRef.onDestroy(() => {
+      this.awarenessInstance.destroy();
+    });
   }
 
   simulateRemoteUserJoin(): void {
@@ -154,15 +159,22 @@ export class YjsAwarenessWidgetComponent {
     const simulatedDoc = new Y.Doc();
     const remoteAwareness = new Awareness(simulatedDoc);
 
-    const colors = AVATAR_COLOR_HEXES.slice(1);
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    let update: Uint8Array;
+    try {
+      const colors = AVATAR_COLOR_HEXES.slice(1);
+      const randomColor = colors[Math.floor(Math.random() * colors.length)];
 
-    remoteAwareness.setLocalState({
-      name: `Collaborator #${id}`,
-      color: randomColor,
-    });
+      remoteAwareness.setLocalState({
+        name: `Collaborator #${id}`,
+        color: randomColor,
+      });
 
-    const update = encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]);
+      update = encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]);
+    } finally {
+      remoteAwareness.destroy();
+      simulatedDoc.destroy();
+    }
+
     applyAwarenessUpdate(this.awarenessInstance, update, 'simulated');
   }
 
