@@ -16,6 +16,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import {
   PACKAGES,
@@ -24,10 +25,7 @@ import {
   INJECT_FN_COUNT,
 } from '../apps/web/src/app/core/config/packages.data';
 import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
-import {
-  DOCS_NAV_LIBRARIES,
-  DOCS_NAV_SECTIONS,
-} from '../apps/web/src/app/docs/config/docs-nav.data';
+import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
@@ -46,6 +44,12 @@ import {
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import {
+  API_EXPLORER_META_OUTPUT_PATH,
+  API_EXPLORER_META_REL_PATH,
+  buildApiExplorerMeta,
+  type ApiExplorerDocMeta,
+} from './generate-api-explorer-meta.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -535,8 +539,8 @@ console.log(`✅ Nav-to-data parity checked across ${DOCS_NAV_LIBRARIES.length} 
 
 // 3. Check inject function consistency (browser-web-apis)
 console.log('⚡ Checking inject function consistency...');
-const browserNav = DOCS_NAV_SECTIONS.find((s) => s.label === 'browser-web-apis');
-const navItems = browserNav?.serviceItems ?? [];
+const browserLib = DOCS_NAV_LIBRARIES.find((lib) => lib.id === 'browser-web-apis');
+const navItems = browserLib?.sections.flatMap((section) => section.items) ?? [];
 
 for (const doc of BROWSER_WEB_APIS_SERVICES) {
   if (doc.fnVersion) {
@@ -581,9 +585,8 @@ const expectedExperimental = [
   'credential-management',
 ];
 
-const browserNavItems = browserNav?.serviceItems ?? [];
 for (const expId of expectedExperimental) {
-  const navItem = browserNavItems.find((item) => {
+  const navItem = navItems.find((item) => {
     const parts = item.route.split('/');
     return parts[parts.length - 1] === expId;
   });
@@ -721,6 +724,37 @@ const blogFiles = fs
   .filter((name) => name.endsWith('.md'))
   .sort();
 
+const validBlogSlugs = new Set(BLOG_POSTS.map((post) => post.slug));
+const validDocsRoutes = new Set<string>(['/docs', '/docs/api']);
+for (const lib of DOCS_NAV_LIBRARIES) {
+  validDocsRoutes.add(lib.overviewRoute);
+  for (const section of lib.sections) {
+    for (const item of section.items) {
+      validDocsRoutes.add(item.route);
+    }
+  }
+}
+
+const STALE_GITHUB_PACKAGES_URL_RE =
+  /^https?:\/\/github\.com\/Gaspar1992\/angular-helpers\/(?:blob|tree)\/[^/]+\/packages\//i;
+
+function extractMarkdownLinkTargets(markdown: string): string[] {
+  const withoutCode = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+    .replace(/`[^`]*`/g, '');
+  const targets: string[] = [];
+  const linkRe = /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)/g;
+  for (const match of withoutCode.matchAll(linkRe)) {
+    if (match[1] === '!') continue;
+    const target = match[2].replace(/^<|>$/g, '').trim();
+    if (target) {
+      targets.push(target);
+    }
+  }
+  return targets;
+}
+
 for (const fileName of blogFiles) {
   const relPath = `apps/web/public/content/blog/${fileName}`;
   const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
@@ -751,6 +785,30 @@ for (const fileName of blogFiles) {
     `Blog post "${fileName}" resolves neither a valid package CTA nor explicit opt-out (package: ${BLOG_POST_PACKAGE_OPT_OUT})`,
     relPath,
   );
+
+  for (const target of extractMarkdownLinkTargets(raw)) {
+    assert(
+      !STALE_GITHUB_PACKAGES_URL_RE.test(target),
+      `Blog post "${fileName}" links to removed GitHub path "${target}" (use libs/ instead of packages/)`,
+      relPath,
+    );
+
+    const cleanPath = target.split(/[?#]/)[0].replace(/\/+$/, '');
+    if (cleanPath.startsWith('/blog/')) {
+      const targetSlug = cleanPath.slice('/blog/'.length);
+      assert(
+        validBlogSlugs.has(targetSlug),
+        `Blog post "${fileName}" links to unknown internal blog target "${target}"`,
+        relPath,
+      );
+    } else if (cleanPath === '/docs' || cleanPath.startsWith('/docs/')) {
+      assert(
+        validDocsRoutes.has(cleanPath),
+        `Blog post "${fileName}" links to unknown internal docs target "${target}"`,
+        relPath,
+      );
+    }
+  }
 }
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
@@ -836,6 +894,74 @@ if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
 }
 
 console.log('✅ README.md / README.es.md parity checked\n');
+
+// 9. Check generated API Explorer metadata index parity
+console.log('🧭 Checking API Explorer generated metadata index...');
+if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
+  assert(
+    false,
+    `Missing generated API Explorer metadata index (${API_EXPLORER_META_REL_PATH}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+    API_EXPLORER_META_REL_PATH,
+  );
+} else {
+  const generatedMod = (await import(pathToFileURL(API_EXPLORER_META_OUTPUT_PATH).href)) as {
+    API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
+  };
+  const actualEntries = generatedMod.API_EXPLORER_DOC_META;
+  const expectedEntries = buildApiExplorerMeta();
+
+  if (!Array.isArray(actualEntries)) {
+    assert(
+      false,
+      `${API_EXPLORER_META_REL_PATH} must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+  } else {
+    assert(
+      actualEntries.length === expectedEntries.length,
+      `API Explorer metadata index has ${actualEntries.length} entries, expected ${expectedEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+
+    const actualByRoute = new Map(actualEntries.map((entry) => [entry.route, entry]));
+    const expectedByRoute = new Map(expectedEntries.map((entry) => [entry.route, entry]));
+
+    for (const expected of expectedEntries) {
+      const actual = actualByRoute.get(expected.route);
+      if (!actual) {
+        assert(
+          false,
+          `API Explorer metadata index is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+        continue;
+      }
+      if (
+        actual.description !== expected.description ||
+        actual.fnName !== expected.fnName ||
+        actual.apiName !== expected.apiName
+      ) {
+        assert(
+          false,
+          `API Explorer metadata index is out of sync for "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+
+    for (const actual of actualEntries) {
+      if (!expectedByRoute.has(actual.route)) {
+        assert(
+          false,
+          `API Explorer metadata index contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          API_EXPLORER_META_REL_PATH,
+        );
+      }
+    }
+  }
+}
+
+console.log('✅ API Explorer metadata index checked\n');
 
 // Summary
 console.log('='.repeat(50));

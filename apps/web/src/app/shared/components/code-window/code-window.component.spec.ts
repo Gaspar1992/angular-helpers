@@ -291,14 +291,14 @@ describe('CodeWindowComponent', () => {
       ) as HTMLButtonElement;
       expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
       expect(triggerBtn.getAttribute('aria-haspopup')).toBe('menu');
-
-      const controlsId = triggerBtn.getAttribute('aria-controls');
-      expect(controlsId).toBeTruthy();
+      expect(triggerBtn.getAttribute('aria-controls')).toBeNull();
 
       triggerBtn.click();
       fixture.detectChanges();
 
       expect(triggerBtn.getAttribute('aria-expanded')).toBe('true');
+      const controlsId = triggerBtn.getAttribute('aria-controls');
+      expect(controlsId).toBeTruthy();
       const menu = fixture.nativeElement.querySelector(
         '[data-testid="tabs-overflow-menu"]',
       ) as HTMLElement;
@@ -327,6 +327,7 @@ describe('CodeWindowComponent', () => {
       expect(fixture.componentInstance.activeTab()).toBe(5);
       expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
       expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(triggerBtn.getAttribute('aria-controls')).toBeNull();
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
     });
 
@@ -370,6 +371,66 @@ describe('CodeWindowComponent', () => {
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+      expect(triggerBtn.getAttribute('aria-controls')).toBeNull();
+    });
+
+    it('dismisses overflow menu on Tab without preventing default navigation and on focusout to external controls', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const triggerBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-trigger"]',
+      ) as HTMLButtonElement;
+      const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+
+      // Open and dismiss via Tab
+      triggerBtn.click();
+      fixture.detectChanges();
+
+      const firstMenuItem = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-menu"] button[role="menuitem"]',
+      ) as HTMLButtonElement;
+      expect(firstMenuItem).toBeTruthy();
+
+      const tabEvent = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+      });
+      firstMenuItem.dispatchEvent(tabEvent);
+      fixture.detectChanges();
+
+      expect(tabEvent.defaultPrevented).toBe(false);
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(triggerBtn.getAttribute('aria-controls')).toBeNull();
+
+      // Re-open and dismiss via focusout to adjacent copy button
+      triggerBtn.click();
+      fixture.detectChanges();
+
+      const reopenedMenuItem = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-menu"] button[role="menuitem"]',
+      ) as HTMLButtonElement;
+      expect(reopenedMenuItem).toBeTruthy();
+
+      reopenedMenuItem.dispatchEvent(
+        new FocusEvent('focusout', {
+          bubbles: true,
+          relatedTarget: copyBtn,
+        }),
+      );
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="tabs-overflow-menu"]')).toBeNull();
+      expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(triggerBtn.getAttribute('aria-controls')).toBeNull();
     });
 
     it('preserves horizontal Arrow, Home, and End keyboard navigation across all 9 tabs when overflowing', () => {

@@ -12,6 +12,7 @@ import {
 import { RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './shared/nav/app-nav.component';
 import { ReleaseAnnouncementBannerComponent } from './shared/components/release-announcement-banner/release-announcement-banner.component';
+import { SpanishOrientationBannerComponent } from './shared/components/spanish-orientation-banner/spanish-orientation-banner.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { SearchService } from './core/services/search.service';
 import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
@@ -23,6 +24,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
     RouterOutlet,
     AppNavComponent,
     ReleaseAnnouncementBannerComponent,
+    SpanishOrientationBannerComponent,
     SearchModalComponent,
   ],
   templateUrl: './app.html',
@@ -35,6 +37,7 @@ export class App {
 
   private readonly appNavRef = viewChild('appNav', { read: ElementRef });
   private readonly releaseBannerRef = viewChild('releaseBanner', { read: ElementRef });
+  private readonly spanishBannerRef = viewChild('spanishBanner', { read: ElementRef });
 
   protected skipToMain(event: Event): void {
     const main = this.document.getElementById('main-content');
@@ -68,13 +71,15 @@ export class App {
   private observeHeaderOffset(): void {
     const navEl = this.appNavRef()?.nativeElement;
     const bannerEl = this.releaseBannerRef()?.nativeElement;
-    if (!navEl && !bannerEl) return;
+    const spanishBannerEl = this.spanishBannerRef()?.nativeElement;
+    if (!navEl && !bannerEl && !spanishBannerEl) return;
 
     const rootStyle = this.document.documentElement.style;
     const updateHeaderOffset = (): void => {
       const navHeight = navEl?.getBoundingClientRect().height ?? 0;
       const bannerHeight = bannerEl?.getBoundingClientRect().height ?? 0;
-      const totalHeight = Math.ceil(navHeight + bannerHeight);
+      const spanishBannerHeight = spanishBannerEl?.getBoundingClientRect().height ?? 0;
+      const totalHeight = Math.ceil(navHeight + bannerHeight + spanishBannerHeight);
       if (totalHeight > 0) {
         rootStyle.setProperty('--app-header-offset', `${totalHeight}px`);
       } else {
@@ -92,6 +97,7 @@ export class App {
 
     if (navEl) observer.observe(navEl);
     if (bannerEl) observer.observe(bannerEl);
+    if (spanishBannerEl) observer.observe(spanishBannerEl);
 
     this.destroyRef.onDestroy(() => {
       observer.disconnect();
