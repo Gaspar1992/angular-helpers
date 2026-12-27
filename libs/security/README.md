@@ -18,7 +18,7 @@ ng add @angular-helpers/security
 Import only the security features your app needs using `with*()` helpers:
 
 ```typescript
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import {
   provideSecurity,
   withWebCrypto,
