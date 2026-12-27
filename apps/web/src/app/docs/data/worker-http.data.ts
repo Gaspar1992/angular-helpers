@@ -633,6 +633,22 @@ export default {
         returns: 'WorkerSseClient',
       },
       {
+        name: 'injectWorkerSse',
+        signature:
+          'injectWorkerSse(worker: RealtimeWorkerSource, config: SseClientConfig, options?: InjectorOptions): WorkerSseRef',
+        description:
+          'SSR-safe Angular DI helper that opens a worker-backed SSE stream from a worker URL, factory, or existing Worker/MessagePort and closes automatically on DestroyRef teardown.',
+        returns: 'WorkerSseRef',
+      },
+      {
+        name: 'injectWorkerWebSocket',
+        signature:
+          'injectWorkerWebSocket(worker: RealtimeWorkerSource, config: WebSocketClientConfig, options?: InjectorOptions): WorkerWebSocketRef',
+        description:
+          'SSR-safe Angular DI helper that opens a worker-backed WebSocket connection from a worker URL, factory, or existing Worker/MessagePort and closes automatically on DestroyRef teardown.',
+        returns: 'WorkerWebSocketRef',
+      },
+      {
         name: 'send',
         signature: 'send(message: WebSocketMessage): void',
         description:

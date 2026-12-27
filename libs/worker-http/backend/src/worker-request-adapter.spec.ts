@@ -1,4 +1,6 @@
 import {
+  HttpContext,
+  HttpContextToken,
   HttpErrorResponse,
   HttpEventType,
   HttpHeaderResponse,
@@ -9,6 +11,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  applySerializableRequest,
   isSerializableProgressEvent,
   matchWorkerRoute,
   toHttpErrorResponse,
@@ -16,10 +19,12 @@ import {
   toHttpResponse,
   toSerializableRequest,
 } from './worker-request-adapter';
+import { WORKER_HTTP_CONTEXT } from './worker-http-tokens';
 import type {
   SerializableResponse,
   SerializedFormDataBody,
   SerializedUrlSearchParamsBody,
+  WorkerContextSerializer,
 } from './worker-http-backend.types';
 
 const baseUrl = 'https://api.example.com/users';
@@ -171,6 +176,133 @@ describe('toSerializableRequest', () => {
 
     const view = new Uint8Array([1, 2, 3, 4]);
     expect(toSerializableRequest(new HttpRequest('POST', baseUrl, view)).body).toBe(view);
+  });
+
+  it('forwards WORKER_HTTP_CONTEXT entries into SerializableRequest.context', () => {
+    const context = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+      cacheBypass: true,
+      retryMaxRetries: 1,
+      meta: { tag: 'dashboard', ids: [1, 2] },
+    });
+    const req = new HttpRequest('GET', baseUrl, { context });
+    const result = toSerializableRequest(req);
+
+    expect(result.context).toEqual({
+      cacheBypass: true,
+      retryMaxRetries: 1,
+      meta: { tag: 'dashboard', ids: [1, 2] },
+    });
+  });
+
+  it('maps registered HttpContextToken serializers and skips unset tokens', () => {
+    const IS_CACHE_ENABLED = new HttpContextToken<boolean>(() => true);
+    const TRACE_ID = new HttpContextToken<string | null>(() => null);
+    const UNSET_TOKEN = new HttpContextToken<string>(() => 'default');
+
+    const serializers: WorkerContextSerializer[] = [
+      {
+        token: IS_CACHE_ENABLED,
+        key: 'cacheBypass',
+        serialize: (enabled: boolean) => !enabled,
+      },
+      { token: TRACE_ID, key: 'traceId' },
+      { token: UNSET_TOKEN, key: 'unsetKey' },
+    ];
+
+    const context = new HttpContext().set(IS_CACHE_ENABLED, false).set(TRACE_ID, 'trace-123');
+    const req = new HttpRequest('GET', baseUrl, { context });
+    const result = toSerializableRequest(req, serializers);
+
+    expect(result.context).toEqual({
+      cacheBypass: true,
+      traceId: 'trace-123',
+    });
+    expect('unsetKey' in result.context).toBe(false);
+  });
+
+  it('lets explicit WORKER_HTTP_CONTEXT entries override serialized token collisions', () => {
+    const RETRIES = new HttpContextToken<number>(() => 3);
+    const serializers: WorkerContextSerializer[] = [{ token: RETRIES, key: 'retryMaxRetries' }];
+
+    const context = new HttpContext()
+      .set(RETRIES, 5)
+      .set(WORKER_HTTP_CONTEXT, { retryMaxRetries: 0, cacheBypass: true });
+    const req = new HttpRequest('GET', baseUrl, { context });
+    const result = toSerializableRequest(req, serializers);
+
+    expect(result.context).toEqual({
+      retryMaxRetries: 0,
+      cacheBypass: true,
+    });
+  });
+
+  it('rejects non-serializable context values with a clear diagnostic error instead of DataCloneError', () => {
+    const fnContext = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+      callback: () => 'nope',
+    });
+    expect(() =>
+      toSerializableRequest(new HttpRequest('GET', baseUrl, { context: fnContext })),
+    ).toThrow(
+      /\[WorkerHttpBackend\] Context entry "callback" has non-serializable type "function"/,
+    );
+
+    const symContext = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+      sym: Symbol('secret'),
+    });
+    expect(() =>
+      toSerializableRequest(new HttpRequest('GET', baseUrl, { context: symContext })),
+    ).toThrow(/\[WorkerHttpBackend\] Context entry "sym" has non-serializable type "symbol"/);
+
+    const nestedFnContext = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+      nested: { invalid: () => 1 },
+    });
+    expect(() =>
+      toSerializableRequest(new HttpRequest('GET', baseUrl, { context: nestedFnContext })),
+    ).toThrow(/\[WorkerHttpBackend\] Context entry "nested" is not structured-clone serializable/);
+  });
+
+  it('wraps errors thrown by a custom context serializer with key diagnostics', () => {
+    const BROKEN = new HttpContextToken<string>(() => '');
+    const serializers: WorkerContextSerializer[] = [
+      {
+        token: BROKEN,
+        key: 'brokenKey',
+        serialize: () => {
+          throw new Error('serializer failed');
+        },
+      },
+    ];
+    const context = new HttpContext().set(BROKEN, 'val');
+    const req = new HttpRequest('GET', baseUrl, { context });
+
+    expect(() => toSerializableRequest(req, serializers)).toThrow(
+      /\[WorkerHttpBackend\] Context serializer for key "brokenKey" threw: serializer failed/,
+    );
+  });
+});
+
+describe('applySerializableRequest', () => {
+  it('returns the original HttpRequest reference when nothing changed', () => {
+    const req = new HttpRequest('GET', baseUrl);
+    const initial = toSerializableRequest(req);
+    expect(applySerializableRequest(req, initial, initial)).toBe(req);
+  });
+
+  it('clones the HttpRequest with modified headers, url, and body', () => {
+    const req = new HttpRequest('POST', baseUrl, { a: 1 });
+    const initial = toSerializableRequest(req);
+    const modified = {
+      ...initial,
+      url: 'https://api.example.com/v2/users',
+      headers: { ...initial.headers, 'x-hmac-signature': ['deadbeef'] },
+      body: { a: 2 },
+    };
+
+    const nextReq = applySerializableRequest(req, initial, modified);
+    expect(nextReq).not.toBe(req);
+    expect(nextReq.url).toBe('https://api.example.com/v2/users');
+    expect(nextReq.headers.get('x-hmac-signature')).toBe('deadbeef');
+    expect(nextReq.body).toEqual({ a: 2 });
   });
 });
 
@@ -348,6 +480,135 @@ describe('toHttpProgressEvent', () => {
       total: 100,
       partialText: 'hello',
     });
+  });
+
+  it('accumulates partialTextDelta into cumulative partialText using the provided buffer', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    const ev1 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, total: 15, partialTextDelta: 'Hello' },
+      req,
+      buffer,
+    );
+    const ev2 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 7, total: 15, partialTextDelta: '' },
+      req,
+      buffer,
+    );
+    const ev3 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 15, total: 15, partialTextDelta: ' 🌍!' },
+      req,
+      buffer,
+    );
+
+    expect(ev1).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      total: 15,
+      partialText: 'Hello',
+    });
+    expect(ev2).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 7,
+      total: 15,
+      partialText: 'Hello',
+    });
+    expect(ev3).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 15,
+      total: 15,
+      partialText: 'Hello 🌍!',
+    });
+
+    // Without a buffer, partialTextDelta maps directly to partialText
+    expect(
+      toHttpProgressEvent({ kind: 'download-progress', loaded: 5, partialTextDelta: 'Hello' }, req),
+    ).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      partialText: 'Hello',
+    });
+  });
+
+  it('resets the accumulated partialText buffer on sent and response-header events', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, partialTextDelta: 'stale' },
+      req,
+      buffer,
+    );
+    expect(buffer.text).toBe('stale');
+
+    // Reset via 'sent'
+    toHttpProgressEvent({ kind: 'sent' }, req, buffer);
+    expect(buffer.text).toBe('');
+
+    const afterSent = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 4, partialTextDelta: 'try2' },
+      req,
+      buffer,
+    );
+    expect(afterSent).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 4,
+      partialText: 'try2',
+    });
+
+    // Reset via 'response-header'
+    toHttpProgressEvent(
+      {
+        kind: 'response-header',
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        url: baseUrl,
+      },
+      req,
+      buffer,
+    );
+    expect(buffer.text).toBe('');
+
+    const afterHeader = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 4, partialTextDelta: 'try3' },
+      req,
+      buffer,
+    );
+    expect(afterHeader).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 4,
+      partialText: 'try3',
+    });
+  });
+
+  it('preserves backward-compatible legacy partialText pass-through when partialTextDelta is absent', () => {
+    const req = new HttpRequest('GET', baseUrl, { responseType: 'text' });
+    const buffer = { text: '' };
+
+    const ev1 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 5, partialText: 'hello' },
+      req,
+      buffer,
+    );
+    const ev2 = toHttpProgressEvent(
+      { kind: 'download-progress', loaded: 11, partialText: 'hello world' },
+      req,
+      buffer,
+    );
+
+    expect(ev1).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 5,
+      partialText: 'hello',
+    });
+    expect(ev2).toEqual({
+      type: HttpEventType.DownloadProgress,
+      loaded: 11,
+      partialText: 'hello world',
+    });
+    expect(buffer.text).toBe('hello world');
   });
 });
 

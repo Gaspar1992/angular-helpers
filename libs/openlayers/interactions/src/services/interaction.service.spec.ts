@@ -198,6 +198,94 @@ describe('OlInteractionService', () => {
     expect(ctx.svc.isActive('m-cancel')).toBe(false);
   });
 
+  it('disableInteraction cancels activation after dynamic import resolves but before mapService.onReady fires', async () => {
+    const readyCallbacks: Array<(m: unknown) => void> = [];
+    const deferredMapStub = {
+      id: 'deferred-map',
+      addInteraction: vi.fn(),
+      removeInteraction: vi.fn(),
+    };
+    const deferredMapService = {
+      map: deferredMapStub,
+      getMap: () => deferredMapStub,
+      onReady: vi.fn((cb: (m: unknown) => void) => {
+        readyCallbacks.push(cb);
+      }),
+    };
+    const stateService = new InteractionStateService();
+    const vectorSource = new VectorSource();
+    const layerService = {
+      getLayer: vi.fn((layerId: string) =>
+        layerId === 'draw-layer' ? { getSource: () => vectorSource } : undefined,
+      ),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: OlMapService, useValue: deferredMapService },
+        { provide: OlZoneHelper, useValue: passthroughZone },
+        { provide: InteractionStateService, useValue: stateService },
+        { provide: SelectInteractionService, useValue: { createSelectInteraction: vi.fn() } },
+        { provide: OlLayerService, useValue: layerService },
+      ],
+    });
+    const svc = runInInjectionContext(injector, () => new OlInteractionService());
+
+    const drawHandle = svc.enableDraw('d-deferred', { type: 'Point' });
+    svc.enableModify('m-deferred', { source: 'draw-layer' });
+
+    await vi.waitFor(() => {
+      expect(deferredMapService.onReady).toHaveBeenCalledTimes(2);
+    });
+
+    svc.disableInteraction('d-deferred');
+    svc.disableInteraction('m-deferred');
+
+    for (const cb of readyCallbacks) {
+      cb(deferredMapStub);
+    }
+
+    expect(deferredMapStub.addInteraction).not.toHaveBeenCalled();
+    expect(svc.isActive('d-deferred')).toBe(false);
+    expect(drawHandle.isActive()).toBe(false);
+    expect(svc.isActive('m-deferred')).toBe(false);
+  });
+
+  it('retries lazy loader and cleans up pending state after a failed dynamic import', async () => {
+    let attempts = 0;
+    vi.doMock('./draw-interaction.impl', async (importOriginal) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error('Simulated chunk load failure');
+      }
+      return importOriginal<typeof import('./draw-interaction.impl')>();
+    });
+
+    try {
+      ctx.svc.enableDraw('d-retry', { type: 'Point' });
+
+      // Wait for the failed import promise to settle and clean up pendingActivations
+      await vi.waitFor(() => {
+        expect(attempts).toBe(1);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(ctx.svc.isActive('d-retry')).toBe(false);
+      expect(ctx.mapService.map.addInteraction).not.toHaveBeenCalled();
+
+      // Retry on the same service instance after the transient failure clears
+      const retryHandle = ctx.svc.enableDraw('d-retry', { type: 'Point' });
+
+      await vi.waitFor(() => {
+        expect(ctx.svc.isActive('d-retry')).toBe(true);
+      });
+      expect(attempts).toBe(2);
+      expect(retryHandle.isActive()).toBe(true);
+      expect(ctx.mapService.map.addInteraction).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.doUnmock('./draw-interaction.impl');
+    }
+  });
+
   it('instantiates DrawInteractionService and ModifyInteractionService lazily when not pre-provided', async () => {
     const mapStub = {
       addInteraction: vi.fn(),

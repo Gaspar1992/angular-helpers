@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import VectorSource from 'ol/source/Vector';
 import ClusterSource from 'ol/source/Cluster';
-import type { Feature } from '@angular-helpers/openlayers/core';
+import type { Feature } from '../models/types';
 
-vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+vi.mock('./feature-utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./feature-utils')>();
   return {
     ...actual,
     featureToOlFeature: vi.fn(actual.featureToOlFeature),
   };
 });
 
-import { featureToOlFeature } from '@angular-helpers/openlayers/core';
+import { featureToOlFeature } from './feature-utils';
 import { clearFeatureSyncCache, syncVectorSourceFeatures } from './feature-sync.util';
 
 const DEFAULT_OPTS = {

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import {
   HttpClient,
   HttpContext,
+  HttpRequest,
   type HttpEvent,
   type HttpHeaders,
   type HttpParams,
@@ -9,11 +10,17 @@ import {
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-import { WORKER_HTTP_SIGNAL, WORKER_HTTP_TIMEOUT, WORKER_TARGET } from './worker-http-tokens';
+import {
+  WORKER_HTTP_CONTEXT,
+  WORKER_HTTP_SIGNAL,
+  WORKER_HTTP_TIMEOUT,
+  WORKER_TARGET,
+} from './worker-http-tokens';
 
 /**
  * Options accepted by `WorkerHttpClient` methods.
- * Identical to `HttpClient` options with optional `worker`, `signal`, and `timeout` fields added.
+ * Identical to `HttpClient` options with optional `worker`, `signal`, `timeout`,
+ * and `workerContext` fields added.
  */
 export interface WorkerRequestOptions {
   /** Target worker ID. Overrides URL-pattern routing for this specific request. */
@@ -32,6 +39,11 @@ export interface WorkerRequestOptions {
    * request only.
    */
   timeout?: number;
+  /**
+   * Structured-clone-safe metadata entries forwarded into `SerializableRequest.context`
+   * for worker and fallback interceptors (merged into `WORKER_HTTP_CONTEXT`).
+   */
+  workerContext?: Record<string, unknown>;
   body?: unknown;
   context?: HttpContext;
   headers?: HttpHeaders | Record<string, string | string[]>;
@@ -49,7 +61,10 @@ export interface WorkerRequestOptions {
     | boolean;
 }
 
-type AngularRequestOptions = Omit<WorkerRequestOptions, 'worker' | 'signal' | 'timeout'> & {
+type AngularRequestOptions = Omit<
+  WorkerRequestOptions,
+  'worker' | 'signal' | 'timeout' | 'workerContext'
+> & {
   context: HttpContext;
 };
 
@@ -507,14 +522,155 @@ export class WorkerHttpClient {
     return this.http.head(url, this.withWorker(options) as Record<string, unknown>);
   }
 
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'arraybuffer' },
+  ): Observable<ArrayBuffer>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'blob' },
+  ): Observable<Blob>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'text' },
+  ): Observable<string>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'arraybuffer' },
+  ): Observable<HttpEvent<ArrayBuffer>>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'blob' },
+  ): Observable<HttpEvent<Blob>>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'text' },
+  ): Observable<HttpEvent<string>>;
+  options<T = unknown>(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType?: 'json' },
+  ): Observable<HttpEvent<T>>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'arraybuffer' },
+  ): Observable<HttpResponse<ArrayBuffer>>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'blob' },
+  ): Observable<HttpResponse<Blob>>;
+  options(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'text' },
+  ): Observable<HttpResponse<string>>;
+  options<T = unknown>(
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType?: 'json' },
+  ): Observable<HttpResponse<T>>;
+  options<T = unknown>(
+    url: string,
+    options?: WorkerRequestOptions & { observe?: 'body'; responseType?: 'json' },
+  ): Observable<T>;
+  options(url: string, options?: WorkerRequestOptions): Observable<unknown>;
+  options(url: string, options?: WorkerRequestOptions): Observable<unknown> {
+    return this.http.options(url, this.withWorker(options) as Record<string, unknown>);
+  }
+
+  request<R = unknown>(req: HttpRequest<unknown>): Observable<HttpEvent<R>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'arraybuffer' },
+  ): Observable<ArrayBuffer>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'blob' },
+  ): Observable<Blob>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe?: 'body'; responseType: 'text' },
+  ): Observable<string>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'arraybuffer' },
+  ): Observable<HttpEvent<ArrayBuffer>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'blob' },
+  ): Observable<HttpEvent<Blob>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType: 'text' },
+  ): Observable<HttpEvent<string>>;
+  request<T = unknown>(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'events'; responseType?: 'json' },
+  ): Observable<HttpEvent<T>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'arraybuffer' },
+  ): Observable<HttpResponse<ArrayBuffer>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'blob' },
+  ): Observable<HttpResponse<Blob>>;
+  request(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType: 'text' },
+  ): Observable<HttpResponse<string>>;
+  request<T = unknown>(
+    method: string,
+    url: string,
+    options: WorkerRequestOptions & { observe: 'response'; responseType?: 'json' },
+  ): Observable<HttpResponse<T>>;
+  request<T = unknown>(
+    method: string,
+    url: string,
+    options?: WorkerRequestOptions & { observe?: 'body'; responseType?: 'json' },
+  ): Observable<T>;
+  request(method: string, url: string, options?: WorkerRequestOptions): Observable<unknown>;
+  request(
+    first: string | HttpRequest<unknown>,
+    url?: string,
+    options?: WorkerRequestOptions,
+  ): Observable<unknown> {
+    if (first instanceof HttpRequest) {
+      return this.http.request(first);
+    }
+    return this.http.request(first, url!, this.withWorker(options) as Record<string, unknown>);
+  }
+
+  /**
+   * Constructs a `JSONP` request for the given URL and callback parameter name.
+   *
+   * JSONP requires DOM `<script>` injection and therefore always delegates
+   * directly to Angular's `HttpClient.jsonp()` on the main thread rather than
+   * routing to a Web Worker.
+   */
+  jsonp<T = unknown>(url: string, callbackParam: string): Observable<T> {
+    return this.http.jsonp<T>(url, callbackParam);
+  }
+
   private withWorker(options?: WorkerRequestOptions): AngularRequestOptions {
-    const { worker = null, signal, timeout, context, ...rest } = options ?? {};
+    const { worker = null, signal, timeout, workerContext, context, ...rest } = options ?? {};
     let ctx = (context ?? new HttpContext()).set(WORKER_TARGET, worker);
     if (signal !== undefined) {
       ctx = ctx.set(WORKER_HTTP_SIGNAL, signal);
     }
     if (timeout !== undefined) {
       ctx = ctx.set(WORKER_HTTP_TIMEOUT, timeout);
+    }
+    if (workerContext !== undefined) {
+      const existing = ctx.has(WORKER_HTTP_CONTEXT) ? ctx.get(WORKER_HTTP_CONTEXT) : {};
+      ctx = ctx.set(WORKER_HTTP_CONTEXT, { ...existing, ...workerContext });
     }
     return { ...rest, context: ctx };
   }

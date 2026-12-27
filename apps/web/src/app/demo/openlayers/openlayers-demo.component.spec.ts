@@ -462,4 +462,130 @@ describe('OpenLayersDemoComponent', () => {
     }
     telemetryFixture.destroy();
   });
+
+  it('pauses OlTimeService when OpenLayersMapController is destroyed and updates WebGL variables once per frame during playback', async () => {
+    const { OpenLayersMapWidgetComponent } =
+      await import('./widgets/openlayers-map-widget.component');
+    const { OlWebGLVectorLayerComponent } = await import('@angular-helpers/openlayers/webgl');
+    const WebGLVectorLayer = (await import('ol/layer/WebGLVector')).default;
+    const { Component } = await import('@angular/core');
+
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    const updateStyleVarsSpy = vi
+      .spyOn(WebGLVectorLayer.prototype, 'updateStyleVariables')
+      .mockImplementation(() => undefined);
+
+    const { withLayers } = await import('@angular-helpers/openlayers/layers');
+    const { withInteractions } = await import('@angular-helpers/openlayers/interactions');
+
+    // Override OpenLayersMapWidgetComponent template to mount only OlWebGLVectorLayerComponent
+    // with the exact same [variables] binding as production
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [OpenLayersMapWidgetComponent],
+      providers: [provideOpenLayers(withLayers(), withInteractions())],
+    })
+      .overrideComponent(OpenLayersMapWidgetComponent, {
+        set: {
+          imports: [OlWebGLVectorLayerComponent],
+          template: `
+            <ol-webgl-vector-layer
+              #webglLayer
+              id="webgl-perf"
+              [features]="ctrl().webglFeatures()"
+              [zIndex]="15"
+              [flatStyle]="webglFlatStyle"
+              [variables]="webglVariables()"
+            />
+          `,
+        },
+      })
+      .compileComponents();
+
+    const mapService = TestBed.inject(OlMapService);
+    const mockMap = {
+      addLayer: vi.fn(),
+      removeLayer: vi.fn(),
+      getView: () => ({ getProjection: () => ({ getCode: () => 'EPSG:3857' }) }),
+    };
+    vi.spyOn(mapService, 'getMap').mockReturnValue(mockMap as never);
+
+    @Component({
+      imports: [OpenLayersMapWidgetComponent],
+      template: `<app-openlayers-map-widget />`,
+    })
+    class HostComponent {}
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    TestBed.tick();
+
+    const widget = fixture.debugElement.children[0].componentInstance as InstanceType<
+      typeof OpenLayersMapWidgetComponent
+    >;
+    const ctrl = (
+      widget as unknown as {
+        ctrl(): {
+          timeSvc: {
+            play(): void;
+            pause(): void;
+            isPlaying(): boolean;
+            setTime(t: number): void;
+            setUiUpdateInterval(ms: number): void;
+          };
+          isBrowser: { set(v: boolean): void };
+          timeAnimationActive: { set(v: boolean): void };
+          webglPointRadius: { set(v: number): void };
+        };
+      }
+    ).ctrl();
+    ctrl.isBrowser.set(true);
+    fixture.detectChanges();
+    TestBed.tick();
+
+    // Clear initial mount variable seeding calls
+    updateStyleVarsSpy.mockClear();
+
+    const baseTime = 1_700_000_000_000;
+    ctrl.timeSvc.setTime(baseTime);
+    updateStyleVarsSpy.mockClear();
+
+    ctrl.timeSvc.setUiUpdateInterval(50);
+    rafCallbacks.length = 0;
+    ctrl.timeAnimationActive.set(true);
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(ctrl.timeSvc.isPlaying()).toBe(true);
+
+    // Simulate 6 frames at 60 FPS (every 16.67ms, spanning >50ms so throttled signal also fires)
+    const startNow = performance.now();
+    for (let i = 1; i <= 6; i++) {
+      const frameCallbacks = rafCallbacks.splice(0);
+      expect(frameCallbacks.length).toBeGreaterThan(0);
+      for (const cb of frameCallbacks) {
+        cb(startNow + i * 16.67);
+      }
+      fixture.detectChanges();
+      TestBed.tick();
+    }
+
+    // Must be called strictly ONCE per frame (6 calls for 6 frames, not 12)
+    expect(updateStyleVarsSpy).toHaveBeenCalledTimes(6);
+
+    // Destroying the host pauses timeSvc via OpenLayersMapController teardown
+    const pauseSpy = vi.spyOn(ctrl.timeSvc, 'pause');
+    fixture.destroy();
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(ctrl.timeSvc.isPlaying()).toBe(false);
+
+    updateStyleVarsSpy.mockRestore();
+    rafSpy.mockRestore();
+    cafSpy.mockRestore();
+  });
 });
