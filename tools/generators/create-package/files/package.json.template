@@ -25,7 +25,7 @@
     "build:prod": "nx run @angular-helpers/<%= name %>:build:prod",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/<%= name %>",
-    "lint": "oxlint src"
+    "lint": "eslint --max-warnings=0 ."
   },
   "peerDependencies": {
     "@angular/core": "^22.0.0",

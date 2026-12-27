@@ -24,7 +24,7 @@ describe('historySignal', () => {
       const source = signal('a');
       const history = historySignal(source);
 
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('a');
       expect(history.canUndo()).toBe(false);
       expect(history.canRedo()).toBe(false);
@@ -38,7 +38,7 @@ describe('historySignal', () => {
 
       // Direct set
       history.set('b');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('b');
       expect(source()).toBe('b');
       expect(history.canUndo()).toBe(true);
@@ -46,37 +46,37 @@ describe('historySignal', () => {
 
       // Direct update
       history.update((v) => `${v}c`);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('bc');
       expect(history.undoSize()).toBe(2);
 
       // External write to source signal
       source.set('d');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('d');
       expect(history.undoSize()).toBe(3);
 
       // Undo twice
       history.undo();
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('bc');
       expect(history.canRedo()).toBe(true);
       expect(history.redoSize()).toBe(1);
 
       history.undo();
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('b');
       expect(history.redoSize()).toBe(2);
 
       // Redo once
       history.redo();
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('bc');
       expect(history.redoSize()).toBe(1);
 
       // New mutation clears redo stack
       history.set('e');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(history.value()).toBe('e');
       expect(history.canRedo()).toBe(false);
       expect(history.redoSize()).toBe(0);
@@ -154,13 +154,13 @@ describe('historySignal', () => {
 
     const history = historySignal(source, { injector: childInjector });
     source.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(history.undoSize()).toBe(1);
 
     childInjector.destroy();
 
     source.set(3);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(history.undoSize()).toBe(1);
   });
 

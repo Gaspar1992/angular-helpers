@@ -63,7 +63,7 @@ describe('OlWebGLVectorLayerComponent (@angular-helpers/openlayers/webgl)', () =
     fixture.componentRef.setInput('opacity', 0.8);
     fixture.componentRef.setInput('zIndex', 4);
     fixture.detectChanges();
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(mapMock.addLayer).toHaveBeenCalledOnce();
     const layer = mapMock.addLayer.mock.calls[0][0] as WebGLVectorLayer;
@@ -81,7 +81,7 @@ describe('OlWebGLVectorLayerComponent (@angular-helpers/openlayers/webgl)', () =
     fixture.componentRef.setInput('opacity', 0.5);
     fixture.componentRef.setInput('zIndex', 9);
     fixture.detectChanges();
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(setStyleSpy).toHaveBeenCalledWith(updatedStyle);
     expect(layer.getVisible()).toBe(false);

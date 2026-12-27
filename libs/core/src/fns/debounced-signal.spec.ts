@@ -33,12 +33,12 @@ describe('debouncedSignal', () => {
       const debounced = debouncedSignal(source, 100);
 
       // Flush initial effect without changing source to trigger early return
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(debounced()).toBe('initial');
 
       // Update source
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       // Should still be initial before timer runs
       expect(debounced()).toBe('initial');
 
@@ -62,11 +62,11 @@ describe('debouncedSignal', () => {
       const debounced = debouncedSignal(source, 100);
 
       source.set('change1');
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(50);
 
       source.set('change2');
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(50); // total 100ms since start, but only 50ms since change2
       expect(debounced()).toBe('initial');
 
@@ -100,7 +100,7 @@ describe('debouncedSignal', () => {
       expect(debounced()).toBe('initial');
 
       source.set('ssr-update');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
     });
   });
@@ -121,7 +121,7 @@ describe('debouncedSignal', () => {
     });
 
     source.set('changed');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(vi.getTimerCount()).toBe(1);
 
     childInjector.destroy();
@@ -139,22 +139,22 @@ describe('debouncedSignal', () => {
       const delay = signal(100);
       const debounced = debouncedSignal(source, delay);
 
-      TestBed.flushEffects();
+      TestBed.tick();
 
       // Changing delay while idle should not schedule a timer
       delay.set(150);
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
 
       // Trigger an update with delay=150ms
       source.set('update1');
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(100);
       expect(debounced()).toBe('initial');
 
       // Change delay to 200ms while pending -> timer reschedules for 200ms
       delay.set(200);
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(100);
       expect(debounced()).toBe('initial');
 
@@ -174,17 +174,17 @@ describe('debouncedSignal', () => {
         equal: (a, b) => a.id === b.id,
       });
 
-      TestBed.flushEffects();
+      TestBed.tick();
 
       // Same id -> ignored, no timer scheduled
       source.set({ id: 1, label: 'b' });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(vi.getTimerCount()).toBe(0);
       expect(debounced().label).toBe('a');
 
       // Different id -> scheduled and updated
       source.set({ id: 2, label: 'c' });
-      TestBed.flushEffects();
+      TestBed.tick();
       vi.advanceTimersByTime(100);
       expect(debounced()).toEqual({ id: 2, label: 'c' });
     });

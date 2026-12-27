@@ -66,12 +66,12 @@ describe('withStorageSync', () => {
       expect(mem.getItem).toHaveBeenCalledWith('app:prefs');
 
       // Initial effect flush does not redundantly rewrite hydrated state
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).not.toHaveBeenCalled();
 
       // Updating state triggers automatic persistence
       patchState(state, { pageSize: 50 });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).toHaveBeenCalledTimes(1);
       expect(mem.setItem).toHaveBeenCalledWith(
         'app:prefs',
@@ -104,13 +104,13 @@ describe('withStorageSync', () => {
 
       // First update to selected field persists
       patchState(state, { theme: 'contrast' });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).toHaveBeenCalledTimes(1);
       expect(mem.setItem).toHaveBeenCalledWith('app:custom', 'theme=contrast');
 
       // Updating unselected field does not trigger another setItem because serialized payload is identical
       patchState(state, { ephemeralCounter: 1 });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).toHaveBeenCalledTimes(1);
     });
   });
@@ -144,7 +144,7 @@ describe('withStorageSync', () => {
       sync.destroy();
       mem.setItem.mockClear();
       patchState(state, { count: 100 });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).not.toHaveBeenCalled();
     });
   });
@@ -162,12 +162,12 @@ describe('withStorageSync', () => {
     withStorageSync(state, { key: 'app:inj', storage: mem.adapter, injector: child });
 
     patchState(state, { count: 1 });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(mem.setItem).toHaveBeenCalledTimes(1);
 
     child.destroy();
     patchState(state, { count: 2 });
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(mem.setItem).toHaveBeenCalledTimes(1);
   });
 
@@ -187,7 +187,7 @@ describe('withStorageSync', () => {
         expect(state.theme()).toBe('solarized');
 
         patchState(state, { theme: 'nord' });
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(globalThis.localStorage.getItem(storageKey)).toBe(JSON.stringify({ theme: 'nord' }));
 
         sync.clear();
@@ -298,7 +298,7 @@ describe('withStorageSync', () => {
 
       // Patching does not write to storage
       patchState(state, { theme: 'dark' });
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(mem.setItem).not.toHaveBeenCalled();
 
       // Ref methods are safe no-ops
@@ -344,13 +344,13 @@ describe('withStorageSync', () => {
       expect(getItem).toHaveBeenCalledWith('app:async');
 
       // Flushing effects after hydration does not redundantly rewrite hydrated state
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.resolve();
       expect(setItem).not.toHaveBeenCalled();
 
       // Subsequent patchState persists asynchronously
       patchState(state, { pageSize: 50 });
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.resolve();
       expect(setItem).toHaveBeenCalledTimes(1);
       expect(store.get('app:async')).toBe(JSON.stringify({ theme: 'dark', pageSize: 50 }));
@@ -372,7 +372,7 @@ describe('withStorageSync', () => {
       sync.destroy();
       setItem.mockClear();
       patchState(state, { pageSize: 999 });
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.resolve();
       expect(setItem).not.toHaveBeenCalled();
     });
@@ -422,13 +422,13 @@ describe('withStorageSync', () => {
     expect(state()).toEqual({ theme: 'dark', count: 1 });
 
     // Does not rewrite hydrated state
-    TestBed.flushEffects();
+    TestBed.tick();
     await Promise.resolve();
     expect(writeSpy).not.toHaveBeenCalled();
 
     // Persists plain object payload directly without double JSON-encoding
     patchState(state, { count: 2 });
-    TestBed.flushEffects();
+    TestBed.tick();
     await Promise.resolve();
     expect(writeSpy).toHaveBeenCalledWith('app:transport', { theme: 'dark', count: 2 });
     expect(store.get('app:transport')).toEqual({ theme: 'dark', count: 2 });

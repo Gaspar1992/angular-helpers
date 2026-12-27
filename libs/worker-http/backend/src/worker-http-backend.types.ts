@@ -94,62 +94,11 @@ export interface SerializedUrlSearchParamsBody {
   readonly value: string;
 }
 
-/**
- * Non-terminal progress event emitted by the worker when `reportProgress` is enabled.
- */
-export interface SerializableSentEvent {
-  readonly kind: 'sent';
-}
-
-export interface SerializableHeaderEvent {
-  readonly kind: 'response-header';
-  readonly status: number;
-  readonly statusText: string;
-  readonly headers: Record<string, string[]>;
-  readonly url: string;
-}
-
-export interface SerializableDownloadProgressEvent {
-  readonly kind: 'download-progress';
-  readonly loaded: number;
-  readonly total?: number;
-  readonly partialText?: string;
-}
-
-export type SerializableProgressEvent =
-  | SerializableSentEvent
-  | SerializableHeaderEvent
-  | SerializableDownloadProgressEvent;
-
-/**
- * Serializable HTTP request — POJO version of Angular's HttpRequest.
- * Structured-clone safe: no classes, no functions, no prototype chains.
- */
-export interface SerializableRequest {
-  method: string;
-  url: string;
-  headers: Record<string, string[]>;
-  params: Record<string, string[]>;
-  body: unknown;
-  responseType: 'json' | 'text' | 'blob' | 'arraybuffer';
-  withCredentials: boolean;
-  reportProgress?: boolean;
-  context: Record<string, unknown>;
-}
-
-/**
- * Serializable HTTP response — POJO version of Angular's HttpResponse.
- */
-export interface SerializableResponse {
-  status: number;
-  statusText: string;
-  headers: Record<string, string[]>;
-  body: unknown;
-  url: string;
-  /**
-   * Explicitly indicates whether the response succeeded.
-   * When omitted, defaults to `status >= 200 && status < 300`.
-   * Set to `false` on 2xx JSON parse failures so `WorkerHttpBackend` emits `HttpErrorResponse`.
-   */
-  ok?: boolean;
-}
+export type {
+  SerializableSentEvent,
+  SerializableHeaderEvent,
+  SerializableDownloadProgressEvent,
+  SerializableProgressEvent,
+  SerializableRequest,
+  SerializableResponse,
+} from '@angular-helpers/worker-http/interceptors';

@@ -23,6 +23,7 @@ export interface SearchResult {
   type: SearchResultType;
   kind?: SearchResultKind;
   category?: Exclude<SearchFilterCategory, 'all'>;
+  packageId?: string;
   symbolName?: string;
   subtitle?: string;
   title: string;

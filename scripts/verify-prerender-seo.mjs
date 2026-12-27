@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDemoRoutes } from './generate-feeds.mjs';
+import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const browserDir = path.join(rootDir, 'dist', 'angular-helpers', 'browser');
@@ -19,9 +20,41 @@ const blogContentDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'b
 const indexHtmlPath = path.join(rootDir, 'apps', 'web', 'src', 'index.html');
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
+const publicSpotlightsDir = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'public',
+  'assets',
+  'social',
+  'spotlights',
+);
+const distSpotlightsDir = path.join(browserDir, 'assets', 'social', 'spotlights');
+const publicLegacyBrowserApisRedirectPath = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'public',
+  'demo',
+  'browser-web-apis',
+  'index.html',
+);
+const distLegacyBrowserApisRedirectPath = path.join(
+  browserDir,
+  'demo',
+  'browser-web-apis',
+  'index.html',
+);
 
 const BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 const EXPECTED_OG_IMAGE = `${BASE_URL}/og-card.png`;
+const DEFAULT_IMAGE_SPEC = {
+  url: EXPECTED_OG_IMAGE,
+  width: '1200',
+  height: '627',
+};
+const SPOTLIGHT_WIDTH = 2400;
+const SPOTLIGHT_HEIGHT = 1350;
 const MAX_OG_CARD_BYTES = 300 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PACKAGE_OPT_OUT = 'none';
@@ -85,7 +118,7 @@ function fail(message) {
   errors.push(message);
 }
 
-function verifyOgCardAsset(filePath, label) {
+function verifyOgCardAsset(filePath, label, expectedWidth = 1200, expectedHeight = 627) {
   if (!fs.existsSync(filePath)) {
     fail(`${label} is missing at ${filePath}`);
     return;
@@ -97,12 +130,49 @@ function verifyOgCardAsset(filePath, label) {
   }
   const width = buf.readUInt32BE(16);
   const height = buf.readUInt32BE(20);
-  if (width !== 1200 || height !== 627) {
-    fail(`${label} dimensions are ${width}x${height}, expected 1200x627`);
+  if (width !== expectedWidth || height !== expectedHeight) {
+    fail(`${label} dimensions are ${width}x${height}, expected ${expectedWidth}x${expectedHeight}`);
   }
   if (buf.length >= MAX_OG_CARD_BYTES) {
     fail(`${label} size is ${buf.length} bytes, must be < ${MAX_OG_CARD_BYTES} bytes`);
   }
+}
+
+function getExpectedImageSpec(packageSlug) {
+  if (packageSlug && VALID_PACKAGE_NAMES.has(packageSlug)) {
+    return {
+      url: `${BASE_URL}/assets/social/spotlights/${packageSlug}.png`,
+      width: String(SPOTLIGHT_WIDTH),
+      height: String(SPOTLIGHT_HEIGHT),
+    };
+  }
+  return DEFAULT_IMAGE_SPEC;
+}
+
+const DEMO_ROUTE_PACKAGE_PREFIXES = [
+  ['/demo/browser-apis', 'browser-web-apis'],
+  ['/demo/security', 'security'],
+  ['/demo/worker-http', 'worker-http'],
+  ['/demo/openlayers', 'openlayers'],
+  ['/demo/storage', 'storage'],
+  ['/demo/yjs', 'yjs'],
+  ['/demo/core', 'core'],
+  ['/demo/testing', 'testing'],
+  ['/demo/schematics', 'schematics'],
+];
+
+function resolveDemoPackageSlug(routePath) {
+  if (routePath === '/demo') return null;
+  for (const [prefix, pkg] of DEMO_ROUTE_PACKAGE_PREFIXES) {
+    if (
+      routePath === prefix ||
+      routePath.startsWith(`${prefix}-`) ||
+      routePath.startsWith(`${prefix}/`)
+    ) {
+      return pkg;
+    }
+  }
+  return null;
 }
 
 function getMetaContent(html, attrName, attrValue) {
@@ -163,14 +233,16 @@ function decodeHtmlEntities(str) {
     .replace(/&#39;/g, "'");
 }
 
-function verifyRouteHtml(routePath, htmlPath) {
+function verifyRouteHtml(routePath, htmlPath, options = {}) {
   if (!fs.existsSync(htmlPath)) {
     fail(`Missing prerendered HTML for route ${routePath}: ${htmlPath}`);
     return null;
   }
 
   const html = fs.readFileSync(htmlPath, 'utf8');
-  const expectedUrl = routePath === '/' ? BASE_URL : `${BASE_URL}${routePath}`;
+  const expectedUrl =
+    options.expectedUrl ?? (routePath === '/' ? BASE_URL : `${BASE_URL}${routePath}`);
+  const expectedImage = options.expectedImage ?? DEFAULT_IMAGE_SPEC;
 
   const ogImage = getMetaContent(html, 'property', 'og:image');
   const ogWidth = getMetaContent(html, 'property', 'og:image:width');
@@ -182,17 +254,17 @@ function verifyRouteHtml(routePath, htmlPath) {
   const twitterUrl = getMetaContent(html, 'name', 'twitter:url');
   const canonical = getCanonicalHref(html);
 
-  if (ogImage !== EXPECTED_OG_IMAGE) {
-    fail(`[${routePath}] og:image is "${ogImage}", expected "${EXPECTED_OG_IMAGE}"`);
+  if (ogImage !== expectedImage.url) {
+    fail(`[${routePath}] og:image is "${ogImage}", expected "${expectedImage.url}"`);
   }
-  if (twitterImage !== EXPECTED_OG_IMAGE) {
-    fail(`[${routePath}] twitter:image is "${twitterImage}", expected "${EXPECTED_OG_IMAGE}"`);
+  if (twitterImage !== expectedImage.url) {
+    fail(`[${routePath}] twitter:image is "${twitterImage}", expected "${expectedImage.url}"`);
   }
-  if (ogWidth !== '1200') {
-    fail(`[${routePath}] og:image:width is "${ogWidth}", expected "1200"`);
+  if (ogWidth !== expectedImage.width) {
+    fail(`[${routePath}] og:image:width is "${ogWidth}", expected "${expectedImage.width}"`);
   }
-  if (ogHeight !== '627') {
-    fail(`[${routePath}] og:image:height is "${ogHeight}", expected "627"`);
+  if (ogHeight !== expectedImage.height) {
+    fail(`[${routePath}] og:image:height is "${ogHeight}", expected "${expectedImage.height}"`);
   }
   if (!ogImageAlt || !ogImageAlt.trim()) {
     fail(`[${routePath}] og:image:alt is missing or empty`);
@@ -213,82 +285,51 @@ function verifyRouteHtml(routePath, htmlPath) {
   return html;
 }
 
+function verifyLegacyBrowserApisRedirect(htmlPath, label) {
+  const html = verifyRouteHtml(label, htmlPath, {
+    expectedUrl: `${BASE_URL}/demo/browser-apis`,
+    expectedImage: getExpectedImageSpec('browser-web-apis'),
+  });
+  if (!html) return;
+
+  const ogType = getMetaContent(html, 'property', 'og:type');
+  const ogTitle = getMetaContent(html, 'property', 'og:title');
+  const ogDescription = getMetaContent(html, 'property', 'og:description');
+  const twitterCard = getMetaContent(html, 'name', 'twitter:card');
+  const twitterTitle = getMetaContent(html, 'name', 'twitter:title');
+  const twitterDescription = getMetaContent(html, 'name', 'twitter:description');
+  const refreshContent = getMetaContent(html, 'http-equiv', 'refresh');
+
+  if (ogType !== 'website') {
+    fail(`[${label}] og:type is "${ogType}", expected "website"`);
+  }
+  if (!ogTitle || !ogTitle.trim()) {
+    fail(`[${label}] og:title is missing or empty`);
+  }
+  if (!ogDescription || !ogDescription.trim()) {
+    fail(`[${label}] og:description is missing or empty`);
+  }
+  if (twitterCard !== 'summary_large_image') {
+    fail(`[${label}] twitter:card is "${twitterCard}", expected "summary_large_image"`);
+  }
+  if (!twitterTitle || !twitterTitle.trim()) {
+    fail(`[${label}] twitter:title is missing or empty`);
+  }
+  if (!twitterDescription || !twitterDescription.trim()) {
+    fail(`[${label}] twitter:description is missing or empty`);
+  }
+  if (refreshContent !== '0; url=../browser-apis') {
+    fail(
+      `[${label}] meta[http-equiv="refresh"] is "${refreshContent}", expected "0; url=../browser-apis"`,
+    );
+  }
+}
+
 function normalizePackageIdentifier(value) {
   return value
     .trim()
     .toLowerCase()
     .replace(/^@angular-helpers\//, '');
-}
-
-function parseBlogFrontmatter(raw) {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return { hasFrontmatter: false, tags: [], package: undefined };
-  }
-
-  const lines = match[1].split(/\r?\n/);
-  let tags = [];
-  let pkg;
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim();
-
-    if (key === 'tags') {
-      if (value === '') {
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines = [];
-          while (idx + 1 < lines.length) {
-            idx++;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          tags = bracketLines
-            .join(' ')
-            .replace(/^\[|\]$/g, '')
-            .split(',')
-            .map((t) =>
-              t
-                .trim()
-                .replace(/^['"]|['"]$/g, '')
-                .trim(),
-            )
-            .filter(Boolean);
-        } else {
-          const listTags = [];
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx++;
-            const tag = lines[idx]
-              .replace(/^\s*-\s+/, '')
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim();
-            if (tag) listTags.push(tag);
-          }
-          tags = listTags;
-        }
-      } else {
-        tags = value
-          .replace(/^\[|\]$/g, '')
-          .split(',')
-          .map((t) =>
-            t
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim(),
-          )
-          .filter(Boolean);
-      }
-    } else if (key === 'package') {
-      pkg = value.replace(/^['"]|['"]$/g, '').trim();
-    }
-  }
-
-  return { hasFrontmatter: true, tags, package: pkg };
 }
 
 function verifyBlogMarkdownFrontmatter() {
@@ -356,33 +397,94 @@ const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
 
 verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
 verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
+for (const pkg of DOC_PACKAGES) {
+  verifyOgCardAsset(
+    path.join(publicSpotlightsDir, `${pkg}.png`),
+    `apps/web/public/assets/social/spotlights/${pkg}.png`,
+    SPOTLIGHT_WIDTH,
+    SPOTLIGHT_HEIGHT,
+  );
+  verifyOgCardAsset(
+    path.join(distSpotlightsDir, `${pkg}.png`),
+    `dist/angular-helpers/browser/assets/social/spotlights/${pkg}.png`,
+    SPOTLIGHT_WIDTH,
+    SPOTLIGHT_HEIGHT,
+  );
+}
+verifyLegacyBrowserApisRedirect(
+  publicLegacyBrowserApisRedirectPath,
+  'apps/web/public/demo/browser-web-apis/index.html',
+);
 
 if (!fs.existsSync(browserDir)) {
   fail(`Prerendered browser output directory not found: ${browserDir}`);
 } else {
+  verifyLegacyBrowserApisRedirect(
+    distLegacyBrowserApisRedirectPath,
+    '/demo/browser-web-apis/index.html',
+  );
+
   const demoRoutes = parseDemoRoutes(fs.readFileSync(demoConfigPath, 'utf8'));
   if (demoRoutes.length === 0) {
     fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
   }
 
-  const routesToCheck = [
+  const genericRoutes = [
     ['/', path.join(browserDir, 'index.html')],
     ['/docs', path.join(browserDir, 'docs', 'index.html')],
-    ...DOC_PACKAGES.map((pkg) => [
-      `/docs/${pkg}`,
-      path.join(browserDir, 'docs', pkg, 'index.html'),
-    ]),
     ['/blog', path.join(browserDir, 'blog', 'index.html')],
     ['/demo', path.join(browserDir, 'demo', 'index.html')],
-    ...demoRoutes.map((routePath) => [
-      routePath,
-      path.join(browserDir, ...routePath.replace(/^\//, '').split('/'), 'index.html'),
-    ]),
   ];
 
-  for (const [routePath, htmlPath] of routesToCheck) {
-    verifyRouteHtml(routePath, htmlPath);
+  for (const [routePath, htmlPath] of genericRoutes) {
+    verifyRouteHtml(routePath, htmlPath, { expectedImage: DEFAULT_IMAGE_SPEC });
   }
+
+  for (const pkg of DOC_PACKAGES) {
+    const routePath = `/docs/${pkg}`;
+    const htmlPath = path.join(browserDir, 'docs', pkg, 'index.html');
+    const html = verifyRouteHtml(routePath, htmlPath, {
+      expectedImage: getExpectedImageSpec(pkg),
+    });
+    if (!html) continue;
+
+    const rawTitle = getTitle(html);
+    const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
+    const rawOgTitle = getMetaContent(html, 'property', 'og:title');
+    const decodedOgTitle = rawOgTitle ? decodeHtmlEntities(rawOgTitle) : null;
+    const expectedTitle = `@angular-helpers/${pkg} — Angular Helpers`;
+
+    if (decodedTitle === `${pkg} — Angular Helpers` || decodedTitle !== expectedTitle) {
+      fail(`[${routePath}] <title> is "${decodedTitle}", expected "${expectedTitle}"`);
+    }
+    if (decodedOgTitle !== expectedTitle) {
+      fail(`[${routePath}] og:title is "${decodedOgTitle}", expected "${expectedTitle}"`);
+    }
+    if (!html.includes('data-testid="share-linkedin"')) {
+      fail(`[${routePath}] missing data-testid="share-linkedin" in prerendered HTML`);
+    }
+    if (!html.includes('utm_campaign%3Ddocs-share') && !html.includes('utm_campaign=docs-share')) {
+      fail(`[${routePath}] LinkedIn share link is missing utm_campaign=docs-share`);
+    }
+  }
+
+  for (const routePath of demoRoutes) {
+    const htmlPath = path.join(
+      browserDir,
+      ...routePath.replace(/^\//, '').split('/'),
+      'index.html',
+    );
+    const demoPkg = resolveDemoPackageSlug(routePath);
+    if (!demoPkg) {
+      fail(`[${routePath}] could not map demo route to a package spotlight image`);
+      continue;
+    }
+    verifyRouteHtml(routePath, htmlPath, {
+      expectedImage: getExpectedImageSpec(demoPkg),
+    });
+  }
+
+  const checkedIndexCount = genericRoutes.length + DOC_PACKAGES.length + demoRoutes.length;
 
   let docsDetailCount = 0;
   for (const pkg of DOC_PACKAGES) {
@@ -410,7 +512,9 @@ if (!fs.existsSync(browserDir)) {
         }
       }
 
-      const html = verifyRouteHtml(routePath, htmlPath);
+      const html = verifyRouteHtml(routePath, htmlPath, {
+        expectedImage: getExpectedImageSpec(pkg),
+      });
       if (!html) continue;
 
       docsDetailCount++;
@@ -451,7 +555,14 @@ if (!fs.existsSync(browserDir)) {
 
   for (const slug of blogSlugs) {
     const routePath = `/blog/${slug}`;
-    const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'));
+    const fmInfo = blogFrontmatterBySlug.get(slug);
+    const expectedBlogImage =
+      fmInfo && !fmInfo.optedOut && fmInfo.resolvedPkg
+        ? getExpectedImageSpec(fmInfo.resolvedPkg)
+        : DEFAULT_IMAGE_SPEC;
+    const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
+      expectedImage: expectedBlogImage,
+    });
     if (!html) continue;
 
     const rawTitle = getTitle(html);
@@ -481,7 +592,6 @@ if (!fs.existsSync(browserDir)) {
       );
     }
 
-    const fmInfo = blogFrontmatterBySlug.get(slug);
     const hasPackageSwitcher = html.includes('<app-package-manager-switcher');
     if (!fmInfo) {
       fail(`[${routePath}] no source markdown found under apps/web/public/content/blog/${slug}.md`);
@@ -529,11 +639,16 @@ if (!fs.existsSync(browserDir)) {
           `[${routePath}] BlogPosting JSON-LD url is "${jsonLd.url}", expected "${expectedUrl}"`,
         );
       }
+      if (jsonLd.image !== expectedBlogImage.url) {
+        fail(
+          `[${routePath}] BlogPosting JSON-LD image is "${jsonLd.image}", expected "${expectedBlogImage.url}"`,
+        );
+      }
     }
   }
 
   console.log(
-    `Checked ${routesToCheck.length} core/docs/blog/demo index routes, ${docsDetailCount} docs detail routes, and ${blogSlugs.length} blog post routes.`,
+    `Checked ${checkedIndexCount} core/docs/blog/demo index routes, ${docsDetailCount} docs detail routes, and ${blogSlugs.length} blog post routes.`,
   );
 }
 

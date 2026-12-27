@@ -92,4 +92,24 @@ describe('VersionDropdownComponent', () => {
     const { query } = await setup([{ value: 'v21', label: 'Angular v21' }]);
     expect(query('[role="combobox"]')).toBeNull();
   });
+
+  it('should close open listbox on Tab without blocking native focus movement', async () => {
+    const { query, click, fixture } = await setup();
+    click('[role="combobox"]');
+
+    const triggerBtn = query('[role="combobox"]') as HTMLElement;
+    expect(triggerBtn.getAttribute('aria-expanded')).toBe('true');
+
+    const tabEvent = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    triggerBtn.dispatchEvent(tabEvent);
+    fixture.detectChanges();
+
+    expect(tabEvent.defaultPrevented).toBe(false);
+    expect(triggerBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(query('[role="listbox"]')).toBeNull();
+  });
 });

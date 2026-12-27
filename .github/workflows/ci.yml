@@ -133,8 +133,11 @@ jobs:
       - name: Verify hero and demo snippets (ngc)
         run: pnpm run verify:snippets
 
-      - name: Validate bilingual LinkedIn content bank
+      - name: Validate bilingual LinkedIn content bank and package READMEs
         run: pnpm run validate:social && pnpm run test:social
+
+      - name: Verify LinkedIn post registry (offline)
+        run: pnpm run verify:linkedin
 
   browser-tests:
     name: Browser tests (chromium)

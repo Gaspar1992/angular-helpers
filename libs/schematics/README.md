@@ -42,6 +42,7 @@ Options:
 
 - `--project <name>` — Target Angular project name from `angular.json`.
 - `--skip-install` — Skip running the package manager install task.
+- `--skip-browser-web-apis` — Skip installing `@angular-helpers/browser-web-apis` and wiring `provideBrowserWebApis()` into `app.config.ts` (useful for `signal-store`-only setups).
 
 ### 2. `api-service`
 
@@ -85,9 +86,10 @@ Options:
 
 ---
 
-## Interactive Documentation
+## Interactive Documentation & Demo
 
 👉 **[Schematics Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)**
+👉 **[Schematics Live Demo](https://gaspar1992.github.io/angular-helpers/demo/schematics)**
 
 ## License
 

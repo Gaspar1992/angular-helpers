@@ -16,6 +16,7 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
+import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
 export interface PackageInstallOption {
   label: string;
@@ -24,18 +25,21 @@ export interface PackageInstallOption {
 
 @Component({
   selector: 'app-package-manager-switcher',
-  imports: [RovingFocusDirective],
+  imports: [RovingFocusDirective, ScrollableRegionDirective],
   template: `
     <div
-      class="flex flex-col gap-2.5 bg-base-200 border border-border-subtle min-w-0 max-w-full"
-      [class.p-3]="stackedCompact()"
-      [class.p-2.5]="compact() && !stackedCompact()"
-      [class.rounded-xl]="compact()"
+      class="flex flex-col gap-2.5 min-w-0 max-w-full"
+      [class.bg-base-200]="!embedded()"
+      [class.border]="!embedded()"
+      [class.border-border-subtle]="!embedded()"
+      [class.p-3]="stackedCompact() && !embedded()"
+      [class.p-2.5]="compact() && !stackedCompact() && !embedded()"
+      [class.rounded-xl]="compact() && !embedded()"
       [class.lg:flex-row]="compact() && !stackedCompact()"
       [class.lg:items-center]="compact() && !stackedCompact()"
       [class.lg:justify-between]="compact() && !stackedCompact()"
-      [class.p-4]="!compact()"
-      [class.rounded-2xl]="!compact()"
+      [class.p-4]="!compact() && !embedded()"
+      [class.rounded-2xl]="!compact() && !embedded()"
       [class.sm:flex-row]="!compact()"
       [class.sm:items-center]="!compact()"
       [class.sm:justify-between]="!compact()"
@@ -47,6 +51,13 @@ export interface PackageInstallOption {
       >
         <div
           class="flex flex-wrap items-center min-w-0 max-w-full"
+          [class.w-full]="embedded()"
+          [class.justify-between]="embedded()"
+          [class.rounded-lg]="embedded()"
+          [class.border]="embedded()"
+          [class.border-border-subtle]="embedded()"
+          [class.bg-base-100]="embedded()"
+          [class.p-1]="embedded()"
           [class.gap-1]="compact()"
           [class.gap-1.5]="!compact()"
           role="tablist"
@@ -62,8 +73,13 @@ export interface PackageInstallOption {
               [attr.aria-selected]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               [attr.aria-controls]="uid + '-panel'"
-              class="inline-flex items-center justify-center min-h-6 min-w-6 py-1 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-              [class.px-2]="compact()"
+              class="inline-flex items-center justify-center min-h-6 min-w-6 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+              [class.flex-1]="embedded()"
+              [class.font-mono]="embedded()"
+              [class.text-[11px]]="embedded()"
+              [class.text-xs]="!embedded()"
+              [class.px-1.5]="embedded()"
+              [class.px-2]="compact() && !embedded()"
               [class.px-3]="!compact()"
               [class.font-bold]="pmService.current() === pm || !compact()"
               [class.font-medium]="pmService.current() !== pm && compact()"
@@ -80,7 +96,7 @@ export interface PackageInstallOption {
 
         @if (packages().length > 1) {
           <select
-            class="select select-xs bg-base-100 border border-base-300 rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+            class="select select-xs bg-base-100 border border-border-control rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
             aria-label="Select package"
             [value]="selectedPkg()"
             (change)="onPackageChange($event)"
@@ -110,7 +126,8 @@ export interface PackageInstallOption {
         [class.sm:text-sm]="!compact()"
       >
         <code
-          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          class="text-base-content/90 select-all whitespace-nowrap overflow-x-auto leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          [appScrollableRegion]="'Install command for ' + selectedPkg()"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >
@@ -133,6 +150,8 @@ export class PackageManagerSwitcherComponent {
 
   readonly pkg = input.required<string>();
   readonly compact = input<boolean>(false);
+  readonly stacked = input<boolean>(false);
+  readonly embedded = input<boolean>(false);
   readonly packages = input<readonly PackageInstallOption[]>([]);
   readonly commandTestId = input<string>('install-command');
   readonly pkgChange = output<string>();
@@ -143,7 +162,9 @@ export class PackageManagerSwitcherComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
-  protected readonly stackedCompact = computed(() => this.compact() && this.packages().length > 1);
+  protected readonly stackedCompact = computed(
+    () => this.compact() && (this.stacked() || this.packages().length > 1),
+  );
   protected readonly selectedPkg = linkedSignal(() => this.pkg());
   protected readonly copied = signal(false);
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.selectedPkg()));

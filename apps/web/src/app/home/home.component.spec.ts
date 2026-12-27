@@ -467,4 +467,57 @@ describe('HomeComponent', () => {
     expect(schematicsCard.querySelectorAll('ul > li')).toHaveLength(3);
     expect(schematicsCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
   });
+
+  it('switches code snippet, footer links, and install command bar when selecting a hidden tab from the code window overflow menu', () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const tabsEl = fixture.nativeElement.querySelector('app-code-window .code-tabs') as HTMLElement;
+    Object.defineProperty(tabsEl, 'scrollWidth', { value: 919, configurable: true });
+    Object.defineProperty(tabsEl, 'clientWidth', { value: 521, configurable: true });
+    Object.defineProperty(tabsEl, 'scrollLeft', { value: 0, configurable: true });
+    tabsEl.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const triggerBtn = fixture.nativeElement.querySelector(
+      'app-code-window [data-testid="tabs-overflow-trigger"]',
+    ) as HTMLButtonElement;
+    expect(triggerBtn).toBeTruthy();
+    expect(triggerBtn.textContent?.trim()).toBe('+4');
+
+    triggerBtn.click();
+    fixture.detectChanges();
+
+    const menuItems = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        'app-code-window [data-testid="tabs-overflow-menu"] button[role="menuitem"]',
+      ),
+    ) as HTMLButtonElement[];
+    expect(menuItems).toHaveLength(9);
+
+    const schematicsItem = menuItems.find(
+      (item) => item.textContent?.trim() === 'schematics.ts',
+    ) as HTMLButtonElement;
+    expect(schematicsItem).toBeTruthy();
+
+    schematicsItem.click();
+    fixture.detectChanges();
+
+    const installCode = fixture.nativeElement.querySelector(
+      '[data-testid="hero-install-command"]',
+    ) as HTMLElement;
+    expect(installCode.textContent?.trim()).toBe('pnpm add @angular-helpers/schematics');
+
+    const activeTab = fixture.nativeElement.querySelector(
+      'app-code-window button[role="tab"][aria-selected="true"]',
+    ) as HTMLButtonElement;
+    expect(activeTab.textContent?.trim()).toBe('schematics.ts');
+
+    const footerLinks = Array.from(
+      fixture.nativeElement.querySelectorAll('app-code-window footer a'),
+    ) as HTMLAnchorElement[];
+    expect(
+      footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
+    ).toBe('/docs/schematics');
+  });
 });
