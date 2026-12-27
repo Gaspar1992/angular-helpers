@@ -134,4 +134,33 @@ describe('OlTimelineComponent', () => {
     result.fixture.detectChanges();
     expect(statusNode.textContent?.trim()).toBe('Playback paused');
   });
+
+  it('does not re-invoke the default locale formatter on sub-second updates within the same second', () => {
+    const formatSpy = vi.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get');
+    // Force initial evaluation at t = 1000ms
+    expect(component.formattedTime()).toBeTruthy();
+    formatSpy.mockClear();
+
+    // Sub-second updates within the [1000, 1999] second window should not re-format
+    for (const ts of [1016, 1050, 1250, 1500, 1999]) {
+      timeService.setTime(ts);
+      result.fixture.detectChanges();
+      expect(component.formattedTime()).toBeTruthy();
+    }
+    expect(formatSpy).not.toHaveBeenCalled();
+
+    // Crossing into the next second (2000ms) invokes the formatter exactly once
+    timeService.setTime(2000);
+    result.fixture.detectChanges();
+    expect(component.formattedTime()).toBeTruthy();
+    expect(formatSpy).toHaveBeenCalledTimes(1);
+
+    // Further sub-second updates within [2000, 2999] do not re-format
+    timeService.setTime(2500);
+    result.fixture.detectChanges();
+    expect(component.formattedTime()).toBeTruthy();
+    expect(formatSpy).toHaveBeenCalledTimes(1);
+
+    formatSpy.mockRestore();
+  });
 });
