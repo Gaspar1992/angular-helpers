@@ -13,9 +13,9 @@ import type {
   TileLayerConfig,
   VectorLayerConfig,
 } from '../models/layer.types';
+import { syncVectorSourceFeatures } from '@angular-helpers/openlayers/core';
 import { buildImageLayer, buildTileLayer, buildVectorLayer } from '../utils/layer-builders.util';
 import { buildImageSource, buildTileSource } from '../utils/source-builders.util';
-import { syncVectorSourceFeatures } from '../utils/feature-sync.util';
 import type { SpiderficationManager } from '../utils/spiderfication.manager';
 
 const STYLE_PROP = '__angular_helpers_style__';

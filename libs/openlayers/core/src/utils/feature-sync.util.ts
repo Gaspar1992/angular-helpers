@@ -1,6 +1,7 @@
 import type { Feature as OLFeature } from 'ol';
 import type VectorSource from 'ol/source/Vector';
-import { featureToOlFeature, type Feature } from '@angular-helpers/openlayers/core';
+import { featureToOlFeature } from './feature-utils';
+import type { Feature } from '../models/types';
 
 export interface SyncFeaturesOptions {
   sourceProjection: string;
