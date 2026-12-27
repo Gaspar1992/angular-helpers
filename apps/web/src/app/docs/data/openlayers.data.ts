@@ -919,7 +919,7 @@ export class MapComponent {}`,
     description:
       'GPU-accelerated vector layer engineered to display massive datasets (10,000+ features) smoothly using WebGL 2.',
     scope: 'component',
-    importPath: '@angular-helpers/openlayers/layers',
+    importPath: '@angular-helpers/openlayers/webgl',
     requiresSecureContext: false,
     browserSupport: 'All WebGL-compatible browsers',
     notes: [
@@ -977,9 +977,14 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlWebGLVectorLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component, signal } from '@angular/core';
+import { OlMapComponent, type Feature } from '@angular-helpers/openlayers/core';
+import { OlWebGLVectorLayerComponent } from '@angular-helpers/openlayers/webgl';
+import type { FlatStyleLike } from 'ol/style/flat';
 
 @Component({
+  selector: 'app-dense-points-map',
+  imports: [OlMapComponent, OlWebGLVectorLayerComponent],
   template: \`
     <ol-map>
       <ol-webgl-vector-layer
@@ -988,14 +993,15 @@ export class MapComponent {}`,
         [flatStyle]="pointStyle"
         [disableHitDetection]="true" />
     </ol-map>
-  \`
+  \`,
 })
 export class MapComponent {
-  pointStyle = {
+  readonly densePoints = signal<Feature[]>([]);
+  readonly pointStyle: FlatStyleLike = {
     'circle-radius': 6,
     'circle-fill-color': '#10b981',
     'stroke-color': '#334155',
-    'stroke-width': 1
+    'stroke-width': 1,
   };
 }`,
   },

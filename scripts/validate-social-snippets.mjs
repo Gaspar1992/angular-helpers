@@ -1,17 +1,47 @@
 #!/usr/bin/env node
 /**
- * TypeScript Snippet Validator for Social Content
+ * TypeScript Snippet Validator for Social Content & Package READMEs
  *
  * Extracts fenced `ts` / `typescript` blocks from LinkedIn drafts, December 2026+
- * blog posts, and spotlight code cards, then type-checks them against the workspace
- * `tsconfig.json` path mappings using the TypeScript compiler API.
+ * blog posts, spotlight code cards, and published `libs/<pkg>/README.md` files,
+ * then type-checks them against the workspace `tsconfig.json` path mappings using
+ * the TypeScript compiler API.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  NodeJSFileSystem,
+  NgtscProgram,
+  createCompilerHost,
+  setFileSystem,
+} from '@angular/compiler-cli';
 import ts from 'typescript';
 
 export const DEFAULT_BLOG_MIN_PUBLISHED_AT = '2026-12-01';
+
+export const DEFAULT_ROOT_READMES = Object.freeze(['README.md', 'README.es.md']);
+
+let ngFileSystemInitialized = false;
+
+function ensureNgFileSystem() {
+  if (!ngFileSystemInitialized) {
+    setFileSystem(new NodeJSFileSystem());
+    ngFileSystemInitialized = true;
+  }
+}
+
+export const DEFAULT_PUBLISHED_PACKAGES = Object.freeze([
+  'core',
+  'browser-web-apis',
+  'security',
+  'storage',
+  'worker-http',
+  'openlayers',
+  'yjs',
+  'testing',
+  'schematics',
+]);
 
 const VIRTUAL_DIR_NAME = '__social_snippets__';
 
@@ -169,7 +199,47 @@ export function collectCardSnippets(
     }));
 }
 
-function loadCompilerOptions(repoRoot, tsconfigPath) {
+/**
+ * Collects TypeScript snippets from root repository READMEs (`README.md`, `README.es.md`).
+ */
+export function collectRootReadmeSnippets({
+  repoRoot = process.cwd(),
+  files = DEFAULT_ROOT_READMES,
+} = {}) {
+  const snippets = [];
+  for (const fileName of files) {
+    const readmePath = path.resolve(repoRoot, fileName);
+    if (!fs.existsSync(readmePath)) continue;
+
+    const content = fs.readFileSync(readmePath, 'utf8');
+    snippets.push(...extractTsSnippetsFromMarkdown(content, readmePath));
+  }
+
+  return snippets;
+}
+
+/**
+ * Collects TypeScript snippets from published package READMEs (`libs/<pkg>/README.md`).
+ */
+export function collectPackageReadmeSnippets({
+  libsDir = path.resolve('libs'),
+  packages = DEFAULT_PUBLISHED_PACKAGES,
+} = {}) {
+  if (!fs.existsSync(libsDir)) return [];
+
+  const snippets = [];
+  for (const pkg of packages) {
+    const readmePath = path.join(libsDir, pkg, 'README.md');
+    if (!fs.existsSync(readmePath)) continue;
+
+    const content = fs.readFileSync(readmePath, 'utf8');
+    snippets.push(...extractTsSnippetsFromMarkdown(content, readmePath));
+  }
+
+  return snippets;
+}
+
+function loadCompilerOptions(repoRoot, tsconfigPath, { verbatimModuleSyntax } = {}) {
   const readResult = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
   if (readResult.error) {
     const msg = ts.flattenDiagnosticMessageText(readResult.error.messageText, '\n');
@@ -182,12 +252,19 @@ function loadCompilerOptions(repoRoot, tsconfigPath) {
     path.dirname(tsconfigPath),
   );
 
+  const angularOptions = readResult.config?.angularCompilerOptions ?? {};
+
   return {
     ...parsed.options,
+    ...angularOptions,
     noEmit: true,
     skipLibCheck: true,
     strict: true,
-    verbatimModuleSyntax: false,
+    strictTemplates: angularOptions.strictTemplates ?? true,
+    verbatimModuleSyntax:
+      verbatimModuleSyntax !== undefined
+        ? verbatimModuleSyntax
+        : parsed.options.verbatimModuleSyntax,
     rootDir: undefined,
     composite: false,
     incremental: false,
@@ -195,43 +272,30 @@ function loadCompilerOptions(repoRoot, tsconfigPath) {
   };
 }
 
-/**
- * Type-checks extracted TypeScript snippets in a single in-memory `ts.Program`
- * using the workspace `tsconfig.json` path mappings.
- */
-export function typeCheckSnippets(
-  snippets,
-  { repoRoot = process.cwd(), tsconfigPath = path.resolve(repoRoot, 'tsconfig.json') } = {},
-) {
-  if (!snippets || snippets.length === 0) {
-    return { valid: true, errors: [], checkedSnippets: 0 };
+function formatDiagnosticCode(code) {
+  if (typeof code === 'number' && code <= -990000 && code >= -999999) {
+    return `NG${Math.abs(code) - 990000}`;
+  }
+  return `TS${code}`;
+}
+
+function formatDiagnosticError(diagnostic, snippet, repoRoot) {
+  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+  let location = '';
+  if (diagnostic.file && diagnostic.start !== undefined) {
+    const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
+    location = `, line ${line + 1}:${character + 1}`;
   }
 
-  const compilerOptions = loadCompilerOptions(repoRoot, tsconfigPath);
-  const virtualDir = path.join(repoRoot, VIRTUAL_DIR_NAME);
-  const stubsPath = path.join(virtualDir, 'ambient-stubs.d.ts');
-  const profileCardPath = path.join(virtualDir, 'profile-card.component.ts');
+  const displayPath = path.isAbsolute(snippet.sourcePath)
+    ? path.relative(repoRoot, snippet.sourcePath)
+    : snippet.sourcePath;
 
-  const virtualFiles = new Map();
-  virtualFiles.set(stubsPath, AMBIENT_STUBS);
-  virtualFiles.set(profileCardPath, PROFILE_CARD_STUB);
+  return `${displayPath} (snippet #${snippet.index}${location}): ${formatDiagnosticCode(diagnostic.code)} ${message}`;
+}
 
-  const snippetByVirtualPath = new Map();
-  const rootNames = [stubsPath];
-
-  for (let i = 0; i < snippets.length; i += 1) {
-    const snippet = snippets[i];
-    const virtualPath = path.join(virtualDir, `snippet-${i + 1}.ts`);
-    const hasModuleSyntax = /^\s*(?:import|export)\b/m.test(snippet.code);
-    const sourceText = hasModuleSyntax ? snippet.code : `${snippet.code}\nexport {};\n`;
-
-    virtualFiles.set(virtualPath, sourceText);
-    snippetByVirtualPath.set(virtualPath, snippet);
-    rootNames.push(virtualPath);
-  }
-
-  const baseHost = ts.createCompilerHost(compilerOptions);
-  const host = {
+function createVirtualHost(baseHost, virtualDir, virtualFiles) {
+  return {
     ...baseHost,
     directoryExists(dirName) {
       if (path.resolve(dirName) === virtualDir) return true;
@@ -255,32 +319,86 @@ export function typeCheckSnippets(
       return baseHost.getSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
     },
   };
+}
 
-  const program = ts.createProgram(rootNames, compilerOptions, host);
+/**
+ * Type-checks extracted TypeScript snippets in a single in-memory program
+ * using the workspace `tsconfig.json` path mappings. By default, runs Angular's
+ * `@angular/compiler-cli` (`ngc`) with `verbatimModuleSyntax: true` and
+ * `strictTemplates: true` preserved from `tsconfig.json`.
+ */
+export function typeCheckSnippets(
+  snippets,
+  {
+    repoRoot = process.cwd(),
+    tsconfigPath = path.resolve(repoRoot, 'tsconfig.json'),
+    useAngularCompiler = true,
+    verbatimModuleSyntax,
+  } = {},
+) {
+  if (!snippets || snippets.length === 0) {
+    return { valid: true, errors: [], checkedSnippets: 0 };
+  }
+
+  const compilerOptions = loadCompilerOptions(repoRoot, tsconfigPath, { verbatimModuleSyntax });
+  const virtualDir = path.join(repoRoot, VIRTUAL_DIR_NAME);
+  const stubsPath = path.join(virtualDir, 'ambient-stubs.d.ts');
+  const profileCardPath = path.join(virtualDir, 'profile-card.component.ts');
+
+  const virtualFiles = new Map();
+  virtualFiles.set(stubsPath, AMBIENT_STUBS);
+  virtualFiles.set(profileCardPath, PROFILE_CARD_STUB);
+
+  const snippetByVirtualPath = new Map();
+  const rootNames = [stubsPath];
+
+  for (let i = 0; i < snippets.length; i += 1) {
+    const snippet = snippets[i];
+    const virtualPath = path.join(virtualDir, `snippet-${i + 1}.ts`);
+    const hasModuleSyntax = /^\s*(?:import|export)\b/m.test(snippet.code);
+    const sourceText = hasModuleSyntax ? snippet.code : `${snippet.code}\nexport {};\n`;
+
+    virtualFiles.set(virtualPath, sourceText);
+    snippetByVirtualPath.set(virtualPath, snippet);
+    rootNames.push(virtualPath);
+  }
+
   const errors = [];
 
-  for (const [virtualPath, snippet] of snippetByVirtualPath.entries()) {
-    const sourceFile = program.getSourceFile(virtualPath);
-    if (!sourceFile) continue;
+  if (useAngularCompiler) {
+    ensureNgFileSystem();
+    const baseHost = createCompilerHost({ options: compilerOptions });
+    const host = createVirtualHost(baseHost, virtualDir, virtualFiles);
+    const program = new NgtscProgram(rootNames, compilerOptions, host);
+    const diagnostics = [
+      ...program.getTsSyntacticDiagnostics(),
+      ...program.getTsSemanticDiagnostics(),
+      ...program.getNgSemanticDiagnostics(),
+      ...program.getNgStructuralDiagnostics(),
+    ];
 
-    const diagnostics = ts.getPreEmitDiagnostics(program, sourceFile);
     for (const diagnostic of diagnostics) {
       if (diagnostic.category !== ts.DiagnosticCategory.Error) continue;
+      const filePath = diagnostic.file?.fileName ? path.resolve(diagnostic.file.fileName) : null;
+      const snippet = filePath ? snippetByVirtualPath.get(filePath) : null;
+      if (!snippet) continue;
 
-      const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
-      let location = '';
-      if (diagnostic.file && diagnostic.start !== undefined) {
-        const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
-        location = `, line ${line + 1}:${character + 1}`;
+      errors.push(formatDiagnosticError(diagnostic, snippet, repoRoot));
+    }
+  } else {
+    const baseHost = ts.createCompilerHost(compilerOptions);
+    const host = createVirtualHost(baseHost, virtualDir, virtualFiles);
+    const program = ts.createProgram(rootNames, compilerOptions, host);
+
+    for (const [virtualPath, snippet] of snippetByVirtualPath.entries()) {
+      const sourceFile = program.getSourceFile(virtualPath);
+      if (!sourceFile) continue;
+
+      const diagnostics = ts.getPreEmitDiagnostics(program, sourceFile);
+      for (const diagnostic of diagnostics) {
+        if (diagnostic.category !== ts.DiagnosticCategory.Error) continue;
+        errors.push(formatDiagnosticError(diagnostic, snippet, repoRoot));
       }
-
-      const displayPath = path.isAbsolute(snippet.sourcePath)
-        ? path.relative(repoRoot, snippet.sourcePath)
-        : snippet.sourcePath;
-
-      errors.push(
-        `${displayPath} (snippet #${snippet.index}${location}): TS${diagnostic.code} ${message}`,
-      );
     }
   }
 

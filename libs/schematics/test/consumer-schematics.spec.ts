@@ -5,8 +5,11 @@ import { Tree } from '@angular-devkit/schematics';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const distDir = path.join(__dirname, '../../../dist/schematics');
+const repoRoot = path.join(__dirname, '../../..');
+const distDir = path.join(repoRoot, 'dist/schematics');
 const collectionPath = path.join(distDir, 'collection.json');
+const workspaceBrowserWebApisVersion = `^${JSON.parse(fs.readFileSync(path.join(repoRoot, 'libs/browser-web-apis/package.json'), 'utf8')).version}`;
+const workspaceCoreVersion = `^${JSON.parse(fs.readFileSync(path.join(repoRoot, 'libs/core/package.json'), 'utf8')).version}`;
 
 function createAngularWorkspaceTree(options?: {
   includeAppConfig?: boolean;
@@ -42,10 +45,20 @@ function createAngularWorkspaceTree(options?: {
     'angular.json',
     JSON.stringify(
       {
-        defaultProject: projectName,
+        version: 1,
         projects: {
           [projectName]: {
+            root: '',
             sourceRoot,
+            projectType: 'application',
+            architect: {
+              build: {
+                builder: '@angular/build:application',
+                options: {
+                  browser: `${sourceRoot}/main.ts`,
+                },
+              },
+            },
           },
         },
       },
@@ -54,6 +67,10 @@ function createAngularWorkspaceTree(options?: {
     ) + '\n',
   );
   if (includeAppConfig) {
+    tree.create(
+      `${sourceRoot}/main.ts`,
+      `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\n\nbootstrapApplication(App, appConfig);\n`,
+    );
     tree.create(
       `${sourceRoot}/app/app.config.ts`,
       `import { ApplicationConfig } from '@angular/core';\nimport { provideRouter } from '@angular/router';\n\nexport const appConfig: ApplicationConfig = {\n  providers: [\n    provideRouter([]),\n  ],\n};\n`,
@@ -79,13 +96,36 @@ describe('@angular-helpers/schematics published artifact', () => {
     expect(pkg.private).toBeUndefined();
     expect(pkg.publishConfig).toEqual({ access: 'public' });
     expect(pkg.schematics).toBe('./collection.json');
+    expect(pkg['ng-add']).toEqual({ save: 'devDependencies' });
     expect(pkg.devDependencies).toBeUndefined();
     expect(pkg.peerDependencies).toEqual({
       '@angular-devkit/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
       '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
+      '@schematics/angular': '^20.0.0 || ^21.0.0 || ^22.0.0',
     });
     expect(JSON.stringify(pkg)).not.toContain('catalog:');
     expect(fs.existsSync(path.join(distDir, 'README.md'))).toBe(true);
+  });
+
+  it('describes api-service and signal-store as Angular 20-22 generators without single-version Angular 22 text', () => {
+    const collection = JSON.parse(fs.readFileSync(collectionPath, 'utf8'));
+    expect(collection.schematics['api-service'].description).toMatch(/Angular 20[-–]22/);
+    expect(collection.schematics['signal-store'].description).toMatch(/Angular 20[-–]22/);
+
+    for (const def of Object.values(collection.schematics) as Array<{ description?: string }>) {
+      expect(def.description ?? '').not.toMatch(/\bAngular\s+22\b/i);
+    }
+  });
+
+  it('generates dist/schematics/utils/versions.json matching workspace package versions', () => {
+    const manifestPath = path.join(distDir, 'utils', 'versions.json');
+    expect(fs.existsSync(manifestPath)).toBe(true);
+
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    expect(manifest).toEqual({
+      '@angular-helpers/browser-web-apis': workspaceBrowserWebApisVersion,
+      '@angular-helpers/core': workspaceCoreVersion,
+    });
   });
 });
 
@@ -126,7 +166,9 @@ describe('ng-add schematic', () => {
     const result = await runner.runSchematic('ng-add', {}, tree);
 
     const pkg = JSON.parse(result.readContent('package.json'));
-    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBeDefined();
+    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
+      workspaceBrowserWebApisVersion,
+    );
 
     const appConfig = result.readContent('src/app/app.config.ts');
     expect(appConfig).toContain(
@@ -177,11 +219,172 @@ describe('ng-add schematic', () => {
   it('handles missing app.config.ts gracefully without throwing', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
     const tree = createAngularWorkspaceTree({ includeAppConfig: false });
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
 
     const result = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
     expect(result.exists('src/app/app.config.ts')).toBe(false);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(true);
     const pkg = JSON.parse(result.readContent('package.json'));
-    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBeDefined();
+    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
+      workspaceBrowserWebApisVersion,
+    );
+  });
+
+  it('skips browser-web-apis installation and app.config.ts edits when skipBrowserWebApis is true', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree();
+    const initialPkg = tree.readText('package.json');
+    const initialAppConfig = tree.readText('src/app/app.config.ts');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const result = await runner.runSchematic('ng-add', { skipBrowserWebApis: true }, tree);
+
+    expect(result.readContent('package.json')).toBe(initialPkg);
+    expect(result.readContent('src/app/app.config.ts')).toBe(initialAppConfig);
+    expect(runner.tasks).toHaveLength(0);
+    expect(logs.some((line) => line.includes('api-service'))).toBe(true);
+    expect(logs.some((line) => line.includes('signal-store'))).toBe(true);
+  });
+
+  it('wires custom standalone config file and variable name idempotently without warnings', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ includeAppConfig: false });
+    tree.create(
+      'src/main.ts',
+      `import { bootstrapApplication } from '@angular/platform-browser';\nimport { customAppConfig } from './app/custom.config';\nimport { App } from './app/app';\n\nbootstrapApplication(App, customAppConfig);\n`,
+    );
+    tree.create(
+      'src/app/custom.config.ts',
+      `import { ApplicationConfig } from '@angular/core';\n\nexport const customAppConfig: ApplicationConfig = {\n  providers: [],\n};\n`,
+    );
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const firstRun = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    const configAfterFirst = firstRun.readContent('src/app/custom.config.ts');
+    expect(configAfterFirst).toContain(
+      "import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';",
+    );
+    expect(configAfterFirst).toContain('provideBrowserWebApis()');
+
+    const secondRun = await runner.runSchematic('ng-add', { skipInstall: true }, firstRun);
+    expect(secondRun.readContent('src/app/custom.config.ts')).toBe(configAfterFirst);
+  });
+
+  it('wires inline main.ts standalone config idempotently without warnings', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ includeAppConfig: false });
+    tree.create(
+      'src/main.ts',
+      `import { bootstrapApplication } from '@angular/platform-browser';\nimport { App } from './app/app';\n\nbootstrapApplication(App, {\n  providers: [],\n});\n`,
+    );
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const firstRun = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    const mainAfterFirst = firstRun.readContent('src/main.ts');
+    expect(mainAfterFirst).toContain(
+      "import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';",
+    );
+    expect(mainAfterFirst).toContain('provideBrowserWebApis()');
+
+    const secondRun = await runner.runSchematic('ng-add', { skipInstall: true }, firstRun);
+    expect(secondRun.readContent('src/main.ts')).toBe(mainAfterFirst);
+  });
+
+  it('wires mergeApplicationConfig in main.ts idempotently without warnings', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ includeAppConfig: false });
+    tree.create(
+      'src/main.ts',
+      `import { mergeApplicationConfig } from '@angular/core';\nimport { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\n\nbootstrapApplication(App, mergeApplicationConfig(appConfig, { providers: [] }));\n`,
+    );
+    tree.create(
+      'src/app/app.config.ts',
+      `import { ApplicationConfig } from '@angular/core';\n\nexport const appConfig: ApplicationConfig = {\n  providers: [],\n};\n`,
+    );
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const firstRun = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    const mainAfterFirst = firstRun.readContent('src/main.ts');
+    expect(mainAfterFirst).toContain(
+      "import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';",
+    );
+    expect(mainAfterFirst).toContain('provideBrowserWebApis()');
+
+    const secondRun = await runner.runSchematic('ng-add', { skipInstall: true }, firstRun);
+    expect(secondRun.readContent('src/main.ts')).toBe(mainAfterFirst);
+  });
+
+  it('wires NgModule AppModule providers idempotently without warnings', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = Tree.empty();
+    tree.create(
+      'package.json',
+      JSON.stringify(
+        {
+          name: 'ngmodule-app',
+          dependencies: {
+            '@angular/core': '^22.0.0',
+            '@angular/common': '^22.0.0',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    tree.create(
+      'angular.json',
+      JSON.stringify(
+        {
+          version: 1,
+          projects: {
+            app: {
+              root: '',
+              sourceRoot: 'src',
+              projectType: 'application',
+              architect: {
+                build: {
+                  builder: '@angular-devkit/build-angular:browser',
+                  options: {
+                    main: 'src/main.ts',
+                  },
+                },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    tree.create(
+      'src/main.ts',
+      `import { platformBrowserDynamic } from '@angular/platform-browser-dynamic';\nimport { AppModule } from './app/app.module';\n\nplatformBrowserDynamic().bootstrapModule(AppModule);\n`,
+    );
+    tree.create(
+      'src/app/app.module.ts',
+      `import { NgModule } from '@angular/core';\nimport { BrowserModule } from '@angular/platform-browser';\n\n@NgModule({\n  imports: [BrowserModule],\n  providers: [],\n})\nexport class AppModule {}\n`,
+    );
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const firstRun = await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+    expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    const moduleAfterFirst = firstRun.readContent('src/app/app.module.ts');
+    expect(moduleAfterFirst).toContain(
+      "import { provideBrowserWebApis } from '@angular-helpers/browser-web-apis';",
+    );
+    expect(moduleAfterFirst).toContain('provideBrowserWebApis()');
+
+    const secondRun = await runner.runSchematic('ng-add', { skipInstall: true }, firstRun);
+    expect(secondRun.readContent('src/app/app.module.ts')).toBe(moduleAfterFirst);
   });
 });
 
@@ -208,6 +411,9 @@ describe('api-service schematic', () => {
     const specContent = result.readContent(specPath);
     expect(specContent).toContain("describe('DeviceInfoService'");
     expect(specContent).toContain('TestBed.inject(DeviceInfoService)');
+
+    const pkg = JSON.parse(result.readContent('package.json'));
+    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBeUndefined();
   });
 
   it('generates a typed @angular-helpers/browser-web-apis wrapper when --api preset is specified', async () => {
@@ -226,6 +432,90 @@ describe('api-service schematic', () => {
       "import { injectGeolocation } from '@angular-helpers/browser-web-apis';",
     );
     expect(serviceContent).toContain('readonly geolocation = injectGeolocation();');
+
+    const pkg = JSON.parse(result.readContent('package.json'));
+    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
+      workspaceBrowserWebApisVersion,
+    );
+  });
+
+  it.each([
+    'geolocation',
+    'clipboard',
+    'battery',
+    'notifications',
+    'fullscreen',
+    'wake-lock',
+    'web-share',
+  ])('adds @angular-helpers/browser-web-apis dependency for --api=%s preset', async (preset) => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree();
+
+    const result = await runner.runSchematic(
+      'api-service',
+      { name: `my-${preset}`, api: preset },
+      tree,
+    );
+
+    const pkg = JSON.parse(result.readContent('package.json'));
+    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
+      workspaceBrowserWebApisVersion,
+    );
+  });
+
+  it('leaves package.json unchanged for explicit --api=custom preset', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree();
+    const initialPkg = tree.readText('package.json');
+
+    const result = await runner.runSchematic(
+      'api-service',
+      { name: 'custom-api', api: 'custom' },
+      tree,
+    );
+
+    expect(result.readContent('package.json')).toBe(initialPkg);
+  });
+
+  it('does not overwrite existing @angular-helpers/browser-web-apis in dependencies or devDependencies', async () => {
+    for (const section of ['dependencies', 'devDependencies'] as const) {
+      const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+      const tree = createAngularWorkspaceTree();
+      const pkg = JSON.parse(tree.readText('package.json'));
+      pkg[section] = {
+        ...pkg[section],
+        '@angular-helpers/browser-web-apis': '^22.0.0',
+      };
+      tree.overwrite('package.json', JSON.stringify(pkg, null, 2) + '\n');
+
+      const result = await runner.runSchematic(
+        'api-service',
+        { name: 'user-location', api: 'geolocation' },
+        tree,
+      );
+
+      const updatedPkg = JSON.parse(result.readContent('package.json'));
+      expect(updatedPkg[section]['@angular-helpers/browser-web-apis']).toBe('^22.0.0');
+      if (section === 'devDependencies') {
+        expect(updatedPkg.dependencies['@angular-helpers/browser-web-apis']).toBeUndefined();
+      }
+    }
+  });
+
+  it('logs clear guidance when package.json is missing for a non-custom preset', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+    const tree = createAngularWorkspaceTree({ includePackageJson: false });
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const result = await runner.runSchematic(
+      'api-service',
+      { name: 'user-location', api: 'geolocation' },
+      tree,
+    );
+
+    expect(result.files).toContain('/src/app/services/user-location/user-location.service.ts');
+    expect(logs.some((line) => line.includes('@angular-helpers/browser-web-apis'))).toBe(true);
   });
 
   it('respects --flat, --path, and --skipTests options', async () => {
@@ -273,7 +563,7 @@ describe('signal-store schematic', () => {
     expect(result.files).toContain(specPath);
 
     const pkg = JSON.parse(result.readContent('package.json'));
-    expect(pkg.dependencies['@angular-helpers/core']).toBeDefined();
+    expect(pkg.dependencies['@angular-helpers/core']).toBe(workspaceCoreVersion);
     expect(logs.some((line) => line.includes('@angular-helpers/core'))).toBe(true);
 
     const storeContent = result.readContent(storePath);

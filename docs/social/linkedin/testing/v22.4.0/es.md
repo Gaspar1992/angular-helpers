@@ -4,7 +4,7 @@ release: 22.4.0
 lang: es
 title: 'Tests en Angular 22 zoneless con render() tipado, getByRole y rerender()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/testing.png'
 tags: ['Angular', 'Testing', 'Vitest', 'Zoneless', 'Accesibilidad']
 ---
@@ -45,6 +45,6 @@ Por qué mejora tus tests:
 - `await view.rerender(...)` ejecuta `setInput()` y estabiliza el fixture zoneless en una sola línea.
 
 Guía completa y patrones para probar Signals:
-https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0
+https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0&utm_content=es
 
 #Angular #Testing #Vitest #Zoneless #Accesibilidad

@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { LayerSwitcherItem } from '../models/layer-switcher.types';
+import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
 /**
  * A reusable layer switcher control that displays all layers
@@ -125,11 +126,11 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
 
       .ol-layer-switcher {
         position: absolute;
-        background: rgba(255, 255, 255, 0.95);
-        color: #333;
+        background: ${OL_CONTROL_TOKENS.bg};
+        color: ${OL_CONTROL_TOKENS.color};
         border-radius: 4px;
         border: none;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         font-size: 13px;
         min-width: 36px;
@@ -167,9 +168,9 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
         gap: 6px;
         padding: 4px 8px;
         background: transparent;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         border: none;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        border-bottom: 1px solid ${OL_CONTROL_TOKENS.borderColor};
         border-radius: 4px 4px 0 0;
         cursor: pointer;
         width: 100%;
@@ -187,15 +188,15 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
       }
 
       .ol-layer-switcher__toggle:hover {
-        background: rgba(0, 0, 0, 0.05);
+        background: ${OL_CONTROL_TOKENS.itemHoverBg};
       }
 
       .ol-layer-switcher__toggle:focus-visible,
       .ol-layer-switcher__checkbox:focus-visible,
       .ol-layer-switcher__opacity:focus-visible {
-        outline: 2px solid #0b57d0;
+        outline: 2px solid ${OL_CONTROL_TOKENS.focusRing};
         outline-offset: 2px;
-        box-shadow: 0 0 0 2px #ffffff;
+        box-shadow: 0 0 0 2px ${OL_CONTROL_TOKENS.focusHalo};
       }
 
       .ol-layer-switcher__icon {
@@ -223,7 +224,7 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
 
       .ol-layer-switcher__empty {
         padding: 12px;
-        color: #6b7280;
+        color: ${OL_CONTROL_TOKENS.mutedColor};
         text-align: center;
         font-style: italic;
         font-size: 12px;
@@ -245,7 +246,7 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
       }
 
       .ol-layer-switcher__item:hover {
-        background: rgba(0, 0, 0, 0.04);
+        background: ${OL_CONTROL_TOKENS.itemHoverBg};
       }
 
       .ol-layer-switcher__label {
@@ -258,13 +259,13 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
 
       .ol-layer-switcher__checkbox {
         cursor: pointer;
-        accent-color: #1a73e8;
+        accent-color: ${OL_CONTROL_TOKENS.activeColor};
       }
 
       .ol-layer-switcher__name {
         flex: 1;
         font-weight: 500;
-        color: #333;
+        color: ${OL_CONTROL_TOKENS.color};
         font-size: 12px;
       }
 
@@ -274,24 +275,24 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
         border-radius: 3px;
         font-weight: 700;
         text-transform: uppercase;
-        background: rgba(0, 0, 0, 0.06);
-        color: #555;
+        background: ${OL_CONTROL_TOKENS.badgeBg};
+        color: ${OL_CONTROL_TOKENS.badgeColor};
         letter-spacing: 0.3px;
       }
 
       .ol-layer-switcher__type--vector {
-        background: rgba(59, 130, 246, 0.12);
-        color: #2563eb;
+        background: ${OL_CONTROL_TOKENS.badgeVectorBg};
+        color: ${OL_CONTROL_TOKENS.badgeVectorColor};
       }
 
       .ol-layer-switcher__type--tile {
-        background: rgba(34, 197, 94, 0.12);
-        color: #16a34a;
+        background: ${OL_CONTROL_TOKENS.badgeTileBg};
+        color: ${OL_CONTROL_TOKENS.badgeTileColor};
       }
 
       .ol-layer-switcher__type--image {
-        background: rgba(245, 158, 11, 0.12);
-        color: #d97706;
+        background: ${OL_CONTROL_TOKENS.badgeImageBg};
+        color: ${OL_CONTROL_TOKENS.badgeImageColor};
       }
 
       .ol-layer-switcher__opacity {
@@ -299,7 +300,7 @@ import type { LayerSwitcherItem } from '../models/layer-switcher.types';
         margin-top: 4px;
         cursor: pointer;
         height: 4px;
-        accent-color: #1a73e8;
+        accent-color: ${OL_CONTROL_TOKENS.activeColor};
       }
     `,
   ],

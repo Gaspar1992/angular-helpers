@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -11,6 +11,7 @@ import {
   tap,
 } from 'rxjs';
 import { injectWorkerPool, injectPlatform } from '@angular-helpers/core';
+import { AngularVersion, DocsVersionService } from '../../docs/services/docs-version.service';
 import type {
   SearchFilterCategory,
   SearchIndexEntry,
@@ -33,11 +34,48 @@ interface LoadedSearchEngine {
   providedIn: 'root',
 })
 export class SearchService {
+  private readonly docsVersion = inject(DocsVersionService);
+
   readonly isOpen = signal(false);
   readonly query = signal('');
   readonly searching = signal(false);
+  private readonly settledQueryState = signal('');
+  readonly settledQuery = this.settledQueryState.asReadonly();
+
+  private normalizeQuery(q: string): string {
+    return q.toLowerCase().trim();
+  }
 
   private enginePromise: Promise<LoadedSearchEngine> | null = null;
+  private v21ExcludedRoutesPromise: Promise<ReadonlySet<string>> | null = null;
+  private readonly v21ExcludedRoutes = signal<ReadonlySet<string> | null>(null);
+
+  constructor() {
+    effect(() => {
+      if (this.docsVersion.version() === AngularVersion.v21) {
+        void this.ensureV21ExcludedRoutes();
+      }
+    });
+  }
+
+  private ensureV21ExcludedRoutes(): Promise<ReadonlySet<string>> {
+    if (!this.v21ExcludedRoutesPromise) {
+      this.v21ExcludedRoutesPromise = import('../../docs/config/docs-nav.data').then((mod) => {
+        const excluded = new Set(
+          mod.DOCS_NAV_LIBRARIES.flatMap((lib) =>
+            lib.sections.flatMap((section) =>
+              section.items
+                .filter((item) => item.experimental || item.since === AngularVersion.v22)
+                .map((item) => item.route),
+            ),
+          ),
+        );
+        this.v21ExcludedRoutes.set(excluded);
+        return excluded;
+      });
+    }
+    return this.v21ExcludedRoutesPromise;
+  }
 
   private loadSearchEngine(): Promise<LoadedSearchEngine> {
     if (!this.enginePromise) {
@@ -76,28 +114,71 @@ export class SearchService {
     });
   })();
 
-  readonly results = toSignal(
+  private readonly rawResults = toSignal(
     toObservable(this.query).pipe(
+      tap((q) => {
+        const normalized = this.normalizeQuery(q);
+        if (!normalized) {
+          this.searching.set(false);
+          this.settledQueryState.set('');
+          return;
+        }
+        this.searching.set(normalized !== this.settledQueryState());
+      }),
       debounceTime(150),
-      distinctUntilChanged(),
+      distinctUntilChanged(
+        (prev, curr) => prev === curr && this.normalizeQuery(curr) === this.settledQueryState(),
+      ),
       switchMap((q) => {
-        const query = q.toLowerCase().trim();
+        const query = this.normalizeQuery(q);
         if (!query) {
+          this.settledQueryState.set('');
+          this.searching.set(false);
           return of([]);
         }
         this.searching.set(true);
         return from(this.pool.execute<SearchResult[]>('search', { q })).pipe(
-          tap(() => this.searching.set(false)),
+          tap(() => {
+            const current = this.normalizeQuery(this.query());
+            if (!current) {
+              this.settledQueryState.set('');
+              this.searching.set(false);
+              return;
+            }
+            this.settledQueryState.set(query);
+            this.searching.set(current !== query);
+          }),
           catchError((error) => {
             // oxlint-disable-next-line no-console
             console.error('Search worker error:', error);
+            const current = this.normalizeQuery(this.query());
+            if (!current) {
+              this.settledQueryState.set('');
+              this.searching.set(false);
+            } else {
+              this.settledQueryState.set(query);
+              this.searching.set(current !== query);
+            }
             return of([]);
           }),
-          finalize(() => this.searching.set(false)),
+          finalize(() => {
+            const current = this.normalizeQuery(this.query());
+            if (!current || current === this.settledQueryState()) {
+              this.searching.set(false);
+            }
+          }),
         );
       }),
     ),
     { initialValue: [] },
+  );
+
+  readonly results = computed<SearchResult[]>(() =>
+    this.filterResultsForVersion(
+      this.rawResults(),
+      this.docsVersion.version(),
+      this.v21ExcludedRoutes(),
+    ),
   );
 
   open(): void {
@@ -124,9 +205,26 @@ export class SearchService {
       return [];
     }
     try {
-      return await this.pool.execute<SearchResult[]>('search', { q: query, limit });
+      const results = await this.pool.execute<SearchResult[]>('search', { q: query, limit });
+      const version = this.docsVersion.version();
+      const excluded = version === AngularVersion.v21 ? await this.ensureV21ExcludedRoutes() : null;
+      return this.filterResultsForVersion(results, version, excluded);
     } catch {
       return [];
     }
+  }
+
+  private filterResultsForVersion(
+    items: readonly SearchResult[],
+    version: AngularVersion,
+    excluded: ReadonlySet<string> | null,
+  ): SearchResult[] {
+    if (version !== AngularVersion.v21) {
+      return items as SearchResult[];
+    }
+    if (!excluded) {
+      return [];
+    }
+    return items.filter((item) => !excluded.has(item.url));
   }
 }

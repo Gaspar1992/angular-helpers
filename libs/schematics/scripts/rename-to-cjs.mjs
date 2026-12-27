@@ -71,7 +71,30 @@ fs.writeFileSync(
 // 2. Process compiled JS files in dist
 processDirectory(distDir);
 
-// 3. Copy templates and JSON schemas from src to dist
+// 3. Generate version manifest from workspace package.json files
+const versionManifestSources = [
+  ['@angular-helpers/browser-web-apis', join(repoRoot, 'libs/browser-web-apis/package.json')],
+  ['@angular-helpers/core', join(repoRoot, 'libs/core/package.json')],
+];
+
+const versionManifest = {};
+for (const [pkgName, pkgJsonPath] of versionManifestSources) {
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  if (typeof pkgJson.version !== 'string' || pkgJson.version.trim().length === 0) {
+    throw new Error(`Missing valid "version" in ${pkgJsonPath} for ${pkgName}`);
+  }
+  versionManifest[pkgName] = `^${pkgJson.version.trim()}`;
+}
+
+const utilsDistDir = join(distDir, 'utils');
+fs.mkdirSync(utilsDistDir, { recursive: true });
+fs.writeFileSync(
+  join(utilsDistDir, 'versions.json'),
+  JSON.stringify(versionManifest, null, 2) + '\n',
+  'utf8',
+);
+
+// 4. Copy templates and JSON schemas from src to dist
 if (fs.existsSync(srcDir)) {
   const items = fs.readdirSync(srcDir);
   for (const item of items) {

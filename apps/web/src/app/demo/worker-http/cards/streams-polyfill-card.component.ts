@@ -33,8 +33,8 @@ interface StreamCapability {
           <!-- Polyfill Needed -->
           <div
             class="p-5 rounded-2xl border bg-base-100/55"
-            [class.border-green-500/20]="!detectionResult()?.needsPolyfill"
-            [class.border-yellow-500/20]="detectionResult()?.needsPolyfill"
+            [class.border-success/20]="!detectionResult()?.needsPolyfill"
+            [class.border-warning/20]="detectionResult()?.needsPolyfill"
           >
             <div class="flex items-center justify-between mb-2">
               <span class="font-black text-xs uppercase tracking-widest text-text-muted">
@@ -50,8 +50,8 @@ interface StreamCapability {
             </div>
             <p
               class="text-sm font-bold"
-              [class.text-green-400]="!detectionResult()?.needsPolyfill"
-              [class.text-yellow-400]="detectionResult()?.needsPolyfill"
+              [class.text-success]="!detectionResult()?.needsPolyfill"
+              [class.text-warning]="detectionResult()?.needsPolyfill"
             >
               {{
                 detectionResult()?.needsPolyfill
@@ -94,11 +94,11 @@ interface StreamCapability {
           <!-- Safari Version Detection -->
           @if (detectionResult()?.safariVersion) {
             <div
-              class="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs flex items-center justify-between"
+              class="p-3 bg-info/10 border border-info/20 rounded-xl text-xs flex items-center justify-between"
             >
-              <span class="text-blue-400 font-black">Safari Version</span>
+              <span class="text-info font-black">Safari Version</span>
               <div class="flex items-center gap-2">
-                <span class="font-mono font-bold text-blue-400">{{
+                <span class="font-mono font-bold text-info">{{
                   detectionResult()?.safariVersion
                 }}</span>
                 @if (detectionResult()?.isLegacySafari) {
