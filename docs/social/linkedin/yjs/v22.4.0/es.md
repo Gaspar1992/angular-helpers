@@ -2,7 +2,7 @@
 package: yjs
 release: 22.4.0
 lang: es
-title: 'Estado colaborativo multi-documento en Angular 22 con YjsDocService y Signals'
+title: 'Estado colaborativo multi-documento en Angular 20–22 LTS con YjsDocService y Signals'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di?utm_source=linkedin&utm_medium=social&utm_campaign=yjs-v22.4.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/yjs.png'

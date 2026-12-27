@@ -470,6 +470,87 @@ function extractExportsSet(exportsField) {
   return new Set(['.']);
 }
 
+const SCHEMATICS_ANGULAR_PEER_KEYS = [
+  '@angular-devkit/core',
+  '@angular-devkit/schematics',
+  '@schematics/angular',
+];
+
+function parseAngularMajorsFromRange(range) {
+  if (typeof range !== 'string' || !range.trim()) {
+    return [];
+  }
+
+  const majors = new Set();
+  for (const rawClause of range.split('||')) {
+    const clause = rawClause.trim();
+    if (!clause) continue;
+
+    const boundedMatch = clause.match(
+      /^>=\s*v?(\d+)(?:\.\d+\.\d+)?\s+<\s*v?(\d+)(?:\.\d+\.\d+)?$/i,
+    );
+    if (boundedMatch) {
+      const start = Number.parseInt(boundedMatch[1], 10);
+      const endExclusive = Number.parseInt(boundedMatch[2], 10);
+      if (Number.isInteger(start) && Number.isInteger(endExclusive) && endExclusive > start) {
+        for (let m = start; m < endExclusive; m += 1) {
+          majors.add(m);
+        }
+        continue;
+      }
+    }
+
+    const singleMatch = clause.match(
+      /^(?:[\^~]|>=)?\s*v?(\d+)(?:\.(?:\d+|x|\*)(?:\.(?:\d+|x|\*))?)?/i,
+    );
+    if (singleMatch) {
+      const major = Number.parseInt(singleMatch[1], 10);
+      if (Number.isInteger(major) && major > 0) {
+        majors.add(major);
+      }
+    }
+  }
+
+  return Array.from(majors).sort((a, b) => a - b);
+}
+
+/**
+ * Extracts sorted unique supported Angular major versions from a library's
+ * `peerDependencies` (`@angular/core`, or `@angular-devkit/core`,
+ * `@angular-devkit/schematics`, and `@schematics/angular` for `schematics`).
+ */
+export function extractSupportedAngularMajors(peerDependencies) {
+  if (
+    !peerDependencies ||
+    typeof peerDependencies !== 'object' ||
+    Array.isArray(peerDependencies)
+  ) {
+    return [];
+  }
+
+  if (typeof peerDependencies['@angular/core'] === 'string') {
+    return parseAngularMajorsFromRange(peerDependencies['@angular/core']);
+  }
+
+  const keyMajorSets = [];
+  for (const key of SCHEMATICS_ANGULAR_PEER_KEYS) {
+    if (typeof peerDependencies[key] === 'string') {
+      const parsed = parseAngularMajorsFromRange(peerDependencies[key]);
+      if (parsed.length > 0) {
+        keyMajorSets.push(new Set(parsed));
+      }
+    }
+  }
+
+  if (keyMajorSets.length === 0) {
+    return [];
+  }
+
+  const [first, ...rest] = keyMajorSets;
+  const intersection = Array.from(first).filter((major) => rest.every((set) => set.has(major)));
+  return intersection.sort((a, b) => a - b);
+}
+
 function loadLocalPackageManifests(libsDir) {
   const manifests = new Map();
   if (!libsDir || !fs.existsSync(libsDir)) {
@@ -487,6 +568,7 @@ function loadLocalPackageManifests(libsDir) {
         name: pkgJson.name ?? `@angular-helpers/${pkg}`,
         version: typeof pkgJson.version === 'string' ? pkgJson.version : null,
         exports: extractExportsSet(pkgJson.exports),
+        supportedAngularMajors: extractSupportedAngularMajors(pkgJson.peerDependencies),
       });
     } catch {
       // Ignore unreadable package.json; handled elsewhere if needed.
@@ -557,6 +639,104 @@ function validateLocalExportAndVersionParity({
         `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is not declared in libs/${pkg}/package.json exports`,
       );
     }
+  }
+}
+
+function parseAngularMinVersionOverride(rawValue) {
+  const match = String(rawValue ?? '')
+    .trim()
+    .match(/^v?(\d+)(?:\.\d+\.\d+)?$/i);
+  if (!match) return null;
+  const major = Number.parseInt(match[1], 10);
+  return Number.isInteger(major) && major > 0 ? major : null;
+}
+
+function mentionsBroadRangeOrLts(text, lowerMajors, maxMajor) {
+  if (/\bLTS\b/i.test(text)) {
+    return true;
+  }
+  const lowerPattern = lowerMajors.join('|');
+  const lowerAngularRegex = new RegExp(`\\bAngular\\s+v?(?:${lowerPattern})\\b`, 'i');
+  if (lowerAngularRegex.test(text)) {
+    return true;
+  }
+  const rangeRegex = new RegExp(
+    `\\bv?(?:${lowerPattern})\\s*(?:[-–—]|to|a|,)\\s*(?:(?:${lowerPattern})\\s*(?:,|and|y)\\s*)?v?${maxMajor}\\b`,
+    'i',
+  );
+  return rangeRegex.test(text);
+}
+
+function validateAngularVersionFraming({
+  filePath,
+  expectedPkg,
+  frontmatter,
+  body,
+  localManifests,
+  errors,
+}) {
+  const manifest = localManifests.get(expectedPkg);
+  const supportedMajors = manifest?.supportedAngularMajors ?? [];
+  if (supportedMajors.length < 2) {
+    return;
+  }
+
+  let effectiveMajors = supportedMajors;
+  const rawOverride = frontmatter.angular_min_version;
+  if (rawOverride !== undefined && rawOverride !== '') {
+    const overrideMajor = parseAngularMinVersionOverride(rawOverride);
+    if (overrideMajor === null) {
+      errors.push(
+        `${filePath}: Invalid frontmatter angular_min_version "${rawOverride}". Expected an Angular major version such as "${supportedMajors[supportedMajors.length - 1]}"`,
+      );
+      return;
+    }
+    effectiveMajors = supportedMajors.filter((major) => major >= overrideMajor);
+    if (effectiveMajors.length < 2) {
+      return;
+    }
+  }
+
+  const minMajor = effectiveMajors[0];
+  const maxMajor = effectiveMajors[effectiveMajors.length - 1];
+  const lowerMajors = effectiveMajors.slice(0, -1);
+  const rangeLabel = `Angular ${minMajor}–${maxMajor} LTS`;
+  const highestMajorTextRegex = new RegExp(`\\bAngular\\s*v?${maxMajor}\\b\\+?`, 'i');
+  const highestMajorTagRegex = new RegExp(`^#?Angular${maxMajor}$`, 'i');
+  const lowerMajorTagRegex = new RegExp(`^#?Angular(?:${lowerMajors.join('|')})$`, 'i');
+  const highestMajorBodyHashtagRegex = new RegExp(`#Angular${maxMajor}\\b`, 'i');
+  const lowerMajorBodyHashtagRegex = new RegExp(`#Angular(?:${lowerMajors.join('|')})\\b`, 'i');
+
+  const title = String(frontmatter.title ?? '');
+  if (highestMajorTextRegex.test(title) && !mentionsBroadRangeOrLts(title, lowerMajors, maxMajor)) {
+    errors.push(
+      `${filePath}: Title narrows "@angular-helpers/${expectedPkg}" to Angular ${maxMajor} only, but libs/${expectedPkg}/package.json supports ${rangeLabel} (use "${rangeLabel}" or set frontmatter "angular_min_version: ${maxMajor}" for a version-gated API)`,
+    );
+  }
+
+  const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.map(String) : [];
+  const hasHighestMajorTag = tags.some((tag) => highestMajorTagRegex.test(tag.trim()));
+  const hasLowerMajorTag = tags.some((tag) => lowerMajorTagRegex.test(tag.trim()));
+  if (hasHighestMajorTag && !hasLowerMajorTag) {
+    errors.push(
+      `${filePath}: Frontmatter tags narrow "@angular-helpers/${expectedPkg}" with "Angular${maxMajor}", but libs/${expectedPkg}/package.json supports ${rangeLabel} (use "Angular" or "AngularLTS", or set "angular_min_version: ${maxMajor}")`,
+    );
+  }
+
+  if (highestMajorBodyHashtagRegex.test(body) && !lowerMajorBodyHashtagRegex.test(body)) {
+    errors.push(
+      `${filePath}: Body hashtag "#Angular${maxMajor}" narrows "@angular-helpers/${expectedPkg}", but libs/${expectedPkg}/package.json supports ${rangeLabel} (use "#Angular" or "#AngularLTS", or set "angular_min_version: ${maxMajor}")`,
+    );
+  }
+
+  const bodyWithoutHashtags = body.replace(/#Angular\d+\b/gi, '');
+  if (
+    highestMajorTextRegex.test(bodyWithoutHashtags) &&
+    !mentionsBroadRangeOrLts(bodyWithoutHashtags, lowerMajors, maxMajor)
+  ) {
+    errors.push(
+      `${filePath}: Draft body narrows "@angular-helpers/${expectedPkg}" to Angular ${maxMajor} only, but libs/${expectedPkg}/package.json supports ${rangeLabel} (mention "${rangeLabel}" or set frontmatter "angular_min_version: ${maxMajor}" for a version-gated API)`,
+    );
   }
 }
 
@@ -710,6 +890,15 @@ function validateDraftFile({
   }
 
   validateLocalExportAndVersionParity({
+    filePath,
+    expectedPkg,
+    frontmatter,
+    body,
+    localManifests,
+    errors,
+  });
+
+  validateAngularVersionFraming({
     filePath,
     expectedPkg,
     frontmatter,

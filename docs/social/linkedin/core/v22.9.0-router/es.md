@@ -6,7 +6,7 @@ title: 'Enrutamiento con Signals en Angular sin boilerplate de ActivatedRoute'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-router&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core.png'
-tags: ['Angular', 'Angular22', 'Signals', 'Router', 'TypeScript']
+tags: ['Angular', 'AngularLTS', 'Signals', 'Router', 'TypeScript']
 ---
 
 ¿Sigues inyectando `ActivatedRoute` y pasando `paramMap` por `toSignal()` en cada componente con rutas?
@@ -43,4 +43,4 @@ Por qué elegir `@angular-helpers/core/router`:
 Guía completa y ejemplos:
 https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-router&utm_content=es
 
-#Angular #Angular22 #Signals #Router #TypeScript
+#Angular #AngularLTS #Signals #Router #TypeScript

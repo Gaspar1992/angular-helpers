@@ -17,12 +17,12 @@ const PACKAGE_METADATA = {
   'browser-web-apis': {
     title: 'Browser Web APIs',
     summary:
-      'Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, injectActiveElement, injectClickOutside, injectElementBounding, injectEventListener, injectWindowSize, injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, injectPermissionState, etc.) with native Signal<ElementRef | Element> support, Pausable controls, and /a11y LiveAnnouncerService.',
+      'Reactive Angular 20-22 LTS Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, injectActiveElement, injectClickOutside, injectElementBounding, injectEventListener, injectWindowSize, injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, injectPermissionState, etc.) with native Signal<ElementRef | Element> support, Pausable controls, and /a11y LiveAnnouncerService.',
   },
   storage: {
     title: 'Storage',
     summary:
-      'Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, Cache API, SSR transferState hydration, AES-GCM encryption, TOON compression, and dedicated /entity-store, /offline-sync, /transports, and /worker entry points.',
+      'Reactive storage persistence integrating with Angular 20-22 LTS resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, Cache API, SSR transferState hydration, AES-GCM encryption, TOON compression, and dedicated /entity-store, /offline-sync, /transports, and /worker entry points.',
   },
   security: {
     title: 'Security',
@@ -195,7 +195,7 @@ export class SearchBoxComponent {
     name: '@angular-helpers/browser-web-apis',
     title: 'Browser Web APIs',
     summary:
-      'Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, etc.) with native Signal<ElementRef | Element> support and debouncing/throttling.',
+      'Reactive Angular 20-22 LTS Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, etc.) with native Signal<ElementRef | Element> support and debouncing/throttling.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis',
     readmePath: 'libs/browser-web-apis/README.md',
     canonicalCode: `import { Component, viewChild, ElementRef } from '@angular/core';
@@ -227,7 +227,7 @@ export class ResponsiveBoxComponent {
     name: '@angular-helpers/storage',
     title: 'Storage',
     summary:
-      'Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.',
+      'Reactive storage persistence integrating with Angular 20-22 LTS resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/storage',
     readmePath: 'libs/storage/README.md',
     canonicalCode: `import { Component } from '@angular/core';
@@ -416,7 +416,7 @@ export class CollaborativeEditorComponent {
     name: '@angular-helpers/schematics',
     title: 'Schematics',
     summary:
-      'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 22 signal stores.',
+      'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 20-22 LTS signal stores.',
     docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/schematics',
     readmePath: 'libs/schematics/README.md',
     canonicalCode: `// Install and wire @angular-helpers/browser-web-apis:
@@ -457,7 +457,7 @@ export function generateLlmsTxt(rootDir = ROOT_DIR) {
 
 ## Technical Specifications & Documentation
 
-- [Full API Specification & Canonical Code](${BASE_URL}/llms-full.txt): Comprehensive API signatures, all ${allSecondary.length} secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all ${packages.length} packages.
+- [Full API Specification & Canonical Code](${BASE_URL}/llms-full.txt): Comprehensive API signatures, all ${allSecondary.length} secondary entry points, TypeScript interfaces, and canonical Angular 20-22 LTS examples for all ${packages.length} packages.
 - [GitHub Repository](https://github.com/Gaspar1992/angular-helpers): Source code, issues, and contributions.
 - [Online Documentation](${BASE_URL}): Live interactive documentation and API reference.
 `;
@@ -533,7 +533,7 @@ When generating code with @angular-helpers, adhere to the following standards:
     }
 
     if (pkg.canonicalCode) {
-      content += `### Canonical Usage Example (Angular 22)\n\n\`\`\`typescript\n${pkg.canonicalCode}\n\`\`\`\n\n`;
+      content += `### Canonical Usage Example (Angular 20-22 LTS)\n\n\`\`\`typescript\n${pkg.canonicalCode}\n\`\`\`\n\n`;
     }
     content += `---\n\n`;
   }

@@ -20,7 +20,7 @@ ng add @angular-helpers/schematics
 # Genera un servicio SSR-safe para Browser Web APIs con su spec
 ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
 
-# Genera un signal store zoneless de Angular 22 con selectores computed() y spec
+# Genera un signal store zoneless de Angular 20–22 LTS con selectores computed() y spec
 ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
 ```
 

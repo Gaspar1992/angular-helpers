@@ -2,11 +2,11 @@
 package: core
 release: 22.8.0
 lang: es
-title: 'Cómo rastrear el valor anterior de un Signal en Angular 22 sin effect()'
+title: 'Cómo rastrear el valor anterior de un Signal en Angular 20–22 LTS sin effect()'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core.png'
-tags: ['Angular', 'Angular22', 'Signals', 'TypeScript', 'DesarrolloWeb']
+tags: ['Angular', 'AngularLTS', 'Signals', 'TypeScript', 'DesarrolloWeb']
 ---
 
 ¿Cómo rastreas el valor anterior de un Signal en Angular sin recurrir a `effect()`?
@@ -43,9 +43,9 @@ Puntos clave de arquitectura:
 
 - Estado derivado puro: sin frames intermedios desactualizados.
 - Evita escribir en signals dentro de `effect()`.
-- Limpieza automática con `DestroyRef` para temporizadores e `injectWorkerPool()`, más soporte explícito de `{ injector }`.
+- Limpieza automática con `DestroyRef` para temporizadores e `injectWorkerPool()`, más soporte explícito de `{ injector }` en Angular 20–22 LTS.
 
 Guía completa y ejemplos:
 https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es
 
-#Angular #Angular22 #Signals #TypeScript #DesarrolloWeb
+#Angular #AngularLTS #Signals #TypeScript #DesarrolloWeb

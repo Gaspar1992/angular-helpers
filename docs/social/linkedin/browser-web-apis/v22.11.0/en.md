@@ -2,7 +2,7 @@
 package: browser-web-apis
 release: 22.11.0
 lang: en
-title: 'SSR-safe Browser Web APIs and accessible live announcements in Angular 22'
+title: 'SSR-safe Browser Web APIs and accessible live announcements in Angular 20–22 LTS'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/browser-web-apis.png'
@@ -43,7 +43,7 @@ export class MediaToolbarComponent {
 }
 ```
 
-Why this pattern works well in zoneless Angular 22:
+Why this pattern works well in zoneless Angular 20–22 LTS:
 
 - `isSupported()` and `isFullscreen()` are readonly signals — templates update without Zone.js.
 - Server renders safely (`isSupported() === false`) with zero `window`/`document` crashes.

@@ -2,7 +2,7 @@
 package: security
 release: 22.12.0
 lang: en
-title: 'Pure tree-shakable client security in Angular 22 with provideSecurity(with*())'
+title: 'Pure tree-shakable client security in Angular 20–22 LTS with provideSecurity(with*())'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/docs/security?utm_source=linkedin&utm_medium=social&utm_campaign=security-v22.12.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/security.png'

@@ -6,7 +6,7 @@ title: 'Clean Signals + RxJS orchestration with rxMethod() and rxMutationSignal(
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-rxjs-interop&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/core.png'
-tags: ['Angular', 'Angular22', 'Signals', 'RxJS', 'TypeScript']
+tags: ['Angular', 'AngularLTS', 'Signals', 'RxJS', 'TypeScript']
 ---
 
 Signals simplify synchronous UI state, while RxJS remains unmatched for debounced search pipelines, `switchMap` cancellation, and `HttpClient` workflows.
@@ -43,9 +43,9 @@ Architecture highlights:
 
 - `rxMethod()` accepts plain values, Angular `Signal<T>`, or `Observable<T>` triggers without manual `Subject` wiring.
 - `rxMutationSignal()` exposes `status`, `isPending`, `value`, and `error` signals and cancels superseded in-flight requests automatically.
-- Keeps `rxjs` completely optional for apps using `@angular-helpers/core` without RxJS.
+- Keeps `rxjs` completely optional for apps using `@angular-helpers/core` without RxJS, with full Angular 20–22 LTS support.
 
 Read the full walkthrough:
 https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-rxjs-interop&utm_content=en
 
-#Angular #Angular22 #Signals #RxJS #TypeScript
+#Angular #AngularLTS #Signals #RxJS #TypeScript

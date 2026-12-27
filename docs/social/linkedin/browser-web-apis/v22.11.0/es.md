@@ -2,7 +2,7 @@
 package: browser-web-apis
 release: 22.11.0
 lang: es
-title: 'APIs del navegador seguras en SSR y anuncios accesibles en Angular 22'
+title: 'APIs del navegador seguras en SSR y anuncios accesibles en Angular 20–22 LTS'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/browser-web-apis.png'
@@ -45,7 +45,7 @@ export class MediaToolbarComponent {
 }
 ```
 
-Por qué encaja tan bien en Angular 22 zoneless:
+Por qué encaja tan bien en Angular 20–22 LTS zoneless:
 
 - `isSupported()` e `isFullscreen()` son signals de solo lectura: la vista reacciona sin Zone.js.
 - En el servidor devuelve `isSupported() === false` sin errores de `window` o `document`.

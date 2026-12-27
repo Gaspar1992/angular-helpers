@@ -6,7 +6,7 @@ title: 'Bridge Angular Reactive Forms to Signals without toSignal() boilerplate'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/core-forms.png'
-tags: ['Angular', 'Angular22', 'Signals', 'ReactiveForms', 'TypeScript']
+tags: ['Angular', 'AngularLTS', 'Signals', 'ReactiveForms', 'TypeScript']
 ---
 
 Still wiring `toSignal(control.valueChanges)` and `statusChanges` manually in every Reactive Forms component?
@@ -58,4 +58,4 @@ Why teams adopt `@angular-helpers/core/forms`:
 Full guide & examples:
 https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en
 
-#Angular #Angular22 #Signals #ReactiveForms #TypeScript
+#Angular #AngularLTS #Signals #ReactiveForms #TypeScript

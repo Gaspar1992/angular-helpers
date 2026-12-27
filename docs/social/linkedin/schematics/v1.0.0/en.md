@@ -20,7 +20,7 @@ ng add @angular-helpers/schematics
 # Generate an SSR-safe Browser Web API wrapper service + spec
 ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
 
-# Generate a zoneless Angular 22 signal store with computed() selectors + spec
+# Generate a zoneless Angular 20–22 LTS signal store with computed() selectors + spec
 ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
 ```
 

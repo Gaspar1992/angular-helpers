@@ -6,7 +6,7 @@ title: 'Conecta Reactive Forms de Angular con Signals sin boilerplate de toSigna
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core-forms.png'
-tags: ['Angular', 'Angular22', 'Signals', 'ReactiveForms', 'TypeScript']
+tags: ['Angular', 'AngularLTS', 'Signals', 'ReactiveForms', 'TypeScript']
 ---
 
 ¿Sigues conectando `toSignal(control.valueChanges)` y `statusChanges` a mano en cada componente con Reactive Forms?
@@ -58,4 +58,4 @@ Por qué elegir `@angular-helpers/core/forms`:
 Guía completa y ejemplos:
 https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es
 
-#Angular #Angular22 #Signals #ReactiveForms #TypeScript
+#Angular #AngularLTS #Signals #ReactiveForms #TypeScript

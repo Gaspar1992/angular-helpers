@@ -2,7 +2,7 @@
 package: openlayers
 release: 22.11.0
 lang: es
-title: 'Extensibilidad GIS Open/Closed e hidratación SSR en Angular 22 con OpenLayers'
+title: 'Extensibilidad GIS Open/Closed e hidratación SSR en Angular 20–22 LTS con OpenLayers'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/openlayers.png'

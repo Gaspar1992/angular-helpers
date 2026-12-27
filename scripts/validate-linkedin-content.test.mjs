@@ -8,6 +8,7 @@ import {
   EXCLUDED_SECONDARY_SUBPATHS,
   PUBLISHED_PACKAGES,
   discoverSecondaryEntryPoints,
+  extractSupportedAngularMajors,
   validateContentBank,
   validateNpmRegistryParity,
   validatePackageReadmes,
@@ -48,6 +49,9 @@ function makeValidDraft({
   release,
   lang,
   status = 'ready',
+  title = `Example technical post for ${pkg} (${lang})`,
+  tags = ['Angular', pkg],
+  angularMinVersion = null,
   extraImport = '',
   customCode = null,
   extraBody = '',
@@ -60,16 +64,19 @@ function makeValidDraft({
         .filter(Boolean)
         .join('\n');
 
+  const formattedTags = tags.map((tag) => `'${tag}'`).join(', ');
+
   return [
     '---',
     `package: ${pkg}`,
     `release: ${release.replace(/^v/, '')}`,
     `lang: ${lang}`,
-    `title: 'Example technical post for ${pkg} (${lang})'`,
+    `title: '${title}'`,
     `status: ${status}`,
     `target_url: '${targetUrl}'`,
     ...(image !== null ? [`image: '${image}'`] : []),
-    `tags: ['Angular', '${pkg}']`,
+    `tags: [${formattedTags}]`,
+    ...(angularMinVersion !== null ? [`angular_min_version: '${angularMinVersion}'`] : []),
     '---',
     '',
     `Educational example for ${pkg}.`,
@@ -1487,5 +1494,210 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('extracts multi-major Angular ranges dynamically from @angular/core and schematics peerDependencies', () => {
+    assert.deepEqual(
+      extractSupportedAngularMajors({
+        '@angular/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+      }),
+      [20, 21, 22],
+    );
+
+    assert.deepEqual(
+      extractSupportedAngularMajors({
+        '@angular-devkit/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+        '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
+        '@schematics/angular': '^20.0.0 || ^21.0.0 || ^22.0.0',
+      }),
+      [20, 21, 22],
+    );
+
+    assert.deepEqual(
+      extractSupportedAngularMajors({
+        '@angular/core': '^21.0.0 || ^22.0.0 || ^23.0.0',
+      }),
+      [21, 22, 23],
+    );
+
+    assert.deepEqual(
+      extractSupportedAngularMajors({
+        '@angular/core': '>=20.0.0 <23.0.0',
+      }),
+      [20, 21, 22],
+    );
+
+    assert.deepEqual(extractSupportedAngularMajors({ '@angular/core': '^22.0.0' }), [22]);
+    assert.deepEqual(extractSupportedAngularMajors({ rxjs: '^7.0.0' }), []);
+  });
+
+  it('rejects Angular 22 only titles, tags, and body copy when peerDependencies declare multiple Angular majors', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        title: 'Tracking previous signal values in Angular 22 without effect()',
+        tags: ['Angular', 'Angular22', 'Signals'],
+        extraBody: 'Built for zoneless Angular 22 apps.\n\n#Angular #Angular22',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        title: 'Señales en Angular 20–22 LTS sin effect()',
+        tags: ['Angular', 'AngularLTS', 'Signals'],
+        extraBody: 'Compatible con Angular 20–22 LTS.\n\n#Angular #AngularLTS',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('Title narrows "@angular-helpers/core" to Angular 22')),
+      `Expected title narrowing error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('Frontmatter tags narrow "@angular-helpers/core"')),
+      `Expected frontmatter tag narrowing error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('Body hashtag "#Angular22" narrows')),
+      `Expected body hashtag narrowing error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) =>
+        e.includes('Draft body narrows "@angular-helpers/core" to Angular 22'),
+      ),
+      `Expected body narrowing error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects schematics drafts narrowing to the highest supported major from devkit peerDependencies', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'en',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'en',
+        title: 'Signal stores for Angular 22 with @angular-helpers/schematics',
+        tags: ['Angular', 'Schematics'],
+        extraBody: '# Generate a zoneless Angular 22 signal store',
+      }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'es',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'es',
+        title: 'Signal stores para Angular 20–22 LTS con @angular-helpers/schematics',
+        tags: ['Angular', 'Schematics'],
+        extraBody: '# Genera un signal store zoneless de Angular 20–22 LTS',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) =>
+        e.includes('Title narrows "@angular-helpers/schematics" to Angular 22'),
+      ),
+      `Expected schematics title narrowing error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) =>
+        e.includes('Draft body narrows "@angular-helpers/schematics" to Angular 22'),
+      ),
+      `Expected schematics body narrowing error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('accepts Angular 20–22 LTS drafts and permits single-version framing when angular_min_version is declared', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'en',
+        title: 'Composable provideStorage(with*()) in Angular 20–22 LTS',
+        tags: ['Angular', 'AngularLTS', 'Signals'],
+        extraBody: 'Works seamlessly across Angular 20, 21, and 22 LTS.\n\n#Angular #AngularLTS',
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.8.0',
+        lang: 'es',
+        title: 'API exclusiva de Angular 22 con provideStorage()',
+        tags: ['Angular', 'Angular22', 'Signals'],
+        angularMinVersion: '22',
+        extraBody: 'Requiere una API introducida en Angular 22.\n\n#Angular #Angular22',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+  });
+
+  it('rejects malformed angular_min_version frontmatter values', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        angularMinVersion: 'latest',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir, checkTypeScript: false });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('Invalid frontmatter angular_min_version "latest"')),
+      `Expected invalid angular_min_version error, got: ${result.errors.join('; ')}`,
+    );
   });
 });

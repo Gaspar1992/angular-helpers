@@ -2,7 +2,7 @@
 package: storage
 release: 22.8.0
 lang: en
-title: 'Composable provideStorage(with*()) and secondary entry points in Angular 22'
+title: 'Composable provideStorage(with*()) and secondary entry points in Angular 20–22 LTS'
 status: ready
 target_url: 'https://gaspar1992.github.io/angular-helpers/docs/storage?utm_source=linkedin&utm_medium=social&utm_campaign=storage-v22.8.0&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/storage.png'
