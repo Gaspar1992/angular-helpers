@@ -180,9 +180,9 @@ import {
           </p>
         </div>
 
-        <!-- Angular Version Matrix -->
+        <!-- Angular Version Matrix (Desktop/Tablet) -->
         <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
+          class="hidden md:block bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
           [appScrollableRegion]="'Angular version support matrix'"
         >
           <div class="overflow-x-auto">
@@ -241,9 +241,63 @@ import {
           </div>
         </div>
 
-        <!-- 9-Package Peer Dependencies Table -->
+        <!-- Angular Version Matrix (Mobile Cards) -->
+        <ul
+          class="md:hidden space-y-3 list-none p-0 m-0"
+          aria-label="Angular version support matrix"
+          data-testid="angular-versions-mobile-cards"
+        >
+          @for (row of angularVersions; track row.angular) {
+            <li>
+              <article
+                class="rounded-2xl bg-base-200/70 border border-border-subtle p-4 space-y-3.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-mono text-base font-bold text-base-content m-0 min-w-0">
+                    {{ row.angular }}
+                  </h3>
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold shrink-0 border"
+                    [class.bg-primary/15]="row.status === 'Recommended'"
+                    [class.border-primary/25]="row.status === 'Recommended'"
+                    [class.text-primary]="row.status === 'Recommended'"
+                    [class.bg-base-content/10]="row.status !== 'Recommended'"
+                    [class.border-border-subtle]="row.status !== 'Recommended'"
+                    [class.text-base-content/80]="row.status !== 'Recommended'"
+                  >
+                    {{ row.status }}
+                  </span>
+                </div>
+                <dl class="space-y-3 m-0">
+                  <div>
+                    <dt
+                      class="text-[11px] font-mono font-semibold uppercase tracking-wider text-base-content/70"
+                    >
+                      Package Support
+                    </dt>
+                    <dd class="mt-1 text-sm text-base-content/85 break-words m-0">
+                      {{ row.packageSupport }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt
+                      class="text-[11px] font-mono font-semibold uppercase tracking-wider text-base-content/70"
+                    >
+                      Notes
+                    </dt>
+                    <dd class="mt-1 text-sm leading-relaxed text-base-content/75 break-words m-0">
+                      {{ row.notes }}
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            </li>
+          }
+        </ul>
+
+        <!-- 9-Package Peer Dependencies Table (Desktop/Tablet) -->
         <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
+          class="hidden md:block bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
           [appScrollableRegion]="'Package peer dependencies table'"
         >
           <div class="overflow-x-auto">
@@ -339,6 +393,82 @@ import {
             </table>
           </div>
         </div>
+
+        <!-- 9-Package Peer Dependencies Cards (Mobile) -->
+        <ul
+          class="md:hidden space-y-3 list-none p-0 m-0"
+          aria-label="Package peer dependencies"
+          data-testid="peer-dependencies-mobile-cards"
+        >
+          @for (entry of compatibilityMatrix; track entry.npmPackage) {
+            <li>
+              <article class="rounded-2xl bg-base-200/70 border border-border-subtle p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2.5">
+                  <h3 class="m-0 min-w-0 flex-1 font-mono text-sm font-semibold leading-snug">
+                    <a
+                      [routerLink]="entry.docsLink"
+                      queryParamsHandling="merge"
+                      class="block min-w-0 break-words text-base-content hover:text-primary no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 rounded"
+                    >
+                      {{ entry.npmPackage }}
+                    </a>
+                  </h3>
+                  <a
+                    [href]="npmUrl(entry.npmPackage)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="
+                      'npm — view ' + entry.npmPackage + ' on npmjs.com (opens in a new tab)'
+                    "
+                    class="inline-flex items-center min-h-7 px-3 py-1 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/25 text-primary text-xs font-mono font-bold no-underline shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  >
+                    npm <span aria-hidden="true" class="ml-1">↗</span>
+                  </a>
+                </div>
+                <div class="pt-2.5 border-t border-border-subtle/60 space-y-2.5 text-sm">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-base-content/70">Angular</span>
+                    <span class="font-mono text-xs text-base-content/85">{{
+                      entry.angularRange
+                    }}</span>
+                  </div>
+                  @if (entry.externalPeers.length === 0) {
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-medium text-base-content/70">External Peers</span>
+                      <span class="text-xs font-medium text-text-muted">None</span>
+                    </div>
+                  } @else {
+                    <div class="space-y-2">
+                      <span class="block text-xs font-medium text-base-content/70"
+                        >External Peers</span
+                      >
+                      <div class="flex flex-wrap gap-1.5 min-w-0">
+                        @for (peer of entry.externalPeers; track peer.name) {
+                          <span
+                            class="inline-flex flex-wrap items-center gap-1 max-w-full min-w-0 break-words px-2.5 py-1 rounded-md font-mono text-xs border"
+                            [class.bg-primary/10]="!peer.optional"
+                            [class.border-primary/25]="!peer.optional"
+                            [class.text-base-content]="!peer.optional"
+                            [class.bg-base-100/70]="peer.optional"
+                            [class.border-border-subtle]="peer.optional"
+                            [class.text-base-content/80]="peer.optional"
+                          >
+                            <span class="min-w-0 break-words"
+                              >{{ peer.name }} {{ peer.range }}</span
+                            >
+                            @if (peer.optional) {
+                              <span class="text-[10px] text-text-muted">(opt)</span>
+                            }
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              </article>
+            </li>
+          }
+        </ul>
       </section>
 
       <!-- Highlight Cards matching approved layout -->
