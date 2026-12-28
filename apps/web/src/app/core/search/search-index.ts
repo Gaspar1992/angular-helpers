@@ -11,6 +11,7 @@ import { OPENLAYERS_SERVICES } from '../../docs/data/openlayers.data';
 import { YJS_SERVICES } from '../../docs/data/yjs.data';
 import { TESTING_SERVICES } from '../../docs/data/testing.data';
 import { SCHEMATICS_SERVICES } from '../../docs/data/schematics.data';
+import { resolveDemoRouteMeta } from '../../docs/services/docs-demo-route-meta';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
 import {
   SUGGESTED_SEARCH_QUERIES,
@@ -662,6 +663,13 @@ export function buildSearchIndex(): SearchIndexEntry[] {
 
   // 6. Individual Browser Web API Demos
   for (const demo of BROWSER_API_DEMOS) {
+    const meta = resolveDemoRouteMeta('browser-web-apis', demo.id);
+    const queryParams = meta
+      ? {
+          ...(meta.demoTab ? { tab: meta.demoTab } : {}),
+          service: demo.id,
+        }
+      : undefined;
     entries.push(
       createEntry(
         {
@@ -673,7 +681,9 @@ export function buildSearchIndex(): SearchIndexEntry[] {
           subtitle: `Interactive Playground · ${demo.tab}`,
           title: demo.title,
           description: demo.description,
-          url: '/demo/browser-apis',
+          url: meta?.demoRoute ?? '/demo/browser-apis',
+          ...(queryParams ? { queryParams } : {}),
+          ...(meta?.anchorId ? { fragment: meta.anchorId } : {}),
           icon: '🌐',
           tags: [...demo.tags, 'demo', 'playground', demo.tab.toLowerCase()],
         },
