@@ -846,6 +846,82 @@ describe('StorageDemoComponent', () => {
     expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
   });
 
+  it('pairs active glow indicator dots with matching text-* color classes and omits glow on idle latency dot', async () => {
+    globalThis.BroadcastChannel = class MockBroadcastChannel {
+      close(): void {
+        // no-op
+      }
+    } as unknown as typeof BroadcastChannel;
+
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      cryptoState: StorageCryptoState;
+    };
+
+    const telemetryStrip = el.querySelector('[data-testid="storage-telemetry-strip"]')!;
+    const telemetryDots = telemetryStrip.querySelectorAll<HTMLElement>('span.rounded-full');
+    expect(telemetryDots.length).toBe(3);
+
+    const [fluencyDot, latencyDot, syncDot] = Array.from(telemetryDots);
+
+    // 1. UI Thread Fluency dot: green background + matching green glow
+    expect(fluencyDot.classList.contains('bg-success')).toBe(true);
+    expect(fluencyDot.classList.contains('text-success')).toBe(true);
+    expect(fluencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+
+    // 2. Worker RPC Latency dot: idle state is flat without glow
+    expect(latencyDot.classList.contains('w-2')).toBe(true);
+    expect(latencyDot.classList.contains('bg-base-content/25')).toBe(true);
+    expect(latencyDot.classList.contains('bg-primary')).toBe(false);
+    expect(latencyDot.classList.contains('text-primary')).toBe(false);
+    expect(latencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(false);
+
+    // Active latency measurement adds primary color and glow
+    component.cryptoState.cryptoModel.set('Latency check');
+    await component.cryptoState.onEncrypt();
+    fixture.detectChanges();
+
+    expect(latencyDot.classList.contains('bg-primary')).toBe(true);
+    expect(latencyDot.classList.contains('text-primary')).toBe(true);
+    expect(latencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+    expect(latencyDot.classList.contains('bg-base-content/25')).toBe(false);
+
+    // 3. Multi-Tab Sync dot when BroadcastChannel is supported
+    expect(syncDot.classList.contains('bg-accent')).toBe(true);
+    expect(syncDot.classList.contains('text-accent')).toBe(true);
+    expect(syncDot.classList.contains('bg-warning')).toBe(false);
+    expect(syncDot.classList.contains('text-warning')).toBe(false);
+    expect(syncDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+
+    // 4. Reactive Entity Map badge dot on Sync tab
+    component.setTab('sync');
+    fixture.detectChanges();
+    const profileDot = el.querySelector<HTMLElement>(
+      '#storage-panel-sync span.rounded-full.bg-accent',
+    );
+    expect(profileDot).toBeTruthy();
+    expect(profileDot?.classList.contains('text-accent')).toBe(true);
+    expect(profileDot?.classList.contains('shadow-[0_0_10px_currentColor]')).toBe(true);
+
+    fixture.destroy();
+  });
+
+  it('pairs the Multi-Tab Sync indicator dot with warning background and text color when BroadcastChannel is unsupported', () => {
+    delete (globalThis as Record<string, unknown>)['BroadcastChannel'];
+    const { fixture } = setup();
+    const syncDot = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="multi-tab-sync-card"] span.rounded-full',
+    );
+    expect(syncDot?.classList.contains('bg-warning')).toBe(true);
+    expect(syncDot?.classList.contains('text-warning')).toBe(true);
+    expect(syncDot?.classList.contains('bg-accent')).toBe(false);
+    expect(syncDot?.classList.contains('text-accent')).toBe(false);
+    expect(syncDot?.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+    fixture.destroy();
+  });
+
   it('renders a single-row telemetry strip and avoids nested .demo-card wrappers across all tabs', () => {
     const { fixture } = setup();
     const el = fixture.nativeElement as HTMLElement;
