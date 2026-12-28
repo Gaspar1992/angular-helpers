@@ -9,12 +9,30 @@
   "targets": {
     "generate-llms": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-llms-txt.mjs",
+        "{workspaceRoot}/libs/*/package.json",
+        "{workspaceRoot}/libs/*/*/ng-package.json",
+        "{workspaceRoot}/libs/*/README.md"
+      ],
+      "outputs": ["{projectRoot}/public/llms.txt", "{projectRoot}/public/llms-full.txt"],
       "options": {
         "command": "node scripts/generate-llms-txt.mjs"
       }
     },
     "generate-feeds": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-feeds.mjs",
+        "{projectRoot}/src/app/blog/config/posts.data.ts",
+        "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
+        "{projectRoot}/src/app/demo/config/demo.config.ts",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/pnpm-lock.yaml"
+      ],
+      "outputs": ["{projectRoot}/public/sitemap.xml", "{projectRoot}/public/rss.xml"],
       "options": {
         "command": "node scripts/generate-feeds.mjs"
       }
@@ -70,6 +88,21 @@
         "generate-feeds",
         "generate-api-explorer-meta",
         "^build"
+      ],
+      "inputs": [
+        "production",
+        "^production",
+        "!{projectRoot}/public/llms.txt",
+        "!{projectRoot}/public/llms-full.txt",
+        "!{projectRoot}/public/sitemap.xml",
+        "!{projectRoot}/public/rss.xml",
+        "!{projectRoot}/public/assets/workers/**/*",
+        "{workspaceRoot}/vite.config.ts",
+        "{workspaceRoot}/scripts/generate-llms-txt.mjs",
+        "{workspaceRoot}/libs/*/package.json",
+        "{workspaceRoot}/libs/*/*/ng-package.json",
+        "{workspaceRoot}/libs/*/README.md",
+        "{workspaceRoot}/scripts/generate-feeds.mjs"
       ],
       "outputs": ["{workspaceRoot}/dist/angular-helpers"],
       "options": {
