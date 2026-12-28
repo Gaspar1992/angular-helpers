@@ -83,4 +83,38 @@ describe('DocsTocComponent', () => {
     expect(spy).toHaveBeenCalledWith('methods');
     expect(details.open).toBe(false);
   });
+
+  it('defaults mobile visibility to xl:hidden and switches to lg:hidden when mobileBreakpoint is lg', () => {
+    fixture.componentRef.setInput('items', sampleItems);
+    fixture.componentRef.setInput('variant', 'mobile');
+    fixture.detectChanges();
+
+    const details = fixture.nativeElement.querySelector(
+      'details[data-purpose="mobile-toc"]',
+    ) as HTMLDetailsElement;
+    expect(details.classList.contains('xl:hidden')).toBe(true);
+    expect(details.classList.contains('lg:hidden')).toBe(false);
+
+    fixture.componentRef.setInput('mobileBreakpoint', 'lg');
+    fixture.detectChanges();
+
+    expect(details.classList.contains('lg:hidden')).toBe(true);
+    expect(details.classList.contains('xl:hidden')).toBe(false);
+  });
+
+  it('defaults desktop list max-height to calc(100dvh - 12rem) and accepts desktopMaxHeight overrides', () => {
+    fixture.componentRef.setInput('items', sampleItems);
+    fixture.componentRef.setInput('variant', 'desktop');
+    fixture.detectChanges();
+
+    const list = fixture.nativeElement.querySelector(
+      'nav[data-purpose="table-of-contents"] ul',
+    ) as HTMLUListElement;
+    expect(list.style.maxHeight).toBe('calc(100dvh - 12rem)');
+
+    fixture.componentRef.setInput('desktopMaxHeight', 'calc(100dvh - 22rem)');
+    fixture.detectChanges();
+
+    expect(list.style.maxHeight).toBe('calc(100dvh - 22rem)');
+  });
 });
