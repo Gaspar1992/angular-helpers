@@ -157,4 +157,221 @@ describe('cacheInterceptor', () => {
     await interceptor({ ...req, url: 'https://api.example.com/no-cache' }, next);
     expect(next).toHaveBeenCalledTimes(4);
   });
+
+  it('produces distinct cache entries for the same url with different req.params', async () => {
+    const page1Req: SerializableRequest = { ...req, params: { page: ['1'] } };
+    const page2Req: SerializableRequest = { ...req, params: { page: ['2'] } };
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ page: 1 }))
+      .mockResolvedValueOnce(makeResponse({ page: 2 }));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const res1 = await interceptor(page1Req, next);
+    const res2 = await interceptor(page2Req, next);
+    const res1Cached = await interceptor(page1Req, next);
+    const res2Cached = await interceptor(page2Req, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(res1.body).toEqual({ page: 1 });
+    expect(res2.body).toEqual({ page: 2 });
+    expect(res1Cached.body).toEqual({ page: 1 });
+    expect(res2Cached.body).toEqual({ page: 2 });
+  });
+
+  it('maps equivalent query parameters in different orders and inline+params combinations to the same cache key', async () => {
+    const next = vi.fn().mockResolvedValue(makeResponse({ items: [1, 2] }));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const first = await interceptor(
+      { ...req, url: 'https://api.example.com/users?b=2&a=1', params: {} },
+      next,
+    );
+    const second = await interceptor(
+      { ...req, url: 'https://api.example.com/users', params: { a: ['1'], b: ['2'] } },
+      next,
+    );
+    const third = await interceptor(
+      { ...req, url: 'https://api.example.com/users?a=1', params: { b: ['2'] } },
+      next,
+    );
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+    expect(third).toEqual(first);
+  });
+
+  it('does not mutate req.url or req.params before passing to next', async () => {
+    const next = vi.fn().mockResolvedValue(makeResponse({ ok: true }));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+    const parameterizedReq: SerializableRequest = {
+      ...req,
+      url: 'https://api.example.com/users',
+      params: { page: ['2'], filter: ['active'] },
+    };
+
+    await interceptor(parameterizedReq, next);
+
+    expect(next).toHaveBeenCalledWith(parameterizedReq);
+    expect(parameterizedReq.url).toBe('https://api.example.com/users');
+    expect(parameterizedReq.params).toEqual({ page: ['2'], filter: ['active'] });
+  });
+
+  it('differentiates cached entries by req.responseType', async () => {
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ asJson: true }))
+      .mockResolvedValueOnce(makeResponse('plain-text'));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const jsonRes = await interceptor({ ...req, responseType: 'json' }, next);
+    const textRes = await interceptor({ ...req, responseType: 'text' }, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(jsonRes.body).toEqual({ asJson: true });
+    expect(textRes.body).toBe('plain-text');
+  });
+
+  it('deduplicates concurrent identical requests and cleans up in-flight entry after resolution', async () => {
+    let resolveFetch!: (res: SerializableResponse) => void;
+    const next = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const interceptor = cacheInterceptor({ ttl: 1000 });
+
+    const p1 = interceptor({ ...req, params: { a: ['1'], b: ['2'] } }, next);
+    const p2 = interceptor({ ...req, params: { b: ['2'], a: ['1'] } }, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+
+    const payload = makeResponse({ shared: true });
+    resolveFetch(payload);
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual(payload);
+    expect(r2).toEqual(payload);
+
+    // After TTL expires, a new request triggers a fresh fetch (in-flight entry was cleaned up)
+    vi.advanceTimersByTime(1001);
+    next.mockResolvedValueOnce(makeResponse({ shared: 'refreshed' }));
+    const r3 = await interceptor({ ...req, params: { a: ['1'], b: ['2'] } }, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(r3.body).toEqual({ shared: 'refreshed' });
+  });
+
+  it('cleans up in-flight entry after rejection so subsequent retries execute normally', async () => {
+    let rejectFetch!: (err: Error) => void;
+    const next = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<SerializableResponse>((_, reject) => {
+          rejectFetch = reject;
+        }),
+    );
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const p1 = interceptor(req, next);
+    const p2 = interceptor(req, next);
+    expect(next).toHaveBeenCalledTimes(1);
+
+    rejectFetch(new Error('Network down'));
+
+    await expect(p1).rejects.toThrow('Network down');
+    await expect(p2).rejects.toThrow('Network down');
+
+    next.mockResolvedValueOnce(makeResponse({ recovered: true }));
+    const r3 = await interceptor(req, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(r3.body).toEqual({ recovered: true });
+  });
+
+  it('skips caching HTTP 4xx, HTTP 5xx, and ok: false responses without evicting valid entries', async () => {
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ valid: true }))
+      .mockResolvedValueOnce({ ...makeResponse({ error: 'not found' }), status: 404 })
+      .mockResolvedValueOnce({ ...makeResponse({ error: 'server error' }), status: 500 })
+      .mockResolvedValueOnce({ ...makeResponse({ error: 'parse fail' }), status: 200, ok: false })
+      .mockResolvedValueOnce(makeResponse({ recovered: 404 }))
+      .mockResolvedValueOnce(makeResponse({ recovered: 500 }))
+      .mockResolvedValueOnce(makeResponse({ recovered: 'ok-false' }));
+
+    const interceptor = cacheInterceptor({ ttl: 60000, maxEntries: 1 });
+
+    // Seed valid entry at maxEntries=1
+    const valid = await interceptor({ ...req, url: 'https://api.example.com/valid' }, next);
+    expect(valid.body).toEqual({ valid: true });
+
+    // Non-2xx and ok: false responses are returned but NOT cached and must NOT evict /valid
+    const r404 = await interceptor({ ...req, url: 'https://api.example.com/404' }, next);
+    const r500 = await interceptor({ ...req, url: 'https://api.example.com/500' }, next);
+    const rOkFalse = await interceptor({ ...req, url: 'https://api.example.com/bad-json' }, next);
+    expect(r404.status).toBe(404);
+    expect(r500.status).toBe(500);
+    expect(rOkFalse.ok).toBe(false);
+
+    // /valid is still cached
+    const stillValid = await interceptor({ ...req, url: 'https://api.example.com/valid' }, next);
+    expect(stillValid.body).toEqual({ valid: true });
+    expect(next).toHaveBeenCalledTimes(4);
+
+    // Re-requesting the failed endpoints hits next again
+    expect((await interceptor({ ...req, url: 'https://api.example.com/404' }, next)).body).toEqual({
+      recovered: 404,
+    });
+    expect((await interceptor({ ...req, url: 'https://api.example.com/500' }, next)).body).toEqual({
+      recovered: 500,
+    });
+    expect(
+      (await interceptor({ ...req, url: 'https://api.example.com/bad-json' }, next)).body,
+    ).toEqual({ recovered: 'ok-false' });
+    expect(next).toHaveBeenCalledTimes(7);
+  });
+
+  it('bypasses in-flight deduplication when deduplicate is false', async () => {
+    const resolvers: Array<(res: SerializableResponse) => void> = [];
+    const next = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const interceptor = cacheInterceptor({ ttl: 60000, deduplicate: false });
+
+    const p1 = interceptor(req, next);
+    const p2 = interceptor(req, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    resolvers[0](makeResponse({ call: 1 }));
+    resolvers[1](makeResponse({ call: 2 }));
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.body).toEqual({ call: 1 });
+    expect(r2.body).toEqual({ call: 2 });
+  });
+
+  it('bypasses in-flight deduplication when req.reportProgress is true', async () => {
+    const resolvers: Array<(res: SerializableResponse) => void> = [];
+    const next = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+    const progressReq: SerializableRequest = { ...req, reportProgress: true };
+
+    const p1 = interceptor(progressReq, next);
+    const p2 = interceptor(progressReq, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    resolvers[0](makeResponse({ stream: 1 }));
+    resolvers[1](makeResponse({ stream: 2 }));
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.body).toEqual({ stream: 1 });
+    expect(r2.body).toEqual({ stream: 2 });
+  });
 });

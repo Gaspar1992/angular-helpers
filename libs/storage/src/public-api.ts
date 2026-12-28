@@ -19,8 +19,15 @@ export {
   applyStorageKeyPrefix,
   decodeFromTransport,
   encodeForTransport,
+  isStorageEnvelope,
+  resolveStoragePayload,
+  resolveStoragePayloadSyncOrAsync,
   shouldEnableCrossTabSync,
+  StorageMigrationError,
   toTransportOptions,
+  type ResolvedStoragePayload,
+  type StorageEnvelope,
+  type StorageMigrationErrorCode,
 } from './utils/storage-codec';
 export * from './features';
 export * from './providers';
