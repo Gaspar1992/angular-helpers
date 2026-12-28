@@ -369,7 +369,7 @@ describe('HomeComponent', () => {
     const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(text).toContain('9 MIT-licensed libraries');
     expect(text).toContain('47 Browser API services');
-    expect(text).toContain('38 signal primitives');
+    expect(text).toContain('50 signal primitives');
     expect(text).toContain('Angular 20-22');
     expect(text).not.toContain('Join hundreds of developers');
   });

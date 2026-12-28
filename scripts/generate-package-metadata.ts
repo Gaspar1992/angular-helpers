@@ -2,19 +2,24 @@
 /**
  * Package Metadata Generator
  *
- * This script generates metadata from actual source code exports, ensuring
- * documentation stays in sync with the library implementation.
+ * This script generates metadata from actual TypeScript entry-point exports,
+ * ensuring documentation stays in sync with the library implementation.
  *
- * Run: npx tsx scripts/generate-package-metadata.ts
+ * Run: pnpm run generate:metadata
  *
  * Generates: apps/web/src/app/core/config/packages.generated.ts
  */
 
 /* oxlint-disable no-console */
 
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
-interface PackageMetadata {
+export interface PackageMetadata {
   serviceCount: number;
   injectFnCount: number;
   experimentalServiceCount: number;
@@ -24,54 +29,15 @@ interface PackageMetadata {
   version: string;
 }
 
-function countServicesInDirectory(dirPath: string): { services: string[]; count: number } {
-  const services: string[] = [];
+export const PACKAGE_METADATA_REL_PATH = 'apps/web/src/app/core/config/packages.generated.ts';
 
-  if (!fs.existsSync(dirPath)) {
-    return { services: [], count: 0 };
-  }
+export const PACKAGE_METADATA_OUTPUT_PATH = path.resolve(
+  import.meta.dirname,
+  '..',
+  PACKAGE_METADATA_REL_PATH,
+);
 
-  const files = fs.readdirSync(dirPath);
-
-  for (const file of files) {
-    if (file.endsWith('.service.ts')) {
-      const serviceName = file.replace('.service.ts', '');
-      // Convert kebab-case to PascalCase for service name
-      const pascalName = serviceName
-        .split('-')
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join('');
-      services.push(`${pascalName}Service`);
-    }
-  }
-
-  return { services, count: services.length };
-}
-
-function countInjectFunctionsInDirectory(dirPath: string): { functions: string[]; count: number } {
-  const functions: string[] = [];
-
-  if (!fs.existsSync(dirPath)) {
-    return { functions: [], count: 0 };
-  }
-
-  const files = fs.readdirSync(dirPath);
-
-  for (const file of files) {
-    if (file.startsWith('inject-') && file.endsWith('.ts') && !file.endsWith('.spec.ts')) {
-      const fnName = file.replace('.ts', '');
-      functions.push(fnName);
-    }
-  }
-
-  return { functions, count: functions.length };
-}
-
-function getExperimentalServices(): string[] {
-  const experimentalDir = 'libs/browser-web-apis/experimental/src';
-  const { services } = countServicesInDirectory(experimentalDir);
-  return services;
-}
+const INTERNAL_INJECT_HELPERS: ReadonlySet<string> = new Set(['injectIsBrowser']);
 
 interface ParsedSemver {
   major: number;
@@ -104,7 +70,7 @@ function compareSemverDesc(a: ParsedSemver, b: ParsedSemver): number {
   return 0;
 }
 
-function getWorkspaceReleaseVersion(libsDir = 'libs'): string {
+function getWorkspaceReleaseVersion(libsDir: string): string {
   if (!fs.existsSync(libsDir)) {
     return 'unknown';
   }
@@ -115,7 +81,7 @@ function getWorkspaceReleaseVersion(libsDir = 'libs'): string {
       continue;
     }
 
-    const pkgPath = `${libsDir}/${entry.name}/package.json`;
+    const pkgPath = path.join(libsDir, entry.name, 'package.json');
     if (!fs.existsSync(pkgPath)) {
       continue;
     }
@@ -135,42 +101,122 @@ function getWorkspaceReleaseVersion(libsDir = 'libs'): string {
   return versions[0]?.raw ?? 'unknown';
 }
 
-function generateMetadata(): PackageMetadata {
-  const browserWebApisDir = 'libs/browser-web-apis/src';
-  const a11yDir = 'libs/browser-web-apis/a11y/src';
-  const experimentalDir = 'libs/browser-web-apis/experimental/src';
+function resolveAliasedSymbol(checker: ts.TypeChecker, sym: ts.Symbol): ts.Symbol {
+  let resolved = sym;
+  const seen = new Set<ts.Symbol>([resolved]);
+  while (resolved.flags & ts.SymbolFlags.Alias) {
+    const next = checker.getAliasedSymbol(resolved);
+    if (!next || next === resolved || seen.has(next)) break;
+    seen.add(next);
+    resolved = next;
+  }
+  return resolved;
+}
 
-  // Count services (main + a11y + experimental)
-  const mainServices = countServicesInDirectory(`${browserWebApisDir}/services`);
-  const a11yServices = countServicesInDirectory(a11yDir);
-  const primaryServices = [...new Set([...mainServices.services, ...a11yServices.services])].sort();
-  const experimentalServices = getExperimentalServices();
-  const allServices = [...new Set([...primaryServices, ...experimentalServices])];
+function isConcreteClassSymbol(symbol: ts.Symbol): boolean {
+  if ((symbol.flags & ts.SymbolFlags.Class) === 0) {
+    return false;
+  }
+  const declarations = symbol.getDeclarations() ?? [];
+  return !declarations.some(
+    (decl) =>
+      ts.isClassDeclaration(decl) &&
+      decl.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.AbstractKeyword),
+  );
+}
 
-  // Count inject functions (main + experimental)
-  const mainInjectFns = countInjectFunctionsInDirectory(`${browserWebApisDir}/fns`);
-  const experimentalInjectFns = countInjectFunctionsInDirectory(experimentalDir);
-  const allInjectFns = [
-    ...new Set([...mainInjectFns.functions, ...experimentalInjectFns.functions]),
-  ];
+function isFunctionSymbol(symbol: ts.Symbol): boolean {
+  return (symbol.flags & ts.SymbolFlags.Function) !== 0;
+}
 
-  // Derive current workspace release version across all libs/*/package.json
-  const version = getWorkspaceReleaseVersion();
+export function buildPackageMetadata(
+  rootDir = path.resolve(import.meta.dirname, '..'),
+): PackageMetadata {
+  const libsDir = path.join(rootDir, 'libs');
+  const browserWebApisDir = path.join(libsDir, 'browser-web-apis');
+
+  const configPath = path.join(rootDir, 'tsconfig.json');
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, rootDir);
+
+  const entryPoints: Array<{ entryPoint: string; file: string }> = [];
+  for (const pkgPath of findNgPackages(browserWebApisDir).sort()) {
+    const cfg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { lib?: { entryFile?: string } };
+    const entryRel = cfg.lib?.entryFile;
+    if (!entryRel) continue;
+    const entryAbs = path.resolve(path.dirname(pkgPath), entryRel);
+    const relDir =
+      path.relative(browserWebApisDir, path.dirname(pkgPath)).replace(/\\/g, '/') || '.';
+    entryPoints.push({ entryPoint: relDir, file: entryAbs });
+  }
+
+  const program = ts.createProgram(
+    entryPoints.map((ep) => ep.file),
+    {
+      ...parsedConfig.options,
+      noEmit: true,
+      skipLibCheck: true,
+    },
+  );
+  const checker = program.getTypeChecker();
+
+  const primaryServiceSet = new Set<string>();
+  const experimentalServiceSet = new Set<string>();
+  const injectFunctionSet = new Set<string>();
+
+  for (const ep of entryPoints) {
+    const sourceFile = program.getSourceFile(ep.file);
+    if (!sourceFile) continue;
+
+    const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
+    if (!moduleSymbol) continue;
+
+    const isExperimentalEntryPoint = ep.entryPoint === 'experimental';
+
+    for (const exp of checker.getExportsOfModule(moduleSymbol)) {
+      if (!isRuntimeSymbol(checker, exp)) continue;
+
+      const symbolName = exp.getName();
+      const resolved = resolveAliasedSymbol(checker, exp);
+
+      if (symbolName.endsWith('Service') && isConcreteClassSymbol(resolved)) {
+        if (isExperimentalEntryPoint) {
+          experimentalServiceSet.add(symbolName);
+        } else {
+          primaryServiceSet.add(symbolName);
+        }
+      } else if (
+        symbolName.startsWith('inject') &&
+        isFunctionSymbol(resolved) &&
+        !INTERNAL_INJECT_HELPERS.has(symbolName)
+      ) {
+        injectFunctionSet.add(symbolName);
+      }
+    }
+  }
+
+  const experimentalServices = [...experimentalServiceSet].sort();
+  const services = [...primaryServiceSet]
+    .filter((name) => !experimentalServiceSet.has(name))
+    .sort();
+  const injectFunctions = [...injectFunctionSet].sort();
+
+  const version = getWorkspaceReleaseVersion(libsDir);
 
   return {
-    serviceCount: allServices.length,
-    injectFnCount: allInjectFns.length,
+    serviceCount: services.length + experimentalServices.length,
+    injectFnCount: injectFunctions.length,
     experimentalServiceCount: experimentalServices.length,
-    services: primaryServices,
-    injectFunctions: allInjectFns,
+    services,
+    injectFunctions,
     experimentalServices,
     version,
   };
 }
 
-function generateTypeScriptFile(metadata: PackageMetadata): string {
+function renderPackageMetadataModule(metadata: PackageMetadata): string {
   return `// Auto-generated by scripts/generate-package-metadata.ts
-// Do not edit manually - run: npx tsx scripts/generate-package-metadata.ts
+// Do not edit manually - run: pnpm run generate:metadata
 
 export const GENERATED_METADATA = {
   version: '${metadata.version}',
@@ -190,32 +236,39 @@ export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
 `;
 }
 
+function formatWithOxfmt(filePath: string): void {
+  const rootDir = path.resolve(import.meta.dirname, '..');
+  const localOxfmt = path.join(rootDir, 'node_modules', '.bin', 'oxfmt');
+  if (fs.existsSync(localOxfmt)) {
+    execFileSync(localOxfmt, [filePath], { cwd: rootDir, stdio: 'inherit' });
+  } else {
+    execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: rootDir, stdio: 'inherit' });
+  }
+}
+
 function main(): void {
-  console.log('🔍 Generating package metadata from source code...\n');
+  console.log('🔍 Generating package metadata from TypeScript exports...\n');
 
-  const metadata = generateMetadata();
-
-  const mainInjectCount = metadata.injectFunctions.filter((f) => !f.includes('idle')).length;
-  const experimentalInjectCount = metadata.injectFunctions.filter((f) => f.includes('idle')).length;
+  const metadata = buildPackageMetadata();
 
   console.log(`📦 browser-web-apis v${metadata.version}`);
   console.log(`   Services: ${metadata.serviceCount}`);
-  console.log(`   - Main: ${metadata.services.length}`);
+  console.log(`   - Primary: ${metadata.services.length}`);
   console.log(`   - Experimental: ${metadata.experimentalServiceCount}`);
-  console.log(`   Inject Functions: ${metadata.injectFnCount}`);
-  console.log(`   - Main: ${mainInjectCount}`);
-  console.log(`   - Experimental: ${experimentalInjectCount}\n`);
+  console.log(`   Inject Functions: ${metadata.injectFnCount}\n`);
 
-  const outputPath = 'apps/web/src/app/core/config/packages.generated.ts';
-  const content = generateTypeScriptFile(metadata);
+  const content = renderPackageMetadataModule(metadata);
+  fs.mkdirSync(path.dirname(PACKAGE_METADATA_OUTPUT_PATH), { recursive: true });
+  fs.writeFileSync(PACKAGE_METADATA_OUTPUT_PATH, content, 'utf-8');
+  formatWithOxfmt(PACKAGE_METADATA_OUTPUT_PATH);
 
-  fs.writeFileSync(outputPath, content, 'utf-8');
-
-  console.log(`✅ Generated: ${outputPath}`);
-  console.log('\nNext steps:');
-  console.log('  1. Import from packages.generated.ts in packages.data.ts');
-  console.log('  2. Update HOME_STATS to use INJECT_FN_COUNT');
-  console.log('  3. Run: npm run test:docs-consistency');
+  console.log(`✅ Generated: ${PACKAGE_METADATA_REL_PATH}`);
 }
 
-main();
+const isDirectExecution =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  main();
+}
