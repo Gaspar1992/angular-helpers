@@ -86,7 +86,8 @@ node scripts/verify-angular-lts.mjs --angular 22
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
-pnpm run validate:social && pnpm run test:social
+pnpm run validate:social -- --check-npm-published --npm-retries 3
+pnpm run test:social
 pnpm run verify:linkedin
 
 # 5. Browser tests (Chromium — CI builds web once, runs verify:seo, and shards Playwright across 3 runners)
