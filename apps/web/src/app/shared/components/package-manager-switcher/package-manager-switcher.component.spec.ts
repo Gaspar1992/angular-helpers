@@ -42,6 +42,9 @@ describe('PackageManagerSwitcherComponent', () => {
     fixture.componentRef.setInput('pkg', '@angular-helpers/storage');
     fixture.detectChanges();
 
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    expect(container.getAttribute('lang')).toBe('en');
+
     const tabs = Array.from(
       fixture.nativeElement.querySelectorAll('button[role="tab"]'),
     ) as HTMLButtonElement[];

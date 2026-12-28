@@ -43,6 +43,7 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     const link = host.querySelector<HTMLAnchorElement>('a');
 
     expect(aside).not.toBeNull();
+    expect(aside?.getAttribute('lang')).toBe('en');
     expect(aside?.textContent).toContain('v22.4–22.12');
     expect(aside?.textContent).toContain('Breaking API cleanups ·');
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');

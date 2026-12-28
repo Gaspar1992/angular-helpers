@@ -13,6 +13,10 @@ describe('SiteFooterComponent', () => {
     const fixture = TestBed.createComponent(SiteFooterComponent);
     fixture.detectChanges();
 
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer?.getAttribute('lang')).toBe('en');
+
     const nav = (fixture.nativeElement as HTMLElement).querySelector(
       'nav[aria-label="Footer navigation"]',
     );
@@ -36,6 +40,7 @@ describe('SiteFooterComponent', () => {
     const esLink = links.find((a) => a.textContent?.trim() === 'Español');
     expect(esLink?.getAttribute('href')).toBe('/es');
     expect(esLink?.getAttribute('hreflang')).toBe('es');
+    expect(esLink?.getAttribute('lang')).toBe('es');
 
     const readmeEsLink = links.find((a) => a.textContent?.includes('README.es.md'));
     expect(readmeEsLink?.getAttribute('href')).toBe(

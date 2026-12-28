@@ -31,7 +31,7 @@ export interface PackageInstallOption {
     class: 'block @container w-full min-w-0 max-w-full',
   },
   template: `
-    <div [class]="containerClass()">
+    <div lang="en" [class]="containerClass()">
       <div
         class="flex flex-wrap items-center gap-2 min-w-0 max-w-full shrink-0"
         [class.w-full]="isStacked()"

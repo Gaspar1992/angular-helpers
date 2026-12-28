@@ -9,6 +9,7 @@ export type SiteFooterVariant = 'default' | 'compact';
   imports: [RouterLink, NgOptimizedImage],
   template: `
     <footer
+      lang="en"
       class="border-t border-base-content/5 bg-base-100"
       [attr.data-variant]="variant()"
       [class.py-12]="variant() === 'default'"
@@ -76,6 +77,7 @@ export type SiteFooterVariant = 'default' | 'compact';
           <a
             routerLink="/es"
             hreflang="es"
+            lang="es"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"

@@ -92,8 +92,30 @@ describe('EsHomeComponent', () => {
     );
     expect(readmeLinks.length).toBeGreaterThanOrEqual(2);
 
-    const englishSwitchLink = host.querySelector<HTMLAnchorElement>('a[href="/"][hreflang="en"]');
-    expect(englishSwitchLink).not.toBeNull();
+    const englishSwitchLinks = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>('a[href="/"][hreflang="en"]'),
+    );
+    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(2);
+
+    const spanishCopyEnglishLink = englishSwitchLinks.find((a) =>
+      a.textContent?.includes('Ver versión en inglés'),
+    );
+    expect(spanishCopyEnglishLink).toBeTruthy();
+    expect(spanishCopyEnglishLink?.getAttribute('lang')).toBeNull();
+
+    const englishHomeLink = englishSwitchLinks.find(
+      (a) => a.textContent?.trim() === 'English Home',
+    );
+    expect(englishHomeLink).toBeTruthy();
+    expect(englishHomeLink?.getAttribute('lang')).toBe('en');
+
+    const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
+    expect(switcherRoot?.getAttribute('lang')).toBe('en');
+
+    const footer = host.querySelector<HTMLElement>('app-site-footer footer');
+    expect(footer?.getAttribute('lang')).toBe('en');
+    const footerEsLink = footer?.querySelector<HTMLAnchorElement>('a[href="/es"]');
+    expect(footerEsLink?.getAttribute('lang')).toBe('es');
   });
 
   it('updates the interactive quick-start switcher when selecting another package', () => {

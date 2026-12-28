@@ -59,6 +59,10 @@ describe('App', () => {
     expect(shell.className).toContain('flex-col');
     expect(shell.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
 
+    const skipLink = shell.querySelector('a[href="#main-content"]') as HTMLAnchorElement;
+    expect(skipLink).not.toBeNull();
+    expect(skipLink.getAttribute('lang')).toBe('en');
+
     const nav = shell.querySelector('app-nav') as HTMLElement;
     expect(nav.className).toContain('sticky');
     expect(nav.className).toContain('top-0');

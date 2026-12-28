@@ -15,6 +15,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   template: `
     @if (visible()) {
       <aside
+        lang="en"
         aria-label="Release announcement"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
