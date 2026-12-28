@@ -42,6 +42,9 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
 
+const BASE_SIDEBAR_STICKY_HEIGHT = 109;
+const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
+
 @Component({
   selector: 'app-docs-layout',
   host: {
@@ -73,13 +76,15 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar scroll-pt-[calc(var(--ah-docs-sidebar-sticky-height,109px)+0.75rem)] scroll-pb-4 transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        [style.--ah-docs-sidebar-sticky-height.px]="sidebarStickyHeight()"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
       >
         <!-- Sticky Package Switcher Header -->
         <div
+          #sidebarPackageHeader
           class="flex-none sticky top-0 z-20 flex items-center gap-2 px-3 h-[57px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
         >
           <app-package-switcher
@@ -101,6 +106,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 
         <!-- Persistent Sticky API Explorer Link -->
         <div
+          #sidebarApiHeader
           class="flex-none sticky top-[57px] z-[15] flex items-center px-3 h-[52px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
         >
           <a
@@ -137,6 +143,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         @if (activeLibrary(); as lib) {
           <!-- Sticky Sidebar Quick-Filter -->
           <div
+            #sidebarFilterHeader
             class="flex-none sticky top-[109px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
           >
             <div class="relative">
@@ -757,8 +764,13 @@ export class DocsLayoutComponent {
   private readonly resolveDemo = inject(DOCS_DEMO_RESOLVER);
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
+  private readonly sidebarPackageHeader =
+    viewChild<ElementRef<HTMLElement>>('sidebarPackageHeader');
+  private readonly sidebarApiHeader = viewChild<ElementRef<HTMLElement>>('sidebarApiHeader');
+  private readonly sidebarFilterHeader = viewChild<ElementRef<HTMLElement>>('sidebarFilterHeader');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
   private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
+  private sidebarStickyObserver?: ResizeObserver;
   private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
@@ -894,6 +906,14 @@ export class DocsLayoutComponent {
 
   protected sidebarOpen = signal(false);
   protected isMobileViewport = signal(false);
+  private readonly measuredSidebarStickyHeight = signal(0);
+  readonly sidebarStickyHeight = computed(() => {
+    const measured = this.measuredSidebarStickyHeight();
+    if (measured > 0) {
+      return measured;
+    }
+    return this.activeLibrary() ? LIBRARY_SIDEBAR_STICKY_HEIGHT : BASE_SIDEBAR_STICKY_HEIGHT;
+  });
   protected readonly isDrawerInert = computed(() => this.isMobileViewport() && !this.sidebarOpen());
   protected readonly isMobileDrawerOpen = computed(
     () => this.isMobileViewport() && this.sidebarOpen(),
@@ -1030,6 +1050,49 @@ export class DocsLayoutComponent {
       if (this.copyResetTimer) {
         clearTimeout(this.copyResetTimer);
       }
+      this.sidebarStickyObserver?.disconnect();
+      this.sidebarStickyObserver = undefined;
+    });
+
+    effect((onCleanup) => {
+      const headers = [
+        this.sidebarPackageHeader()?.nativeElement,
+        this.sidebarApiHeader()?.nativeElement,
+        this.sidebarFilterHeader()?.nativeElement,
+      ].filter((el): el is HTMLElement => Boolean(el));
+
+      if (!isPlatformBrowser(this.platformId)) {
+        return;
+      }
+
+      const updateStickyHeight = (): void => {
+        const totalHeight = Math.ceil(
+          headers.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0),
+        );
+        this.measuredSidebarStickyHeight.set(totalHeight);
+      };
+
+      updateStickyHeight();
+
+      if (typeof ResizeObserver === 'undefined' || headers.length === 0) {
+        return;
+      }
+
+      const observer = new ResizeObserver(() => {
+        updateStickyHeight();
+      });
+      for (const el of headers) {
+        observer.observe(el);
+      }
+      this.sidebarStickyObserver?.disconnect();
+      this.sidebarStickyObserver = observer;
+
+      onCleanup(() => {
+        observer.disconnect();
+        if (this.sidebarStickyObserver === observer) {
+          this.sidebarStickyObserver = undefined;
+        }
+      });
     });
 
     effect(() => {
@@ -1246,7 +1309,11 @@ export class DocsLayoutComponent {
       if (sidebar && activeItem) {
         const sidebarRect = sidebar.getBoundingClientRect();
         const itemRect = activeItem.getBoundingClientRect();
-        if (itemRect.top < sidebarRect.top || itemRect.bottom > sidebarRect.bottom) {
+        const visibleTop = sidebarRect.top + this.sidebarStickyHeight();
+        if (
+          (itemRect.top < visibleTop || itemRect.bottom > sidebarRect.bottom) &&
+          typeof sidebar.scrollBy === 'function'
+        ) {
           const scrollTop =
             itemRect.top - sidebarRect.top - sidebarRect.height / 2 + itemRect.height / 2;
           sidebar.scrollBy({ top: scrollTop, behavior: 'smooth' });
