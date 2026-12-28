@@ -19,10 +19,10 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         rel="noopener noreferrer"
         (click)="onLinkedInShareClick()"
         [class]="linkedInClass()"
-        [attr.aria-label]="'Share on LinkedIn: ' + title()"
+        [attr.aria-label]="linkedInAriaLabel()"
         data-testid="share-linkedin"
       >
-        <span>{{ compact() ? 'Share' : 'Share on LinkedIn' }}</span>
+        <span>{{ linkedInLabel() }}</span>
         <span
           aria-hidden="true"
           [class.text-[10px]]="compact()"
@@ -38,7 +38,7 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         [attr.aria-label]="copyAriaLabel()"
         data-testid="share-copy-link"
       >
-        {{ copied() ? (compact() ? 'Copied!' : 'Link copied!') : 'Copy link' }}
+        {{ copyButtonLabel() }}
       </button>
     </div>
   `,
@@ -50,6 +50,7 @@ export class ShareActionsComponent {
   readonly compact = input<boolean>(false);
   readonly linkedInVariant = input<'default' | 'primary'>('default');
   readonly utmCampaign = input<string>('');
+  readonly locale = input<'en' | 'es'>('en');
 
   readonly copied = signal(false);
 
@@ -86,7 +87,34 @@ export class ShareActionsComponent {
     return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`;
   });
 
+  readonly linkedInLabel = computed(() => {
+    if (this.locale() === 'es') {
+      return this.compact() ? 'Compartir' : 'Compartir en LinkedIn';
+    }
+    return this.compact() ? 'Share' : 'Share on LinkedIn';
+  });
+
+  readonly linkedInAriaLabel = computed(() =>
+    this.locale() === 'es'
+      ? `Compartir en LinkedIn: ${this.title()}`
+      : `Share on LinkedIn: ${this.title()}`,
+  );
+
+  readonly copyButtonLabel = computed(() => {
+    if (this.locale() === 'es') {
+      return this.copied() ? (this.compact() ? '¡Copiado!' : '¡Enlace copiado!') : 'Copiar enlace';
+    }
+    return this.copied() ? (this.compact() ? 'Copied!' : 'Link copied!') : 'Copy link';
+  });
+
   readonly copyAriaLabel = computed(() => {
+    if (this.locale() === 'es') {
+      const rawSubj = this.subject().trim();
+      const subj = !rawSubj || rawSubj === 'page' ? 'página' : rawSubj;
+      return this.copied()
+        ? `¡Enlace copiado! URL de ${subj} copiada al portapapeles`
+        : `Copiar enlace de esta ${subj}`;
+    }
     const subj = this.subject().trim() || 'page';
     const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
     return this.copied()
@@ -149,8 +177,13 @@ export class ShareActionsComponent {
             subject: subj,
             url: targetUrl,
           });
-          const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
-          this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
+          if (this.locale() === 'es') {
+            const esSubj = subj === 'page' ? 'página' : subj;
+            this.liveAnnouncer.announce(`Enlace de ${esSubj} copiado al portapapeles.`);
+          } else {
+            const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
+            this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
+          }
           if (this.copyResetTimer !== null) {
             clearTimeout(this.copyResetTimer);
           }
