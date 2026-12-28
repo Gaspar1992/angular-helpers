@@ -840,6 +840,12 @@ export const WORKER_HTTP_INTERFACES = [
       { name: 'ttl?', type: 'number', description: 'Cache TTL in ms (default: 60000)' },
       { name: 'maxEntries?', type: 'number', description: 'Max cache entries (default: 100)' },
       { name: 'methods?', type: 'string[]', description: "Methods to cache (default: ['GET'])" },
+      {
+        name: 'deduplicate?',
+        type: 'boolean',
+        description:
+          'Deduplicate concurrent in-flight requests with the same canonical key (default: true)',
+      },
     ],
   },
   {
@@ -956,6 +962,12 @@ export const WORKER_HTTP_INTERFACES = [
         type: 'WorkerHttpLogger',
         description:
           'Optional logger for cache write errors (defaults to silent NOOP_WORKER_HTTP_LOGGER).',
+      },
+      {
+        name: 'deduplicate?',
+        type: 'boolean',
+        description:
+          'Deduplicate concurrent in-flight requests and background revalidations (default: true).',
       },
     ],
   },
