@@ -87,7 +87,6 @@ describe('render', () => {
     }
 
     const result = await render(ProjectedCardComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '<app-projected-card>Slot content</app-projected-card>',
       inputs: { data: 10, label: 'initial' },
     });
@@ -108,7 +107,6 @@ describe('render', () => {
 
   it('should mount conditional host templates controlled by hostProperties and bridge inputs', async () => {
     const result = await render(TestComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '@if (show) { <app-test /> }',
       hostProperties: { show: true },
       inputs: { data: 15 },
@@ -136,7 +134,6 @@ describe('render', () => {
     }
 
     const result = await render(DualInputComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '<app-dual-input [data]="hostData"></app-dual-input>',
       hostProperties: { hostData: 42 },
       inputs: { data: 10, subtitle: 'from-inputs' },

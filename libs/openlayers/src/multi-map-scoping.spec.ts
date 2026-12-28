@@ -154,7 +154,6 @@ describe('Multi-map scoping and root auto-bridging integration', () => {
     TestBed.configureTestingModule({
       imports: [QuickStartHostComponent],
       providers: [
-        provideZonelessChangeDetection(),
         provideOpenLayers(
           withLayers(),
           withControls(),
@@ -299,7 +298,7 @@ describe('Multi-map scoping and root auto-bridging integration', () => {
 
     TestBed.configureTestingModule({
       imports: [AutoMultiMapHostComponent],
-      providers: [provideZonelessChangeDetection(), provideOpenLayers()],
+      providers: [provideOpenLayers()],
     });
 
     const fixture = TestBed.createComponent(AutoMultiMapHostComponent);
