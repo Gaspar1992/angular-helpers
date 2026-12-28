@@ -20,7 +20,10 @@ interface DownloadProgressMonitor {
 }
 
 interface NativeLanguageModelSession {
-  prompt(input: string, options?: { signal?: AbortSignal }): Promise<string>;
+  prompt(
+    input: string,
+    options?: { signal?: AbortSignal; responseConstraint?: object },
+  ): Promise<string>;
   promptStreaming?(input: string, options?: { signal?: AbortSignal }): AsyncIterable<string>;
   destroy?(): void;
 }
@@ -58,7 +61,14 @@ export function normalizeAiAvailability(raw: unknown): AiAvailability {
   }
 }
 
-function resolveNativeLanguageModel(platformId: object): NativeLanguageModelApi | null {
+type NativeLanguageModelGeneration = 'modern' | 'legacy';
+
+interface ResolvedNativeLanguageModel {
+  readonly api: NativeLanguageModelApi;
+  readonly generation: NativeLanguageModelGeneration;
+}
+
+function resolveNativeLanguageModel(platformId: object): ResolvedNativeLanguageModel | null {
   if (!isPlatformBrowser(platformId)) {
     return null;
   }
@@ -69,7 +79,16 @@ function resolveNativeLanguageModel(platformId: object): NativeLanguageModelApi 
     ai?: { languageModel?: NativeLanguageModelApi };
   };
 
-  return g.LanguageModel ?? g.window?.LanguageModel ?? g.ai?.languageModel ?? null;
+  const modernApi = g.LanguageModel ?? g.window?.LanguageModel;
+  if (modernApi) {
+    return { api: modernApi, generation: 'modern' };
+  }
+
+  if (g.ai?.languageModel) {
+    return { api: g.ai.languageModel, generation: 'legacy' };
+  }
+
+  return null;
 }
 
 /**
@@ -82,11 +101,12 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
     kind: 'built-in',
 
     async availability(): Promise<AiAvailability> {
-      const api = resolveNativeLanguageModel(platformId);
-      if (!api) {
+      const resolved = resolveNativeLanguageModel(platformId);
+      if (!resolved) {
         return 'unavailable';
       }
 
+      const { api } = resolved;
       try {
         if (typeof api.availability === 'function') {
           return normalizeAiAvailability(await api.availability());
@@ -105,18 +125,13 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
       options: AiSessionOptions,
       onDownloadProgress?: (percent: number) => void,
     ): Promise<AiSession> {
-      const api = resolveNativeLanguageModel(platformId);
-      if (!api) {
+      const resolved = resolveNativeLanguageModel(platformId);
+      if (!resolved) {
         throw new Error('Built-in Prompt API (window.LanguageModel) is unavailable.');
       }
 
-      const nativeSession = await api.create({
-        ...(options.systemPrompt
-          ? {
-              systemPrompt: options.systemPrompt,
-              initialPrompts: [{ role: 'system', content: options.systemPrompt }],
-            }
-          : {}),
+      const { api, generation } = resolved;
+      const createOptions: Parameters<NativeLanguageModelApi['create']>[0] = {
         ...(options.signal ? { signal: options.signal } : {}),
         ...(onDownloadProgress
           ? {
@@ -131,7 +146,17 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
               },
             }
           : {}),
-      });
+      };
+
+      if (options.systemPrompt) {
+        if (generation === 'modern') {
+          createOptions.initialPrompts = [{ role: 'system', content: options.systemPrompt }];
+        } else {
+          createOptions.systemPrompt = options.systemPrompt;
+        }
+      }
+
+      const nativeSession = await api.create(createOptions);
 
       return {
         prompt(input: string, promptOptions?: AiPromptOptions): Promise<string> {
@@ -163,11 +188,7 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
           responseConstraint: object,
           promptOptions?: AiPromptOptions,
         ): Promise<T> {
-          const nativePrompt = nativeSession.prompt as (
-            text: string,
-            opts?: { signal?: AbortSignal; responseConstraint?: object },
-          ) => Promise<string>;
-          const raw = await nativePrompt(input, {
+          const raw = await nativeSession.prompt(input, {
             responseConstraint,
             ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
           });

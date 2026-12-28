@@ -79,6 +79,19 @@ describe('createBuiltInPromptProvider', () => {
       .fn()
       .mockResolvedValueOnce('Hello user')
       .mockResolvedValueOnce('{"budget":250}');
+    const nativeSession = {
+      prompt(
+        this: unknown,
+        input: string,
+        opts?: { signal?: AbortSignal; responseConstraint?: object },
+      ): Promise<string> {
+        if (this !== nativeSession) {
+          throw new TypeError('Illegal invocation');
+        }
+        return promptSpy(input, opts);
+      },
+      destroy: destroySpy,
+    };
     const createSpy = vi
       .fn()
       .mockImplementation(async (opts: { monitor?: (m: unknown) => void }) => {
@@ -93,10 +106,7 @@ describe('createBuiltInPromptProvider', () => {
             },
           });
         }
-        return {
-          prompt: promptSpy,
-          destroy: destroySpy,
-        };
+        return nativeSession;
       });
 
     setGlobalLanguageModel({
@@ -115,13 +125,15 @@ describe('createBuiltInPromptProvider', () => {
     );
 
     expect(progressValues).toEqual([50, 100]);
-    expect(createSpy).toHaveBeenCalledWith(
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const createArgs = createSpy.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(createArgs).toEqual(
       expect.objectContaining({
-        systemPrompt: 'Be concise',
         initialPrompts: [{ role: 'system', content: 'Be concise' }],
         signal: controller.signal,
       }),
     );
+    expect(createArgs).not.toHaveProperty('systemPrompt');
 
     const chunks: string[] = [];
     for await (const chunk of session.promptStreaming('Hi', { signal: controller.signal })) {
@@ -129,15 +141,61 @@ describe('createBuiltInPromptProvider', () => {
     }
     expect(chunks).toEqual(['Hello user']);
 
+    const schema = { type: 'object', properties: { budget: { type: 'number' } } };
     const structured = await session.promptStructured<{ budget: number }>(
       'Extract budget',
-      { type: 'object', properties: { budget: { type: 'number' } } },
+      schema,
       { signal: controller.signal },
     );
     expect(structured).toEqual({ budget: 250 });
+    expect(promptSpy).toHaveBeenLastCalledWith('Extract budget', {
+      responseConstraint: schema,
+      signal: controller.signal,
+    });
 
     session.destroy();
     expect(destroySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes only systemPrompt to legacy globalThis.ai.languageModel.create()', async () => {
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn().mockResolvedValue('ok'),
+      destroy: vi.fn(),
+    });
+
+    setGlobalAi({
+      languageModel: {
+        capabilities: vi.fn().mockResolvedValue({ available: 'readily' }),
+        create: createSpy,
+      },
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    await provider.createSession({ systemPrompt: 'Legacy assistant' });
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const createArgs = createSpy.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(createArgs).toEqual({ systemPrompt: 'Legacy assistant' });
+    expect(createArgs).not.toHaveProperty('initialPrompts');
+  });
+
+  it('passes neither systemPrompt nor initialPrompts when systemPrompt is omitted or empty', async () => {
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn().mockResolvedValue('ok'),
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    await provider.createSession({});
+    await provider.createSession({ systemPrompt: '' });
+
+    expect(createSpy).toHaveBeenNthCalledWith(1, {});
+    expect(createSpy).toHaveBeenNthCalledWith(2, {});
   });
 
   it('uses native promptStreaming when present on session', async () => {
