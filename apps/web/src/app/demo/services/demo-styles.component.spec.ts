@@ -1,15 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative, resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { DemoLayoutComponent } from '../demo-layout/demo-layout.component';
 import { DemoStylesComponent } from './demo-styles.component';
 
-const SERVICES_DIR = dirname(fileURLToPath(import.meta.url));
-const DEMO_ROOT = resolve(SERVICES_DIR, '..');
-const STYLES_CSS_PATH = join(SERVICES_DIR, 'demo.styles.css');
+const DEMO_ROOT = resolve(import.meta.dirname, '..');
+const STYLES_CSS_PATH = join(import.meta.dirname, 'demo.styles.css');
 
 function collectTsFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
