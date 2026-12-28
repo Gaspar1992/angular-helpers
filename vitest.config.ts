@@ -19,13 +19,13 @@ const coverageThresholds = {
     branches: 90,
     statements: 95,
   },
-  'libs/testing/src/**/*.ts': {
+  'libs/testing/**/*.ts': {
     lines: 90,
     functions: 90,
     branches: 85,
     statements: 90,
   },
-  'libs/yjs/src/**/*.ts': {
+  'libs/yjs/**/*.ts': {
     lines: 95,
     functions: 95,
     branches: 85,
