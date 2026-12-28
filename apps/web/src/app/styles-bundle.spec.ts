@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const WORKSPACE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const STYLES_CSS_PATH = path.join(WORKSPACE_ROOT, 'apps/web/src/styles.css');
 const PROJECT_JSON_PATH = path.join(WORKSPACE_ROOT, 'apps/web/project.json');
 const BROWSER_DIST_DIR = path.join(WORKSPACE_ROOT, 'dist/angular-helpers/browser');

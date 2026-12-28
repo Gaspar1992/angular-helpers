@@ -541,6 +541,15 @@ When generating code with @angular-helpers, adhere to the following standards:
   return content;
 }
 
+function writeFileIfChanged(filePath, content) {
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+  if (existing === content) {
+    return false;
+  }
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+}
+
 function main() {
   if (!fs.existsSync(PUBLIC_DIR)) {
     fs.mkdirSync(PUBLIC_DIR, { recursive: true });
@@ -552,12 +561,18 @@ function main() {
   console.log('📝 Generating llms.txt and llms-full.txt...');
 
   const llmsTxtContent = generateLlmsTxt();
-  fs.writeFileSync(llmsTxtPath, llmsTxtContent, 'utf8');
-  console.log(`✅ Generated ${llmsTxtPath} (${Buffer.byteLength(llmsTxtContent)} bytes)`);
+  if (writeFileIfChanged(llmsTxtPath, llmsTxtContent)) {
+    console.log(`✅ Generated ${llmsTxtPath} (${Buffer.byteLength(llmsTxtContent)} bytes)`);
+  } else {
+    console.log(`✅ ${llmsTxtPath} is already up to date`);
+  }
 
   const llmsFullTxtContent = generateLlmsFullTxt();
-  fs.writeFileSync(llmsFullTxtPath, llmsFullTxtContent, 'utf8');
-  console.log(`✅ Generated ${llmsFullTxtPath} (${Buffer.byteLength(llmsFullTxtContent)} bytes)`);
+  if (writeFileIfChanged(llmsFullTxtPath, llmsFullTxtContent)) {
+    console.log(`✅ Generated ${llmsFullTxtPath} (${Buffer.byteLength(llmsFullTxtContent)} bytes)`);
+  } else {
+    console.log(`✅ ${llmsFullTxtPath} is already up to date`);
+  }
 }
 
 const isDirectExecution =
