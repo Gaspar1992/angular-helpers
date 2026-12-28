@@ -3,11 +3,14 @@ import {
   WebSocketCorrelationManager,
   WebSocketHeartbeatScheduler,
   WebSocketReconnectController,
+  WebSocketSendBuffer,
   computeBackoffDelay,
   generateId,
   parseWebSocketMessage,
+  type WebSocketBufferOverflowPolicy,
   type WebSocketClientConfig,
   type WebSocketMessage,
+  type WebSocketRawPayload,
   type WebSocketRequestOptions,
   type WebSocketState,
   type WebSocketStatusSnapshot,
@@ -15,7 +18,14 @@ import {
 import { filter, Observable, Subject } from 'rxjs';
 import type { BrowserApiLogger } from '@angular-helpers/browser-web-apis/common';
 
-export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
+export type {
+  WebSocketBufferOverflowPolicy,
+  WebSocketClientConfig,
+  WebSocketMessage,
+  WebSocketRawPayload,
+  WebSocketRequestOptions,
+  WebSocketState,
+};
 
 export type WebSocketStatusV2 = WebSocketStatusSnapshot;
 
@@ -35,12 +45,15 @@ export type WebSocketStatusV2 = WebSocketStatusSnapshot;
 export class WebSocketClient {
   private socket: WebSocket | null = null;
   private readonly _status: WritableSignal<WebSocketStatusV2>;
+  private readonly _bufferedCount = signal<number>(0);
   private readonly _messages$ = new Subject<WebSocketMessage>();
   private readonly correlation = new WebSocketCorrelationManager({
     generateId: () => this.generateId(),
   });
   private readonly reconnectController: WebSocketReconnectController;
   private readonly heartbeat: WebSocketHeartbeatScheduler;
+  private readonly sendBuffer: WebSocketSendBuffer<WebSocketRawPayload>;
+  private readonly useBuffer: boolean;
   private disposed = false;
 
   constructor(
@@ -48,6 +61,12 @@ export class WebSocketClient {
     private readonly logger: BrowserApiLogger,
     destroyRef?: DestroyRef,
   ) {
+    this.useBuffer = this.config.useBuffer ?? true;
+    this.sendBuffer = new WebSocketSendBuffer<WebSocketRawPayload>({
+      maxSize: this.config.maxBufferSize,
+      overflowPolicy: this.config.bufferOverflowPolicy,
+      onSizeChange: (size) => this._bufferedCount.set(size),
+    });
     this._status = signal<WebSocketStatusV2>({
       state: 'idle',
       reconnectAttempts: 0,
@@ -75,7 +94,7 @@ export class WebSocketClient {
       interval: this.config.heartbeatInterval,
       message: this.config.heartbeatMessage,
       onSend: (message) => {
-        if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+        if (!this.disposed && this.socket && this.socket.readyState === WebSocket.OPEN) {
           this.send({ type: 'heartbeat', data: message });
         }
       },
@@ -94,6 +113,11 @@ export class WebSocketClient {
     return this._status.asReadonly();
   }
 
+  /** Number of outbound payloads currently queued in the send buffer. */
+  get bufferedCount(): Signal<number> {
+    return this._bufferedCount.asReadonly();
+  }
+
   get messages$(): Observable<WebSocketMessage> {
     return this._messages$.asObservable();
   }
@@ -105,22 +129,37 @@ export class WebSocketClient {
   }
 
   send<T>(message: WebSocketMessage<T>): void {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
-      throw new Error('WebSocket is not connected');
+    if (this.disposed) {
+      throw new Error('WebSocket is closed');
     }
     const enriched: WebSocketMessage<T> = {
       ...message,
       id: message.id ?? generateId('ws'),
       timestamp: message.timestamp ?? Date.now(),
     };
-    this.socket.send(JSON.stringify(enriched));
-  }
-
-  sendRaw(data: string): void {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+    const serialized = JSON.stringify(enriched);
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(serialized);
+      return;
+    }
+    if (!this.useBuffer) {
       throw new Error('WebSocket is not connected');
     }
-    this.socket.send(data);
+    this.sendBuffer.enqueue(serialized);
+  }
+
+  sendRaw(data: WebSocketRawPayload): void {
+    if (this.disposed) {
+      throw new Error('WebSocket is closed');
+    }
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(data);
+      return;
+    }
+    if (!this.useBuffer) {
+      throw new Error('WebSocket is not connected');
+    }
+    this.sendBuffer.enqueue(data);
   }
 
   /**
@@ -140,6 +179,7 @@ export class WebSocketClient {
     this.disposed = true;
     this.reconnectController.dispose();
     this.heartbeat.dispose();
+    this.sendBuffer.clear();
     if (this.socket) {
       try {
         this.socket.close();
@@ -178,8 +218,10 @@ export class WebSocketClient {
     if (!this.socket) return;
 
     this.socket.onopen = () => {
+      if (this.disposed) return;
       this.reconnectController.reset();
       this.updateStatus({ state: 'open', error: null, reconnectAttempts: 0 });
+      this.flushSendBuffer();
       this.heartbeat.start();
     };
 
@@ -202,6 +244,17 @@ export class WebSocketClient {
     this.socket.onmessage = (event) => {
       this.handleIncoming(event.data);
     };
+  }
+
+  private flushSendBuffer(): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    const socket = this.socket;
+    this.sendBuffer.flush((payload) => {
+      if (socket.readyState !== WebSocket.OPEN) {
+        throw new Error('WebSocket is not connected');
+      }
+      socket.send(payload);
+    });
   }
 
   private handleIncoming(raw: unknown): void {

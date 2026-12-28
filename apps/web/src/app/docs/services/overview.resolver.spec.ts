@@ -82,6 +82,16 @@ describe('overviewResolver', () => {
     }
   });
 
+  it('should configure browser-web-apis overview with variadic with*() feature example', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+    const cfg = await getOverviewConfig('browser-web-apis', 'v22');
+    expect(cfg.providerExample).toContain(
+      "import { provideBrowserWebApis, withCamera, withGeolocation } from '@angular-helpers/browser-web-apis';",
+    );
+    expect(cfg.providerExample).toContain('provideBrowserWebApis(withCamera(), withGeolocation())');
+    expect(cfg.providerExample).not.toContain('provideBrowserWebApis({');
+  });
+
   it('should configure schematics overview with bash language and terminal filename', async () => {
     const { getOverviewConfig } = await import('./overview.resolver');
     const cfg = await getOverviewConfig('schematics', 'v22');
