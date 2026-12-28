@@ -43,7 +43,9 @@ export class CopyButtonDirective {
     if (!this.isBrowser || !text) return;
 
     try {
-      await this.clipboardService.writeText(text, { legacy: this.legacy() });
+      await (this.legacy()
+        ? this.clipboardService.writeText(text, { legacy: true })
+        : this.clipboardService.writeText(text));
       if (this.destroyed) return;
       this.liveAnnouncer.announce(this.copySuccessMessage());
       this._copied.set(true);

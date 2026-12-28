@@ -36,14 +36,14 @@ describe('CopyButtonDirective', () => {
     vi.restoreAllMocks();
   });
 
-  it('should create and call writeText on click with default legacy false', async () => {
+  it('should create and call writeText on click without legacy options by default', async () => {
     expect(result.fixture.nativeElement.querySelector('button')).toBeTruthy();
 
     // Simulate real user click
     result.click('button');
 
-    // Validate the ClipboardService was called with the correct text and options
-    expect(clipboardService.writeText).toHaveBeenCalledWith('Hola mundo', { legacy: false });
+    // Validate the ClipboardService was called with the correct text
+    expect(clipboardService.writeText).toHaveBeenCalledWith('Hola mundo');
   });
 
   it('should expose exportAs, copied signal, copiedChange output, and data-copied attribute with auto-reset', async () => {
