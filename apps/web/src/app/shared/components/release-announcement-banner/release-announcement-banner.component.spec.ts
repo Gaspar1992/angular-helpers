@@ -21,16 +21,18 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders announcement copy and links to the 22.4-22.12 migration guide', () => {
+  it('renders scoped migration announcement copy with current release version and links to the migration guide', () => {
     const fixture = TestBed.createComponent(ReleaseAnnouncementBannerComponent);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
     const aside = host.querySelector('aside[aria-label="Release announcement"]');
+    const badge = aside?.querySelector('span');
     const link = host.querySelector<HTMLAnchorElement>('a');
 
     expect(aside).not.toBeNull();
-    expect(aside?.textContent).toContain('v22.4–22.12');
+    expect(badge?.textContent?.trim()).toBe('Migration');
+    expect(aside?.textContent).toContain('Upgrading to v22.13 from v22.4–v22.12?');
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(link?.getAttribute('href')).toBe(RELEASE_MIGRATION_GUIDE_URL);
     expect(link?.textContent?.trim()).toBe('Read migration guide');

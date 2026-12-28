@@ -50,6 +50,12 @@ import {
   buildApiExplorerMeta,
   type ApiExplorerDocMeta,
 } from './generate-api-explorer-meta.ts';
+import {
+  PACKAGE_METADATA_OUTPUT_PATH,
+  PACKAGE_METADATA_REL_PATH,
+  buildPackageMetadata,
+  type PackageMetadata,
+} from './generate-package-metadata.ts';
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -962,6 +968,106 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
 }
 
 console.log('✅ API Explorer metadata index checked\n');
+
+// 10. Check generated package metadata parity against TypeScript exports & libs/*/package.json
+console.log('📦 Checking generated package metadata freshness...');
+if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
+  assert(
+    false,
+    `Missing generated package metadata (${PACKAGE_METADATA_REL_PATH}). Run "pnpm run generate:metadata".`,
+    PACKAGE_METADATA_REL_PATH,
+  );
+} else {
+  interface GeneratedMetadataShape {
+    readonly version: string;
+    readonly browserWebApis: {
+      readonly serviceCount: number;
+      readonly injectFnCount: number;
+      readonly experimentalServiceCount: number;
+      readonly services: readonly string[];
+      readonly injectFunctions: readonly string[];
+      readonly experimentalServices: readonly string[];
+    };
+  }
+
+  const generatedPkgMod = (await import(pathToFileURL(PACKAGE_METADATA_OUTPUT_PATH).href)) as {
+    GENERATED_METADATA?: GeneratedMetadataShape;
+  };
+  const actualMetadata = generatedPkgMod.GENERATED_METADATA;
+  const expectedMetadata: PackageMetadata = buildPackageMetadata();
+
+  if (!actualMetadata?.browserWebApis) {
+    assert(
+      false,
+      `${PACKAGE_METADATA_REL_PATH} must export GENERATED_METADATA.browserWebApis. Run "pnpm run generate:metadata".`,
+      PACKAGE_METADATA_REL_PATH,
+    );
+  } else {
+    assert(
+      actualMetadata.version === expectedMetadata.version,
+      `GENERATED_METADATA.version is "${actualMetadata.version}", expected "${expectedMetadata.version}". Run "pnpm run generate:metadata".`,
+      PACKAGE_METADATA_REL_PATH,
+    );
+    assert(
+      actualMetadata.browserWebApis.serviceCount === expectedMetadata.serviceCount,
+      `GENERATED_METADATA.browserWebApis.serviceCount is ${actualMetadata.browserWebApis.serviceCount}, expected ${expectedMetadata.serviceCount}. Run "pnpm run generate:metadata".`,
+      PACKAGE_METADATA_REL_PATH,
+    );
+    assert(
+      actualMetadata.browserWebApis.injectFnCount === expectedMetadata.injectFnCount,
+      `GENERATED_METADATA.browserWebApis.injectFnCount is ${actualMetadata.browserWebApis.injectFnCount}, expected ${expectedMetadata.injectFnCount}. Run "pnpm run generate:metadata".`,
+      PACKAGE_METADATA_REL_PATH,
+    );
+    assert(
+      actualMetadata.browserWebApis.experimentalServiceCount ===
+        expectedMetadata.experimentalServiceCount,
+      `GENERATED_METADATA.browserWebApis.experimentalServiceCount is ${actualMetadata.browserWebApis.experimentalServiceCount}, expected ${expectedMetadata.experimentalServiceCount}. Run "pnpm run generate:metadata".`,
+      PACKAGE_METADATA_REL_PATH,
+    );
+
+    const assertListParity = (
+      field: 'services' | 'injectFunctions' | 'experimentalServices',
+      actualList: readonly string[],
+      expectedList: readonly string[],
+    ): void => {
+      const actualSet = new Set(actualList);
+      const expectedSet = new Set(expectedList);
+      const missing = expectedList.filter((item) => !actualSet.has(item));
+      const extra = actualList.filter((item) => !expectedSet.has(item));
+      const orderMismatch =
+        missing.length === 0 &&
+        extra.length === 0 &&
+        (actualList.length !== expectedList.length ||
+          actualList.some((item, idx) => item !== expectedList[idx]));
+
+      if (missing.length > 0 || extra.length > 0 || orderMismatch) {
+        const details: string[] = [];
+        if (missing.length > 0) details.push(`missing: ${missing.join(', ')}`);
+        if (extra.length > 0) details.push(`extra: ${extra.join(', ')}`);
+        if (orderMismatch) details.push('array ordering or duplicates differ');
+        assert(
+          false,
+          `GENERATED_METADATA.browserWebApis.${field} is out of sync (${details.join('; ')}). Run "pnpm run generate:metadata".`,
+          PACKAGE_METADATA_REL_PATH,
+        );
+      }
+    };
+
+    assertListParity('services', actualMetadata.browserWebApis.services, expectedMetadata.services);
+    assertListParity(
+      'injectFunctions',
+      actualMetadata.browserWebApis.injectFunctions,
+      expectedMetadata.injectFunctions,
+    );
+    assertListParity(
+      'experimentalServices',
+      actualMetadata.browserWebApis.experimentalServices,
+      expectedMetadata.experimentalServices,
+    );
+  }
+}
+
+console.log('✅ Generated package metadata freshness checked\n');
 
 // Summary
 console.log('='.repeat(50));

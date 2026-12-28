@@ -1,10 +1,23 @@
 import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { GENERATED_METADATA } from '../../../core/config/packages.generated';
 
 export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
 export const RELEASE_MIGRATION_GUIDE_URL =
   '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
+
+function formatReleaseTag(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)(.*)$/.exec(version.trim());
+  if (!match) {
+    return version.startsWith('v') ? version : `v${version}`;
+  }
+  const [, major, minor, patch, suffix] = match;
+  if (patch === '0' && !suffix) {
+    return `v${major}.${minor}`;
+  }
+  return `v${major}.${minor}.${patch}${suffix}`;
+}
 
 @Component({
   selector: 'app-release-announcement-banner',
@@ -22,11 +35,12 @@ export const RELEASE_MIGRATION_GUIDE_URL =
             <span
               class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-warning/20 text-base-content border border-warning/40 shrink-0"
             >
-              v22.4–22.12
+              Migration
             </span>
             <p class="m-0 text-base-content/90 leading-snug">
-              Breaking API cleanups landed in <strong>security</strong>, <strong>storage</strong>,
-              and <strong>browser-web-apis</strong>.
+              Upgrading to <strong>{{ currentReleaseLabel }}</strong> from v22.4–v22.12? Breaking
+              API cleanups landed in <strong>security</strong>, <strong>storage</strong>, and
+              <strong>browser-web-apis</strong>.
             </p>
             <a
               [routerLink]="migrationGuideUrl"
@@ -63,6 +77,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
 export class ReleaseAnnouncementBannerComponent {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
+  protected readonly currentReleaseLabel = formatReleaseTag(GENERATED_METADATA.version);
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
   protected readonly dismissed = signal<boolean>(this.readDismissedState());
 
