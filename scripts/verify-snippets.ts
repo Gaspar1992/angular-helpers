@@ -14,7 +14,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/browser-apis.snippets';
@@ -23,8 +22,7 @@ import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const WORKSPACE_ROOT = path.resolve(SCRIPT_DIR, '..');
+const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
 
 /**
  * Browser API demo snippet IDs verified by ngc with strictTemplates: true.

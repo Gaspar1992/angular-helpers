@@ -15,7 +15,6 @@
 /* oxlint-disable no-console */
 
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DEMO_REGISTRY } from '../apps/web/src/app/demo/shared/demo-registry';
 import {
   BASE_ANGULAR_DEPENDENCIES,
@@ -23,8 +22,7 @@ import {
 } from '../apps/web/src/app/demo/shared/stackblitz-payload';
 import { validateDemoRegistry } from './demo-validator';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(import.meta.dirname, '..');
 
 console.log(`🔍 Validating ${DEMO_REGISTRY.length} registered showcase demos...\n`);
 
