@@ -165,6 +165,22 @@ describe('DocsLayoutComponent', () => {
     const updatedGuideLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
     expect(updatedGuideLinks[0].getAttribute('aria-current')).toBeNull();
     expect(updatedGuideLinks[1].getAttribute('aria-current')).toBe('page');
+
+    // Package switcher displays Getting Started on /docs/getting-started
+    const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('Getting Started');
+
+    // Syncs sidebar Guide dot when GettingStartedSectionService updates on scroll
+    const { GettingStartedSectionService } =
+      await import('../services/getting-started-section.service');
+    const sectionService = TestBed.inject(GettingStartedSectionService);
+    sectionService.setActiveSection('ssr-zoneless');
+    fixture.detectChanges();
+
+    const scrollSyncedLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
+    expect(scrollSyncedLinks[1].getAttribute('aria-current')).toBeNull();
+    expect(scrollSyncedLinks[2].getAttribute('aria-current')).toBe('page');
+    sectionService.clear();
   });
 
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
@@ -841,24 +857,30 @@ describe('DocsLayoutComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
 
-    // On /docs/core (package route), API Explorer link is visible directly below switcher header with no duplicates
+    // On /docs/core (package route), Getting Started and API Explorer links are visible directly below switcher header
+    const gsLinks = el.querySelectorAll('[data-testid="sidebar-getting-started-link"]');
+    expect(gsLinks.length).toBe(1);
+    const gsLink = gsLinks[0] as HTMLAnchorElement;
+    expect(gsLink.textContent).toContain('Getting Started');
+
     const coreLinks = el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]');
     expect(coreLinks.length).toBe(1);
     const explorerLink = coreLinks[0] as HTMLAnchorElement;
     expect(explorerLink.textContent).toContain('API Explorer');
 
     const explorerWrapper = explorerLink.parentElement as HTMLElement;
+    expect(explorerWrapper).toBe(gsLink.parentElement);
     expect(explorerWrapper.className).toContain('sticky');
     expect(explorerWrapper.className).toContain('top-[57px]');
-    expect(explorerWrapper.className).toContain('h-[52px]');
+    expect(explorerWrapper.className).toContain('h-[84px]');
 
-    // Package quick-filter container is offset below switcher header (57px) + API Explorer row (52px) = 109px
+    // Package quick-filter container is offset below switcher header (57px) + persistent links (84px) = 141px
     const quickFilterInput = el.querySelector(
       '[data-testid="sidebar-quick-filter"]',
     ) as HTMLInputElement;
     const quickFilterStickyContainer = quickFilterInput.closest('.sticky') as HTMLElement;
     expect(quickFilterStickyContainer).toBeTruthy();
-    expect(quickFilterStickyContainer.className).toContain('top-[109px]');
+    expect(quickFilterStickyContainer.className).toContain('top-[141px]');
 
     // Clicking the persistent link closes the mobile sidebar drawer
     fixture.componentInstance.toggleSidebar();
@@ -935,12 +957,27 @@ describe('DocsLayoutComponent', () => {
     await router.navigateByUrl('/docs/core?v=21');
     hostFixture.detectChanges();
 
+    const gsLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="sidebar-getting-started-link"]',
+    ) as HTMLAnchorElement;
+    expect(gsLink).toBeTruthy();
+    expect(gsLink.getAttribute('href')).toBe('/docs/getting-started?v=21');
+    expect(gsLink.getAttribute('aria-current')).toBeNull();
+
     const explorerLink = hostFixture.nativeElement.querySelector(
       '[data-testid="sidebar-api-explorer-link"]',
     ) as HTMLAnchorElement;
     expect(explorerLink).toBeTruthy();
     expect(explorerLink.getAttribute('href')).toBe('/docs/api?v=21');
     expect(explorerLink.getAttribute('aria-current')).toBeNull();
+
+    await router.navigateByUrl('/docs/getting-started?v=21#compatibility');
+    hostFixture.detectChanges();
+    expect(gsLink.getAttribute('aria-current')).toBe('page');
+    const gsSwitcherTrigger = hostFixture.nativeElement.querySelector(
+      '#package-switcher-trigger',
+    ) as HTMLButtonElement;
+    expect(gsSwitcherTrigger.textContent).toContain('Getting Started');
 
     await router.navigateByUrl('/docs/api?v=21');
     hostFixture.detectChanges();

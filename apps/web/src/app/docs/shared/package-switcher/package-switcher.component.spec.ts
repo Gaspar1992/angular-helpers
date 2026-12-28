@@ -15,6 +15,7 @@ describe('PackageSwitcherComponent', () => {
     activeLibrary: LibraryNav | null = DOCS_NAV_LIBRARIES[1],
     initialVersionQueryParams: Record<string, string> | null = null,
     isApiExplorer = false,
+    isGettingStarted = false,
   ): void {
     navigateMock = vi.fn().mockResolvedValue(true);
     versionQueryParamsSignal = signal<Record<string, string> | null>(initialVersionQueryParams);
@@ -34,6 +35,7 @@ describe('PackageSwitcherComponent', () => {
     fixture.componentRef.setInput('libraries', DOCS_NAV_LIBRARIES);
     fixture.componentRef.setInput('activeLibrary', activeLibrary);
     fixture.componentRef.setInput('isApiExplorer', isApiExplorer);
+    fixture.componentRef.setInput('isGettingStarted', isGettingStarted);
     fixture.detectChanges();
   }
 
@@ -64,7 +66,7 @@ describe('PackageSwitcherComponent', () => {
     expect(trigger.textContent).toContain('All Packages');
   });
 
-  it('should open listbox with All Packages, API Explorer, and all nine libraries on click', () => {
+  it('should open listbox with All Packages, Getting Started, API Explorer, and all nine libraries on click', () => {
     setup(DOCS_NAV_LIBRARIES[1]);
 
     const trigger = fixture.nativeElement.querySelector(
@@ -79,13 +81,45 @@ describe('PackageSwitcherComponent', () => {
     const options = Array.from(
       fixture.nativeElement.querySelectorAll('[role="option"]'),
     ) as HTMLLIElement[];
-    expect(options.length).toBe(DOCS_NAV_LIBRARIES.length + 2);
+    expect(options.length).toBe(DOCS_NAV_LIBRARIES.length + 3);
     expect(options[0].textContent).toContain('All Packages');
-    expect(options[1].id).toBe('package-option-api-explorer');
-    expect(options[1].textContent).toContain('API Explorer');
-    expect(options[1].querySelector('app-package-icon svg circle')).toBeTruthy();
-    expect(options[3].getAttribute('aria-selected')).toBe('true');
-    expect(options[3].textContent).toContain('Browser Web APIs');
+    expect(options[1].id).toBe('package-option-getting-started');
+    expect(options[1].textContent).toContain('Getting Started');
+    expect(options[2].id).toBe('package-option-api-explorer');
+    expect(options[2].textContent).toContain('API Explorer');
+    expect(options[2].querySelector('app-package-icon svg circle')).toBeTruthy();
+    expect(options[4].getAttribute('aria-selected')).toBe('true');
+    expect(options[4].textContent).toContain('Browser Web APIs');
+  });
+
+  it('should display Getting Started as active option when isGettingStarted is true and preserve version params on click', () => {
+    setup(null, { v: '21' }, false, true);
+
+    const trigger = fixture.nativeElement.querySelector(
+      'button[role="combobox"]',
+    ) as HTMLButtonElement;
+    expect(trigger.textContent).toContain('Getting Started');
+    expect(trigger.getAttribute('aria-label')).toBe(
+      'Getting Started, switch documentation package',
+    );
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-getting-started');
+
+    const gsOption = fixture.nativeElement.querySelector(
+      '#package-option-getting-started',
+    ) as HTMLLIElement;
+    expect(gsOption.getAttribute('aria-selected')).toBe('true');
+    expect(gsOption.textContent).toContain('✓');
+
+    gsOption.click();
+    fixture.detectChanges();
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/getting-started'], {
+      queryParams: { v: '21' },
+    });
   });
 
   it('should display API Explorer as active option with checkmark when isApiExplorer is true', () => {
@@ -253,14 +287,14 @@ describe('PackageSwitcherComponent', () => {
     fixture.detectChanges();
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
 
-    // Move down to API Explorer and select with Space
+    // Move down to Getting Started and select with Space
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
     fixture.detectChanges();
-    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-api-explorer');
+    expect(trigger.getAttribute('aria-activedescendant')).toBe('package-option-getting-started');
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
     fixture.detectChanges();
 
-    expect(navigateMock).toHaveBeenCalledWith(['/docs/api'], { queryParams: null });
+    expect(navigateMock).toHaveBeenCalledWith(['/docs/getting-started'], { queryParams: null });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 

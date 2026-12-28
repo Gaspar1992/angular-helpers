@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GettingStartedComponent } from './getting-started.component';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
 import { DocsVersionService, AngularVersion } from '../../services/docs-version.service';
+import { GettingStartedSectionService } from '../../services/getting-started-section.service';
 import { PACKAGE_COMPATIBILITY_MATRIX } from '../../config/getting-started.data';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -120,5 +121,122 @@ describe('GettingStartedComponent', () => {
 
     fixture.destroy();
     expect(markdownService.currentPage()).toBeNull();
+  });
+
+  it('updates active pill styling, aria-current="location", and GettingStartedSectionService on pill click', () => {
+    const sectionService = TestBed.inject(GettingStartedSectionService);
+    const el = fixture.nativeElement as HTMLElement;
+    const pills = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="On this page"] a'),
+    );
+
+    expect(pills[0].getAttribute('aria-current')).toBe('location');
+    expect(pills[0].className).toContain('bg-primary/15');
+    expect(pills[1].getAttribute('aria-current')).toBeNull();
+    expect(sectionService.activeSection()).toBe('installation');
+
+    pills[1].click();
+    fixture.detectChanges();
+
+    expect(sectionService.activeSection()).toBe('compatibility');
+    expect(pills[0].getAttribute('aria-current')).toBeNull();
+    expect(pills[0].className).not.toContain('bg-primary/15');
+    expect(pills[1].getAttribute('aria-current')).toBe('location');
+    expect(pills[1].className).toContain('bg-primary/15');
+    expect(sectionService.activeSection()).toBe('compatibility');
+
+    pills[2].click();
+    fixture.detectChanges();
+    expect(pills[2].getAttribute('aria-current')).toBe('location');
+    expect(sectionService.activeSection()).toBe('ssr-zoneless');
+
+    pills[3].click();
+    fixture.detectChanges();
+    expect(pills[3].getAttribute('aria-current')).toBe('location');
+    expect(sectionService.activeSection()).toBe('migration');
+
+    fixture.destroy();
+    expect(sectionService.activeSection()).toBeNull();
+  });
+
+  it('updates active pill and GettingStartedSectionService from IntersectionObserver scrollspy and disconnects on destroy', async () => {
+    const { GettingStartedSectionService } =
+      await import('../../services/getting-started-section.service');
+    const originalIO = globalThis.IntersectionObserver;
+    let observerCallback: IntersectionObserverCallback | null = null;
+    const observeMock = vi.fn();
+    const disconnectMock = vi.fn();
+
+    class MockIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        observerCallback = cb;
+      }
+      observe = observeMock;
+      unobserve = vi.fn();
+      disconnect = disconnectMock;
+      takeRecords = vi.fn().mockReturnValue([]);
+      root = null;
+      rootMargin = '';
+      thresholds = [];
+    }
+
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
+
+    try {
+      const localFixture = TestBed.createComponent(GettingStartedComponent);
+      localFixture.detectChanges();
+
+      const sectionService = TestBed.inject(GettingStartedSectionService);
+      const el = localFixture.nativeElement as HTMLElement;
+      const pills = Array.from(
+        el.querySelectorAll<HTMLAnchorElement>('nav[aria-label="On this page"] a'),
+      );
+
+      expect(observeMock).toHaveBeenCalledTimes(4);
+      expect(observerCallback).toBeTruthy();
+
+      const compatibilityEl = el.querySelector('#compatibility') as HTMLElement;
+      const migrationEl = el.querySelector('#migration') as HTMLElement;
+
+      observerCallback!(
+        [
+          {
+            target: compatibilityEl,
+            isIntersecting: true,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+      localFixture.detectChanges();
+
+      expect(pills[1].getAttribute('aria-current')).toBe('location');
+      expect(pills[1].className).toContain('bg-primary/15');
+      expect(pills[0].getAttribute('aria-current')).toBeNull();
+      expect(sectionService.activeSection()).toBe('compatibility');
+
+      observerCallback!(
+        [
+          {
+            target: compatibilityEl,
+            isIntersecting: false,
+          } as unknown as IntersectionObserverEntry,
+          {
+            target: migrationEl,
+            isIntersecting: true,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+      localFixture.detectChanges();
+
+      expect(pills[3].getAttribute('aria-current')).toBe('location');
+      expect(sectionService.activeSection()).toBe('migration');
+
+      localFixture.destroy();
+      expect(disconnectMock).toHaveBeenCalledOnce();
+    } finally {
+      globalThis.IntersectionObserver = originalIO;
+    }
   });
 });
