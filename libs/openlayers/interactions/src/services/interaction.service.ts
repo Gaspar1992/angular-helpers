@@ -1,12 +1,13 @@
 // OlInteractionService - Main orchestrator for OpenLayers interactions
 
-import { DestroyRef, inject, Injectable, Injector } from '@angular/core';
+import { DestroyRef, inject, Injectable, Injector, runInInjectionContext } from '@angular/core';
 import type OLMap from 'ol/Map';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { SelectConfig, DrawConfig, ModifyConfig } from '../models/interaction.types';
 import { InteractionStateService } from './interaction-state.service';
 import { SelectInteractionService } from './select-interaction.service';
+import { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.service';
 
 interface PendingActivation {
   cancelled: boolean;
@@ -16,6 +17,7 @@ interface LazyInteractionDeps {
   layerService: OlLayerService;
   stateService: InteractionStateService;
   zoneHelper: OlZoneHelper;
+  accessibleBridge?: OlAccessibleInteractionBridge;
 }
 
 function createLazyLoader<T>(load: () => Promise<T>): () => Promise<T> {
@@ -56,6 +58,10 @@ export class OlInteractionService {
   private zoneHelper = inject(OlZoneHelper);
   private injector = inject(Injector);
   private destroyRef = inject(DestroyRef, { optional: true });
+  private injectedBridge = inject(OlAccessibleInteractionBridge, { optional: true });
+  private accessibleBridge: OlAccessibleInteractionBridge =
+    this.injectedBridge ??
+    runInInjectionContext(this.injector, () => new OlAccessibleInteractionBridge());
 
   // Specialized interaction services — Draw and Modify are loaded lazily on demand
   private selectService = inject(SelectInteractionService);
@@ -125,6 +131,7 @@ export class OlInteractionService {
               layerService,
               stateService: this.stateService,
               zoneHelper: this.zoneHelper,
+              accessibleBridge: this.accessibleBridge ?? undefined,
             },
             map,
           );
@@ -149,7 +156,11 @@ export class OlInteractionService {
     }
 
     this.mapService.onReady((map: OLMap) => {
-      this.selectService.createSelectInteraction(id, config, map);
+      if (this.injectedBridge) {
+        this.selectService.createSelectInteraction(id, config, map);
+      } else {
+        this.selectService.createSelectInteraction(id, config, map, this.accessibleBridge);
+      }
     });
 
     return { cleanup: () => this.disableInteraction(id) };

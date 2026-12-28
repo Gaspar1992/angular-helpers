@@ -615,4 +615,35 @@ describe('OlMapComponent', () => {
       expect(mapService.rotation()).toBeCloseTo(0.4, 5);
     });
   });
+
+  describe('keyboard focusability and live region accessibility', () => {
+    it('renders focusable map container without role="application" and attaches a polite status live region', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          ariaLabel: 'City map',
+        },
+      });
+
+      const host = fixture.nativeElement as HTMLElement;
+      const container = host.querySelector<HTMLElement>('.ol-map-container')!;
+      expect(container.getAttribute('tabindex')).toBe('0');
+      expect(container.getAttribute('role')).toBe('region');
+      expect(container.getAttribute('role')).not.toBe('application');
+      expect(container.getAttribute('aria-label')).toBe('City map');
+
+      const hintId = container.getAttribute('aria-describedby');
+      expect(hintId).toBeTruthy();
+      const hintEl = host.querySelector(`#${hintId}`);
+      expect(hintEl?.textContent).toContain('Enter or Space');
+
+      const liveRegion = host.querySelector<HTMLElement>('[data-ol-live-region]');
+      expect(liveRegion).not.toBeNull();
+      expect(liveRegion?.getAttribute('role')).toBe('status');
+      expect(liveRegion?.getAttribute('aria-live')).toBe('polite');
+      expect(liveRegion?.getAttribute('aria-atomic')).toBe('true');
+    });
+  });
 });

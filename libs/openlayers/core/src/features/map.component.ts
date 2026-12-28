@@ -29,10 +29,27 @@ export interface MapClickEvent {
   pixel: Pixel;
 }
 
+let nextMapHintId = 0;
+
 @Component({
   selector: 'ol-map',
   providers: [OlMapService],
-  template: `<div class="ol-map-container" #mapContainer></div>
+  template: `<div
+      class="ol-map-container"
+      #mapContainer
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="ariaLabel()"
+      [attr.aria-describedby]="hintId"
+    ></div>
+    <span class="ol-sr-only" [id]="hintId">{{ keyboardHint() }}</span>
+    <div
+      class="ol-sr-only ol-live-region"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-ol-live-region
+    ></div>
     <ng-content />`,
   styles: [
     `
@@ -46,6 +63,28 @@ export interface MapClickEvent {
         width: 100%;
         height: 100%;
       }
+      .ol-map-container:focus {
+        outline: 3px solid #2563eb;
+        outline-offset: -3px;
+      }
+      .ol-map-container:focus:not(:focus-visible) {
+        outline: none;
+      }
+      .ol-map-container:focus-visible {
+        outline: 3px solid #2563eb;
+        outline-offset: -3px;
+      }
+      .ol-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
     `,
   ],
 })
@@ -54,6 +93,8 @@ export class OlMapComponent {
   private readonly parentMapService = inject(OlMapService, { skipSelf: true, optional: true });
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly hintId = `ol-map-hint-${++nextMapHintId}`;
 
   center: InputSignal<Coordinate> = input<Coordinate>([0, 0]);
   zoom: InputSignal<number> = input<number>(0);
@@ -65,6 +106,10 @@ export class OlMapComponent {
   extent: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
   enableRotation: InputSignal<boolean> = input<boolean>(true);
   useRootService: InputSignal<boolean> = input<boolean>(false);
+  ariaLabel: InputSignal<string> = input<string>('Interactive map');
+  keyboardHint: InputSignal<string> = input<string>(
+    'Use arrow or bracket keys to navigate active map interactions, Enter or Space to activate, and Escape to cancel.',
+  );
 
   private readonly mapReady$ = new Subject<OLMap>();
   readonly mapReady: OutputRef<OLMap> = outputFromObservable(this.mapReady$);

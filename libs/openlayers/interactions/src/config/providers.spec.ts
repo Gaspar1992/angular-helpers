@@ -13,6 +13,7 @@ import { SelectInteractionService } from '../services/select-interaction.service
 import { DrawInteractionService } from '../services/draw-interaction.service';
 import { ModifyInteractionService } from '../services/modify-interaction.service';
 import { MeasurementInteractionService } from '../services/measurement-interaction.service';
+import { OlAccessibleInteractionBridge } from '../services/accessible-interaction-bridge.service';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 
@@ -36,6 +37,9 @@ describe('Interactions Providers', () => {
 
     expect(injector.get(OlInteractionService)).toBeInstanceOf(OlInteractionService);
     expect(injector.get(InteractionStateService)).toBeInstanceOf(InteractionStateService);
+    expect(injector.get(OlAccessibleInteractionBridge)).toBeInstanceOf(
+      OlAccessibleInteractionBridge,
+    );
     expect(injector.get(SelectInteractionService)).toBeInstanceOf(SelectInteractionService);
     expect(injector.get(DrawInteractionService)).toBeInstanceOf(DrawInteractionService);
     expect(injector.get(ModifyInteractionService)).toBeInstanceOf(ModifyInteractionService);

@@ -2,7 +2,7 @@ import { Component, DestroyRef, effect, inject, input, output } from '@angular/c
 import { outputFromObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
-import type { SelectHoverEvent } from '../models/interaction.types';
+import type { AccessibleInteractionConfig, SelectHoverEvent } from '../models/interaction.types';
 
 /**
  * Declarative component to configure an OpenLayers Select Interaction.
@@ -20,6 +20,7 @@ export class OlSelectInteractionComponent {
   multi = input<boolean>();
   hitTolerance = input<number>();
   condition = input<'click' | 'pointerMove'>();
+  accessibility = input<AccessibleInteractionConfig>();
   active = input<boolean>(true);
 
   private selectFiltered$ = this.interactionService.select$.pipe(
@@ -46,6 +47,7 @@ export class OlSelectInteractionComponent {
           multi: this.multi(),
           hitTolerance: this.hitTolerance(),
           condition: this.condition(),
+          accessibility: this.accessibility(),
         });
       } else {
         this.interactionService.disableInteraction(this.id());

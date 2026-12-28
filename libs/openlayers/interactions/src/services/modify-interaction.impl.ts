@@ -9,11 +9,13 @@ import type { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { ModifyConfig, ModifyEvent } from '../models/interaction.types';
 import type { ManagedInteraction } from './types';
 import type { InteractionStateService } from './interaction-state.service';
+import type { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.service';
 
 export interface ModifyInteractionDeps {
   layerService: OlLayerService;
   stateService: InteractionStateService;
   zoneHelper: OlZoneHelper;
+  accessibleBridge?: OlAccessibleInteractionBridge;
 }
 
 export function createModifyInteractionImpl(
@@ -62,12 +64,15 @@ export function createModifyInteractionImpl(
     map.addInteraction(modify);
     map.addInteraction(snap);
 
+    const detachBridge = deps.accessibleBridge?.attachModify(id, map, source, config);
+
     const managed: ManagedInteraction = {
       id,
       type: 'modify',
       olInteraction: modify,
       config,
       cleanup: () => {
+        detachBridge?.();
         map.removeInteraction(modify);
         map.removeInteraction(snap);
         modify.dispose();

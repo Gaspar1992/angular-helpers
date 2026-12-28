@@ -2,6 +2,7 @@ import { Component, DestroyRef, effect, inject, input } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
+import type { AccessibleInteractionConfig, DrawConfig } from '../models/interaction.types';
 
 /**
  * Declarative component to configure an OpenLayers Draw Interaction.
@@ -15,10 +16,11 @@ export class OlDrawInteractionComponent {
   private destroyRef = inject(DestroyRef);
 
   id = input.required<string>();
-  type = input.required<'Point' | 'LineString' | 'Polygon' | 'Circle'>();
+  type = input.required<DrawConfig['type']>();
   source = input<string>();
   freehand = input<boolean>();
   snapTolerance = input<number>();
+  accessibility = input<AccessibleInteractionConfig>();
   active = input<boolean>(true);
 
   private drawStartFiltered$ = this.interactionService.drawStart$.pipe(
@@ -40,6 +42,7 @@ export class OlDrawInteractionComponent {
           source: this.source(),
           freehand: this.freehand(),
           snapTolerance: this.snapTolerance(),
+          accessibility: this.accessibility(),
         });
       } else {
         this.interactionService.disableInteraction(this.id());
