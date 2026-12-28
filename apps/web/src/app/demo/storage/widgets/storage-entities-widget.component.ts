@@ -1,4 +1,14 @@
-import { afterNextRender, Component, computed, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  type OnInit,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { disabled, form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -302,23 +312,37 @@ export class StorageEntitiesState {
     </app-demo-card>
   `,
 })
-export class StorageEntitiesWidgetComponent {
+export class StorageEntitiesWidgetComponent implements OnInit {
   protected readonly demo = STORAGE_SNIPPETS.entities;
+  private readonly injector = inject(Injector);
 
   readonly state = input<StorageEntitiesState | undefined>(undefined);
   readonly showInlineList = input<boolean>(true);
 
-  private readonly fallbackState = new StorageEntitiesState();
+  private fallbackState: StorageEntitiesState | null = null;
 
   constructor() {
     afterNextRender(() => {
       if (!this.state()) {
-        this.fallbackState.generateNewTaskId();
+        this.getFallbackState().generateNewTaskId();
       }
     });
   }
 
+  ngOnInit(): void {
+    if (!this.state()) {
+      this.getFallbackState();
+    }
+  }
+
+  private getFallbackState(): StorageEntitiesState {
+    if (!this.fallbackState) {
+      this.fallbackState = runInInjectionContext(this.injector, () => new StorageEntitiesState());
+    }
+    return this.fallbackState;
+  }
+
   protected current(): StorageEntitiesState {
-    return this.state() ?? this.fallbackState;
+    return this.state() ?? this.getFallbackState();
   }
 }

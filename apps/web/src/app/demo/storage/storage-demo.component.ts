@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  PLATFORM_ID,
   signal,
   computed,
   inject,
@@ -11,7 +12,7 @@ import {
   effect,
   viewChild,
 } from '@angular/core';
-import { JsonPipe } from '@angular/common';
+import { isPlatformBrowser, JsonPipe } from '@angular/common';
 import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
@@ -22,6 +23,7 @@ import { createAsyncAction } from '../shared/demo-async-action';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { startFpsTracker } from './storage-fps-tracker';
 import { storageWorkerFactory } from './storage-worker.factory';
 import {
   StorageCryptoState,
@@ -134,6 +136,7 @@ export class StorageDemoComponent implements OnDestroy {
   // Dependency Injections
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly deepLink = inject(DemoDeepLinkService);
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly localTransport = inject(LocalStorageTransport);
@@ -194,10 +197,7 @@ export class StorageDemoComponent implements OnDestroy {
 
   // Fluency Tracker Signals
   protected readonly fps = signal(60);
-  private lastTime = typeof performance !== 'undefined' ? performance.now() : 0;
-  private frames = 0;
-  private animFrameId: number | null = null;
-  private syncSubscription?: () => void;
+  private stopFpsTracker: (() => void) | null = null;
 
   constructor() {
     this.deepLink.connect({
@@ -212,22 +212,11 @@ export class StorageDemoComponent implements OnDestroy {
     });
 
     afterNextRender(() => {
-      this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: unknown) => {
-        if (
-          newValue &&
-          typeof newValue === 'object' &&
-          'name' in newValue &&
-          'role' in newValue &&
-          'avatarColor' in newValue
-        ) {
-          const profile = newValue as { name: string; role: string; avatarColor: string };
-          this.syncState.activeProfile.set(profile);
-          this.syncState.profileModel.set(profile);
-          this.triggerToast(`Profile for "${profile.name}" synced in the background.`);
-        }
-      });
+      this.syncState.connectSync();
 
-      this.runFpsTracker();
+      if (this.isBrowser) {
+        this.stopFpsTracker = startFpsTracker((value) => this.fps.set(value));
+      }
       void this.syncState.loadInitialProfile();
       this.entitiesState.generateNewTaskId();
       void this.readDirectEntries();
@@ -244,33 +233,16 @@ export class StorageDemoComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.syncState.destroy();
     this.toonState.destroy();
     this.benchmarkState.destroy();
-    if (this.animFrameId !== null) {
-      cancelAnimationFrame(this.animFrameId);
+    if (this.stopFpsTracker) {
+      this.stopFpsTracker();
+      this.stopFpsTracker = null;
     }
     if (this.toastTimeout !== null) {
       clearTimeout(this.toastTimeout);
     }
-    if (this.syncSubscription) {
-      this.syncSubscription();
-    }
-  }
-
-  private runFpsTracker(): void {
-    if (typeof requestAnimationFrame === 'undefined' || typeof performance === 'undefined') return;
-
-    const tick = () => {
-      this.frames++;
-      const now = performance.now();
-      if (now >= this.lastTime + 1000) {
-        this.fps.set(Math.round((this.frames * 1000) / (now - this.lastTime)));
-        this.frames = 0;
-        this.lastTime = now;
-      }
-      this.animFrameId = requestAnimationFrame(tick);
-    };
-    this.animFrameId = requestAnimationFrame(tick);
   }
 
   private triggerToast(message: string): void {
