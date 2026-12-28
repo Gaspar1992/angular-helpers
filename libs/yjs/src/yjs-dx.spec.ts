@@ -1,4 +1,3 @@
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import { YjsDocService, provideYjsDoc, YJS_DOC } from './public-api';
@@ -9,9 +8,7 @@ describe('Yjs DX (T2)', () => {
   });
 
   it('YjsDocService manages named multi-docs and cleans them up', () => {
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection()],
-    });
+    TestBed.configureTestingModule({});
 
     const service = TestBed.inject(YjsDocService);
     const roomA = service.getDoc('room-a');
@@ -29,7 +26,7 @@ describe('Yjs DX (T2)', () => {
 
   it('provideYjsDoc injects a named Y.Doc via YJS_DOC token', () => {
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideYjsDoc('collab-room')],
+      providers: [provideYjsDoc('collab-room')],
     });
 
     const service = TestBed.inject(YjsDocService);
