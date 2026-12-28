@@ -4439,4 +4439,202 @@ export class PermissionBadgeComponent {
   readonly geoPermission = injectPermissionState('geolocation');
 }`,
   },
+  {
+    id: 'inject-key-stroke',
+    name: 'injectKeyStroke',
+    apiName: 'injectKeyStroke',
+    description:
+      'Listens for matching keyboard events on `window` or a custom target with optional repeat deduplication (`dedupe`), editable-element filtering (`ignoreInputs`), and `Pausable` lifecycle controls.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Accepts a single KeyboardEvent.key string, an array of key strings, a predicate function (event) => boolean, or true to match any key.',
+      'Pass { dedupe: true } to ignore repeated keydown events while held, and { ignoreInputs: true } to skip events from input, textarea, select, or contenteditable targets.',
+      'SSR-safe: returns an inert Pausable handle on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectKeyStroke',
+        signature:
+          'injectKeyStroke(key: KeyFilter, handler: (event: KeyboardEvent) => void, options?: KeyStrokeOptions): KeyStrokeRef',
+        description:
+          'Registers a keyboard listener for matching keys and returns a Pausable lifecycle handle (isActive, pause, resume, stop).',
+        returns: 'KeyStrokeRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectKeyStroke',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'KeyStrokeRef',
+      description:
+        'Signal-friendly keyboard shortcut listener with repeat deduplication, input filtering, and Pausable controls.',
+      fields: [
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description:
+            'Lifecycle controls for pausing, resuming, or stopping the keyboard listener.',
+        },
+      ],
+      example: `injectKeyStroke('Escape', () => closeModal(), { dedupe: true });`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { injectKeyStroke } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-shortcut-demo',
+  template: \`
+    <p>Search modal: {{ open() ? 'Open' : 'Closed' }}</p>
+  \`,
+})
+export class ShortcutDemoComponent {
+  readonly open = signal(false);
+
+  constructor() {
+    injectKeyStroke(
+      (event) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k',
+      (event) => {
+        event.preventDefault();
+        this.open.update((v) => !v);
+      },
+      { dedupe: true },
+    );
+  }
+}`,
+  },
+  {
+    id: 'inject-magic-keys',
+    name: 'injectMagicKeys',
+    apiName: 'injectMagicKeys',
+    description:
+      'Tracks pressed keyboard keys and multi-key chords reactively via a Proxy-backed map of cached `Signal<boolean>` entries and a `current: Signal<ReadonlySet<string>>` with alias normalization and `Pausable` controls.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Normalizes common aliases (ctrl -> control, cmd/command -> meta, opt/option -> alt, esc -> escape, space -> " ") and supports custom aliasMap overrides.',
+      'Handles macOS Meta keyup quirks for non-modifier keys and resets active keys automatically on window blur and focus.',
+      'SSR-safe: returns inert signals and no-op Pausable controls on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectMagicKeys',
+        signature: 'injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef',
+        description:
+          'Returns a Proxy-backed MagicKeysRef where any key or chord property (e.g. keys["ctrl_k"], keys["meta_k"], keys["escape"]) resolves to a cached Signal<boolean>.',
+        returns: 'MagicKeysRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectMagicKeys',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'MagicKeysRef',
+      description:
+        'Proxy-backed reactive keyboard state and multi-key chord signals with alias normalization and Pausable controls.',
+      fields: [
+        {
+          name: 'current',
+          type: 'Signal<ReadonlySet<string>>',
+          description:
+            'Readonly signal containing the set of currently pressed normalized key names.',
+        },
+        {
+          name: '[chord]',
+          type: 'Signal<boolean>',
+          description:
+            'Dynamic cached Signal<boolean> for any key or chord property (e.g. keys["ctrl_k"], keys["shift_ctrl_a"]).',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Lifecycle controls for pausing, resuming, or stopping keyboard tracking.',
+        },
+      ],
+      example: `const keys = injectMagicKeys({ ignoreInputs: true });`,
+    },
+    example: `import { Component, computed } from '@angular/core';
+import { injectMagicKeys } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-command-palette-hint',
+  template: \`
+    <p>Command+K pressed: {{ isCommandK() }}</p>
+    <p>Active keys: {{ activeKeyList() }}</p>
+  \`,
+})
+export class CommandPaletteHintComponent {
+  readonly keys = injectMagicKeys({ ignoreInputs: true });
+  readonly isCommandK = computed(() => this.keys['meta_k']() || this.keys['ctrl_k']());
+  readonly activeKeyList = computed(() => Array.from(this.keys.current()).join(' + '));
+}`,
+  },
+  {
+    id: 'inject-key-modifier',
+    name: 'injectKeyModifier',
+    apiName: 'injectKeyModifier',
+    description:
+      'Tracks the active state of a standard DOM modifier key (`Shift`, `Control`, `Alt`, `Meta`, `CapsLock`, etc.) using `getModifierState()` across keyboard, pointer, and window `blur` events.',
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Queries event.getModifierState(modifier) on keydown, keyup, and mousedown by default, resetting to false on window blur.',
+      'Pass { controls: true } to receive a KeyModifierRef with value: Signal<boolean> and Pausable lifecycle controls.',
+      'SSR-safe: returns an inert Signal<boolean> (or inert KeyModifierRef) on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectKeyModifier',
+        signature:
+          'injectKeyModifier(modifier: KeyModifier, options?: KeyModifierOptions): Signal<boolean> | KeyModifierRef',
+        description:
+          'Returns a reactive Signal<boolean> indicating whether the specified modifier key is active, or a KeyModifierRef when controls: true.',
+        returns: 'Signal<boolean> | KeyModifierRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectKeyModifier',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'Signal<boolean> | KeyModifierRef',
+      description:
+        'Reactive modifier key state signal (Shift, Control, Alt, Meta, CapsLock) with optional Pausable controls.',
+      fields: [
+        {
+          name: 'value',
+          type: 'Signal<boolean>',
+          description: 'Present when controls: true; indicates whether the modifier key is active.',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Present when controls: true; lifecycle controls for modifier tracking.',
+        },
+      ],
+      example: `const capsLock = injectKeyModifier('CapsLock');`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectKeyModifier } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-password-hint',
+  template: \`
+    @if (capsLock()) {
+      <p role="status">Caps Lock is on</p>
+    }
+  \`,
+})
+export class PasswordHintComponent {
+  readonly capsLock = injectKeyModifier('CapsLock');
+}`,
+  },
 ];

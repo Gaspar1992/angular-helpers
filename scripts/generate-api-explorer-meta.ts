@@ -30,6 +30,7 @@ export interface ApiExplorerDocMeta {
   readonly fnName: string | null;
   readonly apiName: string | null;
   readonly ssrSupport: SsrSupport | null;
+  readonly importPath: string;
 }
 
 export const API_EXPLORER_META_REL_PATH =
@@ -68,6 +69,7 @@ export function buildApiExplorerMeta(): ApiExplorerDocMeta[] {
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
         ssrSupport: doc.ssrSupport ?? null,
+        importPath: doc.importPath,
       });
     }
   }
@@ -86,6 +88,7 @@ function renderApiExplorerMetaModule(entries: readonly ApiExplorerDocMeta[]): st
     '  readonly fnName: string | null;',
     '  readonly apiName: string | null;',
     "  readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;",
+    '  readonly importPath: string;',
     '}',
     '',
     `export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = ${JSON.stringify(entries, null, 2)};`,

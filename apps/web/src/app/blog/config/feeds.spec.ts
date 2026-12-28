@@ -65,6 +65,7 @@ interface FeedsModule {
   parseDocsRoutes: (sourceCode: string) => { overviewRoutes: string[]; detailRoutes: string[] };
   resolvePostImage: (post: unknown, publicDir?: string) => ResolvedPostImage;
   toRfc3339Date: (isoDate: string) => string;
+  parseServerPrerenderRoutes: (sourceCode: string) => string[];
 }
 
 let feeds: FeedsModule;
@@ -182,6 +183,10 @@ describe('generate-feeds.mjs', () => {
       );
     }
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs</loc>');
+    expect(xml).toContain(
+      '<loc>https://gaspar1992.github.io/angular-helpers/docs/getting-started</loc>',
+    );
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs/api</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/blog</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/demo</loc>');
 
@@ -199,8 +204,20 @@ describe('generate-feeds.mjs', () => {
       expect(xml).toContain(`<loc>https://gaspar1992.github.io/angular-helpers${route}</loc>`);
     }
 
+    expect(xml).not.toContain('/404</loc>');
     expect(xml).not.toContain('/demo/browser-web-apis');
     expect(xml).not.toContain('/demo/library-services');
+
+    const serverRoutesSource = readFileSync(
+      resolve(process.cwd(), 'apps/web/src/app/app.routes.server.ts'),
+      'utf8',
+    );
+    const parsedStaticRoutes = feeds.parseServerPrerenderRoutes(serverRoutesSource);
+    expect(parsedStaticRoutes).toContain('/docs/getting-started');
+    expect(parsedStaticRoutes).toContain('/docs/api');
+    expect(parsedStaticRoutes).not.toContain('/404');
+    expect(parsedStaticRoutes).not.toContain('/demo/library-services');
+    expect(parsedStaticRoutes).not.toContain('/demo/browser-web-apis');
 
     const xmlWithoutDemoRoutes = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes);
     expect(xmlWithoutDemoRoutes).toContain(
@@ -290,6 +307,9 @@ describe('generate-feeds.mjs', () => {
 
     expect(rss).toContain(
       '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">',
+    );
+    expect(rss).toContain(
+      '<description>Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.</description>',
     );
     expect(rss).toContain(
       '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />',

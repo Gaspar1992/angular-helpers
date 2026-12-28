@@ -177,9 +177,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'BREAKPOINTS_MATERIAL',
     'injectPreferredColorScheme',
     'injectReducedMotion',
-    'injectKeyStroke',
-    'injectMagicKeys',
-    'injectKeyModifier',
     'injectFullscreen',
     'injectNotifications',
     'injectWebShare',
@@ -217,9 +214,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectDocumentTitle',
     'injectMousePosition',
     'injectWindowScroll',
-    'injectKeyStroke',
-    'injectMagicKeys',
-    'injectKeyModifier',
   ]),
   'browser-web-apis/hardware': new Set(['injectBluetooth', 'injectSerial', 'injectHid']),
   'browser-web-apis/media': new Set([
@@ -953,7 +947,8 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
       if (
         actual.description !== expected.description ||
         actual.fnName !== expected.fnName ||
-        actual.apiName !== expected.apiName
+        actual.apiName !== expected.apiName ||
+        actual.importPath !== expected.importPath
       ) {
         assert(
           false,
