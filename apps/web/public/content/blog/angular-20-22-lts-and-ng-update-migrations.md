@@ -3,6 +3,7 @@ title: 'Angular 20-22 LTS Compatibility and Automated ng-update Migrations'
 publishedAt: '2026-12-24'
 tags: ['schematics', 'angular', 'lts', 'migration', 'ng-update', 'cli']
 package: 'schematics'
+spotlightImage: 'schematics-lts-migrations'
 excerpt: 'Every @angular-helpers/* package now supports Angular 20, 21, and 22 LTS with CI-verified compatibility matrices and ng-update migration manifests via @angular-helpers/schematics.'
 ---
 

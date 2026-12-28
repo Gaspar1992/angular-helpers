@@ -58,6 +58,7 @@ junit.xml
 
 # Vitest
 .vitest/
+.vitest-reports/
 
 # Angular build
 .angular/

@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
+import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import {
   DEFAULT_BLOG_MIN_PUBLISHED_AT,
   collectBlogSnippets,
@@ -264,61 +265,19 @@ export function loadPackageRoutes(repoRoot = process.cwd()) {
   return routesByPackage;
 }
 
-function parseBlogFrontmatter(raw) {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
-  if (!match) {
-    return { hasFrontmatter: false, tags: [], package: undefined };
-  }
+function normalizeImageAssetPath(image) {
+  return String(image ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '');
+}
 
-  const lines = match[1].split(/\r?\n/);
-  let tags = [];
-  let pkg;
-
-  for (let idx = 0; idx < lines.length; idx += 1) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim();
-
-    if (key === 'tags') {
-      if (value === '') {
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines = [];
-          while (idx + 1 < lines.length) {
-            idx += 1;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          tags = bracketLines
-            .join(' ')
-            .replace(/^\[|\]$/g, '')
-            .split(',')
-            .map((t) => stripQuotes(t))
-            .filter(Boolean);
-        } else {
-          const listTags = [];
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx += 1;
-            const tag = stripQuotes(lines[idx].replace(/^\s*-\s+/, ''));
-            if (tag) listTags.push(tag);
-          }
-          tags = listTags;
-        }
-      } else {
-        tags = value
-          .replace(/^\[|\]$/g, '')
-          .split(',')
-          .map((t) => stripQuotes(t))
-          .filter(Boolean);
-      }
-    } else if (key === 'package') {
-      pkg = stripQuotes(value);
-    }
-  }
-
-  return { hasFrontmatter: true, tags, package: pkg };
+function normalizeSpotlightSlug(spotlightImage) {
+  return String(spotlightImage ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\/?assets\/social\/spotlights\//, '')
+    .replace(/\.png$/, '');
 }
 
 function resolveBlogPostPackage(frontmatter) {
@@ -656,7 +615,7 @@ function validateDraftFile({
   }
 
   if (frontmatter.image) {
-    const normalizedImage = String(frontmatter.image).replace(/\\/g, '/').replace(/^\.\//, '');
+    const normalizedImage = normalizeImageAssetPath(frontmatter.image);
     if (
       !normalizedImage.startsWith(SPOTLIGHTS_DIR_PREFIX) ||
       !normalizedImage.endsWith('.png') ||
@@ -669,6 +628,28 @@ function validateDraftFile({
       const resolvedImagePath = path.resolve(repoRoot, normalizedImage);
       if (!fs.existsSync(resolvedImagePath)) {
         errors.push(`${filePath}: image asset not found at "${normalizedImage}"`);
+      }
+
+      if (frontmatter.target_url) {
+        const siteInfo = extractNormalizedSitePath(String(frontmatter.target_url));
+        const blogMatch = siteInfo?.isSiteUrl
+          ? siteInfo.routePath?.match(/^\/blog\/([a-z0-9-]+)$/)
+          : null;
+        if (blogMatch) {
+          const blogPostPath = path.join(blogDir, `${blogMatch[1]}.md`);
+          if (fs.existsSync(blogPostPath)) {
+            const blogFrontmatter = parseBlogFrontmatter(fs.readFileSync(blogPostPath, 'utf8'));
+            if (blogFrontmatter.spotlightImage) {
+              const expectedSpotlightSlug = normalizeSpotlightSlug(blogFrontmatter.spotlightImage);
+              const expectedImage = `${SPOTLIGHTS_DIR_PREFIX}${expectedSpotlightSlug}.png`;
+              if (normalizedImage !== expectedImage) {
+                errors.push(
+                  `${filePath}: image "${normalizedImage}" does not match target blog post "/blog/${blogMatch[1]}" spotlightImage "${expectedSpotlightSlug}" (expected "${expectedImage}")`,
+                );
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -905,6 +886,34 @@ export function discoverSecondaryEntryPoints({
   return Array.from(discovered).sort();
 }
 
+function resolveTargetPackages(targetPackage) {
+  if (targetPackage === 'all') {
+    return {
+      valid: true,
+      isAll: true,
+      packages: PUBLISHED_PACKAGES,
+      set: new Set(PUBLISHED_PACKAGES),
+    };
+  }
+
+  const packages = String(targetPackage ?? '')
+    .split(',')
+    .map((pkg) => pkg.trim())
+    .filter(Boolean);
+
+  if (packages.length === 0 || packages.some((pkg) => !PUBLISHED_PACKAGES.includes(pkg))) {
+    return { valid: false, isAll: false, packages: [], set: new Set() };
+  }
+
+  const uniquePackages = Array.from(new Set(packages));
+  return {
+    valid: true,
+    isAll: false,
+    packages: uniquePackages,
+    set: new Set(uniquePackages),
+  };
+}
+
 /**
  * Scans `libs/<pkg>/<subpath>/ng-package.json` across `packages` to discover all
  * non-experimental secondary entry points (`<pkg>/<subpath>`), explicitly
@@ -980,7 +989,8 @@ export function validateContentBank({
 
   const emptyCoverage = { total: 0, dedicated: [], mentioned: [], uncovered: [] };
 
-  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+  const targetPackages = resolveTargetPackages(targetPackage);
+  if (!targetPackages.valid) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
@@ -1090,6 +1100,15 @@ export function validateContentBank({
             );
           }
         }
+        if (enMeta.image && esMeta.image) {
+          const enImage = normalizeImageAssetPath(enMeta.image);
+          const esImage = normalizeImageAssetPath(esMeta.image);
+          if (enImage !== esImage) {
+            errors.push(
+              `${releaseDir}: Image mismatch between en.md ("${enImage}") and es.md ("${esImage}")`,
+            );
+          }
+        }
       }
 
       checkedPairs += 1;
@@ -1139,11 +1158,13 @@ export function validateContentBank({
     uncovered: uncoveredList,
   };
 
-  if (targetPackage !== 'all') {
-    if (!coveredPackages.has(targetPackage)) {
-      errors.push(
-        `Target package "${targetPackage}" has no valid bilingual LinkedIn draft pair in ${rootDir}`,
-      );
+  if (!targetPackages.isAll) {
+    for (const pkg of targetPackages.packages) {
+      if (!coveredPackages.has(pkg)) {
+        errors.push(
+          `Target package "${pkg}" has no valid bilingual LinkedIn draft pair in ${rootDir}`,
+        );
+      }
     }
   } else if (requireAllPackages) {
     for (const pkg of PUBLISHED_PACKAGES) {
@@ -1276,6 +1297,10 @@ async function fetchNpmManifest({
  * Verifies live npm registry parity for all `status: ready` and `status: published`
  * LinkedIn drafts: confirms each promoted package version exists on npm and that
  * every imported `@angular-helpers/*` subpath is present in the published manifest `exports`.
+ *
+ * When `publishedOnly` is true, drafts whose semver matches an unpublished local
+ * `libs/<pkg>/package.json` version (HTTP 404 on npm) are skipped, while all
+ * already-published or historical versions are strictly verified against npm.
  */
 export async function validateNpmRegistryParity({
   rootDir = path.resolve('docs/social/linkedin'),
@@ -1285,19 +1310,22 @@ export async function validateNpmRegistryParity({
   fetchImpl = globalThis.fetch,
   retries = 0,
   retryDelayMs = 3000,
+  publishedOnly = false,
 } = {}) {
   const errors = [];
+  let skippedUnpublishedDrafts = 0;
 
-  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+  const targetPackages = resolveTargetPackages(targetPackage);
+  if (!targetPackages.valid) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, checkedManifests: 0, skippedUnpublishedDrafts };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, checkedManifests: 0, skippedUnpublishedDrafts };
   }
 
   const localManifests = loadLocalPackageManifests(libsDir);
@@ -1324,7 +1352,7 @@ export async function validateNpmRegistryParity({
   const pkgEntries = fs
     .readdirSync(rootDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && PUBLISHED_PACKAGES.includes(entry.name))
-    .filter((entry) => targetPackage === 'all' || entry.name === targetPackage);
+    .filter((entry) => targetPackages.isAll || targetPackages.set.has(entry.name));
 
   for (const pkgEntry of pkgEntries) {
     const pkgName = pkgEntry.name;
@@ -1353,8 +1381,13 @@ export async function validateNpmRegistryParity({
           continue;
         }
 
+        const localVersion = localManifests.get(pkgName)?.version ?? null;
         const ownResult = await getManifest(pkgName, releaseVersion);
         if (!ownResult.ok) {
+          if (publishedOnly && ownResult.status === 404 && localVersion === releaseVersion) {
+            skippedUnpublishedDrafts += 1;
+            continue;
+          }
           errors.push(
             `${filePath}: Promoted version "@angular-helpers/${pkgName}@${releaseVersion}" is not published on npm (${ownResult.error})`,
           );
@@ -1376,9 +1409,17 @@ export async function validateNpmRegistryParity({
               );
             }
           } else {
-            const otherVersion = localManifests.get(importedPkg)?.version ?? 'latest';
+            const otherLocalVersion = localManifests.get(importedPkg)?.version ?? null;
+            const otherVersion = otherLocalVersion ?? 'latest';
             const otherResult = await getManifest(importedPkg, otherVersion);
             if (!otherResult.ok) {
+              if (
+                publishedOnly &&
+                otherResult.status === 404 &&
+                otherLocalVersion === otherVersion
+              ) {
+                continue;
+              }
               errors.push(
                 `${filePath}: Imported package "@angular-helpers/${importedPkg}@${otherVersion}" is not published on npm (${otherResult.error})`,
               );
@@ -1400,6 +1441,7 @@ export async function validateNpmRegistryParity({
     valid: errors.length === 0,
     errors,
     checkedManifests: manifestCache.size,
+    skippedUnpublishedDrafts,
   };
 }
 
@@ -1412,6 +1454,7 @@ function parseCliArgs(argv) {
     includeBlogs: true,
     includePackageReadmes: true,
     checkNpm: false,
+    checkNpmPublished: false,
     npmRetries: 0,
     registryUrl: DEFAULT_NPM_REGISTRY_URL,
   };
@@ -1432,6 +1475,8 @@ function parseCliArgs(argv) {
       args.includePackageReadmes = false;
     } else if (token === '--check-npm') {
       args.checkNpm = true;
+    } else if (token === '--check-npm-published') {
+      args.checkNpmPublished = true;
     } else if (token === '--npm-retries' && argv[i + 1]) {
       const parsed = Number.parseInt(argv[i + 1], 10);
       args.npmRetries = Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
@@ -1453,20 +1498,30 @@ if (isDirectExecution) {
   const result = validateContentBank(options);
   const allErrors = [...result.errors];
   let checkedManifests = 0;
+  let skippedUnpublishedDrafts = 0;
+  const shouldCheckNpm = options.checkNpm || options.checkNpmPublished;
 
-  if (options.checkNpm) {
+  if (shouldCheckNpm) {
     const npmResult = await validateNpmRegistryParity({
       rootDir: options.rootDir,
       targetPackage: options.targetPackage,
       registryUrl: options.registryUrl,
       retries: options.npmRetries,
+      publishedOnly: !options.checkNpm && options.checkNpmPublished,
     });
     allErrors.push(...npmResult.errors);
     checkedManifests = npmResult.checkedManifests;
+    skippedUnpublishedDrafts = npmResult.skippedUnpublishedDrafts;
   }
 
   if (allErrors.length === 0) {
-    const npmSummary = options.checkNpm ? `, ${checkedManifests} npm manifests verified` : '';
+    const skippedSummary =
+      skippedUnpublishedDrafts > 0
+        ? `, ${skippedUnpublishedDrafts} unpublished local draft(s) skipped`
+        : '';
+    const npmSummary = shouldCheckNpm
+      ? `, ${checkedManifests} npm manifests verified${skippedSummary}`
+      : '';
     console.log(
       `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
     );

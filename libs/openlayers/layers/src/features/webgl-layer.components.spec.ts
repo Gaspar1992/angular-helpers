@@ -6,7 +6,6 @@ import {
   EnvironmentInjector,
   createComponent,
   createEnvironmentInjector,
-  provideZonelessChangeDetection,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 
@@ -38,9 +37,7 @@ const ensureRootInjector = async (): Promise<EnvironmentInjector> => {
   if (rootInjector) return rootInjector;
   const host = document.createElement('ol-webgl-test-root');
   document.body.appendChild(host);
-  const appRef = await bootstrapApplication(RootComponent, {
-    providers: [provideZonelessChangeDetection()],
-  });
+  const appRef = await bootstrapApplication(RootComponent);
   rootInjector = appRef.injector as EnvironmentInjector;
   return rootInjector;
 };

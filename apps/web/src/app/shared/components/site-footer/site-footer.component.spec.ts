@@ -25,11 +25,25 @@ describe('SiteFooterComponent', () => {
       'Docs',
       'Demo',
       'Blog',
+      'Español',
+      'README.es.md ↗',
       'GitHub ↗',
       'LinkedIn ↗',
       'RSS ↗',
       'Report Issue ↗',
     ]);
+
+    const esLink = links.find((a) => a.textContent?.trim() === 'Español');
+    expect(esLink?.getAttribute('href')).toBe('/es');
+    expect(esLink?.getAttribute('hreflang')).toBe('es');
+
+    const readmeEsLink = links.find((a) => a.textContent?.includes('README.es.md'));
+    expect(readmeEsLink?.getAttribute('href')).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md',
+    );
+    expect(readmeEsLink?.getAttribute('target')).toBe('_blank');
+    expect(readmeEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(readmeEsLink?.getAttribute('hreflang')).toBe('es');
 
     const githubLink = links.find((a) => a.textContent?.includes('GitHub'));
     expect(githubLink?.getAttribute('href')).toBe('https://github.com/Gaspar1992/angular-helpers');
