@@ -271,7 +271,6 @@ describe('createBuiltInPromptProvider', () => {
 
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        systemPrompt: 'System instructions',
         initialPrompts: [
           { role: 'system', content: 'System instructions' },
           { role: 'user', content: 'Hello' },
@@ -282,6 +281,7 @@ describe('createBuiltInPromptProvider', () => {
         expectedOutputs,
       }),
     );
+    expect(createSpy.mock.calls[0]?.[0]).not.toHaveProperty('systemPrompt');
 
     // Does not duplicate leading system message when initialPrompts already starts with one.
     await provider.createSession({
@@ -465,5 +465,84 @@ describe('createBuiltInPromptProvider', () => {
     expect(session.append).toBeUndefined();
     expect(session.onContextOverflow).toBeUndefined();
     expect(session.clone).toBeUndefined();
+  });
+
+  it('forwards responseConstraint and AbortSignal in promptStructuredStreaming and yields partial objects', async () => {
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      yield '{"title":"Ang';
+      yield 'ular","count":2';
+      yield '2}';
+    });
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn(),
+      promptStreaming: promptStreamingSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' }, count: { type: 'number' } },
+      required: ['title'],
+    } as const;
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+    const controller = new AbortController();
+
+    const results: unknown[] = [];
+    if (session.promptStructuredStreaming) {
+      for await (const item of session.promptStructuredStreaming('Extract', schema, {
+        signal: controller.signal,
+      })) {
+        results.push(item);
+      }
+    }
+
+    expect(promptStreamingSpy).toHaveBeenCalledWith('Extract', {
+      responseConstraint: schema,
+      signal: controller.signal,
+    });
+    expect(results).toEqual([
+      { title: 'Ang' },
+      { title: 'Angular', count: 2 },
+      { title: 'Angular', count: 22 },
+    ]);
+  });
+
+  it('falls back to native prompt in promptStructuredStreaming when native promptStreaming is absent', async () => {
+    const promptSpy = vi.fn().mockResolvedValue('{"title":"Fallback","count":1}');
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: promptSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const schema = { type: 'object', properties: { title: { type: 'string' } } } as const;
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+    const controller = new AbortController();
+
+    const results: unknown[] = [];
+    if (session.promptStructuredStreaming) {
+      for await (const item of session.promptStructuredStreaming('Extract', schema, {
+        signal: controller.signal,
+      })) {
+        results.push(item);
+      }
+    }
+
+    expect(promptSpy).toHaveBeenCalledWith('Extract', {
+      responseConstraint: schema,
+      signal: controller.signal,
+    });
+    expect(results).toEqual([{ title: 'Fallback', count: 1 }]);
   });
 });

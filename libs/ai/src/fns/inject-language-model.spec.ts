@@ -1,6 +1,6 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { AiProvider, AiSession, AnyAiToolDescriptor } from '../models/ai.types';
 import {
   provideAi,
@@ -517,5 +517,31 @@ describe('injectLanguageModel', () => {
     const answer = await lm.prompt('How many WIDGET-1 left?');
     expect(answer).toBe('Stock: 42');
     expect(registeredNativeTools).toHaveLength(1);
+  });
+
+  it('infers promptStructured return type from a const JSON Schema without a manual generic', async () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        summary: { type: 'string' },
+        score: { type: 'number' },
+      },
+      required: ['summary'],
+    } as const;
+
+    const session = makeMockSession({
+      promptStructured: vi.fn().mockResolvedValue({ summary: 'Great', score: 5 }),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    const result = await lm.promptStructured('Rate this', schema);
+
+    expectTypeOf(result).toEqualTypeOf<{ summary: string } & { score?: number }>();
+    expect(result).toEqual({ summary: 'Great', score: 5 });
   });
 });

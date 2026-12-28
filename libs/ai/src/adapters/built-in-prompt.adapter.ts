@@ -11,8 +11,10 @@ import type {
   AiSession,
   AiSessionOptions,
   AnyAiToolDescriptor,
+  DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { parsePartialJson } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
   readonly loaded?: number;
@@ -42,7 +44,10 @@ interface NativeLanguageModelSession {
     input: string,
     options?: { signal?: AbortSignal; responseConstraint?: object },
   ): Promise<string>;
-  promptStreaming?(input: string, options?: { signal?: AbortSignal }): AsyncIterable<string>;
+  promptStreaming?(
+    input: string,
+    options?: { signal?: AbortSignal; responseConstraint?: object },
+  ): AsyncIterable<string>;
   measureContextUsage?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<number>;
   measureInputUsage?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<number>;
   append?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<void>;
@@ -265,6 +270,57 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
         ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
       });
       return JSON.parse(raw) as T;
+    },
+
+    promptStructuredStreaming<T>(
+      input: string,
+      responseConstraint: object,
+      promptOptions?: AiPromptOptions,
+    ): AsyncIterable<DeepPartial<T>> {
+      return {
+        async *[Symbol.asyncIterator]() {
+          if (typeof nativeSession.promptStreaming !== 'function') {
+            const raw = await nativeSession.prompt(input, {
+              responseConstraint,
+              ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
+            });
+            yield JSON.parse(raw) as DeepPartial<T>;
+            return;
+          }
+
+          const stream = nativeSession.promptStreaming(input, {
+            responseConstraint,
+            ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
+          });
+
+          let buffer = '';
+          let lastYieldedRaw: string | null = null;
+
+          for await (const chunk of stream) {
+            if (promptOptions?.signal?.aborted) {
+              return;
+            }
+            buffer += chunk;
+            const partial = parsePartialJson<DeepPartial<T>>(buffer);
+            if (partial !== undefined) {
+              lastYieldedRaw = buffer.trim();
+              yield partial;
+            }
+          }
+
+          if (promptOptions?.signal?.aborted) {
+            return;
+          }
+
+          const trimmed = buffer.trim();
+          if (trimmed && trimmed !== lastYieldedRaw) {
+            yield JSON.parse(trimmed) as DeepPartial<T>;
+          } else if (trimmed) {
+            // Validate the final accumulated payload is strict, valid JSON.
+            JSON.parse(trimmed);
+          }
+        },
+      };
     },
 
     ...(measureFn

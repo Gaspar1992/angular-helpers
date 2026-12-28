@@ -1,6 +1,11 @@
 export type {
   AiAvailability,
   AiAvailabilityOptions,
+  AiChatHandle,
+  AiChatMessage,
+  AiChatOptions,
+  AiChatRole,
+  AiChatStatus,
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
@@ -14,8 +19,12 @@ export type {
   AiSamplingMode,
   AiSession,
   AiSessionOptions,
+  AiStructuredObjectHandle,
+  AiStructuredObjectOptions,
+  AiStructuredObjectStatus,
   AiToolDescriptor,
   AnyAiToolDescriptor,
+  DeepPartial,
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
@@ -36,3 +45,5 @@ export {
   withToolRegistry,
 } from './providers/ai.providers';
 export { injectLanguageModel } from './fns/inject-language-model';
+export { injectChat } from './fns/inject-chat';
+export { injectStructuredObject } from './fns/inject-structured-object';
