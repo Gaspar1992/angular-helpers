@@ -122,28 +122,88 @@ function getLabelTextExcludingControls(label: Element): string {
   return parts.join(' ').trim();
 }
 
-function getAssociatedLabelText(el: HTMLElement, container: Element): string | null {
+interface VisibilityEntry {
+  hardHidden: boolean;
+  effectiveVisibility: 'visible' | 'hidden';
+}
+
+interface RoleQueryContext {
+  docLabelsByFor: Map<string, HTMLLabelElement[]> | null;
+  containerLabelsByFor: Map<string, HTMLLabelElement[]> | null;
+  labelTextCache: Map<HTMLLabelElement, string>;
+  visibilityCache: Map<HTMLElement, VisibilityEntry>;
+}
+
+function createRoleQueryContext(): RoleQueryContext {
+  return {
+    docLabelsByFor: null,
+    containerLabelsByFor: null,
+    labelTextCache: new Map(),
+    visibilityCache: new Map(),
+  };
+}
+
+function buildLabelForIndex(root: Document | Element): Map<string, HTMLLabelElement[]> {
+  const index = new Map<string, HTMLLabelElement[]>();
+  const labels = root.querySelectorAll<HTMLLabelElement>('label[for]');
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+    const forAttr = label.getAttribute('for');
+    if (!forAttr) continue;
+    const existing = index.get(forAttr);
+    if (existing) {
+      existing.push(label);
+    } else {
+      index.set(forAttr, [label]);
+    }
+  }
+  return index;
+}
+
+function getCachedLabelText(label: HTMLLabelElement, context: RoleQueryContext): string {
+  const cached = context.labelTextCache.get(label);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const text = getLabelTextExcludingControls(label);
+  context.labelTextCache.set(label, text);
+  return text;
+}
+
+function getAssociatedLabelText(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): string | null {
   const texts: string[] = [];
 
   if (el.id) {
-    const escapedId = escapeCssIdentifier(el.id);
-    const selector = `label[for="${escapedId}"]`;
-    const docLabels = el.ownerDocument?.querySelectorAll<HTMLLabelElement>(selector);
-    const labels =
-      docLabels && docLabels.length > 0
-        ? Array.from(docLabels)
-        : Array.from(container.querySelectorAll<HTMLLabelElement>(selector));
-    for (const label of labels) {
-      const text = getLabelTextExcludingControls(label);
-      if (text) {
-        texts.push(text);
+    let labels: HTMLLabelElement[] | undefined;
+    if (el.ownerDocument) {
+      if (context.docLabelsByFor === null) {
+        context.docLabelsByFor = buildLabelForIndex(el.ownerDocument);
+      }
+      labels = context.docLabelsByFor.get(el.id);
+    }
+    if ((!labels || labels.length === 0) && !container.isConnected) {
+      if (context.containerLabelsByFor === null) {
+        context.containerLabelsByFor = buildLabelForIndex(container);
+      }
+      labels = context.containerLabelsByFor.get(el.id);
+    }
+    if (labels) {
+      for (const label of labels) {
+        const text = getCachedLabelText(label, context);
+        if (text) {
+          texts.push(text);
+        }
       }
     }
   }
 
   const wrappingLabel = el.closest('label');
   if (wrappingLabel) {
-    const text = getLabelTextExcludingControls(wrappingLabel);
+    const text = getCachedLabelText(wrappingLabel, context);
     if (text && !texts.includes(text)) {
       texts.push(text);
     }
@@ -152,7 +212,11 @@ function getAssociatedLabelText(el: HTMLElement, container: Element): string | n
   return texts.length > 0 ? texts.join(' ') : null;
 }
 
-function getAccessibleNameCandidate(el: HTMLElement, container: Element): string | null {
+function getAccessibleNameCandidate(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): string | null {
   const labelledBy = el.getAttribute('aria-labelledby');
   if (labelledBy) {
     const ids = labelledBy.trim().split(/\s+/).filter(Boolean);
@@ -176,7 +240,7 @@ function getAccessibleNameCandidate(el: HTMLElement, container: Element): string
     return ariaLabel;
   }
 
-  const associatedLabel = getAssociatedLabelText(el, container);
+  const associatedLabel = getAssociatedLabelText(el, container, context);
   if (associatedLabel !== null) {
     return associatedLabel;
   }
@@ -193,39 +257,78 @@ function getAccessibleNameCandidate(el: HTMLElement, container: Element): string
   return el.textContent;
 }
 
-function isHiddenElement(el: HTMLElement): boolean {
+function isDirectlyHardHidden(el: HTMLElement): boolean {
+  return (
+    el.hasAttribute('hidden') ||
+    el.getAttribute('aria-hidden') === 'true' ||
+    (el.tagName === 'DIALOG' && !el.hasAttribute('open')) ||
+    el.style.display === 'none'
+  );
+}
+
+function getVisibilityEntry(el: HTMLElement, context: RoleQueryContext): VisibilityEntry {
+  const cached = context.visibilityCache.get(el);
+  if (cached) {
+    return cached;
+  }
+
+  const chain: HTMLElement[] = [];
   let current: HTMLElement | null = el;
-  let visibilityResolved = false;
+  let parentEntry: VisibilityEntry | undefined;
 
   while (current) {
-    if (
-      current.hasAttribute('hidden') ||
-      current.getAttribute('aria-hidden') === 'true' ||
-      (current.tagName === 'DIALOG' && !current.hasAttribute('open'))
-    ) {
-      return true;
+    const existing = context.visibilityCache.get(current);
+    if (existing) {
+      parentEntry = existing;
+      break;
     }
-
-    const computed = current.ownerDocument?.defaultView?.getComputedStyle?.(current);
-    const display = current.style.display || computed?.display;
-    if (display === 'none') {
-      return true;
+    if (isDirectlyHardHidden(current)) {
+      parentEntry = { hardHidden: true, effectiveVisibility: 'hidden' };
+      context.visibilityCache.set(current, parentEntry);
+      break;
     }
-
-    if (!visibilityResolved) {
-      const visibility = current.style.visibility || computed?.visibility;
-      if (visibility === 'hidden' || visibility === 'collapse') {
-        return true;
-      }
-      if (visibility === 'visible') {
-        visibilityResolved = true;
-      }
-    }
-
+    chain.push(current);
     current = current.parentElement;
   }
 
-  return false;
+  let hardHidden = parentEntry?.hardHidden ?? false;
+  let effectiveVisibility: 'visible' | 'hidden' = parentEntry?.effectiveVisibility ?? 'visible';
+
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const node = chain[i];
+    if (hardHidden) {
+      const entry: VisibilityEntry = { hardHidden: true, effectiveVisibility: 'hidden' };
+      context.visibilityCache.set(node, entry);
+      continue;
+    }
+
+    const computed = node.ownerDocument?.defaultView?.getComputedStyle?.(node);
+    const display = node.style.display || computed?.display;
+    if (display === 'none') {
+      hardHidden = true;
+      effectiveVisibility = 'hidden';
+      const entry: VisibilityEntry = { hardHidden: true, effectiveVisibility: 'hidden' };
+      context.visibilityCache.set(node, entry);
+      continue;
+    }
+
+    const visibility = node.style.visibility || computed?.visibility;
+    if (visibility === 'hidden' || visibility === 'collapse') {
+      effectiveVisibility = 'hidden';
+    } else if (visibility === 'visible') {
+      effectiveVisibility = 'visible';
+    }
+
+    const entry: VisibilityEntry = { hardHidden: false, effectiveVisibility };
+    context.visibilityCache.set(node, entry);
+  }
+
+  return context.visibilityCache.get(el) ?? { hardHidden, effectiveVisibility };
+}
+
+function isHiddenElement(el: HTMLElement, context: RoleQueryContext): boolean {
+  const entry = getVisibilityEntry(el, context);
+  return entry.hardHidden || entry.effectiveVisibility === 'hidden';
 }
 
 function parseAriaBoolean(value: string | null): boolean | null {
@@ -269,25 +372,20 @@ function getHeadingLevel(el: HTMLElement): number | null {
   return match ? Number.parseInt(match[1], 10) : null;
 }
 
+function isStatefulRegExp(matcher: string | RegExp): boolean {
+  return matcher instanceof RegExp && (matcher.global || matcher.sticky);
+}
+
 function matchesRoleOptions(
   el: HTMLElement,
   role: string,
   container: Element,
+  context: RoleQueryContext,
   options?: ByRoleOptions,
 ): boolean {
   const explicitRole = el.getAttribute('role');
   if (explicitRole && explicitRole !== role) {
     return false;
-  }
-
-  if (options?.hidden !== true && isHiddenElement(el)) {
-    return false;
-  }
-
-  if (options?.name !== undefined) {
-    if (!matchesText(getAccessibleNameCandidate(el, container), options.name)) {
-      return false;
-    }
   }
 
   if (options?.checked !== undefined && getCheckedState(el) !== options.checked) {
@@ -313,6 +411,30 @@ function matchesRoleOptions(
   }
 
   if (options?.level !== undefined && getHeadingLevel(el) !== options.level) {
+    return false;
+  }
+
+  const checkHidden = options?.hidden !== true;
+  const nameMatcher = options?.name;
+
+  if (nameMatcher !== undefined && !isStatefulRegExp(nameMatcher)) {
+    if (!matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)) {
+      return false;
+    }
+    if (checkHidden && isHiddenElement(el, context)) {
+      return false;
+    }
+    return true;
+  }
+
+  if (checkHidden && isHiddenElement(el, context)) {
+    return false;
+  }
+
+  if (
+    nameMatcher !== undefined &&
+    !matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)
+  ) {
     return false;
   }
 
@@ -377,21 +499,34 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- Role queries ---
 
-  const queryAllByRole = (role: string, options?: ByRoleOptions): HTMLElement[] => {
+  const findRoleMatches = (
+    role: string,
+    options: ByRoleOptions | undefined,
+    firstOnly: boolean,
+  ): HTMLElement[] => {
     const selector = IMPLICIT_ROLE_SELECTORS[role] ?? `[role="${escapeCssIdentifier(role)}"]`;
-    const candidates = Array.from(container.querySelectorAll<HTMLElement>(selector)).filter((el) =>
-      matchesRoleOptions(el, role, container, options),
-    );
-    if (candidates.length > 1) {
-      candidates.sort((a, b) =>
-        a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-      );
+    const candidates = container.querySelectorAll<HTMLElement>(selector);
+    const context = createRoleQueryContext();
+    const matches: HTMLElement[] = [];
+
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (matchesRoleOptions(el, role, container, context, options)) {
+        matches.push(el);
+        if (firstOnly) {
+          break;
+        }
+      }
     }
-    return candidates;
+
+    return matches;
   };
 
+  const queryAllByRole = (role: string, options?: ByRoleOptions): HTMLElement[] =>
+    findRoleMatches(role, options, false);
+
   const queryByRole = (role: string, options?: ByRoleOptions): HTMLElement | null =>
-    queryAllByRole(role, options)[0] ?? null;
+    findRoleMatches(role, options, true)[0] ?? null;
 
   const getByRole = (role: string, options?: ByRoleOptions): HTMLElement => {
     const match = queryByRole(role, options);
