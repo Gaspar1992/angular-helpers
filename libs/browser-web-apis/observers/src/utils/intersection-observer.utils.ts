@@ -5,9 +5,14 @@ import { applyObserverTiming, splitObserverTimingOptions } from './observer-timi
 
 type IntersectionEntriesSubscriber = (entries: IntersectionObserverEntry[]) => void;
 
+interface PooledIntersectionTarget {
+  readonly subscribers: Set<IntersectionEntriesSubscriber>;
+  latestEntries?: IntersectionObserverEntry[];
+}
+
 interface PooledIntersectionObserver {
   readonly observer: IntersectionObserver;
-  readonly targets: Map<Element, Set<IntersectionEntriesSubscriber>>;
+  readonly targets: Map<Element, PooledIntersectionTarget>;
   totalSubscribers: number;
 }
 
@@ -88,20 +93,22 @@ function dispatchIntersectionEntries(
   }
 
   for (const [target, targetEntries] of groupedByTarget) {
-    const subscribers = poolEntry.targets.get(target);
-    if (!subscribers) {
+    const targetState = poolEntry.targets.get(target);
+    if (!targetState) {
       continue;
     }
-    for (const subscriber of Array.from(subscribers)) {
+    targetState.latestEntries = targetEntries;
+    for (const subscriber of Array.from(targetState.subscribers)) {
       subscriber(targetEntries);
     }
   }
 
   // Fallback for minimal unit-test mocks that omit `entry.target` on a single observed element.
   if (untargeted.length > 0 && poolEntry.targets.size === 1) {
-    const onlySubscribers = poolEntry.targets.values().next().value;
-    if (onlySubscribers) {
-      for (const subscriber of Array.from(onlySubscribers)) {
+    const onlyTarget = poolEntry.targets.values().next().value;
+    if (onlyTarget) {
+      onlyTarget.latestEntries = untargeted;
+      for (const subscriber of Array.from(onlyTarget.subscribers)) {
         subscriber(untargeted);
       }
     }
@@ -137,25 +144,30 @@ function createPooledIntersectionEntriesStream(
     }
 
     const activePoolEntry = poolEntry;
-    let targetSubscribers = activePoolEntry.targets.get(element);
-    const isNewTarget = !targetSubscribers;
+    let targetState = activePoolEntry.targets.get(element);
+    const isNewTarget = !targetState;
 
-    if (!targetSubscribers) {
-      targetSubscribers = new Set();
-      activePoolEntry.targets.set(element, targetSubscribers);
+    if (!targetState) {
+      targetState = { subscribers: new Set() };
+      activePoolEntry.targets.set(element, targetState);
     }
 
-    const onEntries: IntersectionEntriesSubscriber = (entries) => observer.next(entries);
-    targetSubscribers.add(onEntries);
+    let tornDown = false;
+    let hasEmitted = false;
+    const onEntries: IntersectionEntriesSubscriber = (entries) => {
+      hasEmitted = true;
+      observer.next(entries);
+    };
+    targetState.subscribers.add(onEntries);
     activePoolEntry.totalSubscribers++;
 
     if (isNewTarget) {
       try {
         activePoolEntry.observer.observe(element);
       } catch (err) {
-        targetSubscribers.delete(onEntries);
+        targetState.subscribers.delete(onEntries);
         activePoolEntry.totalSubscribers--;
-        if (targetSubscribers.size === 0) {
+        if (targetState.subscribers.size === 0) {
           activePoolEntry.targets.delete(element);
         }
         if (isNewPoolEntry && activePoolEntry.totalSubscribers <= 0) {
@@ -169,19 +181,27 @@ function createPooledIntersectionEntriesStream(
         }
         throw err;
       }
+    } else if (targetState.latestEntries && targetState.latestEntries.length > 0) {
+      const cachedEntries = targetState.latestEntries;
+      queueMicrotask(() => {
+        if (tornDown || observer.closed || hasEmitted) {
+          return;
+        }
+        hasEmitted = true;
+        observer.next(cachedEntries);
+      });
     }
 
-    let tornDown = false;
     return () => {
       if (tornDown) {
         return;
       }
       tornDown = true;
 
-      const subscribersForTarget = activePoolEntry.targets.get(element);
-      if (subscribersForTarget) {
-        subscribersForTarget.delete(onEntries);
-        if (subscribersForTarget.size === 0) {
+      const currentTarget = activePoolEntry.targets.get(element);
+      if (currentTarget) {
+        currentTarget.subscribers.delete(onEntries);
+        if (currentTarget.subscribers.size === 0) {
           activePoolEntry.targets.delete(element);
           activePoolEntry.observer.unobserve(element);
         }

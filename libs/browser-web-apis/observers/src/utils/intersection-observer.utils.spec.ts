@@ -247,4 +247,145 @@ describe('intersection-observer.utils', () => {
 
     sub.unsubscribe();
   });
+
+  it('replays the latest cached entries asynchronously to late subscribers on an already-observed element', async () => {
+    const el = document.createElement('div');
+    const firstEmitted: boolean[] = [];
+    const lateEmitted: boolean[] = [];
+    const lateEntriesEmitted: IntersectionObserverEntry[][] = [];
+
+    const subA = intersectionObserverStream(el).subscribe((v) => firstEmitted.push(v));
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+
+    const firstEntries = [{ target: el, isIntersecting: true } as IntersectionObserverEntry];
+    observerCallback(firstEntries);
+    expect(firstEmitted).toEqual([true]);
+
+    const subB = intersectionObserverStream(el).subscribe((v) => lateEmitted.push(v));
+    const subC = intersectionObserverEntriesStream(el).subscribe((entries) =>
+      lateEntriesEmitted.push(entries),
+    );
+
+    // Pooled target should not call observe() again and replay should be asynchronous
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+    expect(lateEmitted).toEqual([]);
+    expect(lateEntriesEmitted).toEqual([]);
+
+    await Promise.resolve();
+    expect(lateEmitted).toEqual([true]);
+    expect(lateEntriesEmitted).toEqual([firstEntries]);
+
+    // Subsequent updates should reach all active subscribers
+    const secondEntries = [{ target: el, isIntersecting: false } as IntersectionObserverEntry];
+    observerCallback(secondEntries);
+    expect(firstEmitted).toEqual([true, false]);
+    expect(lateEmitted).toEqual([true, false]);
+    expect(lateEntriesEmitted).toEqual([firstEntries, secondEntries]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+    subC.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledTimes(1);
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares a single observe() call when multiple subscribers join before the first callback', async () => {
+    const el = document.createElement('div');
+    const emittedA: boolean[] = [];
+    const emittedB: boolean[] = [];
+
+    const subA = intersectionObserverStream(el).subscribe((v) => emittedA.push(v));
+    const subB = intersectionObserverStream(el).subscribe((v) => emittedB.push(v));
+
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+
+    await Promise.resolve();
+    expect(emittedA).toEqual([]);
+    expect(emittedB).toEqual([]);
+
+    observerCallback([{ target: el, isIntersecting: true } as IntersectionObserverEntry]);
+    expect(emittedA).toEqual([true]);
+    expect(emittedB).toEqual([true]);
+
+    subA.unsubscribe();
+    expect(mockUnobserve).not.toHaveBeenCalled();
+    subB.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledTimes(1);
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not emit cached entries if a late subscriber unsubscribes before the microtask runs', async () => {
+    const el = document.createElement('div');
+    const lateEmitted: boolean[] = [];
+
+    const subA = intersectionObserverStream(el).subscribe();
+    observerCallback([{ target: el, isIntersecting: true } as IntersectionObserverEntry]);
+
+    const subB = intersectionObserverStream(el).subscribe((v) => lateEmitted.push(v));
+    subB.unsubscribe();
+
+    await Promise.resolve();
+    expect(lateEmitted).toEqual([]);
+
+    subA.unsubscribe();
+  });
+
+  it('skips stale cached replay if a live native callback fires before the queued microtask', async () => {
+    const el = document.createElement('div');
+    const lateEmitted: boolean[] = [];
+
+    const subA = intersectionObserverStream(el).subscribe();
+    observerCallback([{ target: el, isIntersecting: true } as IntersectionObserverEntry]);
+
+    const subB = intersectionObserverStream(el).subscribe((v) => lateEmitted.push(v));
+    observerCallback([{ target: el, isIntersecting: false } as IntersectionObserverEntry]);
+
+    await Promise.resolve();
+    expect(lateEmitted).toEqual([false]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+  });
+
+  it('caches and replays untargeted entries for the single-target mock fallback', async () => {
+    const el = document.createElement('div');
+    const lateEmitted: boolean[] = [];
+
+    const subA = intersectionObserverStream(el).subscribe();
+    observerCallback([{ isIntersecting: true } as IntersectionObserverEntry]);
+
+    const subB = intersectionObserverStream(el).subscribe((v) => lateEmitted.push(v));
+    expect(lateEmitted).toEqual([]);
+
+    await Promise.resolve();
+    expect(lateEmitted).toEqual([true]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+  });
+
+  it('clears cached target entries when the last subscriber for an element unsubscribes', async () => {
+    const el1 = document.createElement('div');
+    const el2 = document.createElement('div');
+    const reSubscribedEmitted: boolean[] = [];
+
+    // Keep the pool alive with el2 while el1 is torn down and re-observed
+    const subKeepAlive = intersectionObserverStream(el2).subscribe();
+    const sub1 = intersectionObserverStream(el1).subscribe();
+    observerCallback([{ target: el1, isIntersecting: true } as IntersectionObserverEntry]);
+
+    sub1.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledWith(el1);
+    expect(mockDisconnect).not.toHaveBeenCalled();
+
+    const sub2 = intersectionObserverStream(el1).subscribe((v) => reSubscribedEmitted.push(v));
+    expect(mockObserve).toHaveBeenCalledTimes(3);
+
+    await Promise.resolve();
+    expect(reSubscribedEmitted).toEqual([]);
+
+    sub2.unsubscribe();
+    subKeepAlive.unsubscribe();
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
 });
