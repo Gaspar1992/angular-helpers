@@ -7,7 +7,7 @@ import {
   linkedSignal,
   computed,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { type NavigationExtras, Router, RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import {
   SearchService,
@@ -253,8 +253,8 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 @for (res of results; track res.id ?? res.url + ':' + res.title; let i = $index) {
                   <a
                     [routerLink]="res.url"
-                    [queryParams]="res.queryParams"
-                    queryParamsHandling="merge"
+                    [queryParams]="getResultQueryParams(res)"
+                    [fragment]="res.fragment"
                     class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
                     [class.bg-primary/10]="i === activeIndex()"
@@ -409,7 +409,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     @for (pkg of packages(); track pkg.name) {
                       <a
                         [routerLink]="pkg.docsLink"
-                        queryParamsHandling="merge"
+                        [queryParams]="getQueryParamsForUrl(pkg.docsLink)"
                         class="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100/80 border border-base-content/10 hover:border-primary/40 hover:bg-primary/10 transition-colors no-underline group"
                         (click)="close()"
                       >
@@ -448,7 +448,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   @for (item of historyService.historyItems(); track item.route) {
                     <a
                       [routerLink]="item.route"
-                      queryParamsHandling="merge"
+                      [queryParams]="getQueryParamsForUrl(item.route)"
                       class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors no-underline hover:bg-primary/10 group border border-transparent hover:border-primary/25"
                       (click)="close()"
                     >
@@ -534,7 +534,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             <div class="flex items-center gap-3 sm:gap-4 shrink-0">
               <a
                 routerLink="/docs/api"
-                queryParamsHandling="merge"
+                [queryParams]="versionQueryParams()"
                 data-testid="search-modal-api-explorer-link"
                 class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
                 (click)="close()"
@@ -542,7 +542,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
               >
               <a
                 routerLink="/docs"
-                queryParamsHandling="merge"
+                [queryParams]="versionQueryParams()"
                 data-testid="search-modal-full-docs-link"
                 class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
                 (click)="close()"
@@ -604,6 +604,8 @@ export class SearchModalComponent {
   private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
+
+  protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
 
   protected readonly packages = computed<readonly PackageInfo[]>(() => {
     const allowedIds = new Set(
@@ -776,12 +778,35 @@ export class SearchModalComponent {
     const index = this.activeIndex();
     if (results.length > 0 && index >= 0 && index < results.length) {
       const selected = results[index];
-      const extras = selected.queryParams
-        ? { queryParams: selected.queryParams, queryParamsHandling: 'merge' as const }
-        : { queryParamsHandling: 'merge' as const };
+      const queryParams = this.getResultQueryParams(selected);
+      const extras: NavigationExtras = {
+        ...(queryParams ? { queryParams } : {}),
+        ...(selected.fragment ? { fragment: selected.fragment } : {}),
+      };
       void this.router.navigate([selected.url], extras);
       this.close();
     }
+  }
+
+  protected getResultQueryParams(res: SearchResult): Record<string, string> | null {
+    return this.getQueryParamsForUrl(res.url, res.queryParams);
+  }
+
+  protected getQueryParamsForUrl(
+    url: string,
+    extraParams?: Record<string, string>,
+  ): Record<string, string> | null {
+    const versionParams = this.isDocsUrl(url) ? this.versionQueryParams() : null;
+    const merged: Record<string, string> = {
+      ...versionParams,
+      ...extraParams,
+    };
+    return Object.keys(merged).length > 0 ? merged : null;
+  }
+
+  private isDocsUrl(url: string): boolean {
+    const path = (url ?? '').split(/[?#]/)[0];
+    return path === '/docs' || path.startsWith('/docs/');
   }
 
   getHighlightSegments(text: string, query: string): HighlightSegment[] {

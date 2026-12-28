@@ -237,9 +237,7 @@ describe('SearchModalComponent', () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     comp.selectActiveResult();
-    expect(navigateSpy).toHaveBeenCalledWith(['/demo/storage'], {
-      queryParamsHandling: 'merge',
-    });
+    expect(navigateSpy).toHaveBeenCalledWith(['/demo/storage'], {});
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
     // No-op when results are empty
@@ -540,7 +538,6 @@ describe('SearchModalComponent', () => {
     fixture.componentInstance.selectActiveResult();
     expect(navigateSpy).toHaveBeenCalledWith(['/docs/browser-web-apis/clipboard'], {
       queryParams: { variant: 'fn' },
-      queryParamsHandling: 'merge',
     });
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
@@ -766,5 +763,180 @@ describe('SearchModalComponent', () => {
     expect(fullDocsLink.className).toContain('whitespace-nowrap');
     expect(fullDocsLink.textContent).toContain('Full Docs');
     expect(fullDocsLink.textContent).toContain('Full Documentation');
+  });
+
+  it('forwards demo queryParams and fragment identically for pointer clicks and keyboard selection', () => {
+    results.set([
+      {
+        id: 'demo:browser-apis:clipboard',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        packageId: 'browser-web-apis',
+        title: 'Clipboard Demo',
+        subtitle: 'Interactive Playground · Storage',
+        description: 'Interactive copy and paste playground',
+        url: '/demo/browser-apis',
+        queryParams: { tab: 'storage', service: 'clipboard' },
+        fragment: 'clipboard',
+        icon: '🌐',
+      },
+    ]);
+    query.set('clipboard');
+    settledQuery.set('clipboard');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector('a[role="option"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe(
+      '/demo/browser-apis?tab=storage&service=clipboard#clipboard',
+    );
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenCalledWith(['/demo/browser-apis'], {
+      queryParams: { tab: 'storage', service: 'clipboard' },
+      fragment: 'clipboard',
+    });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops page-local params and v on demo/blog targets while keeping only v on /docs targets', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SearchModalComponent],
+      providers: [
+        provideRouter([{ path: '**', component: SearchModalComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen,
+            query,
+            searching,
+            settledQuery,
+            results,
+            close: closeSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+            clear: vi.fn(),
+          },
+        },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            historyItems: signal([{ label: 'Storage', route: '/docs/storage' }]),
+            clearHistory: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/docs/api?q=signal&pkg=core&fn=true&v=21');
+
+    results.set([
+      {
+        id: 'demo:browser-apis:geolocation',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        title: 'Geolocation Demo',
+        description: 'Live coordinates demo',
+        url: '/demo/browser-apis',
+        queryParams: { tab: 'location', service: 'geolocation' },
+        fragment: 'geolocation',
+        icon: '🌐',
+      },
+      {
+        id: 'blog:release',
+        type: 'blog',
+        kind: 'blog',
+        category: 'guides',
+        title: 'Release Notes',
+        description: 'Release announcement',
+        url: '/blog/release',
+        icon: '📝',
+      },
+      {
+        id: 'fn:browser-web-apis:battery',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        title: 'injectBattery()',
+        description: 'Battery signal',
+        url: '/docs/browser-web-apis/battery',
+        queryParams: { variant: 'fn' },
+        icon: '🌐',
+      },
+    ]);
+    query.set('geo');
+    settledQuery.set('geo');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const optionLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('a[role="option"]'));
+    expect(optionLinks.map((a) => a.getAttribute('href'))).toEqual([
+      '/demo/browser-apis?tab=location&service=geolocation#geolocation',
+      '/blog/release',
+      '/docs/browser-web-apis/battery?v=21&variant=fn',
+    ]);
+
+    // Footer docs links keep only v=21 and drop q, pkg, fn
+    const footerApiLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="search-modal-api-explorer-link"]',
+    );
+    const footerDocsLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="search-modal-full-docs-link"]',
+    );
+    expect(footerApiLink?.getAttribute('href')).toBe('/docs/api?v=21');
+    expect(footerDocsLink?.getAttribute('href')).toBe('/docs?v=21');
+
+    // Keyboard selection produces identical clean destinations
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenLastCalledWith(['/demo/browser-apis'], {
+      queryParams: { tab: 'location', service: 'geolocation' },
+      fragment: 'geolocation',
+    });
+
+    fixture.componentInstance.navigateResults(1);
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenLastCalledWith(['/blog/release'], {});
+
+    fixture.componentInstance.navigateResults(1);
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenLastCalledWith(['/docs/browser-web-apis/battery'], {
+      queryParams: { v: '21', variant: 'fn' },
+    });
+
+    // Empty query shows recent history preserving only v=21
+    isOpen.set(true);
+    query.set('');
+    settledQuery.set('');
+    results.set([]);
+    fixture.detectChanges();
+    const historyLink = Array.from(el.querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
+      a.textContent?.includes('/docs/storage'),
+    );
+    expect(historyLink?.getAttribute('href')).toBe('/docs/storage?v=21');
+
+    // Zero-result query shows quick-jump package links preserving only v=21
+    query.set('zzzz-no-match');
+    settledQuery.set('zzzz-no-match');
+    fixture.detectChanges();
+    const quickJumpLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
+    );
+    expect(quickJumpLinks.length).toBe(7);
+    expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 });
