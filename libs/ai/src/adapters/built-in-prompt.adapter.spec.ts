@@ -545,4 +545,68 @@ describe('createBuiltInPromptProvider', () => {
     });
     expect(results).toEqual([{ title: 'Fallback', count: 1 }]);
   });
+
+  it('skips unchanged snapshots, runs at most 1 strict JSON.parse at stream end, and throws on malformed output', async () => {
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    try {
+      const promptStreamingSpy = vi
+        .fn()
+        .mockImplementationOnce(async function* () {
+          yield '{"title":"Ang';
+          yield '",';
+          yield '"cou';
+          yield 'nt":';
+          yield '42';
+          yield '}  ';
+        })
+        .mockImplementationOnce(async function* () {
+          yield '```json\n';
+          yield '{"title":"Fenced"}';
+          yield '\n```';
+        });
+
+      setGlobalLanguageModel({
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          prompt: vi.fn(),
+          promptStreaming: promptStreamingSpy,
+          destroy: vi.fn(),
+        }),
+      });
+
+      const provider = createBuiltInPromptProvider('browser');
+      const session = await provider.createSession({});
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' }, count: { type: 'number' } },
+      } as const;
+
+      const results: Array<Record<string, unknown>> = [];
+      for await (const item of session.promptStructuredStreaming!<Record<string, unknown>>(
+        'Extract',
+        schema,
+      )) {
+        results.push(item);
+      }
+
+      // Only yields when the partial snapshot actually changes, with immutable snapshots.
+      expect(results).toEqual([{ title: 'Ang' }, { title: 'Ang', count: 42 }]);
+      expect(results[0]).not.toBe(results[1]);
+      // Exactly 1 strict JSON.parse call at stream completion.
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      parseSpy.mockClear();
+      const fencedResults: unknown[] = [];
+      await expect(async () => {
+        for await (const item of session.promptStructuredStreaming!('Extract fenced', schema)) {
+          fencedResults.push(item);
+        }
+      }).rejects.toThrow(SyntaxError);
+      expect(fencedResults).toEqual([]);
+      // Zero retries during streaming; only the single final strict validation throws.
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
 });
