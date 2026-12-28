@@ -63,10 +63,11 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
 
 ```bash
-# 1. Static checks, schematics, and package validation
+# 1. Static checks, script parity, schematics, and package validation
 pnpm run format:check
 pnpm run lint
 pnpm exec knip
+pnpm run test:scripts
 pnpm nx build @angular-helpers/schematics
 pnpm nx test @angular-helpers/schematics
 pnpm nx run-many -t build:prod
@@ -76,14 +77,19 @@ pnpm run lint:packages
 pnpm exec vitest run --coverage
 node scripts/generate-coverage-summary.js
 
-# 3. Documentation consistency
+# 3. Angular 20–22 LTS compatibility verification (requires build:prod first)
+node scripts/verify-angular-lts.mjs --angular 20
+node scripts/verify-angular-lts.mjs --angular 21
+node scripts/verify-angular-lts.mjs --angular 22
+
+# 4. Documentation consistency
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
 pnpm run validate:social && pnpm run test:social
 pnpm run verify:linkedin
 
-# 4. Browser tests (Chromium — CI builds web once, runs verify:seo, and shards Playwright across 3 runners)
+# 5. Browser tests (Chromium — CI builds web once, runs verify:seo, and shards Playwright across 3 runners)
 pnpm nx build web --configuration production
 pnpm run verify:seo
 pnpm nx e2e web-e2e --configuration ci
@@ -91,10 +97,11 @@ pnpm nx e2e web-e2e --configuration ci
 
 Prerequisites and notes:
 
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs` and `scripts/verify-angular-lts.mjs` dynamically cover every non-private `@angular-helpers/*` library under `libs/*/package.json`.
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
 - To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint`, and `pnpm run lint:tokens`.
-- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
+- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`.
 - `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
 - `test:browser ci` accepts optional Playwright flags such as `--shard=1/3`, `--workers=2`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/3 --workers=2` after `pnpm nx build web --configuration production`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache so `web-e2e` reuses the cached production build without rebuilding twice.
 - Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox` followed by `pnpm nx e2e web-e2e --configuration cross`.

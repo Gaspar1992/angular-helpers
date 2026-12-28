@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 import {
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
@@ -11,17 +12,13 @@ import {
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
 
-const PACKAGES = [
-  'core',
-  'browser-web-apis',
-  'storage',
-  'security',
-  'worker-http',
-  'openlayers',
-  'testing',
-  'yjs',
-  'ai',
-];
+export function getLintPackages(rootDir) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  return {
+    apfPackages: discovered.apfSlugs,
+    hasSchematics: discovered.schematicsPackage !== null,
+  };
+}
 
 function getPackageName(specifier) {
   if (specifier.startsWith('@')) {
@@ -443,10 +440,11 @@ function main() {
     '🔎 Starting package exports, types, peer dependency, ng-update, and discovery metadata validation...',
   );
 
+  const { apfPackages, hasSchematics } = getLintPackages();
   const results = [];
   let hasError = false;
 
-  for (const pkg of PACKAGES) {
+  for (const pkg of apfPackages) {
     const distDir = path.resolve(`dist/${pkg}`);
     const metadataOk = validateMetadataAndReadme(pkg);
     if (!metadataOk) {
@@ -518,42 +516,46 @@ function main() {
   }
 
   // Also validate @angular-helpers/schematics ng-update manifest, metadata, README, and generated version manifest
-  const schematicsDistDir = path.resolve('dist/schematics');
-  const schematicsMetadataOk = validateMetadataAndReadme('schematics');
-  if (!schematicsMetadataOk) {
-    hasError = true;
-  }
-
-  if (!fs.existsSync(schematicsDistDir)) {
-    console.error(
-      `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
-    );
-    results.push({
-      pkg: 'schematics',
-      publint: 'N/A',
-      attw: 'N/A',
-      peers: 'N/A',
-      ngUpdate: 'MISSING',
-      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
-      schematics: 'MISSING',
-    });
-    hasError = true;
-  } else {
-    console.log('\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...');
-    const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
-    const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
-    if (!schematicsNgUpdateOk || !schematicsMetaOk) {
+  if (hasSchematics) {
+    const schematicsDistDir = path.resolve('dist/schematics');
+    const schematicsMetadataOk = validateMetadataAndReadme('schematics');
+    if (!schematicsMetadataOk) {
       hasError = true;
     }
-    results.push({
-      pkg: 'schematics',
-      publint: 'N/A',
-      attw: 'N/A',
-      peers: 'N/A',
-      ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
-      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
-      schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
-    });
+
+    if (!fs.existsSync(schematicsDistDir)) {
+      console.error(
+        `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
+      );
+      results.push({
+        pkg: 'schematics',
+        publint: 'N/A',
+        attw: 'N/A',
+        peers: 'N/A',
+        ngUpdate: 'MISSING',
+        metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+        schematics: 'MISSING',
+      });
+      hasError = true;
+    } else {
+      console.log(
+        '\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...',
+      );
+      const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
+      const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
+      if (!schematicsNgUpdateOk || !schematicsMetaOk) {
+        hasError = true;
+      }
+      results.push({
+        pkg: 'schematics',
+        publint: 'N/A',
+        attw: 'N/A',
+        peers: 'N/A',
+        ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
+        metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+        schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
+      });
+    }
   }
 
   // Validate root README.md <-> README.es.md parity
