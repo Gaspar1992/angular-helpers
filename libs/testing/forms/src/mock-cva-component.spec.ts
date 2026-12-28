@@ -1,4 +1,4 @@
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
@@ -45,7 +45,6 @@ describe('MockControlValueAccessorComponent', () => {
     }
 
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection()],
       imports: [HostComponent],
     });
 

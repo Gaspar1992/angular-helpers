@@ -1,4 +1,4 @@
-import { Component, effect, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import { provideStorage, injectStorageSignal, injectStorageResource } from './public-api';
@@ -34,7 +34,7 @@ describe('Storage DX (T2)', () => {
 
     TestBed.configureTestingModule({
       imports: [KeyCmp],
-      providers: [provideZonelessChangeDetection(), provideStorage({ transport })],
+      providers: [provideStorage({ transport })],
     });
 
     const fixture = TestBed.createComponent(KeyCmp);
@@ -63,7 +63,7 @@ describe('Storage DX (T2)', () => {
 
     TestBed.configureTestingModule({
       imports: [ResCmp],
-      providers: [provideZonelessChangeDetection(), provideStorage({ transport })],
+      providers: [provideStorage({ transport })],
     });
 
     const fixture = TestBed.createComponent(ResCmp);
@@ -102,7 +102,6 @@ describe('Storage DX (T2)', () => {
 
     TestBed.configureTestingModule({
       imports: [StoreCmp],
-      providers: [provideZonelessChangeDetection()],
     });
 
     const fixture = TestBed.createComponent(StoreCmp);
