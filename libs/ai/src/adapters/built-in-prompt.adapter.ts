@@ -1,11 +1,18 @@
 import { isPlatformBrowser } from '@angular/common';
 import type {
   AiAvailability,
+  AiAvailabilityOptions,
+  AiExpectedModality,
+  AiPromptInput,
+  AiPromptMessage,
   AiPromptOptions,
   AiProvider,
+  AiSamplingMode,
   AiSession,
   AiSessionOptions,
+  AnyAiToolDescriptor,
 } from '../models/ai.types';
+import type { AiToolRegistry } from '../services/ai-tool-registry.service';
 
 interface DownloadProgressEvent {
   readonly loaded?: number;
@@ -19,24 +26,47 @@ interface DownloadProgressMonitor {
   ): void;
 }
 
+interface NativeLanguageModelTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: object;
+  execute(args: unknown): unknown;
+}
+
 interface NativeLanguageModelSession {
+  readonly contextUsage?: number;
+  readonly contextWindow?: number;
+  readonly inputUsage?: number;
+  readonly inputQuota?: number;
   prompt(
     input: string,
     options?: { signal?: AbortSignal; responseConstraint?: object },
   ): Promise<string>;
   promptStreaming?(input: string, options?: { signal?: AbortSignal }): AsyncIterable<string>;
+  measureContextUsage?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<number>;
+  measureInputUsage?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<number>;
+  append?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<void>;
+  addEventListener?(type: 'contextoverflow', listener: () => void): void;
+  removeEventListener?(type: 'contextoverflow', listener: () => void): void;
+  clone?(options?: { signal?: AbortSignal }): Promise<NativeLanguageModelSession>;
   destroy?(): void;
 }
 
+interface NativeLanguageModelCreateOptions {
+  systemPrompt?: string;
+  initialPrompts?: readonly AiPromptMessage[];
+  samplingMode?: AiSamplingMode;
+  expectedInputs?: readonly AiExpectedModality[];
+  expectedOutputs?: readonly AiExpectedModality[];
+  tools?: readonly NativeLanguageModelTool[];
+  signal?: AbortSignal;
+  monitor?: (monitor: DownloadProgressMonitor) => void;
+}
+
 interface NativeLanguageModelApi {
-  availability?(): Promise<string>;
+  availability?(options?: AiAvailabilityOptions): Promise<string>;
   capabilities?(): Promise<{ available?: string }>;
-  create(options: {
-    systemPrompt?: string;
-    initialPrompts?: readonly { role: 'system'; content: string }[];
-    signal?: AbortSignal;
-    monitor?: (monitor: DownloadProgressMonitor) => void;
-  }): Promise<NativeLanguageModelSession>;
+  create(options: NativeLanguageModelCreateOptions): Promise<NativeLanguageModelSession>;
 }
 
 /**
@@ -91,25 +121,230 @@ function resolveNativeLanguageModel(platformId: object): ResolvedNativeLanguageM
   return null;
 }
 
+function buildAvailabilityOptions(
+  options?: AiAvailabilityOptions,
+): AiAvailabilityOptions | undefined {
+  if (!options) {
+    return undefined;
+  }
+
+  const normalized: {
+    samplingMode?: AiSamplingMode;
+    expectedInputs?: readonly AiExpectedModality[];
+    expectedOutputs?: readonly AiExpectedModality[];
+  } = {};
+
+  if (options.samplingMode !== undefined) {
+    normalized.samplingMode = options.samplingMode;
+  }
+  if (options.expectedInputs !== undefined) {
+    normalized.expectedInputs = options.expectedInputs;
+  }
+  if (options.expectedOutputs !== undefined) {
+    normalized.expectedOutputs = options.expectedOutputs;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+function buildInitialPrompts(
+  systemPrompt?: string,
+  initialPrompts?: readonly AiPromptMessage[],
+): readonly AiPromptMessage[] | undefined {
+  const hasInitial = Boolean(initialPrompts && initialPrompts.length > 0);
+  if (systemPrompt && hasInitial && initialPrompts) {
+    const hasSystemMessage = initialPrompts[0]?.role === 'system';
+    return hasSystemMessage
+      ? initialPrompts
+      : [{ role: 'system', content: systemPrompt }, ...initialPrompts];
+  }
+  if (hasInitial && initialPrompts) {
+    return initialPrompts;
+  }
+  if (systemPrompt) {
+    return [{ role: 'system', content: systemPrompt }];
+  }
+  return undefined;
+}
+
+function mapToolToNative(
+  tool: AnyAiToolDescriptor,
+  executor?: (args: unknown) => unknown,
+): NativeLanguageModelTool {
+  return {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
+    execute: (args: unknown) => (executor ? executor(args) : tool.execute(args as never)),
+  };
+}
+
+function mapToolsToNative(
+  tools: AiSessionOptions['tools'],
+  toolRegistry?: AiToolRegistry,
+): readonly NativeLanguageModelTool[] | undefined {
+  if (!tools) {
+    return undefined;
+  }
+
+  if (tools === 'registered') {
+    if (!toolRegistry) {
+      return undefined;
+    }
+    const registered = toolRegistry.tools();
+    return registered.length > 0
+      ? registered.map((tool) =>
+          mapToolToNative(tool, (args) => toolRegistry.execute(tool.name, args)),
+        )
+      : undefined;
+  }
+
+  return tools.length > 0 ? tools.map((tool) => mapToolToNative(tool)) : undefined;
+}
+
+function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession {
+  const measureFn =
+    typeof nativeSession.measureContextUsage === 'function'
+      ? nativeSession.measureContextUsage.bind(nativeSession)
+      : typeof nativeSession.measureInputUsage === 'function'
+        ? nativeSession.measureInputUsage.bind(nativeSession)
+        : null;
+
+  return {
+    get contextUsage(): number | undefined {
+      if (typeof nativeSession.contextUsage === 'number') {
+        return nativeSession.contextUsage;
+      }
+      if (typeof nativeSession.inputUsage === 'number') {
+        return nativeSession.inputUsage;
+      }
+      return undefined;
+    },
+
+    get contextWindow(): number | undefined {
+      if (typeof nativeSession.contextWindow === 'number') {
+        return nativeSession.contextWindow;
+      }
+      if (typeof nativeSession.inputQuota === 'number') {
+        return nativeSession.inputQuota;
+      }
+      return undefined;
+    },
+
+    prompt(input: string, promptOptions?: AiPromptOptions): Promise<string> {
+      return nativeSession.prompt(
+        input,
+        promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+      );
+    },
+
+    promptStreaming(input: string, promptOptions?: AiPromptOptions): AsyncIterable<string> {
+      if (typeof nativeSession.promptStreaming === 'function') {
+        return nativeSession.promptStreaming(
+          input,
+          promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+        );
+      }
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield await nativeSession.prompt(
+            input,
+            promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+          );
+        },
+      };
+    },
+
+    async promptStructured<T>(
+      input: string,
+      responseConstraint: object,
+      promptOptions?: AiPromptOptions,
+    ): Promise<T> {
+      const raw = await nativeSession.prompt(input, {
+        responseConstraint,
+        ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
+      });
+      return JSON.parse(raw) as T;
+    },
+
+    ...(measureFn
+      ? {
+          measureContextUsage(
+            input: AiPromptInput,
+            promptOptions?: AiPromptOptions,
+          ): Promise<number> {
+            return measureFn(
+              input,
+              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+            );
+          },
+        }
+      : {}),
+
+    ...(typeof nativeSession.append === 'function'
+      ? {
+          append(input: AiPromptInput, promptOptions?: AiPromptOptions): Promise<void> {
+            return nativeSession.append!(
+              input,
+              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+            );
+          },
+        }
+      : {}),
+
+    ...(typeof nativeSession.addEventListener === 'function'
+      ? {
+          onContextOverflow(listener: () => void): () => void {
+            nativeSession.addEventListener!('contextoverflow', listener);
+            return () => {
+              nativeSession.removeEventListener?.('contextoverflow', listener);
+            };
+          },
+        }
+      : {}),
+
+    ...(typeof nativeSession.clone === 'function'
+      ? {
+          async clone(promptOptions?: AiPromptOptions): Promise<AiSession> {
+            const clonedNative = await nativeSession.clone!(
+              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+            );
+            return wrapNativeSession(clonedNative);
+          },
+        }
+      : {}),
+
+    destroy(): void {
+      nativeSession.destroy?.();
+    },
+  };
+}
+
 /**
  * Creates an `AiProvider` adapter over the browser's built-in Prompt API
  * (`window.LanguageModel`, falling back to legacy `globalThis.ai.languageModel`).
  * Returns `'unavailable'` on SSR or unsupported browsers without throwing.
  */
-export function createBuiltInPromptProvider(platformId: object): AiProvider {
+export function createBuiltInPromptProvider(
+  platformId: object,
+  toolRegistry?: AiToolRegistry,
+): AiProvider {
   return {
     kind: 'built-in',
 
-    async availability(): Promise<AiAvailability> {
+    async availability(options?: AiAvailabilityOptions): Promise<AiAvailability> {
       const resolved = resolveNativeLanguageModel(platformId);
       if (!resolved) {
         return 'unavailable';
       }
 
       const { api } = resolved;
+      const availabilityOpts = buildAvailabilityOptions(options);
       try {
         if (typeof api.availability === 'function') {
-          return normalizeAiAvailability(await api.availability());
+          return normalizeAiAvailability(
+            availabilityOpts ? await api.availability(availabilityOpts) : await api.availability(),
+          );
         }
         if (typeof api.capabilities === 'function') {
           const caps = await api.capabilities();
@@ -131,7 +366,12 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
       }
 
       const { api, generation } = resolved;
-      const createOptions: Parameters<NativeLanguageModelApi['create']>[0] = {
+      const nativeTools = mapToolsToNative(options.tools, toolRegistry);
+      const createOptions: NativeLanguageModelCreateOptions = {
+        ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
+        ...(options.expectedInputs ? { expectedInputs: options.expectedInputs } : {}),
+        ...(options.expectedOutputs ? { expectedOutputs: options.expectedOutputs } : {}),
+        ...(nativeTools ? { tools: nativeTools } : {}),
         ...(options.signal ? { signal: options.signal } : {}),
         ...(onDownloadProgress
           ? {
@@ -148,57 +388,23 @@ export function createBuiltInPromptProvider(platformId: object): AiProvider {
           : {}),
       };
 
-      if (options.systemPrompt) {
-        if (generation === 'modern') {
-          createOptions.initialPrompts = [{ role: 'system', content: options.systemPrompt }];
-        } else {
+      if (generation === 'modern') {
+        const initialPrompts = buildInitialPrompts(options.systemPrompt, options.initialPrompts);
+        if (initialPrompts) {
+          createOptions.initialPrompts = initialPrompts;
+        }
+      } else {
+        if (options.systemPrompt) {
           createOptions.systemPrompt = options.systemPrompt;
+        }
+        if (options.initialPrompts && options.initialPrompts.length > 0) {
+          createOptions.initialPrompts = options.initialPrompts;
         }
       }
 
       const nativeSession = await api.create(createOptions);
 
-      return {
-        prompt(input: string, promptOptions?: AiPromptOptions): Promise<string> {
-          return nativeSession.prompt(
-            input,
-            promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
-          );
-        },
-
-        promptStreaming(input: string, promptOptions?: AiPromptOptions): AsyncIterable<string> {
-          if (typeof nativeSession.promptStreaming === 'function') {
-            return nativeSession.promptStreaming(
-              input,
-              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
-            );
-          }
-          return {
-            async *[Symbol.asyncIterator]() {
-              yield await nativeSession.prompt(
-                input,
-                promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
-              );
-            },
-          };
-        },
-
-        async promptStructured<T>(
-          input: string,
-          responseConstraint: object,
-          promptOptions?: AiPromptOptions,
-        ): Promise<T> {
-          const raw = await nativeSession.prompt(input, {
-            responseConstraint,
-            ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
-          });
-          return JSON.parse(raw) as T;
-        },
-
-        destroy(): void {
-          nativeSession.destroy?.();
-        },
-      };
+      return wrapNativeSession(nativeSession);
     },
   };
 }
