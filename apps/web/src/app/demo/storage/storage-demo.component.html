@@ -239,7 +239,7 @@
     >
       <!-- Profile Card Controls -->
       @boundary {
-        <app-storage-sync-widget [state]="syncState" />
+        <app-storage-sync-widget [state]="syncState" [showInlinePreview]="false" />
       } @error (let err) {
         <app-widget-error-fallback
           [error]="err"
