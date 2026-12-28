@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   PLATFORM_ID,
+  computed,
   effect,
   inject,
   signal,
@@ -132,6 +133,17 @@ function formatReleaseTag(version: string): string {
         <!-- Subtle vertical hairline divider (>= sm / 640px) -->
         <span aria-hidden="true" class="hidden sm:block h-4 w-px bg-border"></span>
 
+        <!-- Language Switcher Link (ES <-> EN) -->
+        <a
+          [routerLink]="languageSwitch().path"
+          [attr.aria-label]="languageSwitch().ariaLabel"
+          [attr.hreflang]="languageSwitch().hreflang"
+          data-testid="nav-language-link"
+          class="inline-flex min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 sm:h-8 px-2 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-xs font-bold tracking-wide text-base-content/85 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          {{ languageSwitch().label }}
+        </a>
+
         <!-- Desktop GitHub Repository Icon Button (>= sm / 640px) -->
         <a
           [href]="githubUrl"
@@ -203,10 +215,11 @@ function formatReleaseTag(version: string): string {
 
     <!-- Mobile Navigation Modal Drawer (outside header so backdrop-filter does not trap position: fixed) -->
     @if (mobileMenuOpen()) {
+      <!-- design-token-allow: modal-scrim -->
       <div
+        class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
         aria-hidden="true"
         data-dialog-backdrop
-        class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
         (click)="closeMobileMenu(true)"
       ></div>
 
@@ -260,7 +273,9 @@ function formatReleaseTag(version: string): string {
                   (click)="closeMobileMenu()"
                 >
                   <span>{{ item.label }}</span>
+                  <!-- design-token-allow: decorative-contrast -->
                   <svg
+                    class="text-base-content/50 shrink-0"
                     xmlns="http://www.w3.org/2000/svg"
                     width="16"
                     height="16"
@@ -271,7 +286,6 @@ function formatReleaseTag(version: string): string {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
-                    class="text-base-content/50 shrink-0"
                   >
                     <path d="m9 5 7 7-7 7" />
                   </svg>
@@ -287,7 +301,9 @@ function formatReleaseTag(version: string): string {
                 (click)="closeMobileMenu()"
               >
                 <span>GitHub</span>
+                <!-- design-token-allow: decorative-contrast -->
                 <svg
+                  class="text-base-content/50 shrink-0"
                   xmlns="http://www.w3.org/2000/svg"
                   width="16"
                   height="16"
@@ -298,7 +314,6 @@ function formatReleaseTag(version: string): string {
                   stroke-linecap="round"
                   stroke-linejoin="round"
                   aria-hidden="true"
-                  class="text-base-content/50 shrink-0"
                 >
                   <path d="M7 17 17 7M7 7h10v10" />
                 </svg>
@@ -319,7 +334,9 @@ function formatReleaseTag(version: string): string {
                   >
                     {{ releaseLabel }}
                   </span>
+                  <!-- design-token-allow: decorative-contrast -->
                   <svg
+                    class="text-base-content/50 shrink-0"
                     xmlns="http://www.w3.org/2000/svg"
                     width="16"
                     height="16"
@@ -330,7 +347,6 @@ function formatReleaseTag(version: string): string {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
-                    class="text-base-content/50 shrink-0"
                   >
                     <path d="M7 17 17 7M7 7h10v10" />
                   </svg>
@@ -369,13 +385,34 @@ export class AppNavComponent {
     { label: 'Blog', path: '/blog' },
   ] as const;
 
+  private readonly currentUrl = signal(this.router.url);
+  protected readonly languageSwitch = computed(() => {
+    const cleanPath = this.currentUrl().split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    const isSpanish = cleanPath === '/es' || cleanPath.startsWith('/es/');
+    if (isSpanish) {
+      return {
+        label: 'EN',
+        path: '/',
+        hreflang: 'en',
+        ariaLabel: 'EN — Switch to English home',
+      };
+    }
+    return {
+      label: 'ES',
+      path: '/es',
+      hreflang: 'es',
+      ariaLabel: 'ES — Ver resumen en español',
+    };
+  });
+
   constructor() {
     this.router.events
       .pipe(
-        filter((event) => event instanceof NavigationEnd),
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
+      .subscribe((event) => {
+        this.currentUrl.set(event.urlAfterRedirects);
         this.mobileMenuOpen.set(false);
         this.desktopThemeSwitcher()?.closeMenu(false);
       });

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { AnalyticsService } from '../../../core/services/analytics.service';
 import { ShareActionsComponent } from './share-actions.component';
 
 describe('ShareActionsComponent', () => {
@@ -105,5 +106,44 @@ describe('ShareActionsComponent', () => {
     expect(() => fixture.componentInstance.copyLink()).not.toThrow();
     expect(fixture.componentInstance.copied()).toBe(false);
     expect(announceMock).not.toHaveBeenCalled();
+  });
+
+  it('tracks share_linkedin on LinkedIn click and share_copy_link on link copy', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'WorkerPool');
+    fixture.componentRef.setInput('url', '/docs/core/worker-pool');
+    fixture.componentRef.setInput('subject', 'documentation page');
+    fixture.componentRef.setInput('utmCampaign', 'docs-share');
+    fixture.detectChanges();
+
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+
+    expect(trackEventSpy).toHaveBeenCalledWith('share_linkedin', {
+      channel: 'linkedin',
+      title: 'WorkerPool',
+      subject: 'documentation page',
+      url: 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool',
+      campaign: 'docs-share',
+    });
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+
+    expect(trackEventSpy).toHaveBeenCalledWith('share_copy_link', {
+      channel: 'copy_link',
+      title: 'WorkerPool',
+      subject: 'documentation page',
+      url: 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool',
+    });
   });
 });

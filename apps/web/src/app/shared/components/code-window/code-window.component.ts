@@ -15,6 +15,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
 export interface CodeTab {
@@ -29,13 +30,9 @@ export interface CodeTab {
 
 @Component({
   selector: 'app-code-window',
-  imports: [RouterLink, RovingFocusDirective],
-  host: {
-    '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'onEscapeKey($event)',
-  },
+  imports: [RouterLink, PopupDismissDirective, RovingFocusDirective],
   template: `
-    <div class="code-window-container group" [class.attached-footer]="attachedFooter()">
+    <div class="code-window-container group">
       <!-- Glossy Top Highlight -->
       <div class="glossy-highlight" aria-hidden="true"></div>
 
@@ -130,7 +127,12 @@ export interface CodeTab {
               </svg>
             </button>
 
-            <div #overflowMenuAnchor class="overflow-menu-anchor">
+            <div
+              class="overflow-menu-anchor"
+              [appPopupDismiss]="overflowMenuOpen()"
+              [restoreFocusTarget]="overflowTrigger"
+              (popupDismiss)="closeOverflowMenu(false)"
+            >
               <button
                 #overflowTrigger
                 type="button"
@@ -138,7 +140,7 @@ export interface CodeTab {
                 data-testid="tabs-overflow-trigger"
                 aria-haspopup="menu"
                 [attr.aria-expanded]="overflowMenuOpen()"
-                [attr.aria-controls]="uid + '-overflow-menu'"
+                [attr.aria-controls]="overflowMenuOpen() ? uid + '-overflow-menu' : null"
                 [attr.aria-label]="
                   '+' + hiddenCount() + ' more code tabs, show all ' + tabs().length
                 "
@@ -308,37 +310,6 @@ export interface CodeTab {
 
         &:hover {
           box-shadow: 0 30px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6));
-        }
-
-        &.attached-footer {
-          border: none;
-          border-radius: 0;
-          box-shadow: none;
-
-          &:hover {
-            box-shadow: none;
-          }
-
-          header {
-            min-block-size: 2.5rem;
-            border-radius: 0;
-          }
-
-          .code-content,
-          .code-footer {
-            border-radius: 0;
-          }
-
-          .code-content pre {
-            padding: 1rem 1.25rem;
-            max-block-size: 18rem;
-            overflow: auto;
-          }
-
-          .code-content code {
-            font-size: 0.78125rem;
-            line-height: 1.5;
-          }
         }
       }
 
@@ -730,13 +701,11 @@ export class CodeWindowComponent {
   protected readonly uid = `code-window-${++CodeWindowComponent.nextId}`;
 
   readonly tabs = input.required<readonly CodeTab[]>();
-  readonly attachedFooter = input(false);
 
   readonly activeTab = model(0);
   protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
   private readonly tabsContainer = viewChild<ElementRef<HTMLDivElement>>('tabsContainer');
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
-  private readonly overflowMenuAnchor = viewChild<ElementRef<HTMLDivElement>>('overflowMenuAnchor');
   private readonly overflowTrigger = viewChild<ElementRef<HTMLButtonElement>>('overflowTrigger');
   private readonly overflowMenuItems =
     viewChildren<ElementRef<HTMLButtonElement>>('overflowMenuItem');
@@ -844,22 +813,6 @@ export class CodeWindowComponent {
       }
       this.scheduleOverflowMeasure();
     }
-  }
-
-  protected onDocumentClick(event: Event): void {
-    if (!this.overflowMenuOpen()) return;
-    const anchor = this.overflowMenuAnchor()?.nativeElement;
-    const target = event.target;
-    if (anchor && target instanceof Node && anchor.contains(target)) {
-      return;
-    }
-    this.overflowMenuOpen.set(false);
-  }
-
-  protected onEscapeKey(event: Event): void {
-    if (!this.overflowMenuOpen()) return;
-    event.preventDefault();
-    this.closeOverflowMenu(true);
   }
 
   updateOverflowState(): void {

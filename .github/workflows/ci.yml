@@ -24,8 +24,24 @@ env:
 permissions: {}
 
 jobs:
-  lint-and-unit:
-    name: Lint, format and unit tests
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
+
+  static-and-packages:
+    name: Static checks, schematics and packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -41,10 +57,31 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .nx/cache
-          key: ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          key: ${{ runner.os }}-nx-static-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-static-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-static-
             ${{ runner.os }}-nx-
+
+      - name: Verify Node.js runtime parity
+        run: |
+          NVMRC_VERSION="$(tr -d '[:space:]' < .nvmrc)"
+          DEV_ENGINES_VERSION="$(pnpm exec node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).devEngines.runtime.version")"
+          PATH_NODE_VERSION="$(node -v)"
+          PNPM_NODE_VERSION="$(pnpm exec node -v)"
+          EXPECTED="v${NVMRC_VERSION}"
+
+          echo ".nvmrc: ${NVMRC_VERSION}"
+          echo "package.json devEngines.runtime.version: ${DEV_ENGINES_VERSION}"
+          echo "node -v: ${PATH_NODE_VERSION}"
+          echo "pnpm exec node -v: ${PNPM_NODE_VERSION}"
+
+          if [ "${DEV_ENGINES_VERSION}" != "${NVMRC_VERSION}" ] || \
+             [ "${PATH_NODE_VERSION}" != "${EXPECTED}" ] || \
+             [ "${PNPM_NODE_VERSION}" != "${EXPECTED}" ]; then
+            echo "::error::Node.js runtime mismatch detected (expected ${EXPECTED} / ${NVMRC_VERSION})"
+            exit 1
+          fi
 
       - name: Check formatting
         run: pnpm run format:check
@@ -55,15 +92,79 @@ jobs:
       - name: Check unused code and dependencies (knip)
         run: pnpm exec knip
 
+      - name: Verify workspace package CI parity
+        run: pnpm run test:scripts
+
       - name: Build schematics
         run: pnpm nx build @angular-helpers/schematics
 
-      - name: Run unit tests with coverage
-        run: pnpm run test:ci
+      - name: Run schematics unit tests
+        run: pnpm nx test @angular-helpers/schematics
+
+      - name: Build packages
+        run: pnpm nx run-many -t build:prod
+
+      - name: Validate package metadata and APF exports
+        run: pnpm run lint:packages
+
+  unit-tests:
+    name: Unit tests (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Run Vitest unit test shard with V8 coverage
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob --coverage
+
+      - name: Upload Vitest shard report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-shard-${{ matrix.shard }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  lint-and-unit:
+    name: Lint, format and unit tests
+    needs: [static-and-packages, unit-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Download Vitest shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-shard-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Merge Vitest reports and enforce coverage thresholds
+        run: pnpm exec vitest run --merge-reports=.vitest-reports --coverage
 
       - name: Generate coverage summary
         if: always()
-        run: node scripts/generate-coverage-summary.js
+        run: pnpm exec node scripts/generate-coverage-summary.js
 
       - name: Upload coverage report
         if: always()
@@ -73,11 +174,16 @@ jobs:
           path: coverage/
           retention-days: 14
 
-      - name: Build packages
-        run: pnpm nx run-many -t build:prod
-
-      - name: Validate package metadata and APF exports
-        run: pnpm run lint:packages
+      - name: Verify upstream static and unit jobs succeeded
+        if: always()
+        env:
+          STATIC_RESULT: ${{ needs.static-and-packages.result }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_RESULT" != "success" ]; then
+            echo "Upstream failure: static-and-packages=$STATIC_RESULT, unit-tests=$UNIT_RESULT"
+            exit 1
+          fi
 
   angular-lts-compat:
     name: Angular ${{ matrix.angular }} LTS compatibility
@@ -109,7 +215,7 @@ jobs:
         run: pnpm nx run-many -t build:prod
 
       - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
-        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+        run: pnpm exec node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
 
   docs-consistency:
     name: Documentation consistency
@@ -134,17 +240,52 @@ jobs:
         run: pnpm run verify:snippets
 
       - name: Validate bilingual LinkedIn content bank and package READMEs
-        run: pnpm run validate:social && pnpm run test:social
+        run: pnpm run validate:social -- --check-npm-published --npm-retries 3 && pnpm run test:social
 
       - name: Verify LinkedIn post registry (offline)
         run: pnpm run verify:linkedin
 
-  browser-tests:
-    name: Browser tests (chromium)
+  build-web:
+    name: Build web app (SSR)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Build web app (SSR)
+        run: pnpm nx build web --configuration production
+
+      - name: Verify web workers
+        run: pnpm run verify:workers
+
+      - name: Verify prerendered SEO and blog CTAs
+        run: pnpm run verify:seo
+
+      - name: Upload web SSR bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-ssr-dist
+          path: dist/angular-helpers/
+          retention-days: 1
+          if-no-files-found: error
+
+  browser-tests-shard:
+    name: Browser tests (chromium, shard ${{ matrix.shard }}/3)
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -156,11 +297,11 @@ jobs:
           playwright-cache: 'true'
           playwright-cache-key: 'chromium'
 
-      - name: Build web app (SSR)
-        run: pnpm nx build web --configuration production
-
-      - name: Verify prerendered SEO and blog CTAs
-        run: pnpm run verify:seo
+      - name: Download web SSR bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-ssr-dist
+          path: dist/angular-helpers
 
       - name: Install Playwright Chromium
         if: steps.setup.outputs.playwright-cache-hit != 'true'
@@ -170,16 +311,68 @@ jobs:
         if: steps.setup.outputs.playwright-cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
 
-      - name: Run browser CI suite
-        run: pnpm nx e2e web-e2e --configuration ci
+      - name: Run browser CI shard
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: apps/web-e2e/blob-report
+        run: node scripts/task-runner.js test:browser ci --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob
 
-      - name: Upload Playwright report
-        if: failure()
+      - name: Upload Playwright shard blob report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-blob-chromium-${{ matrix.shard }}
+          path: apps/web-e2e/blob-report/
+          retention-days: 1
+
+  browser-tests:
+    name: Browser tests (chromium)
+    needs: [build-web, browser-tests-shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: needs.browser-tests-shard.result == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        if: needs.browser-tests-shard.result == 'failure'
+        uses: ./.github/actions/setup
+
+      - name: Download Playwright shard blob reports
+        if: needs.browser-tests-shard.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: playwright-blob-chromium-*
+          path: apps/web-e2e/blob-report
+          merge-multiple: true
+
+      - name: Merge Playwright HTML report
+        if: needs.browser-tests-shard.result == 'failure'
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: apps/web-e2e/playwright-report
+        run: pnpm exec playwright merge-reports --reporter=html apps/web-e2e/blob-report
+
+      - name: Upload merged Playwright report
+        if: needs.browser-tests-shard.result == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-chromium
           path: apps/web-e2e/playwright-report/
           retention-days: 14
+
+      - name: Verify browser build and shard jobs succeeded
+        if: always()
+        env:
+          BUILD_RESULT: ${{ needs.build-web.result }}
+          SHARD_RESULT: ${{ needs.browser-tests-shard.result }}
+        run: |
+          if [ "$BUILD_RESULT" != "success" ] || [ "$SHARD_RESULT" != "success" ]; then
+            echo "Upstream failure: build-web=$BUILD_RESULT, browser-tests-shard=$SHARD_RESULT"
+            exit 1
+          fi
 
   cross-browser-smoke:
     name: Cross-browser smoke (firefox)

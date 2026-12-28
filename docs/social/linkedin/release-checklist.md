@@ -18,26 +18,28 @@ Run the spotlight card generator, content validation checks, and plain-text expo
 
 ```bash
 pnpm run generate:social-cards
-pnpm run validate:social
+pnpm run validate:social -- --check-npm-published --npm-retries 3
 pnpm run export:linkedin
 pnpm run test:social
 pnpm run verify:linkedin
 ```
 
+`--check-npm-published` validates all drafts locally and verifies every already-published `ready`/`published` draft version against live npm exports, while allowing unreleased local version bumps in `libs/<pkg>/package.json` during pull requests.
+
 When releasing a single package (e.g. `storage`), you can target it directly:
 
 ```bash
-pnpm run validate:social -- --package storage
+pnpm run validate:social -- --check-npm-published --npm-retries 3 --package storage
 pnpm run export:linkedin -- --package storage
 ```
 
 ## 3. Post-Release Publishing (Human-in-the-Loop)
 
-- [ ] Confirm the npm release and GitHub Release succeeded in `.github/workflows/release.yml`.
-- [ ] Verify live npm manifest parity for all `status: ready` and `status: published` LinkedIn drafts (also executed automatically post-publish in `.github/workflows/release.yml`):
+- [ ] Confirm the npm release, GitHub Release, and read-only `verify-post-publish` job succeeded in `.github/workflows/release.yml`.
+- [ ] Verify live npm manifest parity for all `status: ready` and `status: published` LinkedIn drafts (newly published packages are also verified automatically post-publish in `.github/workflows/release.yml`):
 
 ```bash
-pnpm run validate:social -- --check-npm
+pnpm run validate:social -- --check-npm --npm-retries 3
 ```
 
 - [ ] Run `pnpm run export:linkedin` (or download the `linkedin-posts` artifact from `.github/workflows/release.yml`), copy the plain-text English (`en.txt`) and Spanish (`es.txt`) posts from `dist/social/linkedin/<package>/v<version>/`, and attach the corresponding spotlight PNG from `apps/web/public/assets/social/spotlights/`.

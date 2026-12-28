@@ -3,6 +3,83 @@ import { fileURLToPath } from 'node:url';
 import angular from '@analogjs/vite-plugin-angular';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const isSharded = process.argv.some((arg) => arg === '--shard' || arg.startsWith('--shard='));
+const isMergeReports = process.argv.some(
+  (arg) => arg === '--merge-reports' || arg.startsWith('--merge-reports='),
+);
+
+const coverageThresholds = {
+  lines: 90,
+  functions: 90,
+  branches: 75,
+  statements: 90,
+  'libs/core/**/*.ts': {
+    lines: 95,
+    functions: 95,
+    branches: 90,
+    statements: 95,
+  },
+  'libs/testing/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 85,
+    statements: 90,
+  },
+  'libs/yjs/**/*.ts': {
+    lines: 95,
+    functions: 95,
+    branches: 85,
+    statements: 95,
+  },
+  'libs/ai/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/ai/webmcp/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/storage/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/security/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 85,
+    statements: 90,
+  },
+  'libs/worker-http/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 75,
+    statements: 90,
+  },
+  'libs/openlayers/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 70,
+    statements: 90,
+  },
+  'libs/browser-web-apis/**/*.ts': {
+    lines: 85,
+    functions: 85,
+    branches: 75,
+    statements: 85,
+  },
+  'apps/web/src/**/*.ts': {
+    lines: 85,
+    functions: 85,
+    branches: 80,
+    statements: 85,
+  },
+};
 
 export default defineConfig({
   root: here('.'),
@@ -41,79 +118,9 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html', 'json-summary', 'lcov'],
-      thresholds: {
-        lines: 90,
-        functions: 90,
-        branches: 75,
-        statements: 90,
-        'libs/core/**/*.ts': {
-          lines: 95,
-          functions: 95,
-          branches: 90,
-          statements: 95,
-        },
-        'libs/testing/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 85,
-          statements: 90,
-        },
-        'libs/yjs/src/**/*.ts': {
-          lines: 95,
-          functions: 95,
-          branches: 85,
-          statements: 95,
-        },
-        'libs/ai/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/ai/webmcp/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/storage/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/security/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 85,
-          statements: 90,
-        },
-        'libs/worker-http/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 75,
-          statements: 90,
-        },
-        'libs/openlayers/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 70,
-          statements: 90,
-        },
-        'libs/browser-web-apis/**/*.ts': {
-          lines: 85,
-          functions: 85,
-          branches: 75,
-          statements: 85,
-        },
-        'apps/web/src/**/*.ts': {
-          lines: 85,
-          functions: 85,
-          branches: 80,
-          statements: 85,
-        },
-      },
+      clean: !isMergeReports,
+      reporter: isSharded ? [] : ['text', 'json', 'html', 'json-summary', 'lcov'],
+      thresholds: isSharded ? undefined : coverageThresholds,
     },
     onConsoleLog(log: string) {
       if (log.includes('Could not parse CSS stylesheet')) {
@@ -137,6 +144,29 @@ export default defineConfig({
       '@angular-helpers/storage/transports': here('./libs/storage/transports/src/index.ts'),
       '@angular-helpers/storage/worker': here('./libs/storage/worker/src/index.ts'),
       '@angular-helpers/storage': here('./libs/storage/src/index.ts'),
+      '@angular-helpers/browser-web-apis/common': here(
+        './libs/browser-web-apis/common/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/router': here(
+        './libs/browser-web-apis/router/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/observers': here(
+        './libs/browser-web-apis/observers/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/sensors': here(
+        './libs/browser-web-apis/sensors/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/media': here('./libs/browser-web-apis/media/src/index.ts'),
+      '@angular-helpers/browser-web-apis/clipboard': here(
+        './libs/browser-web-apis/clipboard/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/realtime': here(
+        './libs/browser-web-apis/realtime/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/hardware': here(
+        './libs/browser-web-apis/hardware/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/dom': here('./libs/browser-web-apis/dom/src/index.ts'),
       '@angular-helpers/browser-web-apis/a11y': here('./libs/browser-web-apis/a11y/src/index.ts'),
       '@angular-helpers/browser-web-apis/experimental': here(
         './libs/browser-web-apis/experimental/src/index.ts',
@@ -160,6 +190,11 @@ export default defineConfig({
         './libs/worker-http/esbuild-plugin/src/index.ts',
       ),
       '@angular-helpers/worker-http': here('./libs/worker-http/src/index.ts'),
+      '@angular-helpers/security/crypto': here('./libs/security/crypto/src/index.ts'),
+      '@angular-helpers/security/auth': here('./libs/security/auth/src/index.ts'),
+      '@angular-helpers/security/sanitization': here('./libs/security/sanitization/src/index.ts'),
+      '@angular-helpers/security/regex': here('./libs/security/regex/src/index.ts'),
+      '@angular-helpers/security/session': here('./libs/security/session/src/index.ts'),
       '@angular-helpers/security/forms': here('./libs/security/forms/src/index.ts'),
       '@angular-helpers/security/signal-forms': here('./libs/security/signal-forms/src/index.ts'),
       '@angular-helpers/security': here('./libs/security/src/index.ts'),

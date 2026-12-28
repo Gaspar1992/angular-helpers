@@ -1,4 +1,5 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validators-card.component';
 
@@ -52,9 +53,9 @@ import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validat
   `,
 })
 export class SecuritySignalFormsDemoComponent {
-  private readonly card = viewChild.required(SignalFormsValidatorsCardComponent);
+  private readonly deepLink = inject(DemoDeepLinkService);
 
-  get model() {
-    return this.card().model;
+  constructor() {
+    this.deepLink.connect({ section: 'security' });
   }
 }

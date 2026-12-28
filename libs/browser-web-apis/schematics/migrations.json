@@ -5,6 +5,11 @@
       "version": "22.11.0",
       "description": "Migrate removed WebStorageService wrapper calls to storage.local/session namespaces and flag removed WebSocketService legacy APIs.",
       "factory": "./migrations/v22-11-0/index.js#migrate"
+    },
+    "migration-v22-12-0": {
+      "version": "22.12.0",
+      "description": "Rewrite root @angular-helpers/browser-web-apis imports to domain-grouped secondary entry points (including ./router for permissionGuard).",
+      "factory": "./migrations/v22-12-0/index.js#migrate"
     }
   }
 }

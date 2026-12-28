@@ -123,6 +123,12 @@ export class StorageEntitiesState {
     this.onToast?.(`Task "${id}" deleted.`);
   }
 
+  clearStore(): void {
+    this.taskStore.clear();
+    this.selectedTaskId.set(null);
+    this.onToast?.('Entity Store cleared.');
+  }
+
   toggleTaskCompletion(task: TaskEntity): void {
     const updated = { ...task, completed: !task.completed };
     this.taskStore.setOne(updated);
@@ -154,7 +160,7 @@ export class StorageEntitiesState {
                 <input
                   id="task-id"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-black/10"
+                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-base-200/50"
                   [formField]="current().taskForm.id"
                   placeholder="task_123"
                 />
@@ -257,7 +263,7 @@ export class StorageEntitiesState {
             <button
               type="button"
               class="btn btn-ghost btn-sm font-bold text-xs text-error hover:bg-error/10"
-              (click)="current().taskStore.clear()"
+              (click)="current().clearStore()"
             >
               🗑️ Clear Store
             </button>
