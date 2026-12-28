@@ -34,7 +34,11 @@ export function withBuiltInPrompt(): AiFeature {
     providers: [
       {
         provide: AI_BUILT_IN_PROVIDER,
-        useFactory: () => createBuiltInPromptProvider(inject(PLATFORM_ID)),
+        useFactory: () =>
+          createBuiltInPromptProvider(
+            inject(PLATFORM_ID),
+            inject(AiToolRegistry, { optional: true }) ?? undefined,
+          ),
       },
     ],
   };
