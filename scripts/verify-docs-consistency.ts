@@ -136,6 +136,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'WebSocketCorrelationManager',
     'WebSocketReconnectController',
     'WebSocketHeartbeatScheduler',
+    'WebSocketSendBuffer',
   ]),
   // Low-level base classes, internal guards/directives, and companion inject*/provide* wrappers
   'browser-web-apis': new Set([
