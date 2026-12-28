@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   input,
+  isDevMode,
   viewChild,
   type Signal,
   type InputSignal,
@@ -76,7 +77,7 @@ export class OlMapComponent {
   maxZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
   extent: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
   enableRotation: InputSignal<boolean> = input<boolean>(true);
-  useRootService: InputSignal<boolean> = input<boolean>(false);
+  useRootService: InputSignal<boolean | 'auto'> = input<boolean | 'auto'>('auto');
   /** Accessible label for the map region when `ariaLabelledBy` is not provided. */
   readonly ariaLabel: InputSignal<string> = input<string>('Interactive map');
   /** Optional element id that labels the map region. */
@@ -105,9 +106,7 @@ export class OlMapComponent {
 
   /** Readonly accessor for this map component's active OlMapService instance. */
   get mapService(): OlMapService {
-    return this.useRootService() && this.parentMapService
-      ? this.parentMapService
-      : this.localMapService;
+    return this.syncParentMapService ?? this.localMapService;
   }
 
   constructor() {
@@ -161,8 +160,27 @@ export class OlMapComponent {
 
   private initMap(): void {
     const container = this.mapContainerRef().nativeElement;
-    this.syncParentMapService =
-      this.useRootService() && this.parentMapService ? this.parentMapService : null;
+    const useRootMode = this.useRootService();
+    if (useRootMode === true && this.parentMapService) {
+      this.syncParentMapService = this.parentMapService;
+    } else if (useRootMode === 'auto' && this.parentMapService) {
+      if (this.parentMapService.getMap() === null) {
+        this.syncParentMapService = this.parentMapService;
+      } else {
+        this.syncParentMapService = null;
+        if (isDevMode()) {
+          // oxlint-disable-next-line no-console
+          console.warn(
+            '[@angular-helpers/openlayers] Multiple <ol-map> instances detected while root OlMapService is already occupied. ' +
+              'Falling back to an isolated local OlMapService for this map. ' +
+              'For multi-map views, bind [useRootService]="false" and provide scoped feature helpers ' +
+              '(provideMapLayers(), provideMapControls(), provideMapInteractions(), provideMapOverlays()).',
+          );
+        }
+      }
+    } else {
+      this.syncParentMapService = null;
+    }
 
     this.zoneHelper.runOutsideAngular(() => {
       const minZoom = this.minZoom();
@@ -202,7 +220,9 @@ export class OlMapComponent {
         view.on('change:resolution', () => {
           const resolution = view.getResolution() ?? 1;
           this.localMapService.setResolution(resolution);
-          this.syncParentMapService?.setResolution(resolution);
+          if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
+            this.syncParentMapService.setResolution(resolution);
+          }
           this.scheduleViewChange();
         }),
         view.on('change:rotation', () => {
@@ -258,13 +278,16 @@ export class OlMapComponent {
       this.listenerKeys.length = 0;
     }
     if (this.map) {
+      const disposedMap = this.map;
       this.zoneHelper.runOutsideAngular(() => {
-        this.map!.setTarget(undefined);
-        this.map!.dispose();
+        disposedMap.setTarget(undefined);
+        disposedMap.dispose();
       });
       this.map = undefined;
       this.localMapService.setMap(null);
-      this.syncParentMapService?.setMap(null);
+      if (this.syncParentMapService && this.syncParentMapService.getMap() === disposedMap) {
+        this.syncParentMapService.setMap(null);
+      }
       this.syncParentMapService = null;
     }
     this.mapReady$.complete();
@@ -352,7 +375,9 @@ export class OlMapComponent {
     const rotation = view.getRotation() ?? 0;
 
     this.localMapService.updateViewState(externalCenter, zoom, rotation);
-    this.syncParentMapService?.updateViewState(externalCenter, zoom, rotation);
+    if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
+      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation);
+    }
 
     if (this.viewChange$.observed) {
       this.zoneHelper.runInsideAngular(() => {
