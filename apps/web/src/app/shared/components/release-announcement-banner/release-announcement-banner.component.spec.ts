@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   RELEASE_BANNER_STORAGE_KEY,
@@ -16,12 +16,14 @@ const MIGRATION_GUIDE_ROUTE_PATH = RELEASE_MIGRATION_GUIDE_URL.replace(/^\/+/, '
 describe('ReleaseAnnouncementBannerComponent', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     TestBed.configureTestingModule({
       imports: [ReleaseAnnouncementBannerComponent],
       providers: [
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'docs', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
           { path: MIGRATION_GUIDE_ROUTE_PATH, component: DummyRouteComponent },
           { path: '**', component: DummyRouteComponent },
         ]),
@@ -31,6 +33,7 @@ describe('ReleaseAnnouncementBannerComponent', () => {
 
   afterEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     TestBed.resetTestingModule();
   });
 
@@ -175,5 +178,26 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     await router.navigateByUrl('/docs');
     fixture.detectChanges();
     expect(host.querySelector('aside[aria-label="Release announcement"]')).toBeNull();
+  });
+
+  it('renders Spanish announcement copy and ARIA labels when on /es', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    const fixture = TestBed.createComponent(ReleaseAnnouncementBannerComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const aside = host.querySelector('aside[aria-label="Aviso de lanzamiento"]');
+    const link = host.querySelector<HTMLAnchorElement>('a');
+    const dismissButton = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cerrar aviso de lanzamiento"]',
+    );
+
+    expect(aside).not.toBeNull();
+    expect(aside?.textContent).toContain('Cambios de API en');
+    expect(aside?.textContent).toContain('y browser-web-apis.');
+    expect(link?.textContent?.trim()).toBe('Leer guía de migración');
+    expect(dismissButton).not.toBeNull();
   });
 });

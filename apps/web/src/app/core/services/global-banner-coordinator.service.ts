@@ -3,6 +3,7 @@ import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { LocaleService } from './locale.service';
 
 export const SPANISH_BANNER_STORAGE_KEY = 'ah-spanish-orientation-banner-dismissed';
 export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
@@ -32,6 +33,7 @@ const BANNER_STORAGE_KEYS: Record<GlobalBannerId, string> = {
 export class GlobalBannerCoordinatorService {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly router = inject(Router);
+  private readonly locale = inject(LocaleService);
 
   private readonly spanishDismissed = signal<boolean>(
     this.readDismissedState(SPANISH_BANNER_STORAGE_KEY),
@@ -48,7 +50,7 @@ export class GlobalBannerCoordinatorService {
 
     const urlTree = this.router.parseUrl(this.currentUrl());
     const utmContent = urlTree.queryParams['utm_content'];
-    if (utmContent !== 'es') {
+    if (!this.locale.hasSpanishOrigin() && utmContent !== 'es') {
       return false;
     }
 

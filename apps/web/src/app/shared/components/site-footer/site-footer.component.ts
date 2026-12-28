@@ -1,6 +1,7 @@
-import { Component, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
+import { LocaleService } from '../../../core/services/locale.service';
 
 export type SiteFooterVariant = 'default' | 'compact';
 
@@ -50,37 +51,36 @@ export type SiteFooterVariant = 'default' | 'compact';
           [class.gap-x-1.5]="variant() === 'compact'"
           [class.gap-y-0.5]="variant() === 'compact'"
           [class.sm:gap-x-3.5]="variant() === 'compact'"
-          aria-label="Footer navigation"
+          [attr.aria-label]="locale.messages().footer.navAriaLabel"
         >
           <a
             routerLink="/docs"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >Docs</a
+            >{{ locale.messages().footer.docs }}</a
           >
           <a
             routerLink="/demo"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >Demo</a
+            >{{ locale.messages().footer.demo }}</a
           >
           <a
             routerLink="/blog"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >Blog</a
+            >{{ locale.messages().footer.blog }}</a
           >
           <a
-            routerLink="/es"
-            hreflang="es"
-            lang="es"
+            [routerLink]="locale.messages().footer.languagePath"
+            [attr.hreflang]="locale.messages().footer.languageHreflang"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >Español</a
+            >{{ locale.messages().footer.languageLabel }}</a
           >
           <a
             href="https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md"
@@ -117,7 +117,7 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            aria-label="RSS feed"
+            [attr.aria-label]="locale.messages().footer.rssAriaLabel"
             >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
           <a
@@ -127,14 +127,15 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >Report Issue <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
+            >{{ locale.messages().footer.reportIssue }}
+            <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
         </nav>
 
         <p
           class="shrink-0 whitespace-nowrap text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70 m-0"
         >
-          MIT License
+          {{ locale.messages().footer.license }}
         </p>
       </div>
     </footer>
@@ -142,4 +143,5 @@ export type SiteFooterVariant = 'default' | 'compact';
 })
 export class SiteFooterComponent {
   readonly variant = input<SiteFooterVariant>('default');
+  protected readonly locale = inject(LocaleService);
 }
