@@ -234,4 +234,74 @@ describe('layer-builders.util', () => {
     expect(imageStyle.getText()?.getText()).toBe('Pin');
     expect(imageStyle.getImage()).not.toBeNull();
   });
+
+  it('updates userStyle via set-user-style while preserving per-feature style precedence and default fallback', () => {
+    const source = new VectorSource();
+    const initialStyle = new Style({ fill: new Fill({ color: 'red' }) });
+    const nextStaticStyle = new Style({ fill: new Fill({ color: 'blue' }) });
+    const dynamicStyle = new Style({ fill: new Fill({ color: 'purple' }) });
+
+    const layer = buildVectorLayer(
+      { id: 'v-mutable-style', type: 'vector', style: initialStyle as any },
+      source,
+    );
+    const styleFn = layer.get('style-fn');
+    const setUserStyle = layer.get('set-user-style');
+    expect(typeof setUserStyle).toBe('function');
+
+    const regularFeature = new OLFeature(new Point([0, 0]));
+    regularFeature.setId('f-1');
+    const overrideFeature = new OLFeature(new Point([1, 1]));
+    overrideFeature.set('__angular_helpers_style__', { fill: { color: 'orange' } });
+
+    expect(styleFn(regularFeature, 1)).toBe(initialStyle);
+
+    // Update to a new static style
+    setUserStyle(nextStaticStyle);
+    expect(styleFn(regularFeature, 1)).toBe(nextStaticStyle);
+    expect(styleFn(overrideFeature, 1).getFill()?.getColor()).toBe('orange');
+
+    // Update to a style function
+    const fnSpy = vi.fn(() => dynamicStyle);
+    setUserStyle(fnSpy);
+    expect(styleFn(regularFeature, 2)).toBe(dynamicStyle);
+    expect(fnSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'f-1' }), 2);
+
+    // Reset to undefined falls back to defaultStyle
+    setUserStyle(undefined);
+    const fallbackStyle = styleFn(regularFeature, 1);
+    expect(fallbackStyle).toBeInstanceOf(Style);
+    expect(fallbackStyle).not.toBe(initialStyle);
+    expect(fallbackStyle).not.toBe(nextStaticStyle);
+    expect(fallbackStyle).not.toBe(dynamicStyle);
+    expect(styleFn(overrideFeature, 1).getFill()?.getColor()).toBe('orange');
+  });
+
+  it('propagates set-user-style updates to clustered single-feature rendering', () => {
+    const source = new VectorSource();
+    const initialStyle = new Style({ fill: new Fill({ color: 'cyan' }) });
+    const updatedStyle = new Style({ fill: new Fill({ color: 'magenta' }) });
+
+    const layer = buildVectorLayer(
+      {
+        id: 'v-cluster-mutable',
+        type: 'vector',
+        style: initialStyle as any,
+        cluster: { enabled: true },
+      },
+      source,
+    );
+
+    const clusterStyleFn = layer.getStyle() as (feature: OLFeature, resolution: number) => Style;
+    const setUserStyle = layer.get('set-user-style') as (style: any) => void;
+
+    const originalFeature = new OLFeature(new Point([5, 5]));
+    const clusterFeature = new OLFeature(new Point([5, 5]));
+    clusterFeature.set('features', [originalFeature]);
+
+    expect(clusterStyleFn(clusterFeature, 1).getFill()?.getColor()).toBe('cyan');
+
+    setUserStyle(updatedStyle);
+    expect(clusterStyleFn(clusterFeature, 1).getFill()?.getColor()).toBe('magenta');
+  });
 });

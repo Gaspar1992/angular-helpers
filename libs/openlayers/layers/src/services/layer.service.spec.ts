@@ -6,7 +6,7 @@ import { Feature as OLFeature } from 'ol';
 import { Point } from 'ol/geom';
 import type VectorLayer from 'ol/layer/Vector';
 import type VectorSource from 'ol/source/Vector';
-import { Icon, Style } from 'ol/style';
+import { Fill, Icon, Style } from 'ol/style';
 import GeoJSON from 'ol/format/GeoJSON';
 import type OLMap from 'ol/Map';
 import type BaseLayer from 'ol/layer/Base';
@@ -732,6 +732,92 @@ describe('OlLayerService', () => {
       svc.updateFeatures('v-cluster-diff', [f1]);
       expect(projectSpy).toHaveBeenCalledTimes(1);
       expect(underlyingSource.getFeatures()).toHaveLength(1);
+    });
+  });
+
+  describe('setStyle', () => {
+    it('updates static, function, and default styles on an existing vector layer outside Angular', () => {
+      const initialStyle = new Style({ fill: new Fill({ color: '#111111' }) });
+      const updatedStaticStyle = new Style({ fill: new Fill({ color: '#222222' }) });
+      const updatedFnStyle = new Style({ fill: new Fill({ color: '#333333' }) });
+
+      svc.addLayer({
+        id: 'v-style',
+        type: 'vector',
+        style: initialStyle as any,
+      } as VectorLayerConfig);
+
+      const layer = svc.getLayer('v-style') as unknown as VectorLayer;
+      const changedSpy = vi.spyOn(layer, 'changed');
+      const zoneSpy = vi.spyOn((svc as any).zoneHelper, 'runOutsideAngular');
+      const styleFn = layer.getStyle() as (f: OLFeature, r: number) => Style;
+      const feat = new OLFeature({ geometry: new Point([0, 0]) });
+
+      expect(styleFn(feat, 1)).toBe(initialStyle);
+
+      svc.setStyle('v-style', updatedStaticStyle as any);
+      expect(zoneSpy).toHaveBeenCalled();
+      expect(changedSpy).toHaveBeenCalledTimes(1);
+      expect(styleFn(feat, 1)).toBe(updatedStaticStyle);
+
+      svc.setStyle('v-style', (() => updatedFnStyle) as any);
+      expect(changedSpy).toHaveBeenCalledTimes(2);
+      expect(styleFn(feat, 1)).toBe(updatedFnStyle);
+
+      svc.setStyle('v-style', undefined);
+      expect(changedSpy).toHaveBeenCalledTimes(3);
+      const resetStyle = styleFn(feat, 1);
+      expect(resetStyle).toBeInstanceOf(Style);
+      expect(resetStyle).not.toBe(updatedFnStyle);
+    });
+
+    it('updates style on a clustered vector layer', () => {
+      const initialStyle = new Style({ fill: new Fill({ color: '#00ff00' }) });
+      const nextStyle = new Style({ fill: new Fill({ color: '#0000ff' }) });
+
+      svc.addLayer({
+        id: 'v-cluster-style',
+        type: 'vector',
+        style: initialStyle as any,
+        cluster: { enabled: true },
+      } as VectorLayerConfig);
+
+      const layer = svc.getLayer('v-cluster-style') as unknown as VectorLayer;
+      const clusterStyleFn = layer.getStyle() as (f: OLFeature, r: number) => Style;
+      const originalFeature = new OLFeature({ geometry: new Point([0, 0]) });
+      const clusterFeature = new OLFeature({ geometry: new Point([0, 0]) });
+      clusterFeature.set('features', [originalFeature]);
+
+      expect(clusterStyleFn(clusterFeature, 1).getFill()?.getColor()).toBe('#00ff00');
+
+      svc.setStyle('v-cluster-style', nextStyle as any);
+      expect(clusterStyleFn(clusterFeature, 1).getFill()?.getColor()).toBe('#0000ff');
+    });
+
+    it('updates pending vector layer config before the map is ready', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+      const initialStyle = new Style({ fill: new Fill({ color: '#aaaaaa' }) });
+      const updatedStyle = new Style({ fill: new Fill({ color: '#bbbbbb' }) });
+
+      lateSvc.addLayer({
+        id: 'v-pending-style',
+        type: 'vector',
+        style: initialStyle as any,
+      } as VectorLayerConfig);
+
+      lateSvc.setStyle('v-pending-style', updatedStyle as any);
+      mapService.flushReady(lateMap);
+
+      const layer = lateSvc.getLayer('v-pending-style') as unknown as VectorLayer;
+      const styleFn = layer.getStyle() as (f: OLFeature, r: number) => Style;
+      expect(styleFn(new OLFeature({ geometry: new Point([0, 0]) }), 1)).toBe(updatedStyle);
+    });
+
+    it('is a safe no-op for non-vector layers and missing layer ids', () => {
+      svc.addLayer({ id: 'tile-only', type: 'tile', source: { type: 'osm' } });
+      expect(() => svc.setStyle('tile-only', new Style() as any)).not.toThrow();
+      expect(() => svc.setStyle('missing-layer', new Style() as any)).not.toThrow();
     });
   });
 });

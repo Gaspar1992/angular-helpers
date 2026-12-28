@@ -56,7 +56,7 @@ function getAbstractStyleCacheKey(abstractStyle: any): string | null {
 
 export function buildVectorLayer(config: VectorLayerConfig, source: VectorSource | ClusterSource) {
   const clusterCfg = config.cluster;
-  const userStyle = config.style;
+  let userStyle = config.style;
   const abstractStyleRefCache = new WeakMap<object, Style | null>();
   const abstractStyleCache = new Map<string, Style>();
   const featureWrapperCache = new WeakMap<OLFeature, CachedFeatureWrapper>();
@@ -180,6 +180,9 @@ export function buildVectorLayer(config: VectorLayerConfig, source: VectorSource
   layer.set('id', config.id);
   layer.set('cluster-config', clusterCfg);
   layer.set('style-fn', styleFn);
+  layer.set('set-user-style', (nextStyle: VectorLayerConfig['style']) => {
+    userStyle = nextStyle;
+  });
   layer.set('coordinate-projection', config.coordinateProjection);
 
   return layer;

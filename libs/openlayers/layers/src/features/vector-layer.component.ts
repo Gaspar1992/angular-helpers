@@ -236,6 +236,10 @@ export class OlVectorLayerComponent {
       this.layerService.setZIndex(this.id(), this.zIndex());
     });
 
+    effect(() => {
+      this.layerService.setStyle(this.id(), this.style());
+    });
+
     // Reactive cluster distance updates
     effect(() => {
       const clusterCmp = this.clusterComponent();
