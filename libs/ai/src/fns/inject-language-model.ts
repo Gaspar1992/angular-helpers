@@ -37,12 +37,26 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
   let activeProvider: AiProvider | null = null;
   let activeSession: AiSession | null = null;
+  let pendingSession: Promise<AiSession> | null = null;
+  let sessionAbortController: AbortController | null = null;
   let activeAbortController: AbortController | null = null;
   let destroyed = false;
 
   const isBrowser = isPlatformBrowser(platformId);
 
+  function isCurrentRequest(controller: AbortController): boolean {
+    return !destroyed && !controller.signal.aborted && activeAbortController === controller;
+  }
+
+  function createAbortError(signal: AbortSignal): unknown {
+    return signal.reason ?? new Error('The operation was aborted.');
+  }
+
   async function resolveProvider(): Promise<AiProvider | null> {
+    if (destroyed) {
+      return null;
+    }
+
     if (!isBrowser) {
       availability.set('unavailable');
       providerKind.set('none');
@@ -51,6 +65,9 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     if (builtInProvider) {
       const builtInStatus = await builtInProvider.availability();
+      if (destroyed) {
+        return null;
+      }
       if (builtInStatus !== 'unavailable') {
         availability.set(builtInStatus);
         providerKind.set('built-in');
@@ -61,12 +78,19 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     if (fallbackProvider) {
       const fallbackStatus = await fallbackProvider.availability();
+      if (destroyed) {
+        return null;
+      }
       if (fallbackStatus !== 'unavailable') {
         availability.set(fallbackStatus);
         providerKind.set('fallback');
         activeProvider = fallbackProvider;
         return fallbackProvider;
       }
+    }
+
+    if (destroyed) {
+      return null;
     }
 
     availability.set('unavailable');
@@ -82,39 +106,74 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     if (activeSession) {
       return activeSession;
     }
-
-    const provider = activeProvider ?? (await resolveProvider());
-    if (!provider) {
-      throw new Error('No AI provider is available in the current environment.');
+    if (pendingSession) {
+      return pendingSession;
     }
 
-    const resolvedTools =
-      options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
+    const controller = new AbortController();
+    sessionAbortController = controller;
 
-    const session = await provider.createSession(
-      {
-        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-        ...(resolvedTools ? { tools: resolvedTools } : {}),
-      },
-      (percent) => {
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      },
-    );
+    const creation = (async (): Promise<AiSession> => {
+      try {
+        const provider = activeProvider ?? (await resolveProvider());
+        if (destroyed) {
+          throw new Error('injectLanguageModel: handle was destroyed during session creation.');
+        }
+        if (controller.signal.aborted) {
+          throw createAbortError(controller.signal);
+        }
+        if (!provider) {
+          throw new Error('No AI provider is available in the current environment.');
+        }
 
-    if (destroyed) {
-      session.destroy();
-      throw new Error('injectLanguageModel: handle was destroyed during session creation.');
-    }
+        const resolvedTools =
+          options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
 
-    activeSession = session;
-    availability.set('available');
-    return session;
+        const session = await provider.createSession(
+          {
+            ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
+            ...(resolvedTools ? { tools: resolvedTools } : {}),
+            signal: controller.signal,
+          },
+          (percent) => {
+            if (destroyed || controller.signal.aborted) {
+              return;
+            }
+            downloadProgress.set(percent);
+            availability.set(percent >= 100 ? 'available' : 'downloading');
+          },
+        );
+
+        if (destroyed) {
+          session.destroy();
+          throw new Error('injectLanguageModel: handle was destroyed during session creation.');
+        }
+        if (controller.signal.aborted) {
+          session.destroy();
+          throw createAbortError(controller.signal);
+        }
+
+        activeSession = session;
+        availability.set('available');
+        return session;
+      } finally {
+        if (sessionAbortController === controller) {
+          pendingSession = null;
+          sessionAbortController = null;
+        }
+      }
+    })();
+
+    pendingSession = creation;
+    return creation;
   }
 
   function abort(): void {
     activeAbortController?.abort();
     activeAbortController = null;
+    sessionAbortController?.abort();
+    sessionAbortController = null;
+    pendingSession = null;
     isGenerating.set(false);
   }
 
@@ -127,16 +186,28 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
   }
 
   async function prepare(): Promise<void> {
+    if (destroyed) {
+      throw new Error('injectLanguageModel: handle has been destroyed.');
+    }
+
     error.set(null);
+    const sessionPromise = ensureSession();
+    const creationController = sessionAbortController;
     try {
-      await ensureSession();
+      await sessionPromise;
     } catch (err) {
-      error.set(err);
+      if (!destroyed && !creationController?.signal.aborted) {
+        error.set(err);
+      }
       throw err;
     }
   }
 
   async function prompt(input: string): Promise<string> {
+    if (destroyed) {
+      throw new Error('injectLanguageModel: handle has been destroyed.');
+    }
+
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
@@ -145,21 +216,33 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     try {
       const session = await ensureSession();
+      if (!isCurrentRequest(controller)) {
+        throw createAbortError(controller.signal);
+      }
+
       const result = await session.prompt(input, { signal: controller.signal });
-      text.set(result);
+      if (isCurrentRequest(controller)) {
+        text.set(result);
+      }
       return result;
     } catch (err) {
-      error.set(err);
+      if (isCurrentRequest(controller)) {
+        error.set(err);
+      }
       throw err;
     } finally {
       if (activeAbortController === controller) {
         activeAbortController = null;
+        isGenerating.set(false);
       }
-      isGenerating.set(false);
     }
   }
 
   async function promptStreaming(input: string): Promise<string> {
+    if (destroyed) {
+      throw new Error('injectLanguageModel: handle has been destroyed.');
+    }
+
     error.set(null);
     text.set('');
     isGenerating.set(true);
@@ -169,24 +252,37 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     try {
       const session = await ensureSession();
+      if (!isCurrentRequest(controller)) {
+        throw createAbortError(controller.signal);
+      }
+
       let accumulated = '';
       for await (const chunk of session.promptStreaming(input, { signal: controller.signal })) {
+        if (!isCurrentRequest(controller)) {
+          break;
+        }
         accumulated += chunk;
         text.set(accumulated);
       }
       return accumulated;
     } catch (err) {
-      error.set(err);
+      if (isCurrentRequest(controller)) {
+        error.set(err);
+      }
       throw err;
     } finally {
       if (activeAbortController === controller) {
         activeAbortController = null;
+        isGenerating.set(false);
       }
-      isGenerating.set(false);
     }
   }
 
   async function promptStructured<T>(input: string, responseConstraint: object): Promise<T> {
+    if (destroyed) {
+      throw new Error('injectLanguageModel: handle has been destroyed.');
+    }
+
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
@@ -195,17 +291,23 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     try {
       const session = await ensureSession();
+      if (!isCurrentRequest(controller)) {
+        throw createAbortError(controller.signal);
+      }
+
       return await session.promptStructured<T>(input, responseConstraint, {
         signal: controller.signal,
       });
     } catch (err) {
-      error.set(err);
+      if (isCurrentRequest(controller)) {
+        error.set(err);
+      }
       throw err;
     } finally {
       if (activeAbortController === controller) {
         activeAbortController = null;
+        isGenerating.set(false);
       }
-      isGenerating.set(false);
     }
   }
 
