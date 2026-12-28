@@ -47,6 +47,7 @@ describe('OlVectorLayerComponent', () => {
       setOpacity: vi.fn(),
       setVisibility: vi.fn(),
       setZIndex: vi.fn(),
+      setStyle: vi.fn(),
       fitToLayer: vi.fn(),
     };
     mapServiceMock = {
@@ -63,6 +64,7 @@ describe('OlVectorLayerComponent', () => {
       format?: any;
       coordinateProjection?: string;
       features?: any[];
+      style?: any;
       autoFit?: any;
     } = { id: 'v-layer' },
   ) => {
@@ -100,6 +102,9 @@ describe('OlVectorLayerComponent', () => {
     }
     if (inputs.features !== undefined) {
       componentRef.setInput('features', inputs.features);
+    }
+    if (inputs.style !== undefined) {
+      componentRef.setInput('style', inputs.style);
     }
     if (inputs.autoFit !== undefined) {
       componentRef.setInput('autoFit', inputs.autoFit);
@@ -295,6 +300,47 @@ describe('OlVectorLayerComponent', () => {
       coordinateProjection: 'EPSG:3857',
       features: undefined,
     });
+
+    componentRef.destroy();
+  });
+
+  it('calls setStyle reactively when style input changes between static, function, and undefined', async () => {
+    const initialStyle = { fill: { color: '#ff0000' } };
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-style-reactive',
+      style: initialStyle,
+    });
+
+    expect(layerServiceMock.setStyle).toHaveBeenCalledWith('v-style-reactive', initialStyle);
+    layerServiceMock.setStyle.mockClear();
+
+    const updatedStaticStyle = { fill: { color: '#00ff00' } };
+    componentRef.setInput('style', updatedStaticStyle);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.setStyle).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.setStyle).toHaveBeenCalledWith('v-style-reactive', updatedStaticStyle);
+    layerServiceMock.setStyle.mockClear();
+
+    const styleFn = () => ({ fill: { color: '#0000ff' } });
+    componentRef.setInput('style', styleFn);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.setStyle).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.setStyle).toHaveBeenCalledWith('v-style-reactive', styleFn);
+    layerServiceMock.setStyle.mockClear();
+
+    componentRef.setInput('style', undefined);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.setStyle).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.setStyle).toHaveBeenCalledWith('v-style-reactive', undefined);
 
     componentRef.destroy();
   });
