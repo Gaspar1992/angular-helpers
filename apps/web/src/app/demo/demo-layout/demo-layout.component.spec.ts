@@ -571,7 +571,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       const compactFooter = host.querySelector('app-site-footer footer[data-variant="compact"]');
       expect(compactFooter).toBeTruthy();
       const links = compactFooter?.querySelectorAll('nav[aria-label="Footer navigation"] a');
-      expect(links?.length).toBe(7);
+      expect(links?.length).toBe(9);
       expect(compactFooter?.textContent).toContain('GitHub');
       expect(compactFooter?.textContent).toContain('Report Issue');
       expect(compactFooter?.textContent).toContain('Blog');

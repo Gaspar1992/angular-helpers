@@ -6,6 +6,15 @@ import { filter } from 'rxjs';
 
 export const SPANISH_BANNER_STORAGE_KEY = 'ah-spanish-orientation-banner-dismissed';
 export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
+const MIGRATION_GUIDE_PATH =
+  '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
+
+function normalizePath(url: string): string {
+  const withoutFragment = url.split('#', 1)[0] ?? '';
+  const withoutQuery = withoutFragment.split('?', 1)[0] ?? '';
+  const trimmed = withoutQuery.replace(/\/+$/, '');
+  return trimmed || '/';
+}
 
 export type GlobalBannerId = 'spanish-orientation' | 'release-announcement';
 
@@ -48,7 +57,9 @@ export class GlobalBannerCoordinatorService {
     return firstSegment !== 'es';
   });
 
-  readonly releaseAnnouncementEligible = computed<boolean>(() => !this.releaseDismissed());
+  readonly releaseAnnouncementEligible = computed<boolean>(
+    () => !this.releaseDismissed() && normalizePath(this.currentUrl()) !== MIGRATION_GUIDE_PATH,
+  );
 
   readonly activeBanner = computed<GlobalBannerId | null>(() => {
     for (const bannerId of GLOBAL_BANNER_PRIORITY) {

@@ -13,7 +13,6 @@ export type SiteFooterVariant = 'default' | 'compact';
       class="border-t border-base-content/5 bg-base-100"
       [attr.data-variant]="variant()"
       [class.py-12]="variant() === 'default'"
-      [class.px-6]="variant() === 'default'"
       [class.py-4]="variant() === 'compact'"
       [class.px-4]="variant() === 'compact'"
       [class.sm:px-6]="variant() === 'compact'"
