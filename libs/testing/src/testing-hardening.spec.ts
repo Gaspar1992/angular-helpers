@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Component, input, provideZonelessChangeDetection } from '@angular/core';
+import { Component, input, makeEnvironmentProviders } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { render, provideMockService, mockCanvas2D, mockIndexedDB } from './public-api';
@@ -16,7 +16,7 @@ describe('testing hardening regressions', () => {
     }
 
     const { query } = await render(SignalHostComponent, {
-      providers: [provideZonelessChangeDetection()],
+      providers: [makeEnvironmentProviders([])],
       inputs: { label: 'Zoneless Ready' },
     });
 
