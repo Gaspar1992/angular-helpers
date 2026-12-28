@@ -5,6 +5,7 @@
 🇪🇸 Español | 🇺🇸 [English](README.md)
 
 [![CI](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml)
+[![Hub en Español](https://img.shields.io/badge/espa%C3%B1ol-hub%20%2Fes-0EA5E9)](https://gaspar1992.github.io/angular-helpers/es)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://gaspar1992.github.io/angular-helpers/docs)
 [![Demos](https://img.shields.io/badge/demos-interactive-violet)](https://gaspar1992.github.io/angular-helpers/demo)
 [![Blog](https://img.shields.io/badge/blog-articles-indigo)](https://gaspar1992.github.io/angular-helpers/blog)
@@ -122,6 +123,7 @@ angular-helpers/
 
 ## Documentación, Blog y Comunidad
 
+- 🇪🇸 **[Hub en español (`/es`)](https://gaspar1992.github.io/angular-helpers/es)** — Resumen interactivo en español de los 9 paquetes, compatibilidad Angular 20–22 y comandos `ng add`.
 - 📚 **[Índice de documentación interna](docs/README.md)** — Arquitectura SSR/SSG, despliegue de workers y guías.
 - 🌐 **[Banco de contenido técnico bilingüe para LinkedIn](docs/social/linkedin/README.md)** — Borradores verificados en inglés y español para los 9 paquetes publicados.
 - ✅ **[Checklist de contenido para lanzamientos](docs/social/linkedin/release-checklist.md)** — Lista de verificación de publicaciones al liberar nuevas versiones.

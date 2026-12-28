@@ -47,4 +47,7 @@ Por qué mejora tus tests:
 Guía completa y patrones para probar Signals:
 https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0&utm_content=es
 
+Resumen de los 9 paquetes en español:
+https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=testing-v22.4.0&utm_content=es
+
 #Angular #Testing #Vitest #Zoneless #Accesibilidad

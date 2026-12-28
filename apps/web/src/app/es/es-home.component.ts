@@ -7,12 +7,19 @@ import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
 } from '../shared/components/package-manager-switcher/package-manager-switcher.component';
+import { ShareActionsComponent } from '../shared/components/share-actions/share-actions.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 
 @Component({
   selector: 'app-es-home',
-  imports: [RouterLink, PackageIconComponent, PackageManagerSwitcherComponent, SiteFooterComponent],
+  imports: [
+    RouterLink,
+    PackageIconComponent,
+    PackageManagerSwitcherComponent,
+    ShareActionsComponent,
+    SiteFooterComponent,
+  ],
   template: `
     <main id="main-content" class="min-h-dvh overflow-x-clip bg-base-100">
       <!-- HERO SECTION -->
@@ -74,6 +81,12 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 <span>Probar demos</span>
               </a>
               <a
+                routerLink="/blog"
+                class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <span>Leer el blog</span>
+              </a>
+              <a
                 [href]="readmeEsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -83,6 +96,16 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 <span>README.es.md</span>
                 <span aria-hidden="true" class="text-xs opacity-75">↗</span>
               </a>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <app-share-actions
+                title="Angular Helpers — Suite modular para Angular 20–22"
+                url="/es"
+                subject="página en español"
+                locale="es"
+                utmCampaign="es-hub-share"
+              />
             </div>
           </header>
 
@@ -330,6 +353,18 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               Ir a Documentación
             </a>
             <a
+              routerLink="/blog"
+              class="btn btn-outline min-h-11 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-6 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Blog técnico
+            </a>
+            <a
+              href="rss.xml"
+              class="btn btn-ghost min-h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Feed RSS
+            </a>
+            <a
               [href]="readmeEsUrl"
               target="_blank"
               rel="noopener noreferrer"
@@ -372,6 +407,11 @@ export class EsHomeComponent {
         'Nueve librerías enfocadas y orientadas a Signals para APIs del navegador, seguridad, almacenamiento reactivo, HTTP en Web Workers, OpenLayers, Yjs CRDT, Core, Testing y Schematics.',
       keywords:
         'Angular en español, Angular Signals, Web Workers, WebCrypto, OpenLayers, Yjs, CRDT, almacenamiento reactivo, seguridad Angular',
+      image: '/og-card-es.png',
+      imageWidth: '1200',
+      imageHeight: '627',
+      imageAlt:
+        'Angular Helpers — Suite modular de 9 librerías orientadas a Signals para Angular 20–22',
       url: '/es',
       locale: 'es_ES',
       alternates: [

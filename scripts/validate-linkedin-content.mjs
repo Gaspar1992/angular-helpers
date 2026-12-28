@@ -299,7 +299,7 @@ function validateTargetRoute(
   label,
   expectedPkg,
   filePath,
-  { packageRoutes, blogDir },
+  { packageRoutes, blogDir, allowEsHub = false },
   errors,
 ) {
   if (!expectedPkg || !PUBLISHED_PACKAGES.includes(expectedPkg)) {
@@ -324,6 +324,9 @@ function validateTargetRoute(
   }
 
   const { routePath } = siteInfo;
+  if (allowEsHub && routePath === '/es') {
+    return;
+  }
   if (
     matchesRoutePrefix(routePath, routes.docsLink) ||
     matchesRoutePrefix(routePath, routes.demoLink)
@@ -361,7 +364,12 @@ function validateTargetRoute(
     return;
   }
 
-  const allowedTargets = [routes.docsLink, routes.demoLink, `/blog/<${expectedPkg}-post>`]
+  const allowedTargets = [
+    routes.docsLink,
+    routes.demoLink,
+    `/blog/<${expectedPkg}-post>`,
+    ...(allowEsHub ? ['/es'] : []),
+  ]
     .filter(Boolean)
     .join(', ');
   errors.push(
@@ -656,15 +664,26 @@ function validateDraftFile({
   }
 
   const bodyUrls = body.matchAll(/https:\/\/gaspar1992\.github\.io\/angular-helpers[^\s)'"`<>]*/g);
+  let hasEsHubInlineUrl = false;
   for (const match of bodyUrls) {
-    validateUtmUrl(match[0], `inline URL "${match[0]}"`, expectedLang, filePath, errors);
+    const inlineUrl = match[0];
+    const inlineSiteInfo = extractNormalizedSitePath(inlineUrl);
+    if (inlineSiteInfo?.isSiteUrl && inlineSiteInfo.routePath === '/es') {
+      hasEsHubInlineUrl = true;
+    }
+    validateUtmUrl(inlineUrl, `inline URL "${inlineUrl}"`, expectedLang, filePath, errors);
     validateTargetRoute(
-      match[0],
-      `inline URL "${match[0]}"`,
+      inlineUrl,
+      `inline URL "${inlineUrl}"`,
       expectedPkg,
       filePath,
-      { packageRoutes, blogDir },
+      { packageRoutes, blogDir, allowEsHub: expectedLang === 'es' },
       errors,
+    );
+  }
+  if (expectedLang === 'es' && !hasEsHubInlineUrl) {
+    errors.push(
+      `${filePath}: Spanish draft must include an inline link to ${SITE_ORIGIN}${SITE_BASE_PATH}/es with LinkedIn UTM parameters`,
     );
   }
 

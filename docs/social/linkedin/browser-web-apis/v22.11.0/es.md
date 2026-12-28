@@ -54,4 +54,7 @@ Por qué encaja tan bien en Angular 22 zoneless:
 Documentación completa de Browser Web APIs y referencia de API:
 https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es
 
+Resumen de los 9 paquetes en español:
+https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=browser-web-apis-v22.11.0&utm_content=es
+
 #Angular #BrowserAPIs #Signals #Accesibilidad #SSR #TypeScript

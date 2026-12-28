@@ -48,4 +48,7 @@ Puntos clave de arquitectura:
 Guía completa y ejemplos:
 https://gaspar1992.github.io/angular-helpers/blog/core-signal-primitives-previous-signal-and-worker-pool?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es
 
+Resumen de los 9 paquetes en español:
+https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es
+
 #Angular #Angular22 #Signals #TypeScript #DesarrolloWeb

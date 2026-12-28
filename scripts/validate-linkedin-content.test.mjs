@@ -51,6 +51,7 @@ function makeValidDraft({
   extraImport = '',
   customCode = null,
   extraBody = '',
+  includeEsHubLink = true,
   image = `apps/web/public/assets/social/spotlights/${pkg}.png`,
   targetUrl = `https://gaspar1992.github.io/angular-helpers/docs/${pkg}?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=${lang}`,
 }) {
@@ -59,6 +60,15 @@ function makeValidDraft({
     : ['```typescript', VALID_IMPORT_BY_PKG[pkg] ?? '', extraImport, '```']
         .filter(Boolean)
         .join('\n');
+
+  const esHubBlock =
+    lang === 'es' && includeEsHubLink
+      ? [
+          '',
+          'Resumen de los 9 paquetes en español:',
+          `https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=${pkg}-${release}&utm_content=es`,
+        ]
+      : [];
 
   return [
     '---',
@@ -76,6 +86,7 @@ function makeValidDraft({
     ...(extraBody ? ['', extraBody] : []),
     '',
     codeBlock,
+    ...esHubBlock,
     '',
   ].join('\n');
 }
@@ -171,6 +182,85 @@ describe('validate-linkedin-content', () => {
     const result = validateContentBank({ rootDir: dir });
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.deepEqual(result.coveredPackages, ['schematics']);
+  });
+
+  it('rejects Spanish drafts that omit an inline /es hub link with LinkedIn UTMs', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        includeEsHubLink: false,
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('Spanish draft must include an inline link to')),
+      `Expected missing /es hub link error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('rejects English drafts linking to /es and Spanish drafts using /es as frontmatter target_url', () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'en',
+        extraBody:
+          'https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=en',
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0',
+        lang: 'es',
+        targetUrl:
+          'https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0&utm_content=es',
+      }),
+    );
+
+    const result = validateContentBank({ rootDir: dir });
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => e.includes('en.md') && e.includes('targets route "/es"')),
+      `Expected English inline /es rejection, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('es.md: target_url targets route "/es"')),
+      `Expected Spanish target_url /es rejection, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some((e) => e.includes('Target URL path mismatch')),
+      `Expected target_url path parity error, got: ${result.errors.join('; ')}`,
+    );
   });
 
   it('rejects drafts with missing or nonexistent spotlight image assets', () => {

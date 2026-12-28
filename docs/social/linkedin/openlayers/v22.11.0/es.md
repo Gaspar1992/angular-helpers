@@ -44,4 +44,7 @@ Ventajas de este patrón en aplicaciones GIS:
 Documentación completa de OpenLayers y referencia de API:
 https://gaspar1992.github.io/angular-helpers/docs/openlayers?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es
 
+Resumen de los 9 paquetes en español:
+https://gaspar1992.github.io/angular-helpers/es?utm_source=linkedin&utm_medium=social&utm_campaign=openlayers-v22.11.0&utm_content=es
+
 #Angular #OpenLayers #GIS #InyeccionDeDependencias #TypeScript
