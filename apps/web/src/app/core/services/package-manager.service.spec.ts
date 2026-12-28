@@ -1,4 +1,3 @@
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import { PackageManagerService } from './package-manager.service';
@@ -10,9 +9,7 @@ describe('PackageManagerService', () => {
   });
 
   it('defaults to pnpm and generates install commands for all supported managers', () => {
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection()],
-    });
+    TestBed.configureTestingModule({});
 
     const service = TestBed.inject(PackageManagerService);
     expect(service.current()).toBe('pnpm');
@@ -42,9 +39,7 @@ describe('PackageManagerService', () => {
 
   it('restores persisted ng add preference from localStorage', () => {
     window.localStorage.setItem('ah-preferred-pm', 'ng add');
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection()],
-    });
+    TestBed.configureTestingModule({});
 
     const service = TestBed.inject(PackageManagerService);
     expect(service.current()).toBe('ng add');
