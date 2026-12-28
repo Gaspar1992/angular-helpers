@@ -300,6 +300,64 @@ describe('VitalsPanelComponent', () => {
       expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
     });
 
+    it('should close on Tab without restoring focus or preventing default', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button.vitals-toggle',
+      ) as HTMLButtonElement;
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      const focusSpy = vi.spyOn(toggleBtn, 'focus');
+      const tabEvent = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+      });
+      toggleBtn.dispatchEvent(tabEvent);
+      fixture.detectChanges();
+
+      expect(tabEvent.defaultPrevented).toBe(false);
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
+      expect(focusSpy).not.toHaveBeenCalled();
+    });
+
+    it('should close on focusout to an outside element without restoring focus', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button.vitals-toggle',
+      ) as HTMLButtonElement;
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      const focusSpy = vi.spyOn(toggleBtn, 'focus');
+      const outsideEl = document.createElement('button');
+      document.body.appendChild(outsideEl);
+
+      try {
+        toggleBtn.dispatchEvent(
+          new FocusEvent('focusout', {
+            relatedTarget: outsideEl,
+            bubbles: true,
+          }),
+        );
+        fixture.detectChanges();
+
+        expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+        expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeNull();
+        expect(focusSpy).not.toHaveBeenCalled();
+      } finally {
+        outsideEl.remove();
+      }
+    });
+
     it('should apply inline host and panel classes when variant is inline', () => {
       mockInject.mockReturnValue(createMockRef());
       setup();
@@ -311,6 +369,48 @@ describe('VitalsPanelComponent', () => {
       expandPanel();
       const content = fixture.nativeElement.querySelector('#vitals-panel-content') as HTMLElement;
       expect(content.classList.contains('vitals-content-inline')).toBe(true);
+    });
+
+    it('should stay open on Tab, focusout, and outside click when variant is inline', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+      fixture.componentRef.setInput('variant', 'inline');
+      fixture.detectChanges();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button.vitals-toggle',
+      ) as HTMLButtonElement;
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      // Tab keeps inline panel open
+      toggleBtn.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+      // focusout keeps inline panel open
+      const outsideEl = document.createElement('button');
+      document.body.appendChild(outsideEl);
+      try {
+        toggleBtn.dispatchEvent(
+          new FocusEvent('focusout', { relatedTarget: outsideEl, bubbles: true }),
+        );
+        fixture.detectChanges();
+        expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+        expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+
+        // Outside click keeps inline panel open
+        outsideEl.click();
+        fixture.detectChanges();
+        expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+        expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+      } finally {
+        outsideEl.remove();
+      }
     });
   });
 

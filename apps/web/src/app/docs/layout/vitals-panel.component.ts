@@ -1,5 +1,6 @@
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
+import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.directive';
 
 interface LayoutShiftEntry extends PerformanceEntry {
   readonly value: number;
@@ -79,80 +80,86 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
 
 @Component({
   selector: 'app-vitals-panel',
+  imports: [PopupDismissDirective],
   host: {
     '[class.vitals-inline]': "variant() === 'inline'",
-    '(document:keydown.escape)': 'onEscapeKey($event)',
-    '(document:click)': 'onClickOutside($event)',
   },
   template: `
-    <button
-      #toggleBtn
-      type="button"
-      (click)="toggle()"
-      [attr.aria-expanded]="expanded()"
-      [attr.aria-controls]="expanded() ? 'vitals-panel-content' : null"
-      class="vitals-toggle"
+    <div
+      class="vitals-container"
+      [appPopupDismiss]="variant() === 'popover' && expanded()"
+      [restoreFocusTarget]="toggleBtn"
+      (popupDismiss)="closePanel()"
     >
-      <svg
-        aria-hidden="true"
-        class="vitals-icon"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
+      <button
+        #toggleBtn
+        type="button"
+        (click)="toggle()"
+        [attr.aria-expanded]="expanded()"
+        [attr.aria-controls]="expanded() ? 'vitals-panel-content' : null"
+        class="vitals-toggle"
       >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          d="M13 10V3L4 14h7v7l9-11h-7z"
-        />
-      </svg>
-      <span>Vitals</span>
-    </button>
+        <svg
+          aria-hidden="true"
+          class="vitals-icon"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M13 10V3L4 14h7v7l9-11h-7z"
+          />
+        </svg>
+        <span>Vitals</span>
+      </button>
 
-    @if (expanded()) {
-      <div
-        id="vitals-panel-content"
-        class="vitals-content"
-        [class.vitals-content-inline]="variant() === 'inline'"
-        role="region"
-        aria-label="Core Web Vitals"
-      >
-        <div class="vitals-metric">
-          <span class="vitals-label">LCP</span>
-          <span class="vitals-value" [class]="lcpStatusClass()">
-            @if (lcpMs() !== null) {
-              {{ lcpFormatted() }}s
-              <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
-            } @else {
-              N/A
-            }
-          </span>
+      @if (expanded()) {
+        <div
+          id="vitals-panel-content"
+          class="vitals-content"
+          [class.vitals-content-inline]="variant() === 'inline'"
+          role="region"
+          aria-label="Core Web Vitals"
+        >
+          <div class="vitals-metric">
+            <span class="vitals-label">LCP</span>
+            <span class="vitals-value" [class]="lcpStatusClass()">
+              @if (lcpMs() !== null) {
+                {{ lcpFormatted() }}s
+                <span class="vitals-rating">({{ lcpRatingLabel() }})</span>
+              } @else {
+                N/A
+              }
+            </span>
+          </div>
+          <div class="vitals-metric">
+            <span class="vitals-label">CLS</span>
+            <span class="vitals-value" [class]="clsStatusClass()">
+              @if (clsScore() !== null) {
+                {{ clsFormatted() }}
+                <span class="vitals-rating">({{ clsRatingLabel() }})</span>
+              } @else {
+                N/A
+              }
+            </span>
+          </div>
+          <div class="vitals-metric">
+            <span class="vitals-label">INP</span>
+            <span class="vitals-value" [class]="inpStatusClass()">
+              @if (inpMs() !== null) {
+                {{ inpMs() }}ms
+                <span class="vitals-rating">({{ inpRatingLabel() }})</span>
+              } @else {
+                N/A
+              }
+            </span>
+          </div>
         </div>
-        <div class="vitals-metric">
-          <span class="vitals-label">CLS</span>
-          <span class="vitals-value" [class]="clsStatusClass()">
-            @if (clsScore() !== null) {
-              {{ clsFormatted() }}
-              <span class="vitals-rating">({{ clsRatingLabel() }})</span>
-            } @else {
-              N/A
-            }
-          </span>
-        </div>
-        <div class="vitals-metric">
-          <span class="vitals-label">INP</span>
-          <span class="vitals-value" [class]="inpStatusClass()">
-            @if (inpMs() !== null) {
-              {{ inpMs() }}ms
-              <span class="vitals-rating">({{ inpRatingLabel() }})</span>
-            } @else {
-              N/A
-            }
-          </span>
-        </div>
-      </div>
-    }
+      }
+    </div>
   `,
   styles: `
     :host {
@@ -164,6 +171,18 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     }
 
     :host(.vitals-inline) {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      width: 100%;
+    }
+
+    .vitals-container {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    :host(.vitals-inline) .vitals-container {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
@@ -281,9 +300,6 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
   `,
 })
 export class VitalsPanelComponent {
-  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly toggleBtn = viewChild<ElementRef<HTMLButtonElement>>('toggleBtn');
-
   readonly variant = input<'popover' | 'inline'>('popover');
   protected readonly expanded = signal(false);
 
@@ -402,17 +418,7 @@ export class VitalsPanelComponent {
     this.expanded.update((v) => !v);
   }
 
-  protected onEscapeKey(event: Event): void {
-    if (this.expanded()) {
-      event.preventDefault();
-      this.expanded.set(false);
-      this.toggleBtn()?.nativeElement.focus();
-    }
-  }
-
-  protected onClickOutside(event: Event): void {
-    if (this.expanded() && !this.hostRef.nativeElement.contains(event.target as Node)) {
-      this.expanded.set(false);
-    }
+  protected closePanel(): void {
+    this.expanded.set(false);
   }
 }
