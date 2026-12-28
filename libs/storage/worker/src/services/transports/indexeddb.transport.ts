@@ -11,85 +11,100 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private dbCache = new Map<string, Promise<IDBDatabase>>();
+  private openQueues = new Map<string, Promise<void>>();
 
-  private async openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
-    let cached = this.dbCache.get(dbName);
-    if (cached) {
-      const existing = await cached;
-      if (existing.objectStoreNames.contains(storeName)) {
-        return existing;
+  private enqueue<T>(dbName: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.openQueues.get(dbName) ?? Promise.resolve();
+    const next = previous.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.openQueues.set(dbName, tail);
+    void tail.finally(() => {
+      if (this.openQueues.get(dbName) === tail) {
+        this.openQueues.delete(dbName);
       }
-      // Re-open with bumped version if a different storeName is requested on the same dbName
-      const nextVersion = existing.version + 1;
-      existing.close();
-      this.dbCache.delete(dbName);
-      cached = new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(dbName, nextVersion);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName);
-          }
-        };
-        request.onsuccess = () => {
-          const db = request.result;
-          db.onversionchange = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          db.onclose = () => {
-            this.dbCache.delete(dbName);
-          };
-          db.onerror = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          resolve(db);
-        };
-        request.onerror = () => {
+    });
+    return next;
+  }
+
+  private openRequest(dbName: string, storeName: string, version?: number): Promise<IDBDatabase> {
+    const promise = new Promise<IDBDatabase>((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB is not supported in this environment'));
+        return;
+      }
+
+      const evict = () => {
+        if (this.dbCache.get(dbName) === promise) {
           this.dbCache.delete(dbName);
-          reject(request.error);
-        };
-      });
-      this.dbCache.set(dbName, cached);
-      return cached;
-    }
-    if (!cached) {
-      cached = new Promise<IDBDatabase>((resolve, reject) => {
-        if (typeof indexedDB === 'undefined') {
-          reject(new Error('IndexedDB is not supported in this environment'));
-          return;
         }
-        const request = indexedDB.open(dbName, 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName);
-          }
+      };
+
+      const request =
+        version === undefined ? indexedDB.open(dbName) : indexedDB.open(dbName, version);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName);
+        }
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          evict();
         };
-        request.onsuccess = () => {
-          const db = request.result;
-          db.onversionchange = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          db.onclose = () => {
-            this.dbCache.delete(dbName);
-          };
-          db.onerror = () => {
-            db.close();
-            this.dbCache.delete(dbName);
-          };
-          resolve(db);
+        db.onclose = () => {
+          evict();
         };
-        request.onerror = () => {
+        db.onerror = () => {
+          db.close();
+          evict();
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        evict();
+        reject(request.error);
+      };
+    });
+
+    this.dbCache.set(dbName, promise);
+    return promise;
+  }
+
+  private async openDBInternal(dbName: string, storeName: string): Promise<IDBDatabase> {
+    let db: IDBDatabase;
+    const cached = this.dbCache.get(dbName);
+    if (cached) {
+      try {
+        db = await cached;
+      } catch {
+        if (this.dbCache.get(dbName) === cached) {
           this.dbCache.delete(dbName);
-          reject(request.error);
-        };
-      });
-      this.dbCache.set(dbName, cached);
+        }
+        db = await this.openRequest(dbName, storeName);
+      }
+    } else {
+      db = await this.openRequest(dbName, storeName);
     }
-    return cached;
+
+    if (db.objectStoreNames.contains(storeName)) {
+      return db;
+    }
+
+    // Re-open with bumped version if the requested storeName does not exist yet
+    const nextVersion = db.version + 1;
+    this.dbCache.delete(dbName);
+    db.close();
+
+    return await this.openRequest(dbName, storeName, nextVersion);
+  }
+
+  private openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
+    return this.enqueue(dbName, () => this.openDBInternal(dbName, storeName));
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
@@ -99,33 +114,30 @@ export class IndexedDBTransport implements StorageTransport {
     const storeName = options?.storeName ?? 'kv';
 
     try {
-      const db = await this.openDB(dbName, storeName);
-      return await new Promise<T | undefined>((resolve, reject) => {
-        const transaction = db.transaction(storeName, 'readonly');
-        const store = transaction.objectStore(storeName);
-        const request = store.get(key);
+      const raw = await this.enqueue(dbName, async () => {
+        const db = await this.openDBInternal(dbName, storeName);
+        return await new Promise<string | undefined>((resolve, reject) => {
+          const transaction = db.transaction(storeName, 'readonly');
+          const store = transaction.objectStore(storeName);
+          const request = store.get(key);
 
-        request.onsuccess = async () => {
-          try {
-            if (request.result) {
-              if (options?.encrypt) {
-                const passphrase = options.passphrase ?? this.secretPassphrase;
-                if (!passphrase) throw new Error('Encryption passphrase not provided');
-                const decrypted = await decrypt(request.result, passphrase);
-                resolve(deserializeData<T>(decrypted, options?.serializer === 'toon'));
-              } else {
-                resolve(deserializeData<T>(request.result, options?.serializer === 'toon'));
-              }
-            } else {
-              resolve(undefined);
-            }
-          } catch (e) {
-            reject(e);
-          }
-        };
-
-        request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
       });
+
+      if (!raw) {
+        return undefined;
+      }
+
+      if (options?.encrypt) {
+        const passphrase = options.passphrase ?? this.secretPassphrase;
+        if (!passphrase) throw new Error('Encryption passphrase not provided');
+        const decrypted = await decrypt(raw, passphrase);
+        return deserializeData<T>(decrypted, options?.serializer === 'toon');
+      }
+
+      return deserializeData<T>(raw, options?.serializer === 'toon');
     } catch {
       return undefined;
     }
@@ -146,14 +158,16 @@ export class IndexedDBTransport implements StorageTransport {
       payload = await encrypt(payload, passphrase);
     }
 
-    const db = await this.openDB(dbName, storeName);
-    return await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(storeName, 'readwrite');
-      const store = transaction.objectStore(storeName);
-      const request = store.put(payload, key);
+    return await this.enqueue(dbName, async () => {
+      const db = await this.openDBInternal(dbName, storeName);
+      return await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        const request = store.put(payload, key);
 
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
     });
   }
 
@@ -163,14 +177,16 @@ export class IndexedDBTransport implements StorageTransport {
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
 
-    const db = await this.openDB(dbName, storeName);
-    return await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(storeName, 'readwrite');
-      const store = transaction.objectStore(storeName);
-      const request = store.delete(key);
+    return await this.enqueue(dbName, async () => {
+      const db = await this.openDBInternal(dbName, storeName);
+      return await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        const request = store.delete(key);
 
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
     });
   }
 }

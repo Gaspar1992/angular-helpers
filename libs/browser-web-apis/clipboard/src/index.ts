@@ -1,5 +1,5 @@
 // Clipboard, storage, notification & system services
-export { ClipboardService } from './services/clipboard.service';
+export { ClipboardService, type ClipboardWriteOptions } from './services/clipboard.service';
 export { WebShareService } from './services/web-share.service';
 export { NotificationService } from './services/notification.service';
 export { FullscreenService } from './services/fullscreen.service';
@@ -35,7 +35,7 @@ export {
 export { FullscreenFocusDirective } from './directives/fullscreen-focus.directive';
 
 // Signal inject* functions
-export { injectClipboard, type ClipboardRef } from './fns/inject-clipboard';
+export { injectClipboard, type ClipboardOptions, type ClipboardRef } from './fns/inject-clipboard';
 export { injectWebShare, type WebShareRef, type WebShareResult } from './fns/inject-web-share';
 export { injectNotifications, type NotificationsRef } from './fns/inject-notifications';
 export { injectFullscreen, type FullscreenRef } from './fns/inject-fullscreen';

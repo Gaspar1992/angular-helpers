@@ -1,6 +1,6 @@
 ---
 title: 'openlayers v0.5.0: Proj4 projections, Geodesic precision, and WebGL Mapbox Vector Tiles'
-date: '2026-05-16'
+publishedAt: '2026-05-16'
 author: 'Angular Helpers Team'
 description: 'Military-grade mapping reaches new heights with custom coordinate systems, zero-distortion geodesic math, and GPU-accelerated vector tiles.'
 tags:
@@ -21,7 +21,7 @@ When building tactical applications, standard Web Mercator (`EPSG:3857`) isn't e
 We've introduced `withProjections()` — a configuration function that integrates seamlessly into the Angular dependency injection pipeline during app initialization.
 
 ```typescript
-import { ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import { provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { withProjections } from '@angular-helpers/openlayers/core';
 import proj4 from 'proj4';
@@ -32,7 +32,7 @@ export const appConfig: ApplicationConfig = {
       withProjections(proj4, [
         {
           code: 'EPSG:32630', // UTM Zone 30N
-          proj4def: '+proj=utm +zone=30 +datum=WGS84 +units=m +no_defs',
+          def: '+proj=utm +zone=30 +datum=WGS84 +units=m +no_defs',
           extent: [166021.44, 0.0, 833978.56, 9329005.18],
         },
       ]),

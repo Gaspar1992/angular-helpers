@@ -1,6 +1,7 @@
 import { Injector, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { WebSocketRawPayload } from '../clients/web-socket.client';
 import { injectWebSocket } from './inject-web-socket';
 
 class MockWebSocket {
@@ -13,7 +14,7 @@ class MockWebSocket {
   readonly url: string;
   readonly protocols?: string | string[];
   readyState = MockWebSocket.CONNECTING;
-  readonly sent: string[] = [];
+  readonly sent: WebSocketRawPayload[] = [];
   closed = false;
 
   onopen: ((event: Event) => void) | null = null;
@@ -27,7 +28,7 @@ class MockWebSocket {
     MockWebSocket.instances.push(this);
   }
 
-  send(data: string): void {
+  send(data: WebSocketRawPayload): void {
     this.sent.push(data);
   }
 
@@ -101,11 +102,11 @@ describe('injectWebSocket', () => {
 
     ref.send({ type: 'chat', data: { text: 'hi back' } });
     expect(socket.sent).toHaveLength(1);
-    expect(JSON.parse(socket.sent[0]).type).toBe('chat');
+    expect(JSON.parse(socket.sent[0] as string).type).toBe('chat');
 
     // Request/response correlation
     const responsePromise = ref.request<{ ok: boolean }>('ping', { ts: 1 });
-    const reqPayload = JSON.parse(socket.sent[1]);
+    const reqPayload = JSON.parse(socket.sent[1] as string);
     expect(reqPayload.type).toBe('ping');
     expect(reqPayload.correlationId).toBeDefined();
 
@@ -131,7 +132,7 @@ describe('injectWebSocket', () => {
     expect(completed).toBe(true);
   });
 
-  it('should respect autoConnect: false and allow manual connect()', () => {
+  it('should buffer pre-connect messages when autoConnect: false and flush on connect() + open', () => {
     vi.stubGlobal('WebSocket', MockWebSocket);
 
     TestBed.configureTestingModule({
@@ -144,11 +145,79 @@ describe('injectWebSocket', () => {
 
     expect(MockWebSocket.instances).toHaveLength(0);
     expect(ref.state()).toBe('idle');
-    expect(() => ref.send({ type: 'test', data: {} })).toThrow('WebSocket is not connected');
+    expect(ref.bufferedCount()).toBe(0);
+
+    const bytes = new Uint8Array([1, 2, 3]);
+    ref.send({ type: 'auth', data: { user: 'alice' } });
+    ref.sendRaw(bytes);
+    expect(ref.bufferedCount()).toBe(2);
 
     ref.connect();
     expect(MockWebSocket.instances).toHaveLength(1);
     expect(ref.state()).toBe('connecting');
+    expect(ref.bufferedCount()).toBe(2);
+
+    MockWebSocket.instances[0].triggerOpen();
+    expect(ref.state()).toBe('open');
+    expect(ref.bufferedCount()).toBe(0);
+    expect(MockWebSocket.instances[0].sent).toHaveLength(2);
+    expect(JSON.parse(MockWebSocket.instances[0].sent[0] as string).type).toBe('auth');
+    expect(MockWebSocket.instances[0].sent[1]).toBe(bytes);
+  });
+
+  it('should throw immediately when autoConnect: false and useBuffer: false', () => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ref = TestBed.runInInjectionContext(() =>
+      injectWebSocket({ url: 'wss://example.com/manual', autoConnect: false, useBuffer: false }),
+    );
+
+    expect(MockWebSocket.instances).toHaveLength(0);
+    expect(ref.state()).toBe('idle');
+    expect(() => ref.send({ type: 'test', data: {} })).toThrow('WebSocket is not connected');
+    expect(() => ref.sendRaw('raw')).toThrow('WebSocket is not connected');
+
+    ref.connect();
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(ref.state()).toBe('connecting');
+    expect(() => ref.send({ type: 'test', data: {} })).toThrow('WebSocket is not connected');
+  });
+
+  it('should support binary sendRaw payloads and clear/reject sends after close() or destroy', () => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ref = TestBed.runInInjectionContext(() =>
+      injectWebSocket({ url: 'wss://example.com/bin' }),
+    );
+
+    const ab = new ArrayBuffer(4);
+    const blob = new Blob(['hello']);
+    ref.sendRaw(ab);
+    ref.sendRaw(blob);
+    expect(ref.bufferedCount()).toBe(2);
+
+    const socket = MockWebSocket.instances[0];
+    socket.triggerOpen();
+    expect(ref.bufferedCount()).toBe(0);
+    expect(socket.sent).toEqual([ab, blob]);
+
+    // Queue while reconnecting/closing then explicit close clears and rejects
+    ref.close();
+    expect(ref.bufferedCount()).toBe(0);
+    expect(() => ref.send({ type: 'after-close', data: {} })).toThrow('WebSocket is closed');
+    expect(() => ref.sendRaw('after-close')).toThrow('WebSocket is closed');
+
+    // Destroyed injector also rejects sends
+    TestBed.resetTestingModule();
+    expect(() => ref.send({ type: 'after-destroy', data: {} })).toThrow('WebSocket is closed');
   });
 
   it('should degrade safely during SSR without constructing WebSocket', async () => {

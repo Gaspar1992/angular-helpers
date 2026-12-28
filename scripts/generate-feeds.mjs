@@ -222,8 +222,13 @@ export function toRfc2822Date(isoDate) {
   return date.toUTCString();
 }
 
-function buildUrlEntry({ loc, lastmod, changefreq, priority }) {
+function buildUrlEntry({ loc, lastmod, changefreq, priority, alternates = [] }) {
   const lines = ['  <url>', `    <loc>${escapeXml(loc)}</loc>`];
+  for (const alternate of alternates) {
+    lines.push(
+      `    <xhtml:link rel="alternate" hreflang="${escapeXml(alternate.hreflang)}" href="${escapeXml(alternate.href)}" />`,
+    );
+  }
   if (lastmod) {
     lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
   }
@@ -244,6 +249,11 @@ function buildUrlEntry({ loc, lastmod, changefreq, priority }) {
 export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl = SITE_BASE_URL) {
   const sortedPosts = sortPostsDescending(posts);
   const latestDate = sortedPosts[0]?.publishedAt;
+  const homeAlternates = [
+    { hreflang: 'en', href: `${baseUrl}/` },
+    { hreflang: 'es', href: `${baseUrl}/es` },
+    { hreflang: 'x-default', href: `${baseUrl}/` },
+  ];
 
   const entries = [
     buildUrlEntry({
@@ -251,12 +261,14 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
       lastmod: latestDate,
       changefreq: 'weekly',
       priority: '1.0',
+      alternates: homeAlternates,
     }),
     buildUrlEntry({
       loc: `${baseUrl}/es`,
       lastmod: latestDate,
       changefreq: 'weekly',
       priority: '0.9',
+      alternates: homeAlternates,
     }),
     buildUrlEntry({
       loc: `${baseUrl}/docs`,
@@ -308,7 +320,7 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
     ),
   ];
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join('\n')}\n</urlset>\n`;
 }
 
 /**

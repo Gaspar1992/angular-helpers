@@ -54,6 +54,7 @@ function formatReleaseTag(version: string): string {
   },
   template: `
     <header
+      [attr.lang]="locale.locale()"
       class="surface-bar flex items-center justify-between gap-2 px-4 sm:px-6 h-[56px] sticky top-0 z-[100]"
       role="banner"
     >
@@ -141,6 +142,7 @@ function formatReleaseTag(version: string): string {
           [routerLink]="languageSwitch().path"
           [attr.aria-label]="languageSwitch().ariaLabel"
           [attr.hreflang]="languageSwitch().hreflang"
+          [attr.lang]="languageSwitch().hreflang"
           data-testid="nav-language-link"
           class="inline-flex min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 sm:h-8 px-2 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-xs font-bold tracking-wide text-base-content/85 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
         >
@@ -233,6 +235,7 @@ function formatReleaseTag(version: string): string {
       <div
         #mobileNavPanel
         id="mobile-nav-panel"
+        [attr.lang]="locale.locale()"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="locale.messages().nav.mobileNavAriaLabel"

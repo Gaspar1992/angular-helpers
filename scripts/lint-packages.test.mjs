@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { validatePackageDependencies } from './lint-packages.mjs';
+import { validatePackageDependencies, validateSchematicsDependencies } from './lint-packages.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -264,4 +264,60 @@ assert.deepEqual(provider.useValue.ping.calls, [['ok']]);
       });
     },
   );
+});
+
+describe('validateSchematicsDependencies runtime require() guard', () => {
+  it('passes when all external require() calls are declared in dependencies or peerDependencies', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/schematics',
+        peerDependencies: {
+          '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          typescript: '^5.8.0 || ^6.0.0',
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'utils/workspace.cjs',
+      [
+        'const fs = require("node:fs");',
+        'const path = require("path");',
+        'const schematics = require("@angular-devkit/schematics");',
+        'const ts = require("typescript");',
+        'const local = require("./versions.cjs");',
+        'module.exports = { fs, path, schematics, ts, local };',
+      ].join('\n'),
+    );
+
+    assert.equal(validateSchematicsDependencies(distDir), true);
+  });
+
+  it('fails when a compiled schematic file requires an undeclared external package', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/schematics',
+        peerDependencies: {
+          '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'utils/workspace.cjs',
+      [
+        'const schematics = require("@angular-devkit/schematics");',
+        'const ts = require("typescript");',
+        'module.exports = { schematics, ts };',
+      ].join('\n'),
+    );
+
+    assert.equal(validateSchematicsDependencies(distDir), false);
+  });
 });

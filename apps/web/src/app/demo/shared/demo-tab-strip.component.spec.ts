@@ -1,0 +1,296 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DemoTabStripComponent, type DemoTabItem } from './demo-tab-strip.component';
+
+type TestTabId = 'alpha' | 'beta' | 'gamma' | 'delta';
+
+const TEST_TABS: readonly DemoTabItem<TestTabId>[] = [
+  { id: 'alpha', icon: '🛡️', label: 'Crypto in Worker' },
+  { id: 'beta', icon: '👥', label: 'Multi-Tab Sync' },
+  { id: 'gamma', icon: '⚡', label: 'TOON vs JSON' },
+  { id: 'delta', icon: '📦', label: 'Entity Store' },
+];
+
+function mockHorizontalScrollMetrics(
+  el: HTMLElement,
+  metrics: { clientWidth: number; scrollWidth: number; scrollLeft: number },
+): void {
+  Object.defineProperty(el, 'clientWidth', {
+    configurable: true,
+    value: metrics.clientWidth,
+  });
+  Object.defineProperty(el, 'scrollWidth', {
+    configurable: true,
+    value: metrics.scrollWidth,
+  });
+  Object.defineProperty(el, 'scrollLeft', {
+    configurable: true,
+    writable: true,
+    value: metrics.scrollLeft,
+  });
+}
+
+@Component({
+  imports: [DemoTabStripComponent],
+  template: `
+    <app-demo-tab-strip
+      [tabs]="tabs"
+      [activeTab]="activeTab()"
+      ariaLabel="Demo sections"
+      tabIdPrefix="demo-tab-"
+      panelIdPrefix="demo-panel-"
+      (tabChange)="onTabChange($event)"
+    />
+  `,
+})
+class DemoTabStripHostComponent {
+  readonly tabs = TEST_TABS;
+  readonly activeTab = signal<TestTabId>('alpha');
+  readonly changes: TestTabId[] = [];
+
+  onTabChange(tab: TestTabId): void {
+    this.changes.push(tab);
+    this.activeTab.set(tab);
+  }
+}
+
+describe('DemoTabStripComponent', () => {
+  const originalResizeObserver = globalThis.ResizeObserver;
+
+  afterEach(() => {
+    if (originalResizeObserver === undefined) {
+      delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+    } else {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('hides scroll buttons when all tabs fit without horizontal overflow', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]');
+    expect(tablist).toBeTruthy();
+
+    mockHorizontalScrollMetrics(tablist!, { clientWidth: 768, scrollWidth: 620, scrollLeft: 0 });
+    tablist!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
+  });
+
+  it('renders external scroll buttons with accessible labels and disabled boundary states when overflowing', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]');
+    expect(tablist).toBeTruthy();
+
+    // Start boundary: left disabled, right enabled
+    mockHorizontalScrollMetrics(tablist!, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
+    tablist!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
+    const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]');
+    expect(leftBtn).toBeTruthy();
+    expect(rightBtn).toBeTruthy();
+    expect(leftBtn?.getAttribute('aria-label')).toBe('Scroll tabs left');
+    expect(rightBtn?.getAttribute('aria-label')).toBe('Scroll tabs right');
+    expect(tablist!.contains(leftBtn!)).toBe(false);
+    expect(tablist!.contains(rightBtn!)).toBe(false);
+    expect(leftBtn?.disabled).toBe(true);
+    expect(rightBtn?.disabled).toBe(false);
+
+    // Mid-scroll: both enabled
+    tablist!.scrollLeft = 140;
+    tablist!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(leftBtn?.disabled).toBe(false);
+    expect(rightBtn?.disabled).toBe(false);
+
+    // End boundary within 1px tolerance (359.5 + 280 >= 640 - 1): left enabled, right disabled
+    tablist!.scrollLeft = 359.5;
+    tablist!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(leftBtn?.disabled).toBe(false);
+    expect(rightBtn?.disabled).toBe(true);
+  });
+
+  it('scrolls the tablist smoothly without changing the active tab when clicking scroll buttons', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]');
+    expect(tablist).toBeTruthy();
+
+    mockHorizontalScrollMetrics(tablist!, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
+    const scrollBySpy = vi.fn((options?: ScrollToOptions) => {
+      const delta = options?.left ?? 0;
+      const maxScrollLeft = tablist!.scrollWidth - tablist!.clientWidth;
+      tablist!.scrollLeft = Math.max(0, Math.min(maxScrollLeft, tablist!.scrollLeft + delta));
+    });
+    tablist!.scrollBy = scrollBySpy as unknown as typeof tablist.scrollBy;
+
+    tablist!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]')!;
+    const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]')!;
+
+    // Expected step = max(120, round(280 * 0.7)) = 196
+    rightBtn.click();
+    fixture.detectChanges();
+
+    expect(scrollBySpy).toHaveBeenCalledWith({ left: 196, behavior: 'smooth' });
+    expect(tablist!.scrollLeft).toBe(196);
+    expect(fixture.componentInstance.activeTab()).toBe('alpha');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    expect(leftBtn.disabled).toBe(false);
+
+    // Click left button -> returns to scrollLeft === 0 and disables left button
+    leftBtn.click();
+    fixture.detectChanges();
+
+    expect(scrollBySpy).toHaveBeenLastCalledWith({ left: -196, behavior: 'smooth' });
+    expect(tablist!.scrollLeft).toBe(0);
+    expect(fixture.componentInstance.activeTab()).toBe('alpha');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    expect(leftBtn.disabled).toBe(true);
+  });
+
+  it('falls back to updating scrollLeft directly when scrollBy is unavailable', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+
+    mockHorizontalScrollMetrics(tablist, { clientWidth: 150, scrollWidth: 500, scrollLeft: 0 });
+    Object.defineProperty(tablist, 'scrollBy', { configurable: true, value: undefined });
+
+    tablist.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]')!;
+    rightBtn.click();
+    fixture.detectChanges();
+
+    // step = max(120, round(150 * 0.7)) = 120
+    expect(tablist.scrollLeft).toBe(120);
+    expect(fixture.componentInstance.activeTab()).toBe('alpha');
+  });
+
+  it('updates overflow state via ResizeObserver and disconnects on destroy', () => {
+    const instances: Array<{
+      callback: ResizeObserverCallback;
+      observed: Element[];
+      disconnect: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockResizeObserver {
+      private readonly record: {
+        callback: ResizeObserverCallback;
+        observed: Element[];
+        disconnect: ReturnType<typeof vi.fn>;
+      };
+
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { callback: cb, observed: [], disconnect: vi.fn() };
+        instances.push(this.record);
+      }
+
+      observe(target: Element): void {
+        this.record.observed.push(target);
+      }
+
+      unobserve(): void {
+        // no-op
+      }
+
+      disconnect(): void {
+        this.record.disconnect();
+      }
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+    const observer = instances.find((entry) => entry.observed.includes(tablist));
+    expect(observer).toBeTruthy();
+
+    mockHorizontalScrollMetrics(tablist, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
+    observer!.callback([], {} as ResizeObserver);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeTruthy();
+
+    mockHorizontalScrollMetrics(tablist, { clientWidth: 768, scrollWidth: 640, scrollLeft: 0 });
+    observer!.callback([], {} as ResizeObserver);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
+
+    fixture.destroy();
+    expect(observer!.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports horizontal keyboard roving focus, updates ARIA attributes, and scrolls active tab into view', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+    const alphaTab = host.querySelector<HTMLButtonElement>('#demo-tab-alpha')!;
+    const betaTab = host.querySelector<HTMLButtonElement>('#demo-tab-beta')!;
+    const deltaTab = host.querySelector<HTMLButtonElement>('#demo-tab-delta')!;
+
+    expect(alphaTab.getAttribute('aria-selected')).toBe('true');
+    expect(alphaTab.getAttribute('tabindex')).toBe('0');
+    expect(alphaTab.getAttribute('aria-controls')).toBe('demo-panel-alpha');
+    expect(betaTab.getAttribute('aria-selected')).toBe('false');
+    expect(betaTab.getAttribute('tabindex')).toBe('-1');
+    expect(betaTab.getAttribute('aria-controls')).toBeNull();
+
+    const betaScrollSpy = vi.fn();
+    betaTab.scrollIntoView = betaScrollSpy;
+    alphaTab.focus();
+
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.activeTab()).toBe('beta');
+    expect(betaTab.getAttribute('aria-selected')).toBe('true');
+    expect(betaTab.getAttribute('tabindex')).toBe('0');
+    expect(betaTab.getAttribute('aria-controls')).toBe('demo-panel-beta');
+    expect(betaScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+    const deltaScrollSpy = vi.fn();
+    deltaTab.scrollIntoView = deltaScrollSpy;
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.activeTab()).toBe('delta');
+    expect(deltaTab.getAttribute('aria-selected')).toBe('true');
+    expect(deltaScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+    const alphaScrollSpy = vi.fn();
+    alphaTab.scrollIntoView = alphaScrollSpy;
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.activeTab()).toBe('alpha');
+    expect(alphaScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+  });
+});

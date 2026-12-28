@@ -1,17 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DOCUMENT, PLATFORM_ID } from '@angular/core';
+import { Component, DOCUMENT, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { App } from './app';
+import {
+  RELEASE_BANNER_STORAGE_KEY,
+  SPANISH_BANNER_STORAGE_KEY,
+} from './core/services/global-banner-coordinator.service';
 import { SearchService } from './core/services/search.service';
+
+@Component({ template: '' })
+class DummyRouteComponent {}
 
 describe('App', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.documentElement.style.removeProperty('--app-header-offset');
-    window.localStorage.removeItem('ah-release-banner-22-12-dismissed');
+    window.localStorage.removeItem(RELEASE_BANNER_STORAGE_KEY);
+    window.localStorage.removeItem(SPANISH_BANNER_STORAGE_KEY);
+    window.sessionStorage.clear();
   });
 
   it('imports LiveAnnouncerService from /a11y and injectKeyStroke from @angular-helpers/browser-web-apis', () => {
@@ -51,10 +60,17 @@ describe('App', () => {
     expect(shell.className).toContain('flex-col');
     expect(shell.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
 
+    const skipLink = shell.querySelector('a[href="#main-content"]') as HTMLAnchorElement;
+    expect(skipLink).not.toBeNull();
+    expect(skipLink.getAttribute('lang')).toBe('en');
+
     const nav = shell.querySelector('app-nav') as HTMLElement;
     expect(nav.className).toContain('sticky');
     expect(nav.className).toContain('top-0');
-    expect(nav?.nextElementSibling?.tagName.toLowerCase()).toBe('app-release-announcement-banner');
+    const bannerSlot = nav.nextElementSibling as HTMLElement | null;
+    expect(bannerSlot?.getAttribute('data-testid')).toBe('global-banner-slot');
+    expect(bannerSlot?.querySelector('app-release-announcement-banner')).not.toBeNull();
+    expect(shell.querySelectorAll('aside')).toHaveLength(1);
 
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
     window.dispatchEvent(event);
@@ -73,7 +89,61 @@ describe('App', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
-  it('measures nav and release banner height with ResizeObserver and updates --app-header-offset on dismissal and destroy', async () => {
+  it('renders only one banner at a time on utm_content=es routes and promotes release banner on dismissal or /es navigation', async () => {
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+          { path: 'docs/:pkg', component: DummyRouteComponent },
+        ]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen: () => false,
+            toggle: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+
+    await router.navigateByUrl('/docs/getting-started?utm_content=es');
+    fixture.detectChanges();
+
+    const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
+    expect(shell.querySelectorAll('aside')).toHaveLength(1);
+    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).not.toBeNull();
+    expect(shell.querySelector('app-release-announcement-banner')).toBeNull();
+
+    // Navigating to /es?utm_content=es hides Spanish banner and reveals localized Release banner
+    await router.navigateByUrl('/es?utm_content=es');
+    fixture.detectChanges();
+    expect(shell.querySelectorAll('aside')).toHaveLength(1);
+    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
+    expect(shell.querySelector('aside[aria-label="Aviso de lanzamiento"]')).not.toBeNull();
+
+    // Returning to /?utm_content=es shows Spanish banner again, and dismissing it promotes Release banner
+    await router.navigateByUrl('/?utm_content=es');
+    fixture.detectChanges();
+    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).not.toBeNull();
+
+    const dismissSpanishBtn = shell.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cerrar aviso en español"]',
+    );
+    dismissSpanishBtn?.click();
+    fixture.detectChanges();
+
+    expect(window.localStorage.getItem(SPANISH_BANNER_STORAGE_KEY)).toBe('1');
+    expect(shell.querySelectorAll('aside')).toHaveLength(1);
+    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
+    expect(shell.querySelector('aside[aria-label="Release announcement"]')).not.toBeNull();
+  });
+
+  it('measures nav and single banner slot height with ResizeObserver and updates --app-header-offset on dismissal and destroy', async () => {
     let resizeCallback: ResizeObserverCallback | undefined;
     const observe = vi.fn();
     const disconnect = vi.fn();
@@ -105,13 +175,13 @@ describe('App', () => {
 
     const fixture = TestBed.createComponent(App);
     const navEl = fixture.nativeElement.querySelector('app-nav') as HTMLElement;
-    const bannerEl = fixture.nativeElement.querySelector(
-      'app-release-announcement-banner',
+    const bannerSlotEl = fixture.nativeElement.querySelector(
+      '[data-testid="global-banner-slot"]',
     ) as HTMLElement;
 
     let bannerHeight = 44.4;
     vi.spyOn(navEl, 'getBoundingClientRect').mockImplementation(() => ({ height: 56 }) as DOMRect);
-    vi.spyOn(bannerEl, 'getBoundingClientRect').mockImplementation(
+    vi.spyOn(bannerSlotEl, 'getBoundingClientRect').mockImplementation(
       () => ({ height: bannerHeight }) as DOMRect,
     );
 
@@ -122,9 +192,10 @@ describe('App', () => {
     // Math.ceil(56 + 44.4) = 101px prevents sub-pixel overflow
     expect(doc.documentElement.style.getPropertyValue('--app-header-offset')).toBe('101px');
     expect(observe).toHaveBeenCalledWith(navEl);
-    expect(observe).toHaveBeenCalledWith(bannerEl);
+    expect(observe).toHaveBeenCalledWith(bannerSlotEl);
+    expect(observe).toHaveBeenCalledTimes(2);
 
-    // Simulate dismissing the release announcement banner
+    // Simulate dismissing the active banner
     bannerHeight = 0;
     resizeCallback?.([], {} as ResizeObserver);
     expect(doc.documentElement.style.getPropertyValue('--app-header-offset')).toBe('56px');

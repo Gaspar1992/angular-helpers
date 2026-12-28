@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import {
   type NdefMessage,
@@ -27,7 +27,7 @@ export class WebNfcService extends BrowserApiBaseService {
 
   scan(): Observable<NdefReadingEvent> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('Web NFC API not supported')));
+      return throwError(() => new Error('Web NFC API not supported'));
     }
 
     return new Observable<NdefReadingEvent>((subscriber) => {

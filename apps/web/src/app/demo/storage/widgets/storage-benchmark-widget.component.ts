@@ -13,6 +13,7 @@ import {
   WebStorageTransport,
   type StorageLogger,
 } from '@angular-helpers/storage/transports';
+import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { STORAGE_SNIPPETS } from '../storage.snippets';
@@ -25,6 +26,15 @@ export interface BenchmarkResults {
   indexeddb: BenchmarkEngineResult;
   cacheapi: BenchmarkEngineResult;
   local: BenchmarkEngineResult;
+}
+
+interface EngineBenchmarkConfig {
+  engineLabel: string;
+  keyPrefix: string;
+  transport: StorageTransport;
+  options: StorageSignalOptions;
+  afterOperation?: () => void;
+  afterCleanup?: () => Promise<void>;
 }
 
 const BENCHMARK_ITERATIONS = 25;
@@ -84,40 +94,13 @@ export class StorageBenchmarkState {
       storeName: BENCHMARK_IDB_STORE,
       serializer: 'json' as const,
     };
-    const writtenKeys: string[] = [];
 
-    try {
-      const start = performance.now();
-      for (let i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
-          return { status: 'unavailable', reason: 'Benchmark cancelled.' };
-        }
-        const key = `${BENCHMARK_IDB_PREFIX}${runSeq}_${i}`;
-        writtenKeys.push(key);
-        await transport.write(key, this.createBenchmarkPayload(i), options);
-      }
-      for (const key of writtenKeys) {
-        if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
-          return { status: 'unavailable', reason: 'Benchmark cancelled.' };
-        }
-        await transport.read(key, options);
-      }
-      const durationMs = Math.max(0, performance.now() - start);
-      return { status: 'ok', durationMs };
-    } catch (error: unknown) {
-      return {
-        status: 'unavailable',
-        reason: this.formatCapabilityError('IndexedDB', error),
-      };
-    } finally {
-      for (const key of writtenKeys) {
-        try {
-          await transport.delete(key, options);
-        } catch {
-          // Ignore cleanup errors for partial writes
-        }
-      }
-    }
+    return this.runEngineBenchmark(runSeq, {
+      engineLabel: 'IndexedDB',
+      keyPrefix: BENCHMARK_IDB_PREFIX,
+      transport,
+      options,
+    });
   }
 
   private async benchmarkCacheApi(runSeq: number): Promise<BenchmarkEngineResult> {
@@ -146,51 +129,21 @@ export class StorageBenchmarkState {
       cacheName: BENCHMARK_CACHE_NAME,
       serializer: 'json' as const,
     };
-    const writtenKeys: string[] = [];
 
-    try {
-      const start = performance.now();
-      for (let i = 0; i < BENCHMARK_ITERATIONS; i++) {
-        if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
-          return { status: 'unavailable', reason: 'Benchmark cancelled.' };
-        }
-        const key = `${BENCHMARK_CACHE_PREFIX}${runSeq}_${i}`;
-        writtenKeys.push(key);
-        await transport.write(key, this.createBenchmarkPayload(i), options);
+    return this.runEngineBenchmark(runSeq, {
+      engineLabel: 'Cache API',
+      keyPrefix: BENCHMARK_CACHE_PREFIX,
+      transport,
+      options,
+      afterOperation: () => {
         if (capturedError !== null) {
           throw capturedError;
         }
-      }
-      for (const key of writtenKeys) {
-        if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
-          return { status: 'unavailable', reason: 'Benchmark cancelled.' };
-        }
-        await transport.read(key, options);
-        if (capturedError !== null) {
-          throw capturedError;
-        }
-      }
-      const durationMs = Math.max(0, performance.now() - start);
-      return { status: 'ok', durationMs };
-    } catch (error: unknown) {
-      return {
-        status: 'unavailable',
-        reason: this.formatCapabilityError('Cache API', error),
-      };
-    } finally {
-      for (const key of writtenKeys) {
-        try {
-          await transport.delete(key, options);
-        } catch {
-          // Ignore cleanup errors for partial writes
-        }
-      }
-      try {
+      },
+      afterCleanup: async () => {
         await globalThis.caches?.delete(BENCHMARK_CACHE_NAME);
-      } catch {
-        // Ignore cache namespace deletion errors
-      }
-    }
+      },
+    });
   }
 
   private async benchmarkLocalStorage(runSeq: number): Promise<BenchmarkEngineResult> {
@@ -216,6 +169,19 @@ export class StorageBenchmarkState {
       storageType: 'local' as const,
       serializer: 'json' as const,
     };
+
+    return this.runEngineBenchmark(runSeq, {
+      engineLabel: 'LocalStorage',
+      keyPrefix: BENCHMARK_LOCAL_PREFIX,
+      transport,
+      options,
+    });
+  }
+
+  private async runEngineBenchmark(
+    runSeq: number,
+    config: EngineBenchmarkConfig,
+  ): Promise<BenchmarkEngineResult> {
     const writtenKeys: string[] = [];
 
     try {
@@ -224,29 +190,38 @@ export class StorageBenchmarkState {
         if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
           return { status: 'unavailable', reason: 'Benchmark cancelled.' };
         }
-        const key = `${BENCHMARK_LOCAL_PREFIX}${runSeq}_${i}`;
+        const key = `${config.keyPrefix}${runSeq}_${i}`;
         writtenKeys.push(key);
-        await transport.write(key, this.createBenchmarkPayload(i), options);
+        await config.transport.write(key, this.createBenchmarkPayload(i), config.options);
+        config.afterOperation?.();
       }
       for (const key of writtenKeys) {
         if (this.isDestroyed || runSeq !== this.benchmarkRunSeq) {
           return { status: 'unavailable', reason: 'Benchmark cancelled.' };
         }
-        await transport.read(key, options);
+        await config.transport.read(key, config.options);
+        config.afterOperation?.();
       }
       const durationMs = Math.max(0, performance.now() - start);
       return { status: 'ok', durationMs };
     } catch (error: unknown) {
       return {
         status: 'unavailable',
-        reason: this.formatCapabilityError('LocalStorage', error),
+        reason: this.formatCapabilityError(config.engineLabel, error),
       };
     } finally {
       for (const key of writtenKeys) {
         try {
-          await transport.delete(key, options);
+          await config.transport.delete(key, config.options);
         } catch {
           // Ignore cleanup errors for partial writes
+        }
+      }
+      if (config.afterCleanup) {
+        try {
+          await config.afterCleanup();
+        } catch {
+          // Ignore engine-specific cleanup errors
         }
       }
     }

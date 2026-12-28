@@ -120,6 +120,18 @@ function slugifyHeading(text: string): string {
     .replace(/\s+/g, '-');
 }
 
+function createUniqueHeadingId(baseSlug: string, usedIds: Set<string>): string {
+  const normalizedBase = baseSlug || 'section';
+  let candidate = normalizedBase;
+  let suffix = 2;
+  while (usedIds.has(candidate)) {
+    candidate = `${normalizedBase}-${suffix}`;
+    suffix += 1;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
 const CALLOUT_LABELS: Record<string, { label: string; icon: string }> = {
   NOTE: { label: 'Note', icon: 'ℹ️' },
   TIP: { label: 'Tip', icon: '💡' },
@@ -150,6 +162,7 @@ export function renderMarkedWithEnhancements(
   toc: BlogTocItem[];
 } {
   const toc: BlogTocItem[] = [];
+  const usedHeadingIds = new Set<string>();
   const localRenderer = new marked.Renderer();
   const basePrefix = getNormalizedBasePrefix(prepareInternalUrl);
   let codeBlockCount = 0;
@@ -193,7 +206,8 @@ export function renderMarkedWithEnhancements(
   localRenderer.heading = function ({ tokens, depth }) {
     const htmlContent = this.parser.parseInline(tokens);
     const plainText = extractPlainTextFromTokens(tokens).trim();
-    const id = slugifyHeading(plainText);
+    const baseId = slugifyHeading(plainText) || 'section';
+    const id = createUniqueHeadingId(baseId, usedHeadingIds);
     if (depth === 2 || depth === 3) {
       toc.push({ id, text: plainText, level: depth });
     }

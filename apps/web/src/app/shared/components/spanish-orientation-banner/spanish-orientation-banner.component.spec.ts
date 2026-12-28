@@ -58,6 +58,7 @@ describe('SpanishOrientationBannerComponent', () => {
       '[data-testid="spanish-orientation-banner"]',
     ) as HTMLElement | null;
     expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('lang')).toBe('es');
 
     const esLink = banner?.querySelector<HTMLAnchorElement>('a[href="/es"]');
     const readmeLink = banner?.querySelector<HTMLAnchorElement>(

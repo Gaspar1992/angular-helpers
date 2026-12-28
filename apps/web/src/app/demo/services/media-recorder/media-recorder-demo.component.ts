@@ -95,12 +95,19 @@ export class MediaRecorderDemoComponent implements OnDestroy {
   private stream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  private destroyed = false;
 
   async start(): Promise<void> {
     if (!this.supported) return;
     this.error.set(null);
+    this.setVideoUrl(null);
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      if (this.destroyed) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.stream = stream;
       this.recorder = new MediaRecorder(this.stream);
       this.chunks = [];
 
@@ -112,8 +119,9 @@ export class MediaRecorderDemoComponent implements OnDestroy {
         this.error.set(normalizeApiError(errObj, 'Media Recorder'));
       };
       this.recorder.onstop = () => {
+        if (this.destroyed) return;
         const blob = new Blob(this.chunks, { type: 'video/webm' });
-        this.videoUrl.set(URL.createObjectURL(blob));
+        this.setVideoUrl(URL.createObjectURL(blob));
       };
 
       this.recorder.start();
@@ -141,12 +149,27 @@ export class MediaRecorderDemoComponent implements OnDestroy {
     this.error.set(null);
   }
 
+  private setVideoUrl(nextUrl: string | null): void {
+    const prev = this.videoUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+    }
+    this.videoUrl.set(nextUrl);
+  }
+
   private stopTracks(): void {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.recorder) {
+      this.recorder.onstop = null;
+      this.recorder.ondataavailable = null;
+      this.recorder.onerror = null;
+    }
     this.stop();
+    this.setVideoUrl(null);
   }
 }

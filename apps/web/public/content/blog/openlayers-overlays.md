@@ -74,12 +74,12 @@ When you don't want a `<ol-popup>` in the template — e.g. opening a popup from
 
 ```typescript
 import { inject, inputBinding, outputBinding } from '@angular/core';
-import { OlPopupService } from '@angular-helpers/openlayers/overlays';
+import { OlPopupService, type PopupHandle } from '@angular-helpers/openlayers/overlays';
 import { fromLonLat } from 'ol/proj';
 
 const popups = inject(OlPopupService);
 
-const handle = popups.openComponent({
+const handle: PopupHandle = popups.openComponent({
   id: 'random-city',
   position: fromLonLat([-3.7, 40.42]) as [number, number],
   component: CityCardComponent,

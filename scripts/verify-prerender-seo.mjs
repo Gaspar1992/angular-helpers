@@ -21,6 +21,8 @@ const blogContentDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'b
 const indexHtmlPath = path.join(rootDir, 'apps', 'web', 'src', 'index.html');
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
+const publicOgCardEsPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card-es.png');
+const distOgCardEsPath = path.join(browserDir, 'og-card-es.png');
 const publicSpotlightsDir = path.join(
   rootDir,
   'apps',
@@ -49,8 +51,14 @@ const distLegacyBrowserApisRedirectPath = path.join(
 
 const BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 const EXPECTED_OG_IMAGE = `${BASE_URL}/og-card.png`;
+const EXPECTED_OG_IMAGE_ES = `${BASE_URL}/og-card-es.png`;
 const DEFAULT_IMAGE_SPEC = {
   url: EXPECTED_OG_IMAGE,
+  width: '1200',
+  height: '627',
+};
+const ES_IMAGE_SPEC = {
+  url: EXPECTED_OG_IMAGE_ES,
   width: '1200',
   height: '627',
 };
@@ -460,6 +468,8 @@ const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
 
 verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
 verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
+verifyOgCardAsset(publicOgCardEsPath, 'apps/web/public/og-card-es.png');
+verifyOgCardAsset(distOgCardEsPath, 'dist/angular-helpers/browser/og-card-es.png');
 for (const slug of SPOTLIGHT_SLUGS) {
   verifyOgCardAsset(
     path.join(publicSpotlightsDir, `${slug}.png`),
@@ -507,7 +517,12 @@ if (!fs.existsSync(browserDir)) {
     [
       '/es',
       path.join(browserDir, 'es', 'index.html'),
-      { expectedLang: 'es', expectedLocale: 'es_ES', expectedHreflangs: homeHreflangs },
+      {
+        expectedLang: 'es',
+        expectedLocale: 'es_ES',
+        expectedHreflangs: homeHreflangs,
+        expectedImage: ES_IMAGE_SPEC,
+      },
     ],
     ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
     ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],

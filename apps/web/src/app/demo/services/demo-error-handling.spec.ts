@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
   IntersectionObserverService,
   NetworkInformationService,
@@ -9,6 +9,7 @@ import {
   PageVisibilityService,
   ResizeObserverService,
   ScreenOrientationService,
+  ServerSentEventsService,
 } from '@angular-helpers/browser-web-apis';
 import { GeolocationDemoComponent } from './geolocation/geolocation-demo.component';
 import { NotificationDemoComponent } from './notification/notification-demo.component';
@@ -20,6 +21,7 @@ import { ScreenOrientationDemoComponent } from './screen-orientation/screen-orie
 import { NetworkInformationDemoComponent } from './network-information/network-information-demo.component';
 import { IntersectionObserverDemoComponent } from './intersection-observer/intersection-observer-demo.component';
 import { ResizeObserverDemoComponent } from './resize-observer/resize-observer-demo.component';
+import { ServerSentEventsDemoComponent } from './server-sent-events/server-sent-events-demo.component';
 
 describe('Browser Web API demo error recovery', () => {
   const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
@@ -27,6 +29,9 @@ describe('Browser Web API demo error recovery', () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions');
   const originalMediaRecorder = Object.getOwnPropertyDescriptor(window, 'MediaRecorder');
+  const originalEventSource = Object.getOwnPropertyDescriptor(window, 'EventSource');
+  const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
@@ -50,6 +55,9 @@ describe('Browser Web API demo error recovery', () => {
     restore(navigator, 'clipboard', originalClipboard);
     restore(navigator, 'permissions', originalPermissions);
     restore(window, 'MediaRecorder', originalMediaRecorder);
+    restore(window, 'EventSource', originalEventSource);
+    restore(URL, 'createObjectURL', originalCreateObjectURL);
+    restore(URL, 'revokeObjectURL', originalRevokeObjectURL);
     vi.restoreAllMocks();
   });
 
@@ -570,5 +578,296 @@ describe('Browser Web API demo error recovery', () => {
     roFixture.componentInstance.attach();
     expect(roObserve).not.toHaveBeenCalled();
     roFixture.destroy();
+  });
+
+  it('CameraDemoComponent revokes photo blob URLs on retake, dismiss, stop, destroy, and late toBlob, and cleans up detached video elements', async () => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true });
+    let blobIndex = 0;
+    const createObjectURL = vi.fn(() => `blob:camera-${++blobIndex}`);
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
+
+    const trackStop = vi.fn();
+    const mockStream = { getTracks: () => [{ stop: trackStop }] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        enumerateDevices: vi.fn().mockResolvedValue([]),
+        getUserMedia: vi.fn().mockResolvedValue(mockStream),
+      },
+      configurable: true,
+    });
+
+    const detachedVideos: {
+      el: HTMLVideoElement;
+      play: ReturnType<typeof vi.fn>;
+      pause: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const pendingToBlobCallbacks: ((blob: Blob | null) => void)[] = [];
+    let deferToBlob = false;
+    let shouldFailPlay = false;
+    let captureDetached = false;
+
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName === 'video') {
+        const video = originalCreateElement('video');
+        const play = vi.fn(() =>
+          shouldFailPlay ? Promise.reject(new Error('play failed')) : Promise.resolve(),
+        );
+        const pause = vi.fn();
+        Object.defineProperty(video, 'play', { value: play, configurable: true });
+        Object.defineProperty(video, 'pause', { value: pause, configurable: true });
+        if (captureDetached) {
+          detachedVideos.push({ el: video, play, pause });
+        }
+        return video;
+      }
+      if (tagName === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: vi.fn(() => ({ drawImage: vi.fn() })),
+          toBlob: vi.fn((cb: (blob: Blob | null) => void) => {
+            if (deferToBlob) {
+              pendingToBlobCallbacks.push(cb);
+            } else {
+              cb(new Blob(['img'], { type: 'image/png' }));
+            }
+          }),
+        } as unknown as HTMLCanvasElement;
+      }
+      return originalCreateElement(tagName);
+    }) as typeof document.createElement);
+
+    const fixture = TestBed.createComponent(CameraDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    await comp.start();
+    captureDetached = true;
+    await comp.takePhoto();
+    captureDetached = false;
+    expect(comp.photoUrl()).toBe('blob:camera-1');
+    expect(detachedVideos[0].pause).toHaveBeenCalledTimes(1);
+    expect(detachedVideos[0].el.srcObject).toBeNull();
+
+    // Retake revokes the previous photo URL
+    captureDetached = true;
+    await comp.takePhoto();
+    captureDetached = false;
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:camera-1');
+    expect(comp.photoUrl()).toBe('blob:camera-2');
+    expect(detachedVideos[1].pause).toHaveBeenCalledTimes(1);
+    expect(detachedVideos[1].el.srcObject).toBeNull();
+
+    // Dismiss button revokes the current photo URL
+    fixture.detectChanges();
+    const dismissBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'button[aria-label="Dismiss photo"]',
+    ) as HTMLButtonElement | null;
+    expect(dismissBtn).not.toBeNull();
+    dismissBtn?.click();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:camera-2');
+    expect(comp.photoUrl()).toBe('');
+
+    // Error during play() still cleans up detached video element
+    shouldFailPlay = true;
+    captureDetached = true;
+    await comp.takePhoto();
+    captureDetached = false;
+    expect(detachedVideos[2].pause).toHaveBeenCalledTimes(1);
+    expect(detachedVideos[2].el.srcObject).toBeNull();
+    expect(comp.error()).not.toBeNull();
+
+    // Deferred toBlob finishing after stop() revokes its blob URL instead of storing it
+    shouldFailPlay = false;
+    deferToBlob = true;
+    await comp.takePhoto();
+    comp.stop();
+    expect(pendingToBlobCallbacks.length).toBe(1);
+    pendingToBlobCallbacks[0](new Blob(['late'], { type: 'image/png' }));
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:camera-3');
+    expect(comp.photoUrl()).toBe('');
+
+    // ngOnDestroy revokes any active photo URL
+    deferToBlob = false;
+    await comp.start();
+    await comp.takePhoto();
+    expect(comp.photoUrl()).toBe('blob:camera-4');
+    fixture.destroy();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:camera-4');
+  });
+
+  it('MediaRecorderDemoComponent revokes recorded blob URLs on restart, onstop, and destroy without allocating after teardown', async () => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true });
+    let blobIndex = 0;
+    const createObjectURL = vi.fn(() => `blob:rec-${++blobIndex}`);
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
+
+    const trackStop = vi.fn();
+    const mockStream = { getTracks: () => [{ stop: trackStop }] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue(mockStream),
+      },
+      configurable: true,
+    });
+
+    interface MockRecorder {
+      state: 'inactive' | 'recording';
+      ondataavailable: ((e: { data: Blob }) => void) | null;
+      onerror: ((e: Event) => void) | null;
+      onstop: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    }
+
+    const recorders: MockRecorder[] = [];
+    class FakeMediaRecorder implements MockRecorder {
+      state: 'inactive' | 'recording' = 'inactive';
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onerror: ((e: Event) => void) | null = null;
+      onstop: (() => void) | null = null;
+
+      constructor() {
+        recorders.push(this);
+      }
+
+      start(): void {
+        this.state = 'recording';
+      }
+
+      stop(): void {
+        this.state = 'inactive';
+        this.onstop?.();
+      }
+    }
+
+    Object.defineProperty(window, 'MediaRecorder', {
+      value: FakeMediaRecorder,
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(MediaRecorderDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    await comp.start();
+    recorders[0].ondataavailable?.({ data: new Blob(['chunk1']) });
+    comp.stop();
+    expect(comp.videoUrl()).toBe('blob:rec-1');
+
+    // Starting a new recording revokes the prior blob URL
+    await comp.start();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:rec-1');
+    expect(comp.videoUrl()).toBeNull();
+
+    // Stopping the second recording assigns a new blob URL
+    recorders[1].ondataavailable?.({ data: new Blob(['chunk2']) });
+    comp.stop();
+    expect(comp.videoUrl()).toBe('blob:rec-2');
+
+    // Start a third active recording, then destroy: should revoke prior URL and NOT allocate a new one
+    await comp.start();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:rec-2');
+    const callsBeforeDestroy = createObjectURL.mock.calls.length;
+    const savedOnStop = recorders[2].onstop;
+    fixture.destroy();
+    expect(recorders[2].onstop).toBeNull();
+    // Even if a retained handler fires after teardown, no new URL is allocated
+    savedOnStop?.();
+    expect(createObjectURL).toHaveBeenCalledTimes(callsBeforeDestroy);
+    expect(comp.videoUrl()).toBeNull();
+  });
+
+  it('ServerSentEventsDemoComponent supports custom endpoint input, disconnects activeUrl after edits, and cleans up on destroy', () => {
+    Object.defineProperty(window, 'EventSource', {
+      value: vi.fn(),
+      configurable: true,
+    });
+
+    const streams: Subject<{ data: unknown; type: string; lastEventId: string; origin: string }>[] =
+      [];
+    const connect = vi.fn(() => {
+      const subject = new Subject<{
+        data: unknown;
+        type: string;
+        lastEventId: string;
+        origin: string;
+      }>();
+      streams.push(subject);
+      return subject.asObservable();
+    });
+    const disconnect = vi.fn();
+
+    TestBed.overrideComponent(ServerSentEventsDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ServerSentEventsService,
+            useValue: { connect, disconnect },
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(ServerSentEventsDemoComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    const input = el.querySelector('#sse-endpoint-url') as HTMLInputElement | null;
+    const connectBtn = Array.from(el.querySelectorAll('.svc-controls button')).find((btn) =>
+      btn.textContent?.includes('Connect to Stream'),
+    ) as HTMLButtonElement | undefined;
+    expect(input).not.toBeNull();
+    expect(connectBtn?.disabled).toBe(true);
+
+    // Whitespace-only input keeps Connect disabled and connect() is a no-op
+    comp.inputUrl.set('   ');
+    fixture.detectChanges();
+    expect(connectBtn?.disabled).toBe(true);
+    comp.connect();
+    expect(connect).not.toHaveBeenCalled();
+
+    // Valid custom URL enables Connect and subscribes with trimmed URL
+    if (input) {
+      input.value = '  https://stream.example.com/events  ';
+      input.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(connectBtn?.disabled).toBe(false);
+
+    comp.connect();
+    expect(connect).toHaveBeenCalledWith('https://stream.example.com/events');
+    expect(comp.connected()).toBe(true);
+    expect(comp.activeUrl()).toBe('https://stream.example.com/events');
+
+    streams[0].next({
+      data: 'hello sse',
+      type: 'message',
+      lastEventId: '1',
+      origin: 'https://stream.example.com',
+    });
+    expect(comp.messages()[0]?.text).toBe('hello sse');
+
+    // Editing inputUrl while connected does not break disconnect()
+    comp.inputUrl.set('https://other.example.com/events');
+    comp.disconnect();
+    expect(disconnect).toHaveBeenCalledWith('https://stream.example.com/events');
+    expect(streams[0].observed).toBe(false);
+    expect(comp.connected()).toBe(false);
+    expect(comp.activeUrl()).toBe('');
+
+    // Reconnect and verify ngOnDestroy unsubscribes and disconnects activeUrl
+    comp.connect();
+    expect(connect).toHaveBeenCalledWith('https://other.example.com/events');
+    expect(streams[1].observed).toBe(true);
+    fixture.destroy();
+    expect(disconnect).toHaveBeenCalledWith('https://other.example.com/events');
+    expect(streams[1].observed).toBe(false);
   });
 });

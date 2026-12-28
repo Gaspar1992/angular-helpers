@@ -345,6 +345,26 @@ export class OlLayerService {
     }
   }
 
+  setStyle(id: string, style: VectorLayerConfig['style']): void {
+    const layer = this.layerCache.get(id);
+    if (layer instanceof VectorLayer) {
+      const setUserStyle = layer.get('set-user-style') as
+        | ((nextStyle: VectorLayerConfig['style']) => void)
+        | undefined;
+      this.zoneHelper.runOutsideAngular(() => {
+        if (typeof setUserStyle === 'function') {
+          setUserStyle(style);
+        }
+        layer.changed();
+      });
+    } else if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector') {
+        (pending as VectorLayerConfig).style = style;
+      }
+    }
+  }
+
   setClusterDistance(id: string, distance: number): void {
     const layer = this.layerCache.get(id);
     if (layer instanceof VectorLayer) {

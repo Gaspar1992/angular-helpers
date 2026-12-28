@@ -65,6 +65,15 @@ describe('EsHomeComponent', () => {
     expect(meta.getTag('property="og:url"')?.content).toBe(
       'https://gaspar1992.github.io/angular-helpers/es',
     );
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card-es.png',
+    );
+    expect(meta.getTag('name="twitter:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card-es.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+    expect(meta.getTag('property="og:image:alt"')?.content).toContain('Angular Helpers');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://gaspar1992.github.io/angular-helpers/es',
     );
@@ -82,7 +91,7 @@ describe('EsHomeComponent', () => {
     ]);
   });
 
-  it('renders all 9 packages with synced install commands, copy buttons, docs/demo links, and decluttered hero', () => {
+  it('renders all 9 packages with synced install commands, copy buttons, decluttered hero, share actions, and /blog + rss.xml links', () => {
     const fixture = TestBed.createComponent(EsHomeComponent);
     fixture.detectChanges();
 
@@ -109,6 +118,9 @@ describe('EsHomeComponent', () => {
       }
     }
 
+    const coreCard = cards.find((el) => el.textContent?.includes('@angular-helpers/core'));
+    expect(coreCard?.textContent).toContain('@angular-helpers/core/forms');
+
     const readmeLinks = host.querySelectorAll<HTMLAnchorElement>(
       `a[href="${README_ES_GITHUB_URL}"]`,
     );
@@ -117,6 +129,24 @@ describe('EsHomeComponent', () => {
     const englishSwitchLink = host.querySelector<HTMLAnchorElement>('a[href="/"][hreflang="en"]');
     expect(englishSwitchLink).not.toBeNull();
     expect(englishSwitchLink?.textContent?.trim()).toBe('Inicio en inglés');
+    expect(englishSwitchLink?.getAttribute('lang')).toBeNull();
+
+    const mainEl = host.querySelector('main');
+    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog"]');
+    expect(blogLinks?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+    const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    expect(rssLink).not.toBeNull();
+
+    const shareLinkedIn = mainEl?.querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    const shareCopy = mainEl?.querySelector<HTMLButtonElement>('[data-testid="share-copy-link"]');
+    expect(shareLinkedIn?.textContent).toContain('Compartir en LinkedIn');
+    expect(shareLinkedIn?.getAttribute('href')).toContain(
+      encodeURIComponent('https://gaspar1992.github.io/angular-helpers/es'),
+    );
+    expect(shareCopy?.textContent?.trim()).toBe('Copiar enlace');
   });
 
   it('updates all 9 package cards live when switching package managers in the hero and copies the active command', async () => {
@@ -127,6 +157,14 @@ describe('EsHomeComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
+    expect(switcherRoot?.getAttribute('lang')).toBe('es');
+
+    const footer = host.querySelector<HTMLElement>('app-site-footer footer');
+    expect(footer?.getAttribute('lang')).toBe('es');
+    const footerEnLink = footer?.querySelector<HTMLAnchorElement>('a[href="/"][hreflang="en"]');
+    expect(footerEnLink?.getAttribute('lang')).toBe('en');
+
     const tabs = Array.from(
       host.querySelectorAll<HTMLButtonElement>('app-package-manager-switcher button[role="tab"]'),
     );

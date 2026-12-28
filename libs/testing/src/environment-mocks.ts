@@ -542,15 +542,15 @@ export function setupHeadlessBrowserMocks(options: HeadlessMocksOptions = {}): (
     cleanups.push(mockBroadcastChannel());
   }
   if (options.canvas2D ?? true) {
-    mockCanvas2D();
+    cleanups.push(mockCanvas2D());
   }
   if (options.indexedDB ?? true) {
     cleanups.push(mockIndexedDB());
   }
 
   return () => {
-    for (const cleanup of cleanups) {
-      cleanup();
+    for (let i = cleanups.length - 1; i >= 0; i--) {
+      cleanups[i]();
     }
   };
 }

@@ -5,7 +5,10 @@ import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { TESTING_SNIPPETS } from './testing.snippets';
 import { TestingBrowserMocksWidgetComponent } from './widgets/testing-browser-mocks-widget.component';
-import { TestingSignalAssertionsWidgetComponent } from './widgets/testing-signal-assertions-widget.component';
+import {
+  buildSignalAssertionsSnippetBody,
+  TestingSignalAssertionsWidgetComponent,
+} from './widgets/testing-signal-assertions-widget.component';
 
 @Component({
   selector: 'app-testing-demo',
@@ -64,14 +67,7 @@ export class TestingDemoComponent {
     const mockPathname = mocks?.mockPathname() ?? '/dashboard';
     const storageMap = mocks?.storageMap() ?? { theme: 'dark', token: 'mock-jwt-123' };
     const storageJson = JSON.stringify(storageMap, null, 6);
-    const recorded = signals?.emissions() ?? [0];
-    const initialValue = recorded[0] ?? 0;
-    const transitions = recorded.slice(1);
-    const emissionsJson = JSON.stringify(recorded);
-    const stepLines = transitions
-      .map((val) => `withFlushedEffects(() => count.set(${val}));`)
-      .join('\n');
-    const flushSection = stepLines ? `\n${stepLines}` : '';
+    const assertionBlock = buildSignalAssertionsSnippetBody(signals?.emissions() ?? [0]);
     return `import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -90,12 +86,6 @@ TestBed.configureTestingModule({
   ],
 });
 
-const count = createMockSignal(${initialValue});
-const emissions: number[] = [];
-TestBed.runInInjectionContext(() => {
-  effect(() => emissions.push(count()));
-});
-TestBed.tick();${flushSection}
-expect(emissions).toEqual(${emissionsJson});`;
+${assertionBlock}`;
   });
 }

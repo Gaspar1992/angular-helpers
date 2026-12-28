@@ -36,6 +36,32 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
     expect(css).not.toContain(':host');
   });
 
+  it('layers .demo-surface rules and defines semantic .btn-outline styles', () => {
+    const css = readFileSync(STYLES_CSS_PATH, 'utf8');
+
+    expect(css).toMatch(/@layer\s+utilities\s*\{[\s\S]*@layer\s+daisyui,\s*demo-surface;/);
+    expect(css).toMatch(/@layer\s+demo-surface\s*\{[\s\S]*\.demo-surface\s*\{/);
+    expect(css).not.toContain('!important');
+
+    const outlineBlock = css.match(/\.btn-outline\s*\{[^}]*\}/);
+    expect(outlineBlock).not.toBeNull();
+    expect(outlineBlock?.[0]).toContain('background-color: transparent;');
+    expect(outlineBlock?.[0]).toContain('color: var(--ah-text-main);');
+    expect(outlineBlock?.[0]).toContain('border: 1px solid var(--ah-border-control);');
+
+    const outlineHoverBlock = css.match(/\.btn-outline:hover:not\(:disabled\)\s*\{[^}]*\}/);
+    expect(outlineHoverBlock).not.toBeNull();
+    expect(outlineHoverBlock?.[0]).toContain('background-color: var(--ah-surface-control);');
+    expect(outlineHoverBlock?.[0]).toContain('border-color: var(--ah-primary);');
+
+    const forcedColorsBlock = css.match(
+      /@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*?\n\s*\}\s*\n/,
+    );
+    expect(forcedColorsBlock).not.toBeNull();
+    expect(forcedColorsBlock?.[0]).toContain('.btn-outline');
+    expect(forcedColorsBlock?.[0]).toContain('border: 1px solid CanvasText;');
+  });
+
   it('renders DemoStylesComponent once inside DemoLayoutComponent', () => {
     TestBed.configureTestingModule({
       imports: [DemoLayoutComponent],
@@ -74,6 +100,8 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
       /\.control-group\s*\{[^}]*\}/,
       /\.btn-secondary\s*\{[^}]*\}/,
       /\.btn-secondary:hover:not\(:disabled\)\s*\{[^}]*\}/,
+      /\.btn-outline\s*\{[^}]*\}/,
+      /\.btn-outline:hover:not\(:disabled\)\s*\{[^}]*\}/,
       /\.kv-row\s*\{[^}]*\}/,
       /\.segmented\s*\{[^}]*\}/,
       /\.segmented \.btn:hover\s*\{[^}]*\}/,

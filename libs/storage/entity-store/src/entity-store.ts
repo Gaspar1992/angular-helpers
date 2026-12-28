@@ -13,15 +13,18 @@ import {
 } from '@angular/core';
 import {
   applyStorageKeyPrefix,
-  decodeFromTransport,
   encodeForTransport,
   resolveStorageLogger,
+  resolveStoragePayload,
+  resolveStoragePayloadSyncOrAsync,
   resolveStorageTransport,
   shouldEnableCrossTabSync,
+  StorageMigrationError,
   toTransportOptions,
   type EntityPatch,
   type EntityStoreOptions,
   type EntityUpdate,
+  type ResolvedStoragePayload,
 } from '@angular-helpers/storage';
 import type {
   StorageSignalOptions as WorkerStorageSignalOptions,
@@ -479,71 +482,141 @@ export class EntityStore<Id, Entity> {
     return { validData, hadInvalid: validData.length !== items.length };
   }
 
-  private reconcileIncomingChange(raw: unknown, prefixedKey: string): void {
+  private _incomingChangeSeq = 0;
+
+  private clearAllForIncomingRemoval(): void {
+    this._error.set(null);
+    if (this._isRestoring) {
+      this._receivedRemoteChangeDuringRestore = true;
+      if (this._clearedDuringRestore) {
+        return;
+      }
+      let changed = false;
+      for (const id of Array.from(this._rawMap.keys())) {
+        if (this._dirtyIds.has(id)) continue;
+        this._rawMap.delete(id);
+        changed = true;
+        const sig = this._entitySignals.get(id);
+        if (sig) {
+          sig.set(undefined);
+          this._entitySignals.delete(id);
+          this.detachSignal(id, sig);
+        }
+      }
+      if (changed) {
+        this._version.update((v) => v + 1);
+      }
+      return;
+    }
+
+    if (this._rawMap.size === 0 && this._entitySignals.size === 0) {
+      return;
+    }
+
+    this._rawMap.clear();
+    for (const [id, sig] of this._entitySignals.entries()) {
+      sig.set(undefined);
+      this.detachSignal(id, sig);
+    }
+    this._entitySignals.clear();
+    this._version.update((v) => v + 1);
+  }
+
+  private getCodecOptions(): WorkerStorageSignalOptions<Entity[]> {
+    const storageOpts = this.options.storageOptions;
+    return {
+      serializer: storageOpts?.serializer,
+      ttl: storageOpts?.ttl,
+      version: storageOpts?.version,
+      migrate: storageOpts?.migrate,
+    };
+  }
+
+  private applyReconciledPayload(
+    result: ResolvedStoragePayload<Entity[]>,
+    prefixedKey: string,
+  ): void {
     if (this._destroyed) return;
 
     const storageOpts = this.options.storageOptions;
 
-    if (raw === undefined) {
-      this._error.set(null);
-      if (this._isRestoring) {
-        this._receivedRemoteChangeDuringRestore = true;
-        if (this._clearedDuringRestore) {
-          return;
-        }
-        let changed = false;
-        for (const id of Array.from(this._rawMap.keys())) {
-          if (this._dirtyIds.has(id)) continue;
-          this._rawMap.delete(id);
-          changed = true;
-          const sig = this._entitySignals.get(id);
-          if (sig) {
-            sig.set(undefined);
-            this._entitySignals.delete(id);
-            this.detachSignal(id, sig);
-          }
-        }
-        if (changed) {
-          this._version.update((v) => v + 1);
-        }
-        return;
-      }
-
-      if (this._rawMap.size === 0 && this._entitySignals.size === 0) {
-        return;
-      }
-
-      this._rawMap.clear();
-      for (const [id, sig] of this._entitySignals.entries()) {
-        sig.set(undefined);
-        this.detachSignal(id, sig);
-      }
-      this._entitySignals.clear();
-      this._version.update((v) => v + 1);
+    if (result.deleted) {
+      this.clearAllForIncomingRemoval();
       return;
     }
 
-    let decoded: Entity[];
-    try {
-      decoded = decodeFromTransport<Entity[]>(raw, storageOpts?.serializer);
-    } catch (err) {
-      const errorObj = err instanceof Error ? err : new Error(String(err));
+    if (result.expired) {
+      this.clearAllForIncomingRemoval();
+      if (this._transport) {
+        void this._transport.delete(prefixedKey, this.getTransportOptions()).catch((err) => {
+          this._logger.warn(
+            `[EntityStore] Error deleting expired key for store: ${prefixedKey}.`,
+            err,
+          );
+        });
+      }
+      return;
+    }
+
+    if (!result.valid) {
+      if (result.error instanceof StorageMigrationError && result.error.code === 'DECODE_FAILED') {
+        const cause = result.error.cause;
+        const errorObj = cause instanceof Error ? cause : new Error(String(cause));
+        this._error.set(errorObj);
+        this._logger.warn(
+          `[EntityStore] Failed to decode cross-tab payload for store: ${prefixedKey}.`,
+        );
+        return;
+      }
+      const errorObj =
+        result.error ??
+        new Error(`[EntityStore] Failed to decode cross-tab payload for store: ${prefixedKey}.`);
       this._error.set(errorObj);
-      this._logger.warn(
-        `[EntityStore] Failed to decode cross-tab payload for store: ${prefixedKey}.`,
-      );
+      this._logger.warn(errorObj.message);
       return;
     }
 
+    const decoded = result.value;
     if (!Array.isArray(decoded)) {
-      this._logger.warn(
-        `[EntityStore] Invalid cross-tab payload for store: ${prefixedKey}. Expected an array.`,
-      );
+      if (result.migrated) {
+        const validationErr = new StorageMigrationError(
+          'VALIDATION_FAILED',
+          `[EntityStore] Migrated cross-tab payload for store: ${prefixedKey} is not an array.`,
+          { key: prefixedKey, toVersion: storageOpts?.version },
+        );
+        this._error.set(validationErr);
+        this._logger.warn(validationErr.message);
+      } else {
+        this._logger.warn(
+          `[EntityStore] Invalid cross-tab payload for store: ${prefixedKey}. Expected an array.`,
+        );
+      }
       return;
     }
 
-    const { validData } = this.filterValidEntities(decoded, prefixedKey);
+    const { validData, hadInvalid } = this.filterValidEntities(decoded, prefixedKey);
+    if (result.migrated && hadInvalid) {
+      const validationErr = new StorageMigrationError(
+        'VALIDATION_FAILED',
+        `[EntityStore] Migrated cross-tab entities failed validation for store: ${prefixedKey}.`,
+        { key: prefixedKey, toVersion: storageOpts?.version },
+      );
+      this._error.set(validationErr);
+      this._logger.warn(validationErr.message);
+      return;
+    }
+
     this._error.set(null);
+
+    if (result.migrated && this._transport) {
+      const payload = encodeForTransport(validData, storageOpts?.serializer, storageOpts);
+      void this._transport.write(prefixedKey, payload, this.getTransportOptions()).catch((err) => {
+        this._logger.warn(
+          `[EntityStore] Error persisting migrated cross-tab payload for store: ${prefixedKey}.`,
+          err,
+        );
+      });
+    }
 
     const nextEntries = new Map<Id, Entity>();
     for (const entity of validData) {
@@ -608,6 +681,28 @@ export class EntityStore<Id, Entity> {
     this._version.update((v) => v + 1);
   }
 
+  private reconcileIncomingChange(raw: unknown, prefixedKey: string): void {
+    if (this._destroyed) return;
+
+    const seq = ++this._incomingChangeSeq;
+    const resolved = resolveStoragePayloadSyncOrAsync<Entity[]>(raw, [], this.getCodecOptions(), {
+      key: prefixedKey,
+      tag: 'EntityStore',
+    });
+
+    if (resolved instanceof Promise) {
+      void resolved.then((asyncResult) => {
+        if (this._destroyed || seq !== this._incomingChangeSeq) {
+          return;
+        }
+        this.applyReconciledPayload(asyncResult, prefixedKey);
+      });
+      return;
+    }
+
+    this.applyReconciledPayload(resolved, prefixedKey);
+  }
+
   private initPersistence(key: string, isBrowser: boolean): void {
     const transport = this._transport;
     if (!transport) return;
@@ -635,20 +730,64 @@ export class EntityStore<Id, Entity> {
 
     transport
       .read<unknown>(prefixedKey, transportOpts)
-      .then((raw) => {
+      .then(async (raw) => {
         if (this._destroyed) return;
 
         this._error.set(null);
 
         if (raw !== undefined) {
-          const data = decodeFromTransport<Entity[]>(raw, storageOpts?.serializer);
+          const result = await resolveStoragePayload<Entity[]>(raw, [], this.getCodecOptions(), {
+            key: prefixedKey,
+            tag: 'EntityStore',
+          });
+          if (this._destroyed) return;
+
+          if (result.expired) {
+            this._error.set(null);
+            await transport.delete(prefixedKey, transportOpts).catch((err) => {
+              this._logger.warn(
+                `[EntityStore] Error deleting expired key for store: ${prefixedKey}.`,
+                err,
+              );
+            });
+            return;
+          }
+
+          if (!result.valid) {
+            const errorObj =
+              result.error ??
+              new Error(`[EntityStore] Failed to decode persisted entities for: ${prefixedKey}.`);
+            this._error.set(errorObj);
+            this._logger.warn(errorObj.message);
+            return;
+          }
+
+          const data = result.value;
           if (Array.isArray(data)) {
             const { validData, hadInvalid } = this.filterValidEntities(data, prefixedKey);
-            needsRepair = hadInvalid;
+            if (result.migrated && hadInvalid) {
+              const validationErr = new StorageMigrationError(
+                'VALIDATION_FAILED',
+                `[EntityStore] Migrated entities failed validation for store: ${prefixedKey}.`,
+                { key: prefixedKey, toVersion: storageOpts?.version },
+              );
+              this._error.set(validationErr);
+              this._logger.warn(validationErr.message);
+              return;
+            }
+            needsRepair = hadInvalid || result.migrated;
 
             if (!this._clearedDuringRestore && !this._receivedRemoteChangeDuringRestore) {
               this.applyHydratedEntities(validData);
             }
+          } else if (result.migrated) {
+            const validationErr = new StorageMigrationError(
+              'VALIDATION_FAILED',
+              `[EntityStore] Migrated payload for store: ${prefixedKey} is not an array.`,
+              { key: prefixedKey, toVersion: storageOpts?.version },
+            );
+            this._error.set(validationErr);
+            this._logger.warn(validationErr.message);
           }
         }
       })
@@ -699,7 +838,7 @@ export class EntityStore<Id, Entity> {
       const storageOpts = this.options.storageOptions;
       const prefixedKey = applyStorageKeyPrefix(this.options.persistKey, storageOpts?.prefix);
       const transportOpts = this.getTransportOptions();
-      const payload = encodeForTransport(this.list(), storageOpts?.serializer);
+      const payload = encodeForTransport(this.list(), storageOpts?.serializer, storageOpts);
 
       this._transport
         .write(prefixedKey, payload, transportOpts)

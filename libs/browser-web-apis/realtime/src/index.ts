@@ -6,7 +6,12 @@ export {
   type WebSocketClientConfig,
   WebSocketClient,
 } from './services/web-socket.service';
-export { type WebSocketState, type WebSocketRequestOptions } from './clients/web-socket.client';
+export {
+  type WebSocketBufferOverflowPolicy,
+  type WebSocketRawPayload,
+  type WebSocketState,
+  type WebSocketRequestOptions,
+} from './clients/web-socket.client';
 export {
   WebTransportService,
   type WebTransportState,

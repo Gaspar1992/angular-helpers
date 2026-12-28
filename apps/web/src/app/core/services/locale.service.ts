@@ -38,8 +38,10 @@ export interface LocaleMessages {
   };
   readonly releaseBanner: {
     readonly asideAriaLabel: string;
+    readonly mobileLeadText: string;
     readonly leadText: string;
     readonly conjunction: string;
+    readonly mobileMigrationLinkLabel: string;
     readonly migrationLinkLabel: string;
     readonly dismissAriaLabel: string;
   };
@@ -98,8 +100,10 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
     },
     releaseBanner: {
       asideAriaLabel: 'Release announcement',
+      mobileLeadText: 'Breaking API cleanups ·',
       leadText: 'Breaking API cleanups landed in',
       conjunction: ', and',
+      mobileMigrationLinkLabel: 'Migration guide',
       migrationLinkLabel: 'Read migration guide',
       dismissAriaLabel: 'Dismiss release announcement',
     },
@@ -156,8 +160,10 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
     },
     releaseBanner: {
       asideAriaLabel: 'Aviso de lanzamiento',
+      mobileLeadText: 'Cambios de API ·',
       leadText: 'Cambios de API en',
       conjunction: ' y',
+      mobileMigrationLinkLabel: 'Guía de migración',
       migrationLinkLabel: 'Leer guía de migración',
       dismissAriaLabel: 'Cerrar aviso de lanzamiento',
     },

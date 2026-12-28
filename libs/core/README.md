@@ -56,7 +56,7 @@ export class SearchBoxComponent {
 | `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.        |
 | `@angular-helpers/core/router`           | **Router**         | Reactive `injectParams`, `injectQueryParams`, `injectRouteData`, `injectFragment`, and `injectNavigationEnd` signals. |
 | `@angular-helpers/core/rxjs-interop`     | **RxJS Interop**   | Optional tree-shakable `rxMethod` and `rxMutationSignal` for `HttpClient` and RxJS pipes.                             |
-| `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, and `withStorageSync` helpers.                                               |
+| `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, composable entity updaters, and `withStorageSync` helpers.                   |
 | `@angular-helpers/core/utils`            | **Utilities**      | Shared retry, assertion, and functional helpers.                                                                      |
 
 ---
@@ -170,6 +170,58 @@ export class FilterStore {
   }
 }
 ```
+
+### Normalized Entity Collections
+
+Manage normalized lists (`entityMap` + `ids`) atomically inside `patchState` using tree-shakable CRUD updaters (`addEntity`, `addEntities`, `setEntity`, `setAllEntities`, `updateEntity`, `updateEntities`, `upsertEntity`, `upsertEntities`, `removeEntity`, `removeEntities`, `removeAllEntities`) and derived signal helpers (`selectEntities`, `selectEntityCount`, `selectEntityById`):
+
+```typescript
+import { Injectable } from '@angular/core';
+import {
+  initialEntityState,
+  patchState,
+  removeEntity,
+  selectEntities,
+  selectEntityById,
+  selectEntityCount,
+  signalState,
+  updateEntity,
+  upsertEntity,
+} from '@angular-helpers/core/state';
+
+interface Task {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+@Injectable({ providedIn: 'root' })
+export class TaskStore {
+  readonly state = signalState({
+    ...initialEntityState<Task>(),
+    loading: false,
+    selectedId: null as string | null,
+  });
+
+  readonly tasks = selectEntities(this.state);
+  readonly count = selectEntityCount(this.state);
+  readonly selectedTask = selectEntityById(this.state, this.state.selectedId);
+
+  save(task: Task): void {
+    patchState(this.state, upsertEntity(task), { loading: false });
+  }
+
+  toggle(id: string): void {
+    patchState(this.state, updateEntity({ id, changes: (task) => ({ done: !task.done }) }));
+  }
+
+  remove(id: string): void {
+    patchState(this.state, removeEntity(id));
+  }
+}
+```
+
+Use `entityConfig({ selectId, collection })` to key entities by a custom field (such as `sku`) or store multiple named collections inside a single `signalState`. Because `entityMap` and `ids` are plain JSON objects and arrays, they work with `withStorageSync` without custom serializers.
 
 ---
 

@@ -518,4 +518,51 @@ describe('HomeComponent', () => {
       footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
     ).toBe('/docs/schematics');
   });
+
+  it('renders a copy-install pill on all 9 package cards synced with PackageManagerService and announces copy feedback', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const copyPills = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="package-copy-install"]'),
+    ) as HTMLButtonElement[];
+    expect(copyPills).toHaveLength(9);
+
+    const featuredCard = fixture.nativeElement.querySelector(
+      '[data-testid="featured-package-card"]',
+    ) as HTMLElement;
+    expect(featuredCard.textContent).toContain('+31 more');
+    expect(featuredCard.textContent).not.toContain('+28 more');
+
+    const firstPill = copyPills[0];
+    expect(firstPill.classList.contains('min-h-11')).toBe(true);
+    expect(firstPill.textContent).toContain('pnpm add @angular-helpers/browser-web-apis');
+
+    // Switch package manager and verify all card pills update
+    const pmService = TestBed.inject(PackageManagerService);
+    pmService.setPackageManager('npm');
+    fixture.detectChanges();
+
+    expect(firstPill.textContent).toContain('npm install @angular-helpers/browser-web-apis');
+
+    firstPill.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('npm install @angular-helpers/browser-web-apis');
+    expect(announceMock).toHaveBeenCalledWith(
+      'Install command for Browser Web APIs copied to clipboard',
+    );
+    expect(firstPill.textContent).toContain('Copied!');
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(firstPill.textContent).not.toContain('Copied!');
+  });
 });
