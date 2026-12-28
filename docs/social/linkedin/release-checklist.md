@@ -12,21 +12,26 @@ Use this checklist whenever a new version of any published `@angular-helpers/*` 
 - [ ] Verify `target_url` and every inline `https://gaspar1992.github.io/angular-helpers/` URL include standardized LinkedIn UTM query parameters (`utm_source=linkedin`, `utm_medium=social`, `utm_campaign=<package>-v<version>` or `blog-<slug>`, and `utm_content=en` for `en.md` or `utm_content=es` for `es.md`).
 - [ ] If the release introduces a major new package capability or architecture pattern, add a companion English blog post under `apps/web/public/content/blog/` and register it in `apps/web/src/app/blog/config/posts.data.ts`.
 
-## 2. Automated Verification
+## 2. Automated Verification & Freshness Gate
 
-Run the spotlight card generator and content validation checks locally (validation is also executed automatically in `.github/workflows/ci.yml` and `.github/workflows/release.yml`):
+Run the spotlight card generator and content validation checks locally (validation with `--require-latest-minor` is enforced automatically in `.github/workflows/ci.yml` and `.github/workflows/release.yml`):
 
 ```bash
 pnpm run generate:social-cards
-pnpm run validate:social
+pnpm run validate:social -- --require-latest-minor
 pnpm run test:social
 pnpm run verify:linkedin
 ```
 
+How the automated minor-version freshness gate behaves:
+
+- **Minor / major release bumps**: Fails CI and `.github/workflows/release.yml` when any published package's `major.minor` version exceeds its newest bilingual draft pair (`en.md` + `es.md`).
+- **Patch-only hotfix bumps**: Logs a clear non-blocking warning in CI and release logs without blocking urgent patch publishing.
+
 When releasing a single package (e.g. `storage`), you can target it directly:
 
 ```bash
-pnpm run validate:social -- --package storage
+pnpm run validate:social -- --require-latest-minor --package storage
 ```
 
 ## 3. Post-Release Publishing (Human-in-the-Loop)
@@ -35,7 +40,7 @@ pnpm run validate:social -- --package storage
 - [ ] Verify live npm manifest parity for all `status: ready` and `status: published` LinkedIn drafts (also executed automatically post-publish in `.github/workflows/release.yml`):
 
 ```bash
-pnpm run validate:social -- --check-npm
+pnpm run validate:social -- --check-npm --require-latest-minor
 ```
 
 - [ ] Review the English (`en.md`) and Spanish (`es.md`) drafts in `docs/social/linkedin/<package>/v<version>/` and attach the corresponding spotlight PNG from `apps/web/public/assets/social/spotlights/`.

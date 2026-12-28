@@ -2,6 +2,28 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'angular-helpers-22-5-to-22-13-release-wave',
+    title:
+      'Angular Helpers 22.5 to 22.13: Signal Primitives, Keyboard & Breakpoint APIs, Worker Fallbacks, and Domain Entry Points',
+    publishedAt: '2026-12-28',
+    readingTimeMinutes: 5,
+    tags: [
+      'release',
+      'angular',
+      'core',
+      'browser-web-apis',
+      'openlayers',
+      'security',
+      'storage',
+      'worker-http',
+      'testing',
+      'yjs',
+      'schematics',
+    ],
+    excerpt:
+      'A complete guide to the v22.5–v22.13 release wave across all nine published @angular-helpers/* packages: linkedQueryParam, derivedAsync, rxDerivedAsync, optimistic mutations, SSR-by-default, keyboard & breakpoint signals, worker-http fallbacks, per-map OlMapService, HKDF storage encryption, incremental Yjs awareness, runner-agnostic testing spies, and automated ng update migrations.',
+  },
+  {
     slug: 'core-forms-reactive-signal-bridges',
     title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms',
     publishedAt: '2026-12-25',

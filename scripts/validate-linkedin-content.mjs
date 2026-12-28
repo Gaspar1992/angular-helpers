@@ -412,6 +412,56 @@ function compareSemver(a, b) {
   return aPat - bPat;
 }
 
+function compareMajorMinor(a, b) {
+  const [aMaj, aMin] = a.split('.').map(Number);
+  const [bMaj, bMin] = b.split('.').map(Number);
+  if (aMaj !== bMaj) return aMaj - bMaj;
+  return aMin - bMin;
+}
+
+function recordHighestVersion(versionMap, pkgName, version) {
+  if (!version) return;
+  const existing = versionMap.get(pkgName);
+  if (!existing || compareSemver(version, existing) > 0) {
+    versionMap.set(pkgName, version);
+  }
+}
+
+function evaluateVersionFreshness({
+  pkgName,
+  latestDraftVersion,
+  targetVersion,
+  sourceLabel,
+  errors,
+  warnings,
+}) {
+  const parsedTarget = parseReleaseVersion(targetVersion);
+  if (!parsedTarget) {
+    return;
+  }
+
+  if (!latestDraftVersion) {
+    errors.push(
+      `Published package "${pkgName}" (${sourceLabel} version "${parsedTarget}") has no versioned bilingual LinkedIn draft pair`,
+    );
+    return;
+  }
+
+  const majorMinorDiff = compareMajorMinor(latestDraftVersion, parsedTarget);
+  if (majorMinorDiff < 0) {
+    errors.push(
+      `Published package "${pkgName}" is at ${sourceLabel} version "${parsedTarget}", but newest bilingual LinkedIn draft is "${latestDraftVersion}" (major.minor lags behind; add docs/social/linkedin/${pkgName}/v${parsedTarget}/{en,es}.md)`,
+    );
+    return;
+  }
+
+  if (majorMinorDiff === 0 && compareSemver(latestDraftVersion, parsedTarget) < 0) {
+    warnings.push(
+      `Published package "${pkgName}" is at ${sourceLabel} patch version "${parsedTarget}", while newest bilingual LinkedIn draft is "${latestDraftVersion}" (patch-only bump; non-blocking)`,
+    );
+  }
+}
+
 function extractExportsSet(exportsField) {
   if (typeof exportsField === 'string') {
     return new Set(['.']);
@@ -880,6 +930,7 @@ export function validateContentBank({
   repoRoot = process.cwd(),
   targetPackage = 'all',
   requireAllPackages = false,
+  requireLatestMinor = false,
   checkTypeScript = true,
   includeCards = false,
   includeBlogs = false,
@@ -893,8 +944,10 @@ export function validateContentBank({
   excludedSecondaryEntryPoints = EXCLUDED_SECONDARY_ENTRY_POINTS,
 } = {}) {
   const errors = [];
+  const warnings = [];
   const coveredPackages = new Set();
   const coveredSecondaryEntryPoints = new Set();
+  const latestDraftVersions = new Map();
   const packageRoutes = loadPackageRoutes(repoRoot);
   const localManifests = loadLocalPackageManifests(libsDir);
   let checkedPairs = 0;
@@ -907,9 +960,11 @@ export function validateContentBank({
     return {
       valid: false,
       errors,
+      warnings,
       checkedPairs,
       coveredPackages: [],
       coveredSecondaryEntryPoints: [],
+      latestDraftVersions: {},
       checkedSnippets,
     };
   }
@@ -919,9 +974,11 @@ export function validateContentBank({
     return {
       valid: false,
       errors,
+      warnings,
       checkedPairs,
       coveredPackages: [],
       coveredSecondaryEntryPoints: [],
+      latestDraftVersions: {},
       checkedSnippets,
     };
   }
@@ -1021,6 +1078,11 @@ export function validateContentBank({
 
       checkedPairs += 1;
       coveredPackages.add(pkgName);
+      const pairReleaseVersion =
+        parseReleaseVersion(enMeta?.release) ??
+        parseReleaseVersion(esMeta?.release) ??
+        parseReleaseVersion(relEntry.name);
+      recordHighestVersion(latestDraftVersions, pkgName, pairReleaseVersion);
 
       const enSecondary = extractSecondaryEntryPointsForPackage(
         fs.readFileSync(enPath, 'utf8'),
@@ -1063,6 +1125,24 @@ export function validateContentBank({
           `Published secondary entry point "@angular-helpers/${entryPoint}" is missing bilingual LinkedIn draft coverage`,
         );
       }
+    }
+  }
+
+  if (requireLatestMinor) {
+    const packagesToCheck = targetPackage !== 'all' ? [targetPackage] : PUBLISHED_PACKAGES;
+    for (const pkg of packagesToCheck) {
+      const manifest = localManifests.get(pkg);
+      if (!manifest?.version) {
+        continue;
+      }
+      evaluateVersionFreshness({
+        pkgName: pkg,
+        latestDraftVersion: latestDraftVersions.get(pkg) ?? null,
+        targetVersion: manifest.version,
+        sourceLabel: `libs/${pkg}/package.json`,
+        errors,
+        warnings,
+      });
     }
   }
 
@@ -1109,9 +1189,11 @@ export function validateContentBank({
   return {
     valid: errors.length === 0,
     errors,
+    warnings,
     checkedPairs,
     coveredPackages: Array.from(coveredPackages),
     coveredSecondaryEntryPoints: Array.from(coveredSecondaryEntryPoints).sort(),
+    latestDraftVersions: Object.fromEntries(latestDraftVersions),
     checkedSnippets,
   };
 }
@@ -1171,27 +1253,30 @@ export async function validateNpmRegistryParity({
   rootDir = path.resolve('docs/social/linkedin'),
   libsDir = path.resolve('libs'),
   targetPackage = 'all',
+  requireLatestMinor = false,
   registryUrl = DEFAULT_NPM_REGISTRY_URL,
   fetchImpl = globalThis.fetch,
   retries = 0,
   retryDelayMs = 3000,
 } = {}) {
   const errors = [];
+  const warnings = [];
 
   if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, warnings, checkedManifests: 0 };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, warnings, checkedManifests: 0 };
   }
 
   const localManifests = loadLocalPackageManifests(libsDir);
   const manifestCache = new Map();
+  const latestPublishableDraftVersions = new Map();
 
   const getManifest = (pkgName, version) => {
     const cacheKey = `${pkgName}@${version}`;
@@ -1225,6 +1310,7 @@ export async function validateNpmRegistryParity({
 
     for (const relEntry of releaseEntries) {
       const releaseDir = path.join(pkgDir, relEntry.name);
+      const publishableLangVersions = new Map();
       for (const langFile of ['en.md', 'es.md']) {
         const filePath = path.join(releaseDir, langFile);
         if (!fs.existsSync(filePath)) continue;
@@ -1242,6 +1328,8 @@ export async function validateNpmRegistryParity({
           );
           continue;
         }
+
+        publishableLangVersions.set(langFile, releaseVersion);
 
         const ownResult = await getManifest(pkgName, releaseVersion);
         if (!ownResult.ok) {
@@ -1283,12 +1371,44 @@ export async function validateNpmRegistryParity({
           }
         }
       }
+      if (publishableLangVersions.has('en.md') && publishableLangVersions.has('es.md')) {
+        recordHighestVersion(
+          latestPublishableDraftVersions,
+          pkgName,
+          publishableLangVersions.get('en.md'),
+        );
+      }
+    }
+  }
+
+  if (requireLatestMinor) {
+    const packagesToCheck = targetPackage !== 'all' ? [targetPackage] : PUBLISHED_PACKAGES;
+    for (const pkgName of packagesToCheck) {
+      const latestResult = await getManifest(pkgName, 'latest');
+      if (!latestResult.ok) {
+        errors.push(
+          `Failed to fetch npm dist-tags.latest for "@angular-helpers/${pkgName}" (${latestResult.error})`,
+        );
+        continue;
+      }
+
+      const latestNpmVersion =
+        latestResult.manifest?.['dist-tags']?.latest ?? latestResult.manifest?.version;
+      evaluateVersionFreshness({
+        pkgName,
+        latestDraftVersion: latestPublishableDraftVersions.get(pkgName) ?? null,
+        targetVersion: latestNpmVersion,
+        sourceLabel: 'npm dist-tags.latest',
+        errors,
+        warnings,
+      });
     }
   }
 
   return {
     valid: errors.length === 0,
     errors,
+    warnings,
     checkedManifests: manifestCache.size,
   };
 }
@@ -1298,6 +1418,7 @@ function parseCliArgs(argv) {
     rootDir: path.resolve('docs/social/linkedin'),
     targetPackage: 'all',
     requireAllPackages: false,
+    requireLatestMinor: false,
     includeCards: true,
     includeBlogs: true,
     includePackageReadmes: true,
@@ -1316,6 +1437,8 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (token === '--require-all-packages') {
       args.requireAllPackages = true;
+    } else if (token === '--require-latest-minor') {
+      args.requireLatestMinor = true;
     } else if (token === '--linkedin-only') {
       args.includeCards = false;
       args.includeBlogs = false;
@@ -1342,23 +1465,37 @@ if (isDirectExecution) {
   const options = parseCliArgs(process.argv.slice(2));
   const result = validateContentBank(options);
   const allErrors = [...result.errors];
+  const allWarnings = [...result.warnings];
   let checkedManifests = 0;
 
   if (options.checkNpm) {
     const npmResult = await validateNpmRegistryParity({
       rootDir: options.rootDir,
       targetPackage: options.targetPackage,
+      requireLatestMinor: options.requireLatestMinor,
       registryUrl: options.registryUrl,
       retries: options.npmRetries,
     });
     allErrors.push(...npmResult.errors);
+    allWarnings.push(...npmResult.warnings);
     checkedManifests = npmResult.checkedManifests;
+  }
+
+  if (allWarnings.length > 0) {
+    console.warn(`⚠️ LinkedIn content bank warnings (${allWarnings.length}):`);
+    for (const warning of allWarnings) {
+      console.warn(`  - ${warning}`);
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        console.warn(`::warning::${warning}`);
+      }
+    }
   }
 
   if (allErrors.length === 0) {
     const npmSummary = options.checkNpm ? `, ${checkedManifests} npm manifests verified` : '';
+    const warningSummary = allWarnings.length > 0 ? `, ${allWarnings.length} warning(s)` : '';
     console.log(
-      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
+      `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}${warningSummary}).`,
     );
     process.exit(0);
   } else {

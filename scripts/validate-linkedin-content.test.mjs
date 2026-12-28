@@ -88,16 +88,22 @@ afterEach(() => {
 });
 
 describe('validate-linkedin-content', () => {
-  it('passes on the repository docs/social/linkedin content bank covering all 9 packages, spotlight cards, Dec 2026 blogs, and package READMEs', () => {
+  it('passes on the repository docs/social/linkedin content bank covering all 9 packages, latest minor versions, spotlight cards, Dec 2026 blogs, and package READMEs', () => {
     const result = validateContentBank({
       rootDir: path.resolve('docs/social/linkedin'),
       requireAllPackages: true,
+      requireLatestMinor: true,
       includeCards: true,
       includeBlogs: true,
       includePackageReadmes: true,
     });
 
     assert.equal(result.valid, true, `Unexpected validation errors:\n${result.errors.join('\n')}`);
+    assert.deepEqual(
+      result.warnings,
+      [],
+      `Expected zero freshness warnings, got:\n${result.warnings.join('\n')}`,
+    );
     assert.ok(result.checkedPairs >= 9);
     assert.equal(result.coveredPackages.length, PUBLISHED_PACKAGES.length);
     assert.ok(result.coveredPackages.includes('schematics'));
@@ -1579,5 +1585,315 @@ describe('validate-linkedin-content', () => {
 
     assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
     assert.ok(result.coveredSecondaryEntryPoints.includes('core/forms'));
+  });
+
+  it('passes requireLatestMinor when bilingual drafts match package major.minor versions', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.10.0',
+      'en',
+      makeValidDraft({ pkg: 'core', release: 'v22.10.0', lang: 'en' }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.10.0',
+      'es',
+      makeValidDraft({ pkg: 'core', release: 'v22.10.0', lang: 'es' }),
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '22.10.0',
+        exports: { '.': './src/public-api.ts' },
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      targetPackage: 'core',
+      requireLatestMinor: true,
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+    assert.deepEqual(result.warnings, []);
+    assert.equal(result.latestDraftVersions.core, '22.10.0');
+  });
+
+  it('fails requireLatestMinor when a package minor version advances beyond its newest draft', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'en',
+      makeValidDraft({ pkg: 'storage', release: 'v22.8.0', lang: 'en' }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v22.8.0',
+      'es',
+      makeValidDraft({ pkg: 'storage', release: 'v22.8.0', lang: 'es' }),
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'storage'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'storage', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/storage',
+        version: '22.9.0',
+        exports: { '.': './src/public-api.ts' },
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      targetPackage: 'storage',
+      requireLatestMinor: true,
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('Published package "storage"') &&
+          e.includes('22.9.0') &&
+          e.includes('22.8.0') &&
+          e.includes('major.minor lags behind'),
+      ),
+      `Expected stale minor error, got: ${result.errors.join('; ')}`,
+    );
+    assert.deepEqual(result.warnings, []);
+  });
+
+  it('fails requireLatestMinor when a package major version advances beyond its newest draft', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.10.0',
+      'en',
+      makeValidDraft({ pkg: 'core', release: 'v22.10.0', lang: 'en' }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.10.0',
+      'es',
+      makeValidDraft({ pkg: 'core', release: 'v22.10.0', lang: 'es' }),
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '23.0.0',
+        exports: { '.': './src/public-api.ts' },
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      targetPackage: 'core',
+      requireLatestMinor: true,
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('Published package "core"') &&
+          e.includes('23.0.0') &&
+          e.includes('22.10.0') &&
+          e.includes('major.minor lags behind'),
+      ),
+      `Expected stale major error, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('passes requireLatestMinor with a non-blocking warning on patch-only version bumps', () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'en',
+      makeValidDraft({ pkg: 'schematics', release: 'v1.0.0', lang: 'en' }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'es',
+      makeValidDraft({ pkg: 'schematics', release: 'v1.0.0', lang: 'es' }),
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'schematics'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'schematics', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/schematics',
+        version: '1.0.2',
+      }),
+      'utf8',
+    );
+
+    const result = validateContentBank({
+      rootDir: dir,
+      libsDir,
+      targetPackage: 'schematics',
+      requireLatestMinor: true,
+      checkTypeScript: false,
+    });
+
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+    assert.equal(result.warnings.length, 1);
+    assert.ok(
+      result.warnings[0].includes('schematics') &&
+        result.warnings[0].includes('1.0.2') &&
+        result.warnings[0].includes('1.0.0') &&
+        result.warnings[0].includes('patch-only bump'),
+      `Expected patch-only warning, got: ${result.warnings.join('; ')}`,
+    );
+  });
+
+  it('validateNpmRegistryParity enforces requireLatestMinor against npm latest with patch warnings', async () => {
+    const dir = createTempDir();
+
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0',
+      'en',
+      makeValidDraft({ pkg: 'core', release: 'v22.9.0', lang: 'en', status: 'ready' }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0',
+      'es',
+      makeValidDraft({ pkg: 'core', release: 'v22.9.0', lang: 'es', status: 'ready' }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'en',
+      makeValidDraft({ pkg: 'schematics', release: 'v1.0.0', lang: 'en', status: 'ready' }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'es',
+      makeValidDraft({ pkg: 'schematics', release: 'v1.0.0', lang: 'es', status: 'ready' }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.9.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.9.0',
+            exports: { '.': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/core/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.10.0',
+            exports: { '.': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/schematics/1.0.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/schematics',
+            version: '1.0.0',
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/schematics/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/schematics',
+            version: '1.0.2',
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const staleCore = await validateNpmRegistryParity({
+      rootDir: dir,
+      targetPackage: 'core',
+      requireLatestMinor: true,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(staleCore.valid, false);
+    assert.ok(
+      staleCore.errors.some(
+        (e) =>
+          e.includes('core') &&
+          e.includes('npm dist-tags.latest') &&
+          e.includes('22.10.0') &&
+          e.includes('22.9.0'),
+      ),
+      `Expected npm stale minor error, got: ${staleCore.errors.join('; ')}`,
+    );
+
+    const patchSchematics = await validateNpmRegistryParity({
+      rootDir: dir,
+      targetPackage: 'schematics',
+      requireLatestMinor: true,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(
+      patchSchematics.valid,
+      true,
+      `Unexpected errors: ${patchSchematics.errors.join('; ')}`,
+    );
+    assert.equal(patchSchematics.warnings.length, 1);
+    assert.ok(
+      patchSchematics.warnings[0].includes('schematics') &&
+        patchSchematics.warnings[0].includes('1.0.2') &&
+        patchSchematics.warnings[0].includes('patch-only bump'),
+      `Expected npm patch-only warning, got: ${patchSchematics.warnings.join('; ')}`,
+    );
   });
 });

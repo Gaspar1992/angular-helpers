@@ -12,15 +12,15 @@ Each post focuses on practical Angular 22+ code examples, architecture tradeoffs
 docs/social/linkedin/
 ├── README.md
 ├── release-checklist.md
-├── core/v22.8.0/{en,es}.md
-├── browser-web-apis/v22.11.0/{en,es}.md
-├── security/v22.12.0/{en,es}.md
-├── storage/v22.8.0/{en,es}.md
-├── worker-http/v22.8.0/{en,es}.md
-├── openlayers/v22.11.0/{en,es}.md
-├── yjs/v22.4.0/{en,es}.md
-├── testing/v22.4.0/{en,es}.md
-└── schematics/v1.0.0/{en,es}.md
+├── core/v22.10.0/{en,es}.md
+├── browser-web-apis/v22.12.0/{en,es}.md
+├── security/v22.13.0/{en,es}.md
+├── storage/v22.9.0/{en,es}.md
+├── worker-http/v22.9.0/{en,es}.md
+├── openlayers/v22.13.0/{en,es}.md
+├── yjs/v22.5.0/{en,es}.md
+├── testing/v22.5.0/{en,es}.md
+└── schematics/v1.0.2/{en,es}.md
 ```
 
 ---
@@ -65,13 +65,18 @@ tags: ['Angular', 'Signals', 'TypeScript', 'WebDev']
 
 ---
 
-## Validation
+## Validation & Minor-Version Freshness Gate
 
 Run the automated policy validator locally before opening a PR or cutting a release:
 
 ```bash
-pnpm run validate:social
+pnpm run validate:social -- --require-latest-minor
 pnpm run test:social
 ```
+
+The `--require-latest-minor` gate (enabled by default in `pnpm run validate:social`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml`) compares the highest semver bilingual draft pair per package against `libs/<pkg>/package.json` (and live npm `dist-tags.latest` when `--check-npm` runs):
+
+- **Minor or major bumps** (`major.minor` ahead of the newest draft pair) **fail validation** until paired `en.md` and `es.md` drafts are added.
+- **Patch-only bumps** (same `major.minor`, higher `patch`) emit a **non-blocking warning** in CI and release logs so urgent hotfixes can ship without delay.
 
 See the [Release Content Checklist](release-checklist.md) for the maintainer release workflow.

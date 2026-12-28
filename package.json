@@ -28,7 +28,7 @@
     "verify:css": "node scripts/verify-css-bundle.mjs",
     "verify:snippets": "tsx scripts/verify-snippets.ts",
     "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",
-    "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages",
+    "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages --require-latest-minor",
     "test:social": "node --test scripts/validate-linkedin-content.test.mjs",
     "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
