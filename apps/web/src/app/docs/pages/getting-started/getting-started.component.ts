@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../../../core/services/seo.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
@@ -26,6 +34,7 @@ import {
 
 @Component({
   selector: 'app-getting-started',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PackageManagerSwitcherComponent,

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SecureStorageService } from '@angular-helpers/security';
 import { extractErrorMessage } from '../../shared/demo-async-action';
@@ -18,6 +18,7 @@ interface StorageStatus {
 
 @Component({
   selector: 'app-security-secure-storage-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

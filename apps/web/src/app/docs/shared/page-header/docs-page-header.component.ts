@@ -1,10 +1,11 @@
-import { Component, input, inject, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, inject, computed } from '@angular/core';
 import { Router } from '@angular/router';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
 
 @Component({
   selector: 'app-docs-page-header',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ShareActionsComponent],
   template: `
     <header class="docs-page-header">

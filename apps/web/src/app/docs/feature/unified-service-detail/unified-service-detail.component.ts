@@ -1,5 +1,6 @@
 import { NgComponentOutlet, isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   EnvironmentInjector,
@@ -10,6 +11,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -90,6 +92,7 @@ const INTERFACE_COLUMNS = [
 
 @Component({
   selector: 'app-unified-service-detail',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgComponentOutlet,
     DemoStylesComponent,
@@ -220,11 +223,11 @@ const INTERFACE_COLUMNS = [
                         Usage Notes
                       </h2>
                       <ul class="text-sm text-base-content/85 space-y-1.5 leading-relaxed">
-                        @for (note of s.notes; track note) {
+                        @for (item of parsedNotes(); track item.note) {
                           <li class="flex items-start gap-2">
                             <span class="text-primary/70 select-none" aria-hidden="true">•</span>
                             <span class="min-w-0 break-words">
-                              @for (seg of parseNoteSegments(note); track $index) {
+                              @for (seg of item.segments; track $index) {
                                 @if (seg.isCode) {
                                   <code class="docs-inline-code">{{ seg.text }}</code>
                                 } @else {
@@ -455,7 +458,7 @@ const INTERFACE_COLUMNS = [
                     aria-labelledby="tab-guides"
                     class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500 flex flex-col gap-12"
                   >
-                    @for (guide of guideEntries(); track guide.id; let idx = $index) {
+                    @for (vm of guideViewModels(); track vm.guide.id; let idx = $index) {
                       <div
                         class="p-8 sm:p-10 bg-base-200/50 backdrop-blur-md border border-border-subtle rounded-3xl shadow-sm relative overflow-hidden"
                       >
@@ -464,24 +467,27 @@ const INTERFACE_COLUMNS = [
                         ></div>
 
                         <h2
-                          [id]="guide.id"
+                          [id]="vm.guide.id"
                           class="scroll-mt-20 lg:scroll-mt-4 text-xl sm:text-2xl font-black text-base-content tracking-tight mb-4 flex items-center gap-3 group"
                         >
                           <span
                             class="flex items-center justify-center w-8 h-8 rounded-xl bg-primary/10 text-primary text-sm font-black shrink-0"
                             >{{ idx + 1 }}</span
                           >
-                          <span class="min-w-0">{{ guide.title }}</span>
-                          <app-docs-heading-anchor [fragment]="guide.id" [label]="guide.title" />
+                          <span class="min-w-0">{{ vm.guide.title }}</span>
+                          <app-docs-heading-anchor
+                            [fragment]="vm.guide.id"
+                            [label]="vm.guide.title"
+                          />
                         </h2>
 
                         <p
                           class="text-base text-base-content/75 font-medium leading-relaxed mb-8 max-w-[800px] whitespace-pre-line"
                         >
-                          {{ guide.description }}
+                          {{ vm.guide.description }}
                         </p>
 
-                        @if (guide.files && guide.files.length > 0) {
+                        @if (vm.guide.files && vm.guide.files.length > 0 && vm.activeFile) {
                           <div
                             class="grid grid-cols-1 md:grid-cols-4 gap-6 bg-base-300/30 border border-border-subtle rounded-3xl p-4 min-h-[400px]"
                           >
@@ -494,30 +500,20 @@ const INTERFACE_COLUMNS = [
                                 >📂 Explorer</span
                               >
                               <div class="flex flex-col gap-1">
-                                @for (file of guide.files; track file.name) {
+                                @for (file of vm.guide.files; track file.name) {
                                   <button
                                     type="button"
                                     class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-bold font-mono transition-all select-none w-full cursor-pointer"
-                                    [class.bg-primary]="
-                                      getActiveFile(idx, guide.files).name === file.name
-                                    "
-                                    [class.text-primary-content]="
-                                      getActiveFile(idx, guide.files).name === file.name
-                                    "
-                                    [class.shadow-md]="
-                                      getActiveFile(idx, guide.files).name === file.name
-                                    "
-                                    [class.bg-base-content/5]="
-                                      getActiveFile(idx, guide.files).name !== file.name
-                                    "
-                                    [class.text-base-content/60]="
-                                      getActiveFile(idx, guide.files).name !== file.name
-                                    "
+                                    [class.bg-primary]="vm.activeFile.name === file.name"
+                                    [class.text-primary-content]="vm.activeFile.name === file.name"
+                                    [class.shadow-md]="vm.activeFile.name === file.name"
+                                    [class.bg-base-content/5]="vm.activeFile.name !== file.name"
+                                    [class.text-base-content/60]="vm.activeFile.name !== file.name"
                                     [class.hover:bg-base-content/10]="
-                                      getActiveFile(idx, guide.files).name !== file.name
+                                      vm.activeFile.name !== file.name
                                     "
                                     [class.hover:text-base-content]="
-                                      getActiveFile(idx, guide.files).name !== file.name
+                                      vm.activeFile.name !== file.name
                                     "
                                     (click)="selectFile(idx, file.name)"
                                   >
@@ -547,12 +543,12 @@ const INTERFACE_COLUMNS = [
                             <div class="col-span-1 md:col-span-3 flex flex-col justify-between">
                               <div class="animate-in fade-in duration-300">
                                 <app-code-block
-                                  [language]="getActiveFile(idx, guide.files).language"
-                                  [filename]="getActiveFile(idx, guide.files).name"
-                                  [code]="getActiveFile(idx, guide.files).content"
-                                  [showStackBlitz]="canOpenGuideInStackBlitz(guide)"
-                                  [stackBlitzLabel]="'Open in StackBlitz: ' + guide.title"
-                                  (stackBlitzClick)="openGuideInStackBlitz(guide)"
+                                  [language]="vm.activeFile.language"
+                                  [filename]="vm.activeFile.name"
+                                  [code]="vm.activeFile.content"
+                                  [showStackBlitz]="vm.canOpenInStackBlitz"
+                                  [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
+                                  (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                                 />
                               </div>
                             </div>
@@ -561,10 +557,10 @@ const INTERFACE_COLUMNS = [
                           <app-code-block
                             language="ts"
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
-                            [code]="guide.code || ''"
-                            [showStackBlitz]="canOpenGuideInStackBlitz(guide)"
-                            [stackBlitzLabel]="'Open in StackBlitz: ' + guide.title"
-                            (stackBlitzClick)="openGuideInStackBlitz(guide)"
+                            [code]="vm.guide.code || ''"
+                            [showStackBlitz]="vm.canOpenInStackBlitz"
+                            [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
+                            (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                           />
                         }
                       </div>
@@ -811,7 +807,10 @@ export class UnifiedServiceDetailComponent {
     return PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
   });
 
-  protected readonly activeFiles = signal<Record<number, string>>({});
+  protected readonly activeFiles = linkedSignal<string | undefined, Record<number, string>>({
+    source: () => this.service()?.id,
+    computation: () => ({}),
+  });
 
   protected getActiveFile(guideIdx: number, files: GuideFile[]): GuideFile {
     const activeMap = this.activeFiles();
@@ -839,6 +838,14 @@ export class UnifiedServiceDetailComponent {
   protected hasNotes = computed(() => {
     const s = this.service();
     return Boolean(s?.notes && s.notes.length > 0);
+  });
+
+  protected readonly parsedNotes = computed(() => {
+    const notes = this.service()?.notes ?? [];
+    return notes.map((note) => ({
+      note,
+      segments: this.parseNoteSegments(note),
+    }));
   });
 
   protected parseNoteSegments(note: string): { text: string; isCode: boolean }[] {
@@ -1109,6 +1116,23 @@ export class UnifiedServiceDetailComponent {
       ...guide,
       id: deduped[idx].id,
     }));
+  });
+
+  protected readonly guideViewModels = computed(() => {
+    const guides = this.guideEntries();
+    if (guides.length === 0) return [];
+    const hasPackage = Boolean(this.resolvedPackageName());
+    // Track activeFiles signal so file-tab switches recompute view models
+    this.activeFiles();
+
+    return guides.map((guide, idx) => {
+      const files = guide.files && guide.files.length > 0 ? guide.files : null;
+      return {
+        guide,
+        activeFile: files ? this.getActiveFile(idx, files) : null,
+        canOpenInStackBlitz: hasPackage ? this.canOpenGuideInStackBlitz(guide) : false,
+      };
+    });
   });
 
   protected readonly tocItems = computed<DocsTocItem[]>(() => {

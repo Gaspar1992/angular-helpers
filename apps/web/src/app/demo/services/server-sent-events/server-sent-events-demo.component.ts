@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { type Subscription } from 'rxjs';
 import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
@@ -9,6 +9,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-server-sent-events-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ServerSentEventsService],
   imports: [DemoCardComponent, ApiSupportBannerComponent, DemoFieldComponent],
   host: { class: 'demo-surface' },

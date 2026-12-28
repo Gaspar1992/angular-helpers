@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DOCUMENT,
   DestroyRef,
@@ -21,6 +22,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Component({
   selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterOutlet,
     AppNavComponent,

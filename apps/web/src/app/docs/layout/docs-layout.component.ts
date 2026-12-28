@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -45,6 +46,7 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
 
 @Component({
   selector: 'app-docs-layout',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'onEscapeKey($event)',
   },

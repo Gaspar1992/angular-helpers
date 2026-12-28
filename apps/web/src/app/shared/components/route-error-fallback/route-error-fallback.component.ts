@@ -1,9 +1,10 @@
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { WidgetErrorFallbackComponent } from '../widget-error-fallback/widget-error-fallback.component';
 
 @Component({
   selector: 'app-route-error-fallback',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [WidgetErrorFallbackComponent],
   template: `
     <div class="py-16 px-4 max-w-2xl mx-auto">

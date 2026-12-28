@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 export type DemoHeroTone = 'primary' | 'secondary' | 'accent' | 'info' | 'success';
 
@@ -17,6 +17,7 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
 
 @Component({
   selector: 'app-demo-hero',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="demo-hero relative text-left py-1">
       <div class="relative z-10 flex flex-col gap-2.5">

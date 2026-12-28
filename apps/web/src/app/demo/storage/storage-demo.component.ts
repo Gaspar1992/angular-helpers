@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   DestroyRef,
@@ -57,6 +58,7 @@ interface RPCMessageLog {
 
 @Component({
   selector: 'app-storage-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     JsonPipe,
     DemoHeroComponent,

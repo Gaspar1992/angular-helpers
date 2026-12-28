@@ -1197,4 +1197,37 @@ describe('BlogPostComponent', () => {
     expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
     expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
   });
+
+  it('memoizes tagLinks across repeated checks and filters empty or whitespace-only tags', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['angular', '   ', '', 'web-workers', 'custom-unindexed-tag'],
+      },
+    });
+    fixture.detectChanges();
+
+    const initialTagLinks = fixture.componentInstance.tagLinks();
+    expect(initialTagLinks.map((item) => item.tag)).toEqual([
+      'angular',
+      'web-workers',
+      'custom-unindexed-tag',
+    ]);
+    expect(initialTagLinks[2].queryParams).toEqual({ q: 'custom-unindexed-tag' });
+
+    const initialQueryParamRefs = initialTagLinks.map((item) => item.queryParams);
+
+    for (let i = 0; i < 60; i++) {
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    }
+
+    const afterTagLinks = fixture.componentInstance.tagLinks();
+    expect(Object.is(afterTagLinks, initialTagLinks)).toBe(true);
+    afterTagLinks.forEach((item, idx) => {
+      expect(Object.is(item.queryParams, initialQueryParamRefs[idx])).toBe(true);
+    });
+  });
 });

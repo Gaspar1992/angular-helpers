@@ -1,4 +1,12 @@
-import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   WebAuthnService,
   type PublicKeyCredentialCreationOptionsJSON,
@@ -14,6 +22,7 @@ type WebAuthnOperation = 'register' | 'authenticate';
 
 @Component({
   selector: 'app-security-web-authn-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

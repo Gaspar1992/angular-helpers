@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   inject,
   ElementRef,
@@ -51,6 +52,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
 @Component({
   selector: 'app-search-modal',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
   template: `
     @if (search.isOpen()) {

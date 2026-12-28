@@ -1,9 +1,10 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-docs-api-table',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
   template: `
     <div

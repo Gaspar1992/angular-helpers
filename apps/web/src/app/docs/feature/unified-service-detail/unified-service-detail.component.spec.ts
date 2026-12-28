@@ -1356,4 +1356,75 @@ describe('UnifiedServiceDetailComponent', () => {
 
     localFixture.destroy();
   });
+
+  it('memoizes parsedNotes and guideViewModels across repeated checks and resets activeFiles on service switch', () => {
+    const notesAndGuidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        notes: [
+          'Use `injectEntityStore()` with `DestroyRef`.',
+          'Supports `OnPush` and zoneless Angular.',
+        ],
+        guides: [
+          {
+            title: 'Multi-file Guide',
+            description: 'Guide with explorer files',
+            files: [
+              {
+                name: 'comp.ts',
+                language: 'ts',
+                content: '@Component({ template: "" }) export class Comp {}',
+              },
+              { name: 'comp.html', language: 'html', content: '<div>Hello</div>' },
+            ],
+          },
+          {
+            title: 'Single Snippet Guide',
+            description: 'Guide without files array',
+            code: 'console.log("pattern");',
+          },
+        ],
+      },
+    };
+
+    fixture.componentRef.setInput('config', notesAndGuidesConfig);
+    (component as any).selectTab('guides');
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    const getActiveFileSpy = vi.spyOn(cmp, 'getActiveFile');
+    const canOpenGuideSpy = vi.spyOn(cmp, 'canOpenGuideInStackBlitz');
+    const parseNotesSpy = vi.spyOn(cmp, 'parseNoteSegments');
+
+    // 60 repeated checks / resize ticks must not recompute memoized view helpers
+    for (let i = 0; i < 60; i++) {
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    }
+
+    expect(getActiveFileSpy).toHaveBeenCalledTimes(0);
+    expect(canOpenGuideSpy).toHaveBeenCalledTimes(0);
+    expect(parseNotesSpy).toHaveBeenCalledTimes(0);
+
+    // Switching a multi-file guide tab updates the active file under OnPush
+    cmp.selectFile(0, 'comp.html');
+    fixture.detectChanges();
+    expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.html');
+    expect(cmp.guideViewModels()[0].canOpenInStackBlitz).toBe(true);
+    expect(cmp.guideViewModels()[1].canOpenInStackBlitz).toBe(false);
+
+    // Switching to another service resets activeFiles so stale tab selections do not leak
+    fixture.componentRef.setInput('config', {
+      ...notesAndGuidesConfig,
+      service: {
+        ...notesAndGuidesConfig.service,
+        id: 'other-service',
+        name: 'OtherService',
+      },
+    });
+    fixture.detectChanges();
+    expect(cmp.activeFiles()).toEqual({});
+    expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.ts');
+  });
 });

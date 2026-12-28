@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BROWSER_WEB_API_DEMO_COUNT } from '../../docs/services/docs-demo-registry';
 import { PageVisibilityDemoComponent } from '../services/page-visibility/page-visibility-demo.component';
@@ -31,6 +31,7 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
 
 @Component({
   selector: 'app-browser-apis',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PageVisibilityDemoComponent,

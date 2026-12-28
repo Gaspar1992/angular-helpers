@@ -1,10 +1,19 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, DestroyRef, PLATFORM_ID, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  PLATFORM_ID,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 
 @Component({
   selector: 'app-docs-heading-anchor',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   host: {
     class: 'contents',

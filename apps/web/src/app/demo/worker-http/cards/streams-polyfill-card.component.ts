@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { needsPolyfill } from '@angular-helpers/worker-http/streams-polyfill';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -12,6 +12,7 @@ interface StreamCapability {
 
 @Component({
   selector: 'app-worker-http-streams-polyfill-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">

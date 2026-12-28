@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { map, merge } from 'rxjs';
@@ -9,6 +9,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
 
 @Component({
   selector: 'app-security-validators-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, DemoCardComponent, DemoFieldComponent],
   host: { class: 'demo-surface block' },
   template: `

@@ -1,4 +1,13 @@
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
 
 interface LayoutShiftEntry extends PerformanceEntry {
@@ -79,6 +88,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
 
 @Component({
   selector: 'app-vitals-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.vitals-inline]': "variant() === 'inline'",
     '(document:keydown.escape)': 'onEscapeKey($event)',

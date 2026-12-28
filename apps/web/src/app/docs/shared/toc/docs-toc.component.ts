@@ -1,9 +1,17 @@
-import { Component, ElementRef, input, output, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { DocsTocItem } from './docs-toc.utils';
 
 @Component({
   selector: 'app-docs-toc',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @if (items().length > 0) {

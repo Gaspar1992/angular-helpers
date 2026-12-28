@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   GlobalBannerCoordinatorService,
@@ -11,6 +11,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
 
 @Component({
   selector: 'app-release-announcement-banner',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @if (visible()) {

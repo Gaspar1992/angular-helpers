@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
@@ -13,6 +13,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 
 @Component({
   selector: 'app-es-home',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PackageIconComponent,

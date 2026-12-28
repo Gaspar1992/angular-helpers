@@ -1,4 +1,13 @@
-import { Component, PLATFORM_ID, input, output, inject, computed, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  PLATFORM_ID,
+  input,
+  output,
+  inject,
+  computed,
+  signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -26,6 +35,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
 @Component({
   selector: 'app-code-block',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
   template: `
     <div class="code-block-wrapper">

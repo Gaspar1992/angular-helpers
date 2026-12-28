@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FileSystemAccessService, PermissionsService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
@@ -8,6 +8,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-file-system-access-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [PermissionsService, FileSystemAccessService],
   imports: [DemoCardComponent, DecimalPipe, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

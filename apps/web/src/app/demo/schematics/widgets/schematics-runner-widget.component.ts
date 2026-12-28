@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   InjectionToken,
   computed,
@@ -52,6 +53,7 @@ function toPascalCase(dasherized: string): string {
 
 @Component({
   selector: 'app-schematics-runner-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, CodeBlockComponent],
   host: { class: 'block @container' },
   template: `

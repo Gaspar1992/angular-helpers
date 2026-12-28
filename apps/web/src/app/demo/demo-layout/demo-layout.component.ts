@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   Injector,
@@ -92,6 +93,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
 @Component({
   selector: 'app-demo-layout',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     RouterLinkActive,

@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -25,6 +26,7 @@ const MAX_VISIBLE_TAGS = 4;
 
 @Component({
   selector: 'app-blog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, SiteFooterComponent, RovingFocusDirective],
   template: `
     <main

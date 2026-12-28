@@ -1,10 +1,11 @@
-import { Component, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { CORE_SNIPPETS } from '../core.snippets';
 
 @Component({
   selector: 'app-core-platform-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'block' },
   template: `

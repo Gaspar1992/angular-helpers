@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import {
   createWorkerTransport,
   WorkerHttpAbortError,
@@ -12,6 +12,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-cancellation-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">
@@ -30,7 +31,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
         <button
           type="button"
           (click)="abortCurrent()"
-          [disabled]="status() !== 'running' || !currentAbortController"
+          [disabled]="status() !== 'running' || !currentAbortController()"
           class="btn btn-secondary border border-error/30 text-error hover:bg-error/10"
         >
           Abort (signal)
@@ -74,7 +75,7 @@ export class CancellationCardComponent implements OnDestroy {
   protected readonly status = signal<'idle' | 'running' | 'done' | 'error'>('idle');
   protected readonly result = signal<string>('');
   protected readonly resultClass = signal<string>('mono-block');
-  protected currentAbortController: AbortController | null = null;
+  protected readonly currentAbortController = signal<AbortController | null>(null);
 
   private transport: WorkerTransport<unknown, unknown> | null = null;
 
@@ -92,7 +93,7 @@ export class CancellationCardComponent implements OnDestroy {
     this.status.set('running');
     this.result.set('');
     const ac = new AbortController();
-    this.currentAbortController = ac;
+    this.currentAbortController.set(ac);
     const start = performance.now();
 
     this.getTransport()
@@ -103,7 +104,7 @@ export class CancellationCardComponent implements OnDestroy {
           this.status.set('done');
           this.resultClass.set('feedback feedback-success');
           this.result.set(`Completed in ${elapsed}ms (no abort)`);
-          this.currentAbortController = null;
+          this.currentAbortController.set(null);
           this.log.log('Cancel', `Slow request completed in ${elapsed}ms`, 'success');
         },
         error: (err) => this.handleError(err, start),
@@ -112,14 +113,15 @@ export class CancellationCardComponent implements OnDestroy {
   }
 
   abortCurrent(): void {
-    if (!this.currentAbortController) return;
-    this.currentAbortController.abort('user clicked abort');
+    const controller = this.currentAbortController();
+    if (!controller) return;
+    controller.abort('user clicked abort');
   }
 
   startWithTimeout(timeoutMs: number): void {
     this.status.set('running');
     this.result.set('');
-    this.currentAbortController = null;
+    this.currentAbortController.set(null);
     const start = performance.now();
 
     this.getTransport()
@@ -140,7 +142,7 @@ export class CancellationCardComponent implements OnDestroy {
     this.result.set('');
     const ac = new AbortController();
     ac.abort('preempted');
-    this.currentAbortController = null;
+    this.currentAbortController.set(null);
     const start = performance.now();
 
     this.getTransport()
@@ -155,7 +157,7 @@ export class CancellationCardComponent implements OnDestroy {
 
   private handleError(err: unknown, start: number): void {
     const elapsed = Math.round(performance.now() - start);
-    this.currentAbortController = null;
+    this.currentAbortController.set(null);
     this.status.set('error');
 
     if (err instanceof WorkerHttpAbortError) {

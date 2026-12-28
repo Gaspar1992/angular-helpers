@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { bufferToHex } from '@angular-helpers/core/utils';
 import { createAesEncryptor } from '@angular-helpers/worker-http/crypto';
 import type { AesEncryptor, EncryptedPayload } from '@angular-helpers/worker-http/crypto';
@@ -10,6 +10,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-aes-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   type OnDestroy,
@@ -54,6 +55,7 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
 
 @Component({
   selector: 'app-worker-http-benchmark',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DemoHeroComponent, DemoStatusBannerComponent, ScrollableRegionDirective],
   providers: [BenchmarkRunnerService],
   template: `

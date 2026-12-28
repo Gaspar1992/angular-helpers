@@ -1,5 +1,6 @@
 import { isPlatformBrowser, Location } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   Injector,
@@ -37,6 +38,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
 @Component({
   selector: 'app-blog-post',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink,
@@ -72,16 +74,14 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
             <article class="lg:col-span-8 min-w-0">
               <header class="mb-6 pb-5 border-b border-border-subtle">
                 <div class="flex flex-wrap items-center gap-2 mb-4" data-purpose="article-tags">
-                  @for (tag of d.meta.tags; track tag) {
-                    @if (tag && tag.trim() !== '') {
-                      <a
-                        [routerLink]="['/blog']"
-                        [queryParams]="getTagQueryParams(tag)"
-                        class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
-                      >
-                        {{ tag }}
-                      </a>
-                    }
+                  @for (item of tagLinks(); track item.tag) {
+                    <a
+                      [routerLink]="['/blog']"
+                      [queryParams]="item.queryParams"
+                      class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
+                    >
+                      {{ item.tag }}
+                    </a>
                   }
                 </div>
 
@@ -571,6 +571,18 @@ export class BlogPostComponent {
     return res.status === 'found' ? res.post : null;
   });
 
+  readonly tagLinks = computed<
+    readonly { readonly tag: string; readonly queryParams: { topic: string } | { q: string } }[]
+  >(() => {
+    const tags = this.data()?.meta.tags ?? [];
+    return tags
+      .filter((tag) => Boolean(tag && tag.trim() !== ''))
+      .map((tag) => ({
+        tag,
+        queryParams: getTagFilterQueryParams(tag),
+      }));
+  });
+
   readonly tocItems = computed<readonly DocsTocItem[]>(() => {
     const toc = this.data()?.toc;
     if (!toc || toc.length <= 1) {
@@ -645,10 +657,6 @@ export class BlogPostComponent {
       }
       this.activeCodeCopyTimers.clear();
     });
-  }
-
-  protected getTagQueryParams(tag: string): { topic: string } | { q: string } {
-    return getTagFilterQueryParams(tag);
   }
 
   protected onTocItemSelect(id: string): void {

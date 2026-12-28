@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { InputSanitizerService, SafeHtmlDirective } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -13,6 +13,7 @@ type UrlValidationState =
 
 @Component({
   selector: 'app-security-input-sanitizer-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, SafeHtmlDirective, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

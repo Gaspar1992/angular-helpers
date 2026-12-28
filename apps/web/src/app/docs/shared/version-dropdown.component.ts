@@ -1,9 +1,18 @@
-import { Component, computed, inject, signal, ElementRef, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  ElementRef,
+  viewChild,
+} from '@angular/core';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.directive';
 
 @Component({
   selector: 'app-version-dropdown',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PopupDismissDirective],
   template: `
     @if (options.length > 1) {
