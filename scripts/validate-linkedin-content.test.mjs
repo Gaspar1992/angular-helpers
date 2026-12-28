@@ -27,6 +27,7 @@ const VALID_IMPORT_BY_PKG = {
   openlayers: "import { provideLayerFactories } from '@angular-helpers/openlayers/layers';",
   yjs: "import { provideYjsDoc } from '@angular-helpers/yjs';",
   testing: "import { render } from '@angular-helpers/testing';",
+  ai: "import { provideAi } from '@angular-helpers/ai';",
 };
 
 const tempDirs = [];

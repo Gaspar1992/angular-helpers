@@ -41,6 +41,7 @@ export const DEFAULT_PUBLISHED_PACKAGES = Object.freeze([
   'yjs',
   'testing',
   'schematics',
+  'ai',
 ]);
 
 const VIRTUAL_DIR_NAME = '__social_snippets__';

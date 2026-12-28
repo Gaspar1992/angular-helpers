@@ -39,6 +39,7 @@ export const PUBLISHED_PACKAGES = Object.freeze([
   'yjs',
   'testing',
   'schematics',
+  'ai',
 ]);
 
 /**
@@ -60,6 +61,7 @@ export const EXCLUDED_SECONDARY_SUBPATHS = Object.freeze([
  * explicitly listed here.
  */
 export const EXCLUDED_SECONDARY_ENTRY_POINTS = Object.freeze([
+  'ai/webmcp',
   'browser-web-apis/clipboard',
   'browser-web-apis/common',
   'browser-web-apis/dom',

@@ -13,6 +13,7 @@ const PACKAGES = [
   'testing',
   'yjs',
   'schematics',
+  'ai',
 ];
 
 const targetPkg = process.env.TARGET_PACKAGE || 'all';
