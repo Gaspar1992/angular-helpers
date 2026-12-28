@@ -12,6 +12,13 @@ const PUBLIC_DIR = path.resolve(ROOT_DIR, 'apps/web/public');
 const POSTS_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/blog/config/posts.data.ts');
 const DOCS_NAV_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/docs/config/docs-nav.data.ts');
 const DEMO_CONFIG_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/demo/config/demo.config.ts');
+const SERVER_ROUTES_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/app.routes.server.ts');
+
+export const NON_INDEXABLE_ROUTES = new Set([
+  '/404',
+  '/demo/library-services',
+  '/demo/browser-web-apis',
+]);
 
 /**
  * Escapes XML special characters so generated sitemap.xml and rss.xml remain well-formed.
@@ -199,6 +206,56 @@ export function parseDemoRoutes(sourceCode) {
   return demoRoutes;
 }
 
+function isPrerenderModeNode(node) {
+  if (!node) return false;
+  const unwrapped = ts.isAsExpression(node) ? node.expression : node;
+  return (
+    ts.isPropertyAccessExpression(unwrapped) &&
+    ts.isIdentifier(unwrapped.expression) &&
+    unwrapped.expression.text === 'RenderMode' &&
+    unwrapped.name.text === 'Prerender'
+  );
+}
+
+/**
+ * Extracts all indexable static RenderMode.Prerender routes from apps/web/src/app/app.routes.server.ts.
+ * Excludes parameterized routes, wildcards, client/server routes, and non-indexable routes (such as /404).
+ */
+export function parseServerPrerenderRoutes(sourceCode) {
+  const sourceFile = ts.createSourceFile(
+    'app.routes.server.ts',
+    sourceCode,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const arrayLiteral = findExportedArrayLiteral(sourceFile, 'serverRoutes');
+  if (!arrayLiteral) {
+    throw new Error('Could not find serverRoutes array in app.routes.server.ts');
+  }
+
+  const routes = [];
+  const seen = new Set();
+
+  for (const element of arrayLiteral.elements) {
+    if (!ts.isObjectLiteralExpression(element)) continue;
+
+    const renderModeNode = getPropertyInitializer(element, 'renderMode');
+    if (!isPrerenderModeNode(renderModeNode)) continue;
+
+    const rawPath = getStringLiteral(getPropertyInitializer(element, 'path'));
+    if (rawPath === null) continue;
+    if (rawPath.includes(':') || rawPath.includes('*')) continue;
+
+    const normalized = rawPath === '' ? '/' : `/${rawPath.replace(/^\/+/, '')}`;
+    if (NON_INDEXABLE_ROUTES.has(normalized) || seen.has(normalized)) continue;
+
+    seen.add(normalized);
+    routes.push(normalized);
+  }
+
+  return routes;
+}
+
 /**
  * Sorts blog posts by publishedAt descending while preserving original order on date ties.
  */
@@ -238,76 +295,135 @@ function buildUrlEntry({ loc, lastmod, changefreq, priority }) {
   return lines.join('\n');
 }
 
+function readDefaultStaticPrerenderRoutes() {
+  if (!fs.existsSync(SERVER_ROUTES_PATH)) {
+    return ['/', '/es', '/docs', '/docs/getting-started', '/docs/api', '/blog'];
+  }
+  return parseServerPrerenderRoutes(fs.readFileSync(SERVER_ROUTES_PATH, 'utf8'));
+}
+
 /**
- * Generates sitemap.xml covering top-level pages, all prerendered documentation routes,
- * all blog posts, and all public demo routes.
+ * Returns the full deduplicated list of indexable prerendered route paths for sitemap.xml.
  */
-export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl = SITE_BASE_URL) {
+export function collectExpectedSitemapRoutes({
+  posts,
+  docsRoutes,
+  demoRoutes = [],
+  staticRoutes = readDefaultStaticPrerenderRoutes(),
+}) {
+  const sortedPosts = sortPostsDescending(posts);
+  const seen = new Set();
+  const routes = [];
+
+  const add = (route) => {
+    if (!route || NON_INDEXABLE_ROUTES.has(route) || seen.has(route)) return;
+    seen.add(route);
+    routes.push(route);
+  };
+
+  // Static top-level & docs hub prerendered routes before /blog
+  for (const route of staticRoutes) {
+    if (route === '/blog') continue;
+    add(route);
+  }
+
+  for (const route of docsRoutes.overviewRoutes) {
+    add(route);
+  }
+  for (const route of docsRoutes.detailRoutes) {
+    add(route);
+  }
+
+  if (staticRoutes.includes('/blog')) {
+    add('/blog');
+  }
+  for (const post of sortedPosts) {
+    add(`/blog/${post.slug}`);
+  }
+
+  add('/demo');
+  for (const route of demoRoutes) {
+    add(route);
+  }
+
+  return routes;
+}
+
+function getStaticRouteMeta(route, latestDate) {
+  if (route === '/') {
+    return { lastmod: latestDate, changefreq: 'weekly', priority: '1.0' };
+  }
+  if (
+    route === '/es' ||
+    route === '/docs' ||
+    route === '/docs/getting-started' ||
+    route === '/docs/api'
+  ) {
+    return { lastmod: latestDate, changefreq: 'weekly', priority: '0.9' };
+  }
+  if (route === '/blog') {
+    return { lastmod: latestDate, changefreq: 'daily', priority: '0.8' };
+  }
+  if (route === '/demo') {
+    return { lastmod: latestDate, changefreq: 'monthly', priority: '0.7' };
+  }
+  return { lastmod: latestDate, changefreq: 'weekly', priority: '0.8' };
+}
+
+/**
+ * Generates sitemap.xml covering all indexable prerendered routes from app.routes.server.ts,
+ * all documentation routes, all blog posts, and all public demo routes.
+ */
+export function generateSitemapXml(
+  posts,
+  docsRoutes,
+  demoRoutes = [],
+  baseUrl = SITE_BASE_URL,
+  staticRoutes = readDefaultStaticPrerenderRoutes(),
+) {
   const sortedPosts = sortPostsDescending(posts);
   const latestDate = sortedPosts[0]?.publishedAt;
 
-  const entries = [
-    buildUrlEntry({
-      loc: `${baseUrl}/`,
-      lastmod: latestDate,
-      changefreq: 'weekly',
-      priority: '1.0',
-    }),
-    buildUrlEntry({
-      loc: `${baseUrl}/es`,
-      lastmod: latestDate,
-      changefreq: 'weekly',
-      priority: '0.9',
-    }),
-    buildUrlEntry({
-      loc: `${baseUrl}/docs`,
-      lastmod: latestDate,
-      changefreq: 'weekly',
-      priority: '0.9',
-    }),
-    ...docsRoutes.overviewRoutes.map((route) =>
-      buildUrlEntry({
-        loc: `${baseUrl}${route}`,
-        changefreq: 'weekly',
-        priority: '0.8',
-      }),
-    ),
-    ...docsRoutes.detailRoutes.map((route) =>
-      buildUrlEntry({
-        loc: `${baseUrl}${route}`,
-        changefreq: 'weekly',
-        priority: '0.7',
-      }),
-    ),
-    buildUrlEntry({
-      loc: `${baseUrl}/blog`,
-      lastmod: latestDate,
-      changefreq: 'daily',
-      priority: '0.8',
-    }),
-    ...sortedPosts.map((post) =>
-      buildUrlEntry({
-        loc: `${baseUrl}/blog/${post.slug}`,
-        lastmod: post.publishedAt,
+  const overviewSet = new Set(docsRoutes.overviewRoutes);
+  const detailSet = new Set(docsRoutes.detailRoutes);
+  const postDateByRoute = new Map(
+    sortedPosts.map((post) => [`/blog/${post.slug}`, post.publishedAt]),
+  );
+  const demoSet = new Set(demoRoutes);
+
+  const expectedRoutes = collectExpectedSitemapRoutes({
+    posts: sortedPosts,
+    docsRoutes,
+    demoRoutes,
+    staticRoutes,
+  });
+
+  const entries = expectedRoutes.map((route) => {
+    const loc = route === '/' ? `${baseUrl}/` : `${baseUrl}${route}`;
+    if (overviewSet.has(route)) {
+      return buildUrlEntry({ loc, changefreq: 'weekly', priority: '0.8' });
+    }
+    if (detailSet.has(route)) {
+      return buildUrlEntry({ loc, changefreq: 'weekly', priority: '0.7' });
+    }
+    if (postDateByRoute.has(route)) {
+      return buildUrlEntry({
+        loc,
+        lastmod: postDateByRoute.get(route),
         changefreq: 'monthly',
         priority: '0.7',
-      }),
-    ),
-    buildUrlEntry({
-      loc: `${baseUrl}/demo`,
-      lastmod: latestDate,
-      changefreq: 'monthly',
-      priority: '0.7',
-    }),
-    ...demoRoutes.map((route) =>
-      buildUrlEntry({
-        loc: `${baseUrl}${route}`,
+      });
+    }
+    if (demoSet.has(route)) {
+      return buildUrlEntry({
+        loc,
         lastmod: latestDate,
         changefreq: 'monthly',
         priority: '0.7',
-      }),
-    ),
-  ];
+      });
+    }
+    return buildUrlEntry({ loc, ...getStaticRouteMeta(route, latestDate) });
+  });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
 }
@@ -348,7 +464,7 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL) {
   <channel>
     <title>Angular Helpers Blog</title>
     <link>${escapeXml(`${baseUrl}/blog`)}</link>
-    <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
+    <description>Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.</description>
     <language>en-us</language>
     <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
     <atom:link href="${escapeXml(`${baseUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />
@@ -366,12 +482,14 @@ export function generateFeeds() {
   const postsSource = fs.readFileSync(POSTS_DATA_PATH, 'utf8');
   const docsNavSource = fs.readFileSync(DOCS_NAV_DATA_PATH, 'utf8');
   const demoConfigSource = fs.readFileSync(DEMO_CONFIG_PATH, 'utf8');
+  const serverRoutesSource = fs.readFileSync(SERVER_ROUTES_PATH, 'utf8');
 
   const posts = parseBlogPosts(postsSource);
   const docsRoutes = parseDocsRoutes(docsNavSource);
   const demoRoutes = parseDemoRoutes(demoConfigSource);
+  const staticRoutes = parseServerPrerenderRoutes(serverRoutesSource);
 
-  const sitemapXml = generateSitemapXml(posts, docsRoutes, demoRoutes);
+  const sitemapXml = generateSitemapXml(posts, docsRoutes, demoRoutes, SITE_BASE_URL, staticRoutes);
   const rssXml = generateRssXml(posts);
 
   const sitemapPath = path.resolve(PUBLIC_DIR, 'sitemap.xml');

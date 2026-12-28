@@ -3,17 +3,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PACKAGES = [
-  'core',
-  'browser-web-apis',
-  'storage',
-  'security',
-  'worker-http',
-  'openlayers',
-  'testing',
-  'yjs',
-  'schematics',
-];
+import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
+
+const PACKAGES = PUBLISHED_PACKAGES;
 
 const targetPkg = process.env.TARGET_PACKAGE || 'all';
 const isDryRun = process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run');

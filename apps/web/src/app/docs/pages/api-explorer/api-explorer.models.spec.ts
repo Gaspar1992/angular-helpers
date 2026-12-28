@@ -37,6 +37,7 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
         description: doc.description.replace(/`/g, '').trim(),
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
+        importPath: doc.importPath,
       });
     }
   }
@@ -68,5 +69,28 @@ describe('api-explorer.models metadata index', () => {
     expect(resizeObserver?.fnName).toBe('injectResizeObserver');
     expect(resizeObserver?.description).not.toContain('`');
     expect(resizeObserver?.searchHaystack).toContain('injectresizeobserver');
+  });
+
+  it('indexes importPath and keyboard utilities in the search haystack', () => {
+    const catalog = buildApiCatalogForVersion(AngularVersion.v22);
+
+    const coreFormsMatches = catalog.filter((entry) =>
+      entry.searchHaystack.includes('@angular-helpers/core/forms'),
+    );
+    expect(coreFormsMatches.length).toBeGreaterThanOrEqual(4);
+    expect(
+      coreFormsMatches.every((entry) => entry.importPath === '@angular-helpers/core/forms'),
+    ).toBe(true);
+
+    const domMatches = catalog.filter((entry) =>
+      entry.searchHaystack.includes('@angular-helpers/browser-web-apis/dom'),
+    );
+    expect(domMatches.map((entry) => entry.label)).toEqual(
+      expect.arrayContaining(['injectKeyStroke', 'injectMagicKeys', 'injectKeyModifier']),
+    );
+
+    for (const helper of ['injectkeystroke', 'injectmagickeys', 'injectkeymodifier']) {
+      expect(catalog.some((entry) => entry.searchHaystack.includes(helper))).toBe(true);
+    }
   });
 });

@@ -12,6 +12,7 @@ export interface ApiCatalogEntry {
   readonly packageId: string;
   readonly packageLabel: string;
   readonly npmPackage: string;
+  readonly importPath: string;
   readonly packageOrder: number;
   readonly section: string;
   readonly description: string;
@@ -50,12 +51,14 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
         const description = meta?.description || `${lib.label} — ${section.title}`;
         const fnName = meta?.fnName ?? null;
         const apiName = meta?.apiName ?? null;
+        const importPath = meta?.importPath ?? npmPackage;
 
         const searchParts = [
           item.label,
           lib.id,
           lib.label,
           npmPackage,
+          importPath,
           section.title,
           description,
           fnName ?? '',
@@ -71,6 +74,7 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           packageId: lib.id,
           packageLabel: lib.label,
           npmPackage,
+          importPath,
           packageOrder,
           section: section.title,
           description,

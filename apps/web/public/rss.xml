@@ -3,7 +3,7 @@
   <channel>
     <title>Angular Helpers Blog</title>
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
-    <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
+    <description>Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.</description>
     <language>en-us</language>
     <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />

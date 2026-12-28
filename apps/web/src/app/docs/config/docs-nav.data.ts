@@ -407,6 +407,24 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'injectKeyStroke',
+            route: '/docs/browser-web-apis/inject-key-stroke',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectMagicKeys',
+            route: '/docs/browser-web-apis/inject-magic-keys',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectKeyModifier',
+            route: '/docs/browser-web-apis/inject-key-modifier',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
