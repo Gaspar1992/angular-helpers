@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   contentChild,
+  contentChildren,
   DestroyRef,
   effect,
   inject,
@@ -25,10 +26,11 @@ import type {
   VectorSourceConfig,
 } from '../models/layer.types';
 import { OlClusterComponent } from './cluster.component';
+import { OL_VECTOR_FEATURE } from './vector-feature.token';
 
 @Component({
   selector: 'ol-vector-layer',
-  template: '',
+  template: '<ng-content />',
 })
 export class OlVectorLayerComponent {
   private layerService = inject(OlLayerService);
@@ -45,6 +47,7 @@ export class OlVectorLayerComponent {
   style = input<any | ((feature: Feature, resolution: number) => any)>();
   cluster = input<ClusterConfig>();
   clusterComponent = contentChild(OlClusterComponent);
+  featureComponents = contentChildren(OL_VECTOR_FEATURE);
   coordinateProjection = input<string>('EPSG:4326');
   autoFit = input<boolean | AutoFitOptions>(false);
 
@@ -57,6 +60,21 @@ export class OlVectorLayerComponent {
       autoFit: this.autoFit(),
     }),
   );
+
+  readonly declarativeFeatures = computed<Feature[]>(() =>
+    this.featureComponents()
+      .map((cmp) => cmp.feature())
+      .filter((feature): feature is Feature => feature !== null),
+  );
+
+  readonly combinedFeatures = computed<Feature[] | undefined>(() => {
+    const configFeatures = this.resolvedSourceConfig().features;
+    const childFeatures = this.declarativeFeatures();
+    if (childFeatures.length === 0) {
+      return configFeatures;
+    }
+    return configFeatures ? [...configFeatures, ...childFeatures] : childFeatures;
+  });
 
   private readonly sourceConfigKey = computed(
     () => {
@@ -76,6 +94,8 @@ export class OlVectorLayerComponent {
   );
 
   constructor() {
+    let hadDeclarativeFeatures = false;
+
     // Initialize layer after DOM is ready
     afterNextRender(() => {
       const clusterCmp = this.clusterComponent();
@@ -94,10 +114,14 @@ export class OlVectorLayerComponent {
           : undefined);
 
       const config = this.resolvedSourceConfig();
+      const initialFeatures = this.combinedFeatures();
+      if (this.declarativeFeatures().length > 0) {
+        hadDeclarativeFeatures = true;
+      }
       this.layerService.addLayer({
         id: this.id(),
         type: 'vector',
-        features: config.features,
+        features: initialFeatures,
         url: config.url,
         format: config.format,
         zIndex: this.zIndex(),
@@ -152,10 +176,19 @@ export class OlVectorLayerComponent {
       }
     });
 
-    // Effect to sync features when input changes
+    // Effect to sync features when input or projected child features change
     effect(() => {
       const config = this.resolvedSourceConfig();
-      const currentFeatures = config.features;
+      const childFeatures = this.declarativeFeatures();
+      const hasChildren = childFeatures.length > 0;
+      const mergedFeatures = this.combinedFeatures();
+      const currentFeatures =
+        mergedFeatures !== undefined ? mergedFeatures : hadDeclarativeFeatures ? [] : undefined;
+
+      if (hasChildren) {
+        hadDeclarativeFeatures = true;
+      }
+
       if (currentFeatures === undefined && config.url) {
         return;
       }
@@ -186,7 +219,7 @@ export class OlVectorLayerComponent {
           url,
           format,
           coordinateProjection,
-          features: untracked(() => this.resolvedSourceConfig().features),
+          features: untracked(() => this.combinedFeatures()),
         });
       }
     });

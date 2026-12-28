@@ -19,6 +19,7 @@ export type GeometryType = 'Point' | 'LineString' | 'Polygon' | 'Circle' | 'Elli
 export interface Geometry {
   type: GeometryType;
   coordinates: Coordinate | Coordinate[] | Coordinate[][];
+  radius?: number;
 }
 
 export interface Style {
