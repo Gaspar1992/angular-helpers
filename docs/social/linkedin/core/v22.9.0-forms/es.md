@@ -1,10 +1,10 @@
 ---
 package: core
-release: 22.8.0-forms
+release: 22.9.0-forms
 lang: es
 title: 'Conecta Reactive Forms de Angular con Signals sin boilerplate de toSignal()'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-forms&utm_content=es'
 image: 'apps/web/public/assets/social/spotlights/core-forms.png'
 tags: ['Angular', 'Angular22', 'Signals', 'ReactiveForms', 'TypeScript']
 ---
@@ -56,7 +56,7 @@ Por qué elegir `@angular-helpers/core/forms`:
 - Dependencia opcional de `@angular/forms` aislada en un punto de entrada secundario tree-shakable compatible con Angular 20, 21 y 22 LTS.
 
 Guía completa y ejemplos:
-https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es
+https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-forms&utm_content=es
 
 Prueba la demo interactiva en vivo:
 https://gaspar1992.github.io/angular-helpers/demo/core?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=es

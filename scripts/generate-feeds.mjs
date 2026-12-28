@@ -2,7 +2,6 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 export const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
@@ -254,6 +253,12 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
       priority: '1.0',
     }),
     buildUrlEntry({
+      loc: `${baseUrl}/es`,
+      lastmod: latestDate,
+      changefreq: 'weekly',
+      priority: '0.9',
+    }),
+    buildUrlEntry({
       loc: `${baseUrl}/docs`,
       lastmod: latestDate,
       changefreq: 'weekly',
@@ -352,6 +357,15 @@ ${itemsXml}
 `;
 }
 
+function writeFileIfChanged(filePath, content) {
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+  if (existing === content) {
+    return false;
+  }
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+}
+
 export function generateFeeds() {
   if (!fs.existsSync(PUBLIC_DIR)) {
     fs.mkdirSync(PUBLIC_DIR, { recursive: true });
@@ -372,17 +386,23 @@ export function generateFeeds() {
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
 
   console.log('🗺️  Generating sitemap.xml and rss.xml...');
-  fs.writeFileSync(sitemapPath, sitemapXml, 'utf8');
-  console.log(
-    `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
-  );
+  if (writeFileIfChanged(sitemapPath, sitemapXml)) {
+    console.log(
+      `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
+    );
+  } else {
+    console.log(`✅ ${sitemapPath} is already up to date`);
+  }
 
-  fs.writeFileSync(rssPath, rssXml, 'utf8');
-  console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  if (writeFileIfChanged(rssPath, rssXml)) {
+    console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  } else {
+    console.log(`✅ ${rssPath} is already up to date`);
+  }
 }
 
 const isMain =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isMain) {
   generateFeeds();

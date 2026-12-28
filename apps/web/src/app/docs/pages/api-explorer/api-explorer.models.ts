@@ -1,16 +1,7 @@
 import { PACKAGES } from '../../../core/config/packages.data';
 import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
-import { BROWSER_WEB_APIS_SERVICES } from '../../data/browser-web-apis.data';
-import { CORE_SERVICES } from '../../data/core.data';
-import { OPENLAYERS_SERVICES } from '../../data/openlayers.data';
-import { SCHEMATICS_SERVICES } from '../../data/schematics.data';
-import { SECURITY_SERVICES } from '../../data/security.data';
-import { STORAGE_SERVICES } from '../../data/storage.data';
-import { TESTING_SERVICES } from '../../data/testing.data';
-import { WORKER_HTTP_ENTRIES } from '../../data/worker-http.data';
-import { YJS_SERVICES } from '../../data/yjs.data';
 import { AngularVersion } from '../../models/angular-version.model';
-import type { ServiceDoc } from '../../models/doc-meta.model';
+import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
 
 export type ApiSortOption = 'package' | 'az' | 'section';
 
@@ -38,41 +29,9 @@ export interface ApiPackageOption {
   readonly count: number;
 }
 
-interface DocMetadataLookup {
-  readonly description: string;
-  readonly fnName: string | null;
-  readonly apiName: string | null;
-}
-
-const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
-  { packageId: 'core', docs: CORE_SERVICES },
-  { packageId: 'browser-web-apis', docs: BROWSER_WEB_APIS_SERVICES },
-  { packageId: 'security', docs: SECURITY_SERVICES },
-  { packageId: 'worker-http', docs: WORKER_HTTP_ENTRIES },
-  { packageId: 'storage', docs: STORAGE_SERVICES },
-  { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
-  { packageId: 'yjs', docs: YJS_SERVICES },
-  { packageId: 'testing', docs: TESTING_SERVICES },
-  { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
-];
-
-function stripMarkdownBackticks(text: string): string {
-  return text.replace(/`/g, '').trim();
-}
-
-const DOC_META_BY_ROUTE: ReadonlyMap<string, DocMetadataLookup> = (() => {
-  const map = new Map<string, DocMetadataLookup>();
-  for (const { packageId, docs } of PACKAGE_DOC_SOURCES) {
-    for (const doc of docs) {
-      map.set(`/docs/${packageId}/${doc.id}`, {
-        description: stripMarkdownBackticks(doc.description),
-        fnName: doc.fnVersion?.name ?? null,
-        apiName: doc.apiName ?? null,
-      });
-    }
-  }
-  return map;
-})();
+const DOC_META_BY_ROUTE: ReadonlyMap<string, ApiExplorerDocMeta> = new Map(
+  API_EXPLORER_DOC_META.map((entry) => [entry.route, entry]),
+);
 
 const NPM_PACKAGE_BY_ID: ReadonlyMap<string, string> = new Map(
   PACKAGES.map((pkg) => [pkg.name, pkg.npmPackage]),

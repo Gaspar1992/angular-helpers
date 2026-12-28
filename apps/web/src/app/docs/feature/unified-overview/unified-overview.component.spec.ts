@@ -1,7 +1,8 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { UnifiedOverviewComponent, type OverviewConfig } from './unified-overview.component';
+import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 
 describe('UnifiedOverviewComponent', () => {
   let fixture: ComponentFixture<UnifiedOverviewComponent>;
@@ -128,6 +129,29 @@ describe('UnifiedOverviewComponent', () => {
     expect(pills[1].getAttribute('href')).toBe('/?v=21#group-media-audio');
   });
 
+  it('passes an external npmjs.com URL to DocsPageHeaderComponent for the npm badge', () => {
+    const config: OverviewConfig = {
+      packageName: 'browser-web-apis',
+      npmPackage: '@angular-helpers/browser-web-apis',
+      lead: 'Browser Web APIs.',
+      providerExample: 'provideBrowserWebApis();',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const npmLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'app-docs-page-header a.badge',
+    );
+    expect(npmLink).toBeTruthy();
+    expect(npmLink?.getAttribute('href')).toBe(
+      'https://www.npmjs.com/package/@angular-helpers/browser-web-apis',
+    );
+    expect(npmLink?.getAttribute('target')).toBe('_blank');
+    expect(npmLink?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
   it('renders heading permalink anchors on group headings and collapsible mobile TOC', () => {
     const config: OverviewConfig = {
       packageName: 'browser-web-apis',
@@ -228,5 +252,85 @@ describe('UnifiedOverviewComponent', () => {
     expect(el.querySelector('.lang-badge')?.textContent?.trim()).toBe('Bash');
     expect(el.querySelector('.filename-badge')?.textContent?.trim()).toBe('terminal');
     expect(el.querySelector('code.hljs')?.classList.contains('language-bash')).toBe(true);
+  });
+
+  it('renders Requires Angular v22 recovery panel when viewing empty v21 overview groups', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    const versionService = TestBed.inject(DocsVersionService);
+    const setVersionSpy = vi.spyOn(versionService, 'setVersion');
+
+    const config: OverviewConfig = {
+      packageName: 'yjs',
+      npmPackage: '@angular-helpers/yjs',
+      lead: 'Bidirectional Angular Signal bindings for Yjs CRDT real-time collaborative state.',
+      providerExample: 'const yjs = inject(YjsDocService);',
+      serviceGroups: [{ label: 'Signals & State', icon: '🔄', items: [] }],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const panel = el.querySelector('[data-testid="version-unavailable-panel"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Requires Angular v22');
+    expect(panel?.textContent).toContain('@angular-helpers/yjs is not available in Angular v21');
+
+    const docsLink = panel?.querySelector(
+      '[data-testid="version-unavailable-docs-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(docsLink).not.toBeNull();
+    expect(docsLink?.textContent?.trim()).toBe('Browse Angular v21 Docs');
+    expect(docsLink?.getAttribute('href')).toBe('/docs?v=21');
+
+    const switchBtn = panel?.querySelector(
+      '[data-testid="switch-version-btn"]',
+    ) as HTMLButtonElement | null;
+    expect(switchBtn).not.toBeNull();
+    expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
+
+    switchBtn?.click();
+    expect(setVersionSpy).toHaveBeenCalledWith(AngularVersion.v22);
+  });
+
+  it('scopes overview API card links to ?v= only and strips route-local query params', async () => {
+    const { Router } = await import('@angular/router');
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(
+      '/?tab=example&variant=fn&q=http&pkg=core&fn=1&exp=1&sort=name&v=21',
+    );
+
+    const config: OverviewConfig = {
+      packageName: 'core',
+      npmPackage: '@angular-helpers/core',
+      lead: 'Core utilities.',
+      providerExample: 'const x = 1;',
+      serviceGroups: [
+        {
+          label: 'Utilities',
+          icon: '⚡',
+          items: [
+            {
+              id: 'inject-platform',
+              name: 'injectPlatform',
+              description: 'Platform helper.',
+            },
+          ],
+        },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const card = fixture.nativeElement.querySelector('a.demo-card') as HTMLAnchorElement | null;
+    expect(card?.getAttribute('href')).toBe('/inject-platform?v=21');
+
+    // Without ?v=, card link has no query string even when route-local params are present
+    await router.navigateByUrl('/?tab=example&variant=fn&q=http');
+    fixture.detectChanges();
+    expect(card?.getAttribute('href')).toBe('/inject-platform');
   });
 });

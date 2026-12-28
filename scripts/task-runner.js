@@ -68,7 +68,14 @@ const tasks = {
   // Playwright Browser E2E Tests runner
   async 'test:browser'() {
     const mode = argv[3];
-    let cmd = 'playwright test --config=apps/web-e2e/playwright.config.ts';
+    const extraArgs = argv.slice(4);
+    if (extraArgs[0] === '--') {
+      extraArgs.shift();
+    }
+    const quoteArg = (arg) =>
+      /^[A-Za-z0-9_./:=+-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
+    const forwardedArgs = extraArgs.length > 0 ? ` ${extraArgs.map(quoteArg).join(' ')}` : '';
+    let cmd = 'pnpm exec playwright test --config=apps/web-e2e/playwright.config.ts';
     const envVars = {};
     const ssrServerPath = resolve(process.cwd(), 'dist/angular-helpers/server/server.mjs');
     const assertSsrBundleExists = () => {
@@ -80,9 +87,9 @@ const tasks = {
     };
 
     if (mode === 'headed') {
-      cmd += ' --headed';
+      cmd += ` --headed${forwardedArgs}`;
     } else if (mode === 'debug') {
-      cmd += ' --debug';
+      cmd += ` --debug${forwardedArgs}`;
     } else if (mode === 'smoke') {
       // Serve the pre-built SSR bundle for fast smoke checks (no Angular dev-server compile).
       assertSsrBundleExists();
@@ -91,7 +98,7 @@ const tasks = {
         envVars.BROWSER_TEST_PORT = '4300';
       }
       envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
-      cmd += ' --project=chromium';
+      cmd += ` --project=chromium${forwardedArgs}`;
     } else if (mode === 'ci') {
       assertSsrBundleExists();
       envVars.CI = '1';
@@ -102,7 +109,7 @@ const tasks = {
       // where playwright.config.ts lives (apps/web-e2e/).
       envVars.BROWSER_TEST_USE_HTTPS = 'false';
       envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
-      cmd += ' --project=chromium --workers=1';
+      cmd += ` --project=chromium${forwardedArgs}`;
     } else if (mode === 'cross') {
       assertSsrBundleExists();
       envVars.CI = '1';
@@ -110,7 +117,7 @@ const tasks = {
       envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
       // WebKitGTK 27.2 on Ubuntu 24.04 headless runners repeatedly crashes/hangs;
       // keep webkit-smoke available for local runs via --project=webkit-smoke.
-      cmd += ' --project=firefox-smoke --workers=1';
+      cmd += ` --project=firefox-smoke --workers=1${forwardedArgs}`;
     } else if (mode === 'install') {
       cmd = 'playwright install chromium';
     } else if (mode === 'install:all') {
@@ -118,7 +125,7 @@ const tasks = {
     } else {
       // Default / 'all'
       envVars.CI = '1';
-      cmd += ' --project=chromium --project=firefox-smoke --project=webkit-smoke --workers=1';
+      cmd += ` --project=chromium --project=firefox-smoke --project=webkit-smoke --workers=1${forwardedArgs}`;
     }
 
     await runCommand(cmd, envVars);
@@ -128,7 +135,10 @@ const tasks = {
   async 'generate:docs'() {
     await runCommand('pnpm exec tsx scripts/generate-docs-meta.ts');
     await runCommand('node scripts/generate-llms-txt.mjs');
-    await runCommand('pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts');
+    await runCommand('pnpm exec tsx scripts/generate-api-explorer-meta.ts');
+    await runCommand(
+      'pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts',
+    );
   },
 
   // Documentation Consistency verification
