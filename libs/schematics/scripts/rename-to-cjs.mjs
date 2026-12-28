@@ -1,12 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import { dirname, join, extname, relative } from 'node:path';
 import { isBuiltin } from 'node:module';
 import fs from 'node:fs';
 import ts from 'typescript';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const packageDir = join(__dirname, '..');
+const packageDir = join(import.meta.dirname, '..');
 const repoRoot = join(packageDir, '../..');
 const srcDir = join(packageDir, 'src');
 const distDir = join(repoRoot, 'dist/schematics');

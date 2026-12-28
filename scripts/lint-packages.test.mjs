@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { validatePackageDependencies, validateSchematicsDependencies } from './lint-packages.mjs';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 const tempDirs = [];
 
@@ -104,7 +103,7 @@ describe('validatePackageDependencies optional peer root bundle guard', () => {
     assert.equal(validatePackageDependencies('testing', distDir), false);
   });
 
-  it('allows explicitly allowlisted legacy optional peers for browser-web-apis only', () => {
+  it('fails when browser-web-apis root bundle statically imports optional peers', () => {
     const distDir = createTempDist();
     writeFile(
       distDir,
@@ -129,21 +128,65 @@ describe('validatePackageDependencies optional peer root bundle guard', () => {
         },
       }),
     );
+
+    const cases = [
+      `import { Injectable } from '@angular/core';\nimport { NG_VALUE_ACCESSOR } from '@angular/forms';\nexport const bad = [Injectable, NG_VALUE_ACCESSOR];\n`,
+      `import { Injectable } from '@angular/core';\nimport { Router } from '@angular/router';\nexport const bad = [Injectable, Router];\n`,
+      `import { Injectable } from '@angular/core';\nimport { vi } from 'vitest';\nexport const bad = [Injectable, vi];\n`,
+    ];
+
+    for (const bundleContent of cases) {
+      writeFile(distDir, 'fesm2022/angular-helpers-browser-web-apis.mjs', bundleContent);
+      assert.equal(validatePackageDependencies('browser-web-apis', distDir), false);
+    }
+  });
+
+  it('passes when browser-web-apis imports @angular/forms and @angular/router in secondary entry points', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/browser-web-apis',
+        exports: {
+          '.': {
+            default: './fesm2022/angular-helpers-browser-web-apis.mjs',
+          },
+          './media': {
+            default: './fesm2022/angular-helpers-browser-web-apis-media.mjs',
+          },
+          './router': {
+            default: './fesm2022/angular-helpers-browser-web-apis-router.mjs',
+          },
+        },
+        peerDependencies: {
+          '@angular/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          '@angular/forms': '^20.0.0 || ^21.0.0 || ^22.0.0',
+          '@angular/router': '^20.0.0 || ^21.0.0 || ^22.0.0',
+        },
+        peerDependenciesMeta: {
+          '@angular/forms': { optional: true },
+          '@angular/router': { optional: true },
+        },
+      }),
+    );
     writeFile(
       distDir,
       'fesm2022/angular-helpers-browser-web-apis.mjs',
-      `import { Injectable } from '@angular/core';\nimport { NG_VALUE_ACCESSOR } from '@angular/forms';\nimport { Router } from '@angular/router';\nexport const legacy = [Injectable, NG_VALUE_ACCESSOR, Router];\n`,
+      `import { Injectable } from '@angular/core';\nexport * from '@angular-helpers/browser-web-apis/media';\nexport const ok = Injectable;\n`,
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-browser-web-apis-media.mjs',
+      `import { NG_VALUE_ACCESSOR } from '@angular/forms';\nexport const media = NG_VALUE_ACCESSOR;\n`,
+    );
+    writeFile(
+      distDir,
+      'fesm2022/angular-helpers-browser-web-apis-router.mjs',
+      `import { Router } from '@angular/router';\nexport const router = Router;\n`,
     );
 
     assert.equal(validatePackageDependencies('browser-web-apis', distDir), true);
-
-    writeFile(
-      distDir,
-      'fesm2022/angular-helpers-browser-web-apis.mjs',
-      `import { Injectable } from '@angular/core';\nimport { vi } from 'vitest';\nexport const bad = [Injectable, vi];\n`,
-    );
-
-    assert.equal(validatePackageDependencies('browser-web-apis', distDir), false);
   });
 });
 
