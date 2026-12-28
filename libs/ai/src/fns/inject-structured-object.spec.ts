@@ -274,4 +274,89 @@ describe('injectStructuredObject', () => {
     await expect(structured.prepare()).rejects.toThrow(/destroyed/);
     expect(structured.status()).toBe('error');
   });
+
+  it('deduplicates overlapping cold-start prepare() and submit() calls without leaking sessions', async () => {
+    let releaseAvailability!: (status: 'available') => void;
+    const availabilityGate = new Promise<'available'>((resolve) => {
+      releaseAvailability = resolve;
+    });
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    const preparePromise = structured.prepare();
+    const submitPromise = structured.submit('Make pasta');
+
+    releaseAvailability('available');
+    await Promise.resolve();
+    await Promise.resolve();
+    releaseSession();
+
+    const [, result] = await Promise.all([preparePromise, submitPromise]);
+    expect(result).toEqual({ title: 'Pasta', servings: 4, tags: ['quick'] });
+    expect(fallback.availability).toHaveBeenCalledTimes(1);
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+    expect(createdSessions).toHaveLength(1);
+
+    structured.destroy();
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('destroys late-resolving session when destroy() is called during cold-start creation', async () => {
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    const preparePromise = structured.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+
+    structured.destroy();
+    releaseSession();
+
+    await expect(preparePromise).rejects.toThrow(/injectStructuredObject/);
+    expect(createdSessions).toHaveLength(1);
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+  });
 });

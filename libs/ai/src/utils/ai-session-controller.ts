@@ -44,81 +44,151 @@ export function createAiSessionController(
 
   let activeProvider: AiProvider | null = null;
   let activeSession: AiSession | null = null;
+  let pendingProvider: Promise<AiProvider | null> | null = null;
+  let pendingSession: Promise<AiSession> | null = null;
+  let sessionEpoch = 0;
   let destroyed = false;
 
   const isBrowser = isPlatformBrowser(platformId);
 
-  async function resolveProvider(): Promise<AiProvider | null> {
+  function resolveProvider(): Promise<AiProvider | null> {
+    if (destroyed) {
+      return Promise.resolve(null);
+    }
+
     if (!isBrowser) {
       availability.set('unavailable');
       providerKind.set('none');
+      return Promise.resolve(null);
+    }
+
+    if (pendingProvider) {
+      return pendingProvider;
+    }
+
+    if (!builtInProvider && !fallbackProvider) {
+      availability.set('unavailable');
+      providerKind.set('none');
+      activeProvider = null;
+      return Promise.resolve(null);
+    }
+
+    const probe = (async (): Promise<AiProvider | null> => {
+      if (builtInProvider) {
+        const builtInStatus = await builtInProvider.availability();
+        if (destroyed) {
+          return null;
+        }
+        if (builtInStatus !== 'unavailable') {
+          availability.set(builtInStatus);
+          providerKind.set('built-in');
+          activeProvider = builtInProvider;
+          return builtInProvider;
+        }
+      }
+
+      if (fallbackProvider) {
+        const fallbackStatus = await fallbackProvider.availability();
+        if (destroyed) {
+          return null;
+        }
+        if (fallbackStatus !== 'unavailable') {
+          availability.set(fallbackStatus);
+          providerKind.set('fallback');
+          activeProvider = fallbackProvider;
+          return fallbackProvider;
+        }
+      }
+
+      if (destroyed) {
+        return null;
+      }
+
+      availability.set('unavailable');
+      providerKind.set('none');
+      activeProvider = null;
       return null;
-    }
+    })();
 
-    if (builtInProvider) {
-      const builtInStatus = await builtInProvider.availability();
-      if (builtInStatus !== 'unavailable') {
-        availability.set(builtInStatus);
-        providerKind.set('built-in');
-        activeProvider = builtInProvider;
-        return builtInProvider;
+    pendingProvider = probe;
+    const clearPendingProvider = (): void => {
+      if (pendingProvider === probe) {
+        pendingProvider = null;
       }
-    }
-
-    if (fallbackProvider) {
-      const fallbackStatus = await fallbackProvider.availability();
-      if (fallbackStatus !== 'unavailable') {
-        availability.set(fallbackStatus);
-        providerKind.set('fallback');
-        activeProvider = fallbackProvider;
-        return fallbackProvider;
-      }
-    }
-
-    availability.set('unavailable');
-    providerKind.set('none');
-    activeProvider = null;
-    return null;
+    };
+    probe.then(clearPendingProvider, clearPendingProvider);
+    return probe;
   }
 
-  async function ensureSession(): Promise<AiSession> {
+  function ensureSession(): Promise<AiSession> {
     if (destroyed) {
-      throw new Error(`${callerName}: handle has been destroyed.`);
+      return Promise.reject(new Error(`${callerName}: handle has been destroyed.`));
     }
     if (activeSession) {
-      return activeSession;
+      return Promise.resolve(activeSession);
+    }
+    if (pendingSession) {
+      return pendingSession;
     }
 
-    const provider = activeProvider ?? (await resolveProvider());
-    if (!provider) {
-      throw new Error('No AI provider is available in the current environment.');
-    }
+    const epoch = sessionEpoch;
 
-    const resolvedTools =
-      options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
+    const creation = (async (): Promise<AiSession> => {
+      const provider = activeProvider ?? (await resolveProvider());
+      if (destroyed) {
+        throw new Error(`${callerName}: handle was destroyed during session creation.`);
+      }
+      if (epoch !== sessionEpoch) {
+        throw new Error(`${callerName}: session was reset during session creation.`);
+      }
+      if (!provider) {
+        throw new Error('No AI provider is available in the current environment.');
+      }
 
-    const session = await provider.createSession(
-      {
-        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-        ...(resolvedTools ? { tools: resolvedTools } : {}),
-      },
-      (percent) => {
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      },
-    );
+      const resolvedTools =
+        options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
 
-    if (destroyed) {
-      session.destroy();
-      throw new Error(`${callerName}: handle was destroyed during session creation.`);
-    }
+      const session = await provider.createSession(
+        {
+          ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
+          ...(resolvedTools ? { tools: resolvedTools } : {}),
+        },
+        (percent) => {
+          if (destroyed || epoch !== sessionEpoch) {
+            return;
+          }
+          downloadProgress.set(percent);
+          availability.set(percent >= 100 ? 'available' : 'downloading');
+        },
+      );
 
-    activeSession = session;
-    availability.set('available');
-    return session;
+      if (destroyed) {
+        session.destroy();
+        throw new Error(`${callerName}: handle was destroyed during session creation.`);
+      }
+      if (epoch !== sessionEpoch) {
+        session.destroy();
+        throw new Error(`${callerName}: session was reset during session creation.`);
+      }
+
+      activeSession = session;
+      availability.set('available');
+      return session;
+    })();
+
+    pendingSession = creation;
+    const clearPendingSession = (): void => {
+      if (pendingSession === creation) {
+        pendingSession = null;
+      }
+    };
+    creation.then(clearPendingSession, clearPendingSession);
+    return creation;
   }
 
   function resetSession(): void {
+    sessionEpoch += 1;
+    pendingSession = null;
     activeSession?.destroy();
     activeSession = null;
   }
@@ -128,6 +198,9 @@ export function createAiSessionController(
       return;
     }
     destroyed = true;
+    sessionEpoch += 1;
+    pendingSession = null;
+    pendingProvider = null;
     onDestroyCallback?.();
     activeSession?.destroy();
     activeSession = null;
@@ -135,7 +208,7 @@ export function createAiSessionController(
   }
 
   if (isBrowser) {
-    void resolveProvider();
+    void resolveProvider().catch(() => undefined);
   }
 
   destroyRef.onDestroy(() => {
