@@ -285,6 +285,7 @@ export class MapComponent {}`,
     notes: [
       'Features can be bound via signal inputs',
       'Supports reactive styling with style functions.',
+      'Supports declarative child feature components: OlMarkerComponent (<ol-marker>), OlPolylineComponent (<ol-polyline>), OlPolygonComponent (<ol-polygon>), and OlCircleComponent (<ol-circle>).',
     ],
     category: 'ol-layers',
     inputs: [

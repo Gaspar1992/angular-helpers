@@ -32,228 +32,224 @@ type DemoLoader = () => Promise<LoadedDocsDemo>;
 
 const BROWSER_WEB_API_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'broadcast-channel': async () => {
-    const [{ BroadcastChannelDemoComponent }, { provideBrowserWebApis, provideBroadcastChannel }] =
+    const [{ BroadcastChannelDemoComponent }, { provideBrowserWebApis, withBroadcastChannel }] =
       await Promise.all([
         import('../../demo/services/broadcast-channel/broadcast-channel-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: BroadcastChannelDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideBroadcastChannel()] })],
+      providers: [provideBrowserWebApis(withBroadcastChannel())],
     };
   },
   camera: async () => {
-    const [{ CameraDemoComponent }, { provideBrowserWebApis, provideCamera }] = await Promise.all([
+    const [{ CameraDemoComponent }, { provideBrowserWebApis, withCamera }] = await Promise.all([
       import('../../demo/services/camera/camera-demo.component'),
       import('@angular-helpers/browser-web-apis'),
     ]);
     return {
       component: CameraDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideCamera()] })],
+      providers: [provideBrowserWebApis(withCamera())],
     };
   },
   clipboard: async () => {
-    const [{ ClipboardDemoComponent }, { provideBrowserWebApis, provideClipboard }] =
+    const [{ ClipboardDemoComponent }, { provideBrowserWebApis, withClipboard }] =
       await Promise.all([
         import('../../demo/services/clipboard/clipboard-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: ClipboardDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideClipboard()] })],
+      providers: [provideBrowserWebApis(withClipboard())],
     };
   },
   'eye-dropper': async () => {
-    const [{ EyeDropperDemoComponent }, { provideBrowserWebApis, provideEyeDropper }] =
+    const [{ EyeDropperDemoComponent }, { provideBrowserWebApis, withEyeDropper }] =
       await Promise.all([
         import('../../demo/services/eye-dropper/eye-dropper-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: EyeDropperDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideEyeDropper()] })],
+      providers: [provideBrowserWebApis(withEyeDropper())],
     };
   },
   'file-system-access': async () => {
-    const [{ FileSystemAccessDemoComponent }, { provideBrowserWebApis, provideFileSystemAccess }] =
+    const [{ FileSystemAccessDemoComponent }, { provideBrowserWebApis, withFileSystemAccess }] =
       await Promise.all([
         import('../../demo/services/file-system-access/file-system-access-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: FileSystemAccessDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideFileSystemAccess()] })],
+      providers: [provideBrowserWebApis(withFileSystemAccess())],
     };
   },
   fullscreen: async () => {
-    const [{ FullscreenDemoComponent }, { provideBrowserWebApis, provideFullscreen }] =
+    const [{ FullscreenDemoComponent }, { provideBrowserWebApis, withFullscreen }] =
       await Promise.all([
         import('../../demo/services/fullscreen/fullscreen-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: FullscreenDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideFullscreen()] })],
+      providers: [provideBrowserWebApis(withFullscreen())],
     };
   },
   geolocation: async () => {
-    const [{ GeolocationDemoComponent }, { provideBrowserWebApis, provideGeolocation }] =
+    const [{ GeolocationDemoComponent }, { provideBrowserWebApis, withGeolocation }] =
       await Promise.all([
         import('../../demo/services/geolocation/geolocation-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: GeolocationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideGeolocation()] })],
+      providers: [provideBrowserWebApis(withGeolocation())],
     };
   },
   'idle-detector': async () => {
-    const [{ IdleDetectorDemoComponent }, { provideBrowserWebApis, provideIdleDetector }] =
+    const [{ IdleDetectorDemoComponent }, { provideBrowserWebApis, withIdleDetector }] =
       await Promise.all([
         import('../../demo/services/idle-detector/idle-detector-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: IdleDetectorDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideIdleDetector()] })],
+      providers: [provideBrowserWebApis(withIdleDetector())],
     };
   },
   'intersection-observer': async () => {
     const [
       { IntersectionObserverDemoComponent },
-      { provideBrowserWebApis, provideIntersectionObserver },
+      { provideBrowserWebApis, withIntersectionObserver },
     ] = await Promise.all([
       import('../../demo/services/intersection-observer/intersection-observer-demo.component'),
       import('@angular-helpers/browser-web-apis'),
     ]);
     return {
       component: IntersectionObserverDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideIntersectionObserver()] })],
+      providers: [provideBrowserWebApis(withIntersectionObserver())],
     };
   },
   'media-devices': async () => {
-    const [{ MediaDevicesDemoComponent }, { provideBrowserWebApis, provideMediaDevices }] =
+    const [{ MediaDevicesDemoComponent }, { provideBrowserWebApis, withMediaDevices }] =
       await Promise.all([
         import('../../demo/services/media-devices/media-devices-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: MediaDevicesDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideMediaDevices()] })],
+      providers: [provideBrowserWebApis(withMediaDevices())],
     };
   },
   'media-recorder': async () => {
-    const [{ MediaRecorderDemoComponent }, { provideBrowserWebApis, provideMediaRecorder }] =
+    const [{ MediaRecorderDemoComponent }, { provideBrowserWebApis, withMediaRecorder }] =
       await Promise.all([
         import('../../demo/services/media-recorder/media-recorder-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: MediaRecorderDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideMediaRecorder()] })],
+      providers: [provideBrowserWebApis(withMediaRecorder())],
     };
   },
   'network-information': async () => {
-    const [
-      { NetworkInformationDemoComponent },
-      { provideBrowserWebApis, provideNetworkInformation },
-    ] = await Promise.all([
-      import('../../demo/services/network-information/network-information-demo.component'),
-      import('@angular-helpers/browser-web-apis'),
-    ]);
+    const [{ NetworkInformationDemoComponent }, { provideBrowserWebApis, withNetworkInformation }] =
+      await Promise.all([
+        import('../../demo/services/network-information/network-information-demo.component'),
+        import('@angular-helpers/browser-web-apis'),
+      ]);
     return {
       component: NetworkInformationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideNetworkInformation()] })],
+      providers: [provideBrowserWebApis(withNetworkInformation())],
     };
   },
   notification: async () => {
-    const [{ NotificationDemoComponent }, { provideBrowserWebApis, provideNotifications }] =
+    const [{ NotificationDemoComponent }, { provideBrowserWebApis, withNotifications }] =
       await Promise.all([
         import('../../demo/services/notification/notification-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: NotificationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideNotifications()] })],
+      providers: [provideBrowserWebApis(withNotifications())],
     };
   },
   'page-visibility': async () => {
-    const [{ PageVisibilityDemoComponent }, { provideBrowserWebApis, providePageVisibility }] =
+    const [{ PageVisibilityDemoComponent }, { provideBrowserWebApis, withPageVisibility }] =
       await Promise.all([
         import('../../demo/services/page-visibility/page-visibility-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: PageVisibilityDemoComponent,
-      providers: [provideBrowserWebApis({ services: [providePageVisibility()] })],
+      providers: [provideBrowserWebApis(withPageVisibility())],
     };
   },
   'resize-observer': async () => {
-    const [{ ResizeObserverDemoComponent }, { provideBrowserWebApis, provideResizeObserver }] =
+    const [{ ResizeObserverDemoComponent }, { provideBrowserWebApis, withResizeObserver }] =
       await Promise.all([
         import('../../demo/services/resize-observer/resize-observer-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: ResizeObserverDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideResizeObserver()] })],
+      providers: [provideBrowserWebApis(withResizeObserver())],
     };
   },
   'screen-orientation': async () => {
-    const [
-      { ScreenOrientationDemoComponent },
-      { provideBrowserWebApis, provideScreenOrientation },
-    ] = await Promise.all([
-      import('../../demo/services/screen-orientation/screen-orientation-demo.component'),
-      import('@angular-helpers/browser-web-apis'),
-    ]);
+    const [{ ScreenOrientationDemoComponent }, { provideBrowserWebApis, withScreenOrientation }] =
+      await Promise.all([
+        import('../../demo/services/screen-orientation/screen-orientation-demo.component'),
+        import('@angular-helpers/browser-web-apis'),
+      ]);
     return {
       component: ScreenOrientationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideScreenOrientation()] })],
+      providers: [provideBrowserWebApis(withScreenOrientation())],
     };
   },
   'screen-wake-lock': async () => {
-    const [{ ScreenWakeLockDemoComponent }, { provideBrowserWebApis, provideScreenWakeLock }] =
+    const [{ ScreenWakeLockDemoComponent }, { provideBrowserWebApis, withScreenWakeLock }] =
       await Promise.all([
         import('../../demo/services/screen-wake-lock/screen-wake-lock-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: ScreenWakeLockDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideScreenWakeLock()] })],
+      providers: [provideBrowserWebApis(withScreenWakeLock())],
     };
   },
   'server-sent-events': async () => {
-    const [{ ServerSentEventsDemoComponent }, { provideBrowserWebApis, provideServerSentEvents }] =
+    const [{ ServerSentEventsDemoComponent }, { provideBrowserWebApis, withServerSentEvents }] =
       await Promise.all([
         import('../../demo/services/server-sent-events/server-sent-events-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: ServerSentEventsDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideServerSentEvents()] })],
+      providers: [provideBrowserWebApis(withServerSentEvents())],
     };
   },
   'speech-synthesis': async () => {
-    const [{ SpeechSynthesisDemoComponent }, { provideBrowserWebApis, provideSpeechSynthesis }] =
+    const [{ SpeechSynthesisDemoComponent }, { provideBrowserWebApis, withSpeechSynthesis }] =
       await Promise.all([
         import('../../demo/services/speech-synthesis/speech-synthesis-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: SpeechSynthesisDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideSpeechSynthesis()] })],
+      providers: [provideBrowserWebApis(withSpeechSynthesis())],
     };
   },
   vibration: async () => {
-    const [{ VibrationDemoComponent }, { provideBrowserWebApis, provideVibration }] =
+    const [{ VibrationDemoComponent }, { provideBrowserWebApis, withVibration }] =
       await Promise.all([
         import('../../demo/services/vibration/vibration-demo.component'),
         import('@angular-helpers/browser-web-apis'),
       ]);
     return {
       component: VibrationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideVibration()] })],
+      providers: [provideBrowserWebApis(withVibration())],
     };
   },
   'web-transport': async () => {

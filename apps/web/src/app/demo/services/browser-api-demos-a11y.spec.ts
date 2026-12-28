@@ -5,11 +5,11 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import {
   provideBrowserWebApis,
-  provideIntersectionObserver,
-  provideNetworkInformation,
-  providePageVisibility,
-  provideResizeObserver,
-  provideScreenOrientation,
+  withIntersectionObserver,
+  withNetworkInformation,
+  withPageVisibility,
+  withResizeObserver,
+  withScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
 import { WebTransportDemoComponent } from './web-transport/web-transport-demo.component';
 import { PageVisibilityDemoComponent } from './page-visibility/page-visibility-demo.component';
@@ -55,27 +55,27 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
     {
       name: 'PageVisibilityDemoComponent',
       component: PageVisibilityDemoComponent,
-      providers: [provideBrowserWebApis({ services: [providePageVisibility()] })],
+      providers: [provideBrowserWebApis(withPageVisibility())],
     },
     {
       name: 'ResizeObserverDemoComponent',
       component: ResizeObserverDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideResizeObserver()] })],
+      providers: [provideBrowserWebApis(withResizeObserver())],
     },
     {
       name: 'NetworkInformationDemoComponent',
       component: NetworkInformationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideNetworkInformation()] })],
+      providers: [provideBrowserWebApis(withNetworkInformation())],
     },
     {
       name: 'IntersectionObserverDemoComponent',
       component: IntersectionObserverDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideIntersectionObserver()] })],
+      providers: [provideBrowserWebApis(withIntersectionObserver())],
     },
     {
       name: 'ScreenOrientationDemoComponent',
       component: ScreenOrientationDemoComponent,
-      providers: [provideBrowserWebApis({ services: [provideScreenOrientation()] })],
+      providers: [provideBrowserWebApis(withScreenOrientation())],
     },
   ] as const;
 

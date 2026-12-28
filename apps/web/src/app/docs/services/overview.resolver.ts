@@ -55,13 +55,11 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         packageName: 'browser-web-apis',
         npmPackage: '@angular-helpers/browser-web-apis',
         lead: 'Angular services for structured, secure, and reactive access to Browser Web APIs.',
-        providerExample: `import { provideBrowserWebApis, provideCamera, provideGeolocation } from '@angular-helpers/browser-web-apis';
+        providerExample: `import { provideBrowserWebApis, withCamera, withGeolocation } from '@angular-helpers/browser-web-apis';
   
   bootstrapApplication(AppComponent, {
     providers: [
-      provideBrowserWebApis({
-        services: [provideCamera(), provideGeolocation()],
-      }),
+      provideBrowserWebApis(withCamera(), withGeolocation()),
     ],
   });`,
         serviceGroups: generateServiceGroups(browserWebApisServices),
