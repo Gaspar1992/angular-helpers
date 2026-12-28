@@ -874,6 +874,34 @@ export function discoverSecondaryEntryPoints({
   return Array.from(discovered).sort();
 }
 
+function resolveTargetPackages(targetPackage) {
+  if (targetPackage === 'all') {
+    return {
+      valid: true,
+      isAll: true,
+      packages: PUBLISHED_PACKAGES,
+      set: new Set(PUBLISHED_PACKAGES),
+    };
+  }
+
+  const packages = String(targetPackage ?? '')
+    .split(',')
+    .map((pkg) => pkg.trim())
+    .filter(Boolean);
+
+  if (packages.length === 0 || packages.some((pkg) => !PUBLISHED_PACKAGES.includes(pkg))) {
+    return { valid: false, isAll: false, packages: [], set: new Set() };
+  }
+
+  const uniquePackages = Array.from(new Set(packages));
+  return {
+    valid: true,
+    isAll: false,
+    packages: uniquePackages,
+    set: new Set(uniquePackages),
+  };
+}
+
 /**
  * Validates the bilingual LinkedIn content bank at `rootDir`.
  */
@@ -902,7 +930,8 @@ export function validateContentBank({
   let checkedPairs = 0;
   let checkedSnippets = 0;
 
-  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+  const targetPackages = resolveTargetPackages(targetPackage);
+  if (!targetPackages.valid) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
@@ -1040,11 +1069,13 @@ export function validateContentBank({
     }
   }
 
-  if (targetPackage !== 'all') {
-    if (!coveredPackages.has(targetPackage)) {
-      errors.push(
-        `Target package "${targetPackage}" has no valid bilingual LinkedIn draft pair in ${rootDir}`,
-      );
+  if (!targetPackages.isAll) {
+    for (const pkg of targetPackages.packages) {
+      if (!coveredPackages.has(pkg)) {
+        errors.push(
+          `Target package "${pkg}" has no valid bilingual LinkedIn draft pair in ${rootDir}`,
+        );
+      }
     }
   } else if (requireAllPackages) {
     for (const pkg of PUBLISHED_PACKAGES) {
@@ -1168,6 +1199,10 @@ async function fetchNpmManifest({
  * Verifies live npm registry parity for all `status: ready` and `status: published`
  * LinkedIn drafts: confirms each promoted package version exists on npm and that
  * every imported `@angular-helpers/*` subpath is present in the published manifest `exports`.
+ *
+ * When `publishedOnly` is true, drafts whose semver matches an unpublished local
+ * `libs/<pkg>/package.json` version (HTTP 404 on npm) are skipped, while all
+ * already-published or historical versions are strictly verified against npm.
  */
 export async function validateNpmRegistryParity({
   rootDir = path.resolve('docs/social/linkedin'),
@@ -1177,19 +1212,22 @@ export async function validateNpmRegistryParity({
   fetchImpl = globalThis.fetch,
   retries = 0,
   retryDelayMs = 3000,
+  publishedOnly = false,
 } = {}) {
   const errors = [];
+  let skippedUnpublishedDrafts = 0;
 
-  if (targetPackage !== 'all' && !PUBLISHED_PACKAGES.includes(targetPackage)) {
+  const targetPackages = resolveTargetPackages(targetPackage);
+  if (!targetPackages.valid) {
     errors.push(
       `Invalid target package "${targetPackage}". Allowed: all, ${PUBLISHED_PACKAGES.join(', ')}`,
     );
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, checkedManifests: 0, skippedUnpublishedDrafts };
   }
 
   if (!fs.existsSync(rootDir)) {
     errors.push(`Content bank directory not found: ${rootDir}`);
-    return { valid: false, errors, checkedManifests: 0 };
+    return { valid: false, errors, checkedManifests: 0, skippedUnpublishedDrafts };
   }
 
   const localManifests = loadLocalPackageManifests(libsDir);
@@ -1216,7 +1254,7 @@ export async function validateNpmRegistryParity({
   const pkgEntries = fs
     .readdirSync(rootDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && PUBLISHED_PACKAGES.includes(entry.name))
-    .filter((entry) => targetPackage === 'all' || entry.name === targetPackage);
+    .filter((entry) => targetPackages.isAll || targetPackages.set.has(entry.name));
 
   for (const pkgEntry of pkgEntries) {
     const pkgName = pkgEntry.name;
@@ -1245,8 +1283,13 @@ export async function validateNpmRegistryParity({
           continue;
         }
 
+        const localVersion = localManifests.get(pkgName)?.version ?? null;
         const ownResult = await getManifest(pkgName, releaseVersion);
         if (!ownResult.ok) {
+          if (publishedOnly && ownResult.status === 404 && localVersion === releaseVersion) {
+            skippedUnpublishedDrafts += 1;
+            continue;
+          }
           errors.push(
             `${filePath}: Promoted version "@angular-helpers/${pkgName}@${releaseVersion}" is not published on npm (${ownResult.error})`,
           );
@@ -1268,9 +1311,17 @@ export async function validateNpmRegistryParity({
               );
             }
           } else {
-            const otherVersion = localManifests.get(importedPkg)?.version ?? 'latest';
+            const otherLocalVersion = localManifests.get(importedPkg)?.version ?? null;
+            const otherVersion = otherLocalVersion ?? 'latest';
             const otherResult = await getManifest(importedPkg, otherVersion);
             if (!otherResult.ok) {
+              if (
+                publishedOnly &&
+                otherResult.status === 404 &&
+                otherLocalVersion === otherVersion
+              ) {
+                continue;
+              }
               errors.push(
                 `${filePath}: Imported package "@angular-helpers/${importedPkg}@${otherVersion}" is not published on npm (${otherResult.error})`,
               );
@@ -1292,6 +1343,7 @@ export async function validateNpmRegistryParity({
     valid: errors.length === 0,
     errors,
     checkedManifests: manifestCache.size,
+    skippedUnpublishedDrafts,
   };
 }
 
@@ -1304,6 +1356,7 @@ function parseCliArgs(argv) {
     includeBlogs: true,
     includePackageReadmes: true,
     checkNpm: false,
+    checkNpmPublished: false,
     npmRetries: 0,
     registryUrl: DEFAULT_NPM_REGISTRY_URL,
   };
@@ -1324,6 +1377,8 @@ function parseCliArgs(argv) {
       args.includePackageReadmes = false;
     } else if (token === '--check-npm') {
       args.checkNpm = true;
+    } else if (token === '--check-npm-published') {
+      args.checkNpmPublished = true;
     } else if (token === '--npm-retries' && argv[i + 1]) {
       const parsed = Number.parseInt(argv[i + 1], 10);
       args.npmRetries = Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
@@ -1345,20 +1400,30 @@ if (isDirectExecution) {
   const result = validateContentBank(options);
   const allErrors = [...result.errors];
   let checkedManifests = 0;
+  let skippedUnpublishedDrafts = 0;
+  const shouldCheckNpm = options.checkNpm || options.checkNpmPublished;
 
-  if (options.checkNpm) {
+  if (shouldCheckNpm) {
     const npmResult = await validateNpmRegistryParity({
       rootDir: options.rootDir,
       targetPackage: options.targetPackage,
       registryUrl: options.registryUrl,
       retries: options.npmRetries,
+      publishedOnly: !options.checkNpm && options.checkNpmPublished,
     });
     allErrors.push(...npmResult.errors);
     checkedManifests = npmResult.checkedManifests;
+    skippedUnpublishedDrafts = npmResult.skippedUnpublishedDrafts;
   }
 
   if (allErrors.length === 0) {
-    const npmSummary = options.checkNpm ? `, ${checkedManifests} npm manifests verified` : '';
+    const skippedSummary =
+      skippedUnpublishedDrafts > 0
+        ? `, ${skippedUnpublishedDrafts} unpublished local draft(s) skipped`
+        : '';
+    const npmSummary = shouldCheckNpm
+      ? `, ${checkedManifests} npm manifests verified${skippedSummary}`
+      : '';
     console.log(
       `✅ LinkedIn content bank validation passed (${result.checkedPairs} bilingual pairs across ${result.coveredPackages.length} packages, ${result.checkedSnippets} TypeScript snippets compiled${npmSummary}).`,
     );

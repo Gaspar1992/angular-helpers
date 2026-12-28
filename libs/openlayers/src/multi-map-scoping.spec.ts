@@ -1,10 +1,4 @@
-import {
-  Component,
-  Directive,
-  provideZonelessChangeDetection,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -108,7 +102,6 @@ describe('Multi-map scoping integration', () => {
     TestBed.configureTestingModule({
       imports: [MultiMapHostComponent],
       providers: [
-        provideZonelessChangeDetection(),
         provideOpenLayers(withLayers(), withControls(), withInteractions(), withOverlays()),
       ],
     });

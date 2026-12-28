@@ -1289,6 +1289,316 @@ describe('validate-linkedin-content', () => {
     );
   });
 
+  it('validateNpmRegistryParity with publishedOnly skips unpublished local version while verifying published versions', async () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '22.11.0',
+        exports: { '.': './src/public-api.ts', './forms': './forms/src/index.ts' },
+      }),
+      'utf8',
+    );
+    fs.mkdirSync(path.join(libsDir, 'storage'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'storage', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/storage',
+        version: '22.10.0',
+        exports: { '.': './src/public-api.ts' },
+      }),
+      'utf8',
+    );
+
+    // Unpublished local version (22.11.0) in the same PR
+    writeDraft(
+      dir,
+      'core',
+      'v22.11.0-new-feature',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.11.0-new-feature',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.11.0-new-feature',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.11.0-new-feature',
+        lang: 'es',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+
+    // Already-published historical version (22.9.0) with cross-package import to unpublished local storage@22.10.0
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-forms',
+        lang: 'en',
+        status: 'ready',
+        customCode: [
+          "import { controlValueSignal } from '@angular-helpers/core/forms';",
+          "import { provideStorage } from '@angular-helpers/storage';",
+        ].join('\n'),
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-forms',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-forms',
+        lang: 'es',
+        status: 'published',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.9.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.9.0',
+            exports: { '.': {}, './forms': {} },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      libsDir,
+      fetchImpl: mockFetch,
+      publishedOnly: true,
+    });
+
+    assert.equal(
+      result.valid,
+      true,
+      `Unexpected publishedOnly npm parity errors: ${result.errors.join('; ')}`,
+    );
+    assert.equal(result.skippedUnpublishedDrafts, 2);
+  });
+
+  it('validateNpmRegistryParity with publishedOnly fails on mismatched historical exports, unpublished non-local versions, and registry errors', async () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '22.10.0',
+        exports: { '.': './src/public-api.ts', './forms': './forms/src/index.ts' },
+      }),
+      'utf8',
+    );
+    fs.mkdirSync(path.join(libsDir, 'storage'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'storage', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/storage',
+        version: '22.9.0',
+        exports: { '.': './src/public-api.ts' },
+      }),
+      'utf8',
+    );
+
+    // Historical published version missing ./forms export
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-forms',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+    // Older non-local version that was never published (404)
+    writeDraft(
+      dir,
+      'core',
+      'v22.7.5-missing',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.7.5-missing',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+    // Local version where npm returns HTTP 500 (not 404)
+    writeDraft(
+      dir,
+      'storage',
+      'v22.9.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.9.0',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.8.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.8.0',
+            exports: { '.': {}, './state': {}, './utils': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/storage/22.9.0')) {
+        return { ok: false, status: 500, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      libsDir,
+      fetchImpl: mockFetch,
+      publishedOnly: true,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('./forms') &&
+          e.includes('missing from published npm manifest "@angular-helpers/core@22.8.0"'),
+      ),
+      `Expected missing ./forms error on core@22.8.0, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/core@22.7.5') &&
+          e.includes('is not published on npm (HTTP 404)'),
+      ),
+      `Expected unpublished historical version error for core@22.7.5, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/storage@22.9.0') &&
+          e.includes('is not published on npm (HTTP 500)'),
+      ),
+      `Expected HTTP 500 error for storage@22.9.0, got: ${result.errors.join('; ')}`,
+    );
+  });
+
+  it('validateNpmRegistryParity supports comma-separated targetPackage lists', async () => {
+    const dir = createTempDir();
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-forms',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'schematics',
+      'v1.0.0',
+      'en',
+      makeValidDraft({
+        pkg: 'schematics',
+        release: 'v1.0.0',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+    writeDraft(
+      dir,
+      'storage',
+      'v99.0.0',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v99.0.0',
+        lang: 'en',
+        status: 'ready',
+      }),
+    );
+
+    const fetchedUrls = [];
+    const mockFetch = async (url) => {
+      fetchedUrls.push(url);
+      if (url.endsWith('/@angular-helpers/core/22.9.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.9.0',
+            exports: { '.': {}, './forms': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/schematics/1.0.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/schematics',
+            version: '1.0.0',
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      targetPackage: 'core,schematics',
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(result.valid, true, `Unexpected errors: ${result.errors.join('; ')}`);
+    assert.equal(fetchedUrls.length, 2);
+    assert.ok(!fetchedUrls.some((url) => url.includes('storage')));
+  });
+
   it('collects TypeScript snippets from root README.md and README.es.md', () => {
     const repoRoot = createTempDir();
     fs.writeFileSync(

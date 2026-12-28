@@ -79,6 +79,12 @@ function runCommand(command, args, options = {}) {
   });
 }
 
+function writeGithubOutput(name, value) {
+  const outputPath = process.env.GITHUB_OUTPUT;
+  if (!outputPath) return;
+  fs.appendFileSync(outputPath, `${name}=${value}\n`, 'utf8');
+}
+
 async function main() {
   console.log(`📦 Publish check started. Target: ${targetPkg} | Dry run: ${isDryRun}`);
 
@@ -89,6 +95,7 @@ async function main() {
   }
 
   const packagesToProcess = targetPkg === 'all' ? PACKAGES : [targetPkg];
+  const publishedPackages = [];
 
   for (const pkg of packagesToProcess) {
     if (isTerminating) break;
@@ -134,6 +141,7 @@ async function main() {
         if (pubRes.code === 0) {
           console.log(`✅ Successfully published ${tag}`);
           isPublished = true;
+          publishedPackages.push(pkg);
         } else {
           throw new Error(
             `Failed to publish ${tag} (exit ${pubRes.code}): ${pubRes.stderr}. Aborting remaining packages.`,
@@ -217,6 +225,8 @@ async function main() {
       console.log(`🔍 [DRY-RUN] Would check/create GitHub Release ${tag}`);
     }
   }
+
+  writeGithubOutput('published_packages', publishedPackages.join(','));
 }
 
 main().catch((err) => {
