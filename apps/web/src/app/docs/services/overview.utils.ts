@@ -32,6 +32,8 @@ const CATEGORY_ICONS: Record<ServiceCategory, string> = {
   'ol-controls': '🎮',
   'ol-military': '🎖️',
   'realtime-crdt': '🔄',
+  'prompt-api': '✨',
+  webmcp: '🔌',
   testing: '🧪',
 };
 
@@ -54,6 +56,8 @@ const CATEGORY_LABELS: Record<ServiceCategory, string> = {
   'ol-controls': 'Controls',
   'ol-military': 'Military',
   'realtime-crdt': 'Realtime & CRDT',
+  'prompt-api': 'Prompt API & Providers',
+  webmcp: 'WebMCP Tool Bridging',
   testing: 'Testing Primitives',
 };
 

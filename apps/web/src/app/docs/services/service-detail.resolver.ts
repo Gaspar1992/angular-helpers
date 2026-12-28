@@ -18,7 +18,7 @@ function getDetailRouteParams(route: ActivatedRouteSnapshot): {
 } {
   const section = route.url[0]?.path ?? '';
   const paramName =
-    section === 'worker-http' || section === 'core' || section === 'schematics'
+    section === 'worker-http' || section === 'core' || section === 'schematics' || section === 'ai'
       ? 'entry'
       : section === 'openlayers'
         ? 'component'
@@ -133,6 +133,14 @@ async function loadSectionData(
         dataSource: mod.YJS_SERVICES,
         backRoute: '/docs/yjs',
         backLabel: 'yjs',
+      };
+    }
+    case 'ai': {
+      const mod = isV21 ? await import('../data/v21/ai.data') : await import('../data/v22/ai.data');
+      return {
+        dataSource: mod.AI_SERVICES,
+        backRoute: '/docs/ai',
+        backLabel: 'ai',
       };
     }
     case 'testing': {

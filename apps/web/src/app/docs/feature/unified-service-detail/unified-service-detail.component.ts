@@ -75,6 +75,7 @@ export interface ServiceDetailConfig {
     | 'openlayers'
     | 'storage'
     | 'yjs'
+    | 'ai'
     | 'testing'
     | 'schematics';
   backRoute: string;

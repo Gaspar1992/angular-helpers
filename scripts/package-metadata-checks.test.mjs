@@ -8,6 +8,7 @@ import {
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
   validatePackageReadmeVersion,
+  validatePublishableLibraryDocsParity,
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
 
@@ -340,5 +341,64 @@ describe('validateReadmeLocaleParity', () => {
     assert.equal(result.ok, false);
     assert.match(result.errors.join('\n'), /Angular 22\+/);
     assert.match(result.errors.join('\n'), /@angular-helpers\/schematics/);
+  });
+});
+
+describe('validatePublishableLibraryDocsParity', () => {
+  it('passes when every publishable library has a docs route, nav entry, and README row', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/ai/package.json',
+      JSON.stringify({ name: '@angular-helpers/ai', version: '0.1.0' }),
+    );
+    writeFile(
+      root,
+      'libs/internal-only/package.json',
+      JSON.stringify({ name: '@angular-helpers/internal', private: true }),
+    );
+    writeFile(
+      root,
+      'apps/web/src/app/docs/docs.routes.ts',
+      `export const DOCS_ROUTES = [{ path: 'ai' }];`,
+    );
+    writeFile(
+      root,
+      'apps/web/src/app/docs/config/docs-nav.data.ts',
+      `export const DOCS_NAV_LIBRARIES = [{ id: 'ai', overviewRoute: '/docs/ai' }];`,
+    );
+    writeFile(
+      root,
+      'README.md',
+      '| Package | Purpose |\n| :-- | :-- |\n| [`@angular-helpers/ai`](libs/ai/README.md) | AI |\n',
+    );
+
+    const result = validatePublishableLibraryDocsParity(root);
+    assert.equal(result.ok, true);
+    assert.equal(result.discoveredCount, 1);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when a publishable library lacks a docs route, nav entry, or README row', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/ai/package.json',
+      JSON.stringify({ name: '@angular-helpers/ai', version: '0.1.0' }),
+    );
+    writeFile(root, 'apps/web/src/app/docs/docs.routes.ts', `export const DOCS_ROUTES = [];`);
+    writeFile(
+      root,
+      'apps/web/src/app/docs/config/docs-nav.data.ts',
+      `export const DOCS_NAV_LIBRARIES = [];`,
+    );
+    writeFile(root, 'README.md', '| Package | Purpose |\n| :-- | :-- |\n');
+
+    const result = validatePublishableLibraryDocsParity(root);
+    assert.equal(result.ok, false);
+    assert.equal(result.errors.length, 3);
+    assert.match(result.errors.join('\n'), /docs\.routes\.ts/);
+    assert.match(result.errors.join('\n'), /docs-nav\.data\.ts/);
+    assert.match(result.errors.join('\n'), /README\.md/);
   });
 });

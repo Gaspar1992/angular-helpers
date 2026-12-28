@@ -116,7 +116,7 @@ describe('DocsLayoutComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('app-vitals-panel').length).toBe(1);
   });
 
-  it('should list all nine packages directly in the sidebar on /docs when activeLibrary is null', async () => {
+  it('should list all ten packages directly in the sidebar on /docs when activeLibrary is null', async () => {
     const { NavigationEnd } = await import('@angular/router');
     fixture.detectChanges();
 
@@ -127,7 +127,7 @@ describe('DocsLayoutComponent', () => {
     const packagesNav = el.querySelector('aside nav[aria-label="Packages"]');
     expect(packagesNav).toBeTruthy();
     const packageLinks = packagesNav!.querySelectorAll('a');
-    expect(packageLinks.length).toBe(9);
+    expect(packageLinks.length).toBe(10);
     expect(el.querySelector('aside')?.getAttribute('aria-label')).toBe('Documentation navigation');
   });
 

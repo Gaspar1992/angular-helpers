@@ -1,6 +1,14 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import type { ServiceDoc } from '../models/doc-meta.model';
+import { PACKAGES } from '../../core/config/packages.data';
+import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generated';
+import { DOCS_ROUTES } from '../docs.routes';
+import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
+import { PACKAGE_COMPATIBILITY_MATRIX } from '../config/getting-started.data';
 
+import { AI_SERVICES } from './ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from './browser-web-apis.data';
 import { CORE_SERVICES } from './core.data';
 import { OPENLAYERS_SERVICES } from './openlayers.data';
@@ -11,6 +19,7 @@ import { TESTING_SERVICES } from './testing.data';
 import { WORKER_HTTP_ENTRIES } from './worker-http.data';
 import { YJS_SERVICES } from './yjs.data';
 
+import { AI_SERVICES as V21_AI_SERVICES } from './v21/ai.data';
 import { BROWSER_WEB_APIS_SERVICES as V21_BROWSER_WEB_APIS_SERVICES } from './v21/browser-web-apis.data';
 import { CORE_SERVICES as V21_CORE_SERVICES } from './v21/core.data';
 import { OPENLAYERS_SERVICES as V21_OPENLAYERS_SERVICES } from './v21/openlayers.data';
@@ -24,6 +33,7 @@ import { YJS_SERVICES as V21_YJS_SERVICES } from './v21/yjs.data';
 const PLACEHOLDER_METHOD_REGEX = /^Public method \w+\.$/;
 
 const DOC_DATASETS: { label: string; services: ServiceDoc[] }[] = [
+  { label: 'v22/ai', services: AI_SERVICES },
   { label: 'v22/browser-web-apis', services: BROWSER_WEB_APIS_SERVICES },
   { label: 'v22/core', services: CORE_SERVICES },
   { label: 'v22/openlayers', services: OPENLAYERS_SERVICES },
@@ -33,6 +43,7 @@ const DOC_DATASETS: { label: string; services: ServiceDoc[] }[] = [
   { label: 'v22/testing', services: TESTING_SERVICES },
   { label: 'v22/worker-http', services: WORKER_HTTP_ENTRIES },
   { label: 'v22/yjs', services: YJS_SERVICES },
+  { label: 'v21/ai', services: V21_AI_SERVICES },
   { label: 'v21/browser-web-apis', services: V21_BROWSER_WEB_APIS_SERVICES },
   { label: 'v21/core', services: V21_CORE_SERVICES },
   { label: 'v21/openlayers', services: V21_OPENLAYERS_SERVICES },
@@ -43,6 +54,29 @@ const DOC_DATASETS: { label: string; services: ServiceDoc[] }[] = [
   { label: 'v21/worker-http', services: V21_WORKER_HTTP_ENTRIES },
   { label: 'v21/yjs', services: V21_YJS_SERVICES },
 ];
+
+function getRepoRoot(): string {
+  return path.resolve(import.meta.dirname, '../../../../../..');
+}
+
+function discoverPublishableLibIds(): { id: string; npmName: string }[] {
+  const libsDir = path.join(getRepoRoot(), 'libs');
+  const results: { id: string; npmName: string }[] = [];
+
+  for (const entry of fs.readdirSync(libsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const pkgPath = path.join(libsDir, entry.name, 'package.json');
+    if (!fs.existsSync(pkgPath)) continue;
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      name?: string;
+      private?: boolean;
+    };
+    if (pkg.private === true || typeof pkg.name !== 'string') continue;
+    results.push({ id: entry.name, npmName: pkg.name });
+  }
+
+  return results.sort((a, b) => a.id.localeCompare(b.id));
+}
 
 describe('Docs data integrity', () => {
   it.each(DOC_DATASETS)(
@@ -62,4 +96,43 @@ describe('Docs data integrity', () => {
       expect(offenders).toEqual([]);
     },
   );
+
+  it('v21/ai excludes v22-only @angular-helpers/ai/webmcp entries', () => {
+    expect(AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/webmcp')).toBe(true);
+    expect(V21_AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/webmcp')).toBe(false);
+    expect(V21_AI_SERVICES.some((s) => s.id === 'inject-language-model')).toBe(true);
+  });
+});
+
+describe('Publishable package docs parity', () => {
+  const publishableLibs = discoverPublishableLibIds();
+
+  it('discovers all publishable libraries in packages-registry.generated.ts', () => {
+    const registryIds = new Set(DISCOVERED_PACKAGES.map((p) => p.id));
+    for (const { id } of publishableLibs) {
+      expect(registryIds.has(id)).toBe(true);
+    }
+    expect(DISCOVERED_PACKAGES.length).toBe(publishableLibs.length);
+  });
+
+  it('registers a docs route, nav entry, catalog card, compatibility row, and README row for every publishable library', () => {
+    const childRoutes = DOCS_ROUTES[0]?.children ?? [];
+    const routePaths = new Set(childRoutes.map((r) => r.path));
+    const navIds = new Set(DOCS_NAV_LIBRARIES.map((lib) => lib.id));
+    const catalogIds = new Set(PACKAGES.map((pkg) => pkg.name));
+    const compatIds = new Set(PACKAGE_COMPATIBILITY_MATRIX.map((row) => row.id));
+    const readmeEn = fs.readFileSync(path.join(getRepoRoot(), 'README.md'), 'utf8');
+    const readmeEs = fs.readFileSync(path.join(getRepoRoot(), 'README.es.md'), 'utf8');
+
+    for (const { id, npmName } of publishableLibs) {
+      expect(routePaths.has(id), `Missing docs route for "${id}"`).toBe(true);
+      expect(navIds.has(id), `Missing DOCS_NAV_LIBRARIES entry for "${id}"`).toBe(true);
+      expect(catalogIds.has(id), `Missing PACKAGES catalog entry for "${id}"`).toBe(true);
+      expect(compatIds.has(id), `Missing PACKAGE_COMPATIBILITY_MATRIX row for "${id}"`).toBe(true);
+      expect(readmeEn.includes(`\`${npmName}\``), `Missing "${npmName}" in README.md`).toBe(true);
+      expect(readmeEs.includes(`\`${npmName}\``), `Missing "${npmName}" in README.es.md`).toBe(
+        true,
+      );
+    }
+  });
 });

@@ -201,6 +201,69 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         ],
       };
     }
+    case 'ai': {
+      const { AI_SERVICES: aiServices } = isV21
+        ? await import('../data/v21/ai.data')
+        : await import('../data/v22/ai.data');
+      const promptItems = aiServices.filter((s) => s.category === 'prompt-api');
+      const webmcpItems = aiServices.filter((s) => s.category === 'webmcp');
+      const groups = [
+        {
+          label: 'Prompt API & Providers',
+          icon: '✨',
+          filterId: 'prompt-api',
+          items: promptItems,
+        },
+        {
+          label: 'WebMCP Tool Bridging',
+          icon: '🔌',
+          filterId: 'webmcp',
+          badge: 'Angular v22',
+          items: webmcpItems,
+        },
+      ].filter((group) => group.items.length > 0);
+      const entryPointFilters = [
+        { id: 'all', label: 'All', count: aiServices.length },
+        ...(promptItems.length > 0
+          ? [{ id: 'prompt-api', label: 'Prompt API', count: promptItems.length }]
+          : []),
+        ...(webmcpItems.length > 0
+          ? [{ id: 'webmcp', label: 'WebMCP (v22+)', count: webmcpItems.length }]
+          : []),
+      ];
+      return {
+        packageName: 'ai',
+        npmPackage: '@angular-helpers/ai',
+        lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting with pluggable fallbacks and outbound WebMCP tool bridging.',
+        compatibilityChips: [
+          'Angular v20–v22',
+          isV21 ? '1 Entry Point (v21)' : '2 Entry Points',
+          'SSR & Zoneless Safe',
+        ],
+        entryPointFilters: entryPointFilters.length > 1 ? entryPointFilters : undefined,
+        providerExample: isV21
+          ? `import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+
+bootstrapApplication(AppComponent, {
+  providers: [
+    provideAi(withBuiltInPrompt(), withToolRegistry()),
+  ],
+});`
+          : `import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+bootstrapApplication(AppComponent, {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withToolRegistry(),
+      withWebMcpBridge(),
+    ),
+  ],
+});`,
+        serviceGroups: groups,
+      };
+    }
     case 'testing': {
       const { TESTING_SERVICES: testingServices } = isV21
         ? await import('../data/v21/testing.data')

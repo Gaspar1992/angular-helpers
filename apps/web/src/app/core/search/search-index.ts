@@ -9,6 +9,7 @@ import { WORKER_HTTP_ENTRIES } from '../../docs/data/worker-http.data';
 import { STORAGE_SERVICES } from '../../docs/data/storage.data';
 import { OPENLAYERS_SERVICES } from '../../docs/data/openlayers.data';
 import { YJS_SERVICES } from '../../docs/data/yjs.data';
+import { AI_SERVICES } from '../../docs/data/ai.data';
 import { TESTING_SERVICES } from '../../docs/data/testing.data';
 import { SCHEMATICS_SERVICES } from '../../docs/data/schematics.data';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
@@ -63,6 +64,7 @@ const PACKAGE_DOC_SOURCES: readonly PackageDocSource[] = [
   { packageId: 'storage', docs: STORAGE_SERVICES },
   { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
   { packageId: 'yjs', docs: YJS_SERVICES },
+  { packageId: 'ai', docs: AI_SERVICES },
   { packageId: 'testing', docs: TESTING_SERVICES },
   { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
 ];

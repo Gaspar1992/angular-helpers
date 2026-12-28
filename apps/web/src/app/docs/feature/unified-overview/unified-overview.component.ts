@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, effect, inject, input } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
@@ -26,6 +34,14 @@ export interface ServiceGroup {
   label: string;
   icon: string;
   items: ServiceGroupItem[];
+  filterId?: string;
+  badge?: string;
+}
+
+export interface OverviewEntryPointFilter {
+  id: string;
+  label: string;
+  count: number;
 }
 
 export interface OverviewConfig {
@@ -35,6 +51,8 @@ export interface OverviewConfig {
   providerExample: string;
   providerLanguage?: string;
   providerFilename?: string;
+  compatibilityChips?: readonly string[];
+  entryPointFilters?: readonly OverviewEntryPointFilter[];
   serviceGroups: ServiceGroup[];
 }
 
@@ -65,6 +83,21 @@ export interface OverviewConfig {
             [showShareActions]="true"
             [shareUrl]="'/docs/' + config().packageName"
           />
+
+          @if (config().compatibilityChips?.length) {
+            <div
+              class="mt-5 flex flex-wrap items-center gap-2"
+              data-testid="overview-compatibility-strip"
+            >
+              @for (chip of config().compatibilityChips; track chip) {
+                <span
+                  class="inline-flex items-center rounded-full border border-border bg-base-200/80 px-3 py-1 font-mono text-xs font-medium text-text-secondary"
+                >
+                  {{ chip }}
+                </span>
+              }
+            </div>
+          }
 
           <div class="mt-6 mb-8">
             <app-package-manager-switcher [pkg]="config().npmPackage" />
@@ -136,10 +169,36 @@ export interface OverviewConfig {
               </div>
             </section>
           } @else {
+            @if (config().entryPointFilters?.length) {
+              <div
+                class="mt-10 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Filter APIs by entry point"
+                data-testid="entry-point-filter-bar"
+              >
+                @for (filter of config().entryPointFilters; track filter.id) {
+                  <button
+                    type="button"
+                    [attr.data-testid]="'entry-point-filter-' + filter.id"
+                    [attr.aria-pressed]="selectedEntryPointFilter() === filter.id"
+                    (click)="selectEntryPointFilter(filter.id)"
+                    [class]="
+                      selectedEntryPointFilter() === filter.id
+                        ? 'inline-flex items-center gap-2 rounded-full border border-primary bg-primary/15 px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                        : 'inline-flex items-center gap-2 rounded-full border border-border bg-base-200/70 px-3.5 py-1.5 text-xs font-medium text-text-secondary hover:border-primary/40 hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                    "
+                  >
+                    <span>{{ filter.label }}</span>
+                    <span class="font-mono text-[11px] opacity-80">{{ filter.count }}</span>
+                  </button>
+                }
+              </div>
+            }
+
             @for (group of groupEntries(); track group.id) {
-              <section class="mt-16 scroll-mt-20 lg:scroll-mt-4" [id]="group.id">
+              <section class="mt-14 scroll-mt-20 lg:scroll-mt-4" [id]="group.id">
                 <h2
-                  class="text-2xl font-black text-base-content flex items-center gap-3 sm:gap-4 mb-8 tracking-tight group"
+                  class="text-2xl font-black text-base-content flex flex-wrap items-center gap-3 sm:gap-4 mb-8 tracking-tight group"
                 >
                   <div
                     class="p-3 bg-base-content/5 rounded-xl border border-base-content/10 shadow-inner shrink-0"
@@ -147,6 +206,13 @@ export interface OverviewConfig {
                     <span class="text-2xl leading-none">{{ group.icon }}</span>
                   </div>
                   <span class="min-w-0">{{ group.label }}</span>
+                  @if (group.badge) {
+                    <span
+                      class="inline-flex items-center rounded-md border border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-primary"
+                    >
+                      {{ group.badge }}
+                    </span>
+                  }
                   <app-docs-heading-anchor [fragment]="group.id" [label]="group.label" />
                 </h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -213,8 +279,16 @@ export class UnifiedOverviewComponent {
       this.config().serviceGroups.every((group) => group.items.length === 0),
   );
 
+  protected readonly selectedEntryPointFilter = linkedSignal<string, string>({
+    source: () => this.config().packageName,
+    computation: () => 'all',
+  });
+
   protected readonly groupEntries = computed(() => {
-    const groups = this.config().serviceGroups;
+    const activeFilter = this.selectedEntryPointFilter();
+    const groups = this.config().serviceGroups.filter(
+      (group) => activeFilter === 'all' || group.filterId === activeFilter,
+    );
     const deduped = deduplicateTocItems(
       groups.map((group) => ({
         id: 'group-' + this.groupId(group.label),
@@ -261,6 +335,10 @@ export class UnifiedOverviewComponent {
         this.docsMarkdown.clear(this.registeredPage);
       }
     });
+  }
+
+  protected selectEntryPointFilter(filterId: string): void {
+    this.selectedEntryPointFilter.set(filterId);
   }
 
   protected switchToV22(): void {

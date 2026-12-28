@@ -678,6 +678,7 @@ const SECTION_DEMO_LOADER_MAPS: Readonly<
   storage: STORAGE_DEMO_LOADERS,
   openlayers: OPENLAYERS_DEMO_LOADERS,
   yjs: YJS_DEMO_LOADERS,
+  ai: {},
   core: CORE_DEMO_LOADERS,
   testing: TESTING_DEMO_LOADERS,
   schematics: SCHEMATICS_DEMO_LOADERS,
@@ -838,6 +839,8 @@ function resolveDemoRouteMeta(
       const anchorId = YJS_DEMO_ANCHORS[serviceId];
       return anchorId ? { demoRoute: '/demo/yjs', anchorId } : null;
     }
+    case 'ai':
+      return null;
     case 'core':
       return {
         demoRoute: '/demo/core',

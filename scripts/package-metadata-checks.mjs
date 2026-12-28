@@ -351,3 +351,84 @@ export function validateReadmeLocaleParity(repoRoot = process.cwd()) {
 
   return { ok: errors.length === 0, errors };
 }
+
+/**
+ * Discovers all publishable libraries under `libs/*\/package.json` and verifies that each
+ * library has:
+ * - a docs route in `apps/web/src/app/docs/docs.routes.ts`
+ * - a navigation entry in `apps/web/src/app/docs/config/docs-nav.data.ts`
+ * - a packages table row in `README.md`
+ */
+export function validatePublishableLibraryDocsParity(repoRoot = process.cwd()) {
+  const errors = [];
+  const libsDir = path.join(repoRoot, 'libs');
+  const docsRoutesPath = path.join(repoRoot, 'apps', 'web', 'src', 'app', 'docs', 'docs.routes.ts');
+  const docsNavPath = path.join(
+    repoRoot,
+    'apps',
+    'web',
+    'src',
+    'app',
+    'docs',
+    'config',
+    'docs-nav.data.ts',
+  );
+  const readmePath = path.join(repoRoot, 'README.md');
+
+  if (!fs.existsSync(libsDir)) {
+    return { ok: false, errors: [`Missing libs directory at ${libsDir}.`], discoveredCount: 0 };
+  }
+  if (!fs.existsSync(docsRoutesPath)) {
+    return {
+      ok: false,
+      errors: [`Missing docs routes file at ${docsRoutesPath}.`],
+      discoveredCount: 0,
+    };
+  }
+  if (!fs.existsSync(docsNavPath)) {
+    return { ok: false, errors: [`Missing docs nav file at ${docsNavPath}.`], discoveredCount: 0 };
+  }
+  if (!fs.existsSync(readmePath)) {
+    return { ok: false, errors: [`Missing README.md at ${readmePath}.`], discoveredCount: 0 };
+  }
+
+  const docsRoutesContent = fs.readFileSync(docsRoutesPath, 'utf8');
+  const docsNavContent = fs.readFileSync(docsNavPath, 'utf8');
+  const readmePackages = extractListedTablePackages(fs.readFileSync(readmePath, 'utf8'));
+
+  const publishableLibs = [];
+  for (const entry of fs.readdirSync(libsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const pkgJsonPath = path.join(libsDir, entry.name, 'package.json');
+    if (!fs.existsSync(pkgJsonPath)) continue;
+    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    if (pkgJson.private === true || typeof pkgJson.name !== 'string') continue;
+    publishableLibs.push({ id: entry.name, npmName: pkgJson.name });
+  }
+  publishableLibs.sort((a, b) => a.id.localeCompare(b.id));
+
+  for (const { id, npmName } of publishableLibs) {
+    const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const routePattern = new RegExp(`path:\\s*['"]${escapedId}['"]`);
+    if (!routePattern.test(docsRoutesContent)) {
+      errors.push(
+        `Publishable library "${npmName}" (libs/${id}) is missing a docs route "path: '${id}'" in apps/web/src/app/docs/docs.routes.ts.`,
+      );
+    }
+
+    const navPattern = new RegExp(`overviewRoute:\\s*['"]/docs/${escapedId}['"]`);
+    if (!navPattern.test(docsNavContent)) {
+      errors.push(
+        `Publishable library "${npmName}" (libs/${id}) is missing a navigation entry "overviewRoute: '/docs/${id}'" in apps/web/src/app/docs/config/docs-nav.data.ts.`,
+      );
+    }
+
+    if (!readmePackages.has(npmName)) {
+      errors.push(
+        `Publishable library "${npmName}" (libs/${id}) is missing a row in the README.md Packages table.`,
+      );
+    }
+  }
+
+  return { ok: errors.length === 0, errors, discoveredCount: publishableLibs.length };
+}

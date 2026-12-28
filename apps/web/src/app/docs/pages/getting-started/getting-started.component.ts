@@ -68,12 +68,12 @@ import {
         >
           @if (isV22()) {
             <strong class="font-bold text-primary">Viewing Angular v22 docs:</strong>
-            All 9 packages and all {{ totalV22Apis }} new v22 signal, platform, storage, security,
-            and testing APIs are enabled.
+            All {{ compatibilityMatrix.length }} packages and all {{ totalV22Apis }} new v22 signal,
+            AI/WebMCP, platform, storage, security, and testing APIs are enabled.
           } @else {
             <strong class="font-bold text-warning">Viewing Angular v21 LTS docs:</strong>
-            All 9 packages support Angular v21. Upgrade to Angular v22 to unlock
-            {{ totalV22Apis }} additional signal and platform APIs — see the
+            All {{ compatibilityMatrix.length }} packages support Angular v21. Upgrade to Angular
+            v22 to unlock {{ totalV22Apis }} additional signal, WebMCP, and platform APIs — see the
             <a
               [routerLink]="[]"
               fragment="migration"
@@ -174,9 +174,9 @@ import {
             Compatibility &amp; Peer Dependencies
           </h2>
           <p class="text-sm text-base-content/70 mt-1 mb-0">
-            All 9 packages target Angular v20–v22 with strict tree-shaking, SSR safety, and zoneless
-            compatibility. Optional peers are only needed when you enable their corresponding
-            features.
+            All {{ compatibilityMatrix.length }} packages target Angular v20–v22 with strict
+            tree-shaking, SSR safety, and zoneless compatibility. Optional peers are only needed
+            when you enable their corresponding features.
           </p>
         </div>
 

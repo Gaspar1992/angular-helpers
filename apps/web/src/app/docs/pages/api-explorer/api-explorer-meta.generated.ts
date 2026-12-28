@@ -1038,6 +1038,104 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
   },
   {
+    route: '/docs/ai/provide-ai',
+    description:
+      'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withToolRegistry, withWebMcpBridge).',
+    fnName: null,
+    apiName: 'LanguageModel / Prompt API',
+  },
+  {
+    route: '/docs/ai/with-built-in-prompt',
+    description:
+      'Enables the browser-native Prompt API adapter (window.LanguageModel, with legacy globalThis.ai.languageModel fallback) inside provideAi().',
+    fnName: null,
+    apiName: 'window.LanguageModel',
+  },
+  {
+    route: '/docs/ai/with-fallback-provider',
+    description:
+      'Registers a custom fallback AiProvider factory used automatically whenever the browser built-in Prompt API is unavailable or not configured.',
+    fnName: null,
+    apiName: 'AiProvider',
+  },
+  {
+    route: '/docs/ai/with-tool-registry',
+    description:
+      'Initializes the DI-scoped AiToolRegistry inside provideAi() and optionally pre-registers a list of typed AI tools at environment startup.',
+    fnName: null,
+    apiName: 'AiToolRegistry',
+  },
+  {
+    route: '/docs/ai/inject-language-model',
+    description:
+      'Signal-first handle for inbound LLM inference backed by either the browser built-in Prompt API (window.LanguageModel) or a configured fallback provider.',
+    fnName: null,
+    apiName: 'LanguageModel',
+  },
+  {
+    route: '/docs/ai/ai-tool-registry',
+    description:
+      'DI-scoped registry of AI tools shared between inbound prompting (injectLanguageModel) and outbound exposure (@angular-helpers/ai/webmcp).',
+    fnName: null,
+    apiName: 'AiToolRegistry',
+  },
+  {
+    route: '/docs/ai/define-ai-tool',
+    description:
+      'Defines a strongly-typed AI tool descriptor once so it can be reused by both AiToolRegistry (in-page prompting) and @angular-helpers/ai/webmcp.',
+    fnName: null,
+    apiName: 'AiToolDescriptor',
+  },
+  {
+    route: '/docs/ai/create-built-in-prompt-provider',
+    description:
+      'Creates an AiProvider adapter over the browser built-in Prompt API (window.LanguageModel, falling back to legacy globalThis.ai.languageModel).',
+    fnName: null,
+    apiName: 'window.LanguageModel',
+  },
+  {
+    route: '/docs/ai/normalize-ai-availability',
+    description:
+      'Normalizes both modern Chrome Prompt API availability literals (unavailable | downloadable | downloading | available) and legacy literals (no | after-download | readily) to AiAvailability.',
+    fnName: null,
+    apiName: 'AiAvailability',
+  },
+  {
+    route: '/docs/ai/provide-ai-tools',
+    description:
+      'Provides a list of AI tools tied to the lifecycle of the associated Injector, registering them in AiToolRegistry and exposing them via Angular 22 provideExperimentalWebMcpTools().',
+    fnName: null,
+    apiName: 'WebMCP / provideExperimentalWebMcpTools',
+  },
+  {
+    route: '/docs/ai/with-web-mcp-bridge',
+    description:
+      'Enables bridging registered AiToolRegistry tools to Angular 22 experimental WebMCP runtime (declareExperimentalWebMcpTool) on browser platforms.',
+    fnName: null,
+    apiName: 'WebMCP / declareExperimentalWebMcpTool',
+  },
+  {
+    route: '/docs/ai/register-ai-tool',
+    description:
+      'Registers an AI tool scoped to the current injection context, auto-unregistering on DestroyRef.onDestroy() and declaring it with Angular 22 WebMCP when available.',
+    fnName: null,
+    apiName: 'WebMCP / declareExperimentalWebMcpTool',
+  },
+  {
+    route: '/docs/ai/expose-signal-as-tool',
+    description:
+      'Exposes a readonly Angular Signal<T> as a zero-input snapshot AI tool scoped to the current injection context for inbound prompts and external WebMCP agents.',
+    fnName: null,
+    apiName: 'WebMCP / Signal Snapshot Tool',
+  },
+  {
+    route: '/docs/ai/inject-web-mcp-support',
+    description:
+      'SSR-safe runtime capability probe for browser WebMCP support and a reactive signal listing all currently registered tool names.',
+    fnName: null,
+    apiName: 'WebMCP / navigator.modelContext',
+  },
+  {
     route: '/docs/testing/render',
     description:
       'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',

@@ -160,7 +160,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               Soporte oficial para Angular 20, 21 y 22
             </h2>
             <p class="text-sm text-base-content/75 m-0 leading-relaxed">
-              Los 9 paquetes declaran peer dependencies
+              Los {{ packages.length }} paquetes declaran peer dependencies
               <code
                 class="font-mono text-xs px-1.5 py-0.5 rounded bg-base-100 border border-base-300"
                 >^20.0.0 || ^21.0.0 || ^22.0.0</code
@@ -175,7 +175,8 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 Angular 20 (LTS)
               </div>
               <p class="text-xs sm:text-sm text-base-content/75 m-0 mt-1.5 leading-relaxed">
-                Soporte completo en los 9 paquetes principales y puntos de entrada secundarios.
+                Soporte completo en los {{ packages.length }} paquetes principales y puntos de
+                entrada secundarios.
               </p>
             </div>
             <div class="rounded-xl bg-base-100 border border-base-300 px-4 py-3.5 min-w-0">
@@ -368,8 +369,7 @@ export class EsHomeComponent {
   constructor() {
     this.seo.updateMetadata({
       title: 'Suite modular de utilidades para Angular 20–22',
-      description:
-        'Nueve librerías enfocadas y orientadas a Signals para APIs del navegador, seguridad, almacenamiento reactivo, HTTP en Web Workers, OpenLayers, Yjs CRDT, Core, Testing y Schematics.',
+      description: `${ES_PACKAGES.length} librerías enfocadas y orientadas a Signals para APIs del navegador, seguridad, almacenamiento reactivo, HTTP en Web Workers, OpenLayers, Yjs CRDT, IA (Prompt API y WebMCP), Core, Testing y Schematics.`,
       keywords:
         'Angular en español, Angular Signals, Web Workers, WebCrypto, OpenLayers, Yjs, CRDT, almacenamiento reactivo, seguridad Angular',
       url: '/es',

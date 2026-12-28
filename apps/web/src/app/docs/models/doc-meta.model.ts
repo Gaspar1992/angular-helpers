@@ -123,4 +123,6 @@ export type ServiceCategory =
   | 'ol-controls'
   | 'ol-military'
   | 'realtime-crdt'
-  | 'testing';
+  | 'testing'
+  | 'prompt-api'
+  | 'webmcp';

@@ -3,6 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
+import { PACKAGES } from '../../../core/config/packages.data';
 
 export const SPANISH_BANNER_STORAGE_KEY = 'ah-spanish-orientation-banner-dismissed';
 const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md';
@@ -27,7 +28,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
               ES
             </span>
             <p class="m-0 text-base-content/90 leading-snug">
-              ¿Prefieres explorar los 9 paquetes en español?
+              ¿Prefieres explorar los {{ packageCount }} paquetes en español?
             </p>
             <div class="flex flex-wrap items-center gap-3">
               <a
@@ -79,6 +80,7 @@ export class SpanishOrientationBannerComponent {
   private readonly router = inject(Router);
 
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
+  protected readonly packageCount = PACKAGES.length;
   protected readonly dismissed = signal<boolean>(this.readDismissedState());
   private readonly currentUrl = signal<string>(this.readInitialUrl());
 

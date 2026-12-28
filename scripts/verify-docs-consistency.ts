@@ -34,6 +34,7 @@ import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/v22/worker-ht
 import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/v22/storage.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/v22/openlayers.data';
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/v22/yjs.data';
+import { AI_SERVICES } from '../apps/web/src/app/docs/data/v22/ai.data';
 import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/v22/testing.data';
 import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/v22/schematics.data';
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
@@ -93,6 +94,10 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
   yjs: {
     file: 'apps/web/src/app/docs/data/yjs.data.ts',
     docs: YJS_SERVICES,
+  },
+  ai: {
+    file: 'apps/web/src/app/docs/data/ai.data.ts',
+    docs: AI_SERVICES,
   },
   testing: {
     file: 'apps/web/src/app/docs/data/testing.data.ts',

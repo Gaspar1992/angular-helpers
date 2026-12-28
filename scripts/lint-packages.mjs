@@ -9,6 +9,7 @@ import {
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
   validatePackageReadmeVersion,
+  validatePublishableLibraryDocsParity,
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
 
@@ -576,6 +577,20 @@ function main() {
     hasError = true;
   } else {
     console.log('✅ README.md and README.es.md are in sync.');
+  }
+
+  // Validate every publishable library under libs/ has a docs route, nav entry, and README row
+  console.log('\n🧭 Validating publishable library docs/nav/README parity...');
+  const docsParityRes = validatePublishableLibraryDocsParity();
+  if (!docsParityRes.ok) {
+    for (const err of docsParityRes.errors) {
+      console.error(`❌ ${err}`);
+    }
+    hasError = true;
+  } else {
+    console.log(
+      `✅ All ${docsParityRes.discoveredCount} publishable libraries have docs routes, navigation entries, and README rows.`,
+    );
   }
 
   console.log('\n========================================');

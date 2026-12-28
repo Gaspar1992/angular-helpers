@@ -28,6 +28,7 @@
 | [`@angular-helpers/worker-http`](libs/worker-http/README.md)                                               | Off-main-thread Angular `HttpClient` & `httpResource` over Web Workers                                                           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)               | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
 | [`@angular-helpers/openlayers`](libs/openlayers/README.md)                                                 | Modular standalone OpenLayers components (`core`, `layers`, `controls`, `interactions`, `overlays`)                              | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)                | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
 | [`@angular-helpers/yjs`](libs/yjs/README.md)                                                               | Reactive Yjs CRDT signals, multi-doc `YjsDocService`, WebSocket & IndexedDB sync                                                 | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)                       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
+| [`@angular-helpers/ai`](libs/ai/README.md)                                                                 | Browser-native Prompt API (`injectLanguageModel`), pluggable fallbacks, `AiToolRegistry`, and Angular 22 `/webmcp` tool bridging | [Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)                        | —                                                                      |
 | [`@angular-helpers/testing`](libs/testing/README.md)                                                       | Zoneless `render()` with typed `ComponentOutputs<T>`, `getByRole`, `getByText`, `rerender()`                                     | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)                   | [Demo](https://gaspar1992.github.io/angular-helpers/demo/testing)      |
 | [`@angular-helpers/schematics`](libs/schematics/README.md)                                                 | Angular CLI schematics (`ng-add`, `api-service`, `signal-store`)                                                                 | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)                | [Demo](https://gaspar1992.github.io/angular-helpers/demo/schematics)   |
 
@@ -44,6 +45,7 @@ ng add @angular-helpers/storage
 ng add @angular-helpers/worker-http
 ng add @angular-helpers/openlayers
 ng add @angular-helpers/yjs
+ng add @angular-helpers/ai
 ng add @angular-helpers/core
 ng add @angular-helpers/testing
 ng add @angular-helpers/schematics
@@ -69,7 +71,7 @@ export const appConfig: ApplicationConfig = {
 
 ## Angular Version Compatibility
 
-All nine publishable `@angular-helpers/*` packages declare `@angular/*` / `@angular-devkit/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
+All 10 publishable `@angular-helpers/*` packages declare `@angular/*` / `@angular-devkit/*` peer dependencies of `^20.0.0 || ^21.0.0 || ^22.0.0`, aligning with Angular's active and LTS release policy (Angular 19 and older are outside the LTS window and are not supported).
 
 | Package / Entry Point                    | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Active) | Notes                                                                                   |
 | :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :-------------------------------------------------------------------------------------- |
@@ -85,6 +87,8 @@ All nine publishable `@angular-helpers/*` packages declare `@angular/*` / `@angu
 | `@angular-helpers/worker-http`           |       ✅\*       |       ✅\*       |         ✅          | \*`WorkerHttpClient.query()` requires Angular 22+ (`HttpClient.query`); throws on 20/21 |
 | `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Full support                                                                            |
+| `@angular-helpers/ai`                    |        ✅        |        ✅        |         ✅          | Prompt API (`injectLanguageModel`), pluggable fallbacks, and `AiToolRegistry`           |
+| `@angular-helpers/ai/webmcp`             |        ❌        |        ❌        |         ✅          | Optional secondary entry point; requires Angular 22 experimental WebMCP runtime         |
 | `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Full support                                                                            |
 | `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` & `@angular-devkit/schematics` `20–22`)         |
 
@@ -99,7 +103,7 @@ angular-helpers/
 ├── apps/
 │   ├── web/            # Documentation, Interactive Demos & Blog (Angular 22 SSR/SSG)
 │   └── web-e2e/        # Playwright E2E smoke & visual specs
-├── libs/               # 9 modular Angular libraries
+├── libs/               # 10 modular Angular libraries
 ├── docs/               # Internal architecture, SDDs & guides (see docs/README.md)
 └── scripts/            # Build, lint-packages (publint + attw), llms.txt & release automation
 ```
