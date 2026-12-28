@@ -542,13 +542,28 @@ export function verifySitemapParity({
 }
 
 export function extractLlmsDocsRoutes(llmsContent, baseUrl = BASE_URL) {
-  const escapedBase = baseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`${escapedBase}(\\/docs(?:\\/[a-z0-9-]+)*)`, 'gi');
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const prefix = `${normalizedBase}/docs`;
+  const lowerContent = llmsContent.toLowerCase();
+  const lowerPrefix = prefix.toLowerCase();
   const routes = new Set();
-  for (const match of llmsContent.matchAll(pattern)) {
-    const route = match[1].replace(/\/+$/, '');
-    routes.add(route);
+
+  let searchFrom = 0;
+  while (searchFrom < lowerContent.length) {
+    const idx = lowerContent.indexOf(lowerPrefix, searchFrom);
+    if (idx === -1) break;
+
+    const routeStart = idx + normalizedBase.length;
+    const remainder = llmsContent.slice(routeStart);
+    const routeMatch = /^\/docs(?:\/[a-z0-9-]+)*/i.exec(remainder);
+    if (routeMatch) {
+      routes.add(routeMatch[0].replace(/\/+$/, ''));
+      searchFrom = routeStart + routeMatch[0].length;
+    } else {
+      searchFrom = idx + prefix.length;
+    }
   }
+
   return [...routes].sort();
 }
 
