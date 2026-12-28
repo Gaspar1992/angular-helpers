@@ -1,13 +1,18 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { Observable, Subscription, tap } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import {
   WebHidService,
   type HIDDevice,
   type HIDDeviceRequestOptions,
   type HIDInputReportEvent,
 } from '../services/web-hid.service';
+import {
+  createHardwareActionRunner,
+  normalizeHardwareError,
+  tapHardwareStream,
+} from '../utils/hardware-primitive.util';
 
 export interface HidRef {
   readonly isSupported: Signal<boolean>;
@@ -85,14 +90,15 @@ export function injectHid(options?: InjectorOptions): HidRef {
       });
     }
 
-    const requestDevice = async (options: HIDDeviceRequestOptions): Promise<HIDDevice[] | null> => {
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('WebHID API is not supported in this environment'));
-        return null;
-      }
+    const actionRunner = createHardwareActionRunner({
+      isSupported: supported,
+      isDisposed: () => disposed,
+      errorSignal,
+      unsupportedMessage: 'WebHID API is not supported in this environment',
+    });
 
-      errorSignal.set(null);
-      try {
+    const requestDevice = (options: HIDDeviceRequestOptions): Promise<HIDDevice[] | null> =>
+      actionRunner.run(async () => {
         const devs = await service.requestDevice(options);
         deviceList.set(devs);
         if (devs.length > 0) {
@@ -101,12 +107,7 @@ export function injectHid(options?: InjectorOptions): HidRef {
           isDeviceOpen.set(devs[0].opened);
         }
         return devs;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
+      }, null);
 
     const selectDevice = (device: HIDDevice | null): void => {
       currentDevice.set(device);
@@ -114,34 +115,21 @@ export function injectHid(options?: InjectorOptions): HidRef {
       isDeviceOpen.set(device?.opened ?? false);
     };
 
-    const open = async (device?: HIDDevice): Promise<boolean> => {
-      const dev = device ?? currentDevice();
-      if (!dev) {
-        const err = new Error('No HID device available to open');
-        errorSignal.set(err);
-        return false;
-      }
-
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('WebHID API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
-        if (dev !== activeDevice) {
-          currentDevice.set(dev);
-          activeDevice = dev;
-        }
-        await service.openDevice(dev);
-        isDeviceOpen.set(true);
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
+    const open = (device?: HIDDevice): Promise<boolean> =>
+      actionRunner.runWithResource(
+        device ?? currentDevice(),
+        'No HID device available to open',
+        async (dev) => {
+          if (dev !== activeDevice) {
+            currentDevice.set(dev);
+            activeDevice = dev;
+          }
+          await service.openDevice(dev);
+          isDeviceOpen.set(true);
+          return true;
+        },
+        false,
+      );
 
     const close = async (device?: HIDDevice): Promise<void> => {
       if (activeReportSubscription) {
@@ -154,94 +142,49 @@ export function injectHid(options?: InjectorOptions): HidRef {
         try {
           await service.closeDevice(dev);
         } catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          errorSignal.set(error);
+          errorSignal.set(normalizeHardwareError(err));
         }
       }
       isDeviceOpen.set(false);
     };
 
-    const sendReport = async (
+    const sendReport = (
       reportId: number,
       data: BufferSource,
       device?: HIDDevice,
-    ): Promise<boolean> => {
-      const dev = device ?? currentDevice();
-      if (!dev) {
-        const err = new Error('No HID device available to send report');
-        errorSignal.set(err);
-        return false;
-      }
+    ): Promise<boolean> =>
+      actionRunner.runWithResource(
+        device ?? currentDevice(),
+        'No HID device available to send report',
+        async (dev) => {
+          await service.sendReport(dev, reportId, data);
+          return true;
+        },
+        false,
+      );
 
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('WebHID API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
-        await service.sendReport(dev, reportId, data);
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
-
-    const sendFeatureReport = async (
+    const sendFeatureReport = (
       reportId: number,
       data: BufferSource,
       device?: HIDDevice,
-    ): Promise<boolean> => {
-      const dev = device ?? currentDevice();
-      if (!dev) {
-        const err = new Error('No HID device available to send feature report');
-        errorSignal.set(err);
-        return false;
-      }
+    ): Promise<boolean> =>
+      actionRunner.runWithResource(
+        device ?? currentDevice(),
+        'No HID device available to send feature report',
+        async (dev) => {
+          await service.sendFeatureReport(dev, reportId, data);
+          return true;
+        },
+        false,
+      );
 
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('WebHID API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
-        await service.sendFeatureReport(dev, reportId, data);
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
-
-    const receiveFeatureReport = async (
-      reportId: number,
-      device?: HIDDevice,
-    ): Promise<DataView | null> => {
-      const dev = device ?? currentDevice();
-      if (!dev) {
-        const err = new Error('No HID device available to receive feature report');
-        errorSignal.set(err);
-        return null;
-      }
-
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('WebHID API is not supported in this environment'));
-        return null;
-      }
-
-      errorSignal.set(null);
-      try {
-        return await service.receiveFeatureReport(dev, reportId);
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
+    const receiveFeatureReport = (reportId: number, device?: HIDDevice): Promise<DataView | null> =>
+      actionRunner.runWithResource(
+        device ?? currentDevice(),
+        'No HID device available to receive feature report',
+        (dev) => service.receiveFeatureReport(dev, reportId),
+        null,
+      );
 
     const watchInputReports = (device?: HIDDevice): Observable<HIDInputReportEvent> => {
       const dev = device ?? currentDevice();
@@ -249,23 +192,11 @@ export function injectHid(options?: InjectorOptions): HidRef {
         return service.watchInputReports(null as unknown as HIDDevice);
       }
 
-      const stream$ = service.watchInputReports(dev).pipe(
-        tap({
-          next: (report) => {
-            if (!disposed) {
-              latestInputReport.set(report);
-            }
-          },
-          error: (err) => {
-            if (!disposed) {
-              const error = err instanceof Error ? err : new Error(String(err));
-              errorSignal.set(error);
-            }
-          },
-        }),
-      );
-
-      return stream$;
+      return tapHardwareStream(service.watchInputReports(dev), {
+        isDisposed: () => disposed,
+        valueSignal: latestInputReport,
+        errorSignal,
+      });
     };
 
     return {

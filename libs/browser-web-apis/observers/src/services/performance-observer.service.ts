@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
 
@@ -24,7 +24,7 @@ export class PerformanceObserverService extends BrowserApiBaseService {
   /** Observes browser performance entries matching the provided PerformanceObserverConfig and emits PerformanceEntryList batches. */
   observe(config: PerformanceObserverConfig): Observable<PerformanceEntryList> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('PerformanceObserver API not supported')));
+      return throwError(() => new Error('PerformanceObserver API not supported'));
     }
     return performanceObserverStream(config);
   }

@@ -3,10 +3,12 @@ import {
   WebSocketCorrelationManager,
   WebSocketHeartbeatScheduler,
   WebSocketReconnectController,
+  WebSocketSendBuffer,
   computeBackoffDelay,
   generateWebSocketId,
   parseWebSocketMessage,
   type WebSocketMessage,
+  type WebSocketRawPayload,
 } from './websocket-protocol';
 
 describe('websocket-protocol', () => {
@@ -329,6 +331,123 @@ describe('websocket-protocol', () => {
       vi.advanceTimersByTime(200);
       expect(onError).toHaveBeenCalledTimes(2);
       scheduler.dispose();
+    });
+  });
+
+  describe('WebSocketSendBuffer', () => {
+    it('enqueues and flushes payloads in FIFO order and tracks size', () => {
+      const sizes: number[] = [];
+      const buffer = new WebSocketSendBuffer<WebSocketRawPayload>({
+        onSizeChange: (size) => sizes.push(size),
+      });
+
+      expect(buffer.size).toBe(0);
+      expect(buffer.isEmpty).toBe(true);
+
+      const ab = new ArrayBuffer(4);
+      const u8 = new Uint8Array([1, 2, 3]);
+      const blob = new Blob(['bin']);
+
+      expect(buffer.enqueue('first')).toBe(true);
+      expect(buffer.enqueue(ab)).toBe(true);
+      expect(buffer.enqueue(u8)).toBe(true);
+      expect(buffer.enqueue(blob)).toBe(true);
+      expect(buffer.size).toBe(4);
+      expect(buffer.isEmpty).toBe(false);
+
+      const sent: WebSocketRawPayload[] = [];
+      const flushed = buffer.flush((payload) => sent.push(payload));
+
+      expect(flushed).toBe(4);
+      expect(sent).toEqual(['first', ab, u8, blob]);
+      expect(buffer.size).toBe(0);
+      expect(buffer.isEmpty).toBe(true);
+      expect(sizes).toEqual([1, 2, 3, 4, 0]);
+    });
+
+    it('enforces drop-oldest overflow policy by default', () => {
+      const buffer = new WebSocketSendBuffer<string>({ maxSize: 2 });
+
+      expect(buffer.enqueue('a')).toBe(true);
+      expect(buffer.enqueue('b')).toBe(true);
+      expect(buffer.enqueue('c')).toBe(true);
+      expect(buffer.size).toBe(2);
+
+      expect(buffer.drain()).toEqual(['b', 'c']);
+      expect(buffer.size).toBe(0);
+    });
+
+    it('enforces drop-newest overflow policy', () => {
+      const buffer = new WebSocketSendBuffer<string>({
+        maxSize: 2,
+        overflowPolicy: 'drop-newest',
+      });
+
+      expect(buffer.enqueue('a')).toBe(true);
+      expect(buffer.enqueue('b')).toBe(true);
+      expect(buffer.enqueue('c')).toBe(false);
+      expect(buffer.size).toBe(2);
+
+      expect(buffer.drain()).toEqual(['a', 'b']);
+    });
+
+    it('enforces throw overflow policy without mutating queue', () => {
+      const buffer = new WebSocketSendBuffer<string>({
+        maxSize: 2,
+        overflowPolicy: 'throw',
+      });
+
+      buffer.enqueue('a');
+      buffer.enqueue('b');
+      expect(() => buffer.enqueue('c')).toThrow(/overflow/i);
+      expect(buffer.size).toBe(2);
+      expect(buffer.drain()).toEqual(['a', 'b']);
+    });
+
+    it('handles maxSize <= 0 safely across policies', () => {
+      const dropOldest = new WebSocketSendBuffer<string>({ maxSize: 0 });
+      expect(dropOldest.enqueue('a')).toBe(false);
+      expect(dropOldest.size).toBe(0);
+
+      const throwBuf = new WebSocketSendBuffer<string>({ maxSize: 0, overflowPolicy: 'throw' });
+      expect(() => throwBuf.enqueue('a')).toThrow(/overflow/i);
+    });
+
+    it('clears buffered payloads and notifies onSizeChange once', () => {
+      const onSizeChange = vi.fn();
+      const buffer = new WebSocketSendBuffer<string>({ onSizeChange });
+
+      buffer.clear();
+      expect(onSizeChange).not.toHaveBeenCalled();
+
+      buffer.enqueue('x');
+      buffer.enqueue('y');
+      onSizeChange.mockClear();
+
+      buffer.clear();
+      expect(buffer.size).toBe(0);
+      expect(buffer.isEmpty).toBe(true);
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenCalledWith(0);
+    });
+
+    it('updates size when flush callback throws midway', () => {
+      const onSizeChange = vi.fn();
+      const buffer = new WebSocketSendBuffer<string>({ onSizeChange });
+      buffer.enqueue('a');
+      buffer.enqueue('b');
+      buffer.enqueue('c');
+      onSizeChange.mockClear();
+
+      expect(() =>
+        buffer.flush((item) => {
+          if (item === 'b') throw new Error('socket closed');
+        }),
+      ).toThrow('socket closed');
+
+      expect(buffer.size).toBe(1);
+      expect(onSizeChange).toHaveBeenCalledWith(1);
+      expect(buffer.drain()).toEqual(['c']);
     });
   });
 });
