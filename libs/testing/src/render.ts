@@ -1,5 +1,7 @@
 import {
   Component,
+  reflectComponentType,
+  signal,
   type EnvironmentProviders,
   type InputSignal,
   type InputSignalWithTransform,
@@ -9,6 +11,7 @@ import {
   type OutputRefSubscription,
   type Provider,
   type Type,
+  type WritableSignal,
 } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -108,10 +111,113 @@ function matchesText(content: string | null | undefined, matcher: string | RegEx
   return typeof matcher === 'string' ? normalized.includes(matcher) : matcher.test(normalized);
 }
 
+const HOST_INPUTS_SIGNAL = '__ahRenderInputs__';
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function escapeSingleQuotedLiteral(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function extractBoundInputs(attrs: string): Set<string> {
+  const bound = new Set<string>();
+  const attrPattern = /(?:^|\s)([^\s=/>]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+  for (const match of attrs.matchAll(attrPattern)) {
+    const rawName = match[1];
+    if (!rawName) continue;
+    if (rawName.startsWith('(') || rawName.startsWith('on-')) {
+      continue;
+    }
+    if (rawName.startsWith('[(') && rawName.endsWith(')]')) {
+      bound.add(rawName.slice(2, -2));
+    } else if (rawName.startsWith('[') && rawName.endsWith(']')) {
+      bound.add(rawName.slice(1, -1));
+    } else if (rawName.startsWith('bindon-')) {
+      bound.add(rawName.slice(7));
+    } else if (rawName.startsWith('bind-')) {
+      bound.add(rawName.slice(5));
+    } else {
+      bound.add(rawName);
+    }
+  }
+  return bound;
+}
+
+function bindUnboundTemplateInputs(
+  template: string,
+  selector: string,
+  inputBindings: ReadonlyArray<{ propName: string; templateName: string }>,
+): string {
+  if (inputBindings.length === 0) {
+    return template;
+  }
+
+  let updatedTemplate = template;
+  const selectorParts = selector
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  for (const part of selectorParts) {
+    const tagOnlyMatch = /^([a-zA-Z][\w-]*)$/.exec(part);
+    const attrOnlyMatch = /^\[([a-zA-Z][\w-]*)\]$/.exec(part);
+    const tagWithAttrMatch = /^([a-zA-Z][\w-]*)\[([a-zA-Z][\w-]*)\]$/.exec(part);
+
+    const tagPattern = tagOnlyMatch
+      ? escapeRegExp(tagOnlyMatch[1])
+      : tagWithAttrMatch
+        ? escapeRegExp(tagWithAttrMatch[1])
+        : attrOnlyMatch
+          ? '[a-zA-Z][\\w-]*'
+          : null;
+    const requiredAttr = tagWithAttrMatch?.[2] ?? attrOnlyMatch?.[1] ?? null;
+
+    if (!tagPattern) {
+      continue;
+    }
+
+    const openTagRegex = new RegExp(
+      `(<${tagPattern})(?=[\\s/>])((?:"[^"]*"|'[^']*'|\\/(?!>)|[^/>"'])*)(\\/?>)`,
+      'g',
+    );
+
+    updatedTemplate = updatedTemplate.replace(
+      openTagRegex,
+      (fullMatch, open: string, attrs: string, close: string) => {
+        const existingBindings = extractBoundInputs(attrs);
+        if (requiredAttr && !existingBindings.has(requiredAttr)) {
+          return fullMatch;
+        }
+
+        const missingBindings: string[] = [];
+        for (const { propName, templateName } of inputBindings) {
+          if (!existingBindings.has(templateName)) {
+            const escapedKey = escapeSingleQuotedLiteral(propName);
+            missingBindings.push(`[${templateName}]="${HOST_INPUTS_SIGNAL}()['${escapedKey}']"`);
+          }
+        }
+
+        if (missingBindings.length === 0) {
+          return fullMatch;
+        }
+
+        const trimmedAttrs = attrs.trimEnd();
+        const closing = close === '/>' ? ' />' : '>';
+        return `${open}${trimmedAttrs} ${missingBindings.join(' ')}${closing}`;
+      },
+    );
+  }
+
+  return updatedTemplate;
+}
+
 export class RenderResult<T> {
   constructor(
     public fixture: ComponentFixture<unknown>,
     public component: T,
+    private readonly updateInputs?: (inputs: ComponentInputs<T>) => void,
   ) {
     this.query = this.query.bind(this);
     this.queryAll = this.queryAll.bind(this);
@@ -431,8 +537,12 @@ export class RenderResult<T> {
   }
 
   async rerender(inputs: ComponentInputs<T>): Promise<void> {
-    for (const [key, val] of Object.entries(inputs)) {
-      this.fixture.componentRef.setInput(key, val);
+    if (this.updateInputs) {
+      this.updateInputs(inputs);
+    } else {
+      for (const [key, val] of Object.entries(inputs)) {
+        this.fixture.componentRef.setInput(key, val);
+      }
     }
     this.fixture.detectChanges();
     await this.fixture.whenStable();
@@ -501,12 +611,53 @@ export async function render<T>(
 ): Promise<RenderResult<T>> {
   let fixture: ComponentFixture<unknown>;
   let componentInstance: T;
+  let updateTemplateInputs: ((inputs: ComponentInputs<T>) => void) | undefined;
 
   if (options.template) {
+    const metadata = reflectComponentType(componentType);
+    const inputKeyToPropName = new Map<string, string>();
+    const initialBridgedInputs: Record<string, unknown> = {};
+    const templateInputBindings: Array<{ propName: string; templateName: string }> = [];
+
+    if (metadata) {
+      for (const inputMeta of metadata.inputs) {
+        inputKeyToPropName.set(inputMeta.propName, inputMeta.propName);
+        inputKeyToPropName.set(inputMeta.templateName, inputMeta.propName);
+      }
+
+      if (options.inputs) {
+        const addedProps = new Set<string>();
+        for (const [key, val] of Object.entries(options.inputs)) {
+          const matchedInput = metadata.inputs.find(
+            (inputMeta) => inputMeta.propName === key || inputMeta.templateName === key,
+          );
+          if (matchedInput) {
+            initialBridgedInputs[matchedInput.propName] = val;
+            if (!addedProps.has(matchedInput.propName)) {
+              addedProps.add(matchedInput.propName);
+              templateInputBindings.push({
+                propName: matchedInput.propName,
+                templateName: matchedInput.templateName,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const hostInputsSignal: WritableSignal<Record<string, unknown>> =
+      signal<Record<string, unknown>>(initialBridgedInputs);
+
+    const resolvedTemplate = metadata
+      ? bindUnboundTemplateInputs(options.template, metadata.selector, templateInputBindings)
+      : options.template;
+
     // Generate a dynamic HostComponent to allow testing <ng-content> projections natively
-    class DynamicHostComponent {}
+    class DynamicHostComponent {
+      readonly [HOST_INPUTS_SIGNAL] = hostInputsSignal;
+    }
     const decorator = Component({
-      template: options.template,
+      template: resolvedTemplate,
       imports: [componentType, ...(options.imports || [])],
     });
     const HostType = decorator(DynamicHostComponent) as Type<unknown>;
@@ -518,11 +669,31 @@ export async function render<T>(
 
     fixture = TestBed.createComponent(HostType);
 
+    if (options.hostProperties) {
+      Object.assign(fixture.componentInstance as object, options.hostProperties);
+    }
+
+    if (options.detectInitialChanges !== false) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
     const debugEl = fixture.debugElement.query(By.directive(componentType));
     if (!debugEl) {
       throw new Error(`Could not find directive or component in the provided template.`);
     }
     componentInstance = debugEl.injector.get(componentType);
+
+    updateTemplateInputs = (inputs: ComponentInputs<T>) => {
+      hostInputsSignal.update((current) => {
+        const next = { ...current };
+        for (const [key, val] of Object.entries(inputs)) {
+          const propName = inputKeyToPropName.get(key) ?? key;
+          next[propName] = val;
+        }
+        return next;
+      });
+    };
   } else {
     await TestBed.configureTestingModule({
       imports: [componentType, ...(options.imports || [])],
@@ -531,16 +702,12 @@ export async function render<T>(
 
     fixture = TestBed.createComponent(componentType);
     componentInstance = fixture.componentInstance as T;
-  }
 
-  if (options.inputs && !options.template) {
-    for (const [key, val] of Object.entries(options.inputs)) {
-      fixture.componentRef.setInput(key, val);
+    if (options.inputs) {
+      for (const [key, val] of Object.entries(options.inputs)) {
+        fixture.componentRef.setInput(key, val);
+      }
     }
-  }
-
-  if (options.hostProperties && options.template) {
-    Object.assign(fixture.componentInstance as object, options.hostProperties);
   }
 
   // Support for output binding (compatible with EventEmitter and Signal output())
@@ -568,10 +735,10 @@ export async function render<T>(
     });
   }
 
-  if (options.detectInitialChanges !== false) {
+  if (!options.template && options.detectInitialChanges !== false) {
     fixture.detectChanges();
     await fixture.whenStable();
   }
 
-  return new RenderResult(fixture, componentInstance);
+  return new RenderResult(fixture, componentInstance, updateTemplateInputs);
 }

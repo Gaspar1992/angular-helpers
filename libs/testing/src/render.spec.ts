@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, input, output, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, input, output, signal } from '@angular/core';
 import { render } from './render';
 import { vi } from 'vitest';
 
@@ -73,6 +73,85 @@ describe('render', () => {
     expect(result.component).toBeDefined();
     expect(result.component.data()).toBe(42);
     expect(result.queryAll('input').length).toBe(2);
+  });
+
+  it('should apply initial options.inputs and support rerender() on custom host templates with projected content', async () => {
+    @Component({
+      selector: 'app-projected-card',
+      template:
+        '<section><span data-testid="count">{{ data() }}</span><span data-testid="label">{{ label }}</span><ng-content /></section>',
+    })
+    class ProjectedCardComponent {
+      readonly data = input(1);
+      @Input() label = 'default';
+    }
+
+    const result = await render(ProjectedCardComponent, {
+      providers: [provideZonelessChangeDetection()],
+      template: '<app-projected-card>Slot content</app-projected-card>',
+      inputs: { data: 10, label: 'initial' },
+    });
+
+    expect(result.component.data()).toBe(10);
+    expect(result.component.label).toBe('initial');
+    expect(result.getByTestId('count').textContent).toBe('10');
+    expect(result.getByTestId('label').textContent).toBe('initial');
+    expect(result.getByText('Slot content')).toBeTruthy();
+
+    await result.rerender({ data: 20, label: 'updated' });
+
+    expect(result.component.data()).toBe(20);
+    expect(result.component.label).toBe('updated');
+    expect(result.getByTestId('count').textContent).toBe('20');
+    expect(result.getByTestId('label').textContent).toBe('updated');
+  });
+
+  it('should mount conditional host templates controlled by hostProperties and bridge inputs', async () => {
+    const result = await render(TestComponent, {
+      providers: [provideZonelessChangeDetection()],
+      template: '@if (show) { <app-test /> }',
+      hostProperties: { show: true },
+      inputs: { data: 15 },
+    });
+
+    expect(result.component).toBeDefined();
+    expect(result.component.data()).toBe(15);
+    expect(result.query('button')?.textContent).toContain('Click 15');
+
+    await result.rerender({ data: 30 });
+
+    expect(result.component.data()).toBe(30);
+    expect(result.query('button')?.textContent).toContain('Click 30');
+  });
+
+  it('should preserve explicit template bindings while bridging other unbound inputs', async () => {
+    @Component({
+      selector: 'app-dual-input',
+      template:
+        '<p data-testid="data">{{ data() }}</p><p data-testid="subtitle">{{ subtitle() }}</p>',
+    })
+    class DualInputComponent {
+      readonly data = input(1);
+      readonly subtitle = input('none', { alias: 'subTitle' });
+    }
+
+    const result = await render(DualInputComponent, {
+      providers: [provideZonelessChangeDetection()],
+      template: '<app-dual-input [data]="hostData"></app-dual-input>',
+      hostProperties: { hostData: 42 },
+      inputs: { data: 10, subtitle: 'from-inputs' },
+    });
+
+    expect(result.component.data()).toBe(42);
+    expect(result.component.subtitle()).toBe('from-inputs');
+    expect(result.getByTestId('data').textContent).toBe('42');
+    expect(result.getByTestId('subtitle').textContent).toBe('from-inputs');
+
+    await result.rerender({ subtitle: 'rerendered-alias' });
+
+    expect(result.component.data()).toBe(42);
+    expect(result.component.subtitle()).toBe('rerendered-alias');
+    expect(result.getByTestId('subtitle').textContent).toBe('rerendered-alias');
   });
 
   it('should throw errors when elements are not found', async () => {
