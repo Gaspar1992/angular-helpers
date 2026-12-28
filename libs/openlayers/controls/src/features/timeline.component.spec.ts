@@ -184,4 +184,148 @@ describe('OlTimelineComponent', () => {
     expect(styles).toContain('Highlight');
     expect(styles).toContain('ButtonBorder');
   });
+
+  it('computes and binds default slider step for 4-second, 24-hour, sub-second, and zero/inverted ranges', () => {
+    const slider = result.query('.ol-timeline__slider') as HTMLInputElement;
+
+    // Default fixture: 4-second range (1000..5000) -> 1000 ms
+    expect(component.effectiveStep()).toBe(1000);
+    expect(slider.getAttribute('step')).toBe('1000');
+
+    // 24-hour range (86,400,000 ms) -> 864,000 ms (1% rounded to whole seconds)
+    result.fixture.componentRef.setInput('startTime', 1700000000000);
+    result.fixture.componentRef.setInput('endTime', 1700086400000);
+    result.fixture.detectChanges();
+    expect(component.effectiveStep()).toBe(864000);
+    expect(slider.getAttribute('step')).toBe('864000');
+
+    // Sub-second range (500 ms) -> 5 ms
+    result.fixture.componentRef.setInput('startTime', 1000);
+    result.fixture.componentRef.setInput('endTime', 1500);
+    result.fixture.detectChanges();
+    expect(component.effectiveStep()).toBe(5);
+    expect(slider.getAttribute('step')).toBe('5');
+
+    // Very small sub-second range (20 ms) -> clamped to minimum 1 ms
+    result.fixture.componentRef.setInput('startTime', 1000);
+    result.fixture.componentRef.setInput('endTime', 1020);
+    result.fixture.detectChanges();
+    expect(component.effectiveStep()).toBe(1);
+    expect(slider.getAttribute('step')).toBe('1');
+
+    // Zero-span range -> 1 ms
+    result.fixture.componentRef.setInput('startTime', 1000);
+    result.fixture.componentRef.setInput('endTime', 1000);
+    result.fixture.detectChanges();
+    expect(component.effectiveStep()).toBe(1);
+    expect(slider.getAttribute('step')).toBe('1');
+
+    // Inverted range (endTime < startTime) -> 1 ms
+    result.fixture.componentRef.setInput('startTime', 5000);
+    result.fixture.componentRef.setInput('endTime', 1000);
+    result.fixture.detectChanges();
+    expect(component.effectiveStep()).toBe(1);
+    expect(slider.getAttribute('step')).toBe('1');
+  });
+
+  it('uses custom step when valid and falls back to computed step for invalid values', () => {
+    const slider = result.query('.ol-timeline__slider') as HTMLInputElement;
+
+    result.fixture.componentRef.setInput('startTime', 1700000000000);
+    result.fixture.componentRef.setInput('endTime', 1700086400000);
+    result.fixture.componentRef.setInput('step', 1000);
+    result.fixture.detectChanges();
+
+    expect(component.effectiveStep()).toBe(1000);
+    expect(slider.getAttribute('step')).toBe('1000');
+
+    for (const invalidStep of [
+      0,
+      -500,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      result.fixture.componentRef.setInput('step', invalidStep);
+      result.fixture.detectChanges();
+      expect(component.effectiveStep()).toBe(864000);
+      expect(slider.getAttribute('step')).toBe('864000');
+    }
+  });
+
+  it('supports coarse keyboard scrubbing with PageUp, PageDown, Home, and End with boundary clamping', () => {
+    const slider = result.query('.ol-timeline__slider') as HTMLInputElement;
+    const setTimeSpy = vi.spyOn(timeService, 'setTime');
+
+    // 24-hour range: span = 86,400,000, coarseJump = 8,640,000 (10%)
+    result.fixture.componentRef.setInput('startTime', 1700000000000);
+    result.fixture.componentRef.setInput('endTime', 1700086400000);
+    result.fixture.detectChanges();
+    setTimeSpy.mockClear();
+
+    // PageUp advances by 10% (8,640,000 ms)
+    const pageUpEvent = new KeyboardEvent('keydown', { key: 'PageUp', cancelable: true });
+    slider.dispatchEvent(pageUpEvent);
+    expect(pageUpEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700008640000);
+
+    // End jumps to endTime
+    const endEvent = new KeyboardEvent('keydown', { key: 'End', cancelable: true });
+    slider.dispatchEvent(endEvent);
+    expect(endEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700086400000);
+
+    // PageUp at endTime clamps to endTime
+    const clampedUpEvent = new KeyboardEvent('keydown', { key: 'PageUp', cancelable: true });
+    slider.dispatchEvent(clampedUpEvent);
+    expect(clampedUpEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700086400000);
+
+    // PageDown moves back by 10%
+    const pageDownEvent = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true });
+    slider.dispatchEvent(pageDownEvent);
+    expect(pageDownEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700077760000);
+
+    // Home jumps to startTime
+    const homeEvent = new KeyboardEvent('keydown', { key: 'Home', cancelable: true });
+    slider.dispatchEvent(homeEvent);
+    expect(homeEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700000000000);
+
+    // PageDown at startTime clamps to startTime
+    const clampedDownEvent = new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true });
+    slider.dispatchEvent(clampedDownEvent);
+    expect(clampedDownEvent.defaultPrevented).toBe(true);
+    expect(setTimeSpy).toHaveBeenLastCalledWith(1700000000000);
+
+    // Unhandled keys (e.g. ArrowRight) are left to native range input handling
+    setTimeSpy.mockClear();
+    const arrowEvent = new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true });
+    slider.dispatchEvent(arrowEvent);
+    expect(arrowEvent.defaultPrevented).toBe(false);
+    expect(setTimeSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses at least effectiveStep for PageUp/PageDown on short ranges and clamps when endTime <= startTime', () => {
+    const slider = result.query('.ol-timeline__slider') as HTMLInputElement;
+
+    // Default 4-second range (1000..5000): span/10 = 400 < effectiveStep (1000), so coarseJump = 1000
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', cancelable: true }));
+    expect(component.currentTime()).toBe(2000);
+
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true }));
+    expect(component.currentTime()).toBe(1000);
+
+    // Inverted range (endTime <= startTime) clamps safely
+    result.fixture.componentRef.setInput('startTime', 5000);
+    result.fixture.componentRef.setInput('endTime', 5000);
+    result.fixture.detectChanges();
+
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', cancelable: true }));
+    expect(component.currentTime()).toBe(5000);
+
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true }));
+    expect(component.currentTime()).toBe(5000);
+  });
 });

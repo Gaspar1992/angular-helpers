@@ -80,8 +80,10 @@ const defaultFormatLabel = (time: number): string => DEFAULT_DATE_TIME_FORMATTER
           class="ol-timeline__slider"
           [min]="startTime()"
           [max]="endTime()"
+          [step]="effectiveStep()"
           [value]="currentTime()"
           (input)="onScrub($event)"
+          (keydown)="onSliderKeydown($event)"
           aria-label="Timeline progress slider"
           [attr.aria-valuetext]="formattedTime()"
         />
@@ -358,6 +360,8 @@ export class OlTimelineComponent {
   startTime = input.required<number>();
   /** End bounds of time-series (Epoch ms) */
   endTime = input.required<number>();
+  /** Optional slider step increment (Epoch ms); defaults to a computed whole-second step */
+  step = input<number | undefined>(undefined);
   /** Default speed multiplier (e.g. 1, 5, 10, 60, 3600) */
   playSpeed = input<number>(1);
   /** Loop playback when reaching endTime */
@@ -375,6 +379,21 @@ export class OlTimelineComponent {
   currentTime = computed(() => this.timeService.currentTime());
   isPlaying = computed(() => this.timeService.isPlaying());
   speed = computed(() => this.timeService.speed());
+  effectiveStep = computed(() => {
+    const customStep = this.step();
+    if (customStep !== undefined && Number.isFinite(customStep) && customStep > 0) {
+      return customStep;
+    }
+
+    const span = Math.max(0, this.endTime() - this.startTime());
+    if (span >= 1000) {
+      return Math.max(1000, Math.round(span / 100 / 1000) * 1000);
+    }
+    if (span > 0) {
+      return Math.max(1, Math.round(span / 100));
+    }
+    return 1;
+  });
 
   private quantizedSecond = computed(() => Math.floor(this.currentTime() / 1000) * 1000);
   formattedTime = computed(() => this.formatLabel()(this.quantizedSecond()));
@@ -435,6 +454,36 @@ export class OlTimelineComponent {
     const target = event.target as HTMLInputElement;
     const value = Number(target.value);
     this.timeService.setTime(value);
+  }
+
+  onSliderKeydown(event: KeyboardEvent): void {
+    const min = this.startTime();
+    const max = this.endTime();
+    const span = Math.max(0, max - min);
+    const coarseJump = Math.max(this.effectiveStep(), Math.round(span / 10));
+    const clamp = (value: number): number =>
+      max <= min ? min : Math.min(max, Math.max(min, value));
+
+    let nextTime: number;
+    switch (event.key) {
+      case 'PageUp':
+        nextTime = clamp(this.currentTime() + coarseJump);
+        break;
+      case 'PageDown':
+        nextTime = clamp(this.currentTime() - coarseJump);
+        break;
+      case 'Home':
+        nextTime = min;
+        break;
+      case 'End':
+        nextTime = max;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    this.timeService.setTime(nextTime);
   }
 
   onSpeedChange(event: Event): void {
