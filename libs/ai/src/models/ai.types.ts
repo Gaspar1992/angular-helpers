@@ -75,9 +75,53 @@ export interface AnyAiToolDescriptor {
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
+/** Message role supported by W3C Prompt API `initialPrompts` and `append()`. */
+export type AiPromptRole = 'system' | 'user' | 'assistant';
+
+/** Conversation message entry aligned with the W3C Prompt API explainer. */
+export interface AiPromptMessage {
+  readonly role: AiPromptRole;
+  readonly content: string;
+  readonly prefix?: boolean;
+}
+
+/** Input accepted by `measureContextUsage()` and `append()`. */
+export type AiPromptInput = string | AiPromptMessage | readonly AiPromptMessage[];
+
+/** Modality type supported by `expectedInputs` and `expectedOutputs`. */
+export type AiModalityType = 'text' | 'image' | 'audio';
+
+/** Expected input or output modality descriptor aligned with the W3C Prompt API. */
+export interface AiExpectedModality {
+  readonly type: AiModalityType;
+  readonly languages?: readonly string[];
+}
+
+/** Sampling configuration aligned with the W3C Prompt API explainer. */
+export type AiSamplingMode =
+  | 'default'
+  | 'greedy'
+  | {
+      readonly mode?: 'default' | 'greedy' | 'top-k' | 'top-p';
+      readonly topK?: number;
+      readonly topP?: number;
+      readonly temperature?: number;
+    };
+
+/** Optional capability query options passed to `AiProvider.availability()`. */
+export interface AiAvailabilityOptions {
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
+}
+
 /** Options for creating an `AiSession`. */
 export interface AiSessionOptions {
   readonly systemPrompt?: string;
+  readonly initialPrompts?: readonly AiPromptMessage[];
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
   readonly signal?: AbortSignal;
 }
@@ -89,6 +133,8 @@ export interface AiPromptOptions {
 
 /** Active inference session backed by a built-in or fallback provider. */
 export interface AiSession {
+  readonly contextUsage?: number;
+  readonly contextWindow?: number;
   prompt(input: string, options?: AiPromptOptions): Promise<string>;
   promptStreaming(input: string, options?: AiPromptOptions): AsyncIterable<string>;
   promptStructured<T>(
@@ -96,13 +142,17 @@ export interface AiSession {
     responseConstraint: object,
     options?: AiPromptOptions,
   ): Promise<T>;
+  measureContextUsage?(input: AiPromptInput, options?: AiPromptOptions): Promise<number>;
+  append?(input: AiPromptInput, options?: AiPromptOptions): Promise<void>;
+  onContextOverflow?(listener: () => void): () => void;
+  clone?(options?: AiPromptOptions): Promise<AiSession>;
   destroy(): void;
 }
 
 /** Provider contract implemented by the built-in Prompt API adapter and custom fallbacks. */
 export interface AiProvider {
   readonly kind: Exclude<AiProviderKind, 'none'>;
-  availability(): Promise<AiAvailability>;
+  availability(options?: AiAvailabilityOptions): Promise<AiAvailability>;
   createSession(
     options: AiSessionOptions,
     onDownloadProgress?: (percent: number) => void,
@@ -112,6 +162,10 @@ export interface AiProvider {
 /** Options for `injectLanguageModel()`. */
 export interface LanguageModelOptions {
   readonly systemPrompt?: string;
+  readonly initialPrompts?: readonly AiPromptMessage[];
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
 }
 
@@ -123,10 +177,17 @@ export interface LanguageModelHandle {
   readonly isGenerating: Signal<boolean>;
   readonly text: Signal<string>;
   readonly error: Signal<unknown>;
+  readonly contextUsage: Signal<number | null>;
+  readonly contextWindow: Signal<number | null>;
+  readonly contextOverflow: Signal<boolean>;
   prepare(): Promise<void>;
   prompt(input: string): Promise<string>;
   promptStreaming(input: string): Promise<string>;
   promptStructured<T>(input: string, responseConstraint: object): Promise<T>;
+  measureContextUsage(input: AiPromptInput): Promise<number | null>;
+  append(input: AiPromptInput): Promise<void>;
   abort(): void;
+  reset(): void;
+  clone(): Promise<LanguageModelHandle>;
   destroy(): void;
 }

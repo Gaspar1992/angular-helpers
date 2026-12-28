@@ -1,5 +1,15 @@
+import { Injectable, Injector, inject } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AnyAiToolDescriptor } from '../models/ai.types';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { createBuiltInPromptProvider, normalizeAiAvailability } from './built-in-prompt.adapter';
+
+@Injectable({ providedIn: 'root' })
+class PricingService {
+  readonly currency = 'USD';
+}
 
 function setGlobalLanguageModel(value: unknown): void {
   Object.defineProperty(globalThis, 'LanguageModel', {
@@ -162,5 +172,240 @@ describe('createBuiltInPromptProvider', () => {
       chunks.push(chunk);
     }
     expect(chunks).toEqual(['chunk-1 ', 'chunk-2']);
+  });
+
+  it('forwards initialPrompts, samplingMode, expectedInputs, and expectedOutputs to availability() and create()', async () => {
+    const availabilitySpy = vi.fn().mockResolvedValue('available');
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn().mockResolvedValue('ok'),
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: availabilitySpy,
+      create: createSpy,
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const samplingMode = { mode: 'top-k' as const, topK: 5, temperature: 0.7 };
+    const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+
+    await expect(
+      provider.availability({ samplingMode, expectedInputs, expectedOutputs }),
+    ).resolves.toBe('available');
+    expect(availabilitySpy).toHaveBeenCalledWith({
+      samplingMode,
+      expectedInputs,
+      expectedOutputs,
+    });
+
+    await provider.createSession({
+      systemPrompt: 'System instructions',
+      initialPrompts: [
+        { role: 'user', content: 'Hello' },
+        { role: 'assistant', content: 'Hi there' },
+      ],
+      samplingMode,
+      expectedInputs,
+      expectedOutputs,
+    });
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        systemPrompt: 'System instructions',
+        initialPrompts: [
+          { role: 'system', content: 'System instructions' },
+          { role: 'user', content: 'Hello' },
+          { role: 'assistant', content: 'Hi there' },
+        ],
+        samplingMode,
+        expectedInputs,
+        expectedOutputs,
+      }),
+    );
+
+    // Does not duplicate leading system message when initialPrompts already starts with one.
+    await provider.createSession({
+      systemPrompt: 'Fallback system',
+      initialPrompts: [
+        { role: 'system', content: 'Explicit system' },
+        { role: 'user', content: 'Question' },
+      ],
+    });
+
+    expect(createSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        initialPrompts: [
+          { role: 'system', content: 'Explicit system' },
+          { role: 'user', content: 'Question' },
+        ],
+      }),
+    );
+  });
+
+  it('maps explicit and registered tools to native Prompt API declarations and runs registered tools inside DI', async () => {
+    interface CapturedTool {
+      name: string;
+      description: string;
+      inputSchema: object;
+      execute: (args: unknown) => unknown;
+    }
+
+    let capturedTools: CapturedTool[] = [];
+    const createSpy = vi.fn().mockImplementation(async (opts: { tools?: CapturedTool[] }) => {
+      capturedTools = opts.tools ?? [];
+      return {
+        prompt: vi.fn().mockResolvedValue('done'),
+        destroy: vi.fn(),
+      };
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    TestBed.configureTestingModule({});
+    const registry = TestBed.inject(AiToolRegistry);
+    const injector = TestBed.inject(Injector);
+    registry.clear();
+
+    const priceTool = defineAiTool({
+      name: 'format_price',
+      description: 'Formats an amount with the injected currency',
+      inputSchema: {
+        type: 'object',
+        properties: { amount: { type: 'number' } },
+        required: ['amount'],
+      } as const,
+      execute: ({ amount }) => `${amount} ${inject(PricingService).currency}`,
+    }) as unknown as AnyAiToolDescriptor;
+
+    registry.register(priceTool, injector);
+
+    const provider = createBuiltInPromptProvider('browser', registry);
+    await provider.createSession({ tools: 'registered' });
+
+    expect(capturedTools).toHaveLength(1);
+    expect(capturedTools[0]).toMatchObject({
+      name: 'format_price',
+      description: 'Formats an amount with the injected currency',
+      inputSchema: {
+        type: 'object',
+        properties: { amount: { type: 'number' } },
+        required: ['amount'],
+      },
+    });
+    await expect(capturedTools[0].execute({ amount: 99 })).resolves.toBe('99 USD');
+
+    const explicitTool = defineAiTool({
+      name: 'ping',
+      description: 'Returns pong',
+      execute: () => 'pong',
+    }) as unknown as AnyAiToolDescriptor;
+
+    await provider.createSession({ tools: [explicitTool] });
+    expect(capturedTools).toHaveLength(1);
+    expect(capturedTools[0].inputSchema).toEqual({ type: 'object', properties: {} });
+    expect(capturedTools[0].execute({})).toBe('pong');
+  });
+
+  it('wraps contextUsage, contextWindow, measureContextUsage, append, contextoverflow, and clone with feature checks', async () => {
+    const overflowListeners = new Set<() => void>();
+    const clonedDestroySpy = vi.fn();
+    const clonedNativeSession = {
+      contextUsage: 120,
+      contextWindow: 4096,
+      prompt: vi.fn().mockResolvedValue('Cloned reply'),
+      destroy: clonedDestroySpy,
+    };
+
+    const nativeSession = {
+      contextUsage: 50,
+      contextWindow: 4096,
+      prompt: vi.fn().mockImplementation(async () => {
+        nativeSession.contextUsage = 120;
+        return 'Main reply';
+      }),
+      measureContextUsage: vi.fn().mockResolvedValue(35),
+      append: vi.fn().mockImplementation(async () => {
+        nativeSession.contextUsage = 155;
+      }),
+      addEventListener: vi.fn((type: string, listener: () => void) => {
+        if (type === 'contextoverflow') {
+          overflowListeners.add(listener);
+        }
+      }),
+      removeEventListener: vi.fn((type: string, listener: () => void) => {
+        if (type === 'contextoverflow') {
+          overflowListeners.delete(listener);
+        }
+      }),
+      clone: vi.fn().mockResolvedValue(clonedNativeSession),
+      destroy: vi.fn(),
+    };
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue(nativeSession),
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+
+    expect(session.contextUsage).toBe(50);
+    expect(session.contextWindow).toBe(4096);
+
+    await expect(session.measureContextUsage?.('Check length')).resolves.toBe(35);
+    await session.prompt('Hello');
+    expect(session.contextUsage).toBe(120);
+
+    await session.append?.([{ role: 'user', content: 'Extra context' }]);
+    expect(session.contextUsage).toBe(155);
+
+    const overflowSpy = vi.fn();
+    const unsubscribe = session.onContextOverflow?.(overflowSpy);
+    expect(overflowListeners.size).toBe(1);
+    for (const listener of overflowListeners) {
+      listener();
+    }
+    expect(overflowSpy).toHaveBeenCalledTimes(1);
+
+    unsubscribe?.();
+    expect(overflowListeners.size).toBe(0);
+
+    const cloned = await session.clone?.();
+    expect(cloned).toBeDefined();
+    expect(cloned?.contextUsage).toBe(120);
+    expect(cloned?.contextWindow).toBe(4096);
+    await expect(cloned?.prompt('Branch')).resolves.toBe('Cloned reply');
+    cloned?.destroy();
+    expect(clonedDestroySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('gracefully omits unsupported optional methods on older Chrome builds and falls back to legacy quota properties', async () => {
+    const legacySession = {
+      inputUsage: 10,
+      inputQuota: 1024,
+      measureInputUsage: vi.fn().mockResolvedValue(12),
+      prompt: vi.fn().mockResolvedValue('Legacy ok'),
+      destroy: vi.fn(),
+    };
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue(legacySession),
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+
+    expect(session.contextUsage).toBe(10);
+    expect(session.contextWindow).toBe(1024);
+    await expect(session.measureContextUsage?.('Legacy input')).resolves.toBe(12);
+    expect(session.append).toBeUndefined();
+    expect(session.onContextOverflow).toBeUndefined();
+    expect(session.clone).toBeUndefined();
   });
 });
