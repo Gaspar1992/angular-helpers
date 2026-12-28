@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, provideZonelessChangeDetection } from '@angular/core';
+import { Component, DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
@@ -34,7 +34,6 @@ describe('EsHomeComponent', () => {
     TestBed.configureTestingModule({
       imports: [EsHomeComponent],
       providers: [
-        provideZonelessChangeDetection(),
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'es', component: DummyRouteComponent },

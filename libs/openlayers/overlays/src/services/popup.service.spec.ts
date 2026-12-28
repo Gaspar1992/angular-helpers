@@ -8,7 +8,6 @@ import {
   createEnvironmentInjector,
   input,
   inputBinding,
-  provideZonelessChangeDetection,
   runInInjectionContext,
   signal,
   type ComponentRef,
@@ -71,9 +70,7 @@ const ensureRootInjector = async (): Promise<EnvironmentInjector> => {
   if (rootInjector) return rootInjector;
   const host = document.createElement('ol-test-root');
   document.body.appendChild(host);
-  const appRef = await bootstrapApplication(RootComponent, {
-    providers: [provideZonelessChangeDetection()],
-  });
+  const appRef = await bootstrapApplication(RootComponent);
   rootInjector = appRef.injector as EnvironmentInjector;
   return rootInjector;
 };
