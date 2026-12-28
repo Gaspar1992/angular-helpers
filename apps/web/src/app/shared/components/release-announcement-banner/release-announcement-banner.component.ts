@@ -1,6 +1,7 @@
 import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { LocaleService } from '../../../core/services/locale.service';
 
 export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
 export const RELEASE_MIGRATION_GUIDE_URL =
@@ -12,7 +13,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   template: `
     @if (!dismissed()) {
       <aside
-        aria-label="Release announcement"
+        [attr.aria-label]="locale.messages().releaseBanner.asideAriaLabel"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
         <div
@@ -25,20 +26,21 @@ export const RELEASE_MIGRATION_GUIDE_URL =
               v22.4–22.12
             </span>
             <p class="m-0 text-base-content/90 leading-snug">
-              Breaking API cleanups landed in <strong>security</strong>, <strong>storage</strong>,
-              and <strong>browser-web-apis</strong>.
+              {{ locale.messages().releaseBanner.leadText }} <strong>security</strong>,
+              <strong>storage</strong>{{ locale.messages().releaseBanner.conjunction }}
+              <strong>browser-web-apis</strong>.
             </p>
             <a
               [routerLink]="migrationGuideUrl"
               class="a11y-target-min inline-flex items-center font-semibold text-primary underline underline-offset-2 hover:text-primary-active transition-colors whitespace-nowrap rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
-              Read migration guide
+              {{ locale.messages().releaseBanner.migrationLinkLabel }}
             </a>
           </div>
           <button
             type="button"
             (click)="dismiss()"
-            aria-label="Dismiss release announcement"
+            [attr.aria-label]="locale.messages().releaseBanner.dismissAriaLabel"
             class="a11y-target-min inline-flex items-center justify-center rounded-lg text-base-content/70 hover:text-base-content hover:bg-base-300/60 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
             <svg
@@ -62,6 +64,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
 })
 export class ReleaseAnnouncementBannerComponent {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  protected readonly locale = inject(LocaleService);
 
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
   protected readonly dismissed = signal<boolean>(this.readDismissedState());

@@ -14,13 +14,16 @@ class DummyRouteComponent {}
 describe('SpanishOrientationBannerComponent', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     TestBed.configureTestingModule({
       imports: [SpanishOrientationBannerComponent],
       providers: [
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'es', component: DummyRouteComponent },
+          { path: 'docs', component: DummyRouteComponent },
           { path: 'docs/:pkg', component: DummyRouteComponent },
+          { path: 'demo', component: DummyRouteComponent },
           { path: 'blog/:slug', component: DummyRouteComponent },
         ]),
       ],
@@ -29,6 +32,7 @@ describe('SpanishOrientationBannerComponent', () => {
 
   afterEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     TestBed.resetTestingModule();
   });
 
@@ -108,6 +112,35 @@ describe('SpanishOrientationBannerComponent', () => {
     expect(
       reloadedFixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
     ).toBeNull();
+  });
+
+  it('shows on /docs, secondary doc pages, and /demo after navigating from /es without utm_content=es', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(SpanishOrientationBannerComponent);
+
+    await router.navigateByUrl('/es');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
+    ).toBeNull();
+
+    await router.navigateByUrl('/docs');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
+    ).not.toBeNull();
+
+    await router.navigateByUrl('/docs/security');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
+    ).not.toBeNull();
+
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
+    ).not.toBeNull();
   });
 
   it('stays hidden on server platforms (SSR-safe)', () => {

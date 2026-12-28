@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
+import { LocaleService } from '../../../core/services/locale.service';
 
 @Component({
   selector: 'app-site-footer',
@@ -17,28 +18,28 @@ import { NgOptimizedImage } from '@angular/common';
 
         <nav
           class="flex flex-wrap gap-x-3 gap-y-1 sm:gap-x-6 justify-center"
-          aria-label="Footer navigation"
+          [attr.aria-label]="locale.messages().footer.navAriaLabel"
         >
           <a
             routerLink="/docs"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            >Docs</a
+            >{{ locale.messages().footer.docs }}</a
           >
           <a
             routerLink="/demo"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            >Demo</a
+            >{{ locale.messages().footer.demo }}</a
           >
           <a
             routerLink="/blog"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            >Blog</a
+            >{{ locale.messages().footer.blog }}</a
           >
           <a
-            routerLink="/es"
-            hreflang="es"
+            [routerLink]="locale.messages().footer.languagePath"
+            [attr.hreflang]="locale.messages().footer.languageHreflang"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            >Español</a
+            >{{ locale.messages().footer.languageLabel }}</a
           >
           <a
             href="https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md"
@@ -67,7 +68,7 @@ import { NgOptimizedImage } from '@angular/common';
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            aria-label="RSS feed"
+            [attr.aria-label]="locale.messages().footer.rssAriaLabel"
             >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
           <a
@@ -75,15 +76,18 @@ import { NgOptimizedImage } from '@angular/common';
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
-            >Report Issue <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
+            >{{ locale.messages().footer.reportIssue }}
+            <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
         </nav>
 
         <p class="text-[10px] font-black uppercase tracking-[0.2em] text-base-content/70 m-0">
-          MIT License
+          {{ locale.messages().footer.license }}
         </p>
       </div>
     </footer>
   `,
 })
-export class SiteFooterComponent {}
+export class SiteFooterComponent {
+  protected readonly locale = inject(LocaleService);
+}

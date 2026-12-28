@@ -15,6 +15,7 @@ import { ReleaseAnnouncementBannerComponent } from './shared/components/release-
 import { SpanishOrientationBannerComponent } from './shared/components/spanish-orientation-banner/spanish-orientation-banner.component';
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { SearchService } from './core/services/search.service';
+import { LocaleService } from './core/services/locale.service';
 import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
@@ -31,6 +32,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 })
 export class App {
   protected readonly search = inject(SearchService);
+  protected readonly locale = inject(LocaleService);
   private readonly document = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);

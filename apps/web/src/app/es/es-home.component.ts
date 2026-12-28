@@ -1,5 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { AnalyticsService } from '../core/services/analytics.service';
+import { PackageManagerService } from '../core/services/package-manager.service';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
@@ -23,24 +26,13 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
           class="max-width-container grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] items-center gap-8 lg:gap-12 min-w-0 relative z-10"
         >
           <header class="w-full min-w-0 flex flex-col items-start text-left gap-4 sm:gap-5">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <div
-                class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
-              >
-                <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
-                <span class="text-[11px] font-bold uppercase tracking-widest">
-                  Angular 20–22 · Zoneless
-                </span>
-              </div>
-
-              <a
-                routerLink="/"
-                hreflang="en"
-                class="inline-flex items-center gap-1.5 min-h-9 px-3 py-1 rounded-full border border-border-subtle bg-base-content/[0.04] text-xs font-semibold text-base-content/80 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              >
-                <span>Ver versión en inglés (EN)</span>
-                <span aria-hidden="true">→</span>
-              </a>
+            <div
+              class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
+            >
+              <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+              <span class="text-[11px] font-bold uppercase tracking-widest">
+                Angular 20–22 · Zoneless
+              </span>
             </div>
 
             <h1
@@ -274,13 +266,31 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 </ul>
 
                 <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2.5">
-                  <code
-                    data-testid="es-package-install-cmd"
-                    class="block w-full truncate rounded-lg border border-base-300 bg-base-100 px-2.5 py-1.5 font-mono text-[11px] text-base-content/85"
-                    [title]="pkg.installCmd"
+                  <div
+                    class="flex items-center justify-between gap-2 rounded-lg border border-base-300 bg-base-100 px-2.5 py-1.5 min-w-0"
                   >
-                    {{ pkg.installCmd }}
-                  </code>
+                    <code
+                      data-testid="es-package-install-cmd"
+                      class="block min-w-0 flex-1 truncate select-all font-mono text-[11px] text-base-content/85"
+                      [title]="pmService.getInstallCommand(pkg.npmPackage)"
+                    >
+                      {{ pmService.getInstallCommand(pkg.npmPackage) }}
+                    </code>
+                    <button
+                      type="button"
+                      data-testid="es-package-copy-btn"
+                      class="btn btn-xs btn-ghost font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+                      [class.text-success]="copiedPackage() === pkg.npmPackage"
+                      [attr.aria-label]="
+                        copiedPackage() === pkg.npmPackage
+                          ? 'Comando de instalación copiado para ' + pkg.npmPackage
+                          : 'Copiar comando de instalación para ' + pkg.npmPackage
+                      "
+                      (click)="copyPackageCommand(pkg.npmPackage)"
+                    >
+                      {{ copiedPackage() === pkg.npmPackage ? 'Copiado' : 'Copiar' }}
+                    </button>
+                  </div>
 
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <a
@@ -343,7 +353,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               hreflang="en"
               class="btn btn-ghost min-h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
             >
-              English Home
+              Inicio en inglés
             </a>
           </div>
         </div>
@@ -355,6 +365,11 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 })
 export class EsHomeComponent {
   private readonly seo = inject(SeoService);
+  private readonly analytics = inject(AnalyticsService);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly pmService = inject(PackageManagerService);
 
   protected readonly packages = ES_PACKAGES;
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
@@ -364,6 +379,9 @@ export class EsHomeComponent {
     npmPackage: pkg.npmPackage,
   }));
   protected readonly selectedPackage = signal(ES_PACKAGES[0].npmPackage);
+  protected readonly copiedPackage = signal<string | null>(null);
+
+  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.seo.updateMetadata({
@@ -380,5 +398,48 @@ export class EsHomeComponent {
         { hreflang: 'x-default', url: '/' },
       ],
     });
+
+    effect(() => {
+      this.pmService.current();
+      this.resetCopiedState();
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer !== null) {
+        clearTimeout(this.copyResetTimer);
+      }
+    });
+  }
+
+  protected async copyPackageCommand(npmPackage: string): Promise<boolean> {
+    const command = this.pmService.getInstallCommand(npmPackage);
+    const ok = await this.clipboard.writeText(command);
+    if (ok) {
+      this.copiedPackage.set(npmPackage);
+      this.analytics.trackEvent('copy_install_command', {
+        package: npmPackage,
+        package_manager: this.pmService.current(),
+        source: 'es-package-card',
+      });
+      this.liveAnnouncer.announce(
+        `Comando de instalación de ${this.pmService.current()} copiado al portapapeles`,
+      );
+      if (this.copyResetTimer !== null) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => {
+        this.copiedPackage.set(null);
+        this.copyResetTimer = null;
+      }, 1800);
+    }
+    return ok;
+  }
+
+  private resetCopiedState(): void {
+    if (this.copyResetTimer !== null) {
+      clearTimeout(this.copyResetTimer);
+      this.copyResetTimer = null;
+    }
+    this.copiedPackage.set(null);
   }
 }

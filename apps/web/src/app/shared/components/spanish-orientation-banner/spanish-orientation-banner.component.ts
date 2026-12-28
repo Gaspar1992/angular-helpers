@@ -3,6 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
+import { LocaleService } from '../../../core/services/locale.service';
 
 export const SPANISH_BANNER_STORAGE_KEY = 'ah-spanish-orientation-banner-dismissed';
 const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md';
@@ -77,6 +78,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
 export class SpanishOrientationBannerComponent {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly router = inject(Router);
+  private readonly locale = inject(LocaleService);
 
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
   protected readonly dismissed = signal<boolean>(this.readDismissedState());
@@ -89,7 +91,7 @@ export class SpanishOrientationBannerComponent {
 
     const urlTree = this.router.parseUrl(this.currentUrl());
     const utmContent = urlTree.queryParams['utm_content'];
-    if (utmContent !== 'es') {
+    if (!this.locale.hasSpanishOrigin() && utmContent !== 'es') {
       return false;
     }
 

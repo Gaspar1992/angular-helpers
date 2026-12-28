@@ -1,9 +1,18 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SiteFooterComponent } from './site-footer.component';
 
+@Component({ template: '' })
+class DummyRouteComponent {}
+
 describe('SiteFooterComponent', () => {
+  afterEach(() => {
+    window.sessionStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
   it('renders Docs, Demo, Blog, GitHub, LinkedIn, and RSS navigation links', () => {
     TestBed.configureTestingModule({
       imports: [SiteFooterComponent],
@@ -64,5 +73,51 @@ describe('SiteFooterComponent', () => {
       expect(link.className).toContain('min-w-11');
       expect(link.className).toContain('focus-visible:outline-primary');
     }
+  });
+
+  it('renders Spanish labels, English link pointing to /, and Licencia MIT on /es', async () => {
+    TestBed.configureTestingModule({
+      imports: [SiteFooterComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+        ]),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    const fixture = TestBed.createComponent(SiteFooterComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const nav = host.querySelector('nav[aria-label="Navegación del pie de página"]');
+    expect(nav).not.toBeNull();
+
+    const links = Array.from(nav!.querySelectorAll<HTMLAnchorElement>('a'));
+    const labels = links.map((a) => a.textContent?.replace(/\s+/g, ' ').trim());
+
+    expect(labels).toEqual([
+      'Documentación',
+      'Demos',
+      'Blog',
+      'English',
+      'README.es.md ↗',
+      'GitHub ↗',
+      'LinkedIn ↗',
+      'RSS ↗',
+      'Reportar problema ↗',
+    ]);
+
+    const enLink = links.find((a) => a.textContent?.trim() === 'English');
+    expect(enLink?.getAttribute('href')).toBe('/');
+    expect(enLink?.getAttribute('hreflang')).toBe('en');
+
+    const rssLink = links.find((a) => a.textContent?.includes('RSS'));
+    expect(rssLink?.getAttribute('aria-label')).toBe('Feed RSS');
+
+    expect(host.textContent).toContain('Licencia MIT');
   });
 });

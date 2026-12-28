@@ -407,4 +407,48 @@ describe('AppNavComponent', () => {
     expect(langLink.getAttribute('hreflang')).toBe('en');
     expect(langLink.getAttribute('aria-label')).toBe('EN — Switch to English home');
   });
+
+  it('renders Spanish navigation labels and ARIA attributes when on /es', async () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+    fixture.detectChanges();
+
+    const desktopNav = fixture.nativeElement.querySelector(
+      'nav[aria-label="Navegación principal"]',
+    ) as HTMLElement | null;
+    expect(desktopNav).not.toBeNull();
+
+    const desktopLinks = Array.from(desktopNav!.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(desktopLinks.map((a) => a.textContent?.trim())).toEqual([
+      'Documentación',
+      'Demos',
+      'Blog',
+    ]);
+
+    const searchBtn = fixture.nativeElement.querySelector(
+      'button[aria-keyshortcuts="Control+K"]',
+    ) as HTMLButtonElement;
+    expect(searchBtn.querySelector('span')?.textContent?.trim()).toBe('Buscar...');
+
+    const githubBtn = fixture.nativeElement.querySelector(
+      'header a[aria-label="Repositorio de GitHub"]',
+    ) as HTMLAnchorElement | null;
+    expect(githubBtn).not.toBeNull();
+
+    const menuBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label="Abrir menú de navegación"]',
+    ) as HTMLButtonElement | null;
+    expect(menuBtn).not.toBeNull();
+
+    menuBtn!.click();
+    fixture.detectChanges();
+    expect(menuBtn!.getAttribute('aria-label')).toBe('Cerrar menú de navegación');
+
+    const mobileDialog = fixture.nativeElement.querySelector(
+      '#mobile-nav-panel[aria-label="Navegación móvil"]',
+    ) as HTMLElement | null;
+    expect(mobileDialog).not.toBeNull();
+    expect(mobileDialog!.textContent).toContain('Lanzamientos');
+  });
 });
