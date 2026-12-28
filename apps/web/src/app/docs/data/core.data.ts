@@ -736,6 +736,7 @@ export class FilterStore {
       'Accepts any sequence of Partial<T> objects and (state: T) => Partial<T> updater functions.',
       'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
       'Multiple updaters are folded sequentially within a single atomic signal update.',
+      'Pairs with normalized entity helpers (initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
     ],
     methods: [
       {
@@ -745,6 +746,69 @@ export class FilterStore {
         description:
           'Applies one or more partial objects or updater functions to a SignalState in a single atomic update.',
         returns: 'void',
+      },
+      {
+        name: 'initialEntityState',
+        signature:
+          'initialEntityState<Entity, Collection extends string>(config?: EntityConfig<Entity, Collection>): EntityState<Entity> | NamedEntityState<Entity, Collection>',
+        description:
+          'Creates an empty normalized entity state ({ entityMap: {}, ids: [] }) or its named-collection equivalent.',
+        returns: 'EntityState<Entity> | NamedEntityState<Entity, Collection>',
+      },
+      {
+        name: 'entityConfig',
+        signature:
+          'entityConfig<Entity, Collection extends string>(config: EntityConfig<Entity, Collection>): EntityConfig<Entity, Collection>',
+        description:
+          'Defines a reusable entity configuration with optional custom selectId and/or named collection prefix.',
+        returns: 'EntityConfig<Entity, Collection>',
+      },
+      {
+        name: 'addEntity / addEntities',
+        signature:
+          'addEntity(entity, config?) | addEntities(entities, config?): PartialStateUpdater<EntityState<Entity>>',
+        description:
+          'Adds one or more entities to the collection, skipping any IDs that already exist.',
+        returns: 'PartialStateUpdater<EntityState<Entity>>',
+      },
+      {
+        name: 'setEntity / setAllEntities',
+        signature:
+          'setEntity(entity, config?) | setAllEntities(entities, config?): PartialStateUpdater<EntityState<Entity>>',
+        description:
+          'Inserts or replaces a single entity, or replaces the entire entity collection atomically.',
+        returns: 'PartialStateUpdater<EntityState<Entity>>',
+      },
+      {
+        name: 'updateEntity / updateEntities',
+        signature:
+          'updateEntity(update, config?) | updateEntities(update, config?): PartialStateUpdater<EntityState<Entity>>',
+        description:
+          'Partially updates one or more existing entities by ID, ID list, predicate, or update array.',
+        returns: 'PartialStateUpdater<EntityState<Entity>>',
+      },
+      {
+        name: 'upsertEntity / upsertEntities',
+        signature:
+          'upsertEntity(entity, config?) | upsertEntities(entities, config?): PartialStateUpdater<EntityState<Entity>>',
+        description:
+          'Inserts missing entities or shallow-merges changes into existing entities with no-op reference stability.',
+        returns: 'PartialStateUpdater<EntityState<Entity>>',
+      },
+      {
+        name: 'removeEntity / removeEntities / removeAllEntities',
+        signature:
+          'removeEntity(id, config?) | removeEntities(idsOrPredicate, config?) | removeAllEntities(config?): PartialStateUpdater<EntityState<Entity>>',
+        description: 'Removes one, multiple, or all entities from the collection immutably.',
+        returns: 'PartialStateUpdater<EntityState<Entity>>',
+      },
+      {
+        name: 'selectEntities / selectEntityCount / selectEntityById',
+        signature:
+          'selectEntities(state, config?) | selectEntityCount(state, config?) | selectEntityById(state, id, config?)',
+        description:
+          'Derived computed() signal helpers reading the ordered entity array, total count, and single-item lookup.',
+        returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
       },
     ],
     example: `import { signalState, patchState } from '@angular-helpers/core/state';
