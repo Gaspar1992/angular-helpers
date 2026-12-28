@@ -160,6 +160,98 @@ function isLikelyAsyncStorage(value: unknown): boolean {
   return false;
 }
 
+const MAX_EQUALITY_DEPTH = 64;
+
+function arePayloadsEqual(
+  a: unknown,
+  b: unknown,
+  depth = 0,
+  seenA?: WeakSet<object>,
+  seenB?: WeakSet<object>,
+): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+
+  if (
+    depth >= MAX_EQUALITY_DEPTH ||
+    typeof a !== 'object' ||
+    a === null ||
+    typeof b !== 'object' ||
+    b === null
+  ) {
+    return false;
+  }
+
+  if (seenA?.has(a) || seenB?.has(b)) {
+    return false;
+  }
+
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+
+    const nextSeenA = seenA ?? new WeakSet<object>();
+    const nextSeenB = seenB ?? new WeakSet<object>();
+    nextSeenA.add(a);
+    nextSeenB.add(b);
+    try {
+      for (let i = 0; i < a.length; i++) {
+        if (!arePayloadsEqual(a[i], b[i], depth + 1, nextSeenA, nextSeenB)) {
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      nextSeenA.delete(a);
+      nextSeenB.delete(b);
+    }
+  }
+
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
+    return false;
+  }
+
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+
+  let hasNestedDifference = false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, key)) {
+      return false;
+    }
+    if (!Object.is(a[key], b[key])) {
+      hasNestedDifference = true;
+    }
+  }
+
+  if (!hasNestedDifference) {
+    return true;
+  }
+
+  const nextSeenA = seenA ?? new WeakSet<object>();
+  const nextSeenB = seenB ?? new WeakSet<object>();
+  nextSeenA.add(a);
+  nextSeenB.add(b);
+  try {
+    for (let i = 0; i < keysA.length; i++) {
+      const key = keysA[i];
+      if (!arePayloadsEqual(a[key], b[key], depth + 1, nextSeenA, nextSeenB)) {
+        return false;
+      }
+    }
+    return true;
+  } finally {
+    nextSeenA.delete(a);
+    nextSeenB.delete(b);
+  }
+}
+
 function resolveStorageBackend<T extends object>(
   storageOption: StorageSyncOptions<T>['storage'] | AsyncStorageSyncOptions<T>['storage'],
   onError: StorageSyncOptions<T>['onError'],
@@ -301,6 +393,7 @@ function createStorageSync<T extends object>(
   let destroyed = false;
   let isAsyncMode = forceAsync || isLikelyAsyncStorage(storage);
   let lastSerialized: string | null = null;
+  let lastPersistedPayload: Partial<T> | null = null;
   let hydrationToken = 0;
   let lastSeenState = untracked(state[STATE_SOURCE]);
 
@@ -358,6 +451,12 @@ function createStorageSync<T extends object>(
 
     patchState(state, parsed);
     lastSeenState = untracked(state[STATE_SOURCE]);
+    lastSerialized = null;
+    try {
+      lastPersistedPayload = select ? select(lastSeenState) : lastSeenState;
+    } catch {
+      lastPersistedPayload = null;
+    }
     return true;
   };
 
@@ -422,9 +521,41 @@ function createStorageSync<T extends object>(
     }
 
     let payload: Partial<T>;
-    let serialized: string;
     try {
       payload = select ? select(currentState) : currentState;
+    } catch (error) {
+      onError?.(error, 'write');
+      return isAsyncMode ? Promise.resolve(false) : false;
+    }
+
+    if (
+      !force &&
+      lastPersistedPayload !== null &&
+      arePayloadsEqual(payload, lastPersistedPayload)
+    ) {
+      return isAsyncMode ? Promise.resolve(true) : true;
+    }
+
+    if (isStorageTransport(backend) && !customSerialize) {
+      isAsyncMode = true;
+      try {
+        return Promise.resolve(backend.write(key, payload))
+          .then(() => {
+            lastPersistedPayload = payload;
+            return true;
+          })
+          .catch((error: unknown) => {
+            onError?.(error, 'write');
+            return false;
+          });
+      } catch (error) {
+        onError?.(error, 'write');
+        return Promise.resolve(false);
+      }
+    }
+
+    let serialized: string;
+    try {
       serialized = serialize(payload);
     } catch (error) {
       onError?.(error, 'write');
@@ -432,16 +563,17 @@ function createStorageSync<T extends object>(
     }
 
     if (!force && serialized === lastSerialized) {
+      lastPersistedPayload = payload;
       return isAsyncMode ? Promise.resolve(true) : true;
     }
 
     if (isStorageTransport(backend)) {
       isAsyncMode = true;
-      const dataToWrite: unknown = customSerialize ? serialized : payload;
       try {
-        return Promise.resolve(backend.write(key, dataToWrite))
+        return Promise.resolve(backend.write(key, serialized))
           .then(() => {
             lastSerialized = serialized;
+            lastPersistedPayload = payload;
             return true;
           })
           .catch((error: unknown) => {
@@ -461,6 +593,7 @@ function createStorageSync<T extends object>(
         return Promise.resolve(result)
           .then(() => {
             lastSerialized = serialized;
+            lastPersistedPayload = payload;
             return true;
           })
           .catch((error: unknown) => {
@@ -470,6 +603,7 @@ function createStorageSync<T extends object>(
       }
 
       lastSerialized = serialized;
+      lastPersistedPayload = payload;
       return isAsyncMode ? Promise.resolve(true) : true;
     } catch (error) {
       onError?.(error, 'write');
@@ -495,6 +629,7 @@ function createStorageSync<T extends object>(
         return Promise.resolve(backend.delete(key))
           .then(() => {
             lastSerialized = null;
+            lastPersistedPayload = null;
           })
           .catch((error: unknown) => {
             onError?.(error, 'clear');
@@ -516,6 +651,7 @@ function createStorageSync<T extends object>(
         return Promise.resolve(result)
           .then(() => {
             lastSerialized = null;
+            lastPersistedPayload = null;
           })
           .catch((error: unknown) => {
             onError?.(error, 'clear');
@@ -523,6 +659,7 @@ function createStorageSync<T extends object>(
       }
 
       lastSerialized = null;
+      lastPersistedPayload = null;
       return isAsyncMode ? Promise.resolve() : undefined;
     } catch (error) {
       onError?.(error, 'clear');

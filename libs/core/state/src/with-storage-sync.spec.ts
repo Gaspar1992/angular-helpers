@@ -874,4 +874,376 @@ describe('withAsyncStorageSync', () => {
     expect(lazyAdapterFactory).not.toHaveBeenCalled();
     expect(lazyTransportFactory).not.toHaveBeenCalled();
   });
+
+  it('skips JSON.stringify and writes across unrelated patchState updates with select and after sync hydration', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const items = Array.from({ length: 20 }, (_, index) => ({ id: index, label: `Item ${index}` }));
+    const mem = createMemoryStorage({
+      'app:ref-diff-sync': JSON.stringify({ items }),
+    });
+
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    try {
+      TestBed.runInInjectionContext(() => {
+        const state = signalState({
+          items: [] as typeof items,
+          scrollY: 0,
+          hoveredId: null as number | null,
+        });
+
+        const sync = withStorageSync(state, {
+          key: 'app:ref-diff-sync',
+          storage: mem.adapter,
+          select: (s) => ({ items: s.items }),
+        });
+
+        expect(state.items()).toEqual(items);
+        TestBed.tick();
+        stringifySpy.mockClear();
+        mem.setItem.mockClear();
+
+        // First unrelated mutation after sync hydration performs zero writes and zero JSON.stringify calls
+        patchState(state, { scrollY: 120 });
+        TestBed.tick();
+        expect(mem.setItem).not.toHaveBeenCalled();
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Repeated unrelated UI mutations skip JSON.stringify and storage writes
+        for (let i = 1; i <= 25; i++) {
+          patchState(state, { scrollY: 120 + i, hoveredId: i });
+          TestBed.tick();
+        }
+        expect(mem.setItem).not.toHaveBeenCalled();
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Manual persist() still forces a write even when state is unchanged
+        expect(sync.persist()).toBe(true);
+        expect(mem.setItem).toHaveBeenCalledTimes(1);
+        expect(stringifySpy).toHaveBeenCalledTimes(1);
+
+        // clear() resets baselines so a subsequent mutation persists again
+        stringifySpy.mockClear();
+        mem.setItem.mockClear();
+        sync.clear();
+        patchState(state, { scrollY: 999 });
+        TestBed.tick();
+        expect(mem.setItem).toHaveBeenCalledTimes(1);
+        expect(stringifySpy).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  it('skips redundant writes and JSON.stringify on first unrelated mutation after async hydration', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const store = new Map<string, string>([
+      ['app:ref-diff-async', JSON.stringify({ items: [{ id: 1 }, { id: 2 }] })],
+    ]);
+    const getItem = vi.fn(async (key: string) => store.get(key) ?? null);
+    const setItem = vi.fn(async (key: string, value: string) => {
+      store.set(key, value);
+    });
+    const removeItem = vi.fn(async (key: string) => {
+      store.delete(key);
+    });
+
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    try {
+      await TestBed.runInInjectionContext(async () => {
+        const state = signalState({
+          items: [] as Array<{ id: number }>,
+          scrollY: 0,
+        });
+
+        const sync = withAsyncStorageSync(state, {
+          key: 'app:ref-diff-async',
+          storage: { getItem, setItem, removeItem },
+          select: (s) => ({ items: s.items }),
+        });
+
+        await Promise.resolve();
+        await Promise.resolve();
+        TestBed.tick();
+        expect(state.items()).toEqual([{ id: 1 }, { id: 2 }]);
+
+        stringifySpy.mockClear();
+        setItem.mockClear();
+
+        // First unrelated mutation after async hydration triggers zero writes and zero JSON.stringify calls
+        patchState(state, { scrollY: 42 });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(setItem).not.toHaveBeenCalled();
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Clear resets baselines so next update writes
+        await sync.clear();
+        patchState(state, { scrollY: 43 });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(setItem).toHaveBeenCalledTimes(1);
+        expect(stringifySpy).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  it('skips JSON.stringify completely for StateStorageTransport without customSerialize', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const store = new Map<string, unknown>([
+      ['app:transport-native', { items: [{ id: 1 }], filters: { active: true } }],
+    ]);
+    const read = vi.fn(async (key: string) => store.get(key));
+    const write = vi.fn(async (key: string, data: unknown) => {
+      store.set(key, data);
+    });
+    const del = vi.fn(async (key: string) => {
+      store.delete(key);
+    });
+    const transport: StateStorageTransport = { read, write, delete: del };
+
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    try {
+      await TestBed.runInInjectionContext(async () => {
+        const state = signalState({
+          items: [] as Array<{ id: number }>,
+          filters: { active: false },
+          scrollY: 0,
+        });
+
+        const sync = withAsyncStorageSync(state, {
+          key: 'app:transport-native',
+          storage: transport,
+          select: (s) => ({ items: s.items, filters: s.filters }),
+        });
+
+        await Promise.resolve();
+        await Promise.resolve();
+        TestBed.tick();
+        expect(state.items()).toEqual([{ id: 1 }]);
+
+        stringifySpy.mockClear();
+        write.mockClear();
+
+        // Unrelated post-hydration mutation skips write and JSON.stringify
+        patchState(state, { scrollY: 10 });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(write).not.toHaveBeenCalled();
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Selected mutation writes raw payload directly without calling JSON.stringify
+        patchState(state, { items: [{ id: 1 }, { id: 2 }] });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(write).toHaveBeenCalledWith('app:transport-native', {
+          items: [{ id: 1 }, { id: 2 }],
+          filters: { active: true },
+        });
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Subsequent unrelated mutation skips write and JSON.stringify
+        patchState(state, { scrollY: 20 });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Manual persist forces write without calling JSON.stringify
+        await expect(sync.persist()).resolves.toBe(true);
+        expect(write).toHaveBeenCalledTimes(2);
+        expect(stringifySpy).not.toHaveBeenCalled();
+
+        // Clear resets baseline so next update writes again
+        await sync.clear();
+        patchState(state, { scrollY: 30 });
+        TestBed.tick();
+        await Promise.resolve();
+        expect(write).toHaveBeenCalledTimes(3);
+        expect(stringifySpy).not.toHaveBeenCalled();
+      });
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  it('retains secondary serialized deduplication for customSerialize and reconstructed objects', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const write = vi.fn(async () => {});
+    const transport: StateStorageTransport = {
+      read: vi.fn(async () => undefined),
+      write,
+    };
+    const customSerialize = vi.fn(
+      (payload: Partial<{ timestamp: Date; count: number }>) =>
+        `ts=${payload.timestamp?.getTime() ?? 0}`,
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const state = signalState({ timestamp: new Date(1000), count: 0 });
+      withAsyncStorageSync(state, {
+        key: 'app:transport-custom-serialize',
+        storage: transport,
+        serialize: customSerialize,
+        select: (s) => ({ timestamp: s.timestamp }),
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      patchState(state, { timestamp: new Date(2000) });
+      TestBed.tick();
+      await Promise.resolve();
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith('app:transport-custom-serialize', 'ts=2000');
+
+      // New Date instance with identical serialized output is skipped by secondary serialized guard
+      patchState(state, { timestamp: new Date(2000), count: 1 });
+      TestBed.tick();
+      await Promise.resolve();
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('handles edge cases safely: cyclic objects, select errors during hydration, and failed async writes', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const onError = vi.fn();
+
+    // 1. Cyclic object in state does not overflow the stack and reports via onError
+    const mem1 = createMemoryStorage();
+    TestBed.runInInjectionContext(() => {
+      const state = signalState<{ node: Record<string, unknown> }>({ node: { id: 1 } });
+      withStorageSync(state, { key: 'app:cyclic', storage: mem1.adapter, onError });
+
+      // Seed a baseline first
+      patchState(state, { node: { id: 2 } });
+      TestBed.tick();
+      expect(mem1.setItem).toHaveBeenCalledTimes(1);
+
+      const cyclic: Record<string, unknown> = { id: 3 };
+      cyclic['self'] = cyclic;
+      patchState(state, { node: cyclic });
+      TestBed.tick();
+      expect(onError).toHaveBeenCalledWith(expect.any(TypeError), 'write');
+    });
+
+    // 2. select throwing during applyHydratedPayload does not fail hydration
+    onError.mockClear();
+    const mem2 = createMemoryStorage({ 'app:select-throw': JSON.stringify({ theme: 'dark' }) });
+    let shouldThrow = true;
+    TestBed.runInInjectionContext(() => {
+      const state = signalState({ theme: 'light', scrollY: 0 });
+      withStorageSync(state, {
+        key: 'app:select-throw',
+        storage: mem2.adapter,
+        select: (s) => {
+          if (shouldThrow) {
+            throw new Error('SelectNotReady');
+          }
+          return { theme: s.theme };
+        },
+        onError,
+      });
+
+      // Hydration still succeeded despite select throwing
+      expect(state.theme()).toBe('dark');
+      shouldThrow = false;
+
+      // Baseline was left null, so next mutation persists cleanly
+      patchState(state, { scrollY: 1 });
+      TestBed.tick();
+      expect(mem2.setItem).toHaveBeenCalledTimes(1);
+    });
+
+    // 3. Failed async write does not update lastPersistedPayload
+    onError.mockClear();
+    let failNextWrite = true;
+    const write = vi.fn(async () => {
+      if (failNextWrite) {
+        throw new Error('TransientWriteError');
+      }
+    });
+    const transport: StateStorageTransport = {
+      read: vi.fn(async () => undefined),
+      write,
+    };
+
+    await TestBed.runInInjectionContext(async () => {
+      const state = signalState({ count: 0, scrollY: 0 });
+      withAsyncStorageSync(state, {
+        key: 'app:failed-write',
+        storage: transport,
+        select: (s) => ({ count: s.count }),
+        onError,
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // First write fails
+      patchState(state, { count: 1 });
+      TestBed.tick();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(expect.any(Error), 'write');
+
+      // Because baseline was not updated on failure, next update still attempts to persist count: 1
+      failNextWrite = false;
+      patchState(state, { scrollY: 5 });
+      TestBed.tick();
+      await Promise.resolve();
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(write).toHaveBeenLastCalledWith('app:failed-write', { count: 1 });
+    });
+
+    // 4. Nested reconstructed plain objects and arrays compare equal without writing
+    const mem4 = createMemoryStorage();
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    try {
+      TestBed.runInInjectionContext(() => {
+        const state = signalState({
+          nested: { tags: ['a', 'b'] },
+          ephemeral: 0,
+        });
+        withStorageSync(state, {
+          key: 'app:nested-reconstruct',
+          storage: mem4.adapter,
+          select: (s) => ({ nested: { tags: [...s.nested.tags] } }),
+        });
+
+        patchState(state, { ephemeral: 1 });
+        TestBed.tick();
+        expect(mem4.setItem).toHaveBeenCalledTimes(1);
+
+        stringifySpy.mockClear();
+        mem4.setItem.mockClear();
+
+        patchState(state, { ephemeral: 2 });
+        TestBed.tick();
+        expect(mem4.setItem).not.toHaveBeenCalled();
+        expect(stringifySpy).not.toHaveBeenCalled();
+      });
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
 });
