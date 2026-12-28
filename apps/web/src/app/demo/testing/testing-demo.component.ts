@@ -1,6 +1,7 @@
-import { Component, computed, viewChild } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { DemoCardComponent } from '../shared/demo-card.component';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { TESTING_SNIPPETS } from './testing.snippets';
 import { TestingBrowserMocksWidgetComponent } from './widgets/testing-browser-mocks-widget.component';
@@ -47,7 +48,11 @@ import { TestingSignalAssertionsWidgetComponent } from './widgets/testing-signal
   `,
 })
 export class TestingDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
   protected readonly snippets = TESTING_SNIPPETS;
+  constructor() {
+    this.deepLink.connect({ section: 'testing' });
+  }
 
   private readonly browserMocksWidget = viewChild(TestingBrowserMocksWidgetComponent);
   private readonly signalAssertionsWidget = viewChild(TestingSignalAssertionsWidgetComponent);

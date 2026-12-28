@@ -1,4 +1,3 @@
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import { provideOpenLayers, OlMapService, type Feature } from '@angular-helpers/openlayers/core';
@@ -16,7 +15,7 @@ describe('OpenLayers DX Hardening (T1)', () => {
 
   it('withControls binds ROTATE_CONTROL_MAP_SERVICE to OlMapService', () => {
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideOpenLayers(withControls())],
+      providers: [provideOpenLayers(withControls())],
     });
 
     const mapService = TestBed.inject(OlMapService);
@@ -29,7 +28,6 @@ describe('OpenLayers DX Hardening (T1)', () => {
     expect(() => {
       TestBed.configureTestingModule({
         providers: [
-          provideZonelessChangeDetection(),
           provideOpenLayers(
             withInteractions(),
             withSelectInteraction('sel-1', { multi: true }),

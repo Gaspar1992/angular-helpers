@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 import {
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
@@ -12,17 +12,13 @@ import {
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
 
-const PACKAGES = [
-  'core',
-  'browser-web-apis',
-  'storage',
-  'security',
-  'worker-http',
-  'openlayers',
-  'testing',
-  'yjs',
-  'ai',
-];
+export function getLintPackages(rootDir) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  return {
+    apfPackages: discovered.apfSlugs,
+    hasSchematics: discovered.schematicsPackage !== null,
+  };
+}
 
 function getPackageName(specifier) {
   if (specifier.startsWith('@')) {
@@ -62,14 +58,6 @@ function collectStaticImportSpecifiers(filePath, scriptKind) {
 
   return specifiers;
 }
-
-/**
- * Temporary legacy allowlist for packages whose root FESM2022 entry point still statically
- * imports optional peers until a dedicated follow-up splits them into secondary entry points.
- */
-export const LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST = {
-  'browser-web-apis': new Set(['@angular/forms', '@angular/router']),
-};
 
 function resolveRootFesm2022Path(distDir, pkgJson) {
   const rootExport = pkgJson.exports?.['.'];
@@ -184,7 +172,6 @@ export function validatePackageDependencies(pkg, distDir) {
     ok = false;
   } else if (optionalPeers.size > 0) {
     const rootRelPath = path.relative(distDir, rootFesmPath);
-    const allowlistedOptionalPeers = LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST[pkg] ?? new Set();
     const rootOptionalImports = new Set();
 
     for (const specifier of collectStaticImportSpecifiers(rootFesmPath, ts.ScriptKind.JS)) {
@@ -198,7 +185,7 @@ export function validatePackageDependencies(pkg, distDir) {
       }
       const depName = getPackageName(specifier);
       if (depName === pkgJson.name) continue;
-      if (optionalPeers.has(depName) && !allowlistedOptionalPeers.has(depName)) {
+      if (optionalPeers.has(depName)) {
         rootOptionalImports.add(depName);
       }
     }
@@ -303,6 +290,98 @@ function validateNgUpdate(pkg, distDir) {
       );
       ok = false;
     }
+  }
+
+  return ok;
+}
+
+function collectStaticRequireSpecifiers(filePath) {
+  const code = fs.readFileSync(filePath, 'utf8');
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.JS,
+  );
+  const specifiers = new Set();
+
+  const walk = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specifiers.add(node.arguments[0].text);
+    }
+    node.forEachChild(walk);
+  };
+
+  sourceFile.forEachChild(walk);
+  return specifiers;
+}
+
+export function validateSchematicsDependencies(distDir) {
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/schematics at ${pkgJsonPath}.`);
+    return false;
+  }
+
+  let pkgJson;
+  try {
+    pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${pkgJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  const compiledFiles = [...collectFiles(distDir, '.cjs'), ...collectFiles(distDir, '.js')];
+  if (compiledFiles.length === 0) {
+    console.error(
+      `❌ No compiled .cjs/.js files found for @angular-helpers/schematics in ${distDir}.`,
+    );
+    return false;
+  }
+
+  const declaredDeps = new Set([
+    ...Object.keys(pkgJson.dependencies ?? {}),
+    ...Object.keys(pkgJson.peerDependencies ?? {}),
+  ]);
+
+  const undeclared = new Map();
+  for (const filePath of compiledFiles) {
+    const relPath = path.relative(distDir, filePath);
+    for (const specifier of collectStaticRequireSpecifiers(filePath)) {
+      if (
+        specifier.startsWith('.') ||
+        specifier.startsWith('/') ||
+        specifier.startsWith('node:') ||
+        isBuiltin(specifier)
+      ) {
+        continue;
+      }
+      const depName = getPackageName(specifier);
+      if (depName === pkgJson.name) continue;
+      if (!declaredDeps.has(depName)) {
+        if (!undeclared.has(depName)) {
+          undeclared.set(depName, new Set());
+        }
+        undeclared.get(depName).add(relPath);
+      }
+    }
+  }
+
+  let ok = true;
+  for (const [depName, files] of [...undeclared.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    console.error(
+      `❌ Undeclared external require("${depName}") in ${pkgJson.name} (required by ${[...files].sort().join(', ')}) — add it to dependencies or peerDependencies.`,
+    );
+    ok = false;
   }
 
   return ok;
@@ -435,6 +514,11 @@ function validateSchematicsPackage(distDir) {
     }
   }
 
+  // 4. Validate compiled .cjs/.js files only require declared dependencies or peerDependencies
+  if (!validateSchematicsDependencies(distDir)) {
+    ok = false;
+  }
+
   return ok;
 }
 
@@ -453,10 +537,11 @@ function main() {
     '🔎 Starting package exports, types, peer dependency, ng-update, and discovery metadata validation...',
   );
 
+  const { apfPackages, hasSchematics } = getLintPackages();
   const results = [];
   let hasError = false;
 
-  for (const pkg of PACKAGES) {
+  for (const pkg of apfPackages) {
     const distDir = path.resolve(`dist/${pkg}`);
     const metadataOk = validateMetadataAndReadme(pkg);
     if (!metadataOk) {
@@ -528,42 +613,46 @@ function main() {
   }
 
   // Also validate @angular-helpers/schematics ng-update manifest, metadata, README, and generated version manifest
-  const schematicsDistDir = path.resolve('dist/schematics');
-  const schematicsMetadataOk = validateMetadataAndReadme('schematics');
-  if (!schematicsMetadataOk) {
-    hasError = true;
-  }
-
-  if (!fs.existsSync(schematicsDistDir)) {
-    console.error(
-      `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
-    );
-    results.push({
-      pkg: 'schematics',
-      publint: 'N/A',
-      attw: 'N/A',
-      peers: 'N/A',
-      ngUpdate: 'MISSING',
-      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
-      schematics: 'MISSING',
-    });
-    hasError = true;
-  } else {
-    console.log('\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...');
-    const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
-    const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
-    if (!schematicsNgUpdateOk || !schematicsMetaOk) {
+  if (hasSchematics) {
+    const schematicsDistDir = path.resolve('dist/schematics');
+    const schematicsMetadataOk = validateMetadataAndReadme('schematics');
+    if (!schematicsMetadataOk) {
       hasError = true;
     }
-    results.push({
-      pkg: 'schematics',
-      publint: 'N/A',
-      attw: 'N/A',
-      peers: 'N/A',
-      ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
-      metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
-      schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
-    });
+
+    if (!fs.existsSync(schematicsDistDir)) {
+      console.error(
+        `❌ Dist folder missing for @angular-helpers/schematics at ${schematicsDistDir}. Run build first.`,
+      );
+      results.push({
+        pkg: 'schematics',
+        publint: 'N/A',
+        attw: 'N/A',
+        peers: 'N/A',
+        ngUpdate: 'MISSING',
+        metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+        schematics: 'MISSING',
+      });
+      hasError = true;
+    } else {
+      console.log(
+        '\n📦 Validating @angular-helpers/schematics manifest, metadata, and versions...',
+      );
+      const schematicsNgUpdateOk = validateNgUpdate('schematics', schematicsDistDir);
+      const schematicsMetaOk = validateSchematicsPackage(schematicsDistDir);
+      if (!schematicsNgUpdateOk || !schematicsMetaOk) {
+        hasError = true;
+      }
+      results.push({
+        pkg: 'schematics',
+        publint: 'N/A',
+        attw: 'N/A',
+        peers: 'N/A',
+        ngUpdate: schematicsNgUpdateOk ? 'PASS' : 'FAIL',
+        metadata: schematicsMetadataOk ? 'PASS' : 'FAIL',
+        schematics: schematicsMetaOk ? 'PASS' : 'FAIL',
+      });
+    }
   }
 
   // Validate root README.md <-> README.es.md parity
@@ -607,6 +696,6 @@ function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   main();
 }

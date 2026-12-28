@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import {
@@ -56,6 +57,16 @@ import {
   `,
 })
 export class SchematicsDemoComponent {
+  private readonly deepLink = inject(DemoDeepLinkService);
+
+  constructor() {
+    this.deepLink.connect({
+      section: 'schematics',
+      validTabs: this.schematicTabs.map((t) => t.id),
+      onTabSelect: (tab) => this.selectSchematic(tab as SchematicKind),
+    });
+  }
+
   protected readonly schematicTabs: ReadonlyArray<{ id: SchematicKind; label: string }> = [
     { id: 'ng-add', label: 'ng-add' },
     { id: 'api-service', label: 'api-service' },

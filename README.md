@@ -116,15 +116,12 @@ angular-helpers/
 | `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                           |
 | `pnpm nx serve web`        | Start local docs & demo dev server                                           |
 | `pnpm format:check`        | Verify formatting with `oxfmt`                                               |
-| `pnpm validate:social`     | Validate bilingual LinkedIn drafts, README snippets, and stable API rules    |
 
 ---
 
 ## Internal Documentation & Releases
 
 - 📚 **[Internal Docs Index](docs/README.md)** — SSR/SSG architecture, worker deployment, and SDDs.
-- 🌐 **[Bilingual LinkedIn Content Bank](docs/social/linkedin/README.md)** — Verified English & Spanish technical drafts for all 9 published packages.
-- ✅ **[Release Content Checklist](docs/social/linkedin/release-checklist.md)** — Maintainer checklist for publishing release education content.
 - 📝 **[Changelog](CHANGELOG.md)** — Recent `22.x` releases and DX/UX modernization history.
 - 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** & **[RSS Feed](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Release deep dives and Angular 22+ architecture notes.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — LLM-friendly full documentation index.
