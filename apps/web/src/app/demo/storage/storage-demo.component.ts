@@ -233,7 +233,6 @@ export class StorageDemoComponent implements OnDestroy {
       void this.readDirectEntries();
 
       this.updateScrollCues();
-      this.scrollActiveTabIntoView();
       const tabListEl = this.tabListRef()?.nativeElement;
       if (tabListEl && typeof ResizeObserver !== 'undefined') {
         const observer = new ResizeObserver(() => this.updateScrollCues());
