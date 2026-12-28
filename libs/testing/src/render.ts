@@ -15,60 +15,10 @@ import {
 } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { waitFor, type WaitForOptions } from './wait-for';
-
-export interface ByRoleOptions {
-  name?: string | RegExp;
-}
-
-const IMPLICIT_ROLE_SELECTORS: Record<string, string> = {
-  button:
-    'button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]',
-  link: 'a[href], [role="link"]',
-  textbox:
-    'input:not([type]), input[type="text"], input[type="email"], input[type="search"], input[type="tel"], input[type="url"], textarea, [role="textbox"]',
-  checkbox: 'input[type="checkbox"], [role="checkbox"]',
-  heading: 'h1, h2, h3, h4, h5, h6, [role="heading"]',
-  listitem: 'li, [role="listitem"]',
-  list: 'ul, ol, [role="list"]',
-  option: 'option, [role="option"]',
-  radio: 'input[type="radio"], [role="radio"]',
-  combobox: 'select:not([multiple]), [role="combobox"]',
-  dialog: 'dialog, [role="dialog"]',
-  alert: '[role="alert"]',
-  img: 'img, [role="img"]',
-};
-
-function escapeCssIdentifier(value: string): string {
-  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-    ? CSS.escape(value)
-    : value.replace(/([^\w-])/g, '\\$1');
-}
-
-function getAccessibleNameCandidate(el: HTMLElement): string | null {
-  const ariaLabel = el.getAttribute('aria-label');
-  if (ariaLabel !== null) {
-    return ariaLabel;
-  }
-  if (el.tagName === 'IMG') {
-    return el.getAttribute('alt');
-  }
-  if (
-    el.tagName === 'INPUT' &&
-    ['button', 'submit', 'reset'].includes((el as HTMLInputElement).type)
-  ) {
-    return (el as HTMLInputElement).value;
-  }
-  return el.textContent;
-}
-
-function matchesExactOrRegExp(
-  content: string | null | undefined,
-  matcher: string | RegExp,
-): boolean {
-  const normalized = (content ?? '').trim();
-  return typeof matcher === 'string' ? normalized === matcher : matcher.test(normalized);
-}
+import { prettyDOM } from './pretty-dom';
+import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
+import { createUserEvent, type UserEvent } from './user-event';
+import { type WaitForOptions } from './wait-for';
 
 export type UnwrapSignalInput<V> =
   V extends InputSignalWithTransform<infer _T, infer TTransform>
@@ -104,11 +54,6 @@ export interface RenderOptions<T> {
   hostProperties?: Record<string, unknown>;
   detectInitialChanges?: boolean;
   template?: string;
-}
-
-function matchesText(content: string | null | undefined, matcher: string | RegExp): boolean {
-  const normalized = (content ?? '').trim();
-  return typeof matcher === 'string' ? normalized.includes(matcher) : matcher.test(normalized);
 }
 
 const HOST_INPUTS_SIGNAL = '__ahRenderInputs__';
@@ -213,14 +158,22 @@ function bindUnboundTemplateInputs(
   return updatedTemplate;
 }
 
-export class RenderResult<T> {
+export class RenderResult<T> implements BoundQueries {
+  readonly user: UserEvent;
+  private readonly queries: BoundQueries;
   constructor(
     public fixture: ComponentFixture<unknown>,
     public component: T,
     private readonly updateInputs?: (inputs: ComponentInputs<T>) => void,
   ) {
+    this.queries = createQueries(this.fixture.nativeElement as Element, () => {
+      this.fixture.detectChanges();
+    });
+    this.user = createUserEvent(this.fixture);
+
     this.query = this.query.bind(this);
     this.queryAll = this.queryAll.bind(this);
+    this.debug = this.debug.bind(this);
 
     this.getByText = this.getByText.bind(this);
     this.queryByText = this.queryByText.bind(this);
@@ -271,92 +224,56 @@ export class RenderResult<T> {
     return this.fixture.nativeElement.querySelectorAll(selector);
   }
 
+  debug(element?: Element | Document | Array<Element | Document> | null, maxLength?: number): void {
+    const output = Array.isArray(element)
+      ? element.map((el) => prettyDOM(el, maxLength)).join('\n\n')
+      : prettyDOM(element ?? (this.fixture.nativeElement as Element), maxLength);
+    // oxlint-disable-next-line no-console
+    console.log(output);
+  }
+
   // --- Text queries ---
 
   queryAllByText(text: string | RegExp): HTMLElement[] {
-    const root = this.fixture.nativeElement as HTMLElement;
-    const all = Array.from(root.querySelectorAll<HTMLElement>('*'));
-    return all.filter((el) => {
-      if (el.children.length > 0) {
-        const directText = Array.from(el.childNodes)
-          .filter((n) => n.nodeType === Node.TEXT_NODE)
-          .map((n) => n.textContent ?? '')
-          .join(' ');
-        return matchesText(directText, text);
-      }
-      return matchesText(el.textContent, text);
-    });
+    return this.queries.queryAllByText(text);
   }
 
   queryByText(text: string | RegExp): HTMLElement | null {
-    return this.queryAllByText(text)[0] ?? null;
+    return this.queries.queryByText(text);
   }
 
   getByText(text: string | RegExp): HTMLElement {
-    const match = this.queryByText(text);
-    if (!match) {
-      throw new Error(`Unable to find element with text: ${String(text)}`);
-    }
-    return match;
+    return this.queries.getByText(text);
   }
 
   getAllByText(text: string | RegExp): HTMLElement[] {
-    const matches = this.queryAllByText(text);
-    if (matches.length === 0) {
-      throw new Error(`Unable to find any elements with text: ${String(text)}`);
-    }
-    return matches;
+    return this.queries.getAllByText(text);
   }
 
   findByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getByText(text);
-    }, options);
+    return this.queries.findByText(text, options);
   }
 
   findAllByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getAllByText(text);
-    }, options);
+    return this.queries.findAllByText(text, options);
   }
 
   // --- Role queries ---
 
   queryAllByRole(role: string, options?: ByRoleOptions): HTMLElement[] {
-    const root = this.fixture.nativeElement as HTMLElement;
-    const selector = IMPLICIT_ROLE_SELECTORS[role] ?? `[role="${escapeCssIdentifier(role)}"]`;
-    const candidates = Array.from(root.querySelectorAll<HTMLElement>(selector));
-    if (options?.name !== undefined) {
-      const targetName = options.name;
-      return candidates.filter((el) => matchesText(getAccessibleNameCandidate(el), targetName));
-    }
-    return candidates;
+    return this.queries.queryAllByRole(role, options);
   }
 
   queryByRole(role: string, options?: ByRoleOptions): HTMLElement | null {
-    return this.queryAllByRole(role, options)[0] ?? null;
+    return this.queries.queryByRole(role, options);
   }
 
   getByRole(role: string, options?: ByRoleOptions): HTMLElement {
-    const match = this.queryByRole(role, options);
-    if (!match) {
-      throw new Error(
-        `Unable to find element with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
-      );
-    }
-    return match;
+    return this.queries.getByRole(role, options);
   }
 
   getAllByRole(role: string, options?: ByRoleOptions): HTMLElement[] {
-    const matches = this.queryAllByRole(role, options);
-    if (matches.length === 0) {
-      throw new Error(
-        `Unable to find any elements with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
-      );
-    }
-    return matches;
+    return this.queries.getAllByRole(role, options);
   }
 
   findByRole(
@@ -364,10 +281,7 @@ export class RenderResult<T> {
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getByRole(role, options);
-    }, waitForOptions);
+    return this.queries.findByRole(role, options, waitForOptions);
   }
 
   findAllByRole(
@@ -375,165 +289,88 @@ export class RenderResult<T> {
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement[]> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getAllByRole(role, options);
-    }, waitForOptions);
+    return this.queries.findAllByRole(role, options, waitForOptions);
   }
 
   // --- LabelText queries ---
 
   queryAllByLabelText(text: string | RegExp): HTMLElement[] {
-    const root = this.fixture.nativeElement as HTMLElement;
-    const matches = new Set<HTMLElement>();
-
-    for (const el of Array.from(root.querySelectorAll<HTMLElement>('[aria-label]'))) {
-      if (matchesText(el.getAttribute('aria-label'), text)) {
-        matches.add(el);
-      }
-    }
-
-    const labels = Array.from(root.querySelectorAll<HTMLLabelElement>('label'));
-    for (const label of labels) {
-      if (!matchesText(label.textContent, text)) continue;
-      if (label.htmlFor) {
-        const escapedId = escapeCssIdentifier(label.htmlFor);
-        const target = root.querySelector<HTMLElement>(`#${escapedId}`);
-        if (target) {
-          matches.add(target);
-          continue;
-        }
-      }
-      const nested = label.querySelector<HTMLElement>('input, textarea, select');
-      if (nested) {
-        matches.add(nested);
-      }
-    }
-
-    return Array.from(matches);
+    return this.queries.queryAllByLabelText(text);
   }
 
   queryByLabelText(text: string | RegExp): HTMLElement | null {
-    return this.queryAllByLabelText(text)[0] ?? null;
+    return this.queries.queryByLabelText(text);
   }
 
   getByLabelText(text: string | RegExp): HTMLElement {
-    const match = this.queryByLabelText(text);
-    if (!match) {
-      throw new Error(`Unable to find form control with label: ${String(text)}`);
-    }
-    return match;
+    return this.queries.getByLabelText(text);
   }
 
   getAllByLabelText(text: string | RegExp): HTMLElement[] {
-    const matches = this.queryAllByLabelText(text);
-    if (matches.length === 0) {
-      throw new Error(`Unable to find any form controls with label: ${String(text)}`);
-    }
-    return matches;
+    return this.queries.getAllByLabelText(text);
   }
 
   findByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getByLabelText(text);
-    }, options);
+    return this.queries.findByLabelText(text, options);
   }
 
   findAllByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getAllByLabelText(text);
-    }, options);
+    return this.queries.findAllByLabelText(text, options);
   }
 
   // --- TestId queries ---
 
   queryAllByTestId(testId: string | RegExp): HTMLElement[] {
-    const root = this.fixture.nativeElement as HTMLElement;
-    return Array.from(root.querySelectorAll<HTMLElement>('[data-testid]')).filter((el) =>
-      matchesExactOrRegExp(el.getAttribute('data-testid'), testId),
-    );
+    return this.queries.queryAllByTestId(testId);
   }
 
   queryByTestId(testId: string | RegExp): HTMLElement | null {
-    return this.queryAllByTestId(testId)[0] ?? null;
+    return this.queries.queryByTestId(testId);
   }
 
   getByTestId(testId: string | RegExp): HTMLElement {
-    const match = this.queryByTestId(testId);
-    if (!match) {
-      throw new Error(`Unable to find element with data-testid: ${String(testId)}`);
-    }
-    return match;
+    return this.queries.getByTestId(testId);
   }
 
   getAllByTestId(testId: string | RegExp): HTMLElement[] {
-    const matches = this.queryAllByTestId(testId);
-    if (matches.length === 0) {
-      throw new Error(`Unable to find any elements with data-testid: ${String(testId)}`);
-    }
-    return matches;
+    return this.queries.getAllByTestId(testId);
   }
 
   findByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getByTestId(testId);
-    }, options);
+    return this.queries.findByTestId(testId, options);
   }
 
   findAllByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getAllByTestId(testId);
-    }, options);
+    return this.queries.findAllByTestId(testId, options);
   }
 
   // --- PlaceholderText queries ---
 
   queryAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    const root = this.fixture.nativeElement as HTMLElement;
-    return Array.from(root.querySelectorAll<HTMLElement>('[placeholder]')).filter((el) =>
-      matchesText(el.getAttribute('placeholder'), text),
-    );
+    return this.queries.queryAllByPlaceholderText(text);
   }
 
   queryByPlaceholderText(text: string | RegExp): HTMLElement | null {
-    return this.queryAllByPlaceholderText(text)[0] ?? null;
+    return this.queries.queryByPlaceholderText(text);
   }
 
   getByPlaceholderText(text: string | RegExp): HTMLElement {
-    const match = this.queryByPlaceholderText(text);
-    if (!match) {
-      throw new Error(`Unable to find element with placeholder text: ${String(text)}`);
-    }
-    return match;
+    return this.queries.getByPlaceholderText(text);
   }
 
   getAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    const matches = this.queryAllByPlaceholderText(text);
-    if (matches.length === 0) {
-      throw new Error(`Unable to find any elements with placeholder text: ${String(text)}`);
-    }
-    return matches;
+    return this.queries.getAllByPlaceholderText(text);
   }
 
   findByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getByPlaceholderText(text);
-    }, options);
+    return this.queries.findByPlaceholderText(text, options);
   }
 
   findAllByPlaceholderText(
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> {
-    return waitFor(() => {
-      this.fixture.detectChanges();
-      return this.getAllByPlaceholderText(text);
-    }, options);
+    return this.queries.findAllByPlaceholderText(text, options);
   }
 
   async rerender(inputs: ComponentInputs<T>): Promise<void> {
