@@ -104,7 +104,7 @@ describe('DialogFocusTrapDirective', () => {
     @Component({
       imports: [DialogFocusTrapDirective],
       template: `
-        <div role="dialog" [appDialogFocusTrap]="active()" [inertSelector]="selector()">
+        <div role="dialog" [appDialogFocusTrap]="active()">
           <button type="button" hidden>Hidden attr</button>
           <div inert><button type="button">Inert child</button></div>
           <button type="button" style="display: none">Display none</button>
@@ -114,7 +114,6 @@ describe('DialogFocusTrapDirective', () => {
     })
     class EmptyDialogHostComponent {
       readonly active = signal(true);
-      readonly selector = signal('');
     }
 
     const fixture = TestBed.createComponent(EmptyDialogHostComponent);

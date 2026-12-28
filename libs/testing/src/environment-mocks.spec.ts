@@ -329,38 +329,47 @@ describe('Headless Environment Mocks', () => {
   });
 
   describe('mockCanvas2D', () => {
-    it('mocks HTMLCanvasElement.prototype.getContext with 2D context methods', () => {
-      mockCanvas2D();
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d')!;
-      expect(ctx).toBeDefined();
+    it('mocks HTMLCanvasElement.prototype.getContext with 2D context methods and restores on cleanup', () => {
+      const originalGetContext = HTMLCanvasElement.prototype.getContext;
+      const cleanup = mockCanvas2D();
+      expect(HTMLCanvasElement.prototype.getContext).not.toBe(originalGetContext);
 
-      ctx.createLinearGradient(0, 0, 10, 10).addColorStop(0, 'red');
-      ctx.createRadialGradient(0, 0, 1, 0, 0, 10).addColorStop(1, 'blue');
-      ctx.fillRect(0, 0, 10, 10);
-      ctx.clearRect(0, 0, 10, 10);
-      expect(ctx.getImageData(0, 0, 1, 1).data).toBeInstanceOf(Uint8ClampedArray);
-      ctx.putImageData({ data: new Uint8ClampedArray(4) } as ImageData, 0, 0);
-      expect(ctx.createImageData(1, 1).data).toBeInstanceOf(Uint8ClampedArray);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(canvas, 0, 0);
-      ctx.save();
-      ctx.fillText('hello', 0, 0);
-      ctx.restore();
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(10, 10);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.translate(1, 1);
-      ctx.scale(1, 1);
-      ctx.rotate(0);
-      ctx.arc(0, 0, 5, 0, Math.PI);
-      ctx.fill();
-      expect(ctx.measureText('test')).toEqual({ width: 0 });
-      ctx.transform(1, 0, 0, 1, 0, 0);
-      ctx.rect(0, 0, 10, 10);
-      ctx.clip();
+      try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d')!;
+        expect(ctx).toBeDefined();
+
+        ctx.createLinearGradient(0, 0, 10, 10).addColorStop(0, 'red');
+        ctx.createRadialGradient(0, 0, 1, 0, 0, 10).addColorStop(1, 'blue');
+        ctx.fillRect(0, 0, 10, 10);
+        ctx.clearRect(0, 0, 10, 10);
+        expect(ctx.getImageData(0, 0, 1, 1).data).toBeInstanceOf(Uint8ClampedArray);
+        ctx.putImageData({ data: new Uint8ClampedArray(4) } as ImageData, 0, 0);
+        expect(ctx.createImageData(1, 1).data).toBeInstanceOf(Uint8ClampedArray);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(canvas, 0, 0);
+        ctx.save();
+        ctx.fillText('hello', 0, 0);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(10, 10);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.translate(1, 1);
+        ctx.scale(1, 1);
+        ctx.rotate(0);
+        ctx.arc(0, 0, 5, 0, Math.PI);
+        ctx.fill();
+        expect(ctx.measureText('test')).toEqual({ width: 0 });
+        ctx.transform(1, 0, 0, 1, 0, 0);
+        ctx.rect(0, 0, 10, 10);
+        ctx.clip();
+      } finally {
+        cleanup();
+      }
+
+      expect(HTMLCanvasElement.prototype.getContext).toBe(originalGetContext);
     });
   });
 
@@ -446,13 +455,16 @@ describe('Headless Environment Mocks', () => {
   });
 
   describe('setupHeadlessBrowserMocks', () => {
-    it('installs all mocks and returns cleanup function', () => {
+    it('installs all mocks and returns cleanup function that restores canvas prototype', () => {
+      const originalGetContext = HTMLCanvasElement.prototype.getContext;
       const cleanup = setupHeadlessBrowserMocks();
       expect(globalThis.ResizeObserver).toBeDefined();
       expect(globalThis.IntersectionObserver).toBeDefined();
       expect(globalThis.BroadcastChannel).toBeDefined();
       expect(globalThis.crypto.subtle).toBeDefined();
+      expect(HTMLCanvasElement.prototype.getContext).not.toBe(originalGetContext);
       cleanup();
+      expect(HTMLCanvasElement.prototype.getContext).toBe(originalGetContext);
     });
 
     it('respects disabled and opt-in observer options in setupHeadlessBrowserMocks', () => {

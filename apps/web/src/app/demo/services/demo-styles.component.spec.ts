@@ -1,15 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative, resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { DemoLayoutComponent } from '../demo-layout/demo-layout.component';
 import { DemoStylesComponent } from './demo-styles.component';
 
-const SERVICES_DIR = dirname(fileURLToPath(import.meta.url));
-const DEMO_ROOT = resolve(SERVICES_DIR, '..');
-const STYLES_CSS_PATH = join(SERVICES_DIR, 'demo.styles.css');
+const DEMO_ROOT = resolve(import.meta.dirname, '..');
+const STYLES_CSS_PATH = join(import.meta.dirname, 'demo.styles.css');
 
 function collectTsFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -36,6 +34,32 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
     const css = readFileSync(STYLES_CSS_PATH, 'utf8');
     expect(css).toContain('.demo-surface {');
     expect(css).not.toContain(':host');
+  });
+
+  it('layers .demo-surface rules and defines semantic .btn-outline styles', () => {
+    const css = readFileSync(STYLES_CSS_PATH, 'utf8');
+
+    expect(css).toMatch(/@layer\s+utilities\s*\{[\s\S]*@layer\s+daisyui,\s*demo-surface;/);
+    expect(css).toMatch(/@layer\s+demo-surface\s*\{[\s\S]*\.demo-surface\s*\{/);
+    expect(css).not.toContain('!important');
+
+    const outlineBlock = css.match(/\.btn-outline\s*\{[^}]*\}/);
+    expect(outlineBlock).not.toBeNull();
+    expect(outlineBlock?.[0]).toContain('background-color: transparent;');
+    expect(outlineBlock?.[0]).toContain('color: var(--ah-text-main);');
+    expect(outlineBlock?.[0]).toContain('border: 1px solid var(--ah-border-control);');
+
+    const outlineHoverBlock = css.match(/\.btn-outline:hover:not\(:disabled\)\s*\{[^}]*\}/);
+    expect(outlineHoverBlock).not.toBeNull();
+    expect(outlineHoverBlock?.[0]).toContain('background-color: var(--ah-surface-control);');
+    expect(outlineHoverBlock?.[0]).toContain('border-color: var(--ah-primary);');
+
+    const forcedColorsBlock = css.match(
+      /@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*?\n\s*\}\s*\n/,
+    );
+    expect(forcedColorsBlock).not.toBeNull();
+    expect(forcedColorsBlock?.[0]).toContain('.btn-outline');
+    expect(forcedColorsBlock?.[0]).toContain('border: 1px solid CanvasText;');
   });
 
   it('renders DemoStylesComponent once inside DemoLayoutComponent', () => {
@@ -76,6 +100,8 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
       /\.control-group\s*\{[^}]*\}/,
       /\.btn-secondary\s*\{[^}]*\}/,
       /\.btn-secondary:hover:not\(:disabled\)\s*\{[^}]*\}/,
+      /\.btn-outline\s*\{[^}]*\}/,
+      /\.btn-outline:hover:not\(:disabled\)\s*\{[^}]*\}/,
       /\.kv-row\s*\{[^}]*\}/,
       /\.segmented\s*\{[^}]*\}/,
       /\.segmented \.btn:hover\s*\{[^}]*\}/,

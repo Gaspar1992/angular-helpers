@@ -9,6 +9,11 @@ export type StorageSerializerOption<T = any> =
   | (string & {})
   | StorageSerializer<T>;
 
+export type StorageMigrateFn<T = any> = (
+  persistedValue: unknown,
+  persistedVersion: number,
+) => T | Promise<T>;
+
 export interface StorageSignalOptions<T = any> {
   storageType?: 'local' | 'session' | 'indexeddb' | 'cacheapi' | 'memory';
   serializer?: StorageSerializerOption<T>;
@@ -22,4 +27,7 @@ export interface StorageSignalOptions<T = any> {
   cacheName?: string; // Only for cacheapi
   crossTabSync?: boolean;
   validator?: (data: unknown) => data is T;
+  ttl?: number;
+  version?: number;
+  migrate?: StorageMigrateFn<T>;
 }

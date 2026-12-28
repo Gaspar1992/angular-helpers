@@ -13,6 +13,10 @@ describe('SiteFooterComponent', () => {
     const fixture = TestBed.createComponent(SiteFooterComponent);
     fixture.detectChanges();
 
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer?.getAttribute('lang')).toBe('en');
+
     const nav = (fixture.nativeElement as HTMLElement).querySelector(
       'nav[aria-label="Footer navigation"]',
     );
@@ -36,6 +40,7 @@ describe('SiteFooterComponent', () => {
     const esLink = links.find((a) => a.textContent?.trim() === 'Español');
     expect(esLink?.getAttribute('href')).toBe('/es');
     expect(esLink?.getAttribute('hreflang')).toBe('es');
+    expect(esLink?.getAttribute('lang')).toBe('es');
 
     const readmeEsLink = links.find((a) => a.textContent?.includes('README.es.md'));
     expect(readmeEsLink?.getAttribute('href')).toBe(
@@ -62,7 +67,51 @@ describe('SiteFooterComponent', () => {
     for (const link of links) {
       expect(link.className).toContain('min-h-11');
       expect(link.className).toContain('min-w-11');
+      expect(link.className).toContain('px-2');
+      expect(link.className).toContain('whitespace-nowrap');
       expect(link.className).toContain('focus-visible:outline-primary');
     }
+  });
+
+  it('guards brand, license, and navigation layout against desktop wrapping', () => {
+    TestBed.configureTestingModule({
+      imports: [SiteFooterComponent],
+      providers: [provideRouter([])],
+    });
+
+    const fixture = TestBed.createComponent(SiteFooterComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const footer = host.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer!.classList.contains('px-6')).toBe(false);
+
+    const container = footer!.querySelector<HTMLDivElement>('.max-width-container');
+    expect(container).not.toBeNull();
+    expect(container!.classList.contains('xl:flex-row')).toBe(true);
+    expect(container!.classList.contains('xl:justify-between')).toBe(true);
+    expect(container!.classList.contains('xl:text-left')).toBe(true);
+    expect(container!.classList.contains('sm:flex-row')).toBe(false);
+
+    const brandWrapper = container!.firstElementChild as HTMLElement | null;
+    expect(brandWrapper).not.toBeNull();
+    expect(brandWrapper!.classList.contains('shrink-0')).toBe(true);
+    expect(brandWrapper!.classList.contains('whitespace-nowrap')).toBe(true);
+
+    const brandIcon = brandWrapper!.querySelector('img');
+    expect(brandIcon).not.toBeNull();
+    expect(brandIcon!.classList.contains('shrink-0')).toBe(true);
+
+    const nav = container!.querySelector('nav[aria-label="Footer navigation"]');
+    expect(nav).not.toBeNull();
+    expect(nav!.classList.contains('xl:gap-x-4')).toBe(true);
+    expect(nav!.classList.contains('sm:gap-x-6')).toBe(false);
+
+    const license = container!.querySelector('p');
+    expect(license).not.toBeNull();
+    expect(license!.textContent?.trim()).toBe('MIT License');
+    expect(license!.classList.contains('shrink-0')).toBe(true);
+    expect(license!.classList.contains('whitespace-nowrap')).toBe(true);
   });
 });

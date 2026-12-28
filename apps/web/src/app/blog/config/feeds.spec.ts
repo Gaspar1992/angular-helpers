@@ -94,9 +94,31 @@ describe('generate-feeds.mjs', () => {
 
     const xml = feeds.generateSitemapXml(BLOG_POSTS, docsRoutes, demoRoutes);
 
-    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml).toContain(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    );
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/es</loc>');
+
+    const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    const rootBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://gaspar1992.github.io/angular-helpers/</loc>'),
+    );
+    const esBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://gaspar1992.github.io/angular-helpers/es</loc>'),
+    );
+    for (const block of [rootBlock, esBlock]) {
+      expect(block).toBeDefined();
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/" />',
+      );
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es" />',
+      );
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/" />',
+      );
+    }
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs</loc>');
     expect(xml).toContain(
       '<loc>https://gaspar1992.github.io/angular-helpers/docs/getting-started</loc>',

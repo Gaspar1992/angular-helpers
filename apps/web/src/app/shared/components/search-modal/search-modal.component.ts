@@ -57,6 +57,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
       @let results = filteredResults();
       @let hasQuery = search.query().trim().length > 0;
       <div
+        lang="en"
         class="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto px-4 py-4 sm:py-[8vh]"
         (click)="onBackdropClick($event)"
         (keydown.escape)="close()"

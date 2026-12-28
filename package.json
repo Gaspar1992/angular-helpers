@@ -19,6 +19,7 @@
     "lint": "oxlint --deny-warnings . && nx run-many -t lint && pnpm run lint:tokens",
     "lint:tokens": "node scripts/lint-design-tokens.mjs",
     "lint:packages": "node scripts/lint-packages.mjs",
+    "audit:deps": "pnpm audit --audit-level=high",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "generate:package": "nx generate ./tools/generators/collection.json:create-package",
@@ -27,9 +28,7 @@
     "verify:workers": "node scripts/verify-workers.mjs",
     "verify:css": "node scripts/verify-css-bundle.mjs",
     "verify:snippets": "tsx scripts/verify-snippets.ts",
-    "verify:linkedin": "tsx scripts/verify-linkedin-integration.ts",
-    "validate:social": "node scripts/validate-linkedin-content.mjs --require-all-packages",
-    "test:social": "node --test scripts/validate-linkedin-content.test.mjs",
+    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs",
     "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",
@@ -52,7 +51,7 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": ">=24.15.0",
+      "version": "24.21.0",
       "onFail": "download"
     }
   },

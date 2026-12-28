@@ -36,7 +36,7 @@ export function ngAdd(options: Schema = {}): Rule {
         '  1. Inject signal primitives (e.g. injectGeolocation, injectClipboard, injectBattery) in components',
       );
       context.logger.info(
-        '  2. Pass specific service providers to provideBrowserWebApis({ services: [...] }) as needed',
+        '  2. Pass with*() feature functions to provideBrowserWebApis(...) as needed (e.g. withCamera(), withGeolocation())',
       );
 
       return tree;

@@ -1,13 +1,18 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { Observable, Subscription, tap } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import {
   WebSerialService,
   type SerialPort,
   type SerialOptions,
   type SerialPortRequestOptions,
 } from '../services/web-serial.service';
+import {
+  createHardwareActionRunner,
+  normalizeHardwareError,
+  tapHardwareStream,
+} from '../utils/hardware-primitive.util';
 
 export interface SerialRef {
   readonly isSupported: Signal<boolean>;
@@ -61,53 +66,36 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
       });
     }
 
-    const requestPort = async (options?: SerialPortRequestOptions): Promise<SerialPort | null> => {
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Serial API is not supported in this environment'));
-        return null;
-      }
+    const actionRunner = createHardwareActionRunner({
+      isSupported: supported,
+      isDisposed: () => disposed,
+      errorSignal,
+      unsupportedMessage: 'Web Serial API is not supported in this environment',
+    });
 
-      errorSignal.set(null);
-      try {
+    const requestPort = (options?: SerialPortRequestOptions): Promise<SerialPort | null> =>
+      actionRunner.run(async () => {
         const selectedPort = await service.requestPort(options);
         currentPort.set(selectedPort);
         activePort = selectedPort;
         return selectedPort;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
+      }, null);
 
-    const open = async (options: SerialOptions, targetPort?: SerialPort): Promise<boolean> => {
-      const p = targetPort ?? currentPort();
-      if (!p) {
-        const err = new Error('No SerialPort available to open');
-        errorSignal.set(err);
-        return false;
-      }
-
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Serial API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
-        if (p !== activePort) {
-          currentPort.set(p);
-          activePort = p;
-        }
-        await service.openPort(p, options);
-        isPortOpen.set(true);
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
+    const open = (options: SerialOptions, targetPort?: SerialPort): Promise<boolean> =>
+      actionRunner.runWithResource(
+        targetPort ?? currentPort(),
+        'No SerialPort available to open',
+        async (p) => {
+          if (p !== activePort) {
+            currentPort.set(p);
+            activePort = p;
+          }
+          await service.openPort(p, options);
+          isPortOpen.set(true);
+          return true;
+        },
+        false,
+      );
 
     const close = async (): Promise<void> => {
       if (activeSubscription) {
@@ -120,61 +108,34 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
         try {
           await service.closePort(p);
         } catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          errorSignal.set(error);
+          errorSignal.set(normalizeHardwareError(err));
         }
       }
       isPortOpen.set(false);
     };
 
-    const write = async (data: BufferSource | Uint8Array | string): Promise<boolean> => {
-      const p = currentPort();
-      if (!p) {
-        const err = new Error('No SerialPort available to write');
-        errorSignal.set(err);
-        return false;
-      }
-
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Serial API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
-        await service.write(p, data);
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
+    const write = (data: BufferSource | Uint8Array | string): Promise<boolean> =>
+      actionRunner.runWithResource(
+        currentPort(),
+        'No SerialPort available to write',
+        async (p) => {
+          await service.write(p, data);
+          return true;
+        },
+        false,
+      );
 
     const readStream = (targetPort?: SerialPort): Observable<Uint8Array> => {
       const p = targetPort ?? currentPort();
       if (!p) {
-        const stream = service.read({ readable: null } as unknown as SerialPort);
-        return stream;
+        return service.read({ readable: null } as unknown as SerialPort);
       }
 
-      const stream$ = service.read(p).pipe(
-        tap({
-          next: (chunk) => {
-            if (!disposed) {
-              latestData.set(chunk);
-            }
-          },
-          error: (err) => {
-            if (!disposed) {
-              const error = err instanceof Error ? err : new Error(String(err));
-              errorSignal.set(error);
-            }
-          },
-        }),
-      );
-
-      return stream$;
+      return tapHardwareStream(service.read(p), {
+        isDisposed: () => disposed,
+        valueSignal: latestData,
+        errorSignal,
+      });
     };
 
     return {

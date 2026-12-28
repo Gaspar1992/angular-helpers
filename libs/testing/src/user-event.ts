@@ -1,0 +1,584 @@
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+
+export interface UserEventTabOptions {
+  shift?: boolean;
+  focusTrap?: Element;
+}
+
+export interface UserEvent {
+  click(target: HTMLElement): Promise<void>;
+  dblClick(target: HTMLElement): Promise<void>;
+  type(target: HTMLElement, text: string): Promise<void>;
+  clear(target: HTMLElement): Promise<void>;
+  selectOptions(
+    target: HTMLElement,
+    values: string | HTMLElement | Array<string | HTMLElement>,
+  ): Promise<void>;
+  deselectOptions(
+    target: HTMLElement,
+    values: string | HTMLElement | Array<string | HTMLElement>,
+  ): Promise<void>;
+  keyboard(text: string): Promise<void>;
+  tab(options?: UserEventTabOptions): Promise<void>;
+  hover(target: HTMLElement): Promise<void>;
+  unhover(target: HTMLElement): Promise<void>;
+  upload(target: HTMLElement, fileOrFiles: File | File[]): Promise<void>;
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), details > summary';
+
+interface KeyDescriptor {
+  key: string;
+  code: string;
+}
+
+const SPECIAL_KEYS: Record<string, KeyDescriptor> = {
+  Enter: { key: 'Enter', code: 'Enter' },
+  Escape: { key: 'Escape', code: 'Escape' },
+  Esc: { key: 'Escape', code: 'Escape' },
+  Tab: { key: 'Tab', code: 'Tab' },
+  Backspace: { key: 'Backspace', code: 'Backspace' },
+  Delete: { key: 'Delete', code: 'Delete' },
+  Space: { key: ' ', code: 'Space' },
+  ' ': { key: ' ', code: 'Space' },
+  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp' },
+  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown' },
+  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft' },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight' },
+  Home: { key: 'Home', code: 'Home' },
+  End: { key: 'End', code: 'End' },
+};
+
+function syncChangeDetection(fixture?: ComponentFixture<unknown>): void {
+  if (fixture) {
+    fixture.detectChanges();
+    return;
+  }
+  try {
+    TestBed.tick();
+  } catch {
+    // Allow standalone DOM usage outside an active TestBed.
+  }
+}
+
+function isDisabledControl(el: Element): boolean {
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') {
+    return true;
+  }
+  if ('disabled' in el && Boolean((el as HTMLButtonElement).disabled)) {
+    return true;
+  }
+  const disabledFieldset = el.closest('fieldset[disabled]');
+  if (disabledFieldset) {
+    const firstLegend = disabledFieldset.querySelector(':scope > legend');
+    if (!firstLegend || !firstLegend.contains(el)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isHiddenForTab(el: HTMLElement): boolean {
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (current.hasAttribute('hidden')) {
+      return true;
+    }
+    const computed = current.ownerDocument?.defaultView?.getComputedStyle?.(current);
+    const display = current.style.display || computed?.display;
+    const visibility = current.style.visibility || computed?.visibility;
+    if (display === 'none' || visibility === 'hidden') {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
+function createPointerOrMouseEvent(type: string, init: MouseEventInit = {}): Event {
+  const eventInit: MouseEventInit = { bubbles: true, cancelable: true, ...init };
+  if (type.startsWith('pointer') && typeof PointerEvent === 'function') {
+    return new PointerEvent(type, eventInit);
+  }
+  return new MouseEvent(type, eventInit);
+}
+
+function dispatchHoverIn(target: HTMLElement): void {
+  target.dispatchEvent(createPointerOrMouseEvent('pointerover'));
+  target.dispatchEvent(createPointerOrMouseEvent('pointerenter', { bubbles: false }));
+  target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, cancelable: true }));
+  target.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, cancelable: false }));
+  target.dispatchEvent(createPointerOrMouseEvent('pointermove'));
+  target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true }));
+}
+
+function dispatchHoverOut(target: HTMLElement): void {
+  target.dispatchEvent(createPointerOrMouseEvent('pointermove'));
+  target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true }));
+  target.dispatchEvent(createPointerOrMouseEvent('pointerout'));
+  target.dispatchEvent(createPointerOrMouseEvent('pointerleave', { bubbles: false }));
+  target.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, cancelable: true }));
+  target.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, cancelable: false }));
+}
+
+function focusElement(target: HTMLElement): void {
+  if (target.ownerDocument?.activeElement !== target && typeof target.focus === 'function') {
+    target.focus();
+  }
+}
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'file',
+  'image',
+  'hidden',
+]);
+
+function isEditableTextControl(el: Element): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  return el instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(el.type);
+}
+
+function tokenizeKeyboardInput(text: string): KeyDescriptor[] {
+  const tokens: KeyDescriptor[] = [];
+  let i = 0;
+
+  while (i < text.length) {
+    if (text[i] === '{') {
+      if (text[i + 1] === '{') {
+        tokens.push({ key: '{', code: 'BracketLeft' });
+        i += 2;
+        continue;
+      }
+      const closeIndex = text.indexOf('}', i + 1);
+      if (closeIndex !== -1) {
+        const keyName = text.slice(i + 1, closeIndex);
+        const special = SPECIAL_KEYS[keyName];
+        if (special) {
+          tokens.push(special);
+        } else if (keyName.length > 0) {
+          tokens.push({ key: keyName, code: keyName });
+        }
+        i = closeIndex + 1;
+        continue;
+      }
+    }
+
+    const ch = text[i];
+    tokens.push({ key: ch, code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}` });
+    i += 1;
+  }
+
+  return tokens;
+}
+
+function getFocusableElements(root: Element): HTMLElement[] {
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>('*')).filter(
+    (el) => el.matches(FOCUSABLE_SELECTOR) && !isDisabledControl(el) && !isHiddenForTab(el),
+  );
+
+  const positive: Array<{ el: HTMLElement; tabIndex: number; order: number }> = [];
+  const normal: HTMLElement[] = [];
+
+  candidates.forEach((el, order) => {
+    if (el.tabIndex > 0) {
+      positive.push({ el, tabIndex: el.tabIndex, order });
+    } else {
+      normal.push(el);
+    }
+  });
+
+  positive.sort((a, b) => a.tabIndex - b.tabIndex || a.order - b.order);
+  return [...positive.map((item) => item.el), ...normal];
+}
+
+function createFileList(files: File[]): FileList {
+  if (typeof DataTransfer === 'function') {
+    const dt = new DataTransfer();
+    for (const file of files) {
+      dt.items.add(file);
+    }
+    return dt.files;
+  }
+
+  const list: Record<number | string | symbol, unknown> = {
+    length: files.length,
+    item(index: number): File | null {
+      return files[index] ?? null;
+    },
+    *[Symbol.iterator](): IterableIterator<File> {
+      yield* files;
+    },
+  };
+
+  files.forEach((file, idx) => {
+    list[idx] = file;
+  });
+
+  return list as unknown as FileList;
+}
+
+function resolveOptionMatches(
+  select: HTMLSelectElement,
+  values: string | HTMLElement | Array<string | HTMLElement>,
+): HTMLOptionElement[] {
+  const targets = Array.isArray(values) ? values : [values];
+  const options = Array.from(select.options);
+  const matched: HTMLOptionElement[] = [];
+
+  for (const target of targets) {
+    const option = options.find((opt) => {
+      if (opt.disabled) {
+        return false;
+      }
+      if (typeof target !== 'string') {
+        return opt === target;
+      }
+      return (
+        opt.value === target || opt.label === target || (opt.textContent ?? '').trim() === target
+      );
+    });
+    if (option) {
+      matched.push(option);
+    }
+  }
+
+  return matched;
+}
+
+function resolveFileInput(target: HTMLElement): HTMLInputElement {
+  if (target instanceof HTMLInputElement && target.type === 'file') {
+    return target;
+  }
+  if (target instanceof HTMLLabelElement) {
+    if (target.control instanceof HTMLInputElement && target.control.type === 'file') {
+      return target.control;
+    }
+    const nested = target.querySelector<HTMLInputElement>('input[type="file"]');
+    if (nested) {
+      return nested;
+    }
+  }
+  throw new Error('upload() target must be an <input type="file"> or its associated <label>.');
+}
+
+/**
+ * Creates a native user-interaction helper that dispatches realistic focus, pointer,
+ * keyboard, input, and change events, skips disabled controls, and runs Angular change
+ * detection after each interaction (supporting both zoneless and Zone.js tests).
+ *
+ * @param fixture Optional `ComponentFixture` to run `detectChanges()` on after each action.
+ *   When omitted, `TestBed.tick()` is triggered instead.
+ */
+export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent {
+  let lastHovered: HTMLElement | null = null;
+
+  const moveFocusByTab = (options?: UserEventTabOptions): void => {
+    const doc = fixture?.nativeElement?.ownerDocument ?? document;
+    const container: Element =
+      options?.focusTrap ?? (fixture?.nativeElement as Element) ?? doc.body;
+    const focusables = getFocusableElements(container);
+    const active = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+    const shiftKey = Boolean(options?.shift);
+
+    const keyTarget = active ?? container;
+    const keyDown = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      code: 'Tab',
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    keyTarget.dispatchEvent(keyDown);
+
+    let nextTarget: HTMLElement | null = active;
+    if (!keyDown.defaultPrevented && focusables.length > 0) {
+      const currentIndex = active ? focusables.indexOf(active) : -1;
+      if (shiftKey) {
+        nextTarget =
+          currentIndex <= 0 ? focusables[focusables.length - 1] : focusables[currentIndex - 1];
+      } else {
+        nextTarget =
+          currentIndex === -1 || currentIndex === focusables.length - 1
+            ? focusables[0]
+            : focusables[currentIndex + 1];
+      }
+      focusElement(nextTarget);
+    }
+
+    (nextTarget ?? keyTarget).dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: 'Tab',
+        code: 'Tab',
+        shiftKey,
+        bubbles: true,
+      }),
+    );
+  };
+
+  const dispatchKeySequence = (initialTarget: HTMLElement, text: string): void => {
+    const tokens = tokenizeKeyboardInput(text);
+    const doc = initialTarget.ownerDocument ?? document;
+    let target = initialTarget;
+
+    for (const token of tokens) {
+      if (isDisabledControl(target)) {
+        return;
+      }
+
+      if (token.key === 'Tab') {
+        moveFocusByTab();
+        if (doc.activeElement instanceof HTMLElement) {
+          target = doc.activeElement;
+        }
+        continue;
+      }
+
+      const keyDown = new KeyboardEvent('keydown', {
+        key: token.key,
+        code: token.code,
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(keyDown);
+
+      if (!keyDown.defaultPrevented) {
+        if (isEditableTextControl(target) && !target.readOnly) {
+          if (token.key === 'Backspace') {
+            if (target.value.length > 0) {
+              target.value = target.value.slice(0, -1);
+              target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          } else if (token.key === 'Delete') {
+            if (target.value.length > 0) {
+              target.value = target.value.slice(1);
+              target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          } else if (token.key === 'Enter') {
+            if (target instanceof HTMLTextAreaElement) {
+              target.value = `${target.value}\n`;
+              target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          } else if (token.key.length === 1) {
+            target.value = `${target.value}${token.key}`;
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        } else if (
+          (token.key === 'Enter' && (target.tagName === 'BUTTON' || target.tagName === 'A')) ||
+          (token.key === ' ' &&
+            (target.tagName === 'BUTTON' ||
+              (target instanceof HTMLInputElement && target.type === 'checkbox')))
+        ) {
+          target.click();
+        }
+      }
+
+      target.dispatchEvent(
+        new KeyboardEvent('keyup', {
+          key: token.key,
+          code: token.code,
+          bubbles: true,
+        }),
+      );
+    }
+  };
+
+  return {
+    async click(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      dispatchHoverIn(target);
+      target.dispatchEvent(createPointerOrMouseEvent('pointerdown'));
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      focusElement(target);
+      target.dispatchEvent(createPointerOrMouseEvent('pointerup'));
+      target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      target.click();
+      syncChangeDetection(fixture);
+    },
+
+    async dblClick(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      target.dispatchEvent(createPointerOrMouseEvent('pointerdown', { detail: 1 }));
+      target.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }),
+      );
+      focusElement(target);
+      target.dispatchEvent(createPointerOrMouseEvent('pointerup', { detail: 1 }));
+      target.dispatchEvent(
+        new MouseEvent('mouseup', { bubbles: true, cancelable: true, detail: 1 }),
+      );
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+
+      target.dispatchEvent(createPointerOrMouseEvent('pointerdown', { detail: 2 }));
+      target.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 }),
+      );
+      target.dispatchEvent(createPointerOrMouseEvent('pointerup', { detail: 2 }));
+      target.dispatchEvent(
+        new MouseEvent('mouseup', { bubbles: true, cancelable: true, detail: 2 }),
+      );
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+      target.dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }),
+      );
+      syncChangeDetection(fixture);
+    },
+
+    async type(target: HTMLElement, text: string): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      target.dispatchEvent(createPointerOrMouseEvent('pointerdown'));
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      focusElement(target);
+      target.dispatchEvent(createPointerOrMouseEvent('pointerup'));
+      target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+      dispatchKeySequence(target, text);
+      syncChangeDetection(fixture);
+    },
+
+    async clear(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      focusElement(target);
+      if (isEditableTextControl(target) && !target.readOnly && target.value !== '') {
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Backspace',
+            code: 'Backspace',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        target.value = '';
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+        target.dispatchEvent(
+          new KeyboardEvent('keyup', {
+            key: 'Backspace',
+            code: 'Backspace',
+            bubbles: true,
+          }),
+        );
+      }
+      syncChangeDetection(fixture);
+    },
+
+    async selectOptions(
+      target: HTMLElement,
+      values: string | HTMLElement | Array<string | HTMLElement>,
+    ): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      if (!(target instanceof HTMLSelectElement)) {
+        throw new Error('selectOptions() target must be an <select> element.');
+      }
+      focusElement(target);
+      const matched = resolveOptionMatches(target, values);
+      if (matched.length === 0) {
+        return;
+      }
+      if (target.multiple) {
+        for (const option of matched) {
+          option.selected = true;
+        }
+      } else {
+        matched[matched.length - 1].selected = true;
+      }
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+      syncChangeDetection(fixture);
+    },
+
+    async deselectOptions(
+      target: HTMLElement,
+      values: string | HTMLElement | Array<string | HTMLElement>,
+    ): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      if (!(target instanceof HTMLSelectElement) || !target.multiple) {
+        throw new Error('deselectOptions() target must be a <select multiple> element.');
+      }
+      focusElement(target);
+      const matched = resolveOptionMatches(target, values);
+      if (matched.length === 0) {
+        return;
+      }
+      for (const option of matched) {
+        option.selected = false;
+      }
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+      syncChangeDetection(fixture);
+    },
+
+    async keyboard(text: string): Promise<void> {
+      const doc = fixture?.nativeElement?.ownerDocument ?? document;
+      const target = doc.activeElement instanceof HTMLElement ? doc.activeElement : doc.body;
+      dispatchKeySequence(target, text);
+      syncChangeDetection(fixture);
+    },
+
+    async tab(options?: UserEventTabOptions): Promise<void> {
+      moveFocusByTab(options);
+      syncChangeDetection(fixture);
+    },
+
+    async hover(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      if (lastHovered && lastHovered !== target) {
+        dispatchHoverOut(lastHovered);
+      }
+      dispatchHoverIn(target);
+      lastHovered = target;
+      syncChangeDetection(fixture);
+    },
+
+    async unhover(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+      dispatchHoverOut(target);
+      if (lastHovered === target) {
+        lastHovered = null;
+      }
+      syncChangeDetection(fixture);
+    },
+
+    async upload(target: HTMLElement, fileOrFiles: File | File[]): Promise<void> {
+      const input = resolveFileInput(target);
+      if (isDisabledControl(input)) {
+        return;
+      }
+      const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
+      const acceptedFiles = input.multiple ? files : files.slice(0, 1);
+
+      focusElement(input);
+      Object.defineProperty(input, 'files', {
+        value: createFileList(acceptedFiles),
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      syncChangeDetection(fixture);
+    },
+  };
+}

@@ -27,40 +27,18 @@ export interface PackageInstallOption {
 @Component({
   selector: 'app-package-manager-switcher',
   imports: [RovingFocusDirective, ScrollableRegionDirective],
+  host: {
+    class: 'block @container w-full min-w-0 max-w-full',
+  },
   template: `
-    <div
-      class="flex flex-col gap-2.5 min-w-0 max-w-full"
-      [class.bg-base-200]="!embedded()"
-      [class.border]="!embedded()"
-      [class.border-border-subtle]="!embedded()"
-      [class.p-3]="stackedCompact() && !embedded()"
-      [class.p-2.5]="compact() && !stackedCompact() && !embedded()"
-      [class.rounded-xl]="compact() && !embedded()"
-      [class.lg:flex-row]="compact() && !stackedCompact()"
-      [class.lg:items-center]="compact() && !stackedCompact()"
-      [class.lg:justify-between]="compact() && !stackedCompact()"
-      [class.p-4]="!compact() && !embedded()"
-      [class.rounded-2xl]="!compact() && !embedded()"
-      [class.sm:flex-row]="!compact()"
-      [class.sm:items-center]="!compact()"
-      [class.sm:justify-between]="!compact()"
-    >
+    <div lang="en" [class]="containerClass()">
       <div
         class="flex flex-wrap items-center gap-2 min-w-0 max-w-full shrink-0"
-        [class.w-full]="stackedCompact()"
-        [class.justify-between]="stackedCompact()"
+        [class.w-full]="isStacked()"
+        [class.justify-between]="isStacked()"
       >
         <div
-          class="flex flex-wrap items-center min-w-0 max-w-full"
-          [class.w-full]="embedded()"
-          [class.justify-between]="embedded()"
-          [class.rounded-lg]="embedded()"
-          [class.border]="embedded()"
-          [class.border-border-subtle]="embedded()"
-          [class.bg-base-100]="embedded()"
-          [class.p-1]="embedded()"
-          [class.gap-1]="compact()"
-          [class.gap-1.5]="!compact()"
+          [class]="tablistClass()"
           role="tablist"
           aria-label="Package manager"
           appRovingFocus="horizontal"
@@ -74,20 +52,7 @@ export interface PackageInstallOption {
               [attr.aria-selected]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               [attr.aria-controls]="uid + '-panel'"
-              class="inline-flex items-center justify-center min-h-6 min-w-6 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-              [class.flex-1]="embedded()"
-              [class.font-mono]="embedded()"
-              [class.text-[11px]]="embedded()"
-              [class.text-xs]="!embedded()"
-              [class.px-1.5]="embedded()"
-              [class.px-2]="compact() && !embedded()"
-              [class.px-3]="!compact()"
-              [class.font-bold]="pmService.current() === pm || !compact()"
-              [class.font-medium]="pmService.current() !== pm && compact()"
-              [class.bg-primary]="pmService.current() === pm"
-              [class.text-primary-content]="pmService.current() === pm"
-              [class.text-base-content/60]="pmService.current() !== pm"
-              [class.hover:text-base-content]="pmService.current() !== pm"
+              [class]="tabClass(pm)"
               (click)="selectManager(pm)"
             >
               {{ pm }}
@@ -115,26 +80,17 @@ export interface PackageInstallOption {
         role="tabpanel"
         [id]="uid + '-panel'"
         [attr.aria-labelledby]="tabId(pmService.current())"
-        class="flex items-center justify-between gap-2.5 bg-base-100 border border-base-300 font-mono text-xs min-w-0 max-w-full"
-        [class.w-full]="stackedCompact()"
-        [class.px-3]="compact()"
-        [class.py-1.5]="compact()"
-        [class.rounded-lg]="compact()"
-        [class.lg:flex-1]="compact() && !stackedCompact()"
-        [class.px-3.5]="!compact()"
-        [class.py-2]="!compact()"
-        [class.rounded-xl]="!compact()"
-        [class.sm:text-sm]="!compact()"
+        [class]="panelClass()"
       >
         <code
-          class="text-base-content/90 select-all whitespace-nowrap overflow-x-auto leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+          class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
           [appScrollableRegion]="'Install command for ' + selectedPkg()"
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >
         <button
           type="button"
-          class="btn btn-xs btn-ghost font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+          class="btn btn-xs btn-ghost min-h-6 font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
           (click)="copy()"
           [attr.aria-label]="copied() ? 'Copied install command' : 'Copy install command'"
@@ -167,6 +123,51 @@ export class PackageManagerSwitcherComponent {
   protected readonly stackedCompact = computed(
     () => this.compact() && (this.stacked() || this.packages().length > 1),
   );
+  protected readonly isStacked = computed(
+    () => this.stacked() || this.embedded() || this.packages().length > 1,
+  );
+  protected readonly containerClass = computed(() => {
+    const classes = ['flex flex-col gap-2.5 min-w-0 max-w-full'];
+    if (!this.embedded()) {
+      classes.push('bg-base-200 border border-border-subtle');
+      if (this.stackedCompact()) {
+        classes.push('p-3 rounded-xl');
+      } else if (this.compact()) {
+        classes.push('p-2.5 rounded-xl');
+      } else {
+        classes.push('p-3 @sm:p-4 rounded-2xl');
+      }
+    }
+    if (!this.isStacked()) {
+      classes.push('@3xl:flex-row @3xl:items-center @3xl:justify-between');
+    }
+    return classes.join(' ');
+  });
+  protected readonly tablistClass = computed(() => {
+    const classes = ['flex flex-nowrap items-center min-w-0 max-w-full gap-1'];
+    if (this.embedded()) {
+      classes.push('w-full justify-between rounded-xl border border-border-subtle bg-base-100 p-1');
+    }
+    return classes.join(' ');
+  });
+  protected readonly panelClass = computed(() => {
+    const classes = [
+      'flex items-center justify-between gap-2.5 bg-base-100 border border-base-300 font-mono text-xs min-w-0 max-w-full',
+    ];
+    if (this.isStacked()) {
+      classes.push('w-full');
+    } else {
+      classes.push('@3xl:flex-1');
+    }
+    if (this.embedded()) {
+      classes.push('px-3.5 py-2.5 rounded-xl');
+    } else if (this.compact()) {
+      classes.push('px-3 py-2 rounded-lg');
+    } else {
+      classes.push('px-3.5 py-2.5 rounded-xl @sm:text-sm');
+    }
+    return classes.join(' ');
+  });
   protected readonly selectedPkg = linkedSignal(() => this.pkg());
   protected readonly copied = signal(false);
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.selectedPkg()));
@@ -189,6 +190,29 @@ export class PackageManagerSwitcherComponent {
 
   protected tabId(pm: PackageManager): string {
     return `${this.uid}-tab-${pm.replace(/\s+/g, '-')}`;
+  }
+
+  protected tabClass(pm: PackageManager): string {
+    const active = this.pmService.current() === pm;
+    const classes = [
+      'inline-flex items-center justify-center min-h-6 min-w-6 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1',
+    ];
+    if (this.embedded()) {
+      classes.push('flex-1 font-mono text-[11px] @sm:text-xs px-1 @sm:px-1.5 py-1.5');
+    } else if (this.compact()) {
+      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2 py-1');
+    } else {
+      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2.5 py-1');
+    }
+    if (active) {
+      classes.push('font-bold bg-primary text-primary-content');
+    } else {
+      classes.push(
+        this.compact() ? 'font-medium' : 'font-bold',
+        'text-base-content/60 hover:text-base-content',
+      );
+    }
+    return classes.join(' ');
   }
 
   protected selectManager(pm: PackageManager): void {

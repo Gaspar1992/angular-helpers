@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { DemoCardConfig } from './demo-card.component';
@@ -28,8 +28,7 @@ interface DemoValidatorModule {
   ) => DemoValidationIssue[];
 }
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(currentDir, '../../../../../../');
+const repoRoot = path.resolve(import.meta.dirname, '../../../../../../');
 
 async function loadValidator(): Promise<DemoValidatorModule> {
   const validatorPath = path.resolve(repoRoot, 'scripts/demo-validator.ts');

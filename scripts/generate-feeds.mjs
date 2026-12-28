@@ -2,7 +2,6 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 export const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
@@ -280,8 +279,13 @@ export function toRfc2822Date(isoDate) {
   return date.toUTCString();
 }
 
-function buildUrlEntry({ loc, lastmod, changefreq, priority }) {
+function buildUrlEntry({ loc, lastmod, changefreq, priority, alternates = [] }) {
   const lines = ['  <url>', `    <loc>${escapeXml(loc)}</loc>`];
+  for (const alternate of alternates) {
+    lines.push(
+      `    <xhtml:link rel="alternate" hreflang="${escapeXml(alternate.hreflang)}" href="${escapeXml(alternate.href)}" />`,
+    );
+  }
   if (lastmod) {
     lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
   }
@@ -383,6 +387,11 @@ export function generateSitemapXml(
 ) {
   const sortedPosts = sortPostsDescending(posts);
   const latestDate = sortedPosts[0]?.publishedAt;
+  const homeAlternates = [
+    { hreflang: 'en', href: `${baseUrl}/` },
+    { hreflang: 'es', href: `${baseUrl}/es` },
+    { hreflang: 'x-default', href: `${baseUrl}/` },
+  ];
 
   const overviewSet = new Set(docsRoutes.overviewRoutes);
   const detailSet = new Set(docsRoutes.detailRoutes);
@@ -422,10 +431,14 @@ export function generateSitemapXml(
         priority: '0.7',
       });
     }
-    return buildUrlEntry({ loc, ...getStaticRouteMeta(route, latestDate) });
+    return buildUrlEntry({
+      loc,
+      ...getStaticRouteMeta(route, latestDate),
+      alternates: route === '/' || route === '/es' ? homeAlternates : [],
+    });
   });
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join('\n')}\n</urlset>\n`;
 }
 
 /**
@@ -474,6 +487,15 @@ ${itemsXml}
 `;
 }
 
+function writeFileIfChanged(filePath, content) {
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+  if (existing === content) {
+    return false;
+  }
+  fs.writeFileSync(filePath, content, 'utf8');
+  return true;
+}
+
 export function generateFeeds() {
   if (!fs.existsSync(PUBLIC_DIR)) {
     fs.mkdirSync(PUBLIC_DIR, { recursive: true });
@@ -496,17 +518,23 @@ export function generateFeeds() {
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
 
   console.log('🗺️  Generating sitemap.xml and rss.xml...');
-  fs.writeFileSync(sitemapPath, sitemapXml, 'utf8');
-  console.log(
-    `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
-  );
+  if (writeFileIfChanged(sitemapPath, sitemapXml)) {
+    console.log(
+      `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
+    );
+  } else {
+    console.log(`✅ ${sitemapPath} is already up to date`);
+  }
 
-  fs.writeFileSync(rssPath, rssXml, 'utf8');
-  console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  if (writeFileIfChanged(rssPath, rssXml)) {
+    console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+  } else {
+    console.log(`✅ ${rssPath} is already up to date`);
+  }
 }
 
 const isMain =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isMain) {
   generateFeeds();

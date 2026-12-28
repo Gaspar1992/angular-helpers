@@ -7,7 +7,6 @@ import {
   EnvironmentInjector,
   createComponent,
   createEnvironmentInjector,
-  provideZonelessChangeDetection,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import type OLMap from 'ol/Map';
@@ -36,9 +35,7 @@ const ensureRootInjector = async (): Promise<EnvironmentInjector> => {
   if (rootInjector) return rootInjector;
   const host = document.createElement('ol-tooltip-test-root');
   document.body.appendChild(host);
-  const appRef = await bootstrapApplication(RootComponent, {
-    providers: [provideZonelessChangeDetection()],
-  });
+  const appRef = await bootstrapApplication(RootComponent);
   rootInjector = appRef.injector as EnvironmentInjector;
   return rootInjector;
 };
@@ -48,7 +45,7 @@ const passthroughZone = {
   runInsideAngular: <T>(f: () => T) => f(),
 };
 
-const createMapStub = () => {
+const createMapStub = (options?: { targetElement?: HTMLElement | null }) => {
   let stored: OLMap | null = null;
   let onReadyCb: ((m: OLMap) => void) | null = null;
   const viewport = document.createElement('div');
@@ -66,6 +63,9 @@ const createMapStub = () => {
       if (idx >= 0) list.splice(idx, 1);
     }),
     getViewport: () => viewport,
+    ...(options && 'targetElement' in options
+      ? { getTargetElement: () => options.targetElement ?? null }
+      : {}),
     forEachFeatureAtPixel: vi.fn(),
     fire: (name: string, event: unknown) => {
       for (const h of handlers.get(name) ?? []) h(event);
@@ -85,8 +85,8 @@ const createMapStub = () => {
   return { map, mapService, viewport };
 };
 
-const buildHarness = async () => {
-  const stub = createMapStub();
+const buildHarness = async (options?: { targetElement?: HTMLElement | null }) => {
+  const stub = createMapStub(options);
   const parent = await ensureRootInjector();
   const env = createEnvironmentInjector(
     [
@@ -527,5 +527,64 @@ describe('OlTooltipDirective', () => {
     harness.stub.viewport.dispatchEvent(new FocusEvent('blur'));
     expect(tooltipEl.style.display).toBe('none');
     expect(harness.stub.viewport.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('reuses an existing tabindex on map.getTargetElement() without adding a second tabindex to the viewport', async () => {
+    const targetElement = document.createElement('div');
+    targetElement.setAttribute('tabindex', '0');
+    document.body.appendChild(targetElement);
+
+    const targetHarness = await buildHarness({ targetElement });
+    try {
+      const tooltipEl = targetHarness.stub.viewport.querySelector(
+        '[role="tooltip"]',
+      ) as HTMLElement;
+      expect(targetElement.getAttribute('tabindex')).toBe('0');
+      expect(targetHarness.stub.viewport.hasAttribute('tabindex')).toBe(false);
+
+      const feature = new OLFeature(new Point([0, 0]));
+      feature.set('name', 'Mendoza');
+      (targetHarness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+        (_pixel: any, cb: Function) => {
+          cb(feature);
+        },
+      );
+
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(tooltipEl.style.display).toBe('block');
+      expect(tooltipEl.textContent).toBe('Mendoza');
+      expect(targetElement.getAttribute('aria-describedby')).toBe(tooltipEl.id);
+      expect(targetHarness.stub.viewport.getAttribute('aria-describedby')).toBeNull();
+
+      targetElement.dispatchEvent(new FocusEvent('blur'));
+      expect(tooltipEl.style.display).toBe('none');
+      expect(targetElement.getAttribute('aria-describedby')).toBeNull();
+
+      // Re-focus before destroy to verify dispose cleans up aria-describedby on targetElement
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(tooltipEl.id);
+    } finally {
+      targetHarness.componentRef.destroy();
+      expect(targetElement.getAttribute('aria-describedby')).toBeNull();
+      targetHarness.stub.viewport.remove();
+      targetHarness.host.remove();
+      targetElement.remove();
+    }
+  });
+
+  it('falls back to viewport tabindex when map.getTargetElement() lacks tabindex', async () => {
+    const targetElement = document.createElement('div');
+    document.body.appendChild(targetElement);
+
+    const targetHarness = await buildHarness({ targetElement });
+    try {
+      expect(targetElement.hasAttribute('tabindex')).toBe(false);
+      expect(targetHarness.stub.viewport.getAttribute('tabindex')).toBe('0');
+    } finally {
+      targetHarness.componentRef.destroy();
+      targetHarness.stub.viewport.remove();
+      targetHarness.host.remove();
+      targetElement.remove();
+    }
   });
 });

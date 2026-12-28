@@ -13,17 +13,37 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 ng add @angular-helpers/ai
 ```
 
+Select the tree-shakable features you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
+
+```bash
+ng add @angular-helpers/ai --features=built-in-prompt
+```
+
 ## Quick Start
 
 ```typescript
-import { ApplicationConfig, inject } from '@angular/core';
-import {
-  provideAi,
-  withBuiltInPrompt,
-  withFallbackProvider,
-  withToolRegistry,
-} from '@angular-helpers/ai';
-import { provideAiTools, withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+
+export const appConfig: ApplicationConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withToolRegistry())],
+};
 ```
 
-See the [design proposal](../../docs/design-proposals/ai-package-prompt-api-webmcp.md) for architecture details and roadmap.
+On Angular 22+, opt into WebMCP tool bridging from `@angular-helpers/ai/webmcp`:
+
+```typescript
+import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+export const appConfig: ApplicationConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withWebMcpBridge())],
+};
+```
+
+## Interactive Documentation & Demo
+
+- **[AI Package Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)**
+- **[AI Live Demo](https://gaspar1992.github.io/angular-helpers/demo/ai)**
+- **[Design Proposal](../../docs/design-proposals/ai-package-prompt-api-webmcp.md)**

@@ -1,5 +1,4 @@
 import { DOCUMENT } from '@angular/core';
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -26,7 +25,6 @@ describe('EsHomeComponent', () => {
     TestBed.configureTestingModule({
       imports: [EsHomeComponent],
       providers: [
-        provideZonelessChangeDetection(),
         provideRouter([]),
         {
           provide: LiveAnnouncerService,
@@ -54,6 +52,15 @@ describe('EsHomeComponent', () => {
     expect(meta.getTag('property="og:url"')?.content).toBe(
       'https://gaspar1992.github.io/angular-helpers/es',
     );
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card-es.png',
+    );
+    expect(meta.getTag('name="twitter:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card-es.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+    expect(meta.getTag('property="og:image:alt"')?.content).toContain('Angular Helpers');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://gaspar1992.github.io/angular-helpers/es',
     );
@@ -71,7 +78,7 @@ describe('EsHomeComponent', () => {
     ]);
   });
 
-  it('renders all 9 packages with Spanish copy, ng add install commands, docs/demo links, and README.es.md links', () => {
+  it('renders all 9 packages with Spanish copy, @angular-helpers/core/forms, share actions, and /blog + rss.xml links', () => {
     const fixture = TestBed.createComponent(EsHomeComponent);
     fixture.detectChanges();
 
@@ -89,13 +96,55 @@ describe('EsHomeComponent', () => {
       }
     }
 
+    const coreCard = cards.find((el) => el.textContent?.includes('@angular-helpers/core'));
+    expect(coreCard?.textContent).toContain('@angular-helpers/core/forms');
+
     const readmeLinks = host.querySelectorAll<HTMLAnchorElement>(
       `a[href="${README_ES_GITHUB_URL}"]`,
     );
     expect(readmeLinks.length).toBeGreaterThanOrEqual(2);
 
-    const englishSwitchLink = host.querySelector<HTMLAnchorElement>('a[href="/"][hreflang="en"]');
-    expect(englishSwitchLink).not.toBeNull();
+    const englishSwitchLinks = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>('a[href="/"][hreflang="en"]'),
+    );
+    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(2);
+
+    const spanishCopyEnglishLink = englishSwitchLinks.find((a) =>
+      a.textContent?.includes('Ver versión en inglés'),
+    );
+    expect(spanishCopyEnglishLink).toBeTruthy();
+    expect(spanishCopyEnglishLink?.getAttribute('lang')).toBeNull();
+
+    const englishHomeLink = englishSwitchLinks.find(
+      (a) => a.textContent?.trim() === 'English Home',
+    );
+    expect(englishHomeLink).toBeTruthy();
+    expect(englishHomeLink?.getAttribute('lang')).toBe('en');
+
+    const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
+    expect(switcherRoot?.getAttribute('lang')).toBe('en');
+
+    const footer = host.querySelector<HTMLElement>('app-site-footer footer');
+    expect(footer?.getAttribute('lang')).toBe('en');
+    const footerEsLink = footer?.querySelector<HTMLAnchorElement>('a[href="/es"]');
+    expect(footerEsLink?.getAttribute('lang')).toBe('es');
+
+    const mainEl = host.querySelector('main');
+    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog"]');
+    expect(blogLinks?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+    const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    expect(rssLink).not.toBeNull();
+
+    const shareLinkedIn = mainEl?.querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    const shareCopy = mainEl?.querySelector<HTMLButtonElement>('[data-testid="share-copy-link"]');
+    expect(shareLinkedIn?.textContent).toContain('Compartir en LinkedIn');
+    expect(shareLinkedIn?.getAttribute('href')).toContain(
+      encodeURIComponent('https://gaspar1992.github.io/angular-helpers/es'),
+    );
+    expect(shareCopy?.textContent?.trim()).toBe('Copiar enlace');
   });
 
   it('updates the interactive quick-start switcher when selecting another package', () => {

@@ -133,7 +133,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     unsubMemory();
   });
 
-  it('skips BroadcastChannel in withWorker() mode and triggers 0 redundant worker read RPCs', async () => {
+  it('skips BroadcastChannel in withWorker() mode for indexeddb and triggers 0 redundant worker read RPCs', async () => {
     const mockWorker = {
       postMessage: vi.fn(),
       onmessage: null as ((event: MessageEvent) => void) | null,
@@ -147,12 +147,12 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     const transport = TestBed.inject(STORAGE_TRANSPORT);
 
-    const writePromise = transport.write('worker-key', { v: 1 });
+    const writePromise = transport.write('worker-key', { v: 1 }, { storageType: 'indexeddb' });
     const writeReqId = mockWorker.postMessage.mock.calls[0][0].requestId;
     mockWorker.onmessage?.({ data: { type: 'response', requestId: writeReqId } } as MessageEvent);
     await writePromise;
 
-    const deletePromise = transport.delete('worker-key');
+    const deletePromise = transport.delete('worker-key', { storageType: 'indexeddb' });
     const delReqId = mockWorker.postMessage.mock.calls[1][0].requestId;
     mockWorker.onmessage?.({ data: { type: 'response', requestId: delReqId } } as MessageEvent);
     await deletePromise;
@@ -165,7 +165,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       const key = i < 10 ? 'worker-key' : `worker-other-${i}`;
       const cb = vi.fn();
       if (i < 10) callbacks.push(cb);
-      const unsub = transport.onChange?.(key, cb);
+      const unsub = transport.onChange?.(key, cb, { storageType: 'indexeddb' });
       if (unsub) unsubs.push(unsub);
     }
 
@@ -184,6 +184,76 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     }
 
     unsubs.forEach((u) => u());
+  });
+
+  it('retains main-thread BroadcastChannel sync for cacheapi when withWorker() uses default indexeddb scope', async () => {
+    const cacheStore = new Map<string, Response>();
+    const mockCache = {
+      match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+      put: vi.fn(async (url: string, res: Response) => {
+        cacheStore.set(url, res.clone());
+      }),
+      delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+    };
+    vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+    const mockWorker = {
+      postMessage: vi.fn((msg: { requestId: string }) => {
+        mockWorker.onmessage?.({
+          data: { type: 'response', requestId: msg.requestId },
+        } as MessageEvent);
+      }),
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null as ((event: ErrorEvent) => void) | null,
+      terminate: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideStorage(
+          withCacheApi(),
+          withWorker(() => mockWorker as unknown as Worker),
+        ),
+      ],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+
+    // IndexedDB write routes to worker and does not post to main-thread BroadcastChannel
+    await transport.write('idb-key', { v: 1 }, { storageType: 'indexeddb' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).not.toHaveBeenCalled();
+
+    // CacheAPI write runs on main thread and broadcasts on BroadcastChannel
+    await transport.write('cache-key', { synced: true }, { storageType: 'cacheapi' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'write',
+      key: 'cache-key',
+      storageType: 'cacheapi',
+    });
+
+    const cacheCb = vi.fn();
+    const unsub = transport.onChange('cache-key', cacheCb, { storageType: 'cacheapi' });
+    expect(channelListeners.size).toBe(1);
+
+    for (const listener of channelListeners) {
+      listener({
+        data: { type: 'write', key: 'cache-key', storageType: 'cacheapi' },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(cacheCb).toHaveBeenCalledWith({ synced: true });
+
+    await transport.delete('cache-key', { storageType: 'cacheapi' });
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'delete',
+      key: 'cache-key',
+      storageType: 'cacheapi',
+    });
+
+    unsub();
+    expect(channelListeners.size).toBe(0);
   });
 
   it('uses 1 shared BroadcastChannel listener and 1 coalesced read for main-thread cacheapi', async () => {

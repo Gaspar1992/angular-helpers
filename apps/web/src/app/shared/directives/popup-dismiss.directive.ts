@@ -23,7 +23,6 @@ export class PopupDismissDirective {
     transform: (value) => value !== false,
   });
 
-  readonly restoreFocusOnEscape = input<boolean>(true);
   readonly restoreFocusTarget = input<HTMLElement | null>(null);
   readonly popupDismiss = output<PopupDismissEvent>();
 
@@ -38,7 +37,7 @@ export class PopupDismissDirective {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      this.emitDismiss('escape', this.restoreFocusOnEscape());
+      this.emitDismiss('escape', true);
     } else if (event.key === 'Tab') {
       this.emitDismiss('tab', false);
     }
@@ -62,7 +61,7 @@ export class PopupDismissDirective {
 
     event.preventDefault();
     event.stopPropagation();
-    this.emitDismiss('escape', this.restoreFocusOnEscape());
+    this.emitDismiss('escape', true);
   }
 
   protected onFocusOut(event: FocusEvent): void {

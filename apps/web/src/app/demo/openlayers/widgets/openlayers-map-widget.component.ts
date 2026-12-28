@@ -20,7 +20,7 @@ import {
   type Feature,
   type MapClickEvent,
 } from '@angular-helpers/openlayers/core';
-import { fromLonLat, transformExtent } from 'ol/proj';
+import { transformExtent } from 'ol/proj';
 import {
   OlClusterComponent,
   OlHeatmapLayerComponent,
@@ -199,7 +199,7 @@ export class OpenLayersMapController {
   readonly selectedCityCoord = computed<[number, number] | null>(() => {
     const city = this.selectedCity();
     if (!city) return null;
-    return fromLonLat(city.geometry.coordinates as [number, number]) as [number, number];
+    return city.geometry.coordinates as [number, number];
   });
 
   readonly selectedCityInfo = computed<{ name: string; population: number } | null>(() => {

@@ -1,10 +1,9 @@
-import { fileURLToPath } from 'node:url';
-import { dirname, join, extname } from 'node:path';
+import { dirname, join, extname, relative } from 'node:path';
+import { isBuiltin } from 'node:module';
 import fs from 'node:fs';
+import ts from 'typescript';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const packageDir = join(__dirname, '..');
+const packageDir = join(import.meta.dirname, '..');
 const repoRoot = join(packageDir, '../..');
 const srcDir = join(packageDir, 'src');
 const distDir = join(repoRoot, 'dist/schematics');
@@ -94,6 +93,95 @@ fs.writeFileSync(
   'utf8',
 );
 
+function getPackageName(specifier) {
+  if (specifier.startsWith('@')) {
+    const parts = specifier.split('/');
+    return parts.slice(0, 2).join('/');
+  }
+  return specifier.split('/')[0];
+}
+
+function collectCjsFiles(dir, results = []) {
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectCjsFiles(fullPath, results);
+    } else if (entry.name.endsWith('.cjs') || entry.name.endsWith('.js')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function collectRequireSpecifiers(filePath) {
+  const code = fs.readFileSync(filePath, 'utf8');
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.JS,
+  );
+  const specifiers = new Set();
+
+  const walk = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specifiers.add(node.arguments[0].text);
+    }
+    node.forEachChild(walk);
+  };
+
+  sourceFile.forEachChild(walk);
+  return specifiers;
+}
+
+function validateCompiledRequires(dir, pkgJson) {
+  const declaredDeps = new Set([
+    ...Object.keys(pkgJson.dependencies ?? {}),
+    ...Object.keys(pkgJson.peerDependencies ?? {}),
+  ]);
+  const undeclared = new Map();
+
+  for (const filePath of collectCjsFiles(dir)) {
+    const relPath = relative(dir, filePath);
+    for (const specifier of collectRequireSpecifiers(filePath)) {
+      if (
+        specifier.startsWith('.') ||
+        specifier.startsWith('/') ||
+        specifier.startsWith('node:') ||
+        isBuiltin(specifier)
+      ) {
+        continue;
+      }
+      const depName = getPackageName(specifier);
+      if (depName === pkgJson.name) continue;
+      if (!declaredDeps.has(depName)) {
+        if (!undeclared.has(depName)) {
+          undeclared.set(depName, new Set());
+        }
+        undeclared.get(depName).add(relPath);
+      }
+    }
+  }
+
+  if (undeclared.size > 0) {
+    const details = [...undeclared.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dep, files]) => `  - "${dep}" (required by ${[...files].sort().join(', ')})`)
+      .join('\n');
+    throw new Error(
+      `Undeclared external require() dependency in ${pkgJson.name}:\n${details}\nAdd it to dependencies or peerDependencies in libs/schematics/package.json.`,
+    );
+  }
+}
+
 // 4. Copy templates and JSON schemas from src to dist
 if (fs.existsSync(srcDir)) {
   const items = fs.readdirSync(srcDir);
@@ -113,5 +201,8 @@ if (fs.existsSync(srcDir)) {
     }
   }
 }
+
+// 5. Verify all compiled .cjs files only require declared dependencies or peerDependencies
+validateCompiledRequires(distDir, publishablePkg);
 
 console.log('Schematics build post-processing complete.');
