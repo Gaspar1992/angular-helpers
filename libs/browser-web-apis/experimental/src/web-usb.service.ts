@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import {
   type UsbDeviceFilterDef,
@@ -43,7 +43,7 @@ export class WebUsbService extends BrowserApiBaseService {
   /** Watches for USB device connection and disconnection events. */
   watchDeviceChanges(): Observable<{ device: UsbDeviceRef; type: 'connect' | 'disconnect' }> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('WebUSB API not supported')));
+      return throwError(() => new Error('WebUSB API not supported'));
     }
     return new Observable((subscriber) => {
       const usb = getUsb()!;
