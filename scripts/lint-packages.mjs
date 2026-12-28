@@ -62,14 +62,6 @@ function collectStaticImportSpecifiers(filePath, scriptKind) {
   return specifiers;
 }
 
-/**
- * Temporary legacy allowlist for packages whose root FESM2022 entry point still statically
- * imports optional peers until a dedicated follow-up splits them into secondary entry points.
- */
-export const LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST = {
-  'browser-web-apis': new Set(['@angular/forms', '@angular/router']),
-};
-
 function resolveRootFesm2022Path(distDir, pkgJson) {
   const rootExport = pkgJson.exports?.['.'];
   let candidate = null;
@@ -183,7 +175,6 @@ export function validatePackageDependencies(pkg, distDir) {
     ok = false;
   } else if (optionalPeers.size > 0) {
     const rootRelPath = path.relative(distDir, rootFesmPath);
-    const allowlistedOptionalPeers = LEGACY_ROOT_OPTIONAL_PEER_ALLOWLIST[pkg] ?? new Set();
     const rootOptionalImports = new Set();
 
     for (const specifier of collectStaticImportSpecifiers(rootFesmPath, ts.ScriptKind.JS)) {
@@ -197,7 +188,7 @@ export function validatePackageDependencies(pkg, distDir) {
       }
       const depName = getPackageName(specifier);
       if (depName === pkgJson.name) continue;
-      if (optionalPeers.has(depName) && !allowlistedOptionalPeers.has(depName)) {
+      if (optionalPeers.has(depName)) {
         rootOptionalImports.add(depName);
       }
     }
