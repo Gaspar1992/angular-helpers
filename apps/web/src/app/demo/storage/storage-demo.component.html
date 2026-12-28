@@ -21,7 +21,7 @@
     <!-- Metric 1: FPS -->
     <div class="flex items-center gap-2 sm:flex-1 min-w-0">
       <span
-        class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] bg-success shrink-0"
+        class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] bg-success text-success shrink-0"
         aria-hidden="true"
       ></span>
       <span class="text-text-muted font-medium truncate">UI Thread Fluency</span>
@@ -33,9 +33,12 @@
     <!-- Metric 2: Latency -->
     <div class="flex items-center gap-2 sm:flex-1 sm:justify-center min-w-0">
       <span
-        class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] transition-colors duration-300 shrink-0"
-        [class.bg-primary]="rpcLatency() !== null"
-        [class.bg-base-content/25]="rpcLatency() === null"
+        class="w-2 h-2 rounded-full transition-colors duration-300 shrink-0"
+        [class]="
+          rpcLatency() !== null
+            ? 'bg-primary text-primary shadow-[0_0_8px_currentColor]'
+            : 'bg-base-content/25'
+        "
         aria-hidden="true"
       ></span>
       <span class="text-text-muted font-medium truncate">Worker RPC Latency</span>
@@ -54,7 +57,9 @@
       <span
         class="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor] shrink-0"
         [class.bg-accent]="isBroadcastChannelSupported()"
+        [class.text-accent]="isBroadcastChannelSupported()"
         [class.bg-warning]="!isBroadcastChannelSupported()"
+        [class.text-warning]="!isBroadcastChannelSupported()"
         aria-hidden="true"
       ></span>
       <span class="text-text-muted font-medium truncate">Multi-Tab Sync</span>
@@ -280,7 +285,7 @@
               class="flex items-center gap-1.5 mt-6 px-3 py-1 rounded-full bg-base-content/5 border border-border-subtle text-[10px] font-black uppercase tracking-wider text-text-secondary"
             >
               <span
-                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-accent"
+                class="w-[7px] h-[7px] rounded-full shadow-[0_0_10px_currentColor] bg-accent text-accent"
               ></span>
               <span>Reactive Entity Map</span>
             </div>
