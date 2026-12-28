@@ -1073,6 +1073,20 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel',
   },
   {
+    route: '/docs/ai/inject-chat',
+    description:
+      'Signal-first multi-turn streaming chat primitive backed by either the browser built-in Prompt API or a configured fallback provider.',
+    fnName: null,
+    apiName: 'LanguageModel / Chat',
+  },
+  {
+    route: '/docs/ai/inject-structured-object',
+    description:
+      'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference from a const JSON Schema.',
+    fnName: null,
+    apiName: 'LanguageModel / Structured JSON',
+  },
+  {
     route: '/docs/ai/ai-tool-registry',
     description:
       'DI-scoped registry of AI tools shared between inbound prompting (injectLanguageModel) and outbound exposure (@angular-helpers/ai/webmcp).',
