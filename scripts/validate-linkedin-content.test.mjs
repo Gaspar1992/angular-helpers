@@ -1288,6 +1288,334 @@ describe('validate-linkedin-content', () => {
     );
   });
 
+  it('validateNpmRegistryParity pre-publish mode validates published and historical versions against live npm while falling back to local exports for unpublished current versions', async () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '22.11.0',
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+          './router': './router/src/index.ts',
+          './new-feature': './new-feature/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    // Valid published historical version (22.9.0 on npm exports ./forms)
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-forms',
+        lang: 'en',
+        status: 'published',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.9.0-forms',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.9.0-forms',
+        lang: 'es',
+        status: 'published',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+
+    // Unpublished current local version (22.11.0 returns HTTP 404 on npm, exists in local package.json)
+    writeDraft(
+      dir,
+      'core',
+      'v22.11.0-new-feature',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.11.0-new-feature',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { newFeature } from '@angular-helpers/core/new-feature';",
+      }),
+    );
+    writeDraft(
+      dir,
+      'core',
+      'v22.11.0-new-feature',
+      'es',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.11.0-new-feature',
+        lang: 'es',
+        status: 'ready',
+        customCode: "import { newFeature } from '@angular-helpers/core/new-feature';",
+      }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.9.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.9.0',
+            exports: {
+              '.': {},
+              './forms': {},
+              './router': {},
+            },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/core/22.11.0')) {
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const prePublishResult = await validateNpmRegistryParity({
+      rootDir: dir,
+      libsDir,
+      fetchImpl: mockFetch,
+      allowUnpublishedCurrent: true,
+    });
+
+    assert.equal(
+      prePublishResult.valid,
+      true,
+      `Expected pre-publish parity to pass for valid published + unpublished current versions, got: ${prePublishResult.errors.join('; ')}`,
+    );
+
+    // Strict mode (allowUnpublishedCurrent: false) must still reject the unpublished current version
+    const strictResult = await validateNpmRegistryParity({
+      rootDir: dir,
+      libsDir,
+      fetchImpl: mockFetch,
+      allowUnpublishedCurrent: false,
+    });
+
+    assert.equal(strictResult.valid, false);
+    assert.ok(
+      strictResult.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/core@22.11.0') &&
+          e.includes('is not published on npm (HTTP 404)'),
+      ),
+      `Expected strict mode to reject unpublished 22.11.0, got: ${strictResult.errors.join('; ')}`,
+    );
+  });
+
+  it('validateNpmRegistryParity pre-publish mode rejects stale historical versions, missing local exports, already-published mismatches, and non-404 errors', async () => {
+    const dir = createTempDir();
+    const libsDir = createTempDir();
+
+    fs.mkdirSync(path.join(libsDir, 'core'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'core', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        version: '22.10.0',
+        exports: {
+          '.': './src/public-api.ts',
+          './forms': './forms/src/index.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'storage'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'storage', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/storage',
+        version: '22.11.0',
+        exports: {
+          '.': './src/public-api.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    fs.mkdirSync(path.join(libsDir, 'yjs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(libsDir, 'yjs', 'package.json'),
+      JSON.stringify({
+        name: '@angular-helpers/yjs',
+        version: '22.11.0',
+        exports: {
+          '.': './src/public-api.ts',
+        },
+      }),
+      'utf8',
+    );
+
+    // 1. Stale historical version on npm (22.8.0 lacks ./forms)
+    writeDraft(
+      dir,
+      'core',
+      'v22.8.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.8.0-forms',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+
+    // 2. Older historical version returning 404 (not equal to current local version 22.10.0)
+    writeDraft(
+      dir,
+      'core',
+      'v22.7.0-missing',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.7.0-missing',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { injectPlatform } from '@angular-helpers/core';",
+      }),
+    );
+
+    // 3. Current local version already published on npm (22.10.0) but missing ./forms on npm
+    writeDraft(
+      dir,
+      'core',
+      'v22.10.0-forms',
+      'en',
+      makeValidDraft({
+        pkg: 'core',
+        release: 'v22.10.0-forms',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { controlValueSignal } from '@angular-helpers/core/forms';",
+      }),
+    );
+
+    // 4. Unpublished current version (storage@22.11.0 returns 404) importing subpath absent from local package.json
+    writeDraft(
+      dir,
+      'storage',
+      'v22.11.0-cache',
+      'en',
+      makeValidDraft({
+        pkg: 'storage',
+        release: 'v22.11.0-cache',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { missing } from '@angular-helpers/storage/nonexistent';",
+      }),
+    );
+
+    // 5. Unpublished current version (yjs@22.11.0) when npm returns HTTP 500 (must not fall back)
+    writeDraft(
+      dir,
+      'yjs',
+      'v22.11.0',
+      'en',
+      makeValidDraft({
+        pkg: 'yjs',
+        release: 'v22.11.0',
+        lang: 'en',
+        status: 'ready',
+        customCode: "import { provideYjsDoc } from '@angular-helpers/yjs';",
+      }),
+    );
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/@angular-helpers/core/22.8.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.8.0',
+            exports: { '.': {}, './state': {}, './utils': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/core/22.10.0')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@angular-helpers/core',
+            version: '22.10.0',
+            exports: { '.': {} },
+          }),
+        };
+      }
+      if (url.endsWith('/@angular-helpers/yjs/22.11.0')) {
+        return { ok: false, status: 500, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const result = await validateNpmRegistryParity({
+      rootDir: dir,
+      libsDir,
+      fetchImpl: mockFetch,
+      allowUnpublishedCurrent: true,
+    });
+
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('./forms') &&
+          e.includes('missing from published npm manifest "@angular-helpers/core@22.8.0"'),
+      ),
+      `Expected stale 22.8.0 missing ./forms error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/core@22.7.0') &&
+          e.includes('is not published on npm (HTTP 404)'),
+      ),
+      `Expected historical 22.7.0 404 error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('./forms') &&
+          e.includes('missing from published npm manifest "@angular-helpers/core@22.10.0"'),
+      ),
+      `Expected already-published 22.10.0 npm mismatch error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('./nonexistent') &&
+          e.includes('missing from local libs/storage/package.json exports'),
+      ),
+      `Expected missing local storage export error, got: ${result.errors.join('; ')}`,
+    );
+    assert.ok(
+      result.errors.some(
+        (e) =>
+          e.includes('@angular-helpers/yjs@22.11.0') &&
+          e.includes('is not published on npm (HTTP 500)'),
+      ),
+      `Expected HTTP 500 error for yjs@22.11.0, got: ${result.errors.join('; ')}`,
+    );
+  });
+
   it('collects TypeScript snippets from root README.md and README.es.md', () => {
     const repoRoot = createTempDir();
     fs.writeFileSync(

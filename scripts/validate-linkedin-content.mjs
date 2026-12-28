@@ -1166,6 +1166,11 @@ async function fetchNpmManifest({
  * Verifies live npm registry parity for all `status: ready` and `status: published`
  * LinkedIn drafts: confirms each promoted package version exists on npm and that
  * every imported `@angular-helpers/*` subpath is present in the published manifest `exports`.
+ *
+ * When `allowUnpublishedCurrent` is enabled (pre-publish CI mode), drafts targeting
+ * already-published versions or historical versions are still checked against live npm
+ * manifests, while a draft targeting the exact current local `libs/<pkg>/package.json`
+ * version that returns HTTP 404 on npm falls back to validating against local exports.
  */
 export async function validateNpmRegistryParity({
   rootDir = path.resolve('docs/social/linkedin'),
@@ -1175,6 +1180,7 @@ export async function validateNpmRegistryParity({
   fetchImpl = globalThis.fetch,
   retries = 0,
   retryDelayMs = 3000,
+  allowUnpublishedCurrent = false,
 } = {}) {
   const errors = [];
 
@@ -1243,15 +1249,28 @@ export async function validateNpmRegistryParity({
           continue;
         }
 
+        const ownLocalManifest = localManifests.get(pkgName);
         const ownResult = await getManifest(pkgName, releaseVersion);
-        if (!ownResult.ok) {
+        let ownExports;
+        let usingLocalFallback = false;
+
+        if (ownResult.ok) {
+          ownExports = extractExportsSet(ownResult.manifest?.exports);
+        } else if (
+          allowUnpublishedCurrent &&
+          ownResult.status === 404 &&
+          ownLocalManifest?.version &&
+          compareSemver(releaseVersion, ownLocalManifest.version) === 0
+        ) {
+          ownExports = ownLocalManifest.exports;
+          usingLocalFallback = true;
+        } else {
           errors.push(
             `${filePath}: Promoted version "@angular-helpers/${pkgName}@${releaseVersion}" is not published on npm (${ownResult.error})`,
           );
           continue;
         }
 
-        const ownPublishedExports = extractExportsSet(ownResult.manifest?.exports);
         const importedSpecifiers = extractPackageImportsFromMarkdown(body);
 
         for (const { specifier, pkg: importedPkg, subpath } of importedSpecifiers) {
@@ -1260,24 +1279,44 @@ export async function validateNpmRegistryParity({
           }
 
           if (importedPkg === pkgName) {
-            if (!ownPublishedExports.has(subpath)) {
+            if (!ownExports.has(subpath)) {
+              const sourceLabel = usingLocalFallback
+                ? `local libs/${pkgName}/package.json exports`
+                : `published npm manifest "@angular-helpers/${pkgName}@${releaseVersion}"`;
               errors.push(
-                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${pkgName}@${releaseVersion}"`,
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from ${sourceLabel}`,
               );
             }
           } else {
-            const otherVersion = localManifests.get(importedPkg)?.version ?? 'latest';
+            const otherLocalManifest = localManifests.get(importedPkg);
+            const otherVersion = otherLocalManifest?.version ?? 'latest';
             const otherResult = await getManifest(importedPkg, otherVersion);
-            if (!otherResult.ok) {
+            let otherExports;
+            let otherUsingLocalFallback = false;
+
+            if (otherResult.ok) {
+              otherExports = extractExportsSet(otherResult.manifest?.exports);
+            } else if (
+              allowUnpublishedCurrent &&
+              otherResult.status === 404 &&
+              otherLocalManifest?.version &&
+              otherVersion === otherLocalManifest.version
+            ) {
+              otherExports = otherLocalManifest.exports;
+              otherUsingLocalFallback = true;
+            } else {
               errors.push(
                 `${filePath}: Imported package "@angular-helpers/${importedPkg}@${otherVersion}" is not published on npm (${otherResult.error})`,
               );
               continue;
             }
-            const otherPublishedExports = extractExportsSet(otherResult.manifest?.exports);
-            if (!otherPublishedExports.has(subpath)) {
+
+            if (!otherExports.has(subpath)) {
+              const sourceLabel = otherUsingLocalFallback
+                ? `local libs/${importedPkg}/package.json exports`
+                : `published npm manifest "@angular-helpers/${importedPkg}@${otherVersion}"`;
               errors.push(
-                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from published npm manifest "@angular-helpers/${importedPkg}@${otherVersion}"`,
+                `${filePath}: Imports "${specifier}" (subpath "${subpath}") which is missing from ${sourceLabel}`,
               );
             }
           }
@@ -1302,6 +1341,7 @@ function parseCliArgs(argv) {
     includeBlogs: true,
     includePackageReadmes: true,
     checkNpm: false,
+    allowUnpublishedCurrent: false,
     npmRetries: 0,
     registryUrl: DEFAULT_NPM_REGISTRY_URL,
   };
@@ -1322,6 +1362,9 @@ function parseCliArgs(argv) {
       args.includePackageReadmes = false;
     } else if (token === '--check-npm') {
       args.checkNpm = true;
+    } else if (token === '--allow-unpublished-current') {
+      args.checkNpm = true;
+      args.allowUnpublishedCurrent = true;
     } else if (token === '--npm-retries' && argv[i + 1]) {
       const parsed = Number.parseInt(argv[i + 1], 10);
       args.npmRetries = Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
@@ -1350,6 +1393,7 @@ if (isDirectExecution) {
       targetPackage: options.targetPackage,
       registryUrl: options.registryUrl,
       retries: options.npmRetries,
+      allowUnpublishedCurrent: options.allowUnpublishedCurrent,
     });
     allErrors.push(...npmResult.errors);
     checkedManifests = npmResult.checkedManifests;

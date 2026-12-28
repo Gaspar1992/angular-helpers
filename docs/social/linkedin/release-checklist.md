@@ -19,9 +19,12 @@ Run the spotlight card generator and content validation checks locally (validati
 ```bash
 pnpm run generate:social-cards
 pnpm run validate:social
+pnpm run validate:social -- --check-npm --allow-unpublished-current --npm-retries 3
 pnpm run test:social
 pnpm run verify:linkedin
 ```
+
+`pnpm run validate:social` runs offline by default. Passing `--check-npm --allow-unpublished-current` (used automatically in `.github/workflows/ci.yml` and the `build` job of `.github/workflows/release.yml`) verifies all published release versions against live npm manifests while falling back to local `libs/<pkg>/package.json` exports only when a draft targets the exact current local package version that is not yet published on npm (HTTP 404).
 
 When releasing a single package (e.g. `storage`), you can target it directly:
 
