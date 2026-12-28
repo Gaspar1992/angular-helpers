@@ -295,6 +295,98 @@ function validateNgUpdate(pkg, distDir) {
   return ok;
 }
 
+function collectStaticRequireSpecifiers(filePath) {
+  const code = fs.readFileSync(filePath, 'utf8');
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.JS,
+  );
+  const specifiers = new Set();
+
+  const walk = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specifiers.add(node.arguments[0].text);
+    }
+    node.forEachChild(walk);
+  };
+
+  sourceFile.forEachChild(walk);
+  return specifiers;
+}
+
+export function validateSchematicsDependencies(distDir) {
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/schematics at ${pkgJsonPath}.`);
+    return false;
+  }
+
+  let pkgJson;
+  try {
+    pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${pkgJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  const compiledFiles = [...collectFiles(distDir, '.cjs'), ...collectFiles(distDir, '.js')];
+  if (compiledFiles.length === 0) {
+    console.error(
+      `❌ No compiled .cjs/.js files found for @angular-helpers/schematics in ${distDir}.`,
+    );
+    return false;
+  }
+
+  const declaredDeps = new Set([
+    ...Object.keys(pkgJson.dependencies ?? {}),
+    ...Object.keys(pkgJson.peerDependencies ?? {}),
+  ]);
+
+  const undeclared = new Map();
+  for (const filePath of compiledFiles) {
+    const relPath = path.relative(distDir, filePath);
+    for (const specifier of collectStaticRequireSpecifiers(filePath)) {
+      if (
+        specifier.startsWith('.') ||
+        specifier.startsWith('/') ||
+        specifier.startsWith('node:') ||
+        isBuiltin(specifier)
+      ) {
+        continue;
+      }
+      const depName = getPackageName(specifier);
+      if (depName === pkgJson.name) continue;
+      if (!declaredDeps.has(depName)) {
+        if (!undeclared.has(depName)) {
+          undeclared.set(depName, new Set());
+        }
+        undeclared.get(depName).add(relPath);
+      }
+    }
+  }
+
+  let ok = true;
+  for (const [depName, files] of [...undeclared.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    console.error(
+      `❌ Undeclared external require("${depName}") in ${pkgJson.name} (required by ${[...files].sort().join(', ')}) — add it to dependencies or peerDependencies.`,
+    );
+    ok = false;
+  }
+
+  return ok;
+}
+
 function validateSchematicsPackage(distDir) {
   let ok = true;
 
@@ -420,6 +512,11 @@ function validateSchematicsPackage(distDir) {
       );
       ok = false;
     }
+  }
+
+  // 4. Validate compiled .cjs/.js files only require declared dependencies or peerDependencies
+  if (!validateSchematicsDependencies(distDir)) {
+    ok = false;
   }
 
   return ok;

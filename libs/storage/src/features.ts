@@ -9,9 +9,11 @@ import {
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_FACTORY,
   STORAGE_WORKER_TRANSPORT,
+  STORAGE_WORKER_TYPES,
   WebStorageTransport,
   WorkerStorageTransport,
   type StorageSerializerStrategy,
+  type WorkerStorageBackendType,
 } from '@angular-helpers/storage/transports';
 import {
   decrypt,
@@ -106,14 +108,32 @@ export function withCacheApi(): StorageFeature<'cache-api'> {
   };
 }
 
+export interface WorkerFeatureOptions {
+  /**
+   * Worker-capable storage backend types to route through `WorkerStorageTransport`.
+   * Defaults to `['indexeddb']`.
+   */
+  readonly storageTypes?: readonly WorkerStorageBackendType[];
+}
+
 /**
  * Registers `WorkerStorageTransport` to offload storage serialization and encryption to a Web Worker.
+ * Routes `'indexeddb'` operations by default; pass `{ storageTypes: ['indexeddb', 'cacheapi'] }`
+ * when using a worker transport that also handles `'cacheapi'`.
  */
-export function withWorker(workerFactory?: () => Worker): StorageFeature<'worker'> {
+export function withWorker(
+  workerFactory?: () => Worker,
+  options?: WorkerFeatureOptions,
+): StorageFeature<'worker'> {
+  const storageTypes: readonly WorkerStorageBackendType[] = options?.storageTypes ?? ['indexeddb'];
   return {
     kind: 'worker',
     providers: [
       ...(workerFactory ? [{ provide: STORAGE_WORKER_FACTORY, useValue: workerFactory }] : []),
+      {
+        provide: STORAGE_WORKER_TYPES,
+        useValue: storageTypes,
+      },
       {
         provide: STORAGE_WORKER_TRANSPORT,
         useFactory: () => new WorkerStorageTransport(),

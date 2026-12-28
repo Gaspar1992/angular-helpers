@@ -153,9 +153,13 @@ describe('cross-tab sync benchmarks (N=100, K=10, ~49KB payload)', () => {
 
       for (let i = 0; i < SUBSCRIPTIONS_TOTAL; i++) {
         const key = i < SUBSCRIBERS_FOR_KEY ? 'hot-key' : `cold-key-${i}`;
-        const unsub = transport.onChange?.(key, () => {
-          delivered++;
-        });
+        const unsub = transport.onChange?.(
+          key,
+          () => {
+            delivered++;
+          },
+          { storageType: 'indexeddb' },
+        );
         if (unsub) unsubs.push(unsub);
       }
 

@@ -1,10 +1,11 @@
 import type { Signal, WritableSignal } from '@angular/core';
 import type {
+  StorageMigrateFn,
   StorageSerializer,
   StorageSerializerOption,
   StorageSignalOptions,
 } from './storage-options.types';
-export type { StorageSerializer, StorageSerializerOption, StorageSignalOptions };
+export type { StorageMigrateFn, StorageSerializer, StorageSerializerOption, StorageSignalOptions };
 
 export interface StorageSignalState<T> {
   data: T;
@@ -51,9 +52,10 @@ export interface EntityPatch<Id, Entity> {
 
 export interface EntityStoreStorageOptions<Entity> extends Omit<
   StorageSignalOptions<Entity>,
-  'serializer' | 'mergeDefaults' | 'removeOnNull' | 'injector'
+  'serializer' | 'mergeDefaults' | 'removeOnNull' | 'injector' | 'migrate'
 > {
   serializer?: 'json' | 'toon' | StorageSerializer<Entity[]>;
+  migrate?: StorageMigrateFn<Entity[]>;
 }
 
 export interface EntityStoreOptions<Id, Entity> {

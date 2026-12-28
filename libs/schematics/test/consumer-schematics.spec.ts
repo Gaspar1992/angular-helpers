@@ -4,11 +4,15 @@ import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { API_PRESETS } from '../src/api-service/index.js';
 
 const repoRoot = path.join(__dirname, '../../..');
 const distDir = path.join(repoRoot, 'dist/schematics');
 const collectionPath = path.join(distDir, 'collection.json');
-const workspaceBrowserWebApisVersion = `^${JSON.parse(fs.readFileSync(path.join(repoRoot, 'libs/browser-web-apis/package.json'), 'utf8')).version}`;
+const browserWebApisPkg = JSON.parse(
+  fs.readFileSync(path.join(repoRoot, 'libs/browser-web-apis/package.json'), 'utf8'),
+) as { version: string; exports: Record<string, unknown> };
+const workspaceBrowserWebApisVersion = `^${browserWebApisPkg.version}`;
 const workspaceCoreVersion = `^${JSON.parse(fs.readFileSync(path.join(repoRoot, 'libs/core/package.json'), 'utf8')).version}`;
 
 function createAngularWorkspaceTree(options?: {
@@ -102,6 +106,7 @@ describe('@angular-helpers/schematics published artifact', () => {
       '@angular-devkit/core': '^20.0.0 || ^21.0.0 || ^22.0.0',
       '@angular-devkit/schematics': '^20.0.0 || ^21.0.0 || ^22.0.0',
       '@schematics/angular': '^20.0.0 || ^21.0.0 || ^22.0.0',
+      typescript: '^5.8.0 || ^6.0.0',
     });
     expect(JSON.stringify(pkg)).not.toContain('catalog:');
     expect(fs.existsSync(path.join(distDir, 'README.md'))).toBe(true);
@@ -429,7 +434,7 @@ describe('api-service schematic', () => {
     const servicePath = '/src/app/services/user-location/user-location.service.ts';
     const serviceContent = result.readContent(servicePath);
     expect(serviceContent).toContain(
-      "import { injectGeolocation } from '@angular-helpers/browser-web-apis';",
+      "import { injectGeolocation } from '@angular-helpers/browser-web-apis/sensors';",
     );
     expect(serviceContent).toContain('readonly geolocation = injectGeolocation();');
 
@@ -439,29 +444,53 @@ describe('api-service schematic', () => {
     );
   });
 
-  it.each([
-    'geolocation',
-    'clipboard',
-    'battery',
-    'notifications',
-    'fullscreen',
-    'wake-lock',
-    'web-share',
-  ])('adds @angular-helpers/browser-web-apis dependency for --api=%s preset', async (preset) => {
-    const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
-    const tree = createAngularWorkspaceTree();
+  it('maps every non-custom API_PRESETS entry to an exported @angular-helpers/browser-web-apis secondary entry point', () => {
+    const exportedSubpaths = Object.keys(browserWebApisPkg.exports);
+    expect(API_PRESETS.custom.injectFn).toBeNull();
+    expect(API_PRESETS.custom.importPath).toBeNull();
 
-    const result = await runner.runSchematic(
-      'api-service',
-      { name: `my-${preset}`, api: preset },
-      tree,
-    );
-
-    const pkg = JSON.parse(result.readContent('package.json'));
-    expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
-      workspaceBrowserWebApisVersion,
-    );
+    for (const [presetName, preset] of Object.entries(API_PRESETS)) {
+      if (presetName === 'custom') {
+        continue;
+      }
+      expect(preset.injectFn).toBeTruthy();
+      expect(preset.importPath).toMatch(/^@angular-helpers\/browser-web-apis\/.+$/);
+      const subpath = `./${preset.importPath!.slice('@angular-helpers/browser-web-apis/'.length)}`;
+      expect(exportedSubpaths).toContain(subpath);
+    }
   });
+
+  it.each([
+    ['geolocation', 'injectGeolocation', '@angular-helpers/browser-web-apis/sensors'],
+    ['battery', 'injectBattery', '@angular-helpers/browser-web-apis/sensors'],
+    ['wake-lock', 'injectWakeLock', '@angular-helpers/browser-web-apis/sensors'],
+    ['clipboard', 'injectClipboard', '@angular-helpers/browser-web-apis/clipboard'],
+    ['notifications', 'injectNotifications', '@angular-helpers/browser-web-apis/clipboard'],
+    ['fullscreen', 'injectFullscreen', '@angular-helpers/browser-web-apis/clipboard'],
+    ['web-share', 'injectWebShare', '@angular-helpers/browser-web-apis/clipboard'],
+  ] as const)(
+    'adds @angular-helpers/browser-web-apis dependency and imports %s from %s',
+    async (preset, injectFn, expectedImportPath) => {
+      const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
+      const tree = createAngularWorkspaceTree();
+
+      const result = await runner.runSchematic(
+        'api-service',
+        { name: `my-${preset}`, api: preset },
+        tree,
+      );
+
+      const servicePath = `/src/app/services/my-${preset}/my-${preset}.service.ts`;
+      const serviceContent = result.readContent(servicePath);
+      expect(serviceContent).toContain(`import { ${injectFn} } from '${expectedImportPath}';`);
+      expect(serviceContent).not.toContain("from '@angular-helpers/browser-web-apis';");
+
+      const pkg = JSON.parse(result.readContent('package.json'));
+      expect(pkg.dependencies['@angular-helpers/browser-web-apis']).toBe(
+        workspaceBrowserWebApisVersion,
+      );
+    },
+  );
 
   it('leaves package.json unchanged for explicit --api=custom preset', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/schematics', collectionPath);
