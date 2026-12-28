@@ -4,8 +4,8 @@ import { ActivatedRoute, RouterLink, convertToParamMap, provideRouter } from '@a
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
-import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { DemoTabStripComponent } from '../shared/demo-tab-strip.component';
 import { BrowserApisComponent } from './browser-apis';
 
 vi.mock('../services/page-visibility/page-visibility-demo.component', () => ({
@@ -115,8 +115,8 @@ describe('BrowserApisComponent', () => {
         imports: [
           RouterLink,
           DemoHeroComponent,
+          DemoTabStripComponent,
           WidgetErrorFallbackComponent,
-          RovingFocusDirective,
         ],
         schemas: [NO_ERRORS_SCHEMA],
       },
@@ -132,7 +132,7 @@ describe('BrowserApisComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows overflow fade cues based on horizontal scroll position with 1px tolerance', () => {
+  it('shows external scroll buttons with disabled boundary states based on horizontal scroll position', () => {
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.detectChanges();
 
@@ -140,38 +140,38 @@ describe('BrowserApisComponent', () => {
     const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]');
     expect(tablist).toBeTruthy();
 
-    // At scroll start with overflow: only right cue is visible
+    // At scroll start with overflow: both external buttons render, left disabled, right enabled
     mockHorizontalScrollMetrics(tablist!, { clientWidth: 320, scrollWidth: 640, scrollLeft: 0 });
     tablist!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
-    expect(host.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-    const rightCue = host.querySelector<HTMLElement>('[data-testid="tab-scroll-cue-right"]');
-    expect(rightCue).toBeTruthy();
-    expect(rightCue?.getAttribute('aria-hidden')).toBe('true');
-    expect(rightCue?.classList.contains('pointer-events-none')).toBe(true);
+    const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
+    const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]');
+    expect(leftBtn).toBeTruthy();
+    expect(rightBtn).toBeTruthy();
+    expect(tablist!.contains(leftBtn!)).toBe(false);
+    expect(tablist!.contains(rightBtn!)).toBe(false);
+    expect(leftBtn?.disabled).toBe(true);
+    expect(rightBtn?.disabled).toBe(false);
 
-    // Mid-scroll: both left and right cues are visible
+    // Mid-scroll: both left and right scroll buttons are enabled
     tablist!.scrollLeft = 120;
     tablist!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
-    const leftCue = host.querySelector<HTMLElement>('[data-testid="tab-scroll-cue-left"]');
-    expect(leftCue).toBeTruthy();
-    expect(leftCue?.getAttribute('aria-hidden')).toBe('true');
-    expect(leftCue?.classList.contains('pointer-events-none')).toBe(true);
-    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+    expect(leftBtn?.disabled).toBe(false);
+    expect(rightBtn?.disabled).toBe(false);
 
-    // Near end within 1px fractional DPR tolerance (319.5 + 320 >= 640 - 1): only left cue visible
+    // Near end within 1px fractional DPR tolerance (319.5 + 320 >= 640 - 1): left enabled, right disabled
     tablist!.scrollLeft = 319.5;
     tablist!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
-    expect(host.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
-    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+    expect(leftBtn?.disabled).toBe(false);
+    expect(rightBtn?.disabled).toBe(true);
   });
 
-  it('hides both scroll fade cues when all six tabs fit without horizontal overflow', () => {
+  it('hides both scroll buttons when all six tabs fit without horizontal overflow', () => {
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.detectChanges();
 
@@ -183,8 +183,8 @@ describe('BrowserApisComponent', () => {
     tablist!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
-    expect(host.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
   });
 
   it('selects tab from ?tab= query param and scrolls active tab into view on deep-link and click', () => {
@@ -269,21 +269,21 @@ describe('BrowserApisComponent', () => {
     tablistObserver!.callback([], {} as ResizeObserver);
     fixture.detectChanges();
 
-    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeTruthy();
 
     fixture.destroy();
     expect(tablistObserver!.disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('safely skips scroll cue and tablist observer setup in embedded mode', () => {
+  it('safely skips scroll buttons and tablist observer setup in embedded mode', () => {
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.componentRef.setInput('embedded', true);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('nav[role="tablist"]')).toBeNull();
-    expect(host.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-    expect(host.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
 
     fixture.componentInstance.setTab('media');
     fixture.detectChanges();

@@ -1,6 +1,9 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
+  computed,
+  DestroyRef,
+  effect,
   ElementRef,
   PLATFORM_ID,
   inject,
@@ -13,6 +16,7 @@ import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { createAsyncAction, extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
+import { startFpsTracker } from '../storage-fps-tracker';
 import { STORAGE_SNIPPETS } from '../storage.snippets';
 
 export interface StorageCryptoRpcEvent {
@@ -284,11 +288,12 @@ export class StorageCryptoState {
                 >Fluency Demonstrator</span
               >
             </div>
-            <span class="text-[11px] font-mono text-success whitespace-nowrap shrink-0">
-              <span class="hidden sm:inline">Main thread unblocked (</span>{{ fps() }} FPS<span
-                class="hidden sm:inline"
-                >)</span
-              >
+            <span
+              class="text-[11px] font-mono text-success whitespace-nowrap shrink-0"
+              data-testid="crypto-fps-readout"
+            >
+              <span class="hidden sm:inline">Main thread unblocked (</span
+              >{{ effectiveFps() }} FPS<span class="hidden sm:inline">)</span>
             </span>
           </div>
         </div>
@@ -353,16 +358,41 @@ export class StorageCryptoWidgetComponent implements OnInit {
   protected readonly demo = STORAGE_SNIPPETS.crypto;
   private readonly workerTransport = inject(WorkerStorageTransport);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly state = input<StorageCryptoState | undefined>(undefined);
-  readonly fps = input<number>(60);
+  readonly fps = input<number | undefined>(undefined);
+
+  private readonly measuredFps = signal<number>(60);
+  protected readonly effectiveFps = computed(() => this.fps() ?? this.measuredFps());
 
   private readonly fallbackState = new StorageCryptoState(this.workerTransport);
 
   private readonly preHydrationMessage = this.isBrowser
     ? (this.hostEl.nativeElement.querySelector<HTMLTextAreaElement>('#crypto-input')?.value ?? '')
     : '';
+
+  constructor() {
+    if (this.isBrowser) {
+      let stopFpsTracker: (() => void) | null = null;
+      this.destroyRef.onDestroy(() => {
+        stopFpsTracker?.();
+        stopFpsTracker = null;
+      });
+
+      effect(() => {
+        if (this.fps() === undefined) {
+          if (!stopFpsTracker) {
+            stopFpsTracker = startFpsTracker((value) => this.measuredFps.set(value));
+          }
+        } else if (stopFpsTracker) {
+          stopFpsTracker();
+          stopFpsTracker = null;
+        }
+      });
+    }
+  }
 
   ngOnInit(): void {
     if (this.preHydrationMessage && !this.current().cryptoModel()) {

@@ -8,7 +8,6 @@ import {
   outputBinding,
   signal,
   viewChild,
-  ViewEncapsulation,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { OlMapService, OlTimeService, type Feature } from '@angular-helpers/openlayers/core';
@@ -49,7 +48,6 @@ interface OlVectorLayerLike {
 const DEFAULT_STROKE_HEX = ['#', '3b82f6'].join('');
 
 @Component({
-  encapsulation: ViewEncapsulation.None,
   selector: 'app-openlayers-demo',
   imports: [
     DecimalPipe,
@@ -59,7 +57,6 @@ const DEFAULT_STROKE_HEX = ['#', '3b82f6'].join('');
     DemoFieldComponent,
     OpenLayersMapWidgetComponent,
   ],
-  styleUrls: ['./ol-styles.css', './openlayers-demo.component.css'],
   providers: [
     OlMapService,
     OlLayerService,
