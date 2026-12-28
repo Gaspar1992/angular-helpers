@@ -1,3 +1,4 @@
+import { PLATFORM_ID } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { CacheApiTransport } from './cache-api.transport';
@@ -22,6 +23,7 @@ describe('CacheApiTransport', () => {
   const passphrase = 'test-cache-secret-passphrase';
 
   beforeEach(() => {
+    TestBed.resetTestingModule();
     cacheStore = new Map();
 
     mockCache = {
@@ -80,6 +82,73 @@ describe('CacheApiTransport', () => {
     });
   });
 
+  it('should encode special-character keys so #, ?, and / keys stay isolated', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+
+      await transport.write('user#1', { id: 1 });
+      await transport.write('user#2', { id: 2 });
+      await transport.write('items?page=1', { page: 1 });
+      await transport.write('nested/path/key', { nested: true });
+
+      expect(mockCache.put).toHaveBeenCalledWith(
+        'https://angular-helpers.local/storage-cache/user%231',
+        expect.any(Response),
+      );
+      expect(mockCache.put).toHaveBeenCalledWith(
+        'https://angular-helpers.local/storage-cache/user%232',
+        expect.any(Response),
+      );
+      expect(mockCache.put).toHaveBeenCalledWith(
+        'https://angular-helpers.local/storage-cache/items%3Fpage%3D1',
+        expect.any(Response),
+      );
+      expect(mockCache.put).toHaveBeenCalledWith(
+        'https://angular-helpers.local/storage-cache/nested%2Fpath%2Fkey',
+        expect.any(Response),
+      );
+
+      expect(await transport.read('user#1')).toEqual({ id: 1 });
+      expect(await transport.read('user#2')).toEqual({ id: 2 });
+      expect(await transport.read('items?page=1')).toEqual({ page: 1 });
+      expect(await transport.read('nested/path/key')).toEqual({ nested: true });
+    });
+  });
+
+  it('should fall back to legacy unencoded URL on read miss for special-character keys', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      const legacyUrl = 'https://angular-helpers.local/storage-cache/user#legacy';
+      cacheStore.set(legacyUrl, new Response(JSON.stringify({ legacy: true })));
+
+      const result = await transport.read<{ legacy: boolean }>('user#legacy');
+
+      expect(result).toEqual({ legacy: true });
+      expect(mockCache.match).toHaveBeenNthCalledWith(
+        1,
+        'https://angular-helpers.local/storage-cache/user%23legacy',
+      );
+      expect(mockCache.match).toHaveBeenNthCalledWith(2, legacyUrl);
+    });
+  });
+
+  it('should delete both encoded and legacy unencoded URLs for special-character keys', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      const encodedUrl = 'https://angular-helpers.local/storage-cache/user%231';
+      const legacyUrl = 'https://angular-helpers.local/storage-cache/user#1';
+      cacheStore.set(encodedUrl, new Response(JSON.stringify({ v: 'encoded' })));
+      cacheStore.set(legacyUrl, new Response(JSON.stringify({ v: 'legacy' })));
+
+      await transport.delete('user#1');
+
+      expect(mockCache.delete).toHaveBeenCalledWith(encodedUrl);
+      expect(mockCache.delete).toHaveBeenCalledWith(legacyUrl);
+      expect(cacheStore.has(encodedUrl)).toBe(false);
+      expect(cacheStore.has(legacyUrl)).toBe(false);
+    });
+  });
+
   it('should support encryption when writing and reading with a passphrase', async () => {
     await TestBed.runInInjectionContext(async () => {
       const transport = new CacheApiTransport(passphrase, undefined, testStrategies);
@@ -100,13 +169,15 @@ describe('CacheApiTransport', () => {
     });
   });
 
-  it('should handle error when encryption is requested but passphrase is missing', async () => {
+  it('should log and reject write when encryption is requested without passphrase, and return undefined on read', async () => {
     await TestBed.runInInjectionContext(async () => {
       const logger = { warn: vi.fn(), error: vi.fn() };
       const transport = new CacheApiTransport(undefined, logger, testStrategies); // No passphrase
       const consoleSpy = logger.error;
 
-      await transport.write('key-no-pass', { a: 1 }, { encrypt: true });
+      await expect(transport.write('key-no-pass', { a: 1 }, { encrypt: true })).rejects.toThrow(
+        'Encryption passphrase not provided',
+      );
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('[CacheApiTransport] Error writing key:'),
         'key-no-pass',
@@ -142,6 +213,7 @@ describe('CacheApiTransport', () => {
       await transport.write('item-to-delete', { val: 42 });
 
       await transport.delete('item-to-delete');
+      expect(mockCache.delete).toHaveBeenCalledTimes(1);
       expect(mockCache.delete).toHaveBeenCalledWith(
         'https://angular-helpers.local/storage-cache/item-to-delete',
       );
@@ -151,25 +223,44 @@ describe('CacheApiTransport', () => {
     });
   });
 
-  it('should handle environment where Cache API is not supported', async () => {
+  it('should preserve SSR no-op behavior when running on the server', async () => {
+    vi.stubGlobal('caches', undefined);
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new CacheApiTransport(undefined, logger);
+
+      expect(await transport.read('test')).toBeUndefined();
+      await expect(transport.write('test', 'value')).resolves.toBeUndefined();
+      await expect(transport.delete('test')).resolves.toBeUndefined();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should reject write and delete in browser contexts when Cache API is unavailable', async () => {
     vi.stubGlobal('caches', undefined);
 
     await TestBed.runInInjectionContext(async () => {
       const logger = { warn: vi.fn(), error: vi.fn() };
       const transport = new CacheApiTransport(undefined, logger);
-      const consoleSpy = logger.error;
 
       const readRes = await transport.read('test');
       expect(readRes).toBeUndefined();
 
-      await transport.write('test', 'value');
-      await transport.delete('test');
-
-      consoleSpy.mockRestore();
+      await expect(transport.write('test', 'value')).rejects.toThrow(
+        'Cache API is not supported in this environment',
+      );
+      await expect(transport.delete('test')).rejects.toThrow(
+        'Cache API is not supported in this environment',
+      );
+      expect(logger.error).toHaveBeenCalledTimes(3);
     });
   });
 
-  it('should handle cache API errors gracefully and log them', async () => {
+  it('should log and rethrow write and delete errors while returning undefined on read error', async () => {
     mockCache.match.mockRejectedValueOnce(new Error('Match failed'));
     mockCache.put.mockRejectedValueOnce(new Error('Put failed'));
     mockCache.delete.mockRejectedValueOnce(new Error('Delete failed'));
@@ -187,14 +278,14 @@ describe('CacheApiTransport', () => {
         expect.any(Error),
       );
 
-      await transport.write('error-key', 'data');
+      await expect(transport.write('error-key', 'data')).rejects.toThrow('Put failed');
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('[CacheApiTransport] Error writing key:'),
         'error-key',
         expect.any(Error),
       );
 
-      await transport.delete('error-key');
+      await expect(transport.delete('error-key')).rejects.toThrow('Delete failed');
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('[CacheApiTransport] Error deleting key:'),
         'error-key',

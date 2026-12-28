@@ -1,4 +1,4 @@
-import type { Tree } from '@angular-devkit/schematics';
+import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
 import * as ts from 'typescript';
 
 const DEFAULT_IGNORED_DIRS = new Set([
@@ -20,6 +20,12 @@ export interface RelocateImportsResult {
   content: string;
   changed: boolean;
   relocatedSymbols: string[];
+}
+
+export interface ImportRelocationMigrationOptions {
+  sourceModule: string;
+  relocatedExports: Readonly<Record<string, string>>;
+  summaryLabel: string;
 }
 
 export interface TypedReceivers {
@@ -351,6 +357,41 @@ export function relocateNamedImports(
     content: applyTextEdits(fullText, edits),
     changed: true,
     relocatedSymbols,
+  };
+}
+
+/**
+ * Creates a migration schematic `Rule` that relocates named imports from `sourceModule`
+ * to target secondary entry points defined in `relocatedExports`.
+ */
+export function createImportRelocationMigration(options: ImportRelocationMigrationOptions): Rule {
+  const { sourceModule, relocatedExports, summaryLabel } = options;
+
+  return (tree: Tree, context: SchematicContext) => {
+    let updatedFiles = 0;
+
+    visitTypeScriptFiles(tree, (filePath, content) => {
+      if (!content.includes(sourceModule)) {
+        return;
+      }
+
+      const sourceFile = parseSourceFile(filePath, content);
+      const result = relocateNamedImports(sourceFile, sourceModule, relocatedExports);
+
+      if (result.changed && result.content !== content) {
+        tree.overwrite(filePath, result.content);
+        updatedFiles++;
+        context.logger.info(
+          `Updated imports in ${filePath} (${result.relocatedSymbols.join(', ')})`,
+        );
+      }
+    });
+
+    if (updatedFiles > 0) {
+      context.logger.info(`✓ Migrated ${summaryLabel} in ${updatedFiles} file(s).`);
+    }
+
+    return tree;
   };
 }
 
