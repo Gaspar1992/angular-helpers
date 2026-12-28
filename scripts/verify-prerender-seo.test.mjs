@@ -9,7 +9,11 @@ import {
   generateLlmsTxt,
 } from './generate-llms-txt.mjs';
 import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
-import { verifyLlmsLinks, verifySitemapParity } from './verify-prerender-seo.mjs';
+import {
+  extractLlmsDocsRoutes,
+  verifyLlmsLinks,
+  verifySitemapParity,
+} from './verify-prerender-seo.mjs';
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'angular-helpers-seo-test-'));
@@ -123,5 +127,18 @@ describe('published catalog & prerender SEO parity checks', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('extractLlmsDocsRoutes matches exact baseUrl hostnames and ignores lookalike hosts', () => {
+    const content = [
+      'https://gaspar1992.github.io/angular-helpers/docs/core',
+      'https://gaspar1992Xgithub.io/angular-helpers/docs/spoofed',
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-key-stroke/',
+    ].join('\n');
+
+    assert.deepEqual(extractLlmsDocsRoutes(content), [
+      '/docs/browser-web-apis/inject-key-stroke',
+      '/docs/core',
+    ]);
   });
 });
