@@ -1,6 +1,5 @@
 import '@angular/compiler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import VectorSource from 'ol/source/Vector';
 import WebGLVectorLayer from 'ol/layer/WebGLVector';
@@ -41,7 +40,6 @@ describe('OlWebGLVectorLayerComponent (@angular-helpers/openlayers/webgl)', () =
     TestBed.configureTestingModule({
       imports: [OlWebGLVectorLayerComponent],
       providers: [
-        provideZonelessChangeDetection(),
         { provide: OlMapService, useValue: mapServiceMock },
         { provide: OlZoneHelper, useValue: passthroughZone },
       ],

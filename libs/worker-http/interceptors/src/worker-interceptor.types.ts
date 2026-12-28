@@ -123,6 +123,8 @@ export interface CacheConfig {
   maxEntries?: number;
   /** HTTP methods to cache (default: ['GET']) */
   methods?: string[];
+  /** Deduplicate concurrent in-flight requests with the same canonical key (default: true) */
+  deduplicate?: boolean;
 }
 
 /**

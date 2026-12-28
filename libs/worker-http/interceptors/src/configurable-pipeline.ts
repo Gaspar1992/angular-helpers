@@ -5,7 +5,9 @@ import { loggingInterceptor } from './logging-interceptor';
 import { rateLimitInterceptor } from './rate-limit-interceptor';
 import { retryInterceptor } from './retry-interceptor';
 import { buildChain, executeFetch } from './worker-fetch-executor';
+import type { RequestHandler } from './worker-fetch-executor';
 import { attachRequestLoop } from './worker-message-loop';
+import { attachPortLoop } from './worker-port-loop';
 import type { WorkerInterceptorInitMessage, WorkerInterceptorSpec } from './interceptor-spec.types';
 import type { WorkerInterceptorFn } from './worker-interceptor.types';
 
@@ -82,15 +84,99 @@ export function resolveSpec(spec: WorkerInterceptorSpec): WorkerInterceptorFn {
 
 const BUFFERABLE_MESSAGE_TYPES = new Set(['batch', 'request', 'cancel', 'ping']);
 
+interface PendingSharedPort {
+  port: MessagePort;
+  listener: (event: MessageEvent) => void;
+  pending: MessageEvent[];
+}
+
+function createSharedWorkerConfigurablePipeline(): void {
+  const pendingPorts: PendingSharedPort[] = [];
+  let initialized = false;
+  let sharedChain: RequestHandler | null = null;
+  let fallbackScheduled = false;
+
+  const finalize = (specs: readonly WorkerInterceptorSpec[]) => {
+    if (initialized) return;
+    initialized = true;
+
+    const connectedPorts = pendingPorts.splice(0, pendingPorts.length);
+    for (const entry of connectedPorts) {
+      entry.port.removeEventListener('message', entry.listener as EventListener);
+    }
+
+    // Resolve specs before attaching loops so unregistered custom factories fail loudly.
+    const fns = specs.map((spec) => resolveSpec(spec));
+    sharedChain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
+
+    for (const entry of connectedPorts) {
+      attachPortLoop(entry.port, sharedChain);
+      for (const buffered of entry.pending) {
+        entry.port.dispatchEvent(buffered);
+      }
+    }
+  };
+
+  const connectHandler = (event: MessageEvent) => {
+    const port = event.ports?.[0];
+    if (!port) return;
+
+    if (sharedChain) {
+      attachPortLoop(port, sharedChain);
+      port.start();
+      return;
+    }
+
+    if (initialized) {
+      // Initialization already failed loudly; do not buffer or fall back to an empty chain.
+      return;
+    }
+
+    const pending: MessageEvent[] = [];
+    const listener = (messageEvent: MessageEvent) => {
+      if (initialized) return;
+      const data = messageEvent.data ?? {};
+
+      if (data.type === INIT_MESSAGE_TYPE) {
+        const specs = (data as WorkerInterceptorInitMessage).specs ?? [];
+        finalize(specs);
+        return;
+      }
+
+      if (BUFFERABLE_MESSAGE_TYPES.has(data.type)) {
+        pending.push(messageEvent);
+        if (!fallbackScheduled) {
+          fallbackScheduled = true;
+          queueMicrotask(() => {
+            if (!initialized) {
+              finalize([]);
+            }
+          });
+        }
+      }
+    };
+
+    pendingPorts.push({ port, listener, pending });
+    port.addEventListener('message', listener as EventListener);
+    port.start();
+  };
+
+  self.addEventListener('connect', connectHandler as EventListener);
+}
+
 /**
  * Creates a worker-side pipeline whose interceptor chain is supplied at
  * runtime via the init handshake message sent by `WorkerHttpBackend`.
  *
  * Behavior:
+ *  - Supports both Dedicated Workers (`self.onmessage`) and Shared Workers
+ *    (`'onconnect' in self`), sharing a single initialized interceptor chain
+ *    across all connected `MessagePort` instances in `SharedWorker` mode.
  *  - Listens for the first `init-interceptors` message and builds the chain
  *    from the received specs.
  *  - Until init arrives, incoming `batch`, `request`, `cancel`, and `ping`
- *    messages are buffered (they will be flushed once the chain is ready).
+ *    messages are buffered (per port in `SharedWorker` mode) and replayed once
+ *    the chain is ready.
  *  - If no init arrives (e.g. worker used standalone without
  *    `withWorkerInterceptors`), the pipeline falls back to an empty chain on
  *    the next microtask so every request goes straight to `fetch()`.
@@ -99,6 +185,11 @@ const BUFFERABLE_MESSAGE_TYPES = new Set(['batch', 'request', 'cancel', 'ping'])
  * `registerInterceptor(name, factory)` before this call.
  */
 export function createConfigurableWorkerPipeline(): void {
+  if ('onconnect' in self) {
+    createSharedWorkerConfigurablePipeline();
+    return;
+  }
+
   type PendingMessage = MessageEvent;
   const pending: PendingMessage[] = [];
   let initialized = false;

@@ -1,4 +1,4 @@
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from './render';
@@ -32,9 +32,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('resolves async signal updates in zoneless components via waitFor', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     expect(result.queryByTestId('ready')).toBeNull();
     result.component.finishLater('Zoneless Loaded', 20);
@@ -47,7 +45,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
     expect(readyEl.textContent).toContain('Zoneless Loaded');
   });
 
-  it('resolves async updates in default (non-zoneless) TestBed configuration', async () => {
+  it('resolves async updates in default zoneless TestBed configuration', async () => {
     const result = await render(AsyncStatusComponent);
     result.component.finishLater('Standard Loaded', 20);
 
@@ -71,9 +69,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('waits for an element to be removed when given a queryBy* callback', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     result.component.finishLater('Done', 20);
 
@@ -87,9 +83,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('waits for an element to be removed when given a throwing getBy* callback', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     result.component.finishLater('Done', 20);
 
@@ -102,9 +96,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('waits for a direct HTMLElement reference to be disconnected', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     const loadingEl = result.getByTestId('loading');
     result.component.finishLater('Done', 20);
@@ -118,9 +110,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('throws immediately if the element is already removed', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     await expect(
       waitForElementToBeRemoved(() => result.queryByTestId('non-existent')),
@@ -134,9 +124,7 @@ describe('waitFor and waitForElementToBeRemoved', () => {
   });
 
   it('rejects when element is not removed before timeout', async () => {
-    const result = await render(AsyncStatusComponent, {
-      providers: [provideZonelessChangeDetection()],
-    });
+    const result = await render(AsyncStatusComponent);
 
     await expect(
       waitForElementToBeRemoved(() => result.queryByTestId('loading'), {

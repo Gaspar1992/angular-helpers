@@ -1,5 +1,4 @@
 import { DOCUMENT } from '@angular/core';
-import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -26,7 +25,6 @@ describe('EsHomeComponent', () => {
     TestBed.configureTestingModule({
       imports: [EsHomeComponent],
       providers: [
-        provideZonelessChangeDetection(),
         provideRouter([]),
         {
           provide: LiveAnnouncerService,
