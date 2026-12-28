@@ -153,12 +153,43 @@ describe('OlMapComponent', () => {
     expect(mapService.getMap()).toBeNull();
   });
 
-  it('should isolate OlMapService per component by default and initialize without default controls', async () => {
+  it('should auto-bridge to an unclaimed parent OlMapService by default and initialize without default controls', async () => {
     const { component, fixture } = await render(OlMapComponent, {
       providers: [OlMapService, OlZoneHelper],
       inputs: {
         center: [0, 0],
         zoom: 2,
+      },
+    });
+
+    const parentMapService = TestBed.inject(OlMapService);
+    const componentMapService = fixture.debugElement.injector.get(OlMapService);
+
+    expect(componentMapService).not.toBe(parentMapService);
+    expect(component.mapService).toBe(parentMapService);
+
+    const map = parentMapService.getMap();
+    expect(map).toBeTruthy();
+    expect(componentMapService.getMap()).toBe(map);
+    expect(map?.getControls().getLength()).toBe(0);
+
+    // Resolution and view state stay synchronized between local and parent services
+    map!.getView().setResolution(50);
+    expect(componentMapService.resolution()).toBe(50);
+    expect(parentMapService.resolution()).toBe(50);
+
+    fixture.destroy();
+    expect(parentMapService.getMap()).toBeNull();
+    expect(componentMapService.getMap()).toBeNull();
+  });
+
+  it('should isolate OlMapService per component when useRootService is false', async () => {
+    const { component, fixture } = await render(OlMapComponent, {
+      providers: [OlMapService, OlZoneHelper],
+      inputs: {
+        center: [0, 0],
+        zoom: 2,
+        useRootService: false,
       },
     });
 
@@ -214,17 +245,51 @@ describe('OlMapComponent', () => {
       readonly maps = viewChildren(OlMapComponent);
     }
 
-    it('should isolate OlMapService and OLMap instances across two OlMapComponent instances and keep the second operational when the first is destroyed', async () => {
+    @Component({
+      selector: 'ol-test-two-isolated-maps-host',
+      imports: [OlMapComponent],
+      template: `
+        @if (showFirst()) {
+          <ol-map [useRootService]="false" [center]="[0, 0]" [zoom]="3" />
+        }
+        <ol-map [useRootService]="false" [center]="[10, 20]" [zoom]="7" />
+      `,
+    })
+    class TwoIsolatedMapsHostComponent {
+      readonly showFirst = signal(true);
+      readonly maps = viewChildren(OlMapComponent);
+    }
+
+    @Component({
+      selector: 'ol-test-root-override-host',
+      imports: [OlMapComponent],
+      template: `
+        @if (showFirst()) {
+          <ol-map [useRootService]="true" [center]="[0, 0]" [zoom]="3" />
+        }
+        <ol-map [useRootService]="true" [center]="[10, 20]" [zoom]="7" />
+      `,
+    })
+    class RootOverrideMapsHostComponent {
+      readonly showFirst = signal(true);
+      readonly maps = viewChildren(OlMapComponent);
+    }
+
+    it('should bridge first map to root OlMapService, isolate second map with a dev warning, and keep the second operational when the first is destroyed', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
       const { component, fixture } = await render(TwoMapsHostComponent, {
         providers: [OlMapService, OlZoneHelper],
       });
 
       const rootMapService = TestBed.inject(OlMapService);
-      expect(rootMapService.getMap()).toBeNull();
-
       const [firstCmp, secondCmp] = component.maps();
       expect(firstCmp).toBeDefined();
       expect(secondCmp).toBeDefined();
+
+      // First map claims root OlMapService; second map stays isolated on its local OlMapService
+      expect(firstCmp.mapService).toBe(rootMapService);
+      expect(secondCmp.mapService).not.toBe(rootMapService);
       expect(firstCmp.mapService).not.toBe(secondCmp.mapService);
 
       const firstMap = firstCmp.mapService.getMap()!;
@@ -232,10 +297,16 @@ describe('OlMapComponent', () => {
       expect(firstMap).toBeTruthy();
       expect(secondMap).toBeTruthy();
       expect(firstMap).not.toBe(secondMap);
+      expect(rootMapService.getMap()).toBe(firstMap);
       expect(firstMap.getView().getZoom()).toBe(3);
       expect(secondMap.getView().getZoom()).toBe(7);
 
-      // Register a pending callback on a separate surviving OlMapService to verify destroy doesn't disturb other instances
+      // Second map emits dev-mode warning guiding developers to [useRootService]="false" and provideMap*()
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0][0]).toContain('[useRootService]="false"');
+      expect(warnSpy.mock.calls[0][0]).toContain('provideMap');
+
+      // Register a pending callback on the surviving OlMapService to verify destroy doesn't disturb other instances
       const survivingSpy = vi.fn();
       secondCmp.mapService.onReady(survivingSpy);
       expect(survivingSpy).toHaveBeenCalledWith(secondMap);
@@ -246,11 +317,47 @@ describe('OlMapComponent', () => {
       await fixture.whenStable();
 
       expect(firstMapService.getMap()).toBeNull();
+      expect(rootMapService.getMap()).toBeNull();
       expect(secondCmp.mapService.getMap()).toBe(secondMap);
 
       // Second map view and listeners remain operational
       secondMap.getView().setResolution(42);
       expect(secondCmp.mapService.resolution()).toBe(42);
+    });
+
+    it('should keep root OlMapService null when [useRootService]="false" on all maps', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const { component } = await render(TwoIsolatedMapsHostComponent, {
+        providers: [OlMapService, OlZoneHelper],
+      });
+
+      const rootMapService = TestBed.inject(OlMapService);
+      expect(rootMapService.getMap()).toBeNull();
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      const [firstCmp, secondCmp] = component.maps();
+      expect(firstCmp.mapService).not.toBe(secondCmp.mapService);
+      expect(firstCmp.mapService.getMap()).toBeTruthy();
+      expect(secondCmp.mapService.getMap()).toBeTruthy();
+    });
+
+    it('should not clear parent OlMapService on destroy if another map currently owns it', async () => {
+      const { component, fixture } = await render(RootOverrideMapsHostComponent, {
+        providers: [OlMapService, OlZoneHelper],
+      });
+
+      const rootMapService = TestBed.inject(OlMapService);
+      const [, secondCmp] = component.maps();
+      const secondMap = secondCmp.mapService.getMap()!;
+      expect(rootMapService.getMap()).toBe(secondMap);
+
+      // Destroying the first map must NOT clear rootMapService because secondMap now owns it
+      component.showFirst.set(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(rootMapService.getMap()).toBe(secondMap);
     });
   });
 
@@ -616,7 +723,59 @@ describe('OlMapComponent', () => {
     });
   });
 
-  describe('keyboard focusability and live region accessibility', () => {
+  describe('accessibility', () => {
+    it('should render focusable region container with default aria-label and inset :focus-visible styles', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 2,
+        },
+      });
+
+      const container = fixture.nativeElement.querySelector(
+        '.ol-map-container',
+      ) as HTMLDivElement | null;
+      expect(container).toBeTruthy();
+      expect(container?.getAttribute('tabindex')).toBe('0');
+      expect(container?.getAttribute('role')).toBe('region');
+      expect(container?.getAttribute('aria-label')).toBe('Interactive map');
+      expect(container?.getAttribute('aria-labelledby')).toBeNull();
+
+      const styles = (
+        (OlMapComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []
+      ).join('\n');
+      expect(styles).toMatch(/\.ol-map-container(?:\[[^\]]+\])?:focus-visible/);
+      expect(styles).toContain('outline: 2px solid #0b57d0');
+      expect(styles).toContain('outline-offset: -2px');
+      expect(styles).toContain('box-shadow: inset 0 0 0 4px #ffffff');
+    });
+
+    it('should support custom ariaLabel and prioritize ariaLabelledBy over ariaLabel', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 2,
+          ariaLabel: 'Buenos Aires transit map',
+        },
+      });
+
+      const container = fixture.nativeElement.querySelector('.ol-map-container') as HTMLDivElement;
+      expect(container.getAttribute('aria-label')).toBe('Buenos Aires transit map');
+      expect(container.getAttribute('aria-labelledby')).toBeNull();
+
+      fixture.componentRef.setInput('ariaLabelledBy', 'map-heading-id');
+      fixture.detectChanges();
+      expect(container.getAttribute('aria-labelledby')).toBe('map-heading-id');
+      expect(container.getAttribute('aria-label')).toBeNull();
+
+      fixture.componentRef.setInput('ariaLabelledBy', null);
+      fixture.detectChanges();
+      expect(container.getAttribute('aria-labelledby')).toBeNull();
+      expect(container.getAttribute('aria-label')).toBe('Buenos Aires transit map');
+    });
+
     it('renders focusable map container without role="application" and attaches a polite status live region', async () => {
       const { fixture } = await render(OlMapComponent, {
         providers: [OlMapService, OlZoneHelper],
