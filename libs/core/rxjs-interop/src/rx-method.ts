@@ -8,7 +8,7 @@ import {
   type Signal,
   untracked,
 } from '@angular/core';
-import { injectPlatform } from '@angular-helpers/core';
+import { injectPlatform, ɵregisterCallInjectorCleanup } from '@angular-helpers/core';
 import { isObservable, type Observable, Subject, type Subscription } from 'rxjs';
 
 export interface RxMethodOptions {
@@ -112,16 +112,6 @@ export function rxMethod<Input>(
 
   destroyRef.onDestroy(destroyAll);
 
-  const registerCallInjectorCleanup = (
-    callInjector: Injector | undefined,
-    cleanup: () => void,
-  ): (() => void) | undefined => {
-    if (!callInjector || callInjector === defaultInjector) {
-      return undefined;
-    }
-    return callInjector.get(DestroyRef).onDestroy(cleanup);
-  };
-
   const runner = (input?: RxMethodInput<Input>, callOptions?: RxMethodCallOptions): RxMethodRef => {
     if (isDestroyed || (browserOnly && !platform.isBrowser)) {
       return { destroy: () => {} };
@@ -165,7 +155,11 @@ export function rxMethod<Input>(
 
       activeCleanups.add(cleanup);
       pipeline.subscription.add(cleanup);
-      unregisterCallDestroy = registerCallInjectorCleanup(callOptions?.injector, cleanup);
+      unregisterCallDestroy = ɵregisterCallInjectorCleanup(
+        callOptions?.injector,
+        defaultInjector,
+        cleanup,
+      );
 
       return { destroy: cleanup };
     }
@@ -210,7 +204,11 @@ export function rxMethod<Input>(
       sourceSub = sub;
       activeCleanups.add(cleanup);
       pipeline.subscription.add(cleanup);
-      unregisterCallDestroy = registerCallInjectorCleanup(callOptions?.injector, cleanup);
+      unregisterCallDestroy = ɵregisterCallInjectorCleanup(
+        callOptions?.injector,
+        defaultInjector,
+        cleanup,
+      );
 
       return { destroy: cleanup };
     }

@@ -1,6 +1,6 @@
 <% if (injectFn) { %>import { Injectable, PLATFORM_ID, computed, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { <%= injectFn %> } from '@angular-helpers/browser-web-apis';
+import { <%= injectFn %> } from '<%= importPath %>';
 
 /**
  * <%= description %>.

@@ -1,3 +1,4 @@
+import { buildCanonicalRequestUrl } from './canonical-request-url';
 import type { SerializableResponse, WorkerInterceptorFn } from './worker-interceptor.types';
 import { OFFLINE_CACHE_DEFAULTS } from './offline-cache.constants';
 import type { OfflineCacheConfig } from './offline-cache.types';
@@ -15,9 +16,12 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   const ttl = config?.ttl ?? OFFLINE_CACHE_DEFAULTS.TTL;
   const bypassHeader = (config?.bypassHeader ?? OFFLINE_CACHE_DEFAULTS.BYPASS_HEADER).toLowerCase();
   const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
+  const deduplicate = config?.deduplicate ?? true;
 
   let cachePromise: Promise<Cache> | null = null;
   const pendingWrites = new Map<string, Promise<void>>();
+  const inFlight = new Map<string, Promise<SerializableResponse>>();
+  const inFlightRevalidations = new Map<string, Promise<void>>();
 
   const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
     if (!cachePromise) {
@@ -47,7 +51,8 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       return next(req);
     }
 
-    const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(req.url)}`;
+    const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
+    const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(canonicalUrl)}`;
 
     const getCachedResponse = async (): Promise<SerializableResponse | null> => {
       try {
@@ -132,34 +137,65 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       const cached = await getCachedResponse();
       if (cached) {
         // Asynchronously update cache in the background (stale-while-revalidate)
-        const promise = next(req);
-        if (promise && typeof promise.then === 'function') {
-          promise
-            .then((fresh) => {
-              if (fresh && fresh.status >= 200 && fresh.status < 300) {
-                void cacheResponse(fresh);
-              }
-            })
-            .catch(() => {});
+        if (!deduplicate || !inFlightRevalidations.has(cacheKey)) {
+          const promise = next(req);
+          if (promise && typeof promise.then === 'function') {
+            const revalidation = promise
+              .then((fresh) => {
+                if (fresh && fresh.ok !== false && fresh.status >= 200 && fresh.status < 300) {
+                  void cacheResponse(fresh);
+                }
+              })
+              .catch(() => {})
+              .finally(() => {
+                if (inFlightRevalidations.get(cacheKey) === revalidation) {
+                  inFlightRevalidations.delete(cacheKey);
+                }
+              });
+            if (deduplicate) {
+              inFlightRevalidations.set(cacheKey, revalidation);
+            }
+          }
         }
         return cached;
       }
     }
 
-    try {
-      const response = await next(req);
-      if (response.status >= 200 && response.status < 300) {
-        void cacheResponse(response);
-      }
-      return response;
-    } catch (networkError) {
-      if (strategy === OFFLINE_CACHE_DEFAULTS.STRATEGY_NETWORK_FIRST) {
-        const cached = await getCachedResponse();
-        if (cached) {
-          return cached;
+    const executeNetworkRequest = async (): Promise<SerializableResponse> => {
+      try {
+        const response = await next(req);
+        if (response.ok !== false && response.status >= 200 && response.status < 300) {
+          void cacheResponse(response);
         }
+        return response;
+      } catch (networkError) {
+        if (strategy === OFFLINE_CACHE_DEFAULTS.STRATEGY_NETWORK_FIRST) {
+          const cached = await getCachedResponse();
+          if (cached) {
+            return cached;
+          }
+        }
+        throw networkError;
       }
-      throw networkError;
+    };
+
+    const shouldDeduplicate = deduplicate && !req.reportProgress;
+    if (!shouldDeduplicate) {
+      return executeNetworkRequest();
     }
+
+    const existingInFlight = inFlight.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const trackedPromise = executeNetworkRequest().finally(() => {
+      if (inFlight.get(cacheKey) === trackedPromise) {
+        inFlight.delete(cacheKey);
+      }
+    });
+
+    inFlight.set(cacheKey, trackedPromise);
+    return trackedPromise;
   };
 }

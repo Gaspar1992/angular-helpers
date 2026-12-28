@@ -24,7 +24,7 @@ export type StateUpdater<T extends object> = Partial<T> | PartialStateUpdater<T>
  */
 export function patchState<T extends object>(
   state: WritableStateSource<T>,
-  ...updaters: ReadonlyArray<StateUpdater<T>>
+  ...updaters: ReadonlyArray<StateUpdater<NoInfer<T>>>
 ): void {
   if (updaters.length === 0) {
     return;
