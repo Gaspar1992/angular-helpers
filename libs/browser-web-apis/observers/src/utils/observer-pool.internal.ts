@@ -14,6 +14,7 @@ export type PooledObserverEntriesSubscriber<TEntry> = (entries: TEntry[]) => voi
 export interface PooledObserverEntry<TObserver extends PoolableObserver, TEntry> {
   readonly observer: TObserver;
   readonly targets: Map<Element, Set<PooledObserverEntriesSubscriber<TEntry>>>;
+  readonly latestEntries?: Map<Element, TEntry[]>;
   totalSubscribers: number;
 }
 
@@ -30,7 +31,7 @@ export interface PooledObserverStreamConfig<
 }
 
 export function dispatchPooledObserverEntries<TEntry extends TargetedObserverEntry>(
-  poolEntry: Pick<PooledObserverEntry<PoolableObserver, TEntry>, 'targets'>,
+  poolEntry: Pick<PooledObserverEntry<PoolableObserver, TEntry>, 'targets' | 'latestEntries'>,
   entries: TEntry[],
 ): void {
   if (entries.length === 0) {
@@ -59,6 +60,7 @@ export function dispatchPooledObserverEntries<TEntry extends TargetedObserverEnt
     if (!subscribers) {
       continue;
     }
+    poolEntry.latestEntries?.set(target, targetEntries);
     for (const subscriber of Array.from(subscribers)) {
       subscriber(targetEntries);
     }
@@ -66,8 +68,10 @@ export function dispatchPooledObserverEntries<TEntry extends TargetedObserverEnt
 
   // Fallback for minimal unit-test mocks that omit `entry.target` on a single observed element.
   if (untargeted.length > 0 && poolEntry.targets.size === 1) {
-    const onlySubscribers = poolEntry.targets.values().next().value;
-    if (onlySubscribers) {
+    const onlyEntry = poolEntry.targets.entries().next().value;
+    if (onlyEntry) {
+      const [onlyTarget, onlySubscribers] = onlyEntry;
+      poolEntry.latestEntries?.set(onlyTarget, untargeted);
       for (const subscriber of Array.from(onlySubscribers)) {
         subscriber(untargeted);
       }
@@ -87,13 +91,15 @@ export function createPooledObserverEntriesStream<
 
     if (!poolEntry) {
       const targets = new Map<Element, Set<PooledObserverEntriesSubscriber<TEntry>>>();
-      const poolView = { targets };
+      const latestEntries = new Map<Element, TEntry[]>();
+      const poolView = { targets, latestEntries };
       const nativeObserver = createObserver((entries) => {
         dispatchPooledObserverEntries(poolView, entries);
       });
       poolEntry = {
         observer: nativeObserver,
         targets,
+        latestEntries,
         totalSubscribers: 0,
       };
       setPoolEntry(poolEntry);
@@ -108,7 +114,12 @@ export function createPooledObserverEntriesStream<
       activePoolEntry.targets.set(element, targetSubscribers);
     }
 
-    const onEntries: PooledObserverEntriesSubscriber<TEntry> = (entries) => observer.next(entries);
+    let tornDown = false;
+    let hasEmitted = false;
+    const onEntries: PooledObserverEntriesSubscriber<TEntry> = (entries) => {
+      hasEmitted = true;
+      observer.next(entries);
+    };
     targetSubscribers.add(onEntries);
     activePoolEntry.totalSubscribers++;
 
@@ -120,6 +131,7 @@ export function createPooledObserverEntriesStream<
         activePoolEntry.totalSubscribers--;
         if (targetSubscribers.size === 0) {
           activePoolEntry.targets.delete(element);
+          activePoolEntry.latestEntries?.delete(element);
         }
         if (isNewPoolEntry && activePoolEntry.totalSubscribers <= 0) {
           activePoolEntry.observer.disconnect();
@@ -127,9 +139,19 @@ export function createPooledObserverEntriesStream<
         }
         throw err;
       }
+    } else {
+      const cachedEntries = activePoolEntry.latestEntries?.get(element);
+      if (cachedEntries && cachedEntries.length > 0) {
+        queueMicrotask(() => {
+          if (tornDown || observer.closed || hasEmitted) {
+            return;
+          }
+          hasEmitted = true;
+          observer.next(cachedEntries);
+        });
+      }
     }
 
-    let tornDown = false;
     return () => {
       if (tornDown) {
         return;
@@ -141,6 +163,7 @@ export function createPooledObserverEntriesStream<
         subscribersForTarget.delete(onEntries);
         if (subscribersForTarget.size === 0) {
           activePoolEntry.targets.delete(element);
+          activePoolEntry.latestEntries?.delete(element);
           activePoolEntry.observer.unobserve(element);
         }
       }
