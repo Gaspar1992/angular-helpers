@@ -74,6 +74,11 @@ pnpm run lint:packages
 
 # 2. Documentation consistency
 pnpm exec tsx scripts/verify-docs-consistency.ts
+pnpm exec tsx scripts/verify-demo-registry.ts
+pnpm run verify:snippets
+pnpm run validate:social -- --check-npm-published --npm-retries 3
+pnpm run test:social
+pnpm run verify:linkedin
 
 # 3. Browser tests (Chromium)
 pnpm nx build web --configuration production
