@@ -1161,40 +1161,44 @@ describe('StorageDemoComponent', () => {
         });
       };
 
-      // Overflow at scroll start -> only right cue visible
+      // Overflow at scroll start -> both external buttons render, left disabled, right enabled
       setMetrics(360, 780, 0);
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-      const rightCue = el.querySelector('[data-testid="tab-scroll-cue-right"]');
-      expect(rightCue).toBeTruthy();
-      expect(rightCue?.getAttribute('aria-hidden')).toBe('true');
+      const leftBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
+      const rightBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]');
+      expect(leftBtn).toBeTruthy();
+      expect(rightBtn).toBeTruthy();
+      expect(tablist!.contains(leftBtn!)).toBe(false);
+      expect(tablist!.contains(rightBtn!)).toBe(false);
+      expect(leftBtn?.disabled).toBe(true);
+      expect(rightBtn?.disabled).toBe(false);
 
-      // Mid-scroll -> both cues visible
+      // Mid-scroll -> both buttons enabled
       tablist!.scrollLeft = 180;
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+      expect(leftBtn?.disabled).toBe(false);
+      expect(rightBtn?.disabled).toBe(false);
 
-      // End of scroll -> only left cue visible
+      // End of scroll -> left enabled, right disabled
       tablist!.scrollLeft = 419.5;
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+      expect(leftBtn?.disabled).toBe(false);
+      expect(rightBtn?.disabled).toBe(true);
 
-      // Resize to desktop where all tabs fit -> ResizeObserver hides both cues
+      // Resize to desktop where all tabs fit -> ResizeObserver hides both scroll buttons
       expect(observers.length).toBeGreaterThan(0);
       setMetrics(900, 780, 0);
       observers[0].callback([], {} as ResizeObserver);
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
 
       // Clicking a tab scrolls it smoothly into view
       const entitiesTab = el.querySelector<HTMLButtonElement>('#storage-tab-entities');
