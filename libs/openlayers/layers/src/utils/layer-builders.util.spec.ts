@@ -207,4 +207,31 @@ describe('layer-builders.util', () => {
     expect(seenFeatures).toHaveLength(4);
     expect(seenFeatures[3]).not.toBe(seenFeatures[2]);
   });
+
+  it('builds Style with text label and image circle from __angular_helpers_style__', () => {
+    const source = new VectorSource();
+    const layer = buildVectorLayer({ id: 'v-text-image', type: 'vector' }, source);
+    const styleFn = layer.get('style-fn');
+
+    const textOnlyFeat = new OLFeature(new Point([0, 0]));
+    textOnlyFeat.set('__angular_helpers_style__', {
+      text: { text: 'Madrid', font: '14px sans-serif', fill: { color: '#111' } },
+    });
+
+    const textStyle = styleFn(textOnlyFeat, 1);
+    expect(textStyle).toBeInstanceOf(Style);
+    expect(textStyle.getText()?.getText()).toBe('Madrid');
+    expect(textStyle.getImage()).not.toBeNull();
+
+    const imageFeat = new OLFeature(new Point([1, 1]));
+    imageFeat.set('__angular_helpers_style__', {
+      image: { radius: 9, fill: { color: '#ff0000' }, stroke: { color: '#fff', width: 2 } },
+      text: { text: 'Pin' },
+    });
+
+    const imageStyle = styleFn(imageFeat, 1);
+    expect(imageStyle).toBeInstanceOf(Style);
+    expect(imageStyle.getText()?.getText()).toBe('Pin');
+    expect(imageStyle.getImage()).not.toBeNull();
+  });
 });

@@ -3,7 +3,7 @@ import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
 import { Feature as OLFeature } from 'ol';
 import { Circle as CircleGeom, LineString, Point, Polygon } from 'ol/geom';
-import { olFeatureToFeature } from './feature-utils';
+import { olFeatureToFeature, featureToOlFeature } from './feature-utils';
 
 describe('olFeatureToFeature', () => {
   it('converts a Point feature with id and properties', () => {
@@ -65,6 +65,7 @@ describe('olFeatureToFeature', () => {
 
     expect(result.geometry.type).toBe('Circle');
     expect(result.geometry.coordinates).toEqual([5, 5]);
+    expect(result.geometry.radius).toBe(100);
   });
 
   it('generates a fallback id when feature has no id', () => {
@@ -87,5 +88,34 @@ describe('olFeatureToFeature', () => {
 
     expect(result.properties?.['population']).toBe(3_500_000);
     expect(result.properties?.['capital']).toBe(true);
+  });
+});
+
+describe('featureToOlFeature', () => {
+  it('converts a Circle feature with explicit and default radius', () => {
+    const customCircle = featureToOlFeature(
+      {
+        id: 'c-custom',
+        geometry: { type: 'Circle', coordinates: [5, 5], radius: 2500 },
+      },
+      { sourceProjection: 'EPSG:3857', targetProjection: 'EPSG:3857' },
+    );
+
+    const customGeom = customCircle.getGeometry() as CircleGeom;
+    expect(customGeom).toBeInstanceOf(CircleGeom);
+    expect(customGeom.getCenter()).toEqual([5, 5]);
+    expect(customGeom.getRadius()).toBe(2500);
+
+    const defaultCircle = featureToOlFeature(
+      {
+        id: 'c-default',
+        geometry: { type: 'Circle', coordinates: [1, 2] },
+      },
+      { sourceProjection: 'EPSG:3857', targetProjection: 'EPSG:3857' },
+    );
+
+    const defaultGeom = defaultCircle.getGeometry() as CircleGeom;
+    expect(defaultGeom).toBeInstanceOf(CircleGeom);
+    expect(defaultGeom.getRadius()).toBe(1000);
   });
 });
