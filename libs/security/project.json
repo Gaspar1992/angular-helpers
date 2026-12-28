@@ -7,6 +7,14 @@
   "targets": {
     "inline-workers": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/inline-workers.js",
+        "{projectRoot}/regex/src/workers/regex.worker.ts",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/pnpm-lock.yaml"
+      ],
+      "outputs": ["{projectRoot}/regex/src/workers/regex.worker.inline.ts"],
       "options": {
         "command": "node scripts/inline-workers.js"
       }
@@ -14,6 +22,12 @@
     "compile": {
       "executor": "@angular/build:library",
       "dependsOn": ["inline-workers", "^build"],
+      "inputs": [
+        "production",
+        "^production",
+        "!{projectRoot}/regex/src/workers/regex.worker.inline.ts",
+        "{workspaceRoot}/scripts/inline-workers.js"
+      ],
       "outputs": ["{workspaceRoot}/dist/security"],
       "options": {
         "tsConfig": "tsconfig.build.json",

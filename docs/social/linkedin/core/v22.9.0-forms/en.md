@@ -1,10 +1,10 @@
 ---
 package: core
-release: 22.8.0-forms
+release: 22.9.0-forms
 lang: en
 title: 'Bridge Angular Reactive Forms to Signals without toSignal() boilerplate'
 status: ready
-target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en'
+target_url: 'https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-forms&utm_content=en'
 image: 'apps/web/public/assets/social/spotlights/core-forms.png'
 tags: ['Angular', 'AngularLTS', 'Signals', 'ReactiveForms', 'TypeScript']
 ---
@@ -56,6 +56,6 @@ Why teams adopt `@angular-helpers/core/forms`:
 - Optional `@angular/forms` peer dependency isolated in a tree-shakable secondary entry point across Angular 20, 21, and 22 LTS.
 
 Full guide & examples:
-https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.8.0-forms&utm_content=en
+https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges?utm_source=linkedin&utm_medium=social&utm_campaign=core-v22.9.0-forms&utm_content=en
 
 #Angular #AngularLTS #Signals #ReactiveForms #TypeScript
