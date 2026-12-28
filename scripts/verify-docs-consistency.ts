@@ -336,7 +336,11 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'applyStorageKeyPrefix',
     'decodeFromTransport',
     'encodeForTransport',
+    'isStorageEnvelope',
+    'resolveStoragePayload',
+    'resolveStoragePayloadSyncOrAsync',
     'shouldEnableCrossTabSync',
+    'StorageMigrationError',
     'toTransportOptions',
   ]),
   'storage/entity-store': new Set(['EntityStore']),
@@ -409,6 +413,9 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
  */
 function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): boolean {
   if (entryPoint.endsWith('/testing')) {
+    return true;
+  }
+  if (symbolName.startsWith('ɵ')) {
     return true;
   }
   if (/^[A-Z][A-Z0-9_]+$/.test(symbolName)) {

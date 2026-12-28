@@ -130,7 +130,7 @@ export class WorkerStorageTransport implements StorageTransport {
 
   private sanitizeWorkerOptions(options?: StorageSignalOptions): Omit<
     StorageSignalOptions,
-    'validator' | 'mergeDefaults' | 'prefix' | 'removeOnNull'
+    'validator' | 'mergeDefaults' | 'prefix' | 'removeOnNull' | 'ttl' | 'version' | 'migrate'
   > & {
     serializer?: string;
   } {
@@ -142,6 +142,9 @@ export class WorkerStorageTransport implements StorageTransport {
       mergeDefaults: _mergeDefaults,
       prefix: _prefix,
       removeOnNull: _removeOnNull,
+      ttl: _ttl,
+      version: _version,
+      migrate: _migrate,
       serializer,
       ...rest
     } = options;

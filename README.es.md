@@ -117,7 +117,6 @@ angular-helpers/
 | `pnpm nx build web`        | Compila `apps/web` con SSR y prerenderizado estático                           |
 | `pnpm nx serve web`        | Inicia el servidor local de documentación y demos                              |
 | `pnpm format:check`        | Verifica el formato de código con `oxfmt`                                      |
-| `pnpm validate:social`     | Valida los borradores bilingües de LinkedIn y las reglas de API estable        |
 
 ---
 
@@ -125,8 +124,6 @@ angular-helpers/
 
 - 🇪🇸 **[Hub en español (`/es`)](https://gaspar1992.github.io/angular-helpers/es)** — Resumen interactivo en español de los 9 paquetes, compatibilidad Angular 20–22 y comandos `ng add`.
 - 📚 **[Índice de documentación interna](docs/README.md)** — Arquitectura SSR/SSG, despliegue de workers y guías.
-- 🌐 **[Banco de contenido técnico bilingüe para LinkedIn](docs/social/linkedin/README.md)** — Borradores verificados en inglés y español para los 9 paquetes publicados.
-- ✅ **[Checklist de contenido para lanzamientos](docs/social/linkedin/release-checklist.md)** — Lista de verificación de publicaciones al liberar nuevas versiones.
 - 📝 **[Changelog](CHANGELOG.md)** — Historial de lanzamientos `22.x` y modernización DX/UX.
 - 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** y **[Feed RSS](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — Índice completo de documentación optimizado para LLMs.

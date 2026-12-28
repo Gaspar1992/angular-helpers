@@ -1,10 +1,9 @@
 import { signal, untracked, resource, type Signal } from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
 import {
-  applyMergeDefaults,
   applyStorageKeyPrefix,
-  decodeFromTransport,
   encodeForTransport,
+  resolveStoragePayload,
 } from '../utils/storage-codec';
 import {
   bindCrossTabSync,
@@ -36,31 +35,54 @@ export function injectStorageResource<T>(
         resolvedOptions.prefix,
       );
 
+    const writeErrorSignal = signal<Error | null>(null);
+
     const res = resource<T | undefined, string>({
       params: () =>
         applyStorageKeyPrefix(typeof key === 'function' ? key() : key, resolvedOptions.prefix),
       loader: async ({ params: currentKey }) => {
         const raw = await transport.read<unknown>(currentKey, transportOptions);
         if (raw !== undefined) {
-          const value = decodeFromTransport<T>(raw, resolvedOptions.serializer);
-          if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
-            logger.warn(
-              `[injectStorageResource] Schema drift detected for key: ${currentKey}. Data failed validation.`,
-            );
-            await transport.write(
-              currentKey,
-              encodeForTransport(defaultValue, resolvedOptions.serializer),
-              transportOptions,
-            );
+          const result = await resolveStoragePayload(raw, defaultValue, resolvedOptions, {
+            key: currentKey,
+            tag: 'injectStorageResource',
+          });
+          if (result.expired) {
+            writeErrorSignal.set(null);
+            await transport.delete(currentKey, transportOptions);
             return defaultValue;
           }
-          return applyMergeDefaults(value, defaultValue, resolvedOptions.mergeDefaults);
+          if (!result.valid) {
+            const failureError =
+              result.error ??
+              new Error(
+                `[injectStorageResource] Schema drift detected for key: ${currentKey}. Data failed validation.`,
+              );
+            logger.warn(failureError.message);
+            if (result.schemaDrift) {
+              await transport.write(
+                currentKey,
+                encodeForTransport(defaultValue, resolvedOptions.serializer, resolvedOptions),
+                transportOptions,
+              );
+            } else {
+              writeErrorSignal.set(failureError);
+            }
+            return defaultValue;
+          }
+          if (result.migrated) {
+            await transport.write(
+              currentKey,
+              encodeForTransport(result.value, resolvedOptions.serializer, resolvedOptions),
+              transportOptions,
+            );
+          }
+          return result.value;
         }
         return defaultValue;
       },
     });
 
-    const writeErrorSignal = signal<Error | null>(null);
     const writer = createGenerationGuardedWriter('injectStorageResource', ctx, writeErrorSignal);
 
     const remove = async (): Promise<void> => {
@@ -103,11 +125,21 @@ export function injectStorageResource<T>(
           ? () => applyStorageKeyPrefix(key(), resolvedOptions.prefix)
           : applyStorageKeyPrefix(key, resolvedOptions.prefix),
       defaultValue,
-      onValue: (value) => res.update(() => value),
+      tag: 'injectStorageResource',
+      onValue: (value, result) => {
+        if (result.valid) {
+          writeErrorSignal.set(null);
+        }
+        res.update(() => value);
+      },
       onDrift: (targetKey) =>
         logger.warn(
           `[injectStorageResource] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
         ),
+      onError: (_targetKey, err) => {
+        logger.warn(err.message);
+        writeErrorSignal.set(err);
+      },
     });
 
     return {

@@ -11,4 +11,6 @@ export interface OfflineCacheConfig {
   bypassHeader?: string;
   /** Optional logger for cache write errors (default: silent no-op logger) */
   logger?: WorkerHttpLogger;
+  /** Deduplicate concurrent in-flight requests and background revalidations (default: true) */
+  deduplicate?: boolean;
 }

@@ -3,7 +3,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
 import { execSync } from 'node:child_process';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
+
+const testingPkgVersion = `^${JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'libs/testing/package.json'), 'utf8')).version}`;
 
 describe('testing ng-add schematic', () => {
   const collectionPath = path.resolve(process.cwd(), 'dist/testing/schematics/collection.json');
@@ -24,7 +27,7 @@ describe('testing ng-add schematic', () => {
       '@angular/core': options?.angularVersion ?? '^22.0.0',
     };
     if (options?.inDependencies) {
-      dependencies['@angular-helpers/testing'] = '^22.3.0';
+      dependencies['@angular-helpers/testing'] = testingPkgVersion;
     }
     const devDependencies: Record<string, string> = {};
     if (options?.vitestVersion) {
@@ -81,7 +84,7 @@ describe('testing ng-add schematic', () => {
     const resultTree = await runner.runSchematic('ng-add', {}, tree);
 
     const pkg = JSON.parse(resultTree.readContent('package.json'));
-    expect(pkg.devDependencies['@angular-helpers/testing']).toBe('^22.3.0');
+    expect(pkg.devDependencies['@angular-helpers/testing']).toBe(testingPkgVersion);
     expect(pkg.dependencies['@angular-helpers/testing']).toBeUndefined();
     expect(logs.some((line) => line.includes('Detected compatible Vitest runner'))).toBe(true);
     expect(runner.tasks.some((t) => t.name === 'node-package')).toBe(true);
@@ -95,7 +98,7 @@ describe('testing ng-add schematic', () => {
 
     const pkg = JSON.parse(resultTree.readContent('package.json'));
     expect(pkg.dependencies['@angular-helpers/testing']).toBeUndefined();
-    expect(pkg.devDependencies['@angular-helpers/testing']).toBe('^22.3.0');
+    expect(pkg.devDependencies['@angular-helpers/testing']).toBe(testingPkgVersion);
   });
 
   it('warns when Vitest is incompatible and handles missing app.config.ts gracefully', async () => {

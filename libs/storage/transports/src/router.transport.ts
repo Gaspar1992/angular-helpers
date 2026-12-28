@@ -15,6 +15,7 @@ import {
   STORAGE_SERIALIZERS,
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_TRANSPORT,
+  STORAGE_WORKER_TYPES,
   type StorageBackendType,
   type StorageCryptoStrategy,
   type StorageSerializerStrategy,
@@ -36,6 +37,7 @@ interface BroadcastSubscription {
 export class StorageTransportRouter implements StorageTransport {
   private readonly transportMap = new Map<StorageBackendType, StorageTransport>();
   private readonly workerTransport?: StorageTransport;
+  private readonly workerTypes: ReadonlySet<StorageBackendType>;
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
   private readonly secretPassphrase?: string;
@@ -111,14 +113,20 @@ export class StorageTransportRouter implements StorageTransport {
       }
     }
 
-    this.workerTransport = inject(STORAGE_WORKER_TRANSPORT, { optional: true }) ?? undefined;
+    const { isBrowser, window: globalWindow } = injectPlatform();
+    this.isBrowser = isBrowser;
+
+    this.workerTransport = isBrowser
+      ? (inject(STORAGE_WORKER_TRANSPORT, { optional: true }) ?? undefined)
+      : undefined;
+    const configuredWorkerTypes = inject(STORAGE_WORKER_TYPES, { optional: true });
+    this.workerTypes = new Set<StorageBackendType>(
+      configuredWorkerTypes ?? (this.workerTransport ? ['indexeddb'] : []),
+    );
     this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
     this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
     this.secretPassphrase = inject(SECURE_STORAGE_PASSPHRASE, { optional: true }) ?? undefined;
     const logger = inject(STORAGE_LOGGER, { optional: true }) ?? NOOP_STORAGE_LOGGER;
-
-    const { isBrowser, window: globalWindow } = injectPlatform();
-    this.isBrowser = isBrowser;
 
     this.inMemory = new InMemoryStorageTransport(this.secretPassphrase, logger, {
       crypto: this.crypto,
@@ -141,11 +149,22 @@ export class StorageTransportRouter implements StorageTransport {
     this.broadcastChannel?.close();
   }
 
-  private shouldUseBroadcastSync(storageType?: string): boolean {
-    if (!this.isBrowser || this.workerTransport || !this.broadcastChannel) {
+  private shouldUseWorker(storageType?: string): boolean {
+    if (!this.workerTransport || !this.isBrowser) {
       return false;
     }
     const targetType = (storageType ?? 'local') as StorageBackendType;
+    return this.workerTypes.has(targetType);
+  }
+
+  private shouldUseBroadcastSync(storageType?: string): boolean {
+    if (!this.isBrowser || !this.broadcastChannel) {
+      return false;
+    }
+    const targetType = (storageType ?? 'local') as StorageBackendType;
+    if (this.shouldUseWorker(targetType)) {
+      return false;
+    }
     return targetType === 'indexeddb' || targetType === 'cacheapi';
   }
 
@@ -219,6 +238,10 @@ export class StorageTransportRouter implements StorageTransport {
       return this.inMemory;
     }
 
+    if (!this.isBrowser && this.workerTypes.has(targetType)) {
+      return this.inMemory;
+    }
+
     const registered = this.transportMap.get(targetType);
     if (!registered) {
       throw missingStorageTypeError(targetType, 'Storage');
@@ -230,8 +253,8 @@ export class StorageTransportRouter implements StorageTransport {
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     this.assertCapabilities(options);
 
-    if (this.workerTransport && this.isBrowser) {
-      return this.workerTransport.read<T>(key, options);
+    if (this.shouldUseWorker(options?.storageType)) {
+      return this.workerTransport!.read<T>(key, options);
     }
 
     const transport = this.resolveTransport(options?.storageType);
@@ -242,8 +265,8 @@ export class StorageTransportRouter implements StorageTransport {
     this.assertCapabilities(options);
     const storageType = options?.storageType ?? 'local';
 
-    if (this.workerTransport && this.isBrowser) {
-      await this.workerTransport.write<T>(key, data, options);
+    if (this.shouldUseWorker(options?.storageType)) {
+      await this.workerTransport!.write<T>(key, data, options);
       return;
     }
 
@@ -257,8 +280,8 @@ export class StorageTransportRouter implements StorageTransport {
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
     const storageType = options?.storageType ?? 'local';
 
-    if (this.workerTransport && this.isBrowser) {
-      await this.workerTransport.delete(key, options);
+    if (this.shouldUseWorker(options?.storageType)) {
+      await this.workerTransport!.delete(key, options);
       return;
     }
 
@@ -276,9 +299,9 @@ export class StorageTransportRouter implements StorageTransport {
   ): () => void {
     const unsubs: (() => void)[] = [];
 
-    if (this.workerTransport && this.isBrowser) {
-      if (this.workerTransport.onChange) {
-        unsubs.push(this.workerTransport.onChange(key, callback, options));
+    if (this.shouldUseWorker(options?.storageType)) {
+      if (this.workerTransport!.onChange) {
+        unsubs.push(this.workerTransport!.onChange(key, callback, options));
       }
     } else {
       const transport = this.resolveTransport(options?.storageType);
