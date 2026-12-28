@@ -7,8 +7,10 @@ import {
 } from '../../../../scripts/schematics/ng-add-utils';
 import type { Schema } from './schema';
 
+declare const __ANGULAR_HELPERS_PACKAGE_VERSION__: string;
+
 const PACKAGE_NAME = '@angular-helpers/testing';
-const DEFAULT_VERSION = '^22.3.0';
+const PACKAGE_VERSION = __ANGULAR_HELPERS_PACKAGE_VERSION__;
 
 /**
  * ng-add schematic for @angular-helpers/testing.
@@ -20,7 +22,7 @@ export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext) => {
     checkAngularPeerDependency(tree, context, { packageName: '@angular/core', required: true });
 
-    const modified = ensureDevDependency(tree, PACKAGE_NAME, DEFAULT_VERSION);
+    const modified = ensureDevDependency(tree, PACKAGE_NAME, PACKAGE_VERSION);
     if (modified) {
       context.logger.info(`Configured ${PACKAGE_NAME} in devDependencies.`);
     }
