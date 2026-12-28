@@ -1,8 +1,11 @@
-import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import {
+  GlobalBannerCoordinatorService,
+  RELEASE_BANNER_STORAGE_KEY,
+} from '../../../core/services/global-banner-coordinator.service';
 
-export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
+export { RELEASE_BANNER_STORAGE_KEY };
 export const RELEASE_MIGRATION_GUIDE_URL =
   '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
 
@@ -10,7 +13,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   selector: 'app-release-announcement-banner',
   imports: [RouterLink],
   template: `
-    @if (!dismissed()) {
+    @if (visible()) {
       <aside
         aria-label="Release announcement"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
@@ -61,27 +64,12 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   `,
 })
 export class ReleaseAnnouncementBannerComponent {
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
 
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
-  protected readonly dismissed = signal<boolean>(this.readDismissedState());
+  protected readonly visible = this.bannerCoordinator.releaseAnnouncementEligible;
 
   dismiss(): void {
-    this.dismissed.set(true);
-    if (!this.isBrowser) return;
-    try {
-      window.localStorage.setItem(RELEASE_BANNER_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage failures (e.g., private browsing or disabled storage)
-    }
-  }
-
-  private readDismissedState(): boolean {
-    if (!this.isBrowser) return false;
-    try {
-      return window.localStorage.getItem(RELEASE_BANNER_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
+    this.bannerCoordinator.dismiss('release-announcement');
   }
 }
