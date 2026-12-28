@@ -7,6 +7,7 @@ export {
 } from './signal-state';
 export { patchState, type PartialStateUpdater, type StateUpdater } from './patch-state';
 export {
+  withAsyncStorageSync,
   withStorageSync,
   type AsyncStateStorageAdapter,
   type AsyncStorageSyncOptions,

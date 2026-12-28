@@ -411,6 +411,9 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   if (entryPoint.endsWith('/testing')) {
     return true;
   }
+  if (symbolName.startsWith('ɵ')) {
+    return true;
+  }
   if (/^[A-Z][A-Z0-9_]+$/.test(symbolName)) {
     return true;
   }
