@@ -14,7 +14,7 @@ import type {
   DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { parsePartialJson } from '../utils/parse-partial-json';
+import { createPartialJsonStreamParser } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
   readonly loaded?: number;
@@ -293,17 +293,20 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
           });
 
-          let buffer = '';
-          let lastYieldedRaw: string | null = null;
+          const chunks: string[] = [];
+          const parser = createPartialJsonStreamParser<DeepPartial<T>>();
+          let lastYielded: DeepPartial<T> | undefined;
+          let hasYielded = false;
 
           for await (const chunk of stream) {
             if (promptOptions?.signal?.aborted) {
               return;
             }
-            buffer += chunk;
-            const partial = parsePartialJson<DeepPartial<T>>(buffer);
-            if (partial !== undefined) {
-              lastYieldedRaw = buffer.trim();
+            chunks.push(chunk);
+            const partial = parser.push(chunk);
+            if (partial !== undefined && (!hasYielded || !Object.is(partial, lastYielded))) {
+              lastYielded = partial;
+              hasYielded = true;
               yield partial;
             }
           }
@@ -312,12 +315,13 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             return;
           }
 
-          const trimmed = buffer.trim();
-          if (trimmed && trimmed !== lastYieldedRaw) {
-            yield JSON.parse(trimmed) as DeepPartial<T>;
-          } else if (trimmed) {
+          const trimmed = chunks.join('').trim();
+          if (trimmed) {
             // Validate the final accumulated payload is strict, valid JSON.
-            JSON.parse(trimmed);
+            const finalValue = JSON.parse(trimmed) as DeepPartial<T>;
+            if (!hasYielded) {
+              yield finalValue;
+            }
           }
         },
       };
