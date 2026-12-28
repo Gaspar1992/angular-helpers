@@ -143,6 +143,24 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
             >
               EXP
             </button>
+            <button
+              type="button"
+              data-testid="api-toggle-ssr"
+              [attr.aria-pressed]="ssrOnly() ? 'true' : 'false'"
+              (click)="toggleSsr()"
+              title="Filter to SSR-safe APIs"
+              class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-success]="ssrOnly()"
+              [class.bg-success/15]="ssrOnly()"
+              [class.text-success]="ssrOnly()"
+              [class.border-border-subtle]="!ssrOnly()"
+              [class.bg-base-100]="!ssrOnly()"
+              [class.text-base-content/75]="!ssrOnly()"
+              [class.hover:text-base-content]="!ssrOnly()"
+              [class.hover:border-border]="!ssrOnly()"
+            >
+              SSR
+            </button>
           </div>
 
           <!-- Sort Selector -->
@@ -255,8 +273,16 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
                 >
                   {{ getCardTitle(entry) }}
                 </h2>
-                @if (entry.hasFn || entry.experimental) {
+                @if (entry.hasFn || entry.experimental || entry.ssrSupport === 'ssr-safe') {
                   <span class="flex items-center gap-1 shrink-0">
+                    @if (entry.ssrSupport === 'ssr-safe') {
+                      <span
+                        data-testid="api-card-ssr-badge"
+                        title="Runs safely on both server (SSR) and browser"
+                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-success/10 text-success border border-success/25 select-none leading-none"
+                        >SSR</span
+                      >
+                    }
                     @if (entry.experimental) {
                       <span
                         class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none leading-none"
@@ -332,6 +358,7 @@ export class ApiExplorerComponent {
   readonly selectedPackages = signal<readonly string[]>([]);
   readonly fnOnly = signal(false);
   readonly expOnly = signal(false);
+  readonly ssrOnly = signal(false);
   readonly sortBy = signal<ApiSortOption>('package');
   private readonly hasUserInteracted = signal(false);
 
@@ -363,6 +390,7 @@ export class ApiExplorerComponent {
       this.selectedPackages().length > 0 ||
       this.fnOnly() ||
       this.expOnly() ||
+      this.ssrOnly() ||
       this.sortBy() !== 'package',
   );
 
@@ -374,8 +402,9 @@ export class ApiExplorerComponent {
     const pkgSet = selectedPkgs.length > 0 ? new Set(selectedPkgs) : null;
     const requireFn = this.fnOnly();
     const requireExp = this.expOnly();
+    const requireSsr = this.ssrOnly();
 
-    if (!pkgSet && !requireFn && !requireExp && tokens.length === 0) {
+    if (!pkgSet && !requireFn && !requireExp && !requireSsr && tokens.length === 0) {
       return entries;
     }
 
@@ -387,6 +416,9 @@ export class ApiExplorerComponent {
         return false;
       }
       if (requireExp && !entry.experimental) {
+        return false;
+      }
+      if (requireSsr && entry.ssrSupport !== 'ssr-safe') {
         return false;
       }
       if (tokens.length > 0 && !tokens.every((token) => entry.searchHaystack.includes(token))) {
@@ -471,6 +503,12 @@ export class ApiExplorerComponent {
     this.syncFiltersToUrl();
   }
 
+  protected toggleSsr(): void {
+    this.hasUserInteracted.set(true);
+    this.ssrOnly.update((val) => !val);
+    this.syncFiltersToUrl();
+  }
+
   protected onSortChange(event: Event): void {
     const value = (event.target as HTMLSelectElement | null)?.value;
     this.hasUserInteracted.set(true);
@@ -503,6 +541,7 @@ export class ApiExplorerComponent {
     this.selectedPackages.set([]);
     this.fnOnly.set(false);
     this.expOnly.set(false);
+    this.ssrOnly.set(false);
     this.sortBy.set('package');
     this.syncFiltersToUrl();
   }
@@ -520,6 +559,7 @@ export class ApiExplorerComponent {
     const uniquePkgs = Array.from(new Set(rawPkgs));
     const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
     const exp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
+    const ssr = paramMap.get('ssr') === '1' || paramMap.get('ssr') === 'true';
     const sort = parseSortOption(paramMap.get('sort'));
 
     if (this.query() !== q) {
@@ -533,6 +573,9 @@ export class ApiExplorerComponent {
     }
     if (this.expOnly() !== exp) {
       this.expOnly.set(exp);
+    }
+    if (this.ssrOnly() !== ssr) {
+      this.ssrOnly.set(ssr);
     }
     if (this.sortBy() !== sort) {
       this.sortBy.set(sort);
@@ -567,6 +610,7 @@ export class ApiExplorerComponent {
         pkg: pkgs.length > 0 ? pkgs.join(',') : null,
         fn: this.fnOnly() ? '1' : null,
         exp: this.expOnly() ? '1' : null,
+        ssr: this.ssrOnly() ? '1' : null,
         sort: sort !== 'package' ? sort : null,
       },
       queryParamsHandling: 'merge',
