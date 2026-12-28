@@ -12,6 +12,7 @@ import type { SelectConfig } from '../models/interaction.types';
 import type { ManagedInteraction } from './types';
 import { InteractionStateService } from './interaction-state.service';
 import { olFeatureToFeature } from '@angular-helpers/openlayers/core';
+import { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.service';
 
 const MAX_CUSTOM_STYLE_CACHE_SIZE = 256;
 
@@ -69,6 +70,7 @@ function getAbstractStyleCacheKey(abstractStyle: AbstractStyle): string | null {
 export class SelectInteractionService {
   private stateService = inject(InteractionStateService);
   private zoneHelper = inject(OlZoneHelper);
+  private accessibleBridge = inject(OlAccessibleInteractionBridge, { optional: true });
 
   /**
    * Creates and configures a Select interaction.
@@ -77,7 +79,12 @@ export class SelectInteractionService {
    * @param map - OpenLayers map instance
    * @returns Promise that resolves when the interaction is created
    */
-  createSelectInteraction(id: string, config: SelectConfig, map: OLMap): void {
+  createSelectInteraction(
+    id: string,
+    config: SelectConfig,
+    map: OLMap,
+    bridgeOverride?: OlAccessibleInteractionBridge,
+  ): void {
     this.zoneHelper.runOutsideAngular(() => {
       const customStyleRefCache = new WeakMap<AbstractStyle, Style>();
       const customStyleCache = new Map<string, Style>();
@@ -200,12 +207,16 @@ export class SelectInteractionService {
 
       map.addInteraction(select);
 
+      const bridge = bridgeOverride ?? this.accessibleBridge;
+      const detachBridge = bridge?.attachSelect(id, map, select, config);
+
       const managed: ManagedInteraction = {
         id,
         type: 'select',
         olInteraction: select,
         config,
         cleanup: () => {
+          detachBridge?.();
           map.removeInteraction(select);
           select.dispose();
         },

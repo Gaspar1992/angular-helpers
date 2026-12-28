@@ -7,6 +7,7 @@ import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { DrawConfig } from '../models/interaction.types';
 import { InteractionStateService } from './interaction-state.service';
 import { createDrawInteractionImpl } from './draw-interaction.impl';
+import { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.service';
 
 /**
  * Service responsible for creating and managing Draw interactions.
@@ -16,6 +17,7 @@ export class DrawInteractionService {
   private layerService = inject(OlLayerService);
   private stateService = inject(InteractionStateService);
   private zoneHelper = inject(OlZoneHelper);
+  private accessibleBridge = inject(OlAccessibleInteractionBridge, { optional: true });
 
   /**
    * Creates and configures a Draw interaction.
@@ -30,6 +32,7 @@ export class DrawInteractionService {
         layerService: this.layerService,
         stateService: this.stateService,
         zoneHelper: this.zoneHelper,
+        accessibleBridge: this.accessibleBridge ?? undefined,
       },
       id,
       config,

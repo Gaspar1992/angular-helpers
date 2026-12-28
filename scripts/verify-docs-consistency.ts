@@ -267,6 +267,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   'openlayers/interactions': new Set([
     'OlInteractionService',
     'InteractionStateService',
+    'OlAccessibleInteractionBridge',
     'SelectInteractionService',
     'DrawInteractionService',
     'ModifyInteractionService',

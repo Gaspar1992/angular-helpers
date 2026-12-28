@@ -7,6 +7,7 @@ import { SelectInteractionService } from '../services/select-interaction.service
 import { DrawInteractionService } from '../services/draw-interaction.service';
 import { ModifyInteractionService } from '../services/modify-interaction.service';
 import { MeasurementInteractionService } from '../services/measurement-interaction.service';
+import { OlAccessibleInteractionBridge } from '../services/accessible-interaction-bridge.service';
 import type { SelectConfig, DrawConfig, ModifyConfig } from '../models/interaction.types';
 
 /**
@@ -17,6 +18,7 @@ export function provideMapInteractions(): Provider[] {
     OlLayerService, // DX: interactions often need layers
     OlInteractionService,
     InteractionStateService,
+    OlAccessibleInteractionBridge,
     SelectInteractionService,
     DrawInteractionService,
     ModifyInteractionService,
