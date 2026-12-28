@@ -79,6 +79,8 @@ describe('browser-web-apis ng-add schematic', () => {
   it('wires provideBrowserWebApis() into app.config.ts and schedules install', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', collectionPath);
     const tree = createWorkspaceTree();
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
 
     const resultTree = await runner.runSchematic('ng-add', {}, tree);
 
@@ -89,6 +91,15 @@ describe('browser-web-apis ng-add schematic', () => {
     expect(appConfig).toContain('provideBrowserWebApis()');
     expect(appConfig).toContain('provideRouter([])');
     expect(runner.tasks.some((t) => t.name === 'node-package')).toBe(true);
+    expect(
+      logs.some(
+        (line) =>
+          line.includes('with*()') &&
+          line.includes('provideBrowserWebApis(...)') &&
+          line.includes('withCamera(), withGeolocation()'),
+      ),
+    ).toBe(true);
+    expect(logs.some((line) => line.includes('provideBrowserWebApis({'))).toBe(false);
   });
 
   it('is idempotent when run a second time', async () => {
