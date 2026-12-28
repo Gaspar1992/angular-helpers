@@ -133,7 +133,7 @@ export function createStorageWorkerHandler(
         case 'delete': {
           await transport.delete(key!, resolvedOptions);
           scope.postMessage({ type: 'response', requestId });
-          broadcastChange(key!, null);
+          broadcastChange(key!, undefined);
           break;
         }
         default:

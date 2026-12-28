@@ -276,6 +276,7 @@ describe('WorkerStorageTransport', () => {
     };
     const validator = (d: unknown): d is string => typeof d === 'string';
     const mergeDefaults = (s: string, _d: string) => s;
+    const migrate = (raw: unknown, _version: number) => String(raw);
 
     const writePromise = transport.write('fn_key', 'payload', {
       serializer: inlineSerializer,
@@ -283,6 +284,9 @@ describe('WorkerStorageTransport', () => {
       mergeDefaults,
       prefix: 'app',
       removeOnNull: true,
+      ttl: 60_000,
+      version: 2,
+      migrate,
     });
 
     expect(() => structuredClone(lastMessageSent)).not.toThrow();
@@ -291,6 +295,9 @@ describe('WorkerStorageTransport', () => {
     expect('mergeDefaults' in lastMessageSent.options).toBe(false);
     expect('prefix' in lastMessageSent.options).toBe(false);
     expect('removeOnNull' in lastMessageSent.options).toBe(false);
+    expect('ttl' in lastMessageSent.options).toBe(false);
+    expect('version' in lastMessageSent.options).toBe(false);
+    expect('migrate' in lastMessageSent.options).toBe(false);
 
     mockWorker.onmessage({
       data: { type: 'response', requestId: lastMessageSent.requestId },

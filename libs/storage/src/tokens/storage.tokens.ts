@@ -9,10 +9,12 @@ export {
   STORAGE_TRANSPORT,
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_TRANSPORT,
+  STORAGE_WORKER_TYPES,
   type StorageBackendType,
   type StorageCryptoStrategy,
   type StorageLogger,
   type StorageSerializerStrategy,
   type StorageTransportEntry,
   type TransportStrategyOptions,
+  type WorkerStorageBackendType,
 } from '@angular-helpers/storage/transports';
