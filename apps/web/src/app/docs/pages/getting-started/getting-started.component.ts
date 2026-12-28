@@ -181,11 +181,11 @@ import {
         </div>
 
         <!-- Angular Version Matrix -->
-        <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
-          [appScrollableRegion]="'Angular version support matrix'"
-        >
-          <div class="overflow-x-auto">
+        <div class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden">
+          <div
+            class="overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+            [appScrollableRegion]="'Angular version support matrix'"
+          >
             <table class="w-full text-left border-collapse text-sm">
               <thead>
                 <tr class="border-b border-border-subtle bg-base-200/90">
@@ -242,11 +242,11 @@ import {
         </div>
 
         <!-- 9-Package Peer Dependencies Table -->
-        <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
-          [appScrollableRegion]="'Package peer dependencies table'"
-        >
-          <div class="overflow-x-auto">
+        <div class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden">
+          <div
+            class="overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+            [appScrollableRegion]="'Package peer dependencies table'"
+          >
             <table
               class="w-full text-left border-collapse text-sm"
               data-testid="peer-dependencies-table"

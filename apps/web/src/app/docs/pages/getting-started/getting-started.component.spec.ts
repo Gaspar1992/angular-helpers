@@ -1,4 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { GettingStartedComponent } from './getting-started.component';
 import { DocsMarkdownService } from '../../services/docs-markdown.service';
 import { DocsVersionService, AngularVersion } from '../../services/docs-version.service';
 import { PACKAGE_COMPATIBILITY_MATRIX } from '../../config/getting-started.data';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
@@ -120,5 +122,78 @@ describe('GettingStartedComponent', () => {
 
     fixture.destroy();
     expect(markdownService.currentPage()).toBeNull();
+  });
+
+  it('hosts ScrollableRegionDirective on both inner table scroll containers and enables keyboard focus on overflow', () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const originalResizeObserver = globalThis.ResizeObserver;
+
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    }
+
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    const localFixture = TestBed.createComponent(GettingStartedComponent);
+
+    try {
+      const compatibilitySection = localFixture.debugElement.query(By.css('#compatibility'));
+      const directiveDebugEls = compatibilitySection.queryAll(
+        By.directive(ScrollableRegionDirective),
+      );
+      expect(directiveDebugEls.length).toBe(2);
+
+      const scrollContainers = directiveDebugEls.map((de) => de.nativeElement as HTMLElement);
+      for (const container of scrollContainers) {
+        expect(container.classList.contains('overflow-x-auto')).toBe(true);
+        expect(container.parentElement?.classList.contains('overflow-hidden')).toBe(true);
+        expect(container.parentElement?.getAttribute('tabindex')).toBeNull();
+      }
+
+      let scrollWidth = 400;
+      for (const container of scrollContainers) {
+        Object.defineProperty(container, 'clientWidth', { configurable: true, value: 400 });
+        Object.defineProperty(container, 'scrollWidth', {
+          configurable: true,
+          get: () => scrollWidth,
+        });
+      }
+
+      localFixture.detectChanges();
+
+      for (const container of scrollContainers) {
+        expect(container.getAttribute('tabindex')).toBeNull();
+        expect(container.getAttribute('role')).toBeNull();
+        expect(container.getAttribute('aria-label')).toBeNull();
+      }
+
+      scrollWidth = 720;
+      for (const cb of callbacks) {
+        cb([], {} as ResizeObserver);
+      }
+      localFixture.detectChanges();
+
+      expect(scrollContainers[0].getAttribute('tabindex')).toBe('0');
+      expect(scrollContainers[0].getAttribute('role')).toBe('region');
+      expect(scrollContainers[0].getAttribute('aria-label')).toBe('Angular version support matrix');
+
+      expect(scrollContainers[1].getAttribute('tabindex')).toBe('0');
+      expect(scrollContainers[1].getAttribute('role')).toBe('region');
+      expect(scrollContainers[1].getAttribute('aria-label')).toBe(
+        'Package peer dependencies table',
+      );
+
+      for (const container of scrollContainers) {
+        expect(container.parentElement?.getAttribute('tabindex')).toBeNull();
+        expect(container.parentElement?.getAttribute('role')).toBeNull();
+      }
+    } finally {
+      localFixture.destroy();
+      vi.stubGlobal('ResizeObserver', originalResizeObserver);
+    }
   });
 });
