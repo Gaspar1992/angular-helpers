@@ -61,7 +61,11 @@ describe('offlineCacheInterceptor', () => {
     // Setup Cache Mock
     const cacheStore = new Map<string, any>();
     mockCache = {
-      match: vi.fn().mockImplementation(async (key) => cacheStore.get(key) || null),
+      match: vi.fn().mockImplementation(async (key) => {
+        const stored = cacheStore.get(key);
+        if (!stored) return null;
+        return typeof stored.clone === 'function' ? stored.clone() : stored;
+      }),
       put: vi.fn().mockImplementation(async (key, val) => {
         cacheStore.set(key, val);
       }),
@@ -333,5 +337,167 @@ describe('offlineCacheInterceptor', () => {
 
     expect(mockCaches.open).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores and retrieves separate Cache API entries for different req.params', async () => {
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+    const page1Req: SerializableRequest = { ...req, params: { page: ['1'] } };
+    const page2Req: SerializableRequest = { ...req, params: { page: ['2'] } };
+
+    await interceptor(page1Req, vi.fn().mockResolvedValue(makeResponse({ page: 1 })));
+    await interceptor(page2Req, vi.fn().mockResolvedValue(makeResponse({ page: 2 })));
+    await flushMicrotasks();
+
+    const offlinePage1 = await interceptor(
+      page1Req,
+      vi.fn().mockRejectedValue(new Error('Offline')),
+    );
+    const offlinePage2 = await interceptor(
+      page2Req,
+      vi.fn().mockRejectedValue(new Error('Offline')),
+    );
+
+    expect(offlinePage1.body).toEqual({ page: 1 });
+    expect(offlinePage2.body).toEqual({ page: 2 });
+  });
+
+  it('normalizes parameter order and combines inline URL query string with req.params', async () => {
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+
+    await interceptor(
+      { ...req, url: 'https://api.example.com/users?b=2&a=1', params: {} },
+      vi.fn().mockResolvedValue(makeResponse({ normalized: true })),
+    );
+    await flushMicrotasks();
+
+    const fromParams = await interceptor(
+      { ...req, url: 'https://api.example.com/users', params: { a: ['1'], b: ['2'] } },
+      vi.fn().mockRejectedValue(new Error('Offline')),
+    );
+    const fromCombined = await interceptor(
+      { ...req, url: 'https://api.example.com/users?a=1', params: { b: ['2'] } },
+      vi.fn().mockRejectedValue(new Error('Offline')),
+    );
+
+    expect(fromParams.body).toEqual({ normalized: true });
+    expect(fromCombined.body).toEqual({ normalized: true });
+  });
+
+  it('deduplicates concurrent identical requests and cleans up after resolution or rejection', async () => {
+    let resolveFetch!: (res: SerializableResponse) => void;
+    const next = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+
+    const p1 = interceptor({ ...req, params: { a: ['1'], b: ['2'] } }, next);
+    const p2 = interceptor({ ...req, params: { b: ['2'], a: ['1'] } }, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    resolveFetch(makeResponse({ deduped: true }));
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.body).toEqual({ deduped: true });
+    expect(r2.body).toEqual({ deduped: true });
+
+    // Clean up on rejection
+    let rejectFetch!: (err: Error) => void;
+    const failingNext = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<SerializableResponse>((_, reject) => {
+          rejectFetch = reject;
+        }),
+    );
+    const failReq: SerializableRequest = {
+      ...req,
+      url: 'https://api.example.com/uncached',
+    };
+
+    const f1 = interceptor(failReq, failingNext);
+    const f2 = interceptor(failReq, failingNext);
+    expect(failingNext).toHaveBeenCalledTimes(1);
+
+    rejectFetch(new Error('Down'));
+    await expect(f1).rejects.toThrow('Down');
+    await expect(f2).rejects.toThrow('Down');
+
+    // Subsequent call executes normally
+    const retryNext = vi.fn().mockResolvedValue(makeResponse({ recovered: true }));
+    const r3 = await interceptor(failReq, retryNext);
+    expect(retryNext).toHaveBeenCalledTimes(1);
+    expect(r3.body).toEqual({ recovered: true });
+  });
+
+  it('bypasses in-flight deduplication when deduplicate is false or reportProgress is true', async () => {
+    const resolversA: Array<(res: SerializableResponse) => void> = [];
+    const nextA = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolversA.push(resolve);
+        }),
+    );
+    const noDedup = offlineCacheInterceptor({ strategy: 'network-first', deduplicate: false });
+
+    const a1 = noDedup(req, nextA);
+    const a2 = noDedup(req, nextA);
+    expect(nextA).toHaveBeenCalledTimes(2);
+    resolversA[0](makeResponse({ n: 1 }));
+    resolversA[1](makeResponse({ n: 2 }));
+    await Promise.all([a1, a2]);
+
+    const resolversB: Array<(res: SerializableResponse) => void> = [];
+    const nextB = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolversB.push(resolve);
+        }),
+    );
+    const withProgress = offlineCacheInterceptor({ strategy: 'network-first' });
+    const progressReq: SerializableRequest = { ...req, reportProgress: true };
+
+    const b1 = withProgress(progressReq, nextB);
+    const b2 = withProgress(progressReq, nextB);
+    expect(nextB).toHaveBeenCalledTimes(2);
+    resolversB[0](makeResponse({ p: 1 }));
+    resolversB[1](makeResponse({ p: 2 }));
+    await Promise.all([b1, b2]);
+  });
+
+  it('deduplicates concurrent background revalidation fetches in cache-first strategy', async () => {
+    const interceptor = offlineCacheInterceptor({ strategy: 'cache-first' });
+
+    // Prime cache
+    await interceptor(req, vi.fn().mockResolvedValue(makeResponse({ version: 1 })));
+    await flushMicrotasks();
+
+    // Two concurrent cache hits while background revalidation is in flight
+    let resolveRevalidate!: (res: SerializableResponse) => void;
+    const nextRevalidate = vi.fn().mockImplementation(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolveRevalidate = resolve;
+        }),
+    );
+
+    const [hit1, hit2] = await Promise.all([
+      interceptor(req, nextRevalidate),
+      interceptor(req, nextRevalidate),
+    ]);
+
+    expect(hit1.body).toEqual({ version: 1 });
+    expect(hit2.body).toEqual({ version: 1 });
+    expect(nextRevalidate).toHaveBeenCalledTimes(1);
+
+    resolveRevalidate(makeResponse({ version: 2 }));
+    await flushMicrotasks();
+
+    // After previous revalidation settles, a subsequent cache hit can revalidate again
+    const nextRevalidate2 = vi.fn().mockResolvedValue(makeResponse({ version: 3 }));
+    const hit3 = await interceptor(req, nextRevalidate2);
+    expect(hit3.body).toEqual({ version: 2 });
+    expect(nextRevalidate2).toHaveBeenCalledTimes(1);
   });
 });
