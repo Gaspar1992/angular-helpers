@@ -93,11 +93,24 @@ describe('createStorageWorkerHandler', () => {
     expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({ key: 'k1', payload: 'val' });
 
     await handler.handleMessage({
+      data: { type: 'write', requestId: 'r-write-null', key: 'k-null', payload: null },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(transport.write).toHaveBeenCalledWith('k-null', null, { dbName: 'custom-db' });
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'k-null',
+      payload: null,
+    });
+
+    await handler.handleMessage({
       data: { type: 'delete', requestId: 'r-del', key: 'k1' },
     } as MessageEvent<WorkerStorageRequest>);
 
     expect(transport.delete).toHaveBeenCalledWith('k1', { dbName: 'custom-db' });
-    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({ key: 'k1', payload: null });
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'k1',
+      payload: undefined,
+    });
 
     const incomingBuf = new ArrayBuffer(4);
     channelInstances[0]?.onmessage?.({

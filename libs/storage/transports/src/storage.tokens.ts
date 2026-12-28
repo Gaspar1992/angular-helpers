@@ -89,6 +89,8 @@ export const STORAGE_SERIALIZERS = new InjectionToken<readonly StorageSerializer
 
 export type StorageBackendType = 'local' | 'session' | 'indexeddb' | 'cacheapi' | 'memory';
 
+export type WorkerStorageBackendType = 'indexeddb' | 'cacheapi';
+
 /**
  * Registration entry binding one or more storage backend types to a `StorageTransport`.
  */
@@ -109,6 +111,14 @@ export const STORAGE_TRANSPORT_ENTRIES = new InjectionToken<readonly StorageTran
  */
 export const STORAGE_WORKER_TRANSPORT = new InjectionToken<StorageTransport>(
   'STORAGE_WORKER_TRANSPORT',
+);
+
+/**
+ * Optional DI token specifying which worker-capable storage backend types are routed through
+ * `STORAGE_WORKER_TRANSPORT`. Defaults to `['indexeddb']` when `STORAGE_WORKER_TRANSPORT` is present.
+ */
+export const STORAGE_WORKER_TYPES = new InjectionToken<readonly WorkerStorageBackendType[]>(
+  'STORAGE_WORKER_TYPES',
 );
 
 export interface TransportStrategyOptions {

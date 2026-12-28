@@ -379,4 +379,105 @@ describe('injectStorageResource', () => {
       expect(mockTransport.onChange).not.toHaveBeenCalled();
     });
   });
+
+  describe('TTL envelope and version migrations', () => {
+    it('should migrate legacy un-enveloped payloads from v0 to vN and persist the upgraded envelope', async () => {
+      interface PrefsV2 {
+        displayName: string;
+        theme: string;
+      }
+
+      mockTransport.read = vi.fn().mockResolvedValue({ username: 'alice' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = injectStorageResource<PrefsV2>(
+          'prefs',
+          { displayName: 'guest', theme: 'light' },
+          {
+            version: 2,
+            mergeDefaults: true,
+            migrate: async (raw, version) => {
+              expect(version).toBe(0);
+              const old = raw as { username: string };
+              return { displayName: old.username } as PrefsV2;
+            },
+            validator: (d): d is PrefsV2 =>
+              typeof d === 'object' && d !== null && typeof (d as PrefsV2).displayName === 'string',
+          },
+        );
+
+        await vi.waitFor(() => {
+          expect(res.resource.value()).toEqual({ displayName: 'alice', theme: 'light' });
+        });
+
+        expect(res.writeError()).toBeNull();
+        expect(mockTransport.write).toHaveBeenCalledWith(
+          'prefs',
+          expect.objectContaining({
+            __ah_storage_envelope__: 1,
+            v: 2,
+            data: { displayName: 'alice', theme: 'light' },
+          }),
+          expect.objectContaining({ storageType: 'local', serializer: 'json' }),
+        );
+      });
+    });
+
+    it('should delete expired entries on read and return defaultValue without errors', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(20_000);
+      mockTransport.read = vi.fn().mockResolvedValue({
+        __ah_storage_envelope__: 1,
+        v: 0,
+        data: 'stale-token',
+        expiresAt: 10_000,
+      });
+
+      try {
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource('session-token', 'empty', { ttl: 5_000 });
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toBe('empty');
+          });
+          expect(mockTransport.delete).toHaveBeenCalledWith('session-token', {
+            storageType: 'local',
+            serializer: 'json',
+          });
+          expect(res.resource.error()).toBeUndefined();
+          expect(res.writeError()).toBeNull();
+        });
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('should fall back to defaultValue and report structured error when migration fails', async () => {
+      mockTransport.read = vi.fn().mockResolvedValue({ legacy: true });
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+
+      try {
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource(
+            'broken-mig',
+            { count: 0 },
+            {
+              version: 2,
+              migrate: () => {
+                throw new Error('migration exploded');
+              },
+            },
+          );
+
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toEqual({ count: 0 });
+          });
+
+          expect(res.writeError()?.name).toBe('StorageMigrationError');
+          expect(mockTransport.write).not.toHaveBeenCalled();
+          expect(warnSpy).toHaveBeenCalled();
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+  });
 });
