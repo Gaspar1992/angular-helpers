@@ -56,6 +56,9 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup
 
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
+
       - name: Check formatting and lint
         run: pnpm run format:check && pnpm run lint
 
@@ -69,7 +72,7 @@ jobs:
         run: pnpm run lint:packages
 
       - name: Validate bilingual LinkedIn content bank
-        run: pnpm run validate:social -- --require-latest-minor --package "${{ github.event.inputs.package || 'all' }}"
+        run: pnpm run validate:social -- --require-latest-minor --check-npm-published --npm-retries 3 --package "${{ github.event.inputs.package || 'all' }}"
 
       - name: Verify LinkedIn post registry (offline)
         run: pnpm run verify:linkedin
@@ -92,6 +95,8 @@ jobs:
       id-token: write
     environment:
       name: npm-release
+    outputs:
+      published_packages: ${{ steps.publish-packages.outputs.published_packages }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,15 +115,12 @@ jobs:
           path: dist
 
       - name: Publish new versions to npm with Provenance & Create GitHub Releases
+        id: publish-packages
         run: node scripts/publish-packages.mjs
         env:
           TARGET_PACKAGE: ${{ github.event.inputs.package || 'all' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           GH_TOKEN: ${{ github.token }}
-
-      - name: Verify published npm export parity for LinkedIn drafts
-        if: ${{ !inputs.dry_run }}
-        run: pnpm run validate:social -- --check-npm --require-latest-minor --npm-retries 3 --package "${{ github.event.inputs.package || 'all' }}"
 
       - name: Append Release Content Checklist to Job Summary
         if: always()
@@ -135,3 +137,23 @@ jobs:
             echo "- [ ] Review and publish approved bilingual LinkedIn posts manually."
             echo "- [ ] Update \`status: published\` in the draft frontmatter once posted."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  verify-post-publish:
+    name: Verify Post-Publish npm Parity
+    needs: publish
+    if: ${{ !inputs.dry_run && needs.publish.outputs.published_packages != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+
+      - name: Verify published npm export parity for LinkedIn drafts
+        env:
+          PUBLISHED_PACKAGES: ${{ needs.publish.outputs.published_packages }}
+        run: pnpm run validate:social -- --check-npm --require-latest-minor --npm-retries 3 --package "${PUBLISHED_PACKAGES}"
