@@ -1,6 +1,6 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { AiProvider, AiSession } from '../models/ai.types';
 import {
   provideAi,
@@ -195,5 +195,31 @@ describe('injectLanguageModel', () => {
 
     lm.destroy();
     await expect(lm.prepare()).rejects.toThrow(/destroyed/);
+  });
+
+  it('infers promptStructured return type from a const JSON Schema without a manual generic', async () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        summary: { type: 'string' },
+        score: { type: 'number' },
+      },
+      required: ['summary'],
+    } as const;
+
+    const session = makeMockSession({
+      promptStructured: vi.fn().mockResolvedValue({ summary: 'Great', score: 5 }),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    const result = await lm.promptStructured('Rate this', schema);
+
+    expectTypeOf(result).toEqualTypeOf<{ summary: string } & { score?: number }>();
+    expect(result).toEqual({ summary: 'Great', score: 5 });
   });
 });

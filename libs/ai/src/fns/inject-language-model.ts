@@ -1,15 +1,10 @@
-import { isPlatformBrowser } from '@angular/common';
-import { DestroyRef, PLATFORM_ID, assertInInjectionContext, inject, signal } from '@angular/core';
+import { assertInInjectionContext, signal } from '@angular/core';
 import type {
-  AiAvailability,
-  AiProvider,
-  AiProviderKind,
-  AiSession,
+  InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
 } from '../models/ai.types';
-import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
-import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { createAiSessionController } from '../utils/ai-session-controller';
 
 /**
  * Signal-first handle for inbound LLM inference backed by either the browser's
@@ -22,95 +17,11 @@ import { AiToolRegistry } from '../services/ai-tool-registry.service';
 export function injectLanguageModel(options: LanguageModelOptions = {}): LanguageModelHandle {
   assertInInjectionContext(injectLanguageModel);
 
-  const platformId = inject(PLATFORM_ID);
-  const destroyRef = inject(DestroyRef);
-  const builtInProvider = inject(AI_BUILT_IN_PROVIDER, { optional: true });
-  const fallbackProvider = inject(AI_FALLBACK_PROVIDER, { optional: true });
-  const toolRegistry = inject(AiToolRegistry, { optional: true });
-
-  const availability = signal<AiAvailability>('unavailable');
-  const providerKind = signal<AiProviderKind>('none');
-  const downloadProgress = signal<number | null>(null);
   const isGenerating = signal(false);
   const text = signal('');
   const error = signal<unknown>(null);
 
-  let activeProvider: AiProvider | null = null;
-  let activeSession: AiSession | null = null;
   let activeAbortController: AbortController | null = null;
-  let destroyed = false;
-
-  const isBrowser = isPlatformBrowser(platformId);
-
-  async function resolveProvider(): Promise<AiProvider | null> {
-    if (!isBrowser) {
-      availability.set('unavailable');
-      providerKind.set('none');
-      return null;
-    }
-
-    if (builtInProvider) {
-      const builtInStatus = await builtInProvider.availability();
-      if (builtInStatus !== 'unavailable') {
-        availability.set(builtInStatus);
-        providerKind.set('built-in');
-        activeProvider = builtInProvider;
-        return builtInProvider;
-      }
-    }
-
-    if (fallbackProvider) {
-      const fallbackStatus = await fallbackProvider.availability();
-      if (fallbackStatus !== 'unavailable') {
-        availability.set(fallbackStatus);
-        providerKind.set('fallback');
-        activeProvider = fallbackProvider;
-        return fallbackProvider;
-      }
-    }
-
-    availability.set('unavailable');
-    providerKind.set('none');
-    activeProvider = null;
-    return null;
-  }
-
-  async function ensureSession(): Promise<AiSession> {
-    if (destroyed) {
-      throw new Error('injectLanguageModel: handle has been destroyed.');
-    }
-    if (activeSession) {
-      return activeSession;
-    }
-
-    const provider = activeProvider ?? (await resolveProvider());
-    if (!provider) {
-      throw new Error('No AI provider is available in the current environment.');
-    }
-
-    const resolvedTools =
-      options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
-
-    const session = await provider.createSession(
-      {
-        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-        ...(resolvedTools ? { tools: resolvedTools } : {}),
-      },
-      (percent) => {
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      },
-    );
-
-    if (destroyed) {
-      session.destroy();
-      throw new Error('injectLanguageModel: handle was destroyed during session creation.');
-    }
-
-    activeSession = session;
-    availability.set('available');
-    return session;
-  }
 
   function abort(): void {
     activeAbortController?.abort();
@@ -118,18 +29,16 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     isGenerating.set(false);
   }
 
+  const controller = createAiSessionController('injectLanguageModel', options, abort);
+
   function destroy(): void {
-    destroyed = true;
-    abort();
-    activeSession?.destroy();
-    activeSession = null;
-    activeProvider = null;
+    controller.destroy();
   }
 
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      await ensureSession();
+      await controller.ensureSession();
     } catch (err) {
       error.set(err);
       throw err;
@@ -140,19 +49,19 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const abortController = new AbortController();
+    activeAbortController = abortController;
 
     try {
-      const session = await ensureSession();
-      const result = await session.prompt(input, { signal: controller.signal });
+      const session = await controller.ensureSession();
+      const result = await session.prompt(input, { signal: abortController.signal });
       text.set(result);
       return result;
     } catch (err) {
       error.set(err);
       throw err;
     } finally {
-      if (activeAbortController === controller) {
+      if (activeAbortController === abortController) {
         activeAbortController = null;
       }
       isGenerating.set(false);
@@ -164,13 +73,15 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     text.set('');
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const abortController = new AbortController();
+    activeAbortController = abortController;
 
     try {
-      const session = await ensureSession();
+      const session = await controller.ensureSession();
       let accumulated = '';
-      for await (const chunk of session.promptStreaming(input, { signal: controller.signal })) {
+      for await (const chunk of session.promptStreaming(input, {
+        signal: abortController.signal,
+      })) {
         accumulated += chunk;
         text.set(accumulated);
       }
@@ -179,49 +90,45 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
       error.set(err);
       throw err;
     } finally {
-      if (activeAbortController === controller) {
+      if (activeAbortController === abortController) {
         activeAbortController = null;
       }
       isGenerating.set(false);
     }
   }
 
-  async function promptStructured<T>(input: string, responseConstraint: object): Promise<T> {
+  async function promptStructured<T = never, const Schema extends object = object>(
+    input: string,
+    responseConstraint: Schema,
+  ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T> {
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const abortController = new AbortController();
+    activeAbortController = abortController;
 
     try {
-      const session = await ensureSession();
-      return await session.promptStructured<T>(input, responseConstraint, {
-        signal: controller.signal,
-      });
+      const session = await controller.ensureSession();
+      return await session.promptStructured<[T] extends [never] ? InferJsonSchema<Schema> : T>(
+        input,
+        responseConstraint,
+        { signal: abortController.signal },
+      );
     } catch (err) {
       error.set(err);
       throw err;
     } finally {
-      if (activeAbortController === controller) {
+      if (activeAbortController === abortController) {
         activeAbortController = null;
       }
       isGenerating.set(false);
     }
   }
 
-  // Probe availability passively without creating a session (preserves user-gesture gate).
-  if (isBrowser) {
-    void resolveProvider();
-  }
-
-  destroyRef.onDestroy(() => {
-    destroy();
-  });
-
   return {
-    availability: availability.asReadonly(),
-    providerKind: providerKind.asReadonly(),
-    downloadProgress: downloadProgress.asReadonly(),
+    availability: controller.availability,
+    providerKind: controller.providerKind,
+    downloadProgress: controller.downloadProgress,
     isGenerating: isGenerating.asReadonly(),
     text: text.asReadonly(),
     error: error.asReadonly(),

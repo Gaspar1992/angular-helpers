@@ -87,6 +87,16 @@ export interface AiPromptOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * Recursively makes all properties of an object type optional.
+ * Used for progressive partial updates while streaming structured JSON outputs.
+ */
+export type DeepPartial<T> = T extends readonly (infer U)[]
+  ? DeepPartial<U>[]
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T;
+
 /** Active inference session backed by a built-in or fallback provider. */
 export interface AiSession {
   prompt(input: string, options?: AiPromptOptions): Promise<string>;
@@ -96,6 +106,11 @@ export interface AiSession {
     responseConstraint: object,
     options?: AiPromptOptions,
   ): Promise<T>;
+  promptStructuredStreaming?<T>(
+    input: string,
+    responseConstraint: object,
+    options?: AiPromptOptions,
+  ): AsyncIterable<DeepPartial<T>>;
   destroy(): void;
 }
 
@@ -126,7 +141,70 @@ export interface LanguageModelHandle {
   prepare(): Promise<void>;
   prompt(input: string): Promise<string>;
   promptStreaming(input: string): Promise<string>;
-  promptStructured<T>(input: string, responseConstraint: object): Promise<T>;
+  promptStructured<T = never, const Schema extends object = object>(
+    input: string,
+    responseConstraint: Schema,
+  ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T>;
   abort(): void;
+  destroy(): void;
+}
+
+/** Role of a message in an `injectChat()` conversation. */
+export type AiChatRole = 'user' | 'assistant' | 'system';
+
+/** Lifecycle status of an `injectChat()` conversation. */
+export type AiChatStatus = 'ready' | 'submitted' | 'streaming' | 'error';
+
+/** Single message entry tracked by `injectChat()`. */
+export interface AiChatMessage {
+  readonly id: string;
+  readonly role: AiChatRole;
+  readonly content: string;
+  readonly createdAt: Date;
+}
+
+/** Options for `injectChat()`. */
+export interface AiChatOptions extends LanguageModelOptions {
+  readonly initialMessages?: readonly AiChatMessage[];
+  readonly generateId?: () => string;
+}
+
+/** Signal-first handle returned by `injectChat()`. */
+export interface AiChatHandle {
+  readonly messages: Signal<readonly AiChatMessage[]>;
+  readonly status: Signal<AiChatStatus>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  prepare(): Promise<void>;
+  sendMessage(content: string): Promise<AiChatMessage | null>;
+  regenerate(): Promise<AiChatMessage | null>;
+  stop(): void;
+  clear(): void;
+  destroy(): void;
+}
+
+/** Lifecycle status of an `injectStructuredObject()` handle. */
+export type AiStructuredObjectStatus = 'ready' | 'submitted' | 'streaming' | 'error';
+
+/** Options for `injectStructuredObject()`. */
+export interface AiStructuredObjectOptions<Schema extends object> extends LanguageModelOptions {
+  readonly schema: Schema;
+}
+
+/** Signal-first handle returned by `injectStructuredObject()`. */
+export interface AiStructuredObjectHandle<T> {
+  readonly object: Signal<DeepPartial<T> | undefined>;
+  readonly isLoading: Signal<boolean>;
+  readonly status: Signal<AiStructuredObjectStatus>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  prepare(): Promise<void>;
+  submit(input: string): Promise<T | undefined>;
+  stop(): void;
+  clear(): void;
   destroy(): void;
 }

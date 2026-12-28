@@ -163,4 +163,86 @@ describe('createBuiltInPromptProvider', () => {
     }
     expect(chunks).toEqual(['chunk-1 ', 'chunk-2']);
   });
+
+  it('forwards responseConstraint and AbortSignal in promptStructuredStreaming and yields partial objects', async () => {
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      yield '{"title":"Ang';
+      yield 'ular","count":2';
+      yield '2}';
+    });
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn(),
+      promptStreaming: promptStreamingSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const schema = {
+      type: 'object',
+      properties: { title: { type: 'string' }, count: { type: 'number' } },
+      required: ['title', 'count'],
+    } as const;
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+    const controller = new AbortController();
+
+    const partials: unknown[] = [];
+    expect(session.promptStructuredStreaming).toBeTypeOf('function');
+    if (session.promptStructuredStreaming) {
+      for await (const partial of session.promptStructuredStreaming<{
+        title: string;
+        count: number;
+      }>('Extract info', schema, { signal: controller.signal })) {
+        partials.push(partial);
+      }
+    }
+
+    expect(promptStreamingSpy).toHaveBeenCalledWith('Extract info', {
+      responseConstraint: schema,
+      signal: controller.signal,
+    });
+    expect(partials).toEqual([
+      { title: 'Ang' },
+      { title: 'Angular', count: 2 },
+      { title: 'Angular', count: 22 },
+    ]);
+  });
+
+  it('falls back to native prompt in promptStructuredStreaming when native promptStreaming is absent', async () => {
+    const promptSpy = vi.fn().mockResolvedValue('{"title":"Fallback","count":1}');
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: promptSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const schema = { type: 'object', properties: { title: { type: 'string' } } } as const;
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+    const controller = new AbortController();
+
+    const results: unknown[] = [];
+    if (session.promptStructuredStreaming) {
+      for await (const item of session.promptStructuredStreaming('Extract', schema, {
+        signal: controller.signal,
+      })) {
+        results.push(item);
+      }
+    }
+
+    expect(promptSpy).toHaveBeenCalledWith('Extract', {
+      responseConstraint: schema,
+      signal: controller.signal,
+    });
+    expect(results).toEqual([{ title: 'Fallback', count: 1 }]);
+  });
 });
