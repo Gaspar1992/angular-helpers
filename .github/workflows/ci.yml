@@ -55,6 +55,9 @@ jobs:
       - name: Check unused code and dependencies (knip)
         run: pnpm exec knip
 
+      - name: Verify workspace package CI parity
+        run: pnpm run test:scripts
+
       - name: Build schematics
         run: pnpm nx build @angular-helpers/schematics
 

@@ -63,28 +63,35 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
 
 ```bash
-# 1. Lint, format, unused code, unit tests, and package validation
+# 1. Lint, format, unused code, script parity, unit tests, and package validation
 pnpm run format:check
 pnpm run lint
 pnpm exec knip
+pnpm run test:scripts
 pnpm nx build @angular-helpers/schematics
 pnpm run test:ci
 pnpm nx run-many -t build:prod
 pnpm run lint:packages
 
-# 2. Documentation consistency
+# 2. Angular 20–22 LTS compatibility verification (requires build:prod first)
+node scripts/verify-angular-lts.mjs --angular 20
+node scripts/verify-angular-lts.mjs --angular 21
+node scripts/verify-angular-lts.mjs --angular 22
+
+# 3. Documentation consistency
 pnpm exec tsx scripts/verify-docs-consistency.ts
 
-# 3. Browser tests (Chromium)
+# 4. Browser tests (Chromium)
 pnpm nx build web --configuration production
 pnpm nx e2e web-e2e --configuration ci
 ```
 
 Prerequisites and notes:
 
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs` and `scripts/verify-angular-lts.mjs` dynamically cover every non-private `@angular-helpers/*` library under `libs/*/package.json`.
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm run test:ci`.
 - `pnpm run lint` enforces `oxlint --deny-warnings .` and `nx run-many -t lint`.
-- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages`.
+- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`.
 - `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
 - Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` (as in CI) populates the Nx cache so `web-e2e` reuses the cached production build without rebuilding twice.
 - Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox webkit` followed by `pnpm nx e2e web-e2e --configuration cross`.
