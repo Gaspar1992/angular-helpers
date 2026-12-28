@@ -4,6 +4,10 @@ import { provideRouter } from '@angular/router';
 import { createMockSignal, withFlushedEffects } from '@angular-helpers/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TestingDemoComponent } from './testing-demo.component';
+import {
+  buildSignalAssertionsSnippetBody,
+  TestingSignalAssertionsWidgetComponent,
+} from './widgets/testing-signal-assertions-widget.component';
 
 describe('TestingDemoComponent', () => {
   beforeEach(() => {
@@ -160,5 +164,56 @@ describe('TestingDemoComponent', () => {
     withFlushedEffects(() => count.set(10));
     withFlushedEffects(() => count.set(15));
     expect(recordedEmissions).toEqual([0, 1, 5, 10, 15]);
+  });
+});
+
+describe('TestingSignalAssertionsWidgetComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [TestingSignalAssertionsWidgetComponent],
+      providers: [provideRouter([])],
+    });
+  });
+
+  it('shows the snippet by default, emits TestBed.tick(), and updates on Emit +1 and Emit [5, 10, 15]', () => {
+    const fixture = TestBed.createComponent(TestingSignalAssertionsWidgetComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(fixture.componentInstance.showSnippet()).toBe(true);
+    expect(host.querySelector('[data-testid="testing-signals-snippet"]')).not.toBeNull();
+
+    const component = fixture.componentInstance as unknown as {
+      scopedSnippet: () => string;
+    };
+
+    const initialSnippet = component.scopedSnippet();
+    expect(initialSnippet).toContain("import { effect } from '@angular/core';");
+    expect(initialSnippet).toContain('TestBed.tick();');
+    expect(initialSnippet).not.toContain('TestBed.flushEffects();');
+    expect(initialSnippet).not.toContain('withFlushedEffects(() => count.set(');
+    expect(initialSnippet).toContain('expect(emissions).toEqual([0]);');
+
+    (host.querySelector('[data-testid="testing-emit-increment"]') as HTMLButtonElement).click();
+    (host.querySelector('[data-testid="testing-emit-batch"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const updatedSnippet = component.scopedSnippet();
+    expect(updatedSnippet).toContain('TestBed.tick();');
+    expect(updatedSnippet).not.toContain('TestBed.flushEffects();');
+    expect(updatedSnippet).toContain('withFlushedEffects(() => count.set(1));');
+    expect(updatedSnippet).toContain('withFlushedEffects(() => count.set(5));');
+    expect(updatedSnippet).toContain('withFlushedEffects(() => count.set(10));');
+    expect(updatedSnippet).toContain('withFlushedEffects(() => count.set(15));');
+    expect(updatedSnippet).toContain('expect(emissions).toEqual([0,1,5,10,15]);');
+  });
+
+  it('falls back to [0] and omits transition lines when emissions is empty', () => {
+    const snippet = buildSignalAssertionsSnippetBody([]);
+    expect(snippet).toContain('const count = createMockSignal(0);');
+    expect(snippet).toContain('TestBed.tick();');
+    expect(snippet).not.toContain('TestBed.flushEffects();');
+    expect(snippet).not.toContain('withFlushedEffects(() => count.set(');
+    expect(snippet).toContain('expect(emissions).toEqual([0]);');
   });
 });
