@@ -1,21 +1,13 @@
-import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import {
+  GlobalBannerCoordinatorService,
+  RELEASE_BANNER_STORAGE_KEY,
+} from '../../../core/services/global-banner-coordinator.service';
 
-export const RELEASE_BANNER_STORAGE_KEY = 'ah-release-banner-22-12-dismissed';
+export { RELEASE_BANNER_STORAGE_KEY };
 export const RELEASE_MIGRATION_GUIDE_URL =
   '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
-
-function normalizePath(url: string): string {
-  const withoutFragment = url.split('#', 1)[0] ?? '';
-  const withoutQuery = withoutFragment.split('?', 1)[0] ?? '';
-  const trimmed = withoutQuery.replace(/\/+$/, '');
-  return trimmed || '/';
-}
-
-const NORMALIZED_MIGRATION_GUIDE_URL = normalizePath(RELEASE_MIGRATION_GUIDE_URL);
 
 @Component({
   selector: 'app-release-announcement-banner',
@@ -76,39 +68,12 @@ const NORMALIZED_MIGRATION_GUIDE_URL = normalizePath(RELEASE_MIGRATION_GUIDE_URL
   `,
 })
 export class ReleaseAnnouncementBannerComponent {
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  private readonly router = inject(Router);
-  private readonly currentUrl = toSignal(
-    this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
-    ),
-    { initialValue: this.router.url },
-  );
+  private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
 
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
-  protected readonly dismissed = signal<boolean>(this.readDismissedState());
-  protected readonly isOnMigrationGuide = computed(
-    () => normalizePath(this.currentUrl()) === NORMALIZED_MIGRATION_GUIDE_URL,
-  );
-  protected readonly visible = computed(() => !this.dismissed() && !this.isOnMigrationGuide());
+  protected readonly visible = this.bannerCoordinator.releaseAnnouncementEligible;
 
   dismiss(): void {
-    this.dismissed.set(true);
-    if (!this.isBrowser) return;
-    try {
-      window.localStorage.setItem(RELEASE_BANNER_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage failures (e.g., private browsing or disabled storage)
-    }
-  }
-
-  private readDismissedState(): boolean {
-    if (!this.isBrowser) return false;
-    try {
-      return window.localStorage.getItem(RELEASE_BANNER_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
+    this.bannerCoordinator.dismiss('release-announcement');
   }
 }
