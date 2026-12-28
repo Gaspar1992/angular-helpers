@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
+import { DOCUMENT, PLATFORM_ID } from '@angular/core';
 import { ClipboardService } from './clipboard.service';
 import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis/common';
 import { NAVIGATOR, provideUniversalBrowserMocks } from '@angular-helpers/core';
@@ -111,5 +111,69 @@ describe('ClipboardService', () => {
     await diService.writeText('hello');
     expect(diClipboard.writeText).toHaveBeenCalledWith('hello');
     await expect(diService.readText()).resolves.toBe('from DI');
+  });
+
+  it('should use legacy execCommand fallback when legacy is true and navigator.clipboard is missing in HTTP browser', async () => {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('isSecureContext', false);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(doc, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+      writable: true,
+    });
+
+    await expect(service.writeText('legacy text', { legacy: true })).resolves.toBeUndefined();
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(doc.querySelector('textarea')).toBeNull();
+  });
+
+  it('should clean up temporary textarea and throw when legacy execCommand fails or throws', async () => {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('isSecureContext', false);
+
+    const doc = TestBed.inject(DOCUMENT);
+    Object.defineProperty(doc, 'execCommand', {
+      value: vi.fn().mockReturnValue(false),
+      configurable: true,
+      writable: true,
+    });
+
+    await expect(service.writeText('fail text', { legacy: true })).rejects.toThrow(
+      /Legacy clipboard copy failed/i,
+    );
+    expect(doc.querySelector('textarea')).toBeNull();
+
+    Object.defineProperty(doc, 'execCommand', {
+      value: vi.fn().mockImplementation(() => {
+        throw new Error('execCommand error');
+      }),
+      configurable: true,
+      writable: true,
+    });
+
+    await expect(service.writeText('throw text', { legacy: true })).rejects.toThrow(
+      'execCommand error',
+    );
+    expect(doc.querySelector('textarea')).toBeNull();
+  });
+
+  it('should still throw on server platform even when legacy is true', async () => {
+    vi.stubGlobal('navigator', {});
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ClipboardService,
+        BrowserCapabilityService,
+        { provide: PLATFORM_ID, useValue: 'server' },
+      ],
+    });
+    const serverService = TestBed.inject(ClipboardService);
+    expect(serverService.isSupported()).toBe(false);
+    await expect(serverService.writeText('test', { legacy: true })).rejects.toThrow(
+      /server environment/,
+    );
   });
 });

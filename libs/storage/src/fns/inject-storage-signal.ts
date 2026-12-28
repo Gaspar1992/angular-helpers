@@ -1,10 +1,10 @@
 import { signal, effect, untracked, type Signal } from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
 import {
-  applyMergeDefaults,
   applyStorageKeyPrefix,
-  decodeFromTransport,
   encodeForTransport,
+  resolveStoragePayloadSyncOrAsync,
+  type ResolvedStoragePayload,
 } from '../utils/storage-codec';
 import {
   bindCrossTabSync,
@@ -141,42 +141,87 @@ export function injectStorageSignal<T>(
         loadingSignal.set(true);
       }
 
+      const applyLoadResult = (result: ResolvedStoragePayload<T>): void => {
+        if (!writer.isCurrentGeneration(loadGeneration)) {
+          loadingSignal.set(false);
+          return;
+        }
+        if (result.expired) {
+          errorSignal.set(null);
+          originalSet(defaultValue);
+          transport
+            .delete(currentKey, transportOptions)
+            .catch((err) =>
+              logger.error(
+                `[injectStorageSignal] Error deleting expired storage key: ${currentKey}`,
+                err,
+              ),
+            );
+        } else if (!result.valid) {
+          const failureError =
+            result.error ??
+            new Error(
+              `[injectStorageSignal] Schema drift detected for key: ${currentKey}. Data failed validation.`,
+            );
+          logger.warn(failureError.message);
+          errorSignal.set(failureError);
+          originalSet(defaultValue);
+          if (result.schemaDrift) {
+            transport
+              .write(
+                currentKey,
+                encodeForTransport(defaultValue, resolvedOptions.serializer, resolvedOptions),
+                transportOptions,
+              )
+              .catch((err) =>
+                logger.error(
+                  `[injectStorageSignal] Error repairing storage key: ${currentKey}`,
+                  err,
+                ),
+              );
+          }
+        } else {
+          errorSignal.set(null);
+          originalSet(result.value);
+          if (result.migrated) {
+            transport
+              .write(
+                currentKey,
+                encodeForTransport(result.value, resolvedOptions.serializer, resolvedOptions),
+                transportOptions,
+              )
+              .catch((err) =>
+                logger.error(
+                  `[injectStorageSignal] Error persisting migrated storage key: ${currentKey}`,
+                  err,
+                ),
+              );
+          }
+        }
+        loadingSignal.set(false);
+      };
+
       transport
         .read<unknown>(currentKey, transportOptions)
-        .then((raw) => {
+        .then((raw): Promise<void> | void => {
           if (!writer.isCurrentGeneration(loadGeneration)) {
             loadingSignal.set(false);
             return;
           }
           if (raw !== undefined) {
-            const value = decodeFromTransport<T>(raw, resolvedOptions.serializer);
-            if (resolvedOptions.validator && !resolvedOptions.validator(value)) {
-              const driftError = new Error(
-                `[injectStorageSignal] Schema drift detected for key: ${currentKey}. Data failed validation.`,
-              );
-              logger.warn(driftError.message);
-              errorSignal.set(driftError);
-              originalSet(defaultValue);
-              transport
-                .write(
-                  currentKey,
-                  encodeForTransport(defaultValue, resolvedOptions.serializer),
-                  transportOptions,
-                )
-                .catch((err) =>
-                  logger.error(
-                    `[injectStorageSignal] Error repairing storage key: ${currentKey}`,
-                    err,
-                  ),
-                );
-            } else {
-              errorSignal.set(null);
-              originalSet(applyMergeDefaults(value, defaultValue, resolvedOptions.mergeDefaults));
+            const resolved = resolveStoragePayloadSyncOrAsync(raw, defaultValue, resolvedOptions, {
+              key: currentKey,
+              tag: 'injectStorageSignal',
+            });
+            if (resolved instanceof Promise) {
+              return resolved.then(applyLoadResult);
             }
-          } else {
-            originalSet(defaultValue);
+            applyLoadResult(resolved);
+            return;
           }
+          originalSet(defaultValue);
           loadingSignal.set(false);
+          return;
         })
         .catch((error) => {
           if (!writer.isCurrentGeneration(loadGeneration)) {
@@ -201,6 +246,7 @@ export function injectStorageSignal<T>(
           ? () => applyStorageKeyPrefix(key(), resolvedOptions.prefix)
           : applyStorageKeyPrefix(key, resolvedOptions.prefix),
       defaultValue,
+      tag: 'injectStorageSignal',
       onValue: (value, result) => {
         if (result.valid) {
           errorSignal.set(null);
@@ -213,6 +259,10 @@ export function injectStorageSignal<T>(
         );
         logger.warn(driftError.message);
         errorSignal.set(driftError);
+      },
+      onError: (_targetKey, err) => {
+        logger.warn(err.message);
+        errorSignal.set(err);
       },
     });
 

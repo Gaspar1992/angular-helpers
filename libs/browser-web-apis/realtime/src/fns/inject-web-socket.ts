@@ -1,11 +1,13 @@
 import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
+import { generateId, WebSocketSendBuffer } from '@angular-helpers/core/utils';
 import { filter, type Observable, Subject, type Subscription } from 'rxjs';
 import {
   WebSocketClient,
   type WebSocketClientConfig,
   type WebSocketMessage,
+  type WebSocketRawPayload,
   type WebSocketRequestOptions,
   type WebSocketState,
   type WebSocketStatusV2,
@@ -26,6 +28,8 @@ export interface WebSocketRef {
   readonly state: Signal<WebSocketState>;
   /** Latest error message derived from `status()`, or `null`. */
   readonly error: Signal<string | null>;
+  /** Number of outbound payloads currently queued in the send buffer. */
+  readonly bufferedCount: Signal<number>;
   /** Latest parsed message received over the socket, or `null`. */
   readonly lastMessage: Signal<WebSocketMessage | null>;
   /** Stream of all incoming parsed messages. Completes on `DestroyRef`. */
@@ -36,8 +40,8 @@ export interface WebSocketRef {
   connect(): void;
   /** Sends a structured `WebSocketMessage` payload. */
   send<T>(message: WebSocketMessage<T>): void;
-  /** Sends a raw string payload. */
-  sendRaw(data: string): void;
+  /** Sends a raw text or binary payload. */
+  sendRaw(data: WebSocketRawPayload): void;
   /** Sends a correlated request and resolves with the matching response payload. */
   request<TRes = unknown, TReq = unknown>(
     type: string,
@@ -73,8 +77,16 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       error: null,
     });
     const activeClient = signal<WebSocketClient | null>(null);
+    const preConnectBufferedCount = signal<number>(0);
     const lastMessage = signal<WebSocketMessage | null>(null);
     const messagesSubject = new Subject<WebSocketMessage>();
+
+    const useBuffer = clientConfig.useBuffer ?? true;
+    const preConnectBuffer = new WebSocketSendBuffer<WebSocketRawPayload>({
+      maxSize: clientConfig.maxBufferSize,
+      overflowPolicy: clientConfig.bufferOverflowPolicy,
+      onSizeChange: (size) => preConnectBufferedCount.set(size),
+    });
 
     const status = computed<WebSocketStatusV2>(() => {
       const client = activeClient();
@@ -82,9 +94,14 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
     });
     const state = computed<WebSocketState>(() => status().state);
     const error = computed<string | null>(() => status().error);
+    const bufferedCount = computed<number>(() => {
+      const client = activeClient();
+      return client ? client.bufferedCount() : preConnectBufferedCount();
+    });
 
     let messageSub: Subscription | null = null;
     let destroyed = false;
+    let explicitlyClosed = false;
 
     const detachSubscription = () => {
       if (messageSub) {
@@ -94,7 +111,9 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
     };
 
     const close = (): void => {
+      explicitlyClosed = true;
       detachSubscription();
+      preConnectBuffer.clear();
       const client = activeClient();
       if (client) {
         client.close();
@@ -118,6 +137,7 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
         return;
       }
 
+      explicitlyClosed = false;
       detachSubscription();
       const previous = activeClient();
       if (previous) {
@@ -127,6 +147,12 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       const client = new WebSocketClient(clientConfig, logger, destroyRef);
       activeClient.set(client);
 
+      if (!preConnectBuffer.isEmpty) {
+        for (const payload of preConnectBuffer.drain()) {
+          client.sendRaw(payload);
+        }
+      }
+
       messageSub = client.messages$.subscribe((msg) => {
         lastMessage.set(msg);
         messagesSubject.next(msg);
@@ -134,19 +160,38 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
     };
 
     const send = <T>(message: WebSocketMessage<T>): void => {
+      if (destroyed || explicitlyClosed) {
+        throw new Error('WebSocket is closed');
+      }
       const client = activeClient();
-      if (!client) {
+      if (client) {
+        client.send(message);
+        return;
+      }
+      if (!supported() || !useBuffer) {
         throw new Error('WebSocket is not connected');
       }
-      client.send(message);
+      const enriched: WebSocketMessage<T> = {
+        ...message,
+        id: message.id ?? generateId('ws'),
+        timestamp: message.timestamp ?? Date.now(),
+      };
+      preConnectBuffer.enqueue(JSON.stringify(enriched));
     };
 
-    const sendRaw = (data: string): void => {
+    const sendRaw = (data: WebSocketRawPayload): void => {
+      if (destroyed || explicitlyClosed) {
+        throw new Error('WebSocket is closed');
+      }
       const client = activeClient();
-      if (!client) {
+      if (client) {
+        client.sendRaw(data);
+        return;
+      }
+      if (!supported() || !useBuffer) {
         throw new Error('WebSocket is not connected');
       }
-      client.sendRaw(data);
+      preConnectBuffer.enqueue(data);
     };
 
     const request = <TRes = unknown, TReq = unknown>(
@@ -181,6 +226,7 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       status,
       state,
       error,
+      bufferedCount,
       lastMessage: lastMessage.asReadonly(),
       messages$: messagesSubject.asObservable(),
       messagesByType,

@@ -1704,6 +1704,184 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(typeof invalidMergeDefaults).toBe('function');
       expect(typeof invalidRemoveOnNull).toBe('function');
       expect(typeof invalidInjector).toBe('function');
+
+      // EntityStoreStorageOptions inherits ttl, version, and typed migrate for Entity[]
+      const versionedStore = new EntityStore<string, User>({
+        idKey: 'id',
+        storageOptions: {
+          ttl: 60_000,
+          version: 2,
+          migrate: (raw, _v) => raw as User[],
+        },
+      });
+      expect(versionedStore).toBeInstanceOf(EntityStore);
+    });
+  });
+
+  describe('TTL envelope and version migrations', () => {
+    it('should migrate legacy un-enveloped v0 array to v2 and persist upgraded envelope', async () => {
+      const storeMap = new Map<string, unknown>([
+        ['users_mig', [{ id: '1', fullName: 'Alice', age: 30 }]],
+      ]);
+      const mockTransport: StorageTransport = {
+        read: vi.fn(async (k: string) => storeMap.get(k) as any),
+        write: vi.fn(async (k: string, val: unknown) => {
+          storeMap.set(k, val);
+        }),
+        delete: vi.fn(async (k: string) => {
+          storeMap.delete(k);
+        }),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'users_mig',
+            storageOptions: {
+              version: 2,
+              migrate: (raw, fromVersion) => {
+                expect(fromVersion).toBe(0);
+                return (raw as Array<{ id: string; fullName: string; age: number }>).map((u) => ({
+                  id: u.id,
+                  name: u.fullName,
+                  age: u.age,
+                }));
+              },
+              validator: (item): item is User =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as User).name === 'string',
+            },
+          }),
+      );
+
+      await vi.waitFor(() => {
+        expect(store.isHydrated()).toBe(true);
+      });
+
+      expect(store.error()).toBeNull();
+      expect(store.list()).toEqual([{ id: '1', name: 'Alice', age: 30 }]);
+
+      await vi.waitFor(() => {
+        expect(mockTransport.write).toHaveBeenCalledWith(
+          'users_mig',
+          expect.objectContaining({
+            __ah_storage_envelope__: 1,
+            v: 2,
+            data: [{ id: '1', name: 'Alice', age: 30 }],
+          }),
+          expect.any(Object),
+        );
+      });
+    });
+
+    it('should delete expired TTL entries on restore and cross-tab onChange with error() remaining null', async () => {
+      let now = 100_000;
+      const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      let onChangeCallback: ((val: unknown) => void) | undefined;
+
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue({
+          __ah_storage_envelope__: 1,
+          v: 1,
+          data: [{ id: '1', name: 'Stale', age: 20 }],
+          expiresAt: 90_000,
+        }),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+        onChange: vi.fn().mockImplementation((_k, cb) => {
+          onChangeCallback = cb;
+          return vi.fn();
+        }),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      try {
+        const store = TestBed.runInInjectionContext(
+          () =>
+            new EntityStore<string, User>({
+              idKey: 'id',
+              persistKey: 'users_ttl',
+              storageOptions: { ttl: 5_000, version: 1, crossTabSync: true },
+            }),
+        );
+
+        await vi.waitFor(() => {
+          expect(store.isHydrated()).toBe(true);
+        });
+
+        expect(store.list()).toEqual([]);
+        expect(store.error()).toBeNull();
+        expect(mockTransport.delete).toHaveBeenCalledWith('users_ttl', expect.any(Object));
+
+        // Populate via valid cross-tab envelope
+        onChangeCallback?.({
+          __ah_storage_envelope__: 1,
+          v: 1,
+          data: [{ id: '2', name: 'Fresh', age: 25 }],
+          expiresAt: 105_000,
+        });
+        expect(store.list()).toEqual([{ id: '2', name: 'Fresh', age: 25 }]);
+        expect(store.error()).toBeNull();
+
+        // Expired cross-tab envelope clears store and deletes key without error
+        now = 110_000;
+        onChangeCallback?.({
+          __ah_storage_envelope__: 1,
+          v: 1,
+          data: [{ id: '2', name: 'Fresh', age: 25 }],
+          expiresAt: 105_000,
+        });
+        expect(store.list()).toEqual([]);
+        expect(store.error()).toBeNull();
+        expect(mockTransport.delete).toHaveBeenCalledTimes(2);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('should report structured error and remain empty when EntityStore migration fails or produces invalid entities', async () => {
+      const mockTransport: StorageTransport = {
+        read: vi.fn().mockResolvedValue([{ id: '1', legacy: true }]),
+        write: vi.fn().mockResolvedValue(undefined),
+        delete: vi.fn().mockResolvedValue(undefined),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useValue: mockTransport }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'users_mig_fail',
+            storageOptions: {
+              version: 2,
+              migrate: () => [{ id: '1', name: 123 as unknown as string, age: 10 }],
+              validator: (item): item is User =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as User).name === 'string',
+            },
+          }),
+      );
+
+      await vi.waitFor(() => {
+        expect(store.isHydrated()).toBe(true);
+      });
+
+      expect(store.list()).toEqual([]);
+      expect(store.error()?.name).toBe('StorageMigrationError');
+      expect(mockTransport.write).not.toHaveBeenCalled();
     });
   });
 });

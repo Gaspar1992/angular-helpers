@@ -1,5 +1,5 @@
 import { inject, Injectable, NgZone } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
 
@@ -26,7 +26,7 @@ export class MutationObserverService extends BrowserApiBaseService {
   /** Observes DOM mutations on the target Node and emits MutationRecord[] batches until unsubscribed. */
   observe(target: Node, options?: MutationObserverOptions): Observable<MutationRecord[]> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('MutationObserver API not supported')));
+      return throwError(() => new Error('MutationObserver API not supported'));
     }
     return isolateObservableInZone(mutationObserverStream(target, options), this.ngZone);
   }

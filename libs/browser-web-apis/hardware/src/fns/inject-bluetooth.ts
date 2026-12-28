@@ -9,6 +9,10 @@ import {
   type BluetoothRemoteGATTCharacteristic,
   type BluetoothRequestDeviceOptions,
 } from '../services/web-bluetooth.service';
+import {
+  createHardwareActionRunner,
+  normalizeHardwareError,
+} from '../utils/hardware-primitive.util';
 
 export interface BluetoothRef {
   readonly isSupported: Signal<boolean>;
@@ -84,58 +88,39 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
       });
     }
 
-    const requestDevice = async (
-      options?: BluetoothRequestDeviceOptions,
-    ): Promise<BluetoothDevice | null> => {
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Bluetooth API is not supported in this environment'));
-        return null;
-      }
+    const actionRunner = createHardwareActionRunner({
+      isSupported: supported,
+      isDisposed: () => disposed,
+      errorSignal,
+      unsupportedMessage: 'Web Bluetooth API is not supported in this environment',
+    });
 
-      errorSignal.set(null);
-      try {
+    const requestDevice = (
+      options?: BluetoothRequestDeviceOptions,
+    ): Promise<BluetoothDevice | null> =>
+      actionRunner.run(async () => {
         const dev = await service.requestDevice(options);
         currentDevice.set(dev);
         attachDeviceListeners(dev);
         isConnected.set(dev.gatt?.connected ?? false);
         return dev;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
+      }, null);
 
-    const connect = async (
-      targetDevice?: BluetoothDevice,
-    ): Promise<BluetoothRemoteGATTServer | null> => {
-      const dev = targetDevice ?? currentDevice();
-      if (!dev) {
-        const err = new Error('No Bluetooth device available to connect');
-        errorSignal.set(err);
-        return null;
-      }
-
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Bluetooth API is not supported in this environment'));
-        return null;
-      }
-
-      errorSignal.set(null);
-      try {
-        if (dev !== activeDevice) {
-          currentDevice.set(dev);
-          attachDeviceListeners(dev);
-        }
-        const server = await service.connectGatt(dev);
-        isConnected.set(true);
-        return server;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
+    const connect = (targetDevice?: BluetoothDevice): Promise<BluetoothRemoteGATTServer | null> =>
+      actionRunner.runWithResource(
+        targetDevice ?? currentDevice(),
+        'No Bluetooth device available to connect',
+        async (dev) => {
+          if (dev !== activeDevice) {
+            currentDevice.set(dev);
+            attachDeviceListeners(dev);
+          }
+          const server = await service.connectGatt(dev);
+          isConnected.set(true);
+          return server;
+        },
+        null,
+      );
 
     const disconnect = (): void => {
       const dev = currentDevice();
@@ -143,51 +128,26 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
         try {
           service.disconnectGatt(dev);
         } catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          errorSignal.set(error);
+          errorSignal.set(normalizeHardwareError(err));
         }
       }
       isConnected.set(false);
     };
 
-    const readCharacteristic = async (
+    const readCharacteristic = (
       characteristic: BluetoothRemoteGATTCharacteristic,
-    ): Promise<DataView | null> => {
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Bluetooth API is not supported in this environment'));
-        return null;
-      }
+    ): Promise<DataView | null> =>
+      actionRunner.run(() => service.readCharacteristic(characteristic), null);
 
-      errorSignal.set(null);
-      try {
-        return await service.readCharacteristic(characteristic);
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return null;
-      }
-    };
-
-    const writeCharacteristic = async (
+    const writeCharacteristic = (
       characteristic: BluetoothRemoteGATTCharacteristic,
       data: BufferSource,
       withoutResponse = false,
-    ): Promise<boolean> => {
-      if (!supported() || disposed) {
-        errorSignal.set(new Error('Web Bluetooth API is not supported in this environment'));
-        return false;
-      }
-
-      errorSignal.set(null);
-      try {
+    ): Promise<boolean> =>
+      actionRunner.run(async () => {
         await service.writeCharacteristic(characteristic, data, withoutResponse);
         return true;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        errorSignal.set(error);
-        return false;
-      }
-    };
+      }, false);
 
     const watchNotifications = (
       characteristic: BluetoothRemoteGATTCharacteristic,

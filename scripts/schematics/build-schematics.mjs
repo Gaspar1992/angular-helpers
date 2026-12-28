@@ -82,6 +82,21 @@ function resolveFactorySourcePath(baseDir, factorySpec) {
   return null;
 }
 
+const pkgJsonPath = path.join(cwd, 'package.json');
+if (!existsSync(pkgJsonPath)) {
+  console.error(`Package manifest not found: ${pkgJsonPath}`);
+  process.exit(1);
+}
+const pkgJson = JSON.parse(await readFile(pkgJsonPath, 'utf8'));
+if (typeof pkgJson.version !== 'string' || pkgJson.version.trim().length === 0) {
+  console.error(`Missing valid "version" in ${pkgJsonPath}`);
+  process.exit(1);
+}
+const packageCaretVersion = `^${pkgJson.version.trim()}`;
+const buildDefine = {
+  __ANGULAR_HELPERS_PACKAGE_VERSION__: JSON.stringify(packageCaretVersion),
+};
+
 // 1. Strict TypeScript type-check (covers both ng-add and migrations via tsconfig.schematics.json)
 if (existsSync(tsconfigPath)) {
   const tscResult = spawnSync('pnpm', ['exec', 'tsc', '-p', tsconfigPath, '--noEmit'], {
@@ -102,6 +117,7 @@ const ngAddBuild = await build({
   format: 'cjs',
   target: 'es2020',
   external: EXTERNAL_DEPS,
+  define: buildDefine,
   logLevel: 'info',
   write: false,
 });
@@ -161,6 +177,7 @@ if (existsSync(srcMigrationsJsonPath)) {
       format: 'cjs',
       target: 'es2020',
       external: EXTERNAL_DEPS,
+      define: buildDefine,
       logLevel: 'info',
       write: false,
     });

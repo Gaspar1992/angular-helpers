@@ -7,11 +7,11 @@ import {
   EnvironmentInjector,
   createComponent,
   createEnvironmentInjector,
-  provideZonelessChangeDetection,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import type OLMap from 'ol/Map';
 import type Overlay from 'ol/Overlay';
+import { transform } from 'ol/proj';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlPopupComponent } from './popup.component';
 
@@ -23,9 +23,7 @@ const ensureRootInjector = async (): Promise<EnvironmentInjector> => {
   if (rootInjector) return rootInjector;
   const host = document.createElement('ol-popup-test-root');
   document.body.appendChild(host);
-  const appRef = await bootstrapApplication(RootComponent, {
-    providers: [provideZonelessChangeDetection()],
-  });
+  const appRef = await bootstrapApplication(RootComponent);
   rootInjector = appRef.injector as EnvironmentInjector;
   return rootInjector;
 };
@@ -35,11 +33,18 @@ const passthroughZone = {
   runInsideAngular: <T>(f: () => T) => f(),
 };
 
-const createMapStub = () => {
+const createMapStub = (viewProjection?: string) => {
   let stored: OLMap | null = null;
   let onReadyCb: ((m: OLMap) => void) | null = null;
   const map = {
     overlays: [] as Overlay[],
+    ...(viewProjection
+      ? {
+          getView: () => ({
+            getProjection: () => ({ getCode: () => viewProjection }),
+          }),
+        }
+      : {}),
     addOverlay: vi.fn((o: Overlay) => {
       map.overlays.push(o);
     }),
@@ -62,8 +67,8 @@ const createMapStub = () => {
   return { map, mapService };
 };
 
-const buildHarness = async () => {
-  const stub = createMapStub();
+const buildHarness = async (viewProjection?: string) => {
+  const stub = createMapStub(viewProjection);
   const parent = await ensureRootInjector();
   const env = createEnvironmentInjector(
     [
@@ -105,7 +110,7 @@ describe('OlPopupComponent', () => {
 
     expect(harness.stub.map.addOverlay).toHaveBeenCalledOnce();
     const overlay = (harness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
-    expect(overlay.getPosition()).toEqual([1, 2]);
+    expect(overlay.getPosition()).toEqual(transform([1, 2], 'EPSG:4326', 'EPSG:3857'));
     expect(overlay.getElement()).toBe(harness.host);
   });
 
@@ -119,7 +124,7 @@ describe('OlPopupComponent', () => {
     harness.componentRef.changeDetectorRef.detectChanges();
 
     const overlay = (harness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
-    expect(overlay.getPosition()).toEqual([10, 20]);
+    expect(overlay.getPosition()).toEqual(transform([10, 20], 'EPSG:4326', 'EPSG:3857'));
     expect(overlay.getOffset()).toEqual([5, -5]);
     expect(overlay.getPositioning()).toBe('top-left');
   });
@@ -231,5 +236,59 @@ describe('OlPopupComponent', () => {
     expect(document.activeElement).toBe(trigger);
 
     trigger.remove();
+  });
+
+  it('projects EPSG:4326 position to map view projection (EPSG:3857)', async () => {
+    const projectedHarness = await buildHarness('EPSG:3857');
+    const barcelona: [number, number] = [2.1734, 41.3851];
+
+    projectedHarness.componentRef.setInput('position', barcelona);
+    projectedHarness.componentRef.changeDetectorRef.detectChanges();
+
+    const overlay = (projectedHarness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
+    expect(overlay.getPosition()).toEqual(transform(barcelona, 'EPSG:4326', 'EPSG:3857'));
+
+    projectedHarness.componentRef.destroy();
+  });
+
+  it('passes position through unchanged when coordinateProjection matches the map view projection', async () => {
+    const preProjected: [number, number] = [241941.78, 5069231.12];
+    const webMercatorHarness = await buildHarness('EPSG:3857');
+
+    webMercatorHarness.componentRef.setInput('coordinateProjection', 'EPSG:3857');
+    webMercatorHarness.componentRef.setInput('position', preProjected);
+    webMercatorHarness.componentRef.changeDetectorRef.detectChanges();
+
+    const wmOverlay = (webMercatorHarness.stub.map as unknown as { overlays: Overlay[] })
+      .overlays[0];
+    expect(wmOverlay.getPosition()).toEqual(preProjected);
+    webMercatorHarness.componentRef.destroy();
+
+    const geographicCoord: [number, number] = [2.1734, 41.3851];
+    const geographicHarness = await buildHarness('EPSG:4326');
+    geographicHarness.componentRef.setInput('position', geographicCoord);
+    geographicHarness.componentRef.changeDetectorRef.detectChanges();
+
+    const geoOverlay = (geographicHarness.stub.map as unknown as { overlays: Overlay[] })
+      .overlays[0];
+    expect(geoOverlay.getPosition()).toEqual(geographicCoord);
+    geographicHarness.componentRef.destroy();
+  });
+
+  it('re-projects position reactively when coordinateProjection changes', async () => {
+    const reactiveHarness = await buildHarness('EPSG:3857');
+    const coord: [number, number] = [10, 20];
+
+    reactiveHarness.componentRef.setInput('position', coord);
+    reactiveHarness.componentRef.changeDetectorRef.detectChanges();
+
+    const overlay = (reactiveHarness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
+    expect(overlay.getPosition()).toEqual(transform(coord, 'EPSG:4326', 'EPSG:3857'));
+
+    reactiveHarness.componentRef.setInput('coordinateProjection', 'EPSG:3857');
+    reactiveHarness.componentRef.changeDetectorRef.detectChanges();
+    expect(overlay.getPosition()).toEqual(coord);
+
+    reactiveHarness.componentRef.destroy();
   });
 });

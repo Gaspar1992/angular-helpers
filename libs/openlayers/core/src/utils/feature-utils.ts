@@ -63,11 +63,13 @@ export function olFeatureToFeature(olFeature: OLFeature, options?: ProjectionOpt
 
   // Convert coordinates based on geometry type
   let coordinates: Coordinate | Coordinate[] | Coordinate[][];
+  let radius: number | undefined;
 
   if (geomType === 'Circle') {
     // ol/geom/Circle has no getCoordinates() — use getCenter() instead
     const circle = geometry as unknown as { getCenter(): number[]; getRadius(): number };
     coordinates = transformCoords(circle.getCenter(), sourceProj, targetProj) as Coordinate;
+    radius = circle.getRadius();
   } else {
     // oxlint-disable-next-line no-explicit-any
     const olCoords = (geometry as unknown as { getCoordinates(): unknown }).getCoordinates();
@@ -79,6 +81,7 @@ export function olFeatureToFeature(olFeature: OLFeature, options?: ProjectionOpt
     geometry: {
       type: geomType as Feature['geometry']['type'],
       coordinates,
+      ...(radius !== undefined ? { radius } : {}),
     },
     properties: olFeature.getProperties(),
   };
@@ -107,7 +110,7 @@ export function featureToOlFeature(feature: Feature, options?: ProjectionOptions
     geometry = new Polygon(rings);
   } else if (geom.type === 'Circle') {
     const center = transformCoords(geom.coordinates as [number, number], sourceProj, targetProj);
-    geometry = new CircleGeom(center, (geom as { radius?: number }).radius ?? 1000);
+    geometry = new CircleGeom(center, geom.radius ?? 1000);
   } else {
     geometry = new Point([0, 0]);
   }
