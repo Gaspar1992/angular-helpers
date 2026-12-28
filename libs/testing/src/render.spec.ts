@@ -1,12 +1,4 @@
-import {
-  Component,
-  EventEmitter,
-  Output,
-  input,
-  output,
-  provideZonelessChangeDetection,
-  signal,
-} from '@angular/core';
+import { Component, EventEmitter, Output, input, output, signal } from '@angular/core';
 import { render } from './render';
 import { vi } from 'vitest';
 
@@ -175,9 +167,7 @@ describe('render', () => {
         queryByPlaceholderText,
         getAllByPlaceholderText,
         queryAllByPlaceholderText,
-      } = await render(QueryShowcaseComponent, {
-        providers: [provideZonelessChangeDetection()],
-      });
+      } = await render(QueryShowcaseComponent);
 
       // Text
       expect(getByText('Dashboard').tagName).toBe('H1');
@@ -237,12 +227,8 @@ describe('render', () => {
     });
 
     it('supports element-targeted click() and type() with automatic change detection', async () => {
-      const { component, getByLabelText, getByRole, getByTestId, click, type } = await render(
-        QueryShowcaseComponent,
-        {
-          providers: [provideZonelessChangeDetection()],
-        },
-      );
+      const { component, getByLabelText, getByRole, getByTestId, click, type } =
+        await render(QueryShowcaseComponent);
 
       const emailInput = getByLabelText('Primary Email');
       type(emailInput, 'ada@angular.dev');
@@ -268,9 +254,7 @@ describe('render', () => {
         findByPlaceholderText,
         findAllByPlaceholderText,
         click,
-      } = await render(QueryShowcaseComponent, {
-        providers: [provideZonelessChangeDetection()],
-      });
+      } = await render(QueryShowcaseComponent);
 
       click(getByRole('button', { name: 'Load Async' }));
 
