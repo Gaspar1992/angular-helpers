@@ -376,4 +376,56 @@ describe('ApiExplorerComponent', () => {
       expect(btn.textContent).toContain(String(pkg.count));
     }
   });
+
+  it('hydrates ?ssr=1 from URL, toggles SSR filter, updates URL, and renders SSR card badges', () => {
+    setup({ ssr: '1' }, AngularVersion.v22);
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.ssrOnly()).toBe(true);
+    expect(cmp.hasActiveFilters()).toBe(true);
+
+    const ssrBtn = el.querySelector('[data-testid="api-toggle-ssr"]') as HTMLButtonElement;
+    expect(ssrBtn).toBeTruthy();
+    expect(ssrBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const entries = cmp.filteredEntries();
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.length).toBeLessThan(totalV22Apis);
+    expect(entries.every((e) => e.ssrSupport === 'ssr-safe')).toBe(true);
+    expect(el.querySelectorAll('[data-testid="api-card-ssr-badge"]').length).toBe(entries.length);
+
+    // Toggle SSR off
+    navigateSpy.mockClear();
+    ssrBtn.click();
+    fixture.detectChanges();
+
+    expect(cmp.ssrOnly()).toBe(false);
+    expect(ssrBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(cmp.filteredEntries().length).toBe(totalV22Apis);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ssr: null }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Toggle SSR back on and verify ?ssr=1 sync and reset
+    ssrBtn.click();
+    fixture.detectChanges();
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ssr: '1' }),
+      }),
+    );
+
+    const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+    expect(cmp.ssrOnly()).toBe(false);
+    expect(cmp.hasActiveFilters()).toBe(false);
+  });
 });

@@ -10,6 +10,8 @@ export const CORE_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['assert-injector', 'create-injection-token', 'worker-pool'],
     notes: [
       'MUST be called within an injection context (constructor, factory, or inject-phase function).',
       'Falls back to typeof window/document checks when called outside DI (useful in unit tests).',
@@ -44,6 +46,8 @@ export class PlatformAwareComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + Web Workers + Node.js',
     category: 'workers',
+    ssrSupport: 'ssr-safe',
+    related: ['worker-pool', 'storage/worker-transport', 'worker-http/serializer'],
     notes: [
       'Supported Transferable types: ArrayBuffer, MessagePort, ImageBitmap, OffscreenCanvas, ReadableStream, WritableStream, TransformStream.',
       `Typed-array views (Uint8Array, etc.) are NOT Transferable — pass \`.buffer\` explicitly if needed.`,
@@ -75,6 +79,13 @@ console.log(isTransferable(42));       // false`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with Web Worker support',
     category: 'workers',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'is-transferable',
+      'inject-platform',
+      'browser-web-apis/web-worker',
+      'security/regex-security',
+    ],
     notes: [
       'No-ops on server (SSR): returns a pool that immediately rejects all jobs.',
       'Pool size defaults to navigator.hardwareConcurrency (capped at 4) or falls back to 1.',
@@ -165,6 +176,8 @@ export class HighPerformanceComputeService {
     requiresSecureContext: false,
     browserSupport: 'All environments (Angular 22+)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-platform', 'assert-injector'],
     notes: [
       'Injects the optional ERROR_BOUNDARY token if present, otherwise delegates to ErrorHandler.',
       'Enables declarative error bubbling from async tasks, background workers, and signal resources into template @boundary blocks.',
@@ -200,6 +213,8 @@ export class DataLoaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['create-injection-token', 'inject-platform'],
     notes: [
       'Calls Angular assertInInjectionContext(fn) when no explicit injector is passed, preserving accurate error messages naming your helper.',
       'Accepts an optional runner callback and returns its result executed inside runInInjectionContext(assertedInjector, runner).',
@@ -243,6 +258,8 @@ export function injectFeatureFlag(key: string, options?: InjectorOptions): boole
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['assert-injector', 'inject-platform'],
     notes: [
       'Root-provided by default (isRoot: true) unless multi: true or isRoot: false is configured.',
       'The generated injectFn accepts standard Angular InjectOptions (optional, self, skipSelf, host) plus an explicit { injector } option.',
@@ -291,6 +308,8 @@ export class StatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['throttled-signal', 'previous-signal', 'derived-async'],
     notes: [
       'SSR safe: on the server, returns a computed() mirror of the source signal immediately without scheduling timers.',
       'Accepts either a static number or a reactive Signal<number> for timeMs.',
@@ -332,6 +351,8 @@ export class SearchInputComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['debounced-signal', 'timer-signal', 'pausable'],
     notes: [
       'Both leading and trailing default to true; configure { leading: false } or { trailing: false } as needed.',
       'SSR safe: on the server, returns a computed() mirror of the source signal without scheduling timers.',
@@ -370,6 +391,8 @@ export class ScrollTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['throttled-signal', 'debounced-signal', 'pausable'],
     notes: [
       'SSR safe: returns a readonly signal stuck at 0 on the server without scheduling setTimeout or setInterval.',
       'Omit interval (or pass 0) for a one-shot delayed timer that emits 1 once after delay ms.',
@@ -407,6 +430,8 @@ export class ElapsedTicksComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['history-signal', 'debounced-signal', 'select-signal'],
     notes: [
       'Returns undefined until the source signal changes, unless { initialValue } is provided.',
       'Supports custom { equal } comparators to ignore redundant consecutive updates.',
@@ -448,6 +473,8 @@ export class CounterDiffComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-method', 'mutation-signal', 'signal-state'],
     notes: [
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server for browser-only side effects.',
       'Accepts plain values, Signal<Input>, and multi-signal computation getter functions () => Input tracked inside effect().',
@@ -501,6 +528,8 @@ export class AnalyticsTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-mutation-signal', 'derived-async', 'signal-method'],
     notes: [
       'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically aborted and ignored.',
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server and resolve undefined.',
@@ -564,6 +593,8 @@ export class SaveProfileComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['previous-signal', 'signal-state', 'yjs/inject-yjs-undo-manager'],
     notes: [
       'Default maxSize is 100 entries for both undo and redo stacks.',
       'Exposes readonly value, canUndo, canRedo, undoSize, and redoSize signals.',
@@ -630,6 +661,8 @@ export class DraftEditorComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'previous-signal', 'derived-async'],
     notes: [
       'Pure computed() wrapper — requires no injection context and is fully zoneless and SSR safe.',
       'Accepts either a single Signal<T> or a non-empty tuple of signals with strongly typed projector arguments.',
@@ -680,6 +713,8 @@ export class UserSummaryComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['patch-state', 'with-storage-sync', 'select-signal'],
     notes: [
       'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
       'Every nested plain-object property is lazily exposed as a fine-grained readonly Signal (e.g. state.pagination.page()).',
@@ -731,6 +766,8 @@ export class FilterStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'with-storage-sync'],
     notes: [
       'Imported from @angular-helpers/core/state.',
       'Accepts any sequence of Partial<T> objects and (state: T) => Partial<T> updater functions.',
@@ -832,6 +869,8 @@ patchState(
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'patch-state', 'storage/inject-storage-signal'],
     notes: [
       'Imported from @angular-helpers/core/state.',
       'Defaults to globalThis.localStorage in browser environments; accepts any { getItem, setItem, removeItem? } adapter or lazy factory.',
@@ -897,6 +936,8 @@ export class PreferencesStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-status-signal', 'control-state-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
@@ -936,6 +977,8 @@ export class SearchInputComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-state-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.status and tracks VALID, INVALID, PENDING, and DISABLED transitions.',
@@ -973,6 +1016,8 @@ export class EmailStatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-status-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Uses a single AbstractControl.events subscription with computed() derived flags.',
@@ -1013,6 +1058,8 @@ export class SignupSummaryComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-status-signal', 'control-state-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes to undefined and updates on every ControlEvent emitted by AbstractControl.events.',
@@ -1051,6 +1098,8 @@ export class EventWatcherComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-route-data', 'linked-query-param'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously from ActivatedRoute.snapshot.params and updates reactively on ActivatedRoute.params emissions.',
@@ -1088,6 +1137,8 @@ export class ProductDetailComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['linked-query-param', 'inject-params', 'inject-fragment'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously from ActivatedRoute.snapshot.queryParams and tracks subsequent query string changes.',
@@ -1125,6 +1176,8 @@ export class CatalogComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-params', 'inject-query-params', 'inject-navigation-end'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes from ActivatedRoute.snapshot.data and stays synchronized with route resolvers.',
@@ -1161,6 +1214,8 @@ export class PageHeaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-params', 'inject-navigation-end'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Returns Signal<string | null> by default, or Signal<T> when defaultValue is supplied.',
@@ -1197,6 +1252,8 @@ export class TocComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-params', 'inject-query-params', 'inject-route-data'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously with a synthetic NavigationEnd(0, router.url, router.url) when Router has an active URL.',
@@ -1234,6 +1291,8 @@ export class BreadcrumbComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-params', 'debounced-signal'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
       'Synchronous writes to multiple linkedQueryParam signals in the same tick coalesce into one Router.navigate call.',
@@ -1314,6 +1373,8 @@ export class CatalogComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-method', 'rx-mutation-signal', 'rx-derived-async'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip subscriptions and effect scheduling on the server.',
@@ -1367,6 +1428,8 @@ export class SearchStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['mutation-signal', 'rx-method', 'rx-derived-async'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Calling mutate() while a request is in flight, calling reset(), or destroying the owning DestroyRef unsubscribes from the active Observable and aborts the active AbortSignal.',
@@ -1418,6 +1481,12 @@ export class SaveProfileComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'timer-signal',
+      'browser-web-apis/inject-media-query',
+      'browser-web-apis/inject-window-scroll',
+    ],
     notes: [
       'Used across @angular-helpers/browser-web-apis primitives (such as injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, and injectPermissionState) to provide a consistent Pausable contract.',
       'pause(), resume(), and stop() are idempotent; once stop() or DestroyRef teardown runs, subsequent resume() calls are safe no-ops.',
@@ -1524,6 +1593,8 @@ export class HeartbeatComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-derived-async', 'mutation-signal', 'debounced-signal'],
     notes: [
       'Zero RxJS dependency — keeps the root @angular-helpers/core bundle tree-shakable for non-RxJS apps.',
       'Aborts in-flight AbortSignal instances automatically when tracked signals change or DestroyRef tears down, ignoring late settlements from stale runs.',
@@ -1576,6 +1647,8 @@ export class SearchResultsComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['derived-async', 'rx-method', 'rx-mutation-signal'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Supports switch (default), concat, merge, and exhaust flattening strategies via the behavior option.',

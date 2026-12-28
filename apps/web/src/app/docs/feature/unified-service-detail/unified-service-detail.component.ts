@@ -57,6 +57,7 @@ import {
   OUTPUTS_COLUMNS,
   type GuideDoc,
   type GuideFile,
+  type RelatedApiLink,
 } from '../../../docs/models/doc-meta.model';
 
 export interface InterfaceDoc {
@@ -80,6 +81,9 @@ export interface ServiceDetailConfig {
   backRoute: string;
   backLabel: string;
   interfaces?: InterfaceDoc[];
+  since?: AngularVersion;
+  experimental?: boolean;
+  relatedLinks?: readonly RelatedApiLink[];
 }
 
 const INTERFACE_COLUMNS = [
@@ -177,6 +181,11 @@ const INTERFACE_COLUMNS = [
                 [lead]="s.description"
                 [scope]="s.scope"
                 [requiresSecureContext]="s.requiresSecureContext ?? false"
+                [since]="resolvedConfig()?.since"
+                [experimental]="resolvedConfig()?.experimental ?? false"
+                [ssrSupport]="s.ssrSupport"
+                [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
+                [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [shareUrl]="shareUrl()"
               />
