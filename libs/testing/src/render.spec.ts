@@ -1,13 +1,4 @@
-import {
-  Component,
-  EventEmitter,
-  Input,
-  Output,
-  input,
-  output,
-  provideZonelessChangeDetection,
-  signal,
-} from '@angular/core';
+import { Component, EventEmitter, Input, Output, input, output, signal } from '@angular/core';
 import { render } from './render';
 import { vi } from 'vitest';
 
@@ -96,7 +87,6 @@ describe('render', () => {
     }
 
     const result = await render(ProjectedCardComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '<app-projected-card>Slot content</app-projected-card>',
       inputs: { data: 10, label: 'initial' },
     });
@@ -117,7 +107,6 @@ describe('render', () => {
 
   it('should mount conditional host templates controlled by hostProperties and bridge inputs', async () => {
     const result = await render(TestComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '@if (show) { <app-test /> }',
       hostProperties: { show: true },
       inputs: { data: 15 },
@@ -145,7 +134,6 @@ describe('render', () => {
     }
 
     const result = await render(DualInputComponent, {
-      providers: [provideZonelessChangeDetection()],
       template: '<app-dual-input [data]="hostData"></app-dual-input>',
       hostProperties: { hostData: 42 },
       inputs: { data: 10, subtitle: 'from-inputs' },
@@ -255,9 +243,7 @@ describe('render', () => {
         queryByPlaceholderText,
         getAllByPlaceholderText,
         queryAllByPlaceholderText,
-      } = await render(QueryShowcaseComponent, {
-        providers: [provideZonelessChangeDetection()],
-      });
+      } = await render(QueryShowcaseComponent);
 
       // Text
       expect(getByText('Dashboard').tagName).toBe('H1');
@@ -317,12 +303,8 @@ describe('render', () => {
     });
 
     it('supports element-targeted click() and type() with automatic change detection', async () => {
-      const { component, getByLabelText, getByRole, getByTestId, click, type } = await render(
-        QueryShowcaseComponent,
-        {
-          providers: [provideZonelessChangeDetection()],
-        },
-      );
+      const { component, getByLabelText, getByRole, getByTestId, click, type } =
+        await render(QueryShowcaseComponent);
 
       const emailInput = getByLabelText('Primary Email');
       type(emailInput, 'ada@angular.dev');
@@ -348,9 +330,7 @@ describe('render', () => {
         findByPlaceholderText,
         findAllByPlaceholderText,
         click,
-      } = await render(QueryShowcaseComponent, {
-        providers: [provideZonelessChangeDetection()],
-      });
+      } = await render(QueryShowcaseComponent);
 
       click(getByRole('button', { name: 'Load Async' }));
 

@@ -1,10 +1,4 @@
-import {
-  Component,
-  Injector,
-  PLATFORM_ID,
-  provideZonelessChangeDetection,
-  signal,
-} from '@angular/core';
+import { Component, Injector, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -52,10 +46,7 @@ describe('Security DX Hardening (T1)', () => {
 
   it('provideSecurity(with*()) registers only selected features for tree-shaking', () => {
     TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        provideSecurity(withWebCrypto(), withRateLimiter(), withSessionIdle()),
-      ],
+      providers: [provideSecurity(withWebCrypto(), withRateLimiter(), withSessionIdle())],
     });
 
     expect(TestBed.inject(WebCryptoService)).toBeTruthy();
@@ -79,7 +70,7 @@ describe('Security DX Hardening (T1)', () => {
 
     TestBed.configureTestingModule({
       imports: [TestCmp],
-      providers: [provideZonelessChangeDetection(), provideSecurity(withRateLimiter())],
+      providers: [provideSecurity(withRateLimiter())],
     });
 
     const fixture = TestBed.createComponent(TestCmp);
@@ -106,7 +97,7 @@ describe('Security DX Hardening (T1)', () => {
 
     TestBed.configureTestingModule({
       imports: [IdleCmp],
-      providers: [provideZonelessChangeDetection(), provideSecurity(withSessionIdle())],
+      providers: [provideSecurity(withSessionIdle())],
     });
 
     const fixture = TestBed.createComponent(IdleCmp);
@@ -144,7 +135,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [ShellCmp, BannerCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       const shellFixture = TestBed.createComponent(ShellCmp);
@@ -182,7 +172,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [OwnerACmp, OwnerBCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       const fixtureA = TestBed.createComponent(OwnerACmp);
@@ -216,7 +205,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [ShellCmp, ForceStopCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       const shellFixture = TestBed.createComponent(ShellCmp);
@@ -230,9 +218,7 @@ describe('Security DX Hardening (T1)', () => {
     });
 
     it('supports custom injector outside constructor', () => {
-      TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection()],
-      });
+      TestBed.configureTestingModule({});
       const injector = TestBed.inject(Injector);
       const idle = injectSessionIdle({ timeoutMs: 3000 }, { injector });
 
@@ -255,7 +241,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [LoginCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       // Tree-shaking preserved: RateLimiterService is NOT provided at root
@@ -287,7 +272,6 @@ describe('Security DX Hardening (T1)', () => {
       TestBed.configureTestingModule({
         imports: [CmpA, CmpB],
         providers: [
-          provideZonelessChangeDetection(),
           provideSecurity(
             withRateLimiter({
               defaults: {
@@ -309,9 +293,7 @@ describe('Security DX Hardening (T1)', () => {
     });
 
     it('supports custom injector outside constructor', async () => {
-      TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection()],
-      });
+      TestBed.configureTestingModule({});
       const injector = TestBed.inject(Injector);
       const limiter = injectRateLimiter({
         injector,
@@ -338,7 +320,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [TokenCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       expect(TestBed.inject(JwtService, null, { optional: true })).toBeNull();
@@ -378,7 +359,7 @@ describe('Security DX Hardening (T1)', () => {
       const token = signal(createJwt({ sub: 'ssr-user', exp: Math.floor(Date.now() / 1000) + 60 }));
 
       TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
       });
 
       const injector = TestBed.inject(Injector);
@@ -401,7 +382,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [SignupCmp],
-        providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
       });
 
       expect(TestBed.inject(PasswordStrengthService, null, { optional: true })).toBeNull();
@@ -416,9 +397,7 @@ describe('Security DX Hardening (T1)', () => {
     });
 
     it('supports getter functions and custom injector', () => {
-      TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection()],
-      });
+      TestBed.configureTestingModule({});
 
       const raw = signal<string | null>(null);
       const injector = TestBed.inject(Injector);
@@ -449,7 +428,6 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [SecretCmp],
-        providers: [provideZonelessChangeDetection()],
       });
 
       expect(TestBed.inject(SensitiveClipboardService, null, { optional: true })).toBeNull();
@@ -489,7 +467,7 @@ describe('Security DX Hardening (T1)', () => {
 
     it('handles SSR safely without throwing', async () => {
       TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
       });
 
       const injector = TestBed.inject(Injector);
@@ -526,10 +504,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [PasskeyCmp],
-        providers: [
-          provideZonelessChangeDetection(),
-          { provide: WebAuthnService, useValue: mockService },
-        ],
+        providers: [{ provide: WebAuthnService, useValue: mockService }],
       });
 
       const fixture = TestBed.createComponent(PasskeyCmp);
@@ -557,7 +532,7 @@ describe('Security DX Hardening (T1)', () => {
 
     it('handles SSR safely without throwing', async () => {
       TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
       });
 
       const injector = TestBed.inject(Injector);
@@ -591,7 +566,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [BreachCmp],
-        providers: [provideZonelessChangeDetection(), { provide: HibpService, useValue: mockHibp }],
+        providers: [{ provide: HibpService, useValue: mockHibp }],
       });
 
       const fixture = TestBed.createComponent(BreachCmp);
@@ -619,7 +594,7 @@ describe('Security DX Hardening (T1)', () => {
 
     it('handles SSR safely without throwing', async () => {
       TestBed.configureTestingModule({
-        providers: [provideZonelessChangeDetection(), { provide: PLATFORM_ID, useValue: 'server' }],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
       });
 
       const injector = TestBed.inject(Injector);

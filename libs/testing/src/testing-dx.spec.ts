@@ -1,4 +1,4 @@
-import { Component, input, output, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from './render';
@@ -55,7 +55,6 @@ describe('Testing DX (T2)', () => {
       type,
       rerender,
     } = await render(TestGreetingComponent, {
-      providers: [provideZonelessChangeDetection()],
       inputs: { name: 'Angular' },
       outputs: { saved: onSaved },
     });
