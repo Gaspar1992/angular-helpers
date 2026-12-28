@@ -3,26 +3,25 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-const PACKAGES = [
-  'core',
-  'browser-web-apis',
-  'storage',
-  'security',
-  'worker-http',
-  'openlayers',
-  'testing',
-  'yjs',
-  'schematics',
-];
+import { fileURLToPath } from 'node:url';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 const SUPPORTED_MAJORS = new Set([20, 21, 22]);
 
-const ENTRY_POINT_MIN_ANGULAR_MAJOR = {
+export const ENTRY_POINT_MIN_ANGULAR_MAJOR = {
   '@angular-helpers/security/signal-forms': 21,
+  '@angular-helpers/ai/webmcp': 22,
 };
 
 const NODE_ONLY_ENTRY_POINTS = new Set(['@angular-helpers/worker-http/esbuild-plugin']);
+
+export function getLtsPackages(rootDir) {
+  return discoverWorkspacePackages(rootDir).allSlugs;
+}
+
+export function getSchematicsCompatPackages(rootDir) {
+  return discoverWorkspacePackages(rootDir).schematicsPackageNames;
+}
 
 function parseAngularMajor() {
   const idx = process.argv.indexOf('--angular');
@@ -66,10 +65,10 @@ function getBabelCoreRange(major) {
   return major >= 22 ? '^8.0.0' : '^7.26.0';
 }
 
-function discoverEntryPoints(tempDir, major) {
+function discoverEntryPoints(tempDir, major, packages) {
   const all = [];
 
-  for (const pkg of PACKAGES) {
+  for (const pkg of packages) {
     const pkgJsonPath = path.join(tempDir, 'node_modules', '@angular-helpers', pkg, 'package.json');
     if (!fs.existsSync(pkgJsonPath)) {
       throw new Error(`Installed package manifest missing for @angular-helpers/${pkg}`);
@@ -273,17 +272,41 @@ main().catch((error) => {
 `;
 }
 
-function buildBrowserSubentriesSpec(major, browserEntryPoints, gatedOutEntryPoints) {
+export function buildBrowserSubentriesSpec(major, browserEntryPoints, gatedOutEntryPoints) {
   const browserSpecifiers = JSON.stringify(
     browserEntryPoints.map((entry) => entry.specifier),
     null,
     2,
   );
   const gatedSpecifiers = JSON.stringify(
-    gatedOutEntryPoints.map((entry) => entry.specifier),
+    gatedOutEntryPoints.map((entry) => entry.specifier).sort(),
     null,
     2,
   );
+
+  const versionGatedEntries = Object.entries(ENTRY_POINT_MIN_ANGULAR_MAJOR).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  const expectedGated = versionGatedEntries
+    .filter(([, minMajor]) => major < minMajor)
+    .map(([specifier]) => specifier);
+  const expectedIncluded = versionGatedEntries
+    .filter(([, minMajor]) => major >= minMajor)
+    .map(([specifier]) => specifier);
+
+  const signalFormsMinMajor =
+    ENTRY_POINT_MIN_ANGULAR_MAJOR['@angular-helpers/security/signal-forms'];
+  const webMcpMinMajor = ENTRY_POINT_MIN_ANGULAR_MAJOR['@angular-helpers/ai/webmcp'];
+
+  const peerGuardLines = [];
+  if (major < signalFormsMinMajor) {
+    peerGuardLines.push(`    const missingSignalFormsPeer = '@angular/forms/signals';
+    await expect(import(/* @vite-ignore */ missingSignalFormsPeer)).rejects.toThrow();`);
+  }
+  if (major < webMcpMinMajor) {
+    peerGuardLines.push(`    const angularCore = (await import('@angular/core')) as Record<string, unknown>;
+    expect(angularCore['declareExperimentalWebMcpTool']).toBeUndefined();`);
+  }
 
   return `import '@angular/compiler';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -291,6 +314,8 @@ import { setupHeadlessBrowserMocks } from '@angular-helpers/testing';
 
 const BROWSER_ENTRY_POINTS: readonly string[] = ${browserSpecifiers};
 const GATED_OUT_ENTRY_POINTS: readonly string[] = ${gatedSpecifiers};
+const EXPECTED_GATED_ENTRY_POINTS: readonly string[] = ${JSON.stringify(expectedGated, null, 2)};
+const EXPECTED_INCLUDED_ENTRY_POINTS: readonly string[] = ${JSON.stringify(expectedIncluded, null, 2)};
 
 describe('Angular ${major} auto-discovered browser entry points', () => {
   beforeAll(() => {
@@ -303,19 +328,16 @@ describe('Angular ${major} auto-discovered browser entry points', () => {
     expect(mod).not.toBeNull();
   });
 
-  ${
-    gatedOutEntryPoints.length > 0
-      ? `it('confirms version-gated entry points are absent on Angular ${major}', async () => {
-    expect(GATED_OUT_ENTRY_POINTS).toContain('@angular-helpers/security/signal-forms');
-    expect(BROWSER_ENTRY_POINTS).not.toContain('@angular-helpers/security/signal-forms');
-    const missingPeer = '@angular/forms/signals';
-    await expect(import(/* @vite-ignore */ missingPeer)).rejects.toThrow();
-  });`
-      : `it('includes @angular-helpers/security/signal-forms on Angular ${major}', () => {
-    expect(GATED_OUT_ENTRY_POINTS).toEqual([]);
-    expect(BROWSER_ENTRY_POINTS).toContain('@angular-helpers/security/signal-forms');
-  });`
-  }
+  it('enforces per-entry-point Angular minimum major gating on Angular ${major}', async () => {
+    expect(GATED_OUT_ENTRY_POINTS).toEqual(EXPECTED_GATED_ENTRY_POINTS);
+    for (const specifier of EXPECTED_GATED_ENTRY_POINTS) {
+      expect(BROWSER_ENTRY_POINTS).not.toContain(specifier);
+    }
+    for (const specifier of EXPECTED_INCLUDED_ENTRY_POINTS) {
+      expect(BROWSER_ENTRY_POINTS).toContain(specifier);
+    }
+${peerGuardLines.join('\n')}
+  });
 });
 `;
 }
@@ -375,6 +397,14 @@ import { OPENLAYERS_SUB_ENTRY_POINTS } from '@angular-helpers/openlayers';
 import { provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { render, setupHeadlessBrowserMocks } from '@angular-helpers/testing';
 import { yjsSignal, YjsDocService } from '@angular-helpers/yjs';
+import {
+  AiToolRegistry,
+  defineAiTool,
+  injectLanguageModel,
+  provideAi,
+  withBuiltInPrompt,
+  withToolRegistry,
+} from '@angular-helpers/ai';
 
 class CompatSmokeComponent {
   label = 'angular-${major}';
@@ -547,11 +577,86 @@ describe('Angular ${major} LTS compatibility', () => {
       expect(TestBed.inject(YjsDocService)).toBeDefined();
     });
   });
+
+  it('supports @angular-helpers/ai providers, tool registry, and injectLanguageModel', () => {
+    const pingTool = defineAiTool({
+      name: 'ping',
+      description: 'Ping smoke tool',
+      inputSchema: {
+        type: 'object',
+        properties: {},
+      } as const,
+      execute: () => 'pong',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideAi(withBuiltInPrompt(), withToolRegistry([pingTool])),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    expect(registry.tools().map((tool) => tool.name)).toContain('ping');
+
+    TestBed.runInInjectionContext(() => {
+      const model = injectLanguageModel();
+      expect(model.availability()).toBe('unavailable');
+      expect(model.isGenerating()).toBe(false);
+      expect(model.text()).toBe('');
+      model.destroy();
+    });
+  });
+
+  ${
+    major >= 22
+      ? `it('supports @angular-helpers/ai/webmcp on Angular ${major}', async () => {
+    const {
+      exposeSignalAsTool,
+      injectWebMcpSupport,
+      provideAiTools,
+      withWebMcpBridge,
+    } = await import('@angular-helpers/ai/webmcp');
+    const statusTool = defineAiTool({
+      name: 'status',
+      description: 'Returns smoke status',
+      inputSchema: {
+        type: 'object',
+        properties: {},
+      } as const,
+      execute: () => ({ ok: true }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideAi(withToolRegistry(), withWebMcpBridge()),
+        provideAiTools([statusTool]),
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const support = injectWebMcpSupport();
+      expect(support.isSupported()).toBe(false);
+      expect(support.registeredTools()).toContain('status');
+      expect(typeof exposeSignalAsTool).toBe('function');
+    });
+  });`
+      : `it('keeps @angular-helpers/ai/webmcp unloaded on Angular ${major}', () => {
+    expect(Number(VERSION.major)).toBeLessThan(22);
+  });`
+  }
 });
 `;
 }
 
-function buildSchematicsCompatSpec(major) {
+export function buildSchematicsCompatSpec(major, schematicsPackages) {
+  if (!Array.isArray(schematicsPackages) || schematicsPackages.length === 0) {
+    throw new Error(
+      'Expected at least one workspace package declaring "schematics" in package.json',
+    );
+  }
+
   return `// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
@@ -559,17 +664,7 @@ import { Tree } from '@angular-devkit/schematics';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PACKAGES = [
-  '@angular-helpers/core',
-  '@angular-helpers/browser-web-apis',
-  '@angular-helpers/storage',
-  '@angular-helpers/security',
-  '@angular-helpers/worker-http',
-  '@angular-helpers/openlayers',
-  '@angular-helpers/testing',
-  '@angular-helpers/yjs',
-  '@angular-helpers/schematics',
-];
+const PACKAGES = ${JSON.stringify(schematicsPackages, null, 2)};
 
 function resolveCollectionPath(pkgName: string): string {
   const pkgDir = path.resolve(process.cwd(), 'node_modules', ...pkgName.split('/'));
@@ -662,8 +757,16 @@ describe('Angular ${major} schematics & ng-add smoke tests', () => {
 function main() {
   const major = parseAngularMajor();
   const rootDir = path.resolve(import.meta.dirname, '..');
+  const workspacePackages = discoverWorkspacePackages(rootDir);
+  const packages = workspacePackages.allSlugs;
 
-  for (const pkg of PACKAGES) {
+  if (packages.length === 0) {
+    throw new Error(
+      `No non-private @angular-helpers/* packages found under ${path.join(rootDir, 'libs')}`,
+    );
+  }
+
+  for (const pkg of packages) {
     const distDir = path.join(rootDir, 'dist', pkg);
     if (!fs.existsSync(distDir)) {
       throw new Error(
@@ -680,7 +783,7 @@ function main() {
 
   try {
     const packageTarballs = {};
-    for (const pkg of PACKAGES) {
+    for (const pkg of packages) {
       const distDir = path.join(rootDir, 'dist', pkg);
       const packRes = run('npm', ['pack', '--silent', '--pack-destination', tarballsDir], {
         cwd: distDir,
@@ -749,12 +852,12 @@ function main() {
     fs.writeFileSync(path.join(tempDir, 'compat.spec.ts'), buildCompatSpec(major), 'utf8');
     fs.writeFileSync(
       path.join(tempDir, 'schematics-compat.spec.ts'),
-      buildSchematicsCompatSpec(major),
+      buildSchematicsCompatSpec(major, workspacePackages.schematicsPackageNames),
       'utf8',
     );
 
     console.log(
-      `📦 Installing all ${PACKAGES.length} packages with Angular ^${major}.0.0 (strict peer deps)...`,
+      `📦 Installing all ${packages.length} packages with Angular ^${major}.0.0 (strict peer deps)...`,
     );
     const installRes = run('pnpm', ['install', '--no-frozen-lockfile'], {
       cwd: tempDir,
@@ -770,7 +873,7 @@ function main() {
     }
     console.log(`✅ Clean pnpm install with zero peer dependency warnings on Angular ${major}.`);
 
-    const discovered = discoverEntryPoints(tempDir, major);
+    const discovered = discoverEntryPoints(tempDir, major, packages);
     console.log(
       `🔎 Discovered ${discovered.all.length} entry points (${discovered.primary.length} primary, ${discovered.secondary.length} secondary): ${discovered.compatible.length} compatible (${discovered.browserCompatible.length} browser, ${discovered.nodeCompatible.length} node), ${discovered.gatedOut.length} version-gated on Angular ${major}.`,
     );
@@ -812,4 +915,6 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
