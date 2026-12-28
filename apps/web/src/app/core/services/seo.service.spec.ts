@@ -332,7 +332,7 @@ describe('SeoService', () => {
 });
 
 describe('getPackageSpotlightImage', () => {
-  it('maps all nine package slugs and scoped npm names to 2400x1350 spotlight PNGs', () => {
+  it('maps all ten package slugs and scoped npm names to 2400x1350 spotlight PNGs', () => {
     const packages = [
       'core',
       'browser-web-apis',
@@ -343,6 +343,7 @@ describe('getPackageSpotlightImage', () => {
       'yjs',
       'testing',
       'schematics',
+      'ai',
     ];
 
     for (const pkg of packages) {
