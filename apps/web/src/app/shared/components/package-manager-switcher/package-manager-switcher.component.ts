@@ -29,6 +29,7 @@ export interface PackageInstallOption {
   imports: [RovingFocusDirective, ScrollableRegionDirective],
   template: `
     <div
+      lang="en"
       class="flex flex-col gap-2.5 min-w-0 max-w-full"
       [class.bg-base-200]="!embedded()"
       [class.border]="!embedded()"

@@ -55,6 +55,10 @@ describe('AppNavComponent', () => {
     const fixture = TestBed.createComponent(AppNavComponent);
     fixture.detectChanges();
 
+    const header = fixture.nativeElement.querySelector('header[role="banner"]') as HTMLElement;
+    expect(header).toBeTruthy();
+    expect(header.getAttribute('lang')).toBe('en');
+
     const brandLink = fixture.nativeElement.querySelector('app-brand-link a') as HTMLAnchorElement;
     expect(brandLink).toBeTruthy();
     expect(brandLink.getAttribute('aria-label')).toBe('Angular Helpers home');
@@ -137,6 +141,7 @@ describe('AppNavComponent', () => {
 
     const panel = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
     expect(panel).toBeTruthy();
+    expect(panel.getAttribute('lang')).toBe('en');
     expect(panel.getAttribute('aria-label')).toBe('Mobile navigation');
 
     const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
@@ -395,6 +400,7 @@ describe('AppNavComponent', () => {
     expect(langLink.textContent?.trim()).toBe('ES');
     expect(langLink.getAttribute('href')).toBe('/es');
     expect(langLink.getAttribute('hreflang')).toBe('es');
+    expect(langLink.getAttribute('lang')).toBe('es');
     expect(langLink.getAttribute('aria-label')).toBe('ES — Ver resumen en español');
     expect(langLink.className).toContain('focus-visible:outline-primary');
 
@@ -405,6 +411,13 @@ describe('AppNavComponent', () => {
     expect(langLink.textContent?.trim()).toBe('EN');
     expect(langLink.getAttribute('href')).toBe('/');
     expect(langLink.getAttribute('hreflang')).toBe('en');
+    expect(langLink.getAttribute('lang')).toBe('en');
     expect(langLink.getAttribute('aria-label')).toBe('EN — Switch to English home');
+
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+
+    expect(langLink.textContent?.trim()).toBe('ES');
+    expect(langLink.getAttribute('lang')).toBe('es');
   });
 });

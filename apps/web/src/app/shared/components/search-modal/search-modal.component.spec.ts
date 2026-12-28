@@ -704,6 +704,7 @@ describe('SearchModalComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.getAttribute('lang')).toBe('en');
     const modalCard = el.querySelector('[data-testid="search-modal-card"]') as HTMLElement;
     const header = el.querySelector('[data-testid="search-modal-header"]') as HTMLElement;
     const resultsContainer = el.querySelector(

@@ -13,6 +13,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
   template: `
     @if (visible()) {
       <aside
+        lang="es"
         aria-label="Orientación en español"
         data-testid="spanish-orientation-banner"
         class="w-full bg-base-200 border-b border-primary/30 text-base-content"

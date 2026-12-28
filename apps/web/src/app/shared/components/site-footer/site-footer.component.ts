@@ -6,7 +6,7 @@ import { NgOptimizedImage } from '@angular/common';
   selector: 'app-site-footer',
   imports: [RouterLink, NgOptimizedImage],
   template: `
-    <footer class="py-12 px-6 border-t border-base-content/5 bg-base-100">
+    <footer lang="en" class="py-12 px-6 border-t border-base-content/5 bg-base-100">
       <div
         class="max-width-container flex flex-col items-center gap-6 text-center sm:flex-row sm:justify-between sm:text-left"
       >
@@ -37,6 +37,7 @@ import { NgOptimizedImage } from '@angular/common';
           <a
             routerLink="/es"
             hreflang="es"
+            lang="es"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-sm text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold focus-visible:outline-2 focus-visible:outline-primary"
             >Español</a
           >
