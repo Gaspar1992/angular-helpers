@@ -1,6 +1,5 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BROWSER_WEB_APIS_SERVICES } from '../../data/browser-web-apis.data';
 import { CORE_SERVICES } from '../../data/core.data';
@@ -45,8 +44,10 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
 
 describe('api-explorer.models metadata index', () => {
   it('does not statically import any full *.data.ts documentation datasets in api-explorer.models.ts', () => {
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const modelsSource = fs.readFileSync(path.join(currentDir, 'api-explorer.models.ts'), 'utf8');
+    const modelsSource = fs.readFileSync(
+      path.join(import.meta.dirname, 'api-explorer.models.ts'),
+      'utf8',
+    );
 
     expect(modelsSource).not.toMatch(/from\s+['"][^'"]*docs\/data\/[^'"]*\.data['"]/);
     expect(modelsSource).not.toMatch(/from\s+['"]\.\.\/\.\.\/data\/[^'"]*\.data['"]/);

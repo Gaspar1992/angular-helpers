@@ -1,13 +1,15 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const srcPath = path.join(__dirname, '../libs/security/regex/src/workers/regex.worker.ts');
-const destPath = path.join(__dirname, '../libs/security/regex/src/workers/regex.worker.inline.ts');
+const srcPath = path.join(
+  import.meta.dirname,
+  '../libs/security/regex/src/workers/regex.worker.ts',
+);
+const destPath = path.join(
+  import.meta.dirname,
+  '../libs/security/regex/src/workers/regex.worker.inline.ts',
+);
 
 const PRINT_WIDTH = 100;
 

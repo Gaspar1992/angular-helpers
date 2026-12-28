@@ -2,7 +2,6 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 export const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
@@ -403,7 +402,7 @@ export function generateFeeds() {
 }
 
 const isMain =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.meta.filename;
 
 if (isMain) {
   generateFeeds();
