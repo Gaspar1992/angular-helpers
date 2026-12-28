@@ -64,6 +64,7 @@ export class OlTooltipDirective {
 
   private element: HTMLDivElement | null = null;
   private viewport: HTMLElement | null = null;
+  private focusTarget: HTMLElement | null = null;
   private listener: ((event: PointerMoveEvent) => void) | null = null;
   private currentMap: OLMap | null = null;
   private isPointerOverTooltip = false;
@@ -121,8 +122,13 @@ export class OlTooltipDirective {
         if (!viewport) return;
         this.viewport = viewport;
 
-        if (!viewport.hasAttribute('tabindex')) {
-          viewport.setAttribute('tabindex', '0');
+        const targetElement =
+          typeof map.getTargetElement === 'function' ? map.getTargetElement() : null;
+        const focusTarget = targetElement?.hasAttribute('tabindex') ? targetElement : viewport;
+        this.focusTarget = focusTarget;
+
+        if (!focusTarget.hasAttribute('tabindex')) {
+          focusTarget.setAttribute('tabindex', '0');
         }
 
         const tooltip = this.document.createElement('div');
@@ -149,8 +155,8 @@ export class OlTooltipDirective {
         viewport.appendChild(tooltip);
         this.element = tooltip;
 
-        viewport.addEventListener('focus', this.onViewportFocus);
-        viewport.addEventListener('blur', this.onViewportBlur);
+        focusTarget.addEventListener('focus', this.onViewportFocus);
+        focusTarget.addEventListener('blur', this.onViewportBlur);
         this.document.addEventListener('keydown', this.onDocumentKeydown);
 
         const handler = (event: PointerMoveEvent): void => {
@@ -297,8 +303,8 @@ export class OlTooltipDirective {
       this.lastY = y;
     }
 
-    if (linkDescribedBy && this.viewport) {
-      this.viewport.setAttribute('aria-describedby', tooltip.id);
+    if (linkDescribedBy && this.focusTarget) {
+      this.focusTarget.setAttribute('aria-describedby', tooltip.id);
     }
   }
 
@@ -327,11 +333,11 @@ export class OlTooltipDirective {
       this.isVisible = false;
     }
     if (
-      this.viewport &&
+      this.focusTarget &&
       this.element &&
-      this.viewport.getAttribute('aria-describedby') === this.element.id
+      this.focusTarget.getAttribute('aria-describedby') === this.element.id
     ) {
-      this.viewport.removeAttribute('aria-describedby');
+      this.focusTarget.removeAttribute('aria-describedby');
     }
   }
 
@@ -354,11 +360,11 @@ export class OlTooltipDirective {
       if (map && listener) {
         (map as unknown as EventfulMap).un('pointermove', listener);
       }
-      if (this.viewport) {
-        this.viewport.removeEventListener('focus', this.onViewportFocus);
-        this.viewport.removeEventListener('blur', this.onViewportBlur);
-        if (this.element && this.viewport.getAttribute('aria-describedby') === this.element.id) {
-          this.viewport.removeAttribute('aria-describedby');
+      if (this.focusTarget) {
+        this.focusTarget.removeEventListener('focus', this.onViewportFocus);
+        this.focusTarget.removeEventListener('blur', this.onViewportBlur);
+        if (this.element && this.focusTarget.getAttribute('aria-describedby') === this.element.id) {
+          this.focusTarget.removeAttribute('aria-describedby');
         }
       }
       this.document.removeEventListener('keydown', this.onDocumentKeydown);
@@ -372,6 +378,7 @@ export class OlTooltipDirective {
     }
     this.element = null;
     this.viewport = null;
+    this.focusTarget = null;
     this.listener = null;
     this.currentMap = null;
     this.isVisible = false;

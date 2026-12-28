@@ -2,6 +2,10 @@
 
 export { OlVectorLayerComponent } from './features/vector-layer.component';
 export { OlClusterComponent } from './features/cluster.component';
+export { OlMarkerComponent } from './features/marker.component';
+export { OlPolylineComponent } from './features/polyline.component';
+export { OlPolygonComponent } from './features/polygon.component';
+export { OlCircleComponent } from './features/circle.component';
 export { OlTileLayerComponent } from './features/tile-layer.component';
 export { OlImageLayerComponent } from './features/image-layer.component';
 export { OlHeatmapLayerComponent } from './features/heatmap-layer.component';

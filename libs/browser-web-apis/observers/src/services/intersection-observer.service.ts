@@ -1,5 +1,5 @@
 import { inject, Injectable, NgZone } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
 
@@ -35,7 +35,7 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     options: IntersectionObserverOptions = {},
   ): Observable<IntersectionObserverEntry[]> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('IntersectionObserver API not supported')));
+      return throwError(() => new Error('IntersectionObserver API not supported'));
     }
     return isolateObservableInZone(
       intersectionObserverEntriesStream(element, options),
@@ -49,7 +49,7 @@ export class IntersectionObserverService extends BrowserApiBaseService {
     options: IntersectionObserverOptions = {},
   ): Observable<boolean> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('IntersectionObserver API not supported')));
+      return throwError(() => new Error('IntersectionObserver API not supported'));
     }
     return isolateObservableInZone(intersectionObserverStream(element, options), this.ngZone);
   }

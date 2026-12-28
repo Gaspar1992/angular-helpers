@@ -5,6 +5,19 @@
  */
 
 /**
+ * Raw payload types accepted by the native `WebSocket.send()` API.
+ */
+export type WebSocketRawPayload = string | ArrayBuffer | ArrayBufferView<ArrayBuffer> | Blob;
+
+/**
+ * Policy applied when enqueuing into a full `WebSocketSendBuffer`.
+ * - `'drop-oldest'`: evict the oldest queued payload and enqueue the new one.
+ * - `'drop-newest'`: discard the incoming payload and keep existing queued payloads.
+ * - `'throw'`: throw an error without mutating the queue.
+ */
+export type WebSocketBufferOverflowPolicy = 'drop-oldest' | 'drop-newest' | 'throw';
+
+/**
  * Configuration for a single WebSocket connection.
  */
 export interface WebSocketClientConfig {
@@ -23,6 +36,15 @@ export interface WebSocketClientConfig {
   heartbeatInterval?: number;
   /** Payload sent on every heartbeat tick when `heartbeatInterval` is set. */
   heartbeatMessage?: unknown;
+  /**
+   * Whether to buffer outbound `send` / `sendRaw` payloads while the socket is not open
+   * and flush them in FIFO order on `open`. Defaults to `true`.
+   */
+  useBuffer?: boolean;
+  /** Maximum number of outbound payloads held in the send buffer. Defaults to `100`. */
+  maxBufferSize?: number;
+  /** Overflow strategy when the send buffer reaches `maxBufferSize`. Defaults to `'drop-oldest'`. */
+  bufferOverflowPolicy?: WebSocketBufferOverflowPolicy;
 }
 
 export interface WebSocketMessage<T = unknown> {
@@ -50,6 +72,7 @@ export interface WebSocketRequestOptions {
 
 export const DEFAULT_MAX_RECONNECT_DELAY = 30_000;
 export const DEFAULT_WEBSOCKET_REQUEST_TIMEOUT = 30_000;
+export const DEFAULT_WEBSOCKET_MAX_BUFFER_SIZE = 100;
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
@@ -352,5 +375,113 @@ export class WebSocketHeartbeatScheduler {
   dispose(): void {
     this.disposed = true;
     this.stop();
+  }
+}
+
+export interface WebSocketSendBufferOptions {
+  /** Maximum number of queued payloads. Defaults to `100`. */
+  maxSize?: number;
+  /** Overflow behavior when `size >= maxSize`. Defaults to `'drop-oldest'`. */
+  overflowPolicy?: WebSocketBufferOverflowPolicy;
+  /** Optional callback invoked whenever the buffered item count changes. */
+  onSizeChange?: (size: number) => void;
+}
+
+/**
+ * Framework-free, bounded FIFO queue for buffering outbound WebSocket payloads
+ * while a socket is connecting or reconnecting.
+ */
+export class WebSocketSendBuffer<T = WebSocketRawPayload> {
+  private readonly queue: T[] = [];
+  private readonly maxSize: number;
+  private readonly overflowPolicy: WebSocketBufferOverflowPolicy;
+  private readonly onSizeChange?: (size: number) => void;
+
+  constructor(options: WebSocketSendBufferOptions = {}) {
+    this.maxSize = options.maxSize ?? DEFAULT_WEBSOCKET_MAX_BUFFER_SIZE;
+    this.overflowPolicy = options.overflowPolicy ?? 'drop-oldest';
+    this.onSizeChange = options.onSizeChange;
+  }
+
+  get size(): number {
+    return this.queue.length;
+  }
+
+  get isEmpty(): boolean {
+    return this.queue.length === 0;
+  }
+
+  /**
+   * Enqueues a payload according to `maxSize` and `overflowPolicy`.
+   * Returns `true` if the payload was enqueued, `false` if it was dropped.
+   * Throws when `overflowPolicy` is `'throw'` and the buffer is full.
+   */
+  enqueue(payload: T): boolean {
+    if (this.maxSize <= 0) {
+      if (this.overflowPolicy === 'throw') {
+        throw new Error(`WebSocket send buffer overflow (maxBufferSize: ${this.maxSize})`);
+      }
+      return false;
+    }
+
+    const previousSize = this.queue.length;
+    if (previousSize >= this.maxSize) {
+      if (this.overflowPolicy === 'throw') {
+        throw new Error(`WebSocket send buffer overflow (maxBufferSize: ${this.maxSize})`);
+      }
+      if (this.overflowPolicy === 'drop-newest') {
+        return false;
+      }
+      this.queue.shift();
+    }
+
+    this.queue.push(payload);
+    if (this.queue.length !== previousSize) {
+      this.onSizeChange?.(this.queue.length);
+    }
+    return true;
+  }
+
+  /**
+   * Drains all queued payloads in FIFO order, passing each to `send`.
+   * Returns the number of payloads successfully sent.
+   */
+  flush(send: (payload: T) => void): number {
+    if (this.queue.length === 0) return 0;
+    const previousSize = this.queue.length;
+    let flushed = 0;
+
+    try {
+      while (this.queue.length > 0) {
+        const payload = this.queue.shift()!;
+        send(payload);
+        flushed += 1;
+      }
+    } finally {
+      if (this.queue.length !== previousSize) {
+        this.onSizeChange?.(this.queue.length);
+      }
+    }
+
+    return flushed;
+  }
+
+  /**
+   * Removes and returns all queued payloads in FIFO order.
+   */
+  drain(): T[] {
+    if (this.queue.length === 0) return [];
+    const items = this.queue.splice(0);
+    this.onSizeChange?.(0);
+    return items;
+  }
+
+  /**
+   * Drops all queued payloads and notifies `onSizeChange` if the buffer was non-empty.
+   */
+  clear(): void {
+    if (this.queue.length === 0) return;
+    this.queue.length = 0;
+    this.onSizeChange?.(0);
   }
 }

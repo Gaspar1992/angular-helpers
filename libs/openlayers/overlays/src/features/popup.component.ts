@@ -13,6 +13,7 @@ import {
 import Overlay from 'ol/Overlay';
 import type OLMap from 'ol/Map';
 import type { Coordinate as OLCoordinate } from 'ol/coordinate';
+import { transform } from 'ol/proj';
 import type { Coordinate } from '@angular-helpers/openlayers/core';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import type { OverlayPositioning } from '../models/overlay.types';
@@ -91,6 +92,9 @@ export class OlPopupComponent {
   /** Map coordinate where the popup is anchored. `null` hides the popup. */
   readonly position = input<Coordinate | null>(null);
 
+  /** Projection of the `position` coordinate (default: `'EPSG:4326'`). */
+  readonly coordinateProjection = input<string>('EPSG:4326');
+
   /** Pixel offset relative to `position`. */
   readonly offset = input<[number, number]>([0, 0]);
 
@@ -144,6 +148,7 @@ export class OlPopupComponent {
     effect(() => {
       // Read every signal so the effect re-runs on any change.
       this.position();
+      this.coordinateProjection();
       this.offset();
       this.positioning();
       this.autoPan();
@@ -175,7 +180,7 @@ export class OlPopupComponent {
         map.addOverlay(overlay);
         this.document.addEventListener('keydown', this.escapeHandler);
       }
-      overlay.setPosition(visible ? (position as OLCoordinate) : undefined);
+      overlay.setPosition(visible ? this.projectPosition(position, map) : undefined);
       if (visible && !this.wasVisible) {
         this.focusPopup();
       }
@@ -187,6 +192,17 @@ export class OlPopupComponent {
       }
       this.wasVisible = visible;
     });
+  }
+
+  private projectPosition(position: Coordinate, map: OLMap): OLCoordinate {
+    const sourceProj = this.coordinateProjection();
+    const targetProj =
+      (typeof map.getView === 'function' ? map.getView()?.getProjection()?.getCode() : undefined) ??
+      'EPSG:3857';
+    if (sourceProj === targetProj) {
+      return position as OLCoordinate;
+    }
+    return transform(position, sourceProj, targetProj);
   }
 
   private focusPopup(): void {

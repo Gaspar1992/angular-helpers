@@ -233,6 +233,21 @@ export const CARDS = [
       `ng generate @angular-helpers/schematics:signal-store todos --entity=Todo`,
     ].join('\n'),
   },
+  {
+    slug: 'ai',
+    filename: 'ai-providers.ts',
+    code: [
+      `import {`,
+      `  provideAi,`,
+      `  withBuiltInPrompt,`,
+      `  withToolRegistry,`,
+      `} from '@angular-helpers/ai';`,
+      ``,
+      `export const appConfig = {`,
+      `  providers: [provideAi(withBuiltInPrompt(), withToolRegistry())],`,
+      `};`,
+    ].join('\n'),
+  },
 ];
 
 function escapeHtml(text) {

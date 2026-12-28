@@ -14,11 +14,33 @@ export const TESTING_SERVICES: ServiceDoc[] = [
     notes: [
       'Automatically mounts standalone components into a managed test host.',
       'Supports setting input signals directly and intercepting output events.',
-      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText.',
-      'Supports passing queried HTMLElement instances or CSS selectors directly to click() and type() with automatic change detection.',
+      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText, plus within(container) for scoped queries.',
+      'Exposes debug(element?, maxLength?) and prettyDOM() for formatted DOM inspection, and appends container snapshots to failing getBy*/getAllBy* errors.',
+      'Includes a pre-bound user helper (and standalone createUserEvent()) for realistic click, dblClick, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
       'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 22+).',
     ],
     methods: [
+      {
+        name: 'within',
+        signature: 'within(container: Element): BoundQueries',
+        description:
+          'Returns all semantic queries (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) scoped strictly to container.',
+        returns: 'BoundQueries',
+      },
+      {
+        name: 'prettyDOM',
+        signature: 'prettyDOM(element?: Element | Document | null, maxLength?: number): string',
+        description:
+          'Formats a DOM element or document as a readable, indented HTML tree truncated to maxLength characters (default 7000).',
+        returns: 'string',
+      },
+      {
+        name: 'createUserEvent',
+        signature: 'createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent',
+        description:
+          'Creates a native user-interaction helper that dispatches realistic focus, pointer, keyboard, input, and change events, skips disabled controls, and runs change detection.',
+        returns: 'UserEvent',
+      },
       {
         name: 'waitFor',
         signature:
