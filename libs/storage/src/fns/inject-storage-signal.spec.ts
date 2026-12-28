@@ -984,4 +984,329 @@ describe('injectStorageSignal', () => {
       }
     });
   });
+
+  describe('TTL envelope and version migrations', () => {
+    it('should migrate legacy un-enveloped payloads from v0 to v2, persist upgraded envelope, and skip migration on subsequent reads', async () => {
+      interface UserPrefsV2 {
+        displayName: string;
+        theme: string;
+      }
+
+      const store = new Map<string, unknown>([['prefs', { username: 'alice' }]]);
+      mockTransport.read = vi.fn(async (k: string) => store.get(k) as any);
+      mockTransport.write = vi.fn(async (k: string, val: unknown) => {
+        store.set(k, val);
+      });
+
+      const migrate = vi.fn((raw: unknown, fromVersion: number): UserPrefsV2 => {
+        expect(fromVersion).toBe(0);
+        const legacy = raw as { username: string };
+        return { displayName: legacy.username, theme: 'dark' };
+      });
+
+      const sig = TestBed.runInInjectionContext(() =>
+        injectStorageSignal<UserPrefsV2>(
+          'prefs',
+          { displayName: 'guest', theme: 'light' },
+          {
+            version: 2,
+            migrate,
+            validator: (d): d is UserPrefsV2 =>
+              typeof d === 'object' &&
+              d !== null &&
+              typeof (d as UserPrefsV2).displayName === 'string' &&
+              typeof (d as UserPrefsV2).theme === 'string',
+          },
+        ),
+      );
+
+      await vi.waitFor(() => {
+        expect(sig()).toEqual({ displayName: 'alice', theme: 'dark' });
+      });
+      expect(sig.error()).toBeNull();
+      expect(migrate).toHaveBeenCalledTimes(1);
+      expect(store.get('prefs')).toEqual({
+        __ah_storage_envelope__: 1,
+        v: 2,
+        data: { displayName: 'alice', theme: 'dark' },
+      });
+
+      // Second signal reading the persisted v2 envelope must NOT re-run migrate
+      const sig2 = TestBed.runInInjectionContext(() =>
+        injectStorageSignal<UserPrefsV2>(
+          'prefs',
+          { displayName: 'guest', theme: 'light' },
+          { version: 2, migrate },
+        ),
+      );
+      await vi.waitFor(() => {
+        expect(sig2()).toEqual({ displayName: 'alice', theme: 'dark' });
+      });
+      expect(migrate).toHaveBeenCalledTimes(1);
+    });
+
+    it('should delete expired TTL entries on read and return defaultValue with error() remaining null', async () => {
+      let now = 10_000;
+      const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const store = new Map<string, unknown>();
+      mockTransport.read = vi.fn(async (k: string) => store.get(k) as any);
+      mockTransport.write = vi.fn(async (k: string, val: unknown) => {
+        store.set(k, val);
+      });
+      mockTransport.delete = vi.fn(async (k: string) => {
+        store.delete(k);
+      });
+
+      try {
+        const writerSig = TestBed.runInInjectionContext(() =>
+          injectStorageSignal('session-meta', 'none', { ttl: 5_000 }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        writerSig.set('cached-meta');
+        await new Promise((r) => setTimeout(r, 0));
+
+        // Before expiration: returns cached value
+        now = 14_999;
+        const activeSig = TestBed.runInInjectionContext(() =>
+          injectStorageSignal('session-meta', 'none', { ttl: 5_000 }),
+        );
+        await vi.waitFor(() => {
+          expect(activeSig()).toBe('cached-meta');
+        });
+        expect(activeSig.error()).toBeNull();
+
+        // After expiration: deletes key and returns defaultValue with error() === null
+        now = 15_000;
+        const expiredSig = TestBed.runInInjectionContext(() =>
+          injectStorageSignal('session-meta', 'none', { ttl: 5_000 }),
+        );
+        await vi.waitFor(() => {
+          expect(mockTransport.delete).toHaveBeenCalledWith('session-meta', {
+            storageType: 'local',
+            serializer: 'json',
+          });
+        });
+        expect(expiredSig()).toBe('none');
+        expect(expiredSig.error()).toBeNull();
+        expect(store.has('session-meta')).toBe(false);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('should unwrap envelopes and handle expired and migrated payloads on cross-tab onChange', async () => {
+      let now = 50_000;
+      const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      let changeHandler: ((val: unknown) => void) | undefined;
+      mockTransport.onChange = vi.fn().mockImplementation((_k, cb) => {
+        changeHandler = cb;
+        return vi.fn();
+      });
+
+      try {
+        await TestBed.runInInjectionContext(async () => {
+          const sig = injectStorageSignal(
+            'sync-ver',
+            { label: 'default' },
+            {
+              version: 2,
+              ttl: 10_000,
+              migrate: async (raw, v) => {
+                expect(v).toBe(1);
+                return { label: `${(raw as { name: string }).name}-v2` };
+              },
+              validator: (d): d is { label: string } =>
+                typeof d === 'object' &&
+                d !== null &&
+                typeof (d as { label: unknown }).label === 'string',
+            },
+          );
+          await new Promise((r) => setTimeout(r, 0));
+
+          // Valid v2 envelope from Tab A
+          changeHandler?.({
+            __ah_storage_envelope__: 1,
+            v: 2,
+            data: { label: 'from-tab-a' },
+            expiresAt: 60_000,
+          });
+          expect(sig()).toEqual({ label: 'from-tab-a' });
+          expect(sig.error()).toBeNull();
+
+          // Lower-version v1 envelope from Tab A -> migrates async & persists v2
+          changeHandler?.({
+            __ah_storage_envelope__: 1,
+            v: 1,
+            data: { name: 'legacy' },
+            expiresAt: 60_000,
+          });
+          await vi.waitFor(() => {
+            expect(sig()).toEqual({ label: 'legacy-v2' });
+          });
+          expect(sig.error()).toBeNull();
+          expect(mockTransport.write).toHaveBeenCalledWith(
+            'sync-ver',
+            expect.objectContaining({
+              __ah_storage_envelope__: 1,
+              v: 2,
+              data: { label: 'legacy-v2' },
+            }),
+            expect.objectContaining({ storageType: 'local', serializer: 'json' }),
+          );
+
+          // Expired envelope from Tab A -> deletes key and resets to defaultValue without drift error
+          now = 70_000;
+          changeHandler?.({
+            __ah_storage_envelope__: 1,
+            v: 2,
+            data: { label: 'stale' },
+            expiresAt: 65_000,
+          });
+          expect(sig()).toEqual({ label: 'default' });
+          expect(sig.error()).toBeNull();
+          expect(mockTransport.delete).toHaveBeenCalledWith(
+            'sync-ver',
+            expect.objectContaining({ storageType: 'local', serializer: 'json' }),
+          );
+        });
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('should report structured error and preserve persisted data when migrate is missing, throws, or fails validator', async () => {
+      mockTransport.read = vi.fn().mockResolvedValue({ legacy: true });
+
+      const missingSig = TestBed.runInInjectionContext(() =>
+        injectStorageSignal('mig-missing', { ok: true }, { version: 2 }),
+      );
+      await vi.waitFor(() => {
+        expect(missingSig.error()).not.toBeNull();
+      });
+      expect(missingSig()).toEqual({ ok: true });
+      expect((missingSig.error() as { code?: string })?.code).toBe('MIGRATION_MISSING');
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      const throwingSig = TestBed.runInInjectionContext(() =>
+        injectStorageSignal(
+          'mig-throw',
+          { ok: true },
+          {
+            version: 2,
+            migrate: () => {
+              throw new Error('boom');
+            },
+          },
+        ),
+      );
+      await vi.waitFor(() => {
+        expect(throwingSig.error()).not.toBeNull();
+      });
+      expect(throwingSig()).toEqual({ ok: true });
+      expect((throwingSig.error() as { code?: string })?.code).toBe('MIGRATION_FAILED');
+      expect(mockTransport.write).not.toHaveBeenCalled();
+
+      const invalidMigSig = TestBed.runInInjectionContext(() =>
+        injectStorageSignal(
+          'mig-invalid',
+          { ok: true },
+          {
+            version: 2,
+            migrate: () => ({ ok: 'nope' }) as unknown as { ok: boolean },
+            validator: (d): d is { ok: boolean } =>
+              typeof d === 'object' && d !== null && typeof (d as { ok: unknown }).ok === 'boolean',
+          },
+        ),
+      );
+      await vi.waitFor(() => {
+        expect(invalidMigSig.error()).not.toBeNull();
+      });
+      expect(invalidMigSig()).toEqual({ ok: true });
+      expect((invalidMigSig.error() as { code?: string })?.code).toBe('VALIDATION_FAILED');
+      expect(mockTransport.write).not.toHaveBeenCalled();
+    });
+
+    it('should support TTL and version envelopes with encrypt: true, TOON serializer, and inline serializers', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withCrypto('ttl-secret-key'), withToon())],
+      });
+
+      const encSig1 = TestBed.runInInjectionContext(() =>
+        injectStorageSignal(
+          'enc-toon-ttl',
+          { role: 'guest' },
+          {
+            storageType: 'memory',
+            serializer: 'toon',
+            encrypt: true,
+            version: 1,
+            ttl: 60_000,
+          },
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 10));
+      encSig1.set({ role: 'admin' });
+      await new Promise((r) => setTimeout(r, 450));
+
+      const encSig2 = TestBed.runInInjectionContext(() =>
+        injectStorageSignal(
+          'enc-toon-ttl',
+          { role: 'guest' },
+          {
+            storageType: 'memory',
+            serializer: 'toon',
+            encrypt: true,
+            version: 1,
+            ttl: 60_000,
+          },
+        ),
+      );
+      await vi.waitFor(
+        () => {
+          expect(encSig2()).toEqual({ role: 'admin' });
+        },
+        { timeout: 3000 },
+      );
+      expect(encSig2.error()).toBeNull();
+    });
+
+    it('should behave consistently across all five storageType values and with inline serializers', async () => {
+      const storageTypes = ['local', 'session', 'indexeddb', 'cacheapi', 'memory'] as const;
+
+      for (const storageType of storageTypes) {
+        const backing = new Map<string, unknown>([[`key-${storageType}`, { old: storageType }]]);
+        mockTransport.read = vi.fn(async (k: string) => backing.get(k) as any);
+        mockTransport.write = vi.fn(async (k: string, val: unknown) => {
+          backing.set(k, val);
+        });
+
+        await TestBed.runInInjectionContext(async () => {
+          const sig = injectStorageSignal(
+            `key-${storageType}`,
+            { current: 'default' },
+            {
+              storageType,
+              version: 1,
+              ttl: 30_000,
+              migrate: (raw) => ({ current: (raw as { old: string }).old }),
+            },
+          );
+
+          await vi.waitFor(() => {
+            expect(sig()).toEqual({ current: storageType });
+          });
+          expect(sig.error()).toBeNull();
+          expect(backing.get(`key-${storageType}`)).toEqual(
+            expect.objectContaining({
+              __ah_storage_envelope__: 1,
+              v: 1,
+              data: { current: storageType },
+              expiresAt: expect.any(Number),
+            }),
+          );
+        });
+      }
+    });
+  });
 });

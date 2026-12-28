@@ -5,9 +5,10 @@ import { resolveStorageTransport, type ResolveStorageTransportOptions } from './
 import { resolveStorageLogger } from '../tokens/storage.tokens';
 import {
   encodeForTransport,
-  resolveIncomingStorageValue,
+  resolveStoragePayloadSyncOrAsync,
   shouldEnableCrossTabSync,
   toTransportOptions,
+  type ResolvedStoragePayload,
 } from './storage-codec';
 import type { StorageSignalOptions } from '../interfaces/storage.types';
 
@@ -45,12 +46,14 @@ export function bindCrossTabSync<T>(
   ctx: Pick<
     StorageContext<T>,
     'crossTabEnabled' | 'transport' | 'resolvedOptions' | 'transportOptions'
-  >,
+  > & { logger?: StorageContext<T>['logger'] },
   options: {
     key: string | (() => string);
     defaultValue: T;
-    onValue: (value: T, result: { valid: boolean; deleted: boolean }) => void;
+    tag?: string;
+    onValue: (value: T, result: { value: T; valid: boolean; deleted: boolean }) => void;
     onDrift: (targetKey: string) => void;
+    onError?: (targetKey: string, error: Error) => void;
   },
 ): void {
   const { crossTabEnabled, transport, resolvedOptions, transportOptions } = ctx;
@@ -58,35 +61,112 @@ export function bindCrossTabSync<T>(
     return;
   }
 
-  const handleIncoming = (targetKey: string, rawValue: unknown): void => {
-    const result = resolveIncomingStorageValue(
+  let incomingSeq = 0;
+
+  const applyResolved = (
+    targetKey: string,
+    result: ResolvedStoragePayload<T>,
+    isActive: () => boolean,
+  ): void => {
+    if (!isActive()) {
+      return;
+    }
+
+    if (result.expired) {
+      void transport.delete(targetKey, transportOptions).catch((err) => {
+        ctx.logger?.warn(
+          `[${options.tag ?? 'storage'}] Error deleting expired key: ${targetKey}`,
+          err,
+        );
+      });
+      options.onValue(result.value, {
+        value: result.value,
+        valid: true,
+        deleted: true,
+      });
+      return;
+    }
+
+    if (!result.valid) {
+      if (result.error && !result.schemaDrift && options.onError) {
+        options.onError(targetKey, result.error);
+      } else {
+        options.onDrift(targetKey);
+      }
+      options.onValue(result.value, {
+        value: result.value,
+        valid: false,
+        deleted: false,
+      });
+      return;
+    }
+
+    if (result.migrated) {
+      const encoded = encodeForTransport(result.value, resolvedOptions.serializer, resolvedOptions);
+      void transport.write(targetKey, encoded, transportOptions).catch((err) => {
+        ctx.logger?.warn(
+          `[${options.tag ?? 'storage'}] Error persisting migrated key: ${targetKey}`,
+          err,
+        );
+      });
+    }
+
+    options.onValue(result.value, {
+      value: result.value,
+      valid: result.valid,
+      deleted: result.deleted,
+    });
+  };
+
+  const handleIncoming = (targetKey: string, rawValue: unknown, isActive: () => boolean): void => {
+    const seq = ++incomingSeq;
+    const resolved = resolveStoragePayloadSyncOrAsync(
       rawValue,
       options.defaultValue,
       resolvedOptions,
-      () => options.onDrift(targetKey),
+      { key: targetKey, tag: options.tag },
     );
-    options.onValue(result.value, result);
+
+    if (resolved instanceof Promise) {
+      void resolved.then((asyncResult) => {
+        if (!isActive() || seq !== incomingSeq) {
+          return;
+        }
+        applyResolved(targetKey, asyncResult, isActive);
+      });
+      return;
+    }
+
+    applyResolved(targetKey, resolved, isActive);
   };
 
   if (typeof options.key === 'function') {
     const resolveKey = options.key;
     effect((onCleanup) => {
+      let active = true;
       const currentKey = resolveKey();
       const unsubscribe = transport.onChange!<unknown>(
         currentKey,
-        (newValue) => handleIncoming(currentKey, newValue),
+        (newValue) => handleIncoming(currentKey, newValue, () => active),
         transportOptions,
       );
-      onCleanup(() => unsubscribe());
+      onCleanup(() => {
+        active = false;
+        unsubscribe();
+      });
     });
   } else {
+    let active = true;
     const staticKey = options.key;
     const unsubscribe = transport.onChange<unknown>(
       staticKey,
-      (newValue) => handleIncoming(staticKey, newValue),
+      (newValue) => handleIncoming(staticKey, newValue, () => active),
       transportOptions,
     );
-    inject(DestroyRef).onDestroy(() => unsubscribe());
+    inject(DestroyRef).onDestroy(() => {
+      active = false;
+      unsubscribe();
+    });
   }
 }
 
@@ -115,7 +195,9 @@ export function createGenerationGuardedWriter<T>(
     isCurrentGeneration: (generation: number): boolean => writeGeneration === generation,
     persist: (targetKey: string, value: T | undefined, generation: number): void => {
       const encoded =
-        value === undefined ? undefined : encodeForTransport(value, resolvedOptions.serializer);
+        value === undefined
+          ? undefined
+          : encodeForTransport(value, resolvedOptions.serializer, resolvedOptions);
       transport.write(targetKey, encoded, transportOptions).catch((err) => {
         handleError('writing', targetKey, generation, err);
       });

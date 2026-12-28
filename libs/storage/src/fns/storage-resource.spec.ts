@@ -1368,4 +1368,117 @@ describe('storageResource', () => {
       }
     });
   });
+
+  describe('TTL envelope and version migrations', () => {
+    it('should migrate legacy v0 payload to vN and persist upgraded envelope in pure storage mode', async () => {
+      interface SettingsV2 {
+        colorScheme: string;
+        dense: boolean;
+      }
+
+      mockTransport.read = vi.fn().mockResolvedValue({ theme: 'dark' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<SettingsV2>({
+          key: 'sr-settings',
+          defaultValue: { colorScheme: 'light', dense: false },
+          storageOptions: {
+            version: 2,
+            mergeDefaults: true,
+            migrate: (raw, fromVersion) => {
+              expect(fromVersion).toBe(0);
+              return { colorScheme: (raw as { theme: string }).theme } as SettingsV2;
+            },
+            validator: (d): d is SettingsV2 =>
+              typeof d === 'object' &&
+              d !== null &&
+              typeof (d as SettingsV2).colorScheme === 'string',
+          },
+        });
+
+        await vi.waitFor(() => {
+          expect(res.value()).toEqual({ colorScheme: 'dark', dense: false });
+        });
+        expect(res.error()).toBeNull();
+        expect(mockTransport.write).toHaveBeenCalledWith(
+          'sr-settings',
+          expect.objectContaining({
+            __ah_storage_envelope__: 1,
+            v: 2,
+            data: { colorScheme: 'dark', dense: false },
+          }),
+          expect.objectContaining({ storageType: 'local', serializer: 'json' }),
+        );
+      });
+    });
+
+    it('should evict expired TTL entries and return defaultValue in pure mode or refetch in remote loader mode', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(50_000);
+      mockTransport.read = vi.fn().mockResolvedValue({
+        __ah_storage_envelope__: 1,
+        v: 0,
+        data: 'stale-cache',
+        expiresAt: 40_000,
+      });
+
+      try {
+        // Pure storage mode
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<string>({
+            key: 'ttl-pure',
+            defaultValue: 'default-val',
+            storageOptions: { ttl: 10_000 },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.value()).toBe('default-val');
+          });
+          expect(res.error()).toBeNull();
+          expect(mockTransport.delete).toHaveBeenCalledWith('ttl-pure', {
+            storageType: 'local',
+            serializer: 'json',
+          });
+        });
+
+        // Cache-first with remote loader: expired cache triggers fresh loader fetch
+        const loader = vi.fn().mockResolvedValue('fresh-from-api');
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<string>({
+            key: 'ttl-remote',
+            strategy: 'cache-first',
+            loader,
+            storageOptions: { ttl: 10_000 },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.value()).toBe('fresh-from-api');
+          });
+          expect(loader).toHaveBeenCalledTimes(1);
+          expect(res.error()).toBeNull();
+        });
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('should fall back to defaultValue and expose structured error when migration fails', async () => {
+      mockTransport.read = vi.fn().mockResolvedValue({ old: 1 });
+
+      await TestBed.runInInjectionContext(async () => {
+        const res = storageResource<{ next: number }>({
+          key: 'sr-mig-fail',
+          defaultValue: { next: 0 },
+          storageOptions: {
+            version: 3,
+          },
+        });
+
+        await vi.waitFor(() => {
+          expect(res.value()).toEqual({ next: 0 });
+        });
+        expect(res.error()?.name).toBe('StorageMigrationError');
+        expect(mockTransport.write).not.toHaveBeenCalled();
+      });
+    });
+  });
 });
