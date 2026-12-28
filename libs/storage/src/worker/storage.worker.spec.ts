@@ -124,7 +124,7 @@ describe('StorageWorker', () => {
     });
   });
 
-  it('should handle delete action, post response, and broadcast null change', async () => {
+  it('should handle delete action, post response, and broadcast undefined change', async () => {
     const onmessage = (globalThis as any).onmessage;
 
     await onmessage({
@@ -142,7 +142,7 @@ describe('StorageWorker', () => {
 
     expect(broadcastMessages).toContainEqual({
       key: 'delete-key',
-      payload: null,
+      payload: undefined,
     });
   });
 

@@ -1,4 +1,4 @@
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import {
@@ -16,7 +16,7 @@ describe('Browser Web APIs DX (T2)', () => {
 
   it('DeviceMotionService and DeviceOrientationService work without NgZone in zoneless mode', () => {
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), DeviceMotionService, DeviceOrientationService],
+      providers: [DeviceMotionService, DeviceOrientationService],
     });
 
     const motion = TestBed.inject(DeviceMotionService);
@@ -36,7 +36,6 @@ describe('Browser Web APIs DX (T2)', () => {
 
     TestBed.configureTestingModule({
       imports: [SensorCmp],
-      providers: [provideZonelessChangeDetection()],
     });
 
     const fixture = TestBed.createComponent(SensorCmp);

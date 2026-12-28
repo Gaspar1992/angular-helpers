@@ -3,6 +3,83 @@ import { fileURLToPath } from 'node:url';
 import angular from '@analogjs/vite-plugin-angular';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const isSharded = process.argv.some((arg) => arg === '--shard' || arg.startsWith('--shard='));
+const isMergeReports = process.argv.some(
+  (arg) => arg === '--merge-reports' || arg.startsWith('--merge-reports='),
+);
+
+const coverageThresholds = {
+  lines: 90,
+  functions: 90,
+  branches: 75,
+  statements: 90,
+  'libs/core/**/*.ts': {
+    lines: 95,
+    functions: 95,
+    branches: 90,
+    statements: 95,
+  },
+  'libs/testing/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 85,
+    statements: 90,
+  },
+  'libs/yjs/**/*.ts': {
+    lines: 95,
+    functions: 95,
+    branches: 85,
+    statements: 95,
+  },
+  'libs/ai/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/ai/webmcp/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/storage/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/security/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 85,
+    statements: 90,
+  },
+  'libs/worker-http/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 75,
+    statements: 90,
+  },
+  'libs/openlayers/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 70,
+    statements: 90,
+  },
+  'libs/browser-web-apis/**/*.ts': {
+    lines: 85,
+    functions: 85,
+    branches: 75,
+    statements: 85,
+  },
+  'apps/web/src/**/*.ts': {
+    lines: 85,
+    functions: 85,
+    branches: 80,
+    statements: 85,
+  },
+};
 
 export default defineConfig({
   root: here('.'),
@@ -41,79 +118,9 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html', 'json-summary', 'lcov'],
-      thresholds: {
-        lines: 90,
-        functions: 90,
-        branches: 75,
-        statements: 90,
-        'libs/core/**/*.ts': {
-          lines: 95,
-          functions: 95,
-          branches: 90,
-          statements: 95,
-        },
-        'libs/testing/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 85,
-          statements: 90,
-        },
-        'libs/yjs/src/**/*.ts': {
-          lines: 95,
-          functions: 95,
-          branches: 85,
-          statements: 95,
-        },
-        'libs/ai/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/ai/webmcp/src/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/storage/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 80,
-          statements: 90,
-        },
-        'libs/security/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 85,
-          statements: 90,
-        },
-        'libs/worker-http/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 75,
-          statements: 90,
-        },
-        'libs/openlayers/**/*.ts': {
-          lines: 90,
-          functions: 90,
-          branches: 70,
-          statements: 90,
-        },
-        'libs/browser-web-apis/**/*.ts': {
-          lines: 85,
-          functions: 85,
-          branches: 75,
-          statements: 85,
-        },
-        'apps/web/src/**/*.ts': {
-          lines: 85,
-          functions: 85,
-          branches: 80,
-          statements: 85,
-        },
-      },
+      clean: !isMergeReports,
+      reporter: isSharded ? [] : ['text', 'json', 'html', 'json-summary', 'lcov'],
+      thresholds: isSharded ? undefined : coverageThresholds,
     },
     onConsoleLog(log: string) {
       if (log.includes('Could not parse CSS stylesheet')) {

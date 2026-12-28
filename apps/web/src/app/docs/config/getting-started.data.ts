@@ -196,7 +196,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     npmPackage: '@angular-helpers/schematics',
     docsLink: '/docs/schematics',
     angularRange: 'v20–v22',
-    externalPeers: [],
+    externalPeers: [{ name: 'typescript', range: '^5.8.0 || ^6.0.0', optional: false }],
     ssrSafe: true,
     zonelessSafe: true,
   },

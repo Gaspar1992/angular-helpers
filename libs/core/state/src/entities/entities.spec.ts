@@ -1,0 +1,610 @@
+import { computed, effect, PLATFORM_ID, type Signal, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+  addEntities,
+  addEntity,
+  entityConfig,
+  type EntityId,
+  type EntityMap,
+  type EntityState,
+  initialEntityState,
+  type NamedEntityState,
+  patchState,
+  removeAllEntities,
+  removeEntities,
+  removeEntity,
+  selectEntities,
+  selectEntityById,
+  selectEntityCount,
+  setAllEntities,
+  setEntity,
+  signalState,
+  type StateStorageAdapter,
+  updateEntities,
+  updateEntity,
+  upsertEntities,
+  upsertEntity,
+  withStorageSync,
+} from '../index';
+
+interface Task {
+  id: string;
+  title: string;
+  done: boolean;
+  note?: string;
+}
+
+interface Product {
+  sku: string;
+  name: string;
+  price: number;
+  tag?: string;
+}
+
+function createMemoryStorage(initial: Record<string, string> = {}): {
+  adapter: StateStorageAdapter;
+  store: Map<string, string>;
+  getItem: ReturnType<typeof vi.fn>;
+  setItem: ReturnType<typeof vi.fn>;
+  removeItem: ReturnType<typeof vi.fn>;
+} {
+  const store = new Map<string, string>(Object.entries(initial));
+  const getItem = vi.fn((key: string) => store.get(key) ?? null);
+  const setItem = vi.fn((key: string, value: string) => {
+    store.set(key, value);
+  });
+  const removeItem = vi.fn((key: string) => {
+    store.delete(key);
+  });
+
+  return {
+    adapter: { getItem, setItem, removeItem },
+    store,
+    getItem,
+    setItem,
+    removeItem,
+  };
+}
+
+describe('entity state and updaters', () => {
+  describe('initialEntityState & DeepSignal typing', () => {
+    it('initializes empty default and named entity states with leaf-signal typing', () => {
+      const state = signalState({
+        ...initialEntityState<Task>(),
+        loading: false,
+        selectedId: null as string | null,
+      });
+
+      expect(state.entityMap()).toEqual({});
+      expect(state.ids()).toEqual([]);
+      expect(state.loading()).toBe(false);
+
+      expectTypeOf(state.entityMap).toEqualTypeOf<Signal<EntityMap<Task>>>();
+      expectTypeOf(state.ids).toEqualTypeOf<Signal<EntityId[]>>();
+      expectTypeOf(state.loading).toEqualTypeOf<Signal<boolean>>();
+
+      const productsConfig = entityConfig({
+        collection: 'products',
+        selectId: (product: Product) => product.sku,
+      });
+
+      const multiState = signalState({
+        ...initialEntityState<Task, 'tasks'>({ collection: 'tasks' }),
+        ...initialEntityState(productsConfig),
+        activeTab: 'tasks' as 'tasks' | 'products',
+      });
+
+      expect(multiState.tasksEntityMap()).toEqual({});
+      expect(multiState.tasksIds()).toEqual([]);
+      expect(multiState.productsEntityMap()).toEqual({});
+      expect(multiState.productsIds()).toEqual([]);
+
+      expectTypeOf(multiState.tasksEntityMap).toEqualTypeOf<Signal<EntityMap<Task>>>();
+      expectTypeOf(multiState.tasksIds).toEqualTypeOf<Signal<EntityId[]>>();
+      expectTypeOf(multiState.productsEntityMap).toEqualTypeOf<Signal<EntityMap<Product>>>();
+      expectTypeOf(multiState.productsIds).toEqualTypeOf<Signal<EntityId[]>>();
+    });
+  });
+
+  describe('addEntity & addEntities', () => {
+    it('adds new entities in order and ignores duplicate IDs as no-ops', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+      const t1: Task = { id: '1', title: 'Write spec', done: false };
+      const t2: Task = { id: '2', title: 'Implement', done: false };
+
+      patchState(state, addEntity(t1));
+      expect(state.ids()).toEqual(['1']);
+      expect(state.entityMap()).toEqual({ '1': t1 });
+
+      // Adding an existing ID is a no-op with reference stability
+      const beforeDuplicate = state();
+      patchState(state, addEntity({ id: '1', title: 'Duplicate', done: true }));
+      expect(state()).toBe(beforeDuplicate);
+
+      // Batch add skips existing IDs and duplicates within the same batch
+      patchState(
+        state,
+        addEntities([
+          { id: '1', title: 'Skip existing', done: true },
+          t2,
+          { id: '2', title: 'Skip batch dup', done: true },
+        ]),
+      );
+      expect(state.ids()).toEqual(['1', '2']);
+      expect(state.entityMap()['2']).toBe(t2);
+
+      // Empty batch or all-existing batch is a no-op
+      const beforeNoop = state();
+      patchState(state, addEntities([]));
+      expect(state()).toBe(beforeNoop);
+      patchState(state, addEntities([t1, t2]));
+      expect(state()).toBe(beforeNoop);
+    });
+  });
+
+  describe('setEntity & setAllEntities', () => {
+    it('inserts new entities, replaces existing ones while preserving ids reference, and skips identical references', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+      const t1: Task = { id: '1', title: 'Initial', done: false, note: 'keep?' };
+
+      patchState(state, setEntity(t1));
+      expect(state.ids()).toEqual(['1']);
+      expect(state.entityMap()['1']).toBe(t1);
+
+      // Same reference is a no-op
+      const beforeSame = state();
+      patchState(state, setEntity(t1));
+      expect(state()).toBe(beforeSame);
+
+      // Replacing existing entity replaces the entire record and keeps ids array reference
+      const idsBeforeReplace = state.ids();
+      const replaced: Task = { id: '1', title: 'Replaced', done: true };
+      patchState(state, setEntity(replaced));
+      expect(state.entityMap()['1']).toBe(replaced);
+      expect(state.entityMap()['1'].note).toBeUndefined();
+      expect(state.ids()).toBe(idsBeforeReplace);
+    });
+
+    it('replaces entire collection with setAllEntities, deduplicates IDs, and skips identical collections', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+
+      // Setting empty on an already empty collection is a no-op
+      const emptyBefore = state();
+      patchState(state, setAllEntities([]));
+      expect(state()).toBe(emptyBefore);
+
+      const t1: Task = { id: '1', title: 'First', done: false };
+      const t2: Task = { id: '2', title: 'Second', done: false };
+      const t1Override: Task = { id: '1', title: 'First v2', done: true };
+
+      patchState(state, setAllEntities([t1, t2, t1Override]));
+      expect(state.ids()).toEqual(['1', '2']);
+      expect(state.entityMap()['1']).toBe(t1Override);
+      expect(state.entityMap()['2']).toBe(t2);
+
+      // Setting identical refs in identical order is a no-op
+      const beforeSame = state();
+      patchState(state, setAllEntities([t1Override, t2]));
+      expect(state()).toBe(beforeSame);
+
+      // Reordering triggers an update
+      patchState(state, setAllEntities([t2, t1Override]));
+      expect(state.ids()).toEqual(['2', '1']);
+    });
+  });
+
+  describe('updateEntity & updateEntities', () => {
+    it('updates single entities by partial object or updater function with no-op stability', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+      patchState(
+        state,
+        addEntities([
+          { id: '1', title: 'Task A', done: false },
+          { id: '2', title: 'Task B', done: false },
+        ]),
+      );
+
+      // Missing ID is a no-op
+      const beforeMissing = state();
+      patchState(state, updateEntity({ id: '999', changes: { done: true } }));
+      expect(state()).toBe(beforeMissing);
+
+      // Unchanged values are a no-op
+      patchState(state, updateEntity({ id: '1', changes: { done: false } }));
+      expect(state()).toBe(beforeMissing);
+
+      // Partial update preserves ids reference
+      const idsBefore = state.ids();
+      patchState(state, updateEntity({ id: '1', changes: { done: true } }));
+      expect(state.entityMap()['1']).toEqual({ id: '1', title: 'Task A', done: true });
+      expect(state.ids()).toBe(idsBefore);
+
+      // Functional updater receives current entity
+      patchState(
+        state,
+        updateEntity({ id: '2', changes: (task) => ({ title: `${task.title}!` }) }),
+      );
+      expect(state.entityMap()['2'].title).toBe('Task B!');
+
+      // Updating an entity's own ID migrates both entityMap and ids cleanly
+      patchState(state, updateEntity({ id: '2', changes: { id: '2b' } }));
+      expect(state.ids()).toEqual(['1', '2b']);
+      expect(state.entityMap()['2']).toBeUndefined();
+      expect(state.entityMap()['2b']).toEqual({ id: '2b', title: 'Task B!', done: false });
+    });
+
+    it('updates multiple entities by ids, predicate, or per-entity array with no-op stability', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+      patchState(
+        state,
+        addEntities([
+          { id: '1', title: 'One', done: false },
+          { id: '2', title: 'Two', done: false },
+          { id: '3', title: 'Three', done: true },
+        ]),
+      );
+
+      // By IDs
+      const idsBefore = state.ids();
+      patchState(state, updateEntities({ ids: ['1', '2', 'missing'], changes: { done: true } }));
+      expect(state.entityMap()['1'].done).toBe(true);
+      expect(state.entityMap()['2'].done).toBe(true);
+      expect(state.ids()).toBe(idsBefore);
+
+      // No-op when all matched entities already have those values
+      const beforeNoop = state();
+      patchState(state, updateEntities({ ids: ['1', '2'], changes: { done: true } }));
+      expect(state()).toBe(beforeNoop);
+
+      // By predicate
+      patchState(
+        state,
+        updateEntities({
+          predicate: (task) => task.done,
+          changes: (task) => ({ title: task.title.toUpperCase() }),
+        }),
+      );
+      expect(selectEntities(state)().map((t) => t.title)).toEqual(['ONE', 'TWO', 'THREE']);
+
+      // By per-entity update array
+      patchState(
+        state,
+        updateEntities([
+          { id: '1', changes: { done: false } },
+          { id: '3', changes: { title: 'Three!' } },
+        ]),
+      );
+      expect(state.entityMap()['1'].done).toBe(false);
+      expect(state.entityMap()['3'].title).toBe('Three!');
+    });
+  });
+
+  describe('upsertEntity & upsertEntities', () => {
+    it('inserts missing records, merges existing records, and skips unchanged upserts', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+      const t1: Task = { id: '1', title: 'Initial', done: false, note: 'preserved' };
+
+      patchState(state, upsertEntity(t1));
+      expect(state.ids()).toEqual(['1']);
+      expect(state.entityMap()['1']).toBe(t1);
+
+      // Identical values are a no-op
+      const beforeNoop = state();
+      patchState(state, upsertEntity({ id: '1', title: 'Initial', done: false }));
+      expect(state()).toBe(beforeNoop);
+
+      // Merging existing record preserves unspecified optional fields and ids reference
+      const idsBefore = state.ids();
+      patchState(state, upsertEntity({ id: '1', title: 'Updated', done: true }));
+      expect(state.entityMap()['1']).toEqual({
+        id: '1',
+        title: 'Updated',
+        done: true,
+        note: 'preserved',
+      });
+      expect(state.ids()).toBe(idsBefore);
+
+      // Batch upsert inserts new and merges existing in one atomic step
+      patchState(
+        state,
+        upsertEntities([
+          { id: '1', title: 'Batch Updated', done: true },
+          { id: '2', title: 'New Task', done: false },
+        ]),
+      );
+      expect(state.ids()).toEqual(['1', '2']);
+      expect(state.entityMap()['1']).toEqual({
+        id: '1',
+        title: 'Batch Updated',
+        done: true,
+        note: 'preserved',
+      });
+      expect(state.entityMap()['2']).toEqual({ id: '2', title: 'New Task', done: false });
+
+      // Empty or unchanged batch is a no-op
+      const beforeBatchNoop = state();
+      patchState(state, upsertEntities([]));
+      expect(state()).toBe(beforeBatchNoop);
+      patchState(state, upsertEntities([{ id: '2', title: 'New Task', done: false }]));
+      expect(state()).toBe(beforeBatchNoop);
+    });
+  });
+
+  describe('removeEntity, removeEntities & removeAllEntities', () => {
+    it('removes entities by ID, ID list, predicate, or all with no-op stability', () => {
+      const state = signalState<EntityState<Task>>(initialEntityState<Task>());
+
+      // Removing from empty collection is a no-op
+      const emptyBefore = state();
+      patchState(state, removeEntity('1'));
+      expect(state()).toBe(emptyBefore);
+      patchState(state, removeEntities(['1', '2']));
+      expect(state()).toBe(emptyBefore);
+      patchState(state, removeAllEntities());
+      expect(state()).toBe(emptyBefore);
+
+      patchState(
+        state,
+        addEntities([
+          { id: '1', title: 'A', done: true },
+          { id: '2', title: 'B', done: false },
+          { id: '3', title: 'C', done: true },
+          { id: '4', title: 'D', done: false },
+        ]),
+      );
+
+      // Remove single
+      patchState(state, removeEntity('2'));
+      expect(state.ids()).toEqual(['1', '3', '4']);
+      expect(state.entityMap()['2']).toBeUndefined();
+
+      // Remove by predicate
+      patchState(
+        state,
+        removeEntities((task) => task.done),
+      );
+      expect(state.ids()).toEqual(['4']);
+
+      // Non-matching predicate is a no-op
+      const beforePredicateNoop = state();
+      patchState(
+        state,
+        removeEntities((task) => task.done),
+      );
+      expect(state()).toBe(beforePredicateNoop);
+
+      // Remove all
+      patchState(state, removeAllEntities());
+      expect(state.ids()).toEqual([]);
+      expect(state.entityMap()).toEqual({});
+
+      // Second removeAllEntities is a no-op
+      const afterClear = state();
+      patchState(state, removeAllEntities());
+      expect(state()).toBe(afterClear);
+    });
+  });
+
+  describe('custom selectId & named collections', () => {
+    it('supports custom selectId without an id property', () => {
+      const skuConfig = entityConfig({ selectId: (product: Product) => product.sku });
+      const state = signalState(initialEntityState(skuConfig));
+
+      const products = selectEntities(state, skuConfig);
+      const count = selectEntityCount(state, skuConfig);
+      const selected = selectEntityById(state, 'SKU-2', skuConfig);
+
+      patchState(
+        state,
+        addEntities(
+          [
+            { sku: 'SKU-1', name: 'Keyboard', price: 99 },
+            { sku: 'SKU-2', name: 'Mouse', price: 49 },
+          ],
+          skuConfig,
+        ),
+      );
+
+      expect(count()).toBe(2);
+      expect(products().map((p) => p.sku)).toEqual(['SKU-1', 'SKU-2']);
+      expect(selected()).toEqual({ sku: 'SKU-2', name: 'Mouse', price: 49 });
+
+      patchState(
+        state,
+        updateEntity({ id: 'SKU-2', changes: { price: 39 } }, skuConfig),
+        upsertEntity({ sku: 'SKU-3', name: 'Monitor', price: 299 }, skuConfig),
+      );
+      expect(selected()?.price).toBe(39);
+      expect(count()).toBe(3);
+
+      patchState(state, removeEntity('SKU-1', skuConfig));
+      expect(state.ids()).toEqual(['SKU-2', 'SKU-3']);
+    });
+
+    it('isolates multiple named collections in a single signalState', () => {
+      const tasksConfig = entityConfig({ collection: 'tasks' });
+      const productsConfig = entityConfig({
+        collection: 'products',
+        selectId: (product: Product) => product.sku,
+      });
+
+      interface WorkspaceState
+        extends NamedEntityState<Task, 'tasks'>, NamedEntityState<Product, 'products'> {
+        loading: boolean;
+      }
+
+      const state = signalState<WorkspaceState>({
+        ...initialEntityState<Task, 'tasks'>(tasksConfig),
+        ...initialEntityState(productsConfig),
+        loading: true,
+      });
+
+      const tasks = selectEntities(state, tasksConfig);
+      const taskCount = selectEntityCount(state, tasksConfig);
+      const products = selectEntities(state, productsConfig);
+      const productBySku = selectEntityById(state, 'SKU-1', productsConfig);
+
+      patchState(
+        state,
+        addEntity({ id: 't1', title: 'Ship', done: false }, tasksConfig),
+        addEntity({ sku: 'SKU-1', name: 'Dock', price: 120 }, productsConfig),
+        { loading: false },
+      );
+
+      expect(state.loading()).toBe(false);
+      expect(taskCount()).toBe(1);
+      expect(tasks()).toEqual([{ id: 't1', title: 'Ship', done: false }]);
+      expect(products()).toEqual([{ sku: 'SKU-1', name: 'Dock', price: 120 }]);
+      expect(productBySku()?.name).toBe('Dock');
+
+      // Clearing products does not affect tasks
+      patchState(state, removeAllEntities(productsConfig));
+      expect(products()).toEqual([]);
+      expect(tasks()).toHaveLength(1);
+    });
+  });
+
+  describe('derived signal helpers & atomic patchState emissions', () => {
+    it('emits once for atomic multi-updater patchState and tracks fine-grained dependencies', () => {
+      TestBed.configureTestingModule({});
+
+      const state = signalState({
+        ...initialEntityState<Task>(),
+        loading: true,
+        selectedId: null as string | null,
+      });
+
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+      const selectedTask = selectEntityById(state, state.selectedId);
+
+      let entitiesRuns = 0;
+      let countRuns = 0;
+      const trackedEntities = computed(() => {
+        entitiesRuns++;
+        return entities();
+      });
+      const trackedCount = computed(() => {
+        countRuns++;
+        return count();
+      });
+
+      expect(trackedEntities()).toEqual([]);
+      expect(trackedCount()).toBe(0);
+      expect(selectedTask()).toBeUndefined();
+      expect(entitiesRuns).toBe(1);
+      expect(countRuns).toBe(1);
+
+      const emissions: string[] = [];
+      TestBed.runInInjectionContext(() => {
+        effect(() => {
+          emissions.push(`${count()}:${state.loading()}:${selectedTask()?.title ?? 'none'}`);
+        });
+      });
+
+      TestBed.tick();
+      expect(emissions).toEqual(['0:true:none']);
+
+      // Atomic upsert + UI flag + selectedId in a single signal emission
+      patchState(state, upsertEntity({ id: 't1', title: 'Review PR', done: false }), {
+        loading: false,
+        selectedId: 't1',
+      });
+
+      TestBed.tick();
+      expect(emissions).toEqual(['0:true:none', '1:false:Review PR']);
+      expect(trackedEntities()).toHaveLength(1);
+      expect(trackedCount()).toBe(1);
+      expect(entitiesRuns).toBe(2);
+      expect(countRuns).toBe(2);
+
+      // Updating unrelated loading flag does not recompute entity selectors
+      patchState(state, { loading: true });
+      expect(trackedEntities()).toHaveLength(1);
+      expect(trackedCount()).toBe(1);
+      expect(entitiesRuns).toBe(2);
+      expect(countRuns).toBe(2);
+
+      // In-place entity update recomputes entities but NOT count
+      patchState(state, updateEntity({ id: 't1', changes: { done: true } }));
+      expect(trackedEntities()[0].done).toBe(true);
+      expect(trackedCount()).toBe(1);
+      expect(entitiesRuns).toBe(3);
+      expect(countRuns).toBe(2);
+    });
+
+    it('works with plain Signal<EntityState<T>> and safely handles prototype keys', () => {
+      const plain = signal<EntityState<Task>>({
+        entityMap: { '1': { id: '1', title: 'Plain', done: false } },
+        ids: ['1'],
+      });
+
+      expect(selectEntities(plain)()).toEqual([{ id: '1', title: 'Plain', done: false }]);
+      expect(selectEntityCount(plain)()).toBe(1);
+      expect(selectEntityById(plain, '1')()?.title).toBe('Plain');
+      expect(selectEntityById(plain, 'toString')()).toBeUndefined();
+      expect(selectEntityById(plain, null)()).toBeUndefined();
+    });
+  });
+
+  describe('withStorageSync integration', () => {
+    it('hydrates and persists normalized entity state without custom serializers', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const persisted: EntityState<Task> & { selectedId: string | null } = {
+        entityMap: {
+          '1': { id: '1', title: 'Hydrated task', done: true },
+        },
+        ids: ['1'],
+        selectedId: '1',
+      };
+
+      const mem = createMemoryStorage({
+        'app:tasks': JSON.stringify(persisted),
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const state = signalState({
+          ...initialEntityState<Task>(),
+          selectedId: null as string | null,
+        });
+
+        withStorageSync(state, {
+          key: 'app:tasks',
+          storage: mem.adapter,
+        });
+
+        const tasks = selectEntities(state);
+        const selected = selectEntityById(state, state.selectedId);
+
+        // Hydrated cleanly from plain JSON
+        expect(tasks()).toEqual([{ id: '1', title: 'Hydrated task', done: true }]);
+        expect(selected()?.title).toBe('Hydrated task');
+
+        TestBed.tick();
+        expect(mem.setItem).not.toHaveBeenCalled();
+
+        // Entity updater triggers clean JSON persistence
+        patchState(state, addEntity({ id: '2', title: 'Persisted task', done: false }), {
+          selectedId: '2',
+        });
+        TestBed.tick();
+
+        expect(mem.setItem).toHaveBeenCalledTimes(1);
+        const rawSaved = mem.store.get('app:tasks');
+        expect(rawSaved).toBeDefined();
+        expect(JSON.parse(rawSaved ?? '{}')).toEqual({
+          entityMap: {
+            '1': { id: '1', title: 'Hydrated task', done: true },
+            '2': { id: '2', title: 'Persisted task', done: false },
+          },
+          ids: ['1', '2'],
+          selectedId: '2',
+        });
+      });
+    });
+  });
+});
