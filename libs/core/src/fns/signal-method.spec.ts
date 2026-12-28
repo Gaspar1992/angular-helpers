@@ -1,5 +1,6 @@
 import {
   createEnvironmentInjector,
+  DestroyRef,
   EnvironmentInjector,
   PLATFORM_ID,
   runInInjectionContext,
@@ -253,5 +254,140 @@ describe('signalMethod', () => {
 
       expect(spy).not.toHaveBeenCalled();
     });
+  });
+
+  it('should release activeEffects on child callInjector teardown and not re-destroy cleaned effects on runner.destroy()', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const callInjector1 = createEnvironmentInjector([], parentInjector);
+    const callInjector2 = createEnvironmentInjector([], parentInjector);
+
+    const destroyRef1 = callInjector1.get(DestroyRef);
+    const destroyRef2 = callInjector2.get(DestroyRef);
+    const unregisterSpy1 = vi.fn();
+    const unregisterSpy2 = vi.fn();
+
+    const origOnDestroy1 = destroyRef1.onDestroy.bind(destroyRef1);
+    const origOnDestroy2 = destroyRef2.onDestroy.bind(destroyRef2);
+
+    const onDestroySpy1 = vi.spyOn(destroyRef1, 'onDestroy').mockImplementation((cb) => {
+      const origUnregister = origOnDestroy1(cb);
+      return () => {
+        unregisterSpy1();
+        origUnregister();
+      };
+    });
+    const onDestroySpy2 = vi.spyOn(destroyRef2, 'onDestroy').mockImplementation((cb) => {
+      const origUnregister = origOnDestroy2(cb);
+      return () => {
+        unregisterSpy2();
+        origUnregister();
+      };
+    });
+
+    const seen: string[] = [];
+    const runner = signalMethod<string>((v) => seen.push(v), { injector: parentInjector });
+    const sig1 = signal('one');
+    const sig2 = signal('two');
+
+    const ref1 = runner(sig1, { injector: callInjector1 });
+    runner(sig2, { injector: callInjector2 });
+    TestBed.tick();
+    expect(seen).toEqual(['one', 'two']);
+    // 1 registration from Angular's effect() + 1 from ɵregisterCallInjectorCleanup
+    expect(onDestroySpy1).toHaveBeenCalledTimes(2);
+    expect(onDestroySpy2).toHaveBeenCalledTimes(2);
+
+    // Destroying child injector 1 cleans up its effect and removes it from activeEffects
+    callInjector1.destroy();
+    const unregistersAfterChild1Destroy = unregisterSpy1.mock.calls.length;
+    expect(unregistersAfterChild1Destroy).toBeGreaterThanOrEqual(1);
+
+    // Calling ref1.destroy() after callInjector1 teardown is an idempotent no-op
+    expect(() => ref1.destroy()).not.toThrow();
+    expect(unregisterSpy1).toHaveBeenCalledTimes(unregistersAfterChild1Destroy);
+
+    // sig1 is no longer tracked, while sig2 remains active
+    sig1.set('one-ignored');
+    sig2.set('two-active');
+    TestBed.tick();
+    expect(seen).toEqual(['one', 'two', 'two-active']);
+
+    // Destroying runner later cleans up sig2 and does not re-destroy already cleaned sig1
+    runner.destroy();
+    expect(unregisterSpy1).toHaveBeenCalledTimes(unregistersAfterChild1Destroy);
+    expect(unregisterSpy2).toHaveBeenCalledTimes(2);
+
+    sig2.set('two-ignored');
+    TestBed.tick();
+    expect(seen).toEqual(['one', 'two', 'two-active']);
+
+    // Destroying callInjector2 afterwards is safe
+    expect(() => callInjector2.destroy()).not.toThrow();
+  });
+
+  it('should unregister callInjector DestroyRef hook on manual ref.destroy() before callInjector teardown', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const callInjector = createEnvironmentInjector([], parentInjector);
+    const callDestroyRef = callInjector.get(DestroyRef);
+    const unregisterSpy = vi.fn();
+    const origOnDestroy = callDestroyRef.onDestroy.bind(callDestroyRef);
+
+    vi.spyOn(callDestroyRef, 'onDestroy').mockImplementation((cb) => {
+      const origUnregister = origOnDestroy(cb);
+      return () => {
+        unregisterSpy();
+        origUnregister();
+      };
+    });
+
+    const seen: number[] = [];
+    const runner = signalMethod<number>((v) => seen.push(v), { injector: parentInjector });
+    const count = signal(1);
+
+    const ref = runner(count, { injector: callInjector });
+    TestBed.tick();
+    expect(seen).toEqual([1]);
+
+    // Manual destroy unregisters both our callInjector hook and Angular's effect hook
+    ref.destroy();
+    expect(unregisterSpy).toHaveBeenCalledTimes(2);
+
+    // Second manual destroy is idempotent
+    ref.destroy();
+    expect(unregisterSpy).toHaveBeenCalledTimes(2);
+
+    // Subsequent callInjector teardown does not throw or re-run cleanup
+    expect(() => callInjector.destroy()).not.toThrow();
+    expect(unregisterSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('should not register an extra DestroyRef hook when callOptions.injector matches defaultInjector', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const parentDestroyRef = parentInjector.get(DestroyRef);
+    const onDestroySpy = vi.spyOn(parentDestroyRef, 'onDestroy');
+
+    const runner = signalMethod<number>(() => {}, { injector: parentInjector });
+    expect(onDestroySpy).toHaveBeenCalledTimes(1);
+
+    const src = signal(1);
+    runner(src, { injector: parentInjector });
+    runner(src);
+    TestBed.tick();
+
+    // 1 for destroyAll + 1 per Angular effect() = 3 (no extra callInjector cleanup hooks)
+    expect(onDestroySpy).toHaveBeenCalledTimes(3);
+    runner.destroy();
   });
 });

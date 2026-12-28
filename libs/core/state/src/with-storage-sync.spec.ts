@@ -14,6 +14,7 @@ import {
   type StateStorageAdapter,
   type StateStorageTransport,
   type StorageSyncRef,
+  withAsyncStorageSync,
   withStorageSync,
 } from './index';
 
@@ -639,5 +640,238 @@ describe('withStorageSync', () => {
       expect(setCalled).toBe(false);
       expect(removeCalled).toBe(false);
     });
+  });
+});
+
+describe('withAsyncStorageSync', () => {
+  it('throws when called outside an injection context without an injector option', () => {
+    const state = signalState({ count: 0 });
+    const adapter: AsyncStateStorageAdapter = {
+      getItem: () => Promise.resolve(null),
+      setItem: () => Promise.resolve(),
+    };
+    expect(() =>
+      withAsyncStorageSync(state, { key: 'test:async-no-ctx', storage: adapter }),
+    ).toThrow();
+  });
+
+  it('hydrates and persists asynchronously in browser with plain Promise adapters and lazy factories', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const store = new Map<string, string>([
+      ['app:async-explicit', JSON.stringify({ theme: 'dark' })],
+    ]);
+    // Plain Promise-returning adapter (non-async-keyword functions)
+    const getItem = vi.fn((key: string) => Promise.resolve(store.get(key) ?? null));
+    const setItem = vi.fn((key: string, value: string) => {
+      store.set(key, value);
+      return Promise.resolve();
+    });
+    const removeItem = vi.fn((key: string) => {
+      store.delete(key);
+      return Promise.resolve();
+    });
+    const plainPromiseAdapter: AsyncStateStorageAdapter = { getItem, setItem, removeItem };
+    const factory = vi.fn(() => plainPromiseAdapter);
+
+    await TestBed.runInInjectionContext(async () => {
+      const state = signalState({ theme: 'light', pageSize: 25 });
+      const sync = withAsyncStorageSync(state, {
+        key: 'app:async-explicit',
+        storage: factory,
+      });
+      expectTypeOf(sync).toEqualTypeOf<AsyncStorageSyncRef>();
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(factory).toHaveBeenCalled();
+      expect(state()).toEqual({ theme: 'dark', pageSize: 25 });
+
+      patchState(state, { pageSize: 50 });
+      TestBed.tick();
+      await Promise.resolve();
+      expect(setItem).toHaveBeenCalledWith(
+        'app:async-explicit',
+        JSON.stringify({ theme: 'dark', pageSize: 50 }),
+      );
+
+      await expect(sync.persist()).resolves.toBe(true);
+      await expect(sync.clear()).resolves.toBeUndefined();
+      expect(store.has('app:async-explicit')).toBe(false);
+
+      sync.destroy();
+      const postDestroyHydrate = sync.hydrate();
+      expect(postDestroyHydrate).toBeInstanceOf(Promise);
+      await expect(postDestroyHydrate).resolves.toBe(false);
+    });
+  });
+
+  it('always returns resolved Promises in browser on early returns and synchronous adapter/factory errors', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const onError = vi.fn();
+
+    // 1. Lazy factory returning null
+    const nullFactory = vi.fn(() => null);
+    const state1 = signalState({ count: 0 });
+    const sync1 = TestBed.runInInjectionContext(() =>
+      withAsyncStorageSync(state1, {
+        key: 'app:null-factory',
+        storage: nullFactory,
+      }),
+    );
+
+    const hydrate1 = sync1.hydrate();
+    const persist1 = sync1.persist();
+    const clear1 = sync1.clear();
+    expect(hydrate1).toBeInstanceOf(Promise);
+    expect(persist1).toBeInstanceOf(Promise);
+    expect(clear1).toBeInstanceOf(Promise);
+    await expect(hydrate1).resolves.toBe(false);
+    await expect(persist1).resolves.toBe(false);
+    await expect(clear1).resolves.toBeUndefined();
+
+    // 2. Lazy factory throwing synchronously
+    const factoryError = new Error('StorageUnavailable');
+    const state2 = signalState({ count: 0 });
+    const sync2 = TestBed.runInInjectionContext(() =>
+      withAsyncStorageSync(state2, {
+        key: 'app:throwing-factory',
+        storage: () => {
+          throw factoryError;
+        },
+        onError,
+      }),
+    );
+
+    expect(onError).toHaveBeenCalledWith(factoryError, 'read');
+    const persist2 = sync2.persist();
+    const clear2 = sync2.clear();
+    expect(persist2).toBeInstanceOf(Promise);
+    expect(clear2).toBeInstanceOf(Promise);
+    await expect(persist2).resolves.toBe(false);
+    await expect(clear2).resolves.toBeUndefined();
+
+    // 3. Plain Promise adapter throwing synchronously
+    onError.mockClear();
+    const syncReadErr = new Error('SyncGetError');
+    const syncWriteErr = new Error('SyncSetError');
+    const syncClearErr = new Error('SyncRemoveError');
+    const throwingPlainAdapter: AsyncStateStorageAdapter = {
+      getItem: () => {
+        throw syncReadErr;
+      },
+      setItem: () => {
+        throw syncWriteErr;
+      },
+      removeItem: () => {
+        throw syncClearErr;
+      },
+    };
+    const state3 = signalState({ count: 0 });
+    const sync3 = TestBed.runInInjectionContext(() =>
+      withAsyncStorageSync(state3, {
+        key: 'app:throwing-plain',
+        storage: throwingPlainAdapter,
+        onError,
+      }),
+    );
+
+    const hydrate3 = sync3.hydrate();
+    const persist3 = sync3.persist();
+    const clear3 = sync3.clear();
+    expect(hydrate3).toBeInstanceOf(Promise);
+    expect(persist3).toBeInstanceOf(Promise);
+    expect(clear3).toBeInstanceOf(Promise);
+    await expect(hydrate3).resolves.toBe(false);
+    await expect(persist3).resolves.toBe(false);
+    await expect(clear3).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledWith(syncReadErr, 'read');
+    expect(onError).toHaveBeenCalledWith(syncWriteErr, 'write');
+    expect(onError).toHaveBeenCalledWith(syncClearErr, 'clear');
+  });
+
+  it('returns NOOP_ASYNC_SYNC_REF during SSR for direct transports, async adapters, plain Promise adapters, and lazy async factories without invoking factories', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const transportRead = vi.fn(async () => ({ theme: 'dark' }));
+    const transportWrite = vi.fn(async () => {});
+    const transportDelete = vi.fn(async () => {});
+    const transport: StateStorageTransport = {
+      read: transportRead,
+      write: transportWrite,
+      delete: transportDelete,
+    };
+
+    const asyncAdapter: AsyncStateStorageAdapter = {
+      async getItem() {
+        return JSON.stringify({ theme: 'dark' });
+      },
+      async setItem() {},
+      async removeItem() {},
+    };
+    const asyncGetSpy = vi.spyOn(asyncAdapter, 'getItem');
+
+    const plainGet = vi.fn(() => Promise.resolve(JSON.stringify({ theme: 'dark' })));
+    const plainSet = vi.fn(() => Promise.resolve());
+    const plainRemove = vi.fn(() => Promise.resolve());
+    const plainPromiseAdapter: AsyncStateStorageAdapter = {
+      getItem: plainGet,
+      setItem: plainSet,
+      removeItem: plainRemove,
+    };
+
+    const lazyAdapterFactory = vi.fn(() => plainPromiseAdapter);
+    const lazyTransportFactory = vi.fn(() => transport);
+
+    const injector = TestBed.inject(EnvironmentInjector);
+    const cases = [
+      { key: 'ssr:transport', storage: transport },
+      { key: 'ssr:async-adapter', storage: asyncAdapter },
+      { key: 'ssr:plain-promise-adapter', storage: plainPromiseAdapter },
+      { key: 'ssr:lazy-adapter-factory', storage: lazyAdapterFactory },
+      { key: 'ssr:lazy-transport-factory', storage: lazyTransportFactory },
+    ] as const;
+
+    for (const testCase of cases) {
+      const state = signalState({ theme: 'light' });
+      const sync = runInInjectionContext(injector, () =>
+        withAsyncStorageSync(state, {
+          key: testCase.key,
+          storage: testCase.storage,
+        }),
+      );
+      expectTypeOf(sync).toEqualTypeOf<AsyncStorageSyncRef>();
+
+      expect(state.theme()).toBe('light');
+
+      const hydrateResult = sync.hydrate();
+      const persistResult = sync.persist();
+      const clearResult = sync.clear();
+      expect(hydrateResult).toBeInstanceOf(Promise);
+      expect(persistResult).toBeInstanceOf(Promise);
+      expect(clearResult).toBeInstanceOf(Promise);
+
+      await expect(hydrateResult).resolves.toBe(false);
+      await expect(persistResult).resolves.toBe(false);
+      await expect(clearResult).resolves.toBeUndefined();
+      expect(() => sync.destroy()).not.toThrow();
+    }
+
+    expect(transportRead).not.toHaveBeenCalled();
+    expect(transportWrite).not.toHaveBeenCalled();
+    expect(transportDelete).not.toHaveBeenCalled();
+    expect(asyncGetSpy).not.toHaveBeenCalled();
+    expect(plainGet).not.toHaveBeenCalled();
+    expect(plainSet).not.toHaveBeenCalled();
+    expect(plainRemove).not.toHaveBeenCalled();
+    expect(lazyAdapterFactory).not.toHaveBeenCalled();
+    expect(lazyTransportFactory).not.toHaveBeenCalled();
   });
 });

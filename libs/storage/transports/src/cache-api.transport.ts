@@ -47,6 +47,15 @@ export class CacheApiTransport implements StorageTransport {
     return null;
   }
 
+  private buildCacheUrl(key: string): string {
+    return `${this.VIRTUAL_BASE_URL}${encodeURIComponent(key)}`;
+  }
+
+  private buildLegacyCacheUrl(key: string): string | null {
+    const encoded = encodeURIComponent(key);
+    return encoded !== key ? `${this.VIRTUAL_BASE_URL}${key}` : null;
+  }
+
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const cacheName = options?.cacheName ?? 'ah_cache';
     const encryptData = options?.encrypt ?? false;
@@ -63,13 +72,21 @@ export class CacheApiTransport implements StorageTransport {
       throw missingSerializerError(serializerName, 'CacheApiTransport');
     }
 
+    if (this.platform.isServer) return undefined;
+
     try {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
 
       const cache = await cacheContext.open(cacheName);
-      const url = `${this.VIRTUAL_BASE_URL}${key}`;
-      const response = await cache.match(url);
+      const url = this.buildCacheUrl(key);
+      let response = await cache.match(url);
+      if (!response) {
+        const legacyUrl = this.buildLegacyCacheUrl(key);
+        if (legacyUrl) {
+          response = await cache.match(legacyUrl);
+        }
+      }
       if (!response) return undefined;
 
       let plainText: string;
@@ -111,6 +128,8 @@ export class CacheApiTransport implements StorageTransport {
       throw missingSerializerError(serializerName, 'CacheApiTransport');
     }
 
+    if (this.platform.isServer) return;
+
     try {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
@@ -128,7 +147,7 @@ export class CacheApiTransport implements StorageTransport {
       }
 
       const cache = await cacheContext.open(cacheName);
-      const url = `${this.VIRTUAL_BASE_URL}${key}`;
+      const url = this.buildCacheUrl(key);
       const response = new Response(payload, {
         headers: {
           'Content-Type': useToon && !encryptData ? 'application/toon' : 'application/json',
@@ -138,20 +157,28 @@ export class CacheApiTransport implements StorageTransport {
       await cache.put(url, response);
     } catch (err) {
       this.logger.error(`[CacheApiTransport] Error writing key:`, key, err);
+      throw err;
     }
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
+    if (this.platform.isServer) return;
+
     const cacheName = options?.cacheName ?? 'ah_cache';
     try {
       const cacheContext = this.getCaches();
-      if (!cacheContext) return;
+      if (!cacheContext) throw new Error('Cache API is not supported in this environment');
 
       const cache = await cacheContext.open(cacheName);
-      const url = `${this.VIRTUAL_BASE_URL}${key}`;
+      const url = this.buildCacheUrl(key);
       await cache.delete(url);
+      const legacyUrl = this.buildLegacyCacheUrl(key);
+      if (legacyUrl) {
+        await cache.delete(legacyUrl);
+      }
     } catch (err) {
       this.logger.error(`[CacheApiTransport] Error deleting key:`, key, err);
+      throw err;
     }
   }
 }

@@ -19,6 +19,7 @@ import {
   STORAGE_TRANSPORT,
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_TRANSPORT,
+  STORAGE_WORKER_TYPES,
   type StorageLogger,
 } from './tokens/storage.tokens';
 import { STORAGE_WORKER_FACTORY } from './tokens/worker.tokens';
@@ -168,7 +169,7 @@ describe('provideStorage', () => {
       expect(await transport.read('cache-k', { storageType: 'cacheapi' })).toEqual({ v: 42 });
     });
 
-    it('registers withWorker() and delegates read, write, delete, and onChange to WorkerStorageTransport', async () => {
+    it('registers withWorker() and delegates indexeddb read, write, delete, and onChange to WorkerStorageTransport without withIndexedDB()', async () => {
       const mockWorker = {
         postMessage: vi.fn(),
         onmessage: null as any,
@@ -183,18 +184,19 @@ describe('provideStorage', () => {
 
       expect(TestBed.inject(STORAGE_WORKER_FACTORY)).toBe(factory);
       expect(TestBed.inject(STORAGE_WORKER_TRANSPORT)).toBeTruthy();
+      expect(TestBed.inject(STORAGE_WORKER_TYPES)).toEqual(['indexeddb']);
 
       const transport = TestBed.inject(STORAGE_TRANSPORT);
 
       // Write via worker
-      const writePromise = transport.write('w-key', { ok: true });
+      const writePromise = transport.write('w-key', { ok: true }, { storageType: 'indexeddb' });
       expect(mockWorker.postMessage).toHaveBeenCalled();
       const writeReqId = mockWorker.postMessage.mock.calls[0][0].requestId;
       mockWorker.onmessage?.({ data: { type: 'response', requestId: writeReqId } });
       await writePromise;
 
       // Read via worker
-      const readPromise = transport.read<{ ok: boolean }>('w-key');
+      const readPromise = transport.read<{ ok: boolean }>('w-key', { storageType: 'indexeddb' });
       const readReqId = mockWorker.postMessage.mock.calls[1][0].requestId;
       mockWorker.onmessage?.({
         data: { type: 'response', requestId: readReqId, payload: { ok: true } },
@@ -202,16 +204,162 @@ describe('provideStorage', () => {
       expect(await readPromise).toEqual({ ok: true });
 
       // Delete via worker
-      const deletePromise = transport.delete('w-key');
+      const deletePromise = transport.delete('w-key', { storageType: 'indexeddb' });
       const deleteReqId = mockWorker.postMessage.mock.calls[2][0].requestId;
       mockWorker.onmessage?.({ data: { type: 'response', requestId: deleteReqId } });
       await deletePromise;
 
       // onChange via worker
       const cb = vi.fn();
-      const unsub = transport.onChange?.('w-key', cb);
+      const unsub = transport.onChange?.('w-key', cb, { storageType: 'indexeddb' });
       expect(unsub).toBeTypeOf('function');
       unsub?.();
+    });
+
+    it('routes indexeddb to worker while keeping local, session, memory, and cacheapi on main-thread transports', async () => {
+      const cacheStore = new Map<string, Response>();
+      const mockCache = {
+        match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+        put: vi.fn(async (url: string, res: Response) => {
+          cacheStore.set(url, res.clone());
+        }),
+        delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+      const mockWorker = {
+        postMessage: vi.fn((msg: { requestId: string; type: string }) => {
+          if (msg.type === 'read') {
+            mockWorker.onmessage?.({
+              data: { type: 'response', requestId: msg.requestId, payload: { from: 'worker' } },
+            });
+          } else {
+            mockWorker.onmessage?.({ data: { type: 'response', requestId: msg.requestId } });
+          }
+        }),
+        onmessage: null as any,
+        onerror: null as any,
+        terminate: vi.fn(),
+      };
+      const factory = () => mockWorker as unknown as Worker;
+
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withWebStorage(), withCacheApi(), withWorker(factory))],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      // local -> main-thread WebStorageTransport
+      await transport.write('local-k', { v: 'local' }, { storageType: 'local' });
+      expect(await transport.read('local-k', { storageType: 'local' })).toEqual({ v: 'local' });
+      expect(localStorage.getItem('local-k')).toContain('local');
+
+      // session -> main-thread WebStorageTransport
+      await transport.write('session-k', { v: 'session' }, { storageType: 'session' });
+      expect(await transport.read('session-k', { storageType: 'session' })).toEqual({
+        v: 'session',
+      });
+      expect(sessionStorage.getItem('session-k')).toContain('session');
+
+      // memory -> main-thread InMemoryStorageTransport
+      await transport.write('mem-k', { v: 'memory' }, { storageType: 'memory' });
+      expect(await transport.read('mem-k', { storageType: 'memory' })).toEqual({ v: 'memory' });
+
+      // cacheapi -> main-thread CacheApiTransport
+      await transport.write('cache-k', { v: 'cache' }, { storageType: 'cacheapi' });
+      expect(await transport.read('cache-k', { storageType: 'cacheapi' })).toEqual({ v: 'cache' });
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+
+      // Worker was NOT touched by local, session, memory, or cacheapi
+      expect(mockWorker.postMessage).not.toHaveBeenCalled();
+
+      // indexeddb -> WorkerStorageTransport
+      await transport.write('idb-k', { v: 'idb' }, { storageType: 'indexeddb' });
+      expect(await transport.read('idb-k', { storageType: 'indexeddb' })).toEqual({
+        from: 'worker',
+      });
+      await transport.delete('idb-k', { storageType: 'indexeddb' });
+      expect(mockWorker.postMessage).toHaveBeenCalledTimes(3);
+    });
+
+    it('routes both indexeddb and cacheapi to worker when opted in via storageTypes', async () => {
+      const mockCache = {
+        match: vi.fn(),
+        put: vi.fn(),
+        delete: vi.fn(),
+      };
+      vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+      const mockWorker = {
+        postMessage: vi.fn((msg: { requestId: string; type: string }) => {
+          mockWorker.onmessage?.({
+            data: {
+              type: 'response',
+              requestId: msg.requestId,
+              payload: msg.type === 'read' ? { workerBacked: true } : undefined,
+            },
+          });
+        }),
+        onmessage: null as any,
+        onerror: null as any,
+        terminate: vi.fn(),
+      };
+      const factory = () => mockWorker as unknown as Worker;
+
+      // Compile-time guard: main-thread-only backends are rejected by WorkerStorageBackendType
+      const _rejectMainThreadBackends = () => {
+        // @ts-expect-error localStorage is unavailable in Web Workers
+        withWorker(factory, { storageTypes: ['local'] });
+        // @ts-expect-error sessionStorage is unavailable in Web Workers
+        withWorker(factory, { storageTypes: ['session'] });
+        // @ts-expect-error memory storage stays on the main thread
+        withWorker(factory, { storageTypes: ['memory'] });
+      };
+      expect(_rejectMainThreadBackends).toBeTypeOf('function');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideStorage(
+            withWebStorage(),
+            withCacheApi(),
+            withWorker(factory, { storageTypes: ['indexeddb', 'cacheapi'] }),
+          ),
+        ],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+
+      await transport.write('local-k', 'main', { storageType: 'local' });
+      await transport.write('session-k', 'sess', { storageType: 'session' });
+      await transport.write('mem-k', 'mem', { storageType: 'memory' });
+      expect(mockWorker.postMessage).not.toHaveBeenCalled();
+
+      await transport.write('idb-k', { a: 1 }, { storageType: 'indexeddb' });
+      await transport.write('cache-k', { b: 2 }, { storageType: 'cacheapi' });
+      expect(await transport.read('cache-k', { storageType: 'cacheapi' })).toEqual({
+        workerBacked: true,
+      });
+
+      expect(mockCache.put).not.toHaveBeenCalled();
+      expect(mockWorker.postMessage).toHaveBeenCalledTimes(3);
+    });
+
+    it('falls back to in-memory storage during SSR when withWorker() is registered without withIndexedDB()', async () => {
+      const factory = vi.fn(() => ({}) as Worker);
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideUniversalBrowserMocks(),
+          provideStorage(withWorker(factory)),
+        ],
+      });
+
+      const transport = TestBed.inject(STORAGE_TRANSPORT);
+      await transport.write('ssr-idb', { server: true }, { storageType: 'indexeddb' });
+      expect(await transport.read('ssr-idb', { storageType: 'indexeddb' })).toEqual({
+        server: true,
+      });
+      expect(factory).not.toHaveBeenCalled();
     });
 
     it('handles memory storageType, BroadcastChannel sync, onChange, and placeholder passphrase errors', async () => {
