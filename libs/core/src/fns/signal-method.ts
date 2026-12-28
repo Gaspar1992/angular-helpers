@@ -9,6 +9,7 @@ import {
   type Signal,
   untracked,
 } from '@angular/core';
+import { ɵregisterCallInjectorCleanup } from '../utils/call-injector-cleanup';
 import { injectPlatform } from '../utils/platform';
 
 export interface SignalMethodOptions {
@@ -67,13 +68,13 @@ export function signalMethod<Input>(
   const defaultInjector = providedInjector ?? inject(Injector);
   const destroyRef = executeInContext(() => inject(DestroyRef));
 
-  const activeEffects = new Set<EffectRef>();
+  const activeEffects = new Map<EffectRef, () => void>();
   let isDestroyed = false;
 
   const destroyAll = (): void => {
     isDestroyed = true;
-    for (const ref of activeEffects) {
-      ref.destroy();
+    for (const cleanup of Array.from(activeEffects.values())) {
+      cleanup();
     }
     activeEffects.clear();
   };
@@ -91,6 +92,9 @@ export function signalMethod<Input>(
     if (typeof input === 'function') {
       const callInjector = callOptions?.injector ?? defaultInjector;
       const getter = input as () => Input;
+      let cleanedUp = false;
+      let unregisterCallDestroy: (() => void) | undefined;
+
       const effectRef = effect(
         () => {
           const value = getter();
@@ -99,15 +103,26 @@ export function signalMethod<Input>(
         { injector: callInjector },
       );
 
-      activeEffects.add(effectRef);
-
-      return {
-        destroy: () => {
-          if (activeEffects.delete(effectRef)) {
-            effectRef.destroy();
-          }
-        },
+      const cleanup = (): void => {
+        if (cleanedUp) {
+          return;
+        }
+        cleanedUp = true;
+        activeEffects.delete(effectRef);
+        const unregister = unregisterCallDestroy;
+        unregisterCallDestroy = undefined;
+        unregister?.();
+        effectRef.destroy();
       };
+
+      activeEffects.set(effectRef, cleanup);
+      unregisterCallDestroy = ɵregisterCallInjectorCleanup(
+        callOptions?.injector,
+        defaultInjector,
+        cleanup,
+      );
+
+      return { destroy: cleanup };
     }
 
     untracked(() => processingFn(input as Input));

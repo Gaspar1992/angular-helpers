@@ -13,10 +13,9 @@ import {
   type Signal,
 } from '@angular/core';
 import {
-  applyMergeDefaults,
   applyStorageKeyPrefix,
-  decodeFromTransport,
   encodeForTransport,
+  resolveStoragePayload,
 } from '../utils/storage-codec';
 import { bindCrossTabSync, resolveStorageContext } from '../utils/storage-primitive-helpers';
 import type { StorageTransport } from '../services/storage-transport';
@@ -182,6 +181,7 @@ export function storageResource<T, R = void>(
 
   const strategy = options.strategy ?? (options.loader ? 'stale-while-revalidate' : 'cache-first');
   const persistingError = signal<Error | null>(null);
+  const codecError = signal<Error | null>(null);
   const revalidatedValue = signal<T | undefined>(undefined);
 
   const requestFn = options.params ?? options.request;
@@ -191,18 +191,51 @@ export function storageResource<T, R = void>(
     return applyStorageKeyPrefix(rawKey, storageOpts.prefix);
   };
 
-  const readFromTransport = async (resolvedKey: string): Promise<T | undefined> => {
-    const raw = await activeTransport.read<unknown>(resolvedKey, transportOpts);
-    if (raw === undefined) {
-      return undefined;
-    }
-    return decodeFromTransport<T>(raw, storageOpts.serializer);
-  };
-
   const writeToTransport = (resolvedKey: string, value: T | undefined): Promise<void> => {
     const encoded =
-      value === undefined ? undefined : encodeForTransport(value, storageOpts.serializer);
+      value === undefined
+        ? undefined
+        : encodeForTransport(value, storageOpts.serializer, storageOpts);
     return activeTransport.write(resolvedKey, encoded, transportOpts);
+  };
+
+  const readFromTransport = async (
+    resolvedKey: string,
+    autoRepairDrift: boolean,
+  ): Promise<{ hit: boolean; value: T | undefined }> => {
+    const raw = await activeTransport.read<unknown>(resolvedKey, transportOpts);
+    if (raw === undefined) {
+      codecError.set(null);
+      return { hit: false, value: undefined };
+    }
+    const result = await resolveStoragePayload(raw, options.defaultValue as T, storageOpts, {
+      key: resolvedKey,
+      tag: 'storageResource',
+    });
+    if (result.expired) {
+      codecError.set(null);
+      await activeTransport.delete(resolvedKey, transportOpts).catch((err) => {
+        logger.warn(`[storageResource] Error deleting expired key: ${resolvedKey}`, err);
+      });
+      return { hit: false, value: undefined };
+    }
+    if (!result.valid) {
+      if (result.error) {
+        logger.warn(result.error.message);
+        if (!result.schemaDrift) {
+          codecError.set(result.error);
+        }
+      }
+      if (result.schemaDrift && autoRepairDrift) {
+        await writeToTransport(resolvedKey, options.defaultValue);
+      }
+      return { hit: false, value: undefined };
+    }
+    codecError.set(null);
+    if (result.migrated) {
+      await writeToTransport(resolvedKey, result.value);
+    }
+    return { hit: true, value: result.value };
   };
 
   const persistInBackground = (
@@ -246,23 +279,23 @@ export function storageResource<T, R = void>(
           }
           return remote;
         } catch (netErr) {
-          let cached: T | undefined;
+          let cached: { hit: boolean; value: T | undefined };
           try {
-            cached = await readFromTransport(resolvedKey);
+            cached = await readFromTransport(resolvedKey, false);
           } catch {
             throw netErr;
           }
-          if (cached !== undefined) {
-            return applyMergeDefaults(cached, options.defaultValue as T, storageOpts.mergeDefaults);
+          if (cached.hit) {
+            return cached.value;
           }
           throw netErr;
         }
       }
 
-      const cached = await readFromTransport(resolvedKey);
+      const cached = await readFromTransport(resolvedKey, !options.loader);
 
       if (options.loader) {
-        if (strategy === 'stale-while-revalidate' && cached !== undefined) {
+        if (strategy === 'stale-while-revalidate' && cached.hit) {
           // Instant hydration from cache; revalidate in background
           options
             .loader({ request: currentReq, abortSignal })
@@ -278,12 +311,12 @@ export function storageResource<T, R = void>(
                 err,
               );
             });
-          return applyMergeDefaults(cached, options.defaultValue as T, storageOpts.mergeDefaults);
+          return cached.value;
         }
 
         // Cache-first (or SWR without cache hit): call loader
-        if (cached !== undefined) {
-          return applyMergeDefaults(cached, options.defaultValue as T, storageOpts.mergeDefaults);
+        if (cached.hit) {
+          return cached.value;
         }
 
         const fresh = await options.loader({ request: currentReq, abortSignal });
@@ -295,13 +328,8 @@ export function storageResource<T, R = void>(
       }
 
       // Pure storage resource without remote loader
-      if (cached !== undefined) {
-        if (storageOpts.validator && !storageOpts.validator(cached)) {
-          // Auto-repair schema drift
-          await writeToTransport(resolvedKey, options.defaultValue);
-          return options.defaultValue;
-        }
-        return applyMergeDefaults(cached, options.defaultValue as T, storageOpts.mergeDefaults);
+      if (cached.hit) {
+        return cached.value;
       }
 
       return options.defaultValue;
@@ -317,6 +345,7 @@ export function storageResource<T, R = void>(
     const previous = optimisticValue();
     optimisticValue.set(options.defaultValue);
     persistingError.set(null);
+    codecError.set(null);
 
     const currentReq = requestFn ? requestFn() : (undefined as unknown as R);
     const resolvedKey = resolvePrefixedKey(currentReq);
@@ -340,6 +369,7 @@ export function storageResource<T, R = void>(
     const previous = optimisticValue();
     optimisticValue.set(newValue);
     persistingError.set(null);
+    codecError.set(null);
 
     const currentReq = requestFn ? requestFn() : (undefined as unknown as R);
     const resolvedKey = resolvePrefixedKey(currentReq);
@@ -368,16 +398,28 @@ export function storageResource<T, R = void>(
         ? () => resolvePrefixedKey(requestFn ? requestFn() : (undefined as unknown as R))
         : resolvePrefixedKey(undefined as unknown as R),
     defaultValue: options.defaultValue as T,
-    onValue: (value) => optimisticValue.set(value),
+    tag: 'storageResource',
+    onValue: (value, result) => {
+      if (result.valid) {
+        codecError.set(null);
+      }
+      optimisticValue.set(value);
+    },
     onDrift: (targetKey) =>
       logger.warn(
         `[storageResource] Schema drift detected for key: ${targetKey}. Cross-tab data failed validation.`,
       ),
+    onError: (_targetKey, err) => {
+      logger.warn(err.message);
+      codecError.set(err);
+    },
   });
 
   const combinedError = computed<Error | null>(() => {
     const writeErr = persistingError();
     if (writeErr) return writeErr;
+    const decodeErr = codecError();
+    if (decodeErr) return decodeErr;
     const readErr = res.error();
     if (!readErr) return null;
     return readErr instanceof Error ? readErr : new Error(String(readErr));

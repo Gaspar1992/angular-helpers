@@ -76,8 +76,8 @@ export interface StorageSyncOptions<T extends object> {
 }
 
 /**
- * Configuration options for `withStorageSync` with asynchronous storage adapters
- * or `StorageTransport` instances.
+ * Configuration options for `withAsyncStorageSync` (and the deprecated async overload
+ * of `withStorageSync`) with asynchronous storage adapters or `StorageTransport` instances.
  */
 export interface AsyncStorageSyncOptions<T extends object> extends Omit<
   StorageSyncOptions<T>,
@@ -108,7 +108,8 @@ export interface StorageSyncRef {
 }
 
 /**
- * Handle returned by `withStorageSync` for asynchronous storage adapters and transports.
+ * Handle returned by `withAsyncStorageSync` (and the deprecated async overload of
+ * `withStorageSync`) for asynchronous storage adapters and transports.
  */
 export interface AsyncStorageSyncRef {
   /** Re-hydrates state from async storage. Resolves to `true` if a valid payload was loaded. */
@@ -199,9 +200,10 @@ const NOOP_ASYNC_SYNC_REF: AsyncStorageSyncRef = {
  * Hydrates a `SignalState` from a storage adapter on initialization and automatically
  * persists subsequent state updates via an Angular `effect()`.
  *
- * Supports synchronous `StateStorageAdapter` (`localStorage`, `sessionStorage`),
- * asynchronous `AsyncStateStorageAdapter`, and Promise-based `StateStorageTransport`
- * instances (such as `@angular-helpers/storage` transports).
+ * Supports synchronous `StateStorageAdapter` (`localStorage`, `sessionStorage`).
+ * For asynchronous `AsyncStateStorageAdapter`, `StateStorageTransport`, or lazy async
+ * storage factories, prefer `withAsyncStorageSync` for deterministic Promise semantics
+ * under both browser and SSR platforms.
  *
  * Safe under SSR: when running on the server, storage is never touched and a no-op
  * sync ref is returned.
@@ -219,6 +221,11 @@ export function withStorageSync<T extends object>(
   state: WritableStateSource<T>,
   options: StorageSyncOptions<T>,
 ): StorageSyncRef;
+/**
+ * @deprecated Use `withAsyncStorageSync` instead. Calling `withStorageSync` with
+ * asynchronous adapters cannot reliably detect lazy async factories or plain Promise
+ * adapters during SSR.
+ */
 export function withStorageSync<T extends object>(
   state: WritableStateSource<T>,
   options: AsyncStorageSyncOptions<T>,
@@ -226,6 +233,44 @@ export function withStorageSync<T extends object>(
 export function withStorageSync<T extends object>(
   state: WritableStateSource<T>,
   options: StorageSyncOptions<T> | AsyncStorageSyncOptions<T>,
+): StorageSyncRef | AsyncStorageSyncRef {
+  return createStorageSync(state, options, false, withStorageSync);
+}
+
+/**
+ * Hydrates a `SignalState` from an asynchronous storage adapter, `StateStorageTransport`,
+ * or lazy async storage factory on initialization and automatically persists subsequent
+ * state updates via an Angular `effect()`.
+ *
+ * Always returns an `AsyncStorageSyncRef` whose `hydrate()`, `persist()`, and `clear()`
+ * methods return Promises — including under SSR (where lazy storage factories are never
+ * invoked and `NOOP_ASYNC_SYNC_REF` is returned) and when adapters return `null` or throw
+ * synchronously in the browser.
+ *
+ * @example
+ * ```ts
+ * @Injectable({ providedIn: 'root' })
+ * export class PreferencesService {
+ *   readonly state = signalState({ theme: 'light', pageSize: 25 });
+ *   readonly sync = withAsyncStorageSync(this.state, {
+ *     key: 'app:prefs',
+ *     storage: () => this.asyncStorage,
+ *   });
+ * }
+ * ```
+ */
+export function withAsyncStorageSync<T extends object>(
+  state: WritableStateSource<T>,
+  options: AsyncStorageSyncOptions<T>,
+): AsyncStorageSyncRef {
+  return createStorageSync(state, options, true, withAsyncStorageSync) as AsyncStorageSyncRef;
+}
+
+function createStorageSync<T extends object>(
+  state: WritableStateSource<T>,
+  options: StorageSyncOptions<T> | AsyncStorageSyncOptions<T>,
+  forceAsync: boolean,
+  callerFn: (...args: never[]) => unknown,
 ): StorageSyncRef | AsyncStorageSyncRef {
   const {
     key,
@@ -241,7 +286,7 @@ export function withStorageSync<T extends object>(
   const deserialize = customDeserialize ?? ((raw: string) => JSON.parse(raw) as Partial<T>);
 
   if (!injector) {
-    assertInInjectionContext(withStorageSync);
+    assertInInjectionContext(callerFn);
   }
 
   const executeInContext = <R>(fn: () => R): R =>
@@ -250,11 +295,11 @@ export function withStorageSync<T extends object>(
   const platformId = executeInContext(() => inject(PLATFORM_ID, { optional: true }));
 
   if (!isBrowserEnvironment(platformId)) {
-    return isLikelyAsyncStorage(storage) ? NOOP_ASYNC_SYNC_REF : NOOP_SYNC_REF;
+    return forceAsync || isLikelyAsyncStorage(storage) ? NOOP_ASYNC_SYNC_REF : NOOP_SYNC_REF;
   }
 
   let destroyed = false;
-  let isAsyncMode = isLikelyAsyncStorage(storage);
+  let isAsyncMode = forceAsync || isLikelyAsyncStorage(storage);
   let lastSerialized: string | null = null;
   let hydrationToken = 0;
   let lastSeenState = untracked(state[STATE_SOURCE]);
