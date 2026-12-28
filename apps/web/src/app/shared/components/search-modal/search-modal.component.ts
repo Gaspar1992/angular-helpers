@@ -256,6 +256,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     [routerLink]="res.url"
                     [queryParams]="getResultQueryParams(res)"
                     [fragment]="res.fragment"
+                    queryParamsHandling="merge"
                     class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
                     [class.bg-primary/10]="i === activeIndex()"
@@ -783,6 +784,7 @@ export class SearchModalComponent {
       const extras: NavigationExtras = {
         ...(queryParams ? { queryParams } : {}),
         ...(selected.fragment ? { fragment: selected.fragment } : {}),
+        queryParamsHandling: 'merge',
       };
       void this.router.navigate([selected.url], extras);
       this.close();

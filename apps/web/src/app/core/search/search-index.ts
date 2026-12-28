@@ -1,5 +1,9 @@
 import { PACKAGES } from '../config/packages.data';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
+import {
+  GETTING_STARTED_GUIDE_ITEMS,
+  type GuideNavItem,
+} from '../../docs/config/getting-started.data';
 import { BLOG_POSTS } from '../../blog/config/posts.data';
 import { PUBLIC_DEMO_SECTIONS } from '../../demo/config/demo.config';
 import { CORE_SERVICES } from '../../docs/data/core.data';
@@ -328,11 +332,167 @@ function normalizeDemoPackageId(raw: string | undefined): string | undefined {
   return KNOWN_PACKAGE_IDS.has(cleaned) ? cleaned : undefined;
 }
 
+const GETTING_STARTED_SECTION_METADATA: Record<
+  GuideNavItem['id'],
+  {
+    readonly title: string;
+    readonly description: string;
+    readonly secondarySymbols: readonly string[];
+    readonly tags: readonly string[];
+  }
+> = {
+  installation: {
+    title: 'Installation',
+    description:
+      'Install Angular Helpers packages with ng add schematics, pnpm, npm, yarn, or bun and wire standalone providers in app.config.ts.',
+    secondarySymbols: ['installation', 'install', 'ng add', 'setup'],
+    tags: [
+      'installation',
+      'install',
+      'ng add',
+      'pnpm',
+      'npm',
+      'yarn',
+      'bun',
+      'schematics',
+      'getting started',
+      'app.config.ts',
+    ],
+  },
+  compatibility: {
+    title: 'Compatibility & Peers',
+    description:
+      'Angular v20–v22 support matrix and required or optional peer dependencies across all 9 Angular Helpers packages.',
+    secondarySymbols: ['peer dependencies', 'compatibility', 'peers', 'version matrix'],
+    tags: [
+      'compatibility',
+      'peer dependencies',
+      'peers',
+      'angular v20',
+      'angular v21',
+      'angular v22',
+      'support matrix',
+      'getting started',
+    ],
+  },
+  'ssr-zoneless': {
+    title: 'SSR & Zoneless',
+    description:
+      'Configure server-side rendering, hydration, injectPlatform() guards, and provideZonelessChangeDetection() without Zone.js.',
+    secondarySymbols: ['zoneless', 'ssr', 'ssr-zoneless', 'ssr & zoneless setup'],
+    tags: [
+      'ssr',
+      'zoneless',
+      'hydration',
+      'prerendering',
+      'server-side rendering',
+      'injectPlatform',
+      'provideZonelessChangeDetection',
+      'getting started',
+    ],
+  },
+  migration: {
+    title: 'v21 to v22 Migration',
+    description:
+      'Upgrade from Angular v21 to v22 with backward-compatible standalone providers, CLI schematics, and all new v22 signal and platform APIs.',
+    secondarySymbols: ['migration', 'v21 to v22', 'upgrade', 'angular v22 migration'],
+    tags: ['migration', 'upgrade', 'v21', 'v22', 'angular v22', 'ng update', 'getting started'],
+  },
+};
+
 export function buildSearchIndex(): SearchIndexEntry[] {
   const entries: SearchIndexEntry[] = [];
   const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
   const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
   const indexedDocRoutes = new Set<string>();
+
+  // 0. Core Documentation Guides (/docs/getting-started, its 4 section anchors, and /docs/api)
+  entries.push(
+    createEntry(
+      {
+        id: 'guide:getting-started',
+        type: 'docs',
+        kind: 'guide',
+        category: 'guides',
+        symbolName: 'Getting Started',
+        subtitle: 'Documentation Guide',
+        title: 'Getting Started',
+        description:
+          'Install modular Angular Helpers packages, verify Angular v20–v22 peer dependencies, and configure SSR or zoneless apps.',
+        url: '/docs/getting-started',
+        icon: '📘',
+        tags: [
+          'getting started',
+          'installation',
+          'setup',
+          'quick start',
+          'onboarding',
+          'guide',
+          'ng add',
+          'pnpm',
+          'npm',
+          'schematics',
+        ],
+      },
+      'Getting Started',
+      ['getting-started', 'quick start', 'onboarding'],
+    ),
+  );
+
+  for (const item of GETTING_STARTED_GUIDE_ITEMS) {
+    const meta = GETTING_STARTED_SECTION_METADATA[item.id];
+    const fragment = item.fragment ?? item.id;
+    entries.push(
+      createEntry(
+        {
+          id: `guide:getting-started:${item.id}`,
+          type: 'docs',
+          kind: 'guide',
+          category: 'guides',
+          symbolName: meta.title,
+          subtitle: 'Getting Started · Section',
+          title: meta.title,
+          description: meta.description,
+          url: item.route,
+          fragment,
+          icon: '📘',
+          tags: [...meta.tags],
+        },
+        meta.title,
+        [...meta.secondarySymbols, item.label, item.pillLabel, item.id],
+      ),
+    );
+  }
+
+  entries.push(
+    createEntry(
+      {
+        id: 'guide:api-explorer',
+        type: 'docs',
+        kind: 'guide',
+        category: 'guides',
+        symbolName: 'API Explorer',
+        subtitle: 'Documentation Reference',
+        title: 'API Explorer',
+        description:
+          'Browse, filter, and search all services, functional inject() helpers, directives, and experimental APIs across all 9 packages.',
+        url: '/docs/api',
+        icon: '🧭',
+        tags: [
+          'api explorer',
+          'api',
+          'reference',
+          'catalog',
+          'all apis',
+          'services',
+          'functions',
+          'filter',
+        ],
+      },
+      'API Explorer',
+      ['api-explorer', 'api reference', 'api catalog'],
+    ),
+  );
 
   // 1. Package Overview Guides
   for (const pkg of PACKAGES) {

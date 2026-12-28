@@ -253,6 +253,42 @@ describe('SearchModalComponent', () => {
     expect(comp.getTypeClass('unknown' as SearchResult['type'])).toBe('');
   });
 
+  it('binds fragment on search result links and passes fragment to router.navigate on Enter', () => {
+    results.set([
+      {
+        id: 'guide:getting-started:compatibility',
+        type: 'docs',
+        kind: 'guide',
+        category: 'guides',
+        title: 'Compatibility & Peers',
+        description: 'Peer dependencies matrix.',
+        url: '/docs/getting-started',
+        fragment: 'compatibility',
+        icon: '📘',
+      },
+    ]);
+    query.set('peer dependencies');
+    settledQuery.set('peer dependencies');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const anchor = fixture.nativeElement.querySelector(
+      '#search-results-list a[role="option"]',
+    ) as HTMLAnchorElement;
+    expect(anchor).toBeTruthy();
+    expect(anchor.getAttribute('href')).toBe('/docs/getting-started#compatibility');
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.selectActiveResult();
+    expect(navigateSpy).toHaveBeenCalledWith(['/docs/getting-started'], {
+      fragment: 'compatibility',
+      queryParamsHandling: 'merge',
+    });
+  });
+
   it('renders recent history when query is empty and history items exist', () => {
     const clearHistory = vi.fn();
     TestBed.resetTestingModule();

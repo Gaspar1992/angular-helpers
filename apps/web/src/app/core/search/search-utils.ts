@@ -30,6 +30,7 @@ export interface SearchResult {
   description: string;
   snippet?: string;
   url: string;
+  fragment?: string;
   queryParams?: Record<string, string>;
   fragment?: string;
   icon: string;

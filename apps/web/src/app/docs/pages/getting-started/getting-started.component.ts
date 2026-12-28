@@ -1,5 +1,17 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  PLATFORM_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { SeoService } from '../../../core/services/seo.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 import {
@@ -13,6 +25,10 @@ import {
   DocsMarkdownService,
   type GettingStartedMarkdownData,
 } from '../../services/docs-markdown.service';
+import {
+  GettingStartedSectionService,
+  type GuideSectionId,
+} from '../../services/getting-started-section.service';
 import {
   ANGULAR_VERSION_MATRIX,
   APP_CONFIG_SNIPPET,
@@ -96,15 +112,17 @@ import {
               [routerLink]="[]"
               [fragment]="item.id"
               queryParamsHandling="preserve"
+              [attr.aria-current]="activeSection() === item.id ? 'location' : null"
+              (click)="selectSection(item.id)"
               class="inline-flex items-center min-h-8 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold border no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.bg-primary/15]="item.id === 'installation'"
-              [class.border-primary/35]="item.id === 'installation'"
-              [class.text-primary]="item.id === 'installation'"
-              [class.bg-base-200/80]="item.id !== 'installation'"
-              [class.border-border-subtle]="item.id !== 'installation'"
-              [class.text-base-content/75]="item.id !== 'installation'"
-              [class.hover:text-base-content]="item.id !== 'installation'"
-              [class.hover:border-border]="item.id !== 'installation'"
+              [class.bg-primary/15]="activeSection() === item.id"
+              [class.border-primary/35]="activeSection() === item.id"
+              [class.text-primary]="activeSection() === item.id"
+              [class.bg-base-200/80]="activeSection() !== item.id"
+              [class.border-border-subtle]="activeSection() !== item.id"
+              [class.text-base-content/75]="activeSection() !== item.id"
+              [class.hover:text-base-content]="activeSection() !== item.id"
+              [class.hover:border-border]="activeSection() !== item.id"
             >
               {{ item.pillLabel }}
             </a>
@@ -679,13 +697,29 @@ import {
   `,
 })
 export class GettingStartedComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly platformId = inject(PLATFORM_ID);
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly sectionService = inject(GettingStartedSectionService);
   private readonly versionService = inject(DocsVersionService);
   private readonly pmService = inject(PackageManagerService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly guideItems = GETTING_STARTED_GUIDE_ITEMS;
+  private readonly sectionOrder: readonly GuideSectionId[] = GETTING_STARTED_GUIDE_ITEMS.map(
+    (item) => item.id,
+  );
+  private readonly routeFragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
+
+  protected readonly activeSection = signal<GuideSectionId>(
+    this.resolveSectionId(this.route.snapshot.fragment),
+  );
+  private suppressObserverUntil = 0;
+
   protected readonly angularVersions = ANGULAR_VERSION_MATRIX;
   protected readonly compatibilityMatrix = PACKAGE_COMPATIBILITY_MATRIX;
   protected readonly appConfigSnippet = APP_CONFIG_SNIPPET;
@@ -721,6 +755,38 @@ export class GettingStartedComponent {
       url: '/docs/getting-started',
     });
 
+    const normalizeFragment = (value: string | null | undefined): string | null =>
+      value && value.length > 0 ? value : null;
+
+    const initialFragment = normalizeFragment(this.route.snapshot.fragment);
+    if (
+      initialFragment &&
+      initialFragment !== 'installation' &&
+      initialFragment !== 'getting-started'
+    ) {
+      this.suppressObserverUntil = Date.now() + 700;
+    }
+
+    let previousFragment: string | null = initialFragment;
+    effect(() => {
+      const fragment = normalizeFragment(this.routeFragment());
+      if (fragment === previousFragment) {
+        return;
+      }
+      previousFragment = fragment;
+      const next = this.resolveSectionId(fragment);
+      this.suppressObserverUntil = Date.now() + 700;
+      this.activeSection.set(next);
+    });
+
+    effect(() => {
+      this.sectionService.setActiveSection(this.activeSection());
+    });
+
+    afterNextRender(() => {
+      this.setupSectionScrollspy();
+    });
+
     effect(() => {
       const pageData: GettingStartedMarkdownData = {
         kind: 'getting-started',
@@ -741,9 +807,86 @@ export class GettingStartedComponent {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.sectionService.clear();
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
+    });
+  }
+
+  protected selectSection(id: GuideSectionId): void {
+    this.suppressObserverUntil = Date.now() + 700;
+    this.activeSection.set(id);
+  }
+
+  private resolveSectionId(fragment: string | null | undefined): GuideSectionId {
+    if (!fragment || fragment === 'getting-started') {
+      return 'installation';
+    }
+    const matched = this.sectionOrder.find((id) => id === fragment);
+    return matched ?? 'installation';
+  }
+
+  private setupSectionScrollspy(): void {
+    if (!isPlatformBrowser(this.platformId) || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const host = this.hostEl.nativeElement as HTMLElement;
+    const sections = this.sectionOrder
+      .map((id) => host.querySelector<HTMLElement>(`#${id}`))
+      .filter((el): el is HTMLElement => el !== null);
+
+    if (sections.length === 0) {
+      return;
+    }
+
+    const intersecting = new Map<GuideSectionId, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.id as GuideSectionId;
+          if (!this.sectionOrder.includes(id)) {
+            continue;
+          }
+          if (entry.isIntersecting) {
+            intersecting.set(id, entry.intersectionRect?.height ?? 0);
+          } else {
+            intersecting.delete(id);
+          }
+        }
+
+        if (Date.now() < this.suppressObserverUntil || intersecting.size === 0) {
+          return;
+        }
+
+        let bestSection: GuideSectionId | null = null;
+        let bestHeight = -1;
+        for (const id of this.sectionOrder) {
+          const visibleHeight = intersecting.get(id);
+          if (visibleHeight !== undefined && visibleHeight > bestHeight) {
+            bestHeight = visibleHeight;
+            bestSection = id;
+          }
+        }
+
+        if (bestSection) {
+          this.activeSection.set(bestSection);
+        }
+      },
+      {
+        root: null,
+        rootMargin: '-140px 0px -50% 0px',
+        threshold: [0, 0.1, 0.25, 0.5],
+      },
+    );
+
+    for (const section of sections) {
+      observer.observe(section);
+    }
+
+    this.destroyRef.onDestroy(() => {
+      observer.disconnect();
     });
   }
 
