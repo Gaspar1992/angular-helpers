@@ -196,4 +196,127 @@ describe('injectLanguageModel', () => {
     lm.destroy();
     await expect(lm.prepare()).rejects.toThrow(/destroyed/);
   });
+
+  it('aborts an in-flight prompt when a new prompt starts', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    let resolveFirst!: (value: string) => void;
+    let resolveSecond!: (value: string) => void;
+
+    const session = makeMockSession({
+      prompt: vi.fn().mockImplementation((_input, opts) => {
+        signals.push(opts?.signal);
+        return new Promise<string>((resolve) => {
+          if (signals.length === 1) {
+            resolveFirst = resolve;
+          } else {
+            resolveSecond = resolve;
+          }
+        });
+      }),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    await lm.prepare();
+
+    const firstPromise = lm.prompt('first');
+    await Promise.resolve();
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(lm.isGenerating()).toBe(true);
+
+    const secondPromise = lm.prompt('second');
+    await Promise.resolve();
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    resolveFirst('first-reply');
+    resolveSecond('second-reply');
+
+    await expect(firstPromise).resolves.toBe('first-reply');
+    await expect(secondPromise).resolves.toBe('second-reply');
+    expect(lm.isGenerating()).toBe(false);
+  });
+
+  it('resets error before clearing text in promptStreaming before chunks arrive', async () => {
+    let releaseChunks!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseChunks = resolve;
+    });
+
+    const session = makeMockSession({
+      prompt: vi
+        .fn()
+        .mockResolvedValueOnce('Previous reply')
+        .mockRejectedValueOnce(new Error('Fail')),
+      promptStreaming: async function* () {
+        await gate;
+        yield 'New ';
+        yield 'stream';
+      },
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    await lm.prompt('initial');
+    expect(lm.text()).toBe('Previous reply');
+
+    await expect(lm.prompt('fail')).rejects.toThrow(/Fail/);
+    expect(lm.error()).toBeInstanceOf(Error);
+    expect(lm.text()).toBe('Previous reply');
+
+    const streamPromise = lm.promptStreaming('stream');
+    expect(lm.error()).toBeNull();
+    expect(lm.text()).toBe('');
+    expect(lm.isGenerating()).toBe(true);
+
+    releaseChunks();
+    await expect(streamPromise).resolves.toBe('New stream');
+    expect(lm.text()).toBe('New stream');
+    expect(lm.isGenerating()).toBe(false);
+  });
+
+  it('captures errors and resets isGenerating across prompt, promptStreaming, and promptStructured', async () => {
+    const promptErr = new Error('Prompt failed');
+    const streamErr = new Error('Stream failed');
+    const structuredErr = new Error('Structured failed');
+
+    const session = makeMockSession({
+      prompt: vi.fn().mockRejectedValue(promptErr),
+      promptStreaming: async function* () {
+        yield 'partial';
+        throw streamErr;
+      },
+      promptStructured: vi.fn().mockRejectedValue(structuredErr),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+
+    await expect(lm.prompt('a')).rejects.toBe(promptErr);
+    expect(lm.error()).toBe(promptErr);
+    expect(lm.isGenerating()).toBe(false);
+
+    await expect(lm.promptStreaming('b')).rejects.toBe(streamErr);
+    expect(lm.error()).toBe(streamErr);
+    expect(lm.text()).toBe('partial');
+    expect(lm.isGenerating()).toBe(false);
+
+    await expect(lm.promptStructured('c', { type: 'object' })).rejects.toBe(structuredErr);
+    expect(lm.error()).toBe(structuredErr);
+    expect(lm.isGenerating()).toBe(false);
+  });
 });

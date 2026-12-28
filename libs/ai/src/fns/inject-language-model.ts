@@ -49,23 +49,21 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
       return null;
     }
 
-    if (builtInProvider) {
-      const builtInStatus = await builtInProvider.availability();
-      if (builtInStatus !== 'unavailable') {
-        availability.set(builtInStatus);
-        providerKind.set('built-in');
-        activeProvider = builtInProvider;
-        return builtInProvider;
-      }
-    }
+    const candidates: readonly (readonly [AiProvider | null, Exclude<AiProviderKind, 'none'>])[] = [
+      [builtInProvider, 'built-in'],
+      [fallbackProvider, 'fallback'],
+    ];
 
-    if (fallbackProvider) {
-      const fallbackStatus = await fallbackProvider.availability();
-      if (fallbackStatus !== 'unavailable') {
-        availability.set(fallbackStatus);
-        providerKind.set('fallback');
-        activeProvider = fallbackProvider;
-        return fallbackProvider;
+    for (const [candidate, kind] of candidates) {
+      if (!candidate) {
+        continue;
+      }
+      const status = await candidate.availability();
+      if (status !== 'unavailable') {
+        availability.set(status);
+        providerKind.set(kind);
+        activeProvider = candidate;
+        return candidate;
       }
     }
 
@@ -136,8 +134,14 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     }
   }
 
-  async function prompt(input: string): Promise<string> {
+  async function runGeneration<T>(
+    execute: (session: AiSession, signal: AbortSignal) => Promise<T>,
+    generationOptions?: { resetText?: boolean },
+  ): Promise<T> {
     error.set(null);
+    if (generationOptions?.resetText) {
+      text.set('');
+    }
     isGenerating.set(true);
     activeAbortController?.abort();
     const controller = new AbortController();
@@ -145,68 +149,44 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
 
     try {
       const session = await ensureSession();
-      const result = await session.prompt(input, { signal: controller.signal });
+      return await execute(session, controller.signal);
+    } catch (err) {
+      error.set(err);
+      throw err;
+    } finally {
+      if (activeAbortController === controller) {
+        activeAbortController = null;
+      }
+      isGenerating.set(false);
+    }
+  }
+
+  function prompt(input: string): Promise<string> {
+    return runGeneration(async (session, signal) => {
+      const result = await session.prompt(input, { signal });
       text.set(result);
       return result;
-    } catch (err) {
-      error.set(err);
-      throw err;
-    } finally {
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-      isGenerating.set(false);
-    }
+    });
   }
 
-  async function promptStreaming(input: string): Promise<string> {
-    error.set(null);
-    text.set('');
-    isGenerating.set(true);
-    activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
-
-    try {
-      const session = await ensureSession();
-      let accumulated = '';
-      for await (const chunk of session.promptStreaming(input, { signal: controller.signal })) {
-        accumulated += chunk;
-        text.set(accumulated);
-      }
-      return accumulated;
-    } catch (err) {
-      error.set(err);
-      throw err;
-    } finally {
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-      isGenerating.set(false);
-    }
+  function promptStreaming(input: string): Promise<string> {
+    return runGeneration(
+      async (session, signal) => {
+        let accumulated = '';
+        for await (const chunk of session.promptStreaming(input, { signal })) {
+          accumulated += chunk;
+          text.set(accumulated);
+        }
+        return accumulated;
+      },
+      { resetText: true },
+    );
   }
 
-  async function promptStructured<T>(input: string, responseConstraint: object): Promise<T> {
-    error.set(null);
-    isGenerating.set(true);
-    activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
-
-    try {
-      const session = await ensureSession();
-      return await session.promptStructured<T>(input, responseConstraint, {
-        signal: controller.signal,
-      });
-    } catch (err) {
-      error.set(err);
-      throw err;
-    } finally {
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-      isGenerating.set(false);
-    }
+  function promptStructured<T>(input: string, responseConstraint: object): Promise<T> {
+    return runGeneration((session, signal) =>
+      session.promptStructured<T>(input, responseConstraint, { signal }),
+    );
   }
 
   // Probe availability passively without creating a session (preserves user-gesture gate).
