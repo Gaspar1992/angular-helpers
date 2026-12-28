@@ -23,7 +23,7 @@ Lives in `@angular-helpers/security/forms`. Five static factory validators bridg
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 
-form = new FormGroup({
+const form = new FormGroup({
   password: new FormControl('', [
     Validators.required,
     SecurityValidators.strongPassword({ minScore: 3 }),
@@ -49,9 +49,9 @@ import {
   safeUrl,
 } from '@angular-helpers/security/signal-forms';
 
-model = signal({ email: '', password: '', bio: '', homepage: '' });
+const model = signal({ email: '', password: '', bio: '', homepage: '' });
 
-f = form(this.model, (p) => {
+const f = form(model, (p) => {
   required(p.email);
   required(p.password);
   strongPassword(p.password, { minScore: 3 });
@@ -65,7 +65,7 @@ The sync rules mirror the Reactive Forms set. The async `hibpPassword` is the re
 
 ### 3. Shared core for guaranteed parity
 
-Both paradigms delegate to a new internal module `packages/security/src/internal/validators-core.ts`. Pure TypeScript, zero DI, no Angular imports:
+Both paradigms delegate to a new internal module `libs/security/src/internal/validators-core.ts`. Pure TypeScript, zero DI, no Angular imports:
 
 ```typescript
 export function assessPasswordStrength(password: string): PasswordAssessment { ... }
@@ -96,10 +96,7 @@ Double-submit cookie pattern, functional API (Angular's built-in `HttpClientXsrf
 
 ```typescript
 bootstrapApplication(App, {
-  providers: [
-    provideSecurity({ enableCsrf: true }),
-    provideHttpClient(withInterceptors([withCsrfHeader()])),
-  ],
+  providers: [provideSecurity(withCsrf()), provideHttpClient(withInterceptors([withCsrfHeader()]))],
 });
 
 // On login

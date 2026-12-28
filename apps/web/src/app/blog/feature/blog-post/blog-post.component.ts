@@ -33,6 +33,7 @@ import { resolveRelatedPackage } from '../../utils/resolve-related-package';
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 const AUTHOR_NAME = 'Gaspar Rodriguez';
 const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
+const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
 @Component({
   selector: 'app-blog-post',
@@ -130,6 +131,28 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                   />
                 </div>
               </header>
+
+              @if (isHistoricalPost()) {
+                <div
+                  role="note"
+                  aria-label="Historical release notice"
+                  data-testid="historical-post-banner"
+                  class="mb-6 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3.5 text-sm text-base-content"
+                >
+                  <p class="m-0 leading-relaxed">
+                    <strong class="font-bold">Historical release article:</strong>
+                    This post was published on {{ d.meta.publishedAt }} and covers an earlier
+                    release of Angular Helpers. Some APIs or paths may have evolved — see the
+                    <a
+                      [routerLink]="relatedPackage()?.docsLink ?? '/docs'"
+                      class="font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                    >
+                      current {{ relatedPackage()?.title ?? 'Angular Helpers' }} documentation
+                    </a>
+                    for the latest guidance.
+                  </p>
+                </div>
+              }
 
               @if (relatedPackage(); as pkg) {
                 <section
@@ -561,6 +584,11 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly isHistoricalPost = computed(() => {
+    const publishedAt = this.data()?.meta.publishedAt;
+    return Boolean(publishedAt && publishedAt < HISTORICAL_POST_CUTOFF);
+  });
 
   readonly notFoundPath = computed(() => {
     const res = this.resolution();

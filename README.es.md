@@ -5,6 +5,7 @@
 🇪🇸 Español | 🇺🇸 [English](README.md)
 
 [![CI](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaspar1992/angular-helpers/actions/workflows/ci.yml)
+[![Hub en Español](https://img.shields.io/badge/espa%C3%B1ol-hub%20%2Fes-0EA5E9)](https://gaspar1992.github.io/angular-helpers/es)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://gaspar1992.github.io/angular-helpers/docs)
 [![Demos](https://img.shields.io/badge/demos-interactive-violet)](https://gaspar1992.github.io/angular-helpers/demo)
 [![Blog](https://img.shields.io/badge/blog-articles-indigo)](https://gaspar1992.github.io/angular-helpers/blog)
@@ -121,6 +122,7 @@ angular-helpers/
 
 ## Documentación, Blog y Comunidad
 
+- 🇪🇸 **[Hub en español (`/es`)](https://gaspar1992.github.io/angular-helpers/es)** — Resumen interactivo en español de los 9 paquetes, compatibilidad Angular 20–22 y comandos `ng add`.
 - 📚 **[Índice de documentación interna](docs/README.md)** — Arquitectura SSR/SSG, despliegue de workers y guías.
 - 📝 **[Changelog](CHANGELOG.md)** — Historial de lanzamientos `22.x` y modernización DX/UX.
 - 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** y **[Feed RSS](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22.
