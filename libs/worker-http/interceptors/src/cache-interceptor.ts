@@ -1,3 +1,4 @@
+import { buildCanonicalRequestUrl } from './canonical-request-url';
 import type {
   CacheConfig,
   SerializableResponse,
@@ -14,6 +15,7 @@ interface CacheEntry {
  *
  * Caches GET responses by default (configurable). Evicts oldest entry
  * when `maxEntries` is reached (insertion-order eviction).
+ * Deduplicates concurrent identical in-flight requests by default.
  * Each factory call creates an independent cache instance.
  *
  * @example
@@ -27,8 +29,10 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
   const ttl = config?.ttl ?? 60_000;
   const maxEntries = config?.maxEntries ?? 100;
   const methods = config?.methods ?? ['GET'];
+  const deduplicate = config?.deduplicate ?? true;
 
   const cache = new Map<string, CacheEntry>();
+  const inFlight = new Map<string, Promise<SerializableResponse>>();
 
   return async (req, next) => {
     if (!methods.includes(req.method.toUpperCase())) {
@@ -65,7 +69,10 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
         }
       }
     }
-    const cacheKey = `${req.method.toUpperCase()}:${req.url}${bodyKey}`;
+
+    const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
+    const responseType = req.responseType ?? 'json';
+    const cacheKey = `${req.method.toUpperCase()}:${responseType}:${canonicalUrl}${bodyKey}`;
     const now = Date.now();
 
     const cached = cache.get(cacheKey);
@@ -77,17 +84,44 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       cache.delete(cacheKey);
     }
 
-    const response = await next(req);
-
-    if (cache.size >= maxEntries) {
-      const firstKey = cache.keys().next().value;
-      if (firstKey !== undefined) {
-        cache.delete(firstKey);
+    const storeIfCacheable = (response: SerializableResponse): SerializableResponse => {
+      if (response.ok !== false && response.status >= 200 && response.status < 300) {
+        if (cache.size >= maxEntries && !cache.has(cacheKey)) {
+          const firstKey = cache.keys().next().value;
+          if (firstKey !== undefined) {
+            cache.delete(firstKey);
+          }
+        }
+        cache.set(cacheKey, { response, expiresAt: now + effectiveTtl });
       }
+      return response;
+    };
+
+    const shouldDeduplicate = deduplicate && !req.reportProgress;
+    if (!shouldDeduplicate) {
+      const response = await next(req);
+      return storeIfCacheable(response);
     }
 
-    cache.set(cacheKey, { response, expiresAt: now + effectiveTtl });
+    const existingInFlight = inFlight.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
 
-    return response;
+    let requestPromise: Promise<SerializableResponse>;
+    try {
+      requestPromise = next(req).then((response) => storeIfCacheable(response));
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    const trackedPromise = requestPromise.finally(() => {
+      if (inFlight.get(cacheKey) === trackedPromise) {
+        inFlight.delete(cacheKey);
+      }
+    });
+
+    inFlight.set(cacheKey, trackedPromise);
+    return trackedPromise;
   };
 }

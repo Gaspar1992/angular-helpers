@@ -75,9 +75,53 @@ export interface AnyAiToolDescriptor {
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
+/** Message role supported by W3C Prompt API `initialPrompts` and `append()`. */
+export type AiPromptRole = 'system' | 'user' | 'assistant';
+
+/** Conversation message entry aligned with the W3C Prompt API explainer. */
+export interface AiPromptMessage {
+  readonly role: AiPromptRole;
+  readonly content: string;
+  readonly prefix?: boolean;
+}
+
+/** Input accepted by `measureContextUsage()` and `append()`. */
+export type AiPromptInput = string | AiPromptMessage | readonly AiPromptMessage[];
+
+/** Modality type supported by `expectedInputs` and `expectedOutputs`. */
+export type AiModalityType = 'text' | 'image' | 'audio';
+
+/** Expected input or output modality descriptor aligned with the W3C Prompt API. */
+export interface AiExpectedModality {
+  readonly type: AiModalityType;
+  readonly languages?: readonly string[];
+}
+
+/** Sampling configuration aligned with the W3C Prompt API explainer. */
+export type AiSamplingMode =
+  | 'default'
+  | 'greedy'
+  | {
+      readonly mode?: 'default' | 'greedy' | 'top-k' | 'top-p';
+      readonly topK?: number;
+      readonly topP?: number;
+      readonly temperature?: number;
+    };
+
+/** Optional capability query options passed to `AiProvider.availability()`. */
+export interface AiAvailabilityOptions {
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
+}
+
 /** Options for creating an `AiSession`. */
 export interface AiSessionOptions {
   readonly systemPrompt?: string;
+  readonly initialPrompts?: readonly AiPromptMessage[];
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
   readonly signal?: AbortSignal;
 }
@@ -87,8 +131,20 @@ export interface AiPromptOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * Recursively makes all properties of an object type optional.
+ * Used for progressive partial updates while streaming structured JSON outputs.
+ */
+export type DeepPartial<T> = T extends readonly (infer U)[]
+  ? DeepPartial<U>[]
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T;
+
 /** Active inference session backed by a built-in or fallback provider. */
 export interface AiSession {
+  readonly contextUsage?: number;
+  readonly contextWindow?: number;
   prompt(input: string, options?: AiPromptOptions): Promise<string>;
   promptStreaming(input: string, options?: AiPromptOptions): AsyncIterable<string>;
   promptStructured<T>(
@@ -96,13 +152,22 @@ export interface AiSession {
     responseConstraint: object,
     options?: AiPromptOptions,
   ): Promise<T>;
+  measureContextUsage?(input: AiPromptInput, options?: AiPromptOptions): Promise<number>;
+  append?(input: AiPromptInput, options?: AiPromptOptions): Promise<void>;
+  onContextOverflow?(listener: () => void): () => void;
+  clone?(options?: AiPromptOptions): Promise<AiSession>;
+  promptStructuredStreaming?<T>(
+    input: string,
+    responseConstraint: object,
+    options?: AiPromptOptions,
+  ): AsyncIterable<DeepPartial<T>>;
   destroy(): void;
 }
 
 /** Provider contract implemented by the built-in Prompt API adapter and custom fallbacks. */
 export interface AiProvider {
   readonly kind: Exclude<AiProviderKind, 'none'>;
-  availability(): Promise<AiAvailability>;
+  availability(options?: AiAvailabilityOptions): Promise<AiAvailability>;
   createSession(
     options: AiSessionOptions,
     onDownloadProgress?: (percent: number) => void,
@@ -112,6 +177,10 @@ export interface AiProvider {
 /** Options for `injectLanguageModel()`. */
 export interface LanguageModelOptions {
   readonly systemPrompt?: string;
+  readonly initialPrompts?: readonly AiPromptMessage[];
+  readonly samplingMode?: AiSamplingMode;
+  readonly expectedInputs?: readonly AiExpectedModality[];
+  readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
 }
 
@@ -123,10 +192,80 @@ export interface LanguageModelHandle {
   readonly isGenerating: Signal<boolean>;
   readonly text: Signal<string>;
   readonly error: Signal<unknown>;
+  readonly contextUsage: Signal<number | null>;
+  readonly contextWindow: Signal<number | null>;
+  readonly contextOverflow: Signal<boolean>;
   prepare(): Promise<void>;
   prompt(input: string): Promise<string>;
   promptStreaming(input: string): Promise<string>;
-  promptStructured<T>(input: string, responseConstraint: object): Promise<T>;
+  promptStructured<T = never, const Schema extends object = object>(
+    input: string,
+    responseConstraint: Schema,
+  ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T>;
+  measureContextUsage(input: AiPromptInput): Promise<number | null>;
+  append(input: AiPromptInput): Promise<void>;
   abort(): void;
+  reset(): void;
+  clone(): Promise<LanguageModelHandle>;
+  destroy(): void;
+}
+
+/** Role of a message in an `injectChat()` conversation. */
+export type AiChatRole = 'user' | 'assistant' | 'system';
+
+/** Lifecycle status of an `injectChat()` conversation. */
+export type AiChatStatus = 'ready' | 'submitted' | 'streaming' | 'error';
+
+/** Single message entry tracked by `injectChat()`. */
+export interface AiChatMessage {
+  readonly id: string;
+  readonly role: AiChatRole;
+  readonly content: string;
+  readonly createdAt: Date;
+}
+
+/** Options for `injectChat()`. */
+export interface AiChatOptions extends LanguageModelOptions {
+  readonly initialMessages?: readonly AiChatMessage[];
+  readonly generateId?: () => string;
+}
+
+/** Signal-first handle returned by `injectChat()`. */
+export interface AiChatHandle {
+  readonly messages: Signal<readonly AiChatMessage[]>;
+  readonly status: Signal<AiChatStatus>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  prepare(): Promise<void>;
+  sendMessage(content: string): Promise<AiChatMessage | null>;
+  regenerate(): Promise<AiChatMessage | null>;
+  stop(): void;
+  clear(): void;
+  destroy(): void;
+}
+
+/** Lifecycle status of an `injectStructuredObject()` handle. */
+export type AiStructuredObjectStatus = 'ready' | 'submitted' | 'streaming' | 'error';
+
+/** Options for `injectStructuredObject()`. */
+export interface AiStructuredObjectOptions<Schema extends object> extends LanguageModelOptions {
+  readonly schema: Schema;
+}
+
+/** Signal-first handle returned by `injectStructuredObject()`. */
+export interface AiStructuredObjectHandle<T> {
+  readonly object: Signal<DeepPartial<T> | undefined>;
+  readonly isLoading: Signal<boolean>;
+  readonly status: Signal<AiStructuredObjectStatus>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  prepare(): Promise<void>;
+  submit(input: string): Promise<T | undefined>;
+  stop(): void;
+  clear(): void;
   destroy(): void;
 }

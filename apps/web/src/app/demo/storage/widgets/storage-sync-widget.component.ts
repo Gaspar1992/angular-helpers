@@ -1,4 +1,4 @@
-import { afterNextRender, Component, inject, input, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { extractErrorMessage } from '../../shared/demo-async-action';
@@ -13,6 +13,16 @@ export interface StorageProfile {
 }
 
 const DEFAULT_AVATAR_COLOR = ['#', 'a855f7'].join('');
+
+function isStorageProfile(value: unknown): value is StorageProfile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'name' in value &&
+    'role' in value &&
+    'avatarColor' in value
+  );
+}
 
 export class StorageSyncState {
   readonly profileModel = signal<StorageProfile>({
@@ -30,27 +40,49 @@ export class StorageSyncState {
     role: 'Architect GDE',
     avatarColor: DEFAULT_AVATAR_COLOR,
   });
-  readonly saveStatus = signal<{ tone: 'success' | 'error'; message: string } | null>(null);
+  readonly saveStatus = signal<{
+    tone: 'success' | 'error';
+    title?: string;
+    message: string;
+  } | null>(null);
   readonly isSaving = signal(false);
+
+  private syncSubscription: (() => void) | null = null;
+  private destroyed = false;
 
   constructor(
     private readonly workerTransport: WorkerStorageTransport,
     private readonly notify?: (message: string) => void,
   ) {}
 
+  connectSync(): void {
+    if (this.destroyed || this.syncSubscription) return;
+
+    this.syncSubscription = this.workerTransport.onChange('user_profile', (newValue: unknown) => {
+      if (isStorageProfile(newValue)) {
+        this.activeProfile.set(newValue);
+        this.profileModel.set(newValue);
+        const syncMessage = `Profile for "${newValue.name}" synced in the background.`;
+        this.saveStatus.set({ tone: 'success', title: 'Profile Synced', message: syncMessage });
+        this.notify?.(syncMessage);
+      }
+    });
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    if (this.syncSubscription) {
+      this.syncSubscription();
+      this.syncSubscription = null;
+    }
+  }
+
   async loadInitialProfile(): Promise<void> {
     try {
       const data = await this.workerTransport.read('user_profile');
-      if (
-        data &&
-        typeof data === 'object' &&
-        'name' in data &&
-        'role' in data &&
-        'avatarColor' in data
-      ) {
-        const profile = data as StorageProfile;
-        this.activeProfile.set(profile);
-        this.profileModel.set(profile);
+      if (isStorageProfile(data)) {
+        this.activeProfile.set(data);
+        this.profileModel.set(data);
       } else {
         const defaultProfile: StorageProfile = {
           name: 'Gaston',
@@ -164,7 +196,9 @@ export class StorageSyncState {
           @if (current().saveStatus(); as status) {
             <app-demo-status-banner
               [tone]="status.tone"
-              [title]="status.tone === 'success' ? 'Profile Saved' : 'Sync Save Error'"
+              [title]="
+                status.title ?? (status.tone === 'success' ? 'Profile Saved' : 'Sync Save Error')
+              "
               [message]="status.message"
               [dismissible]="true"
               [retryLabel]="status.tone === 'error' ? 'Retry' : ''"
@@ -183,6 +217,41 @@ export class StorageSyncState {
             💾 Save in Worker
           </button>
         </form>
+
+        @if (showInlinePreview()) {
+          <div
+            class="border-t border-border-subtle mt-5 pt-4 flex items-center justify-between gap-3"
+            data-testid="sync-inline-preview"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <!-- design-token-allow: text-white (dynamic avatar background) -->
+              <div
+                class="w-10 h-10 rounded-xl border border-base-content/10 shadow flex items-center justify-center text-sm font-black text-white shrink-0"
+                [style.background-color]="current().activeProfile().avatarColor"
+              >
+                {{
+                  current().activeProfile().name
+                    ? current().activeProfile().name.charAt(0).toUpperCase()
+                    : '?'
+                }}
+              </div>
+              <div class="min-w-0">
+                <p class="m-0 text-sm font-black tracking-tight text-base-content truncate">
+                  {{ current().activeProfile().name || 'Guest' }}
+                </p>
+                <p class="m-0 text-[11px] font-bold uppercase tracking-wider text-primary truncate">
+                  {{ current().activeProfile().role || 'No Role Defined' }}
+                </p>
+              </div>
+            </div>
+            <div
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-base-content/5 border border-base-content/10 text-[10px] font-black uppercase tracking-wider text-text-muted shrink-0"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true"></span>
+              <span>Synced</span>
+            </div>
+          </div>
+        }
       </div>
     </app-demo-card>
   `,
@@ -190,13 +259,20 @@ export class StorageSyncState {
 export class StorageSyncWidgetComponent {
   protected readonly demo = STORAGE_SNIPPETS.sync;
   private readonly workerTransport = inject(WorkerStorageTransport);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly state = input<StorageSyncState | undefined>(undefined);
+  readonly showInlinePreview = input<boolean>(true);
   private readonly fallbackState = new StorageSyncState(this.workerTransport);
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.fallbackState.destroy();
+    });
+
     afterNextRender(() => {
       if (!this.state()) {
+        this.fallbackState.connectSync();
         void this.fallbackState.loadInitialProfile();
       }
     });

@@ -1,11 +1,15 @@
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 import { LocalStorageTransport, WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { StorageDemoComponent } from './storage-demo.component';
+import * as fpsTrackerModule from './storage-fps-tracker';
 import {
   STORAGE_DEMO_CRYPTO_OPTIONS,
+  StorageCryptoWidgetComponent,
   type StorageCryptoState,
 } from './widgets/storage-crypto-widget.component';
 import {
@@ -13,8 +17,21 @@ import {
   type StorageSyncState,
 } from './widgets/storage-sync-widget.component';
 import type { StorageBenchmarkState } from './widgets/storage-benchmark-widget.component';
-import type { StorageEntitiesState } from './widgets/storage-entities-widget.component';
+import {
+  StorageEntitiesWidgetComponent,
+  type StorageEntitiesState,
+} from './widgets/storage-entities-widget.component';
 import type { StorageToonState } from './widgets/storage-toon-widget.component';
+
+vi.mock('@angular-helpers/storage/entity-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/storage/entity-store')>();
+  return {
+    ...actual,
+    injectEntityStore: vi.fn((...args: Parameters<typeof actual.injectEntityStore>) =>
+      actual.injectEntityStore(...args),
+    ),
+  };
+});
 
 function createFakeIndexedDb() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
@@ -846,6 +863,82 @@ describe('StorageDemoComponent', () => {
     expect(el.querySelectorAll('.animate-pulse').length).toBe(0);
   });
 
+  it('pairs active glow indicator dots with matching text-* color classes and omits glow on idle latency dot', async () => {
+    globalThis.BroadcastChannel = class MockBroadcastChannel {
+      close(): void {
+        // no-op
+      }
+    } as unknown as typeof BroadcastChannel;
+
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+      cryptoState: StorageCryptoState;
+    };
+
+    const telemetryStrip = el.querySelector('[data-testid="storage-telemetry-strip"]')!;
+    const telemetryDots = telemetryStrip.querySelectorAll<HTMLElement>('span.rounded-full');
+    expect(telemetryDots.length).toBe(3);
+
+    const [fluencyDot, latencyDot, syncDot] = Array.from(telemetryDots);
+
+    // 1. UI Thread Fluency dot: green background + matching green glow
+    expect(fluencyDot.classList.contains('bg-success')).toBe(true);
+    expect(fluencyDot.classList.contains('text-success')).toBe(true);
+    expect(fluencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+
+    // 2. Worker RPC Latency dot: idle state is flat without glow
+    expect(latencyDot.classList.contains('w-2')).toBe(true);
+    expect(latencyDot.classList.contains('bg-base-content/25')).toBe(true);
+    expect(latencyDot.classList.contains('bg-primary')).toBe(false);
+    expect(latencyDot.classList.contains('text-primary')).toBe(false);
+    expect(latencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(false);
+
+    // Active latency measurement adds primary color and glow
+    component.cryptoState.cryptoModel.set('Latency check');
+    await component.cryptoState.onEncrypt();
+    fixture.detectChanges();
+
+    expect(latencyDot.classList.contains('bg-primary')).toBe(true);
+    expect(latencyDot.classList.contains('text-primary')).toBe(true);
+    expect(latencyDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+    expect(latencyDot.classList.contains('bg-base-content/25')).toBe(false);
+
+    // 3. Multi-Tab Sync dot when BroadcastChannel is supported
+    expect(syncDot.classList.contains('bg-accent')).toBe(true);
+    expect(syncDot.classList.contains('text-accent')).toBe(true);
+    expect(syncDot.classList.contains('bg-warning')).toBe(false);
+    expect(syncDot.classList.contains('text-warning')).toBe(false);
+    expect(syncDot.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+
+    // 4. Reactive Entity Map badge dot on Sync tab
+    component.setTab('sync');
+    fixture.detectChanges();
+    const profileDot = el.querySelector<HTMLElement>(
+      '#storage-panel-sync span.rounded-full.bg-accent',
+    );
+    expect(profileDot).toBeTruthy();
+    expect(profileDot?.classList.contains('text-accent')).toBe(true);
+    expect(profileDot?.classList.contains('shadow-[0_0_10px_currentColor]')).toBe(true);
+
+    fixture.destroy();
+  });
+
+  it('pairs the Multi-Tab Sync indicator dot with warning background and text color when BroadcastChannel is unsupported', () => {
+    delete (globalThis as Record<string, unknown>)['BroadcastChannel'];
+    const { fixture } = setup();
+    const syncDot = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="multi-tab-sync-card"] span.rounded-full',
+    );
+    expect(syncDot?.classList.contains('bg-warning')).toBe(true);
+    expect(syncDot?.classList.contains('text-warning')).toBe(true);
+    expect(syncDot?.classList.contains('bg-accent')).toBe(false);
+    expect(syncDot?.classList.contains('text-accent')).toBe(false);
+    expect(syncDot?.classList.contains('shadow-[0_0_8px_currentColor]')).toBe(true);
+    fixture.destroy();
+  });
+
   it('renders a single-row telemetry strip and avoids nested .demo-card wrappers across all tabs', () => {
     const { fixture } = setup();
     const el = fixture.nativeElement as HTMLElement;
@@ -1068,40 +1161,44 @@ describe('StorageDemoComponent', () => {
         });
       };
 
-      // Overflow at scroll start -> only right cue visible
+      // Overflow at scroll start -> both external buttons render, left disabled, right enabled
       setMetrics(360, 780, 0);
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-      const rightCue = el.querySelector('[data-testid="tab-scroll-cue-right"]');
-      expect(rightCue).toBeTruthy();
-      expect(rightCue?.getAttribute('aria-hidden')).toBe('true');
+      const leftBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
+      const rightBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]');
+      expect(leftBtn).toBeTruthy();
+      expect(rightBtn).toBeTruthy();
+      expect(tablist!.contains(leftBtn!)).toBe(false);
+      expect(tablist!.contains(rightBtn!)).toBe(false);
+      expect(leftBtn?.disabled).toBe(true);
+      expect(rightBtn?.disabled).toBe(false);
 
-      // Mid-scroll -> both cues visible
+      // Mid-scroll -> both buttons enabled
       tablist!.scrollLeft = 180;
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeTruthy();
+      expect(leftBtn?.disabled).toBe(false);
+      expect(rightBtn?.disabled).toBe(false);
 
-      // End of scroll -> only left cue visible
+      // End of scroll -> left enabled, right disabled
       tablist!.scrollLeft = 419.5;
       tablist!.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeTruthy();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+      expect(leftBtn?.disabled).toBe(false);
+      expect(rightBtn?.disabled).toBe(true);
 
-      // Resize to desktop where all tabs fit -> ResizeObserver hides both cues
+      // Resize to desktop where all tabs fit -> ResizeObserver hides both scroll buttons
       expect(observers.length).toBeGreaterThan(0);
       setMetrics(900, 780, 0);
       observers[0].callback([], {} as ResizeObserver);
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="tab-scroll-cue-left"]')).toBeNull();
-      expect(el.querySelector('[data-testid="tab-scroll-cue-right"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
+      expect(el.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
 
       // Clicking a tab scrolls it smoothly into view
       const entitiesTab = el.querySelector<HTMLButtonElement>('#storage-tab-entities');
@@ -1121,5 +1218,209 @@ describe('StorageDemoComponent', () => {
         globalThis.ResizeObserver = originalResizeObserver;
       }
     }
+  });
+
+  it('subscribes to cross-tab user_profile updates, renders inline preview, and cleans up on destroy in standalone StorageSyncWidgetComponent', async () => {
+    let onChangeCallback: ((val: unknown) => void) | null = null;
+    const unsubscribe = vi.fn();
+    const onChange = vi.fn((_key: string, cb: (val: unknown) => void) => {
+      onChangeCallback = cb;
+      return unsubscribe;
+    });
+
+    TestBed.overrideProvider(WorkerStorageTransport, {
+      useValue: {
+        write: vi.fn().mockResolvedValue(undefined),
+        read: vi.fn().mockResolvedValue({
+          name: 'Ada',
+          role: 'Mathematician',
+          avatarColor: '#10b981',
+        }),
+        onChange,
+      },
+    });
+
+    const fixture = TestBed.createComponent(StorageSyncWidgetComponent);
+    fixture.detectChanges();
+    await flushAsync();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('user_profile', expect.any(Function));
+
+    const preview = el.querySelector('[data-testid="sync-inline-preview"]');
+    expect(preview).toBeTruthy();
+    expect(preview?.textContent).toContain('Ada');
+    expect(preview?.textContent).toContain('Mathematician');
+
+    // Simulate cross-tab save from another tab
+    onChangeCallback?.({
+      name: 'Grace',
+      role: 'Rear Admiral',
+      avatarColor: '#3b82f6',
+    });
+    fixture.detectChanges();
+
+    expect(preview?.textContent).toContain('Grace');
+    expect(preview?.textContent).toContain('Rear Admiral');
+    expect((el.querySelector('#profile-name') as HTMLInputElement)?.value).toBe('Grace');
+    expect((el.querySelector('#profile-role') as HTMLInputElement)?.value).toBe('Rear Admiral');
+    const banner = el.querySelector('[data-testid="sync-status-banner"]');
+    expect(banner?.textContent).toContain('Profile for "Grace" synced in the background.');
+
+    // Hiding inline preview via input
+    fixture.componentRef.setInput('showInlinePreview', false);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="sync-inline-preview"]')).toBeNull();
+
+    // Unsubscribes on destroy
+    fixture.destroy();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers only one user_profile onChange listener and hides inline sync preview in StorageDemoComponent', () => {
+    const { fixture: demoFixture, workerTransport: transport } = setup();
+    const el = demoFixture.nativeElement as HTMLElement;
+    const component = demoFixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
+
+    component.setTab('sync');
+    demoFixture.detectChanges();
+
+    const userProfileCalls = transport.onChange.mock.calls.filter(
+      (call) => call[0] === 'user_profile',
+    );
+    expect(userProfileCalls).toHaveLength(1);
+    expect(el.querySelector('[data-testid="sync-inline-preview"]')).toBeNull();
+    expect(el.textContent).toContain('Reactive Entity Map');
+
+    demoFixture.destroy();
+  });
+
+  it('runs a live requestAnimationFrame FPS tracker in standalone StorageCryptoWidgetComponent and stops on destroy', () => {
+    const rafCallbacks = new Map<number, FrameRequestCallback>();
+    let nextHandle = 1;
+    let nowMs = 1000;
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      const handle = nextHandle++;
+      rafCallbacks.set(handle, cb);
+      return handle;
+    });
+    const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((handle) => {
+      rafCallbacks.delete(handle);
+    });
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const startTrackerSpy = vi.spyOn(fpsTrackerModule, 'startFpsTracker');
+
+    TestBed.overrideProvider(WorkerStorageTransport, {
+      useValue: {
+        write: vi.fn().mockResolvedValue(undefined),
+        read: vi.fn().mockResolvedValue(null),
+        onChange: vi.fn(() => () => undefined),
+      },
+    });
+
+    const fixture = TestBed.createComponent(StorageCryptoWidgetComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.fps()).toBeUndefined();
+    expect(startTrackerSpy).toHaveBeenCalledTimes(1);
+    expect(rafSpy).toHaveBeenCalled();
+
+    // Simulate 30 frames over 1000ms -> 30 FPS
+    for (let i = 1; i <= 30; i++) {
+      nowMs = 1000 + Math.round((i * 1000) / 30);
+      const pending = Array.from(rafCallbacks.entries());
+      rafCallbacks.clear();
+      for (const [, cb] of pending) {
+        cb(nowMs);
+      }
+    }
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="crypto-fps-readout"]')?.textContent).toContain('30 FPS');
+
+    fixture.destroy();
+    expect(cafSpy).toHaveBeenCalled();
+  });
+
+  it('uses provided [fps] input without starting a local RAF loop and skips RAF on server platform', () => {
+    const startTrackerSpy = vi.spyOn(fpsTrackerModule, 'startFpsTracker');
+
+    TestBed.overrideProvider(WorkerStorageTransport, {
+      useValue: {
+        write: vi.fn().mockResolvedValue(undefined),
+        read: vi.fn().mockResolvedValue(null),
+        onChange: vi.fn(() => () => undefined),
+      },
+    });
+
+    // Provided [fps] input skips local RAF loop
+    const browserFixture = TestBed.createComponent(StorageCryptoWidgetComponent);
+    browserFixture.componentRef.setInput('fps', 48);
+    browserFixture.detectChanges();
+
+    expect(startTrackerSpy).not.toHaveBeenCalled();
+    expect(
+      (browserFixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="crypto-fps-readout"]',
+      )?.textContent,
+    ).toContain('48 FPS');
+    browserFixture.destroy();
+
+    // Server platform skips RAF loop even when [fps] is undefined
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: PLATFORM_ID, useValue: 'server' },
+        {
+          provide: WorkerStorageTransport,
+          useValue: {
+            write: vi.fn().mockResolvedValue(undefined),
+            read: vi.fn().mockResolvedValue(null),
+            onChange: vi.fn(() => () => undefined),
+          },
+        },
+      ],
+    });
+    const serverFixture = TestBed.createComponent(StorageCryptoWidgetComponent);
+    serverFixture.detectChanges();
+    expect(startTrackerSpy).not.toHaveBeenCalled();
+    serverFixture.destroy();
+  });
+
+  it('invokes injectEntityStore for tasks_list once on /demo/storage and lazily in standalone StorageEntitiesWidgetComponent', () => {
+    const entityStoreSpy = vi.mocked(injectEntityStore);
+    entityStoreSpy.mockClear();
+
+    const { fixture } = setup();
+    const component = fixture.componentInstance as unknown as {
+      setTab(tab: 'crypto' | 'sync' | 'toon' | 'benchmark' | 'entities'): void;
+    };
+
+    component.setTab('entities');
+    fixture.detectChanges();
+
+    const demoTasksCalls = entityStoreSpy.mock.calls.filter(
+      (call) => (call[0] as { persistKey?: string } | undefined)?.persistKey === 'tasks_list',
+    );
+    expect(demoTasksCalls).toHaveLength(1);
+    fixture.destroy();
+
+    // Standalone widget without [state] lazily creates a single tasks_list store
+    entityStoreSpy.mockClear();
+    const standaloneFixture = TestBed.createComponent(StorageEntitiesWidgetComponent);
+    standaloneFixture.detectChanges();
+
+    const standaloneTasksCalls = entityStoreSpy.mock.calls.filter(
+      (call) => (call[0] as { persistKey?: string } | undefined)?.persistKey === 'tasks_list',
+    );
+    expect(standaloneTasksCalls).toHaveLength(1);
+    expect((standaloneFixture.nativeElement as HTMLElement).textContent).toContain('Live Entities');
+    standaloneFixture.destroy();
   });
 });

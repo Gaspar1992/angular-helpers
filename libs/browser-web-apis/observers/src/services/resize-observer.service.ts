@@ -1,5 +1,5 @@
 import { inject, Injectable, NgZone } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
 
@@ -37,7 +37,7 @@ export class ResizeObserverService extends BrowserApiBaseService {
     options: ResizeObserverOptions = {},
   ): Observable<ResizeObserverEntry[]> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('ResizeObserver API not supported')));
+      return throwError(() => new Error('ResizeObserver API not supported'));
     }
     return isolateObservableInZone(resizeObserverEntriesStream(element, options), this.ngZone);
   }
@@ -45,7 +45,7 @@ export class ResizeObserverService extends BrowserApiBaseService {
   /** Observes an element and emits its updated width and height as an ElementSize object. */
   observeSize(element: Element, options: ResizeObserverOptions = {}): Observable<ElementSize> {
     if (!this.isSupported()) {
-      return new Observable((o) => o.error(new Error('ResizeObserver API not supported')));
+      return throwError(() => new Error('ResizeObserver API not supported'));
     }
     return isolateObservableInZone(resizeObserverStream(element, options), this.ngZone);
   }

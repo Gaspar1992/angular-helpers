@@ -232,4 +232,151 @@ describe('resize-observer.utils', () => {
 
     sub.unsubscribe();
   });
+
+  it('replays the latest cached entries asynchronously to late subscribers on an already-observed element', async () => {
+    const el = document.createElement('div');
+    const firstWidths: number[] = [];
+    const lateWidths: number[] = [];
+    const lateEntriesEmitted: ResizeObserverEntry[][] = [];
+
+    const subA = resizeObserverStream(el).subscribe((s) => firstWidths.push(s.width));
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+
+    const firstEntries = [
+      { target: el, contentRect: { width: 240, height: 120 } as DOMRectReadOnly },
+    ] as ResizeObserverEntry[];
+    observerCallback(firstEntries);
+    expect(firstWidths).toEqual([240]);
+
+    const subB = resizeObserverStream(el).subscribe((s) => lateWidths.push(s.width));
+    const subC = resizeObserverEntriesStream(el, { box: 'content-box' }).subscribe((entries) =>
+      lateEntriesEmitted.push(entries),
+    );
+
+    // Pooled target should not call observe() again and replay should be asynchronous
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+    expect(lateWidths).toEqual([]);
+    expect(lateEntriesEmitted).toEqual([]);
+
+    await Promise.resolve();
+    expect(lateWidths).toEqual([240]);
+    expect(lateEntriesEmitted).toEqual([firstEntries]);
+
+    // Subsequent updates should reach all active subscribers
+    const secondEntries = [
+      { target: el, contentRect: { width: 320, height: 160 } as DOMRectReadOnly },
+    ] as ResizeObserverEntry[];
+    observerCallback(secondEntries);
+    expect(firstWidths).toEqual([240, 320]);
+    expect(lateWidths).toEqual([240, 320]);
+    expect(lateEntriesEmitted).toEqual([firstEntries, secondEntries]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+    subC.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledTimes(1);
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares a single observe() call when multiple subscribers join before the first callback', async () => {
+    const el = document.createElement('div');
+    const widthsA: number[] = [];
+    const widthsB: number[] = [];
+
+    const subA = resizeObserverStream(el).subscribe((s) => widthsA.push(s.width));
+    const subB = resizeObserverStream(el).subscribe((s) => widthsB.push(s.width));
+
+    expect(mockObserve).toHaveBeenCalledTimes(1);
+
+    await Promise.resolve();
+    expect(widthsA).toEqual([]);
+    expect(widthsB).toEqual([]);
+
+    observerCallback([{ target: el, contentRect: { width: 180, height: 90 } as DOMRectReadOnly }]);
+    expect(widthsA).toEqual([180]);
+    expect(widthsB).toEqual([180]);
+
+    subA.unsubscribe();
+    expect(mockUnobserve).not.toHaveBeenCalled();
+    subB.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledTimes(1);
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not emit cached entries if a late subscriber unsubscribes before the microtask runs', async () => {
+    const el = document.createElement('div');
+    const lateWidths: number[] = [];
+
+    const subA = resizeObserverStream(el).subscribe();
+    observerCallback([{ target: el, contentRect: { width: 200, height: 100 } as DOMRectReadOnly }]);
+
+    const subB = resizeObserverStream(el).subscribe((s) => lateWidths.push(s.width));
+    subB.unsubscribe();
+
+    await Promise.resolve();
+    expect(lateWidths).toEqual([]);
+
+    subA.unsubscribe();
+  });
+
+  it('skips stale cached replay if a live native callback fires before the queued microtask', async () => {
+    const el = document.createElement('div');
+    const lateWidths: number[] = [];
+
+    const subA = resizeObserverStream(el).subscribe();
+    observerCallback([{ target: el, contentRect: { width: 200, height: 100 } as DOMRectReadOnly }]);
+
+    const subB = resizeObserverStream(el).subscribe((s) => lateWidths.push(s.width));
+    observerCallback([{ target: el, contentRect: { width: 350, height: 100 } as DOMRectReadOnly }]);
+
+    await Promise.resolve();
+    expect(lateWidths).toEqual([350]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+  });
+
+  it('caches and replays untargeted entries for the single-target mock fallback', async () => {
+    const el = document.createElement('div');
+    const lateWidths: number[] = [];
+
+    const subA = resizeObserverStream(el).subscribe();
+    observerCallback([{ contentRect: { width: 150, height: 75 } as DOMRectReadOnly }]);
+
+    const subB = resizeObserverStream(el).subscribe((s) => lateWidths.push(s.width));
+    expect(lateWidths).toEqual([]);
+
+    await Promise.resolve();
+    expect(lateWidths).toEqual([150]);
+
+    subA.unsubscribe();
+    subB.unsubscribe();
+  });
+
+  it('clears cached target entries when the last subscriber for an element unsubscribes', async () => {
+    const el1 = document.createElement('div');
+    const el2 = document.createElement('div');
+    const reSubscribedWidths: number[] = [];
+
+    // Keep the pool alive with el2 while el1 is torn down and re-observed
+    const subKeepAlive = resizeObserverStream(el2).subscribe();
+    const sub1 = resizeObserverStream(el1).subscribe();
+    observerCallback([
+      { target: el1, contentRect: { width: 250, height: 100 } as DOMRectReadOnly },
+    ]);
+
+    sub1.unsubscribe();
+    expect(mockUnobserve).toHaveBeenCalledWith(el1);
+    expect(mockDisconnect).not.toHaveBeenCalled();
+
+    const sub2 = resizeObserverStream(el1).subscribe((s) => reSubscribedWidths.push(s.width));
+    expect(mockObserve).toHaveBeenCalledTimes(3);
+
+    await Promise.resolve();
+    expect(reSubscribedWidths).toEqual([]);
+
+    sub2.unsubscribe();
+    subKeepAlive.unsubscribe();
+    expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
 });

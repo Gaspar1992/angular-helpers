@@ -1,13 +1,45 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema",
+  "$schema": "http://json-schema.org/schema",
   "$id": "SchematicsAngularHelpersAiNgAdd",
   "title": "Angular Helpers AI ng-add Options Schema",
   "type": "object",
   "properties": {
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "features": {
+      "type": "array",
+      "description": "Tree-shakable AI feature functions to register with provideAi().",
+      "default": ["built-in-prompt", "tool-registry"],
+      "items": {
+        "type": "string",
+        "enum": ["built-in-prompt", "tool-registry"]
+      },
+      "x-prompt": {
+        "message": "Which tree-shakable AI features would you like to enable?",
+        "type": "list",
+        "multiselect": true,
+        "items": [
+          {
+            "value": "built-in-prompt",
+            "label": "withBuiltInPrompt() — Browser-native Chrome Prompt API (window.LanguageModel)"
+          },
+          {
+            "value": "tool-registry",
+            "label": "withToolRegistry() — DI-scoped AiToolRegistry for typed AI tools"
+          }
+        ]
+      }
+    },
     "skipInstall": {
       "type": "boolean",
-      "description": "Skip installing npm dependencies.",
+      "description": "Skip scheduling package installation.",
       "default": false
     }
-  }
+  },
+  "required": []
 }

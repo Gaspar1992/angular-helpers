@@ -1,4 +1,23 @@
+export type AiFeatureOption = 'built-in-prompt' | 'tool-registry';
+
+/**
+ * Options for the @angular-helpers/ai ng-add schematic.
+ */
 export interface Schema {
-  /** Skip running package manager install after modifying package.json. */
+  /**
+   * Name of the Angular project to target.
+   */
+  project?: string;
+
+  /**
+   * Tree-shakable AI features to configure in provideAi(...).
+   * @default ["built-in-prompt", "tool-registry"]
+   */
+  features?: AiFeatureOption[];
+
+  /**
+   * Skip scheduling package installation.
+   * @default false
+   */
   skipInstall?: boolean;
 }
