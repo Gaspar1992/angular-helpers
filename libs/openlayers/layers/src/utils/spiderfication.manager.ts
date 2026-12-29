@@ -15,7 +15,6 @@ export class SpiderficationManager {
     properties: { 'is-spider-layer': true },
   });
   private mapClickListenerRegistered = false;
-  private map: OLMap | null = null;
   private layerCache: Map<string, any>;
 
   constructor(layerCache: Map<string, any>) {
@@ -25,7 +24,6 @@ export class SpiderficationManager {
   register(map: OLMap) {
     if (this.mapClickListenerRegistered) return;
     this.mapClickListenerRegistered = true;
-    this.map = map;
     map.addLayer(this.spiderLayer);
 
     // Unspiderfy on map movement or zoom

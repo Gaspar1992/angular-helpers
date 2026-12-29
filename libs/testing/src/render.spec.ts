@@ -1,4 +1,15 @@
-import { Component, EventEmitter, Input, Output, input, output, signal } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  afterNextRender,
+  effect,
+  input,
+  output,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { render } from './render';
 import { vi } from 'vitest';
 
@@ -149,6 +160,138 @@ describe('render', () => {
     expect(result.component.data()).toBe(42);
     expect(result.component.subtitle()).toBe('rerendered-alias');
     expect(result.getByTestId('subtitle').textContent).toBe('rerendered-alias');
+  });
+
+  it('should preserve defaults for omitted inputs in template mode and allow rerender() to update them including undefined', async () => {
+    @Component({
+      selector: 'app-omitted-inputs',
+      template:
+        '<p data-testid="count">{{ count() }}</p><p data-testid="label">{{ label }}</p><p data-testid="alias">{{ subtitle() ?? "empty" }}</p><p data-testid="required">{{ requiredTitle() }}</p>',
+    })
+    class OmittedInputsComponent {
+      readonly count = input(7);
+      @Input() label: string | undefined = 'default-label';
+      readonly subtitle = input<string | undefined>('default-subtitle', { alias: 'subTitle' });
+      readonly requiredTitle = input.required<string>();
+    }
+
+    const result = await render(OmittedInputsComponent, {
+      template: '<app-omitted-inputs></app-omitted-inputs>',
+      inputs: { requiredTitle: 'must-have' },
+    });
+
+    expect(result.component.count()).toBe(7);
+    expect(result.component.label).toBe('default-label');
+    expect(result.component.subtitle()).toBe('default-subtitle');
+    expect(result.component.requiredTitle()).toBe('must-have');
+    expect(result.getByTestId('count').textContent).toBe('7');
+    expect(result.getByTestId('label').textContent).toBe('default-label');
+    expect(result.getByTestId('alias').textContent).toBe('default-subtitle');
+    expect(result.getByTestId('required').textContent).toBe('must-have');
+
+    await result.rerender({ count: 99, label: 'updated-label', subtitle: 'updated-subtitle' });
+
+    expect(result.component.count()).toBe(99);
+    expect(result.component.label).toBe('updated-label');
+    expect(result.component.subtitle()).toBe('updated-subtitle');
+    expect(result.getByTestId('count').textContent).toBe('99');
+    expect(result.getByTestId('label').textContent).toBe('updated-label');
+    expect(result.getByTestId('alias').textContent).toBe('updated-subtitle');
+
+    await result.rerender({ label: undefined, subtitle: undefined });
+
+    expect(result.component.label).toBeUndefined();
+    expect(result.component.subtitle()).toBeUndefined();
+    expect(result.getByTestId('alias').textContent).toBe('empty');
+  });
+
+  it('should capture options.outputs emitted during ngOnInit, effect(), and afterNextRender() in direct templates without duplicate subscriptions', async () => {
+    @Component({
+      selector: 'app-startup-outputs',
+      template: '<p data-testid="ready">{{ label() }}</p>',
+    })
+    class StartupOutputsComponent implements OnInit {
+      readonly label = input('initial');
+      readonly lifecycle = output<string>();
+      @Output() legacyInit = new EventEmitter<string>();
+
+      constructor() {
+        effect(() => {
+          this.lifecycle.emit(`effect:${this.label()}`);
+        });
+
+        afterNextRender(() => {
+          this.lifecycle.emit('afterNextRender');
+        });
+      }
+
+      ngOnInit(): void {
+        this.lifecycle.emit('ngOnInit');
+        this.legacyInit.emit('legacy-ngOnInit');
+      }
+    }
+
+    const lifecycleSpy = vi.fn();
+    const legacySpy = vi.fn();
+
+    const result = await render(StartupOutputsComponent, {
+      template: '<app-startup-outputs />',
+      outputs: {
+        lifecycle: lifecycleSpy,
+        legacyInit: legacySpy,
+      },
+    });
+
+    expect(lifecycleSpy).toHaveBeenCalledWith('ngOnInit');
+    expect(lifecycleSpy).toHaveBeenCalledWith('effect:initial');
+    expect(lifecycleSpy).toHaveBeenCalledWith('afterNextRender');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(3);
+    expect(legacySpy).toHaveBeenCalledTimes(1);
+    expect(legacySpy).toHaveBeenCalledWith('legacy-ngOnInit');
+
+    // Verify no duplicate subscription fires on subsequent emissions
+    result.component.lifecycle.emit('manual');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(4);
+    expect(lifecycleSpy).toHaveBeenLastCalledWith('manual');
+  });
+
+  it('should capture startup options.outputs emitted inside @if host templates', async () => {
+    @Component({
+      selector: 'app-conditional-startup-outputs',
+      template: '<span>conditional</span>',
+    })
+    class ConditionalStartupOutputsComponent implements OnInit {
+      readonly lifecycle = output<string>();
+
+      constructor() {
+        effect(() => {
+          this.lifecycle.emit('effect');
+        });
+
+        afterNextRender(() => {
+          this.lifecycle.emit('afterNextRender');
+        });
+      }
+
+      ngOnInit(): void {
+        this.lifecycle.emit('ngOnInit');
+      }
+    }
+
+    const lifecycleSpy = vi.fn();
+
+    await render(ConditionalStartupOutputsComponent, {
+      template: '@if (show) { <app-conditional-startup-outputs /> }',
+      hostProperties: { show: true },
+      outputs: {
+        lifecycle: lifecycleSpy,
+      },
+    });
+
+    expect(lifecycleSpy).toHaveBeenCalledWith('ngOnInit');
+    expect(lifecycleSpy).toHaveBeenCalledWith('effect');
+    expect(lifecycleSpy).toHaveBeenCalledWith('afterNextRender');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(3);
   });
 
   it('should throw errors when elements are not found', async () => {
@@ -358,6 +501,359 @@ describe('render', () => {
       await expect(findByText('Will Never Appear', { timeout: 40, interval: 10 })).rejects.toThrow(
         /Unable to find element with text/,
       );
+    });
+  });
+
+  describe('componentProviders, importOverrides, and childComponentOverrides', () => {
+    it('overrides component-level providers via componentProviders on direct rendering path', async () => {
+      const { Injectable, InjectionToken, inject } = await import('@angular/core');
+      const { provideMockService } = await import('./mock-service');
+
+      const LABEL_TOKEN = new InjectionToken<string>('LABEL_TOKEN');
+
+      @Injectable()
+      class LocalCounterService {
+        getValue(): string {
+          return 'real-local';
+        }
+      }
+
+      @Injectable()
+      class FactoryDepService {
+        readonly prefix = 'dep';
+      }
+
+      @Injectable()
+      class FactoryTargetService {
+        getMessage(): string {
+          return 'real-factory';
+        }
+      }
+
+      @Injectable()
+      class ClassTargetService {
+        getKind(): string {
+          return 'real-class';
+        }
+      }
+
+      @Injectable()
+      class MockClassTargetService {
+        getKind(): string {
+          return 'mock-class';
+        }
+      }
+
+      @Injectable()
+      class DirectClassService {
+        getTag(): string {
+          return 'direct-type-provider';
+        }
+      }
+
+      @Component({
+        selector: 'app-provider-host',
+        providers: [
+          LocalCounterService,
+          FactoryDepService,
+          FactoryTargetService,
+          ClassTargetService,
+          { provide: LABEL_TOKEN, useValue: 'real-label' },
+        ],
+        template: `
+          <span data-testid="local">{{ local.getValue() }}</span>
+          <span data-testid="factory">{{ factoryTarget.getMessage() }}</span>
+          <span data-testid="class">{{ classTarget.getKind() }}</span>
+          <span data-testid="label">{{ label }}</span>
+          <span data-testid="direct">{{ direct?.getTag() ?? 'none' }}</span>
+          <ng-content />
+        `,
+      })
+      class ProviderHostComponent {
+        readonly local = inject(LocalCounterService);
+        readonly factoryTarget = inject(FactoryTargetService);
+        readonly classTarget = inject(ClassTargetService);
+        readonly label = inject(LABEL_TOKEN);
+        readonly direct = inject(DirectClassService, { optional: true });
+      }
+
+      const directResult = await render(ProviderHostComponent, {
+        componentProviders: [
+          [provideMockService(LocalCounterService, { getValue: () => 'mock-local' })],
+          {
+            provide: FactoryTargetService,
+            useFactory: (dep: FactoryDepService) => ({
+              getMessage: () => `${dep.prefix}-factory`,
+            }),
+            deps: [FactoryDepService],
+          },
+          { provide: ClassTargetService, useClass: MockClassTargetService },
+          { provide: LABEL_TOKEN, useValue: 'overridden-label', multi: false },
+          DirectClassService,
+        ],
+      });
+
+      expect(directResult.getByTestId('local').textContent).toBe('mock-local');
+      expect(directResult.getByTestId('factory').textContent).toBe('dep-factory');
+      expect(directResult.getByTestId('class').textContent).toBe('mock-class');
+      expect(directResult.getByTestId('label').textContent).toBe('overridden-label');
+      expect(directResult.getByTestId('direct').textContent).toBe('direct-type-provider');
+    });
+
+    it('overrides component-level providers via componentProviders on dynamic host template path', async () => {
+      const { Injectable, InjectionToken, inject } = await import('@angular/core');
+
+      const LABEL_TOKEN = new InjectionToken<string>('TEMPLATE_LABEL_TOKEN');
+
+      @Injectable()
+      class LocalCounterService {
+        getValue(): string {
+          return 'real-local';
+        }
+      }
+
+      @Component({
+        selector: 'app-provider-template-host',
+        providers: [LocalCounterService, { provide: LABEL_TOKEN, useValue: 'real-label' }],
+        template: `
+          <span data-testid="local">{{ local.getValue() }}</span>
+          <span data-testid="label">{{ label }}</span>
+          <ng-content />
+        `,
+      })
+      class ProviderTemplateHostComponent {
+        readonly local = inject(LocalCounterService);
+        readonly label = inject(LABEL_TOKEN);
+      }
+
+      const templateResult = await render(ProviderTemplateHostComponent, {
+        template: '<app-provider-template-host>Projected</app-provider-template-host>',
+        componentProviders: [
+          { provide: LocalCounterService, useValue: { getValue: () => 'template-mock-local' } },
+          { provide: LABEL_TOKEN, useValue: 'template-label' },
+        ],
+      });
+
+      expect(templateResult.getByTestId('local').textContent).toBe('template-mock-local');
+      expect(templateResult.getByTestId('label').textContent).toBe('template-label');
+      expect(templateResult.getByText('Projected')).toBeTruthy();
+    });
+
+    it('swaps standalone child components via importOverrides (including MockComponent) on direct path', async () => {
+      const { MockComponent } = await import('./mock-component');
+
+      @Component({
+        selector: 'app-heavy-child',
+        template: '<p data-testid="heavy">REAL HEAVY CHILD {{ title() }}</p>',
+      })
+      class HeavyChildComponent {
+        readonly title = input('');
+      }
+
+      @Component({
+        selector: 'app-secondary-child',
+        template: '<p data-testid="secondary">REAL SECONDARY</p>',
+      })
+      class SecondaryChildComponent {}
+
+      @Component({
+        selector: 'app-parent-with-children',
+        imports: [HeavyChildComponent, SecondaryChildComponent],
+        template: `
+          <div data-testid="parent-shell">
+            <app-heavy-child [title]="heading()">Fallback slot</app-heavy-child>
+            <app-secondary-child />
+            <ng-content />
+          </div>
+        `,
+      })
+      class ParentWithChildrenComponent {
+        readonly heading = input('Dashboard');
+      }
+
+      const MockHeavyChild = MockComponent({
+        selector: 'app-heavy-child',
+        inputs: ['title'],
+      });
+
+      const directResult = await render(ParentWithChildrenComponent, {
+        inputs: { heading: 'Overview' },
+        importOverrides: {
+          remove: [HeavyChildComponent],
+          add: [MockHeavyChild],
+        },
+      });
+
+      expect(directResult.queryByTestId('heavy')).toBeNull();
+      expect(directResult.getByText('Fallback slot')).toBeTruthy();
+      expect(directResult.getByTestId('secondary').textContent).toContain('REAL SECONDARY');
+    });
+
+    it('swaps standalone child components via array importOverrides on dynamic host template path', async () => {
+      const { MockComponent } = await import('./mock-component');
+
+      @Component({
+        selector: 'app-heavy-child-tpl',
+        template: '<p data-testid="heavy">REAL HEAVY</p>',
+      })
+      class HeavyChildComponent {}
+
+      @Component({
+        selector: 'app-secondary-child-tpl',
+        template: '<p data-testid="secondary">REAL SECONDARY</p>',
+      })
+      class SecondaryChildComponent {}
+
+      @Component({
+        selector: 'app-parent-tpl-children',
+        imports: [HeavyChildComponent, SecondaryChildComponent],
+        template: `
+          <app-heavy-child-tpl />
+          <app-secondary-child-tpl />
+          <ng-content />
+        `,
+      })
+      class ParentTplChildrenComponent {}
+
+      const MockHeavyChild = MockComponent({ selector: 'app-heavy-child-tpl' });
+      const MockSecondaryChild = MockComponent({ selector: 'app-secondary-child-tpl' });
+
+      const templateResult = await render(ParentTplChildrenComponent, {
+        template: '<app-parent-tpl-children>Extra Content</app-parent-tpl-children>',
+        importOverrides: [
+          { remove: [HeavyChildComponent], add: [MockHeavyChild] },
+          { remove: [SecondaryChildComponent], add: [MockSecondaryChild] },
+        ],
+      });
+
+      expect(templateResult.queryByTestId('heavy')).toBeNull();
+      expect(templateResult.queryByTestId('secondary')).toBeNull();
+      expect(templateResult.getByText('Extra Content')).toBeTruthy();
+    });
+
+    it('replaces standalone imports completely via importOverrides set form', async () => {
+      const { MockComponent } = await import('./mock-component');
+
+      @Component({
+        selector: 'app-heavy-child-set',
+        template: '<p data-testid="heavy">REAL HEAVY</p>',
+      })
+      class HeavyChildComponent {}
+
+      @Component({
+        selector: 'app-parent-set-children',
+        imports: [HeavyChildComponent],
+        template: '<app-heavy-child-set />',
+      })
+      class ParentSetChildrenComponent {}
+
+      const MockHeavyChild = MockComponent({ selector: 'app-heavy-child-set' });
+
+      const setResult = await render(ParentSetChildrenComponent, {
+        importOverrides: {
+          set: [MockHeavyChild],
+        },
+      });
+
+      expect(setResult.queryByTestId('heavy')).toBeNull();
+    });
+
+    it('overrides nested child component providers via childComponentOverrides on direct path', async () => {
+      const { Injectable, inject } = await import('@angular/core');
+
+      @Injectable()
+      class NestedChildService {
+        getStatus(): string {
+          return 'real-child-status';
+        }
+      }
+
+      @Component({
+        selector: 'app-nested-child',
+        providers: [NestedChildService],
+        template: '<span data-testid="nested-status">{{ service.getStatus() }}</span>',
+      })
+      class NestedChildComponent {
+        readonly service = inject(NestedChildService);
+      }
+
+      @Component({
+        selector: 'app-outer-parent',
+        imports: [NestedChildComponent],
+        template: '<section><app-nested-child /></section>',
+      })
+      class OuterParentComponent {}
+
+      const directResult = await render(OuterParentComponent, {
+        childComponentOverrides: [
+          {
+            component: NestedChildComponent,
+            override: {
+              set: {
+                providers: [
+                  {
+                    provide: NestedChildService,
+                    useValue: { getStatus: () => 'overridden-child-status' },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      });
+
+      expect(directResult.getByTestId('nested-status').textContent).toBe('overridden-child-status');
+    });
+
+    it('overrides nested child component providers via childComponentOverrides on dynamic host template path', async () => {
+      const { Injectable, inject } = await import('@angular/core');
+
+      @Injectable()
+      class NestedChildService {
+        getStatus(): string {
+          return 'real-child-status';
+        }
+      }
+
+      @Component({
+        selector: 'app-nested-child-tpl',
+        providers: [NestedChildService],
+        template: '<span data-testid="nested-status">{{ service.getStatus() }}</span>',
+      })
+      class NestedChildComponent {
+        readonly service = inject(NestedChildService);
+      }
+
+      @Component({
+        selector: 'app-outer-parent-tpl',
+        imports: [NestedChildComponent],
+        template: '<section><app-nested-child-tpl /><ng-content /></section>',
+      })
+      class OuterParentComponent {}
+
+      const templateResult = await render(OuterParentComponent, {
+        template: '<app-outer-parent-tpl>Host Slot</app-outer-parent-tpl>',
+        childComponentOverrides: [
+          {
+            component: NestedChildComponent,
+            override: {
+              set: {
+                providers: [
+                  {
+                    provide: NestedChildService,
+                    useValue: { getStatus: () => 'template-overridden-child' },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      });
+
+      expect(templateResult.getByTestId('nested-status').textContent).toBe(
+        'template-overridden-child',
+      );
+      expect(templateResult.getByText('Host Slot')).toBeTruthy();
     });
   });
 });

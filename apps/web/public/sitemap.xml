@@ -882,6 +882,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/testing/render-with-router</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/testing/mock-router</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

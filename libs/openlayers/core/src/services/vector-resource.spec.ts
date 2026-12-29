@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { signal, EnvironmentInjector } from '@angular/core';
+import { signal, EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { createVectorResource } from './vector-resource';
 
@@ -16,7 +16,7 @@ describe('createVectorResource', () => {
   });
 
   it('should return empty array if url is undefined or empty', async () => {
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>(undefined);
       const res = createVectorResource(urlSignal);
 
@@ -46,7 +46,7 @@ describe('createVectorResource', () => {
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as any);
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/data.geojson');
       const res = createVectorResource(urlSignal);
 
@@ -66,7 +66,7 @@ describe('createVectorResource', () => {
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as any);
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/notfound.geojson');
       const res = createVectorResource(urlSignal);
 
@@ -104,7 +104,7 @@ describe('createVectorResource', () => {
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/cached.geojson');
       const res = createVectorResource(urlSignal);
 
@@ -167,7 +167,7 @@ describe('createVectorResource', () => {
       .mockResolvedValueOnce(makeMockResponse(makeGeoJson('f1', 'Region A')))
       .mockResolvedValueOnce(makeMockResponse(makeGeoJson('f2', 'Region B')));
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/a.geojson');
       const res = createVectorResource(urlSignal, { cache: false });
 
@@ -214,7 +214,7 @@ describe('createVectorResource', () => {
       return Promise.resolve(makeMockResponse(makeGeoJson('fast', 'Fast Region')));
     });
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/slow.geojson');
       const res = createVectorResource(urlSignal, { cache: false });
 
@@ -245,7 +245,7 @@ describe('createVectorResource', () => {
       open: vi.fn().mockRejectedValue(new DOMException('SecurityError')),
     };
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/open-fail.geojson');
       const res = createVectorResource(urlSignal);
       await new Promise((r) => setTimeout(r, 50));
@@ -264,7 +264,7 @@ describe('createVectorResource', () => {
       open: vi.fn().mockResolvedValue(failingCache),
     };
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/ops-fail.geojson');
       const res = createVectorResource(urlSignal);
       await new Promise((r) => setTimeout(r, 50));
@@ -288,7 +288,7 @@ describe('createVectorResource', () => {
       makeMockResponse(makeGeoJson('live', 'Live Feature')),
     );
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const url1 = signal<string | undefined>('https://example.com/live-1.geojson');
       const res1 = createVectorResource(url1, { cache: false });
 
@@ -319,7 +319,7 @@ describe('createVectorResource', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(makeMockResponse(makeGeoJson('new', 'Fresh Feature')));
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>(url);
       const res = createVectorResource(urlSignal, {
         cache: { cacheName: 'custom-ol-cache', ttlMs: 1000 },
@@ -348,7 +348,7 @@ describe('createVectorResource', () => {
       makeMockResponse(makeGeoJson(String(input), `Feature ${String(input)}`)),
     );
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const urlSignal = signal<string | undefined>('https://example.com/1.geojson');
       const res = createVectorResource(urlSignal, {
         cache: { maxEntries: 2, ttlMs: 60_000 },
@@ -388,7 +388,7 @@ describe('createVectorResource', () => {
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(immutableResponse);
 
-    await injector.runInContext(async () => {
+    await runInInjectionContext(injector, async () => {
       const url = 'https://example.com/immutable.geojson';
       const urlSignal = signal<string | undefined>(url);
       const res = createVectorResource(urlSignal);

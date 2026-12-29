@@ -12,26 +12,33 @@ import type { Feature, Coordinate } from '../models/types';
  * @returns The converted Feature with normalized structure
  */
 import { Point, LineString, Polygon, Circle as CircleGeom } from 'ol/geom';
-import { transform } from 'ol/proj';
+import { getTransform, type TransformFunction } from 'ol/proj';
 
 export interface ProjectionOptions {
   sourceProjection?: string;
   targetProjection?: string;
 }
 
-function transformCoords(
-  coords: any,
+function resolveTransform(
   sourceProj: string | undefined,
   targetProj: string | undefined,
-): any {
-  if (!sourceProj || !targetProj || sourceProj === targetProj) return coords;
-  if (!Array.isArray(coords)) return coords;
+): TransformFunction | null {
+  if (!sourceProj || !targetProj || sourceProj === targetProj) {
+    return null;
+  }
+  return getTransform(sourceProj, targetProj);
+}
 
-  if (typeof coords[0] === 'number') {
-    return transform(coords as [number, number], sourceProj, targetProj);
+function transformCoordsWithFn(coords: unknown, transformFn: TransformFunction): unknown {
+  if (!Array.isArray(coords) || coords.length === 0) {
+    return coords;
   }
 
-  return coords.map((c) => transformCoords(c, sourceProj, targetProj));
+  if (typeof coords[0] === 'number') {
+    return transformFn(coords as number[], undefined, coords.length);
+  }
+
+  return coords.map((c) => transformCoordsWithFn(c, transformFn));
 }
 
 /**
@@ -60,6 +67,7 @@ export function olFeatureToFeature(olFeature: OLFeature, options?: ProjectionOpt
 
   const sourceProj = options?.targetProjection;
   const targetProj = options?.sourceProjection;
+  const transformFn = resolveTransform(sourceProj, targetProj);
 
   // Convert coordinates based on geometry type
   let coordinates: Coordinate | Coordinate[] | Coordinate[][];
@@ -68,12 +76,15 @@ export function olFeatureToFeature(olFeature: OLFeature, options?: ProjectionOpt
   if (geomType === 'Circle') {
     // ol/geom/Circle has no getCoordinates() — use getCenter() instead
     const circle = geometry as unknown as { getCenter(): number[]; getRadius(): number };
-    coordinates = transformCoords(circle.getCenter(), sourceProj, targetProj) as Coordinate;
+    const center = circle.getCenter();
+    coordinates = (transformFn ? transformCoordsWithFn(center, transformFn) : center) as Coordinate;
     radius = circle.getRadius();
   } else {
-    // oxlint-disable-next-line no-explicit-any
     const olCoords = (geometry as unknown as { getCoordinates(): unknown }).getCoordinates();
-    coordinates = transformCoords(olCoords, sourceProj, targetProj) as any;
+    coordinates = (transformFn ? transformCoordsWithFn(olCoords, transformFn) : olCoords) as
+      | Coordinate
+      | Coordinate[]
+      | Coordinate[][];
   }
 
   return {
@@ -93,6 +104,7 @@ export function olFeatureToFeature(olFeature: OLFeature, options?: ProjectionOpt
 export function featureToOlFeature(feature: Feature, options?: ProjectionOptions): OLFeature {
   const sourceProj = options?.sourceProjection ?? 'EPSG:4326';
   const targetProj = options?.targetProjection ?? 'EPSG:3857';
+  const transformFn = resolveTransform(sourceProj, targetProj);
 
   const geom = feature.geometry;
   let geometry;
@@ -100,17 +112,24 @@ export function featureToOlFeature(feature: Feature, options?: ProjectionOptions
   if (!geom.coordinates) {
     geometry = new Point([0, 0]);
   } else if (geom.type === 'Point') {
-    const coords = geom.coordinates as [number, number];
-    geometry = new Point(transformCoords(coords, sourceProj, targetProj));
+    const coords = geom.coordinates as Coordinate;
+    geometry = new Point(transformFn ? transformFn(coords.slice()) : coords);
   } else if (geom.type === 'LineString') {
-    const coords = transformCoords(geom.coordinates, sourceProj, targetProj);
-    geometry = new LineString(coords);
+    geometry = new LineString(geom.coordinates as Coordinate[]);
+    if (transformFn) {
+      geometry.applyTransform(transformFn);
+    }
   } else if (geom.type === 'Polygon') {
-    const rings = transformCoords(geom.coordinates, sourceProj, targetProj);
-    geometry = new Polygon(rings);
+    geometry = new Polygon(geom.coordinates as Coordinate[][]);
+    if (transformFn) {
+      geometry.applyTransform(transformFn);
+    }
   } else if (geom.type === 'Circle') {
-    const center = transformCoords(geom.coordinates as [number, number], sourceProj, targetProj);
-    geometry = new CircleGeom(center, geom.radius ?? 1000);
+    const center = geom.coordinates as Coordinate;
+    geometry = new CircleGeom(
+      transformFn ? transformFn(center.slice()) : center,
+      geom.radius ?? 1000,
+    );
   } else {
     geometry = new Point([0, 0]);
   }

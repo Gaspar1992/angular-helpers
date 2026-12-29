@@ -7,6 +7,7 @@ import { OlLayerService } from '@angular-helpers/openlayers/layers';
 import type { ModifyConfig } from '../models/interaction.types';
 import { InteractionStateService } from './interaction-state.service';
 import { createModifyInteractionImpl } from './modify-interaction.impl';
+import { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.service';
 
 /**
  * Service responsible for creating and managing Modify interactions.
@@ -16,6 +17,7 @@ export class ModifyInteractionService {
   private layerService = inject(OlLayerService);
   private stateService = inject(InteractionStateService);
   private zoneHelper = inject(OlZoneHelper);
+  private accessibleBridge = inject(OlAccessibleInteractionBridge, { optional: true });
 
   /**
    * Creates and configures a Modify interaction.
@@ -29,6 +31,7 @@ export class ModifyInteractionService {
         layerService: this.layerService,
         stateService: this.stateService,
         zoneHelper: this.zoneHelper,
+        accessibleBridge: this.accessibleBridge ?? undefined,
       },
       id,
       config,

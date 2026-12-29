@@ -5,6 +5,7 @@ export { OlInteractionService } from './services/interaction.service';
 
 // State management
 export { InteractionStateService } from './services/interaction-state.service';
+export { OlAccessibleInteractionBridge } from './services/accessible-interaction-bridge.service';
 
 // Specialized interaction services
 export { SelectInteractionService } from './services/select-interaction.service';
@@ -33,6 +34,9 @@ export {
 export type {
   InteractionType,
   InteractionConfig,
+  AccessibleInteractionConfig,
+  AccessibleKeybindings,
+  AccessibleInteractionMessages,
   SelectConfig,
   DrawConfig,
   ModifyConfig,

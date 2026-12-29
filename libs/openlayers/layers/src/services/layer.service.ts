@@ -109,7 +109,11 @@ export class OlLayerService {
 
     const map = this.mapService.getMap();
     if (!map) {
-      this.pendingConfigs.push(config);
+      const queuedConfig: AnyLayerConfig =
+        config.type === 'vector' && config.cluster
+          ? { ...config, cluster: { ...config.cluster } }
+          : { ...config };
+      this.pendingConfigs.push(queuedConfig);
       this.mapService.onReady((readyMap) => this.flushPending(readyMap));
       return { id: config.id };
     }
@@ -259,6 +263,22 @@ export class OlLayerService {
 
   updateVectorLayerConfig(id: string, config: Partial<VectorLayerConfig>): void {
     const layer = this.layerCache.get(id);
+    if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector') {
+        if ('url' in config) pending.url = config.url;
+        if ('format' in config) pending.format = config.format;
+        if ('coordinateProjection' in config) {
+          pending.coordinateProjection = config.coordinateProjection;
+        }
+        if ('features' in config) pending.features = config.features;
+        if ('cluster' in config) {
+          pending.cluster = config.cluster ? { ...config.cluster } : config.cluster;
+        }
+        if ('style' in config) pending.style = config.style;
+      }
+      return;
+    }
     if (!(layer instanceof VectorLayer)) return;
 
     const oldSource = layer.getSource();
@@ -372,6 +392,11 @@ export class OlLayerService {
       if (source && 'setDistance' in source) {
         (source as ClusterSource).setDistance(distance);
       }
+    } else if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector' && pending.cluster) {
+        pending.cluster.distance = distance;
+      }
     }
   }
 
@@ -381,6 +406,11 @@ export class OlLayerService {
       const source = layer.getSource();
       if (source && 'setMinDistance' in source) {
         (source as ClusterSource).setMinDistance(minDistance);
+      }
+    } else if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector' && pending.cluster) {
+        pending.cluster.minDistance = minDistance;
       }
     }
   }
@@ -421,6 +451,13 @@ export class OlLayerService {
 
   clearFeatures(id: string): void {
     const layer = this.layerCache.get(id);
+    if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector') {
+        pending.features = [];
+      }
+      return;
+    }
     if (!(layer instanceof VectorLayer)) return;
     const source = layer.getSource();
     if (!source) return;
@@ -438,6 +475,13 @@ export class OlLayerService {
 
   updateFeatures(id: string, features: VectorLayerConfig['features']): void {
     const layer = this.layerCache.get(id);
+    if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'vector' && features !== undefined) {
+        pending.features = features;
+      }
+      return;
+    }
     if (!(layer instanceof VectorLayer)) return;
 
     const sourceProj = layer.get('coordinate-projection') ?? 'EPSG:4326';

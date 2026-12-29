@@ -354,7 +354,7 @@ export const appConfig: ApplicationConfig = {
 
 ---
 
-## @angular-helpers/openlayers (`openlayers` · v22.13.0)
+## @angular-helpers/openlayers (`openlayers` · v22.14.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/openlayers
 
@@ -391,7 +391,7 @@ export class InteractiveMapComponent {}
 
 ---
 
-## @angular-helpers/testing (`testing` · v22.5.0)
+## @angular-helpers/testing (`testing` · v22.6.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/testing
 

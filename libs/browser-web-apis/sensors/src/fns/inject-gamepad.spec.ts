@@ -1,5 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { createEnvironmentInjector, EnvironmentInjector, NgZone, PLATFORM_ID } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  NgZone,
+  PLATFORM_ID,
+  runInInjectionContext,
+} from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectGamepad } from './inject-gamepad';
 import { GamepadService } from '../services/gamepad.service';
@@ -87,7 +93,7 @@ describe('injectGamepad', () => {
     const parentInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], parentInjector);
 
-    const ref = childInjector.runInContext(() => injectGamepad(0, 16));
+    const ref = runInInjectionContext(childInjector, () => injectGamepad(0, 16));
 
     expect(runOutsideAngular).toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
@@ -133,7 +139,7 @@ describe('injectGamepad', () => {
     const parentInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], parentInjector);
 
-    const ref = childInjector.runInContext(() => injectGamepad(0, 16));
+    const ref = runInInjectionContext(childInjector, () => injectGamepad(0, 16));
     (rafCb as unknown as () => void)();
 
     expect(ref.connected()).toBe(true);
@@ -169,8 +175,8 @@ describe('injectGamepad', () => {
       const injector2 = createEnvironmentInjector([], parentInjector);
       const service = TestBed.inject(GamepadService);
 
-      const ref1 = injector1.runInContext(() => injectGamepad(0, 16));
-      const ref2 = injector2.runInContext(() => injectGamepad(0, 16));
+      const ref1 = runInInjectionContext(injector1, () => injectGamepad(0, 16));
+      const ref2 = runInInjectionContext(injector2, () => injectGamepad(0, 16));
       const serviceEmitted: GamepadState[] = [];
       const serviceSub = service.poll(0, 16).subscribe((s) => serviceEmitted.push(s));
 

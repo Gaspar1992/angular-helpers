@@ -820,4 +820,187 @@ describe('OlLayerService', () => {
       expect(() => svc.setStyle('missing-layer', new Style() as any)).not.toThrow();
     });
   });
+
+  describe('pending vector config updates before map readiness', () => {
+    it('patches pending.features via updateFeatures and creates VectorSource only once on ready', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+      const createSourceSpy = vi.spyOn(lateSvc as any, 'createVectorSource');
+
+      lateSvc.addLayer({
+        id: 'v-pending-features',
+        type: 'vector',
+        features: [{ id: 'initial', geometry: { type: 'Point', coordinates: [0, 0] } }],
+      } as VectorLayerConfig);
+
+      const updatedFeatures = [
+        { id: 'f1', geometry: { type: 'Point' as const, coordinates: [1, 2] as [number, number] } },
+        { id: 'f2', geometry: { type: 'Point' as const, coordinates: [3, 4] as [number, number] } },
+      ];
+      lateSvc.updateFeatures('v-pending-features', updatedFeatures);
+      lateSvc.updateFeatures('v-pending-features', undefined);
+
+      mapService.flushReady(lateMap);
+
+      expect(createSourceSpy).toHaveBeenCalledTimes(1);
+      const layer = lateSvc.getLayer('v-pending-features') as VectorLayer<VectorSource>;
+      const source = layer.getSource()!;
+      expect(source.getFeatures()).toHaveLength(2);
+      expect(source.getFeatureById('initial')).toBeNull();
+      expect(source.getFeatureById('f1')).not.toBeNull();
+      expect(source.getFeatureById('f2')).not.toBeNull();
+    });
+
+    it('clears pending.features via clearFeatures before map readiness', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      lateSvc.addLayer({
+        id: 'v-pending-clear',
+        type: 'vector',
+        features: [{ id: 'f1', geometry: { type: 'Point', coordinates: [0, 0] } }],
+      } as VectorLayerConfig);
+
+      lateSvc.clearFeatures('v-pending-clear');
+      mapService.flushReady(lateMap);
+
+      const layer = lateSvc.getLayer('v-pending-clear') as VectorLayer<VectorSource>;
+      expect(layer.getSource()!.getFeatures()).toHaveLength(0);
+    });
+
+    it('merges partial fields via updateVectorLayerConfig before map readiness and creates VectorSource once', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null, [
+        provideTopoJsonFormat() as StaticProvider,
+      ]);
+      const createSourceSpy = vi.spyOn(lateSvc as any, 'createVectorSource');
+      const updatedStyle = new Style({ fill: new Fill({ color: '#123456' }) });
+
+      lateSvc.addLayer({
+        id: 'v-pending-config',
+        type: 'vector',
+        url: 'https://example.com/old.geojson',
+        format: 'geojson',
+        coordinateProjection: 'EPSG:4326',
+        features: [{ id: 'old', geometry: { type: 'Point', coordinates: [0, 0] } }],
+      } as VectorLayerConfig);
+
+      lateSvc.updateVectorLayerConfig('v-pending-config', {
+        url: 'https://example.com/new.topojson',
+        format: 'topojson',
+        coordinateProjection: 'EPSG:3857',
+        features: [{ id: 'next', geometry: { type: 'Point', coordinates: [5, 6] } }],
+        cluster: { enabled: true, distance: 55, minDistance: 15 },
+        style: updatedStyle as any,
+      });
+
+      mapService.flushReady(lateMap);
+
+      expect(createSourceSpy).toHaveBeenCalledTimes(1);
+      const layer = lateSvc.getLayer('v-pending-config') as any;
+      const clusterSource = layer.getSource();
+      const vectorSource = clusterSource.getSource();
+      expect(clusterSource.getDistance()).toBe(55);
+      expect(clusterSource.getMinDistance()).toBe(15);
+      expect(vectorSource.getUrl()).toBe('https://example.com/new.topojson');
+      expect(layer.get('coordinate-projection')).toBe('EPSG:3857');
+      expect(vectorSource.getFeatures()).toHaveLength(1);
+      expect(vectorSource.getFeatureById('next')).not.toBeNull();
+
+      const clusterStyleFn = layer.getStyle() as (f: OLFeature, r: number) => Style;
+      const clusterFeature = new OLFeature({ geometry: new Point([0, 0]) });
+      clusterFeature.set('features', [new OLFeature({ geometry: new Point([0, 0]) })]);
+      expect(clusterStyleFn(clusterFeature, 1).getFill()?.getColor()).toBe('#123456');
+    });
+
+    it('updates pending cluster distance and minDistance before map readiness', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      lateSvc.addLayer({
+        id: 'v-pending-cluster',
+        type: 'vector',
+        features: [{ id: 'f1', geometry: { type: 'Point', coordinates: [0, 0] } }],
+        cluster: { enabled: true, distance: 40, minDistance: 20 },
+      } as VectorLayerConfig);
+
+      lateSvc.setClusterDistance('v-pending-cluster', 85);
+      lateSvc.setClusterMinDistance('v-pending-cluster', 35);
+      mapService.flushReady(lateMap);
+
+      const layer = lateSvc.getLayer('v-pending-cluster') as any;
+      const clusterSource = layer.getSource();
+      expect(clusterSource.getDistance()).toBe(85);
+      expect(clusterSource.getMinDistance()).toBe(35);
+    });
+
+    it('does not mutate caller-owned VectorLayerConfig or cluster objects during pending updates', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+      const initialFeatures = [
+        { id: 'f1', geometry: { type: 'Point' as const, coordinates: [0, 0] as [number, number] } },
+      ];
+      const callerCluster = { enabled: true, distance: 40, minDistance: 20 };
+      const callerConfig: VectorLayerConfig = {
+        id: 'v-immutable',
+        type: 'vector',
+        url: 'https://example.com/initial.geojson',
+        format: 'geojson',
+        coordinateProjection: 'EPSG:4326',
+        features: initialFeatures,
+        cluster: callerCluster,
+      };
+
+      lateSvc.addLayer(callerConfig);
+      lateSvc.updateFeatures('v-immutable', [
+        { id: 'f2', geometry: { type: 'Point', coordinates: [1, 1] } },
+      ]);
+      lateSvc.clearFeatures('v-immutable');
+      lateSvc.setClusterDistance('v-immutable', 90);
+      lateSvc.setClusterMinDistance('v-immutable', 30);
+
+      const patchCluster = { enabled: true, distance: 65, minDistance: 25 };
+      lateSvc.updateVectorLayerConfig('v-immutable', {
+        url: 'https://example.com/updated.geojson',
+        cluster: patchCluster,
+      });
+      lateSvc.setClusterDistance('v-immutable', 100);
+
+      expect(callerConfig.url).toBe('https://example.com/initial.geojson');
+      expect(callerConfig.features).toBe(initialFeatures);
+      expect(callerConfig.cluster).toBe(callerCluster);
+      expect(callerCluster).toEqual({ enabled: true, distance: 40, minDistance: 20 });
+      expect(patchCluster).toEqual({ enabled: true, distance: 65, minDistance: 25 });
+
+      mapService.flushReady(lateMap);
+      const layer = lateSvc.getLayer('v-immutable') as any;
+      expect(layer.getSource().getDistance()).toBe(100);
+      expect(layer.getSource().getMinDistance()).toBe(25);
+    });
+
+    it('safely ignores pending vector updates for non-vector layers, missing ids, and non-clustered layers', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      lateSvc.addLayer({ id: 'pending-tile', type: 'tile', source: { type: 'osm' } });
+      lateSvc.addLayer({ id: 'pending-plain-vec', type: 'vector', features: [] });
+
+      expect(() => {
+        lateSvc.updateFeatures('pending-tile', []);
+        lateSvc.clearFeatures('pending-tile');
+        lateSvc.updateVectorLayerConfig('pending-tile', { url: 'https://ignored' });
+        lateSvc.setClusterDistance('pending-tile', 50);
+        lateSvc.setClusterMinDistance('pending-tile', 10);
+        lateSvc.setClusterDistance('pending-plain-vec', 50);
+        lateSvc.setClusterMinDistance('pending-plain-vec', 10);
+        lateSvc.updateFeatures('missing-id', []);
+        lateSvc.clearFeatures('missing-id');
+        lateSvc.updateVectorLayerConfig('missing-id', { url: 'https://ignored' });
+      }).not.toThrow();
+
+      mapService.flushReady(lateMap);
+      expect(lateSvc.hasLayer('pending-tile')).toBe(true);
+      expect(lateSvc.hasLayer('pending-plain-vec')).toBe(true);
+    });
+  });
 });

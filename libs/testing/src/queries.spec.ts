@@ -1,5 +1,5 @@
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, within } from './public-api';
 
 @Component({
@@ -270,5 +270,180 @@ describe('within() and enhanced role/error queries', () => {
 
     const dialog = getByRole('dialog', { name: 'Confirm Deletion' });
     expect(dialog.getAttribute('data-testid')).toBe('confirm-dialog');
+  });
+
+  it('resolves label[for] inside detached containers, multiple labels per id, and wrapping label deduplication', () => {
+    const detached = document.createElement('div');
+    detached.innerHTML = `
+      <label for="detached-input">Detached Label</label>
+      <input id="detached-input" type="text" />
+
+      <label for="multi-input">First Part</label>
+      <label for="multi-input">Second Part</label>
+      <input id="multi-input" type="text" />
+
+      <label for="dedup-input">
+        Same Label
+        <input id="dedup-input" type="text" />
+      </label>
+
+      <label>
+        Outer Label
+        <label for="combo-input">Explicit Label</label>
+        <input id="combo-input" type="text" />
+      </label>
+    `;
+
+    expect(detached.isConnected).toBe(false);
+    const queries = within(detached);
+
+    expect(queries.getByRole('textbox', { name: 'Detached Label' }).id).toBe('detached-input');
+    expect(queries.getByRole('textbox', { name: 'First Part Second Part' }).id).toBe('multi-input');
+
+    // Wrapping <label for="dedup-input"> should not duplicate "Same Label"
+    const dedupInput = queries.getByRole('textbox', { name: /^Same Label$/ });
+    expect(dedupInput.id).toBe('dedup-input');
+
+    // Distinct explicit + wrapping labels are combined without duplication
+    const comboInput = queries.getByRole('textbox', { name: 'Explicit Label' });
+    expect(comboInput.id).toBe('combo-input');
+  });
+
+  it('preserves CSS visibility override inside visibility: hidden/collapse and enforces display: none precedence', () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <div style="visibility: hidden">
+        <button type="button">Hidden By Visibility</button>
+        <button type="button" style="visibility: visible">Visible Inside Hidden</button>
+      </div>
+      <div style="visibility: collapse">
+        <button type="button">Hidden By Collapse</button>
+        <button type="button" style="visibility: visible">Visible Inside Collapse</button>
+      </div>
+      <div style="display: none">
+        <button type="button" style="visibility: visible">Visible Inside Display None</button>
+      </div>
+      <button type="button" style="display: none; visibility: visible">Self Display None</button>
+    `;
+    document.body.appendChild(host);
+
+    try {
+      const queries = within(host);
+
+      expect(queries.queryByRole('button', { name: 'Hidden By Visibility' })).toBeNull();
+      expect(queries.getByRole('button', { name: 'Visible Inside Hidden' }).tagName).toBe('BUTTON');
+
+      expect(queries.queryByRole('button', { name: 'Hidden By Collapse' })).toBeNull();
+      expect(queries.getByRole('button', { name: 'Visible Inside Collapse' }).tagName).toBe(
+        'BUTTON',
+      );
+
+      expect(queries.queryByRole('button', { name: 'Visible Inside Display None' })).toBeNull();
+      expect(queries.queryByRole('button', { name: 'Self Display None' })).toBeNull();
+
+      expect(
+        queries.getByRole('button', { name: 'Visible Inside Display None', hidden: true }).tagName,
+      ).toBe('BUTTON');
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('preserves stateful RegExp lastIndex semantics by skipping hidden elements before matching name', () => {
+    const host = document.createElement('div');
+    host.innerHTML = `
+      <button type="button" hidden>Action</button>
+      <button type="button">Action</button>
+    `;
+    document.body.appendChild(host);
+
+    try {
+      const queries = within(host);
+      const stickyMatcher = /Action/y;
+      const matched = queries.getByRole('button', { name: stickyMatcher });
+      expect(matched.hasAttribute('hidden')).toBe(false);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('avoids quadratic DOM/style scans and exits early on queryByRole/getByRole', () => {
+    const controlCount = 60;
+    const nestingDepth = 8;
+    const host = document.createElement('div');
+    let parent: HTMLElement = host;
+    for (let d = 0; d < nestingDepth; d++) {
+      const wrapper = document.createElement('div');
+      parent.appendChild(wrapper);
+      parent = wrapper;
+    }
+
+    const form = document.createElement('form');
+    parent.appendChild(form);
+
+    for (let i = 0; i < controlCount; i++) {
+      const row = document.createElement('div');
+      const label = document.createElement('label');
+      label.setAttribute('for', `perf-field-${i}`);
+      label.textContent = `Field ${i}`;
+      const input = document.createElement('input');
+      input.id = `perf-field-${i}`;
+      input.type = 'text';
+      row.appendChild(label);
+      row.appendChild(input);
+      form.appendChild(row);
+    }
+    document.body.appendChild(host);
+
+    const docQsaSpy = vi.spyOn(document, 'querySelectorAll');
+    const computedStyleSpy = vi.spyOn(window, 'getComputedStyle');
+
+    try {
+      const queries = within(host);
+
+      // Single-match query exits early on first match with at most 1 label[for] scan
+      // and at most 1 getComputedStyle call per element in the matched control's ancestor chain.
+      docQsaSpy.mockClear();
+      computedStyleSpy.mockClear();
+      const first = queries.getByRole('textbox', { name: 'Field 0' });
+      expect(first.id).toBe('perf-field-0');
+      expect(docQsaSpy.mock.calls.length).toBeLessThanOrEqual(1);
+      // Ancestor chain: input + row + form + 8 wrappers + host + body + html = 14
+      expect(computedStyleSpy.mock.calls.length).toBeLessThanOrEqual(nestingDepth + 6);
+
+      // queryByRole stops at the first match and does not evaluate later candidates
+      docQsaSpy.mockClear();
+      computedStyleSpy.mockClear();
+      const queriedFirst = queries.queryByRole('textbox', { name: 'Field 0' });
+      expect(queriedFirst?.id).toBe('perf-field-0');
+      expect(docQsaSpy.mock.calls.length).toBeLessThanOrEqual(1);
+      expect(computedStyleSpy.mock.calls.length).toBeLessThanOrEqual(nestingDepth + 6);
+
+      // queryAllByRole memoizes shared ancestors so getComputedStyle runs at most once per unique node
+      docQsaSpy.mockClear();
+      computedStyleSpy.mockClear();
+      const all = queries.queryAllByRole('textbox');
+      expect(all).toHaveLength(controlCount);
+      expect(docQsaSpy.mock.calls.length).toBe(0);
+      // Unique nodes: controlCount inputs + controlCount rows + (nestingDepth + 4) shared ancestors
+      const maxUniqueNodes = controlCount * 2 + nestingDepth + 4;
+      expect(computedStyleSpy.mock.calls.length).toBeLessThanOrEqual(maxUniqueNodes);
+
+      // queryAllByRole with name matcher performs at most 1 document-wide label[for] scan
+      docQsaSpy.mockClear();
+      computedStyleSpy.mockClear();
+      const allNamed = queries.queryAllByRole('textbox', { name: /Field \d+/ });
+      expect(allNamed).toHaveLength(controlCount);
+      expect(docQsaSpy.mock.calls.length).toBeLessThanOrEqual(1);
+      expect(computedStyleSpy.mock.calls.length).toBeLessThanOrEqual(maxUniqueNodes);
+
+      // Per-query caches are ephemeral: DOM mutations between calls are observed immediately
+      first.hidden = true;
+      expect(queries.queryByRole('textbox', { name: 'Field 0' })).toBeNull();
+    } finally {
+      docQsaSpy.mockRestore();
+      computedStyleSpy.mockRestore();
+      host.remove();
+    }
   });
 });

@@ -1301,6 +1301,13 @@ export class MapComponent {
         description: 'End bounds of time-series in Epoch milliseconds (required)',
       },
       {
+        name: 'step',
+        type: 'number | undefined',
+        defaultValue: 'computed',
+        description:
+          'Optional slider step increment in Epoch milliseconds. Defaults to a whole-second step (~1% of range, minimum 1000 ms for ranges >= 1 s).',
+      },
+      {
         name: 'playSpeed',
         type: 'number',
         defaultValue: '1',

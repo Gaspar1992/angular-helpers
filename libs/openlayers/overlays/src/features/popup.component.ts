@@ -2,6 +2,7 @@
 
 import {
   Component,
+  computed,
   DestroyRef,
   DOCUMENT,
   ElementRef,
@@ -9,13 +10,18 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import Overlay from 'ol/Overlay';
 import type OLMap from 'ol/Map';
 import type { Coordinate as OLCoordinate } from 'ol/coordinate';
 import { transform } from 'ol/proj';
-import type { Coordinate } from '@angular-helpers/openlayers/core';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import {
+  OL_FEATURE_ANCHOR,
+  OlMapService,
+  OlZoneHelper,
+  type Coordinate,
+} from '@angular-helpers/openlayers/core';
 import type { OverlayPositioning } from '../models/overlay.types';
 
 /**
@@ -24,6 +30,11 @@ import type { OverlayPositioning } from '../models/overlay.types';
  * The component's host element is used directly as the `ol/Overlay`'s element, so
  * projected children stay inside Angular's component tree and benefit from change
  * detection without any extra plumbing.
+ *
+ * Can be used standalone with an explicit `[position]` binding, or nested directly
+ * inside a declarative vector shape (`<ol-marker>`, `<ol-polygon>`, `<ol-polyline>`,
+ * `<ol-circle>`) where it automatically anchors to the parent shape, toggles on click,
+ * and follows the shape during drag operations.
  *
  * @example
  * ```html
@@ -88,12 +99,26 @@ export class OlPopupComponent {
   private readonly mapService = inject(OlMapService);
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly document = inject(DOCUMENT);
+  private readonly featureAnchor = inject(OL_FEATURE_ANCHOR, { optional: true });
 
-  /** Map coordinate where the popup is anchored. `null` hides the popup. */
-  readonly position = input<Coordinate | null>(null);
+  /**
+   * Map coordinate where the popup is anchored.
+   * - Standalone mode: `null` or `undefined` hides the popup.
+   * - Nested inside a declarative shape: omit `[position]` to anchor automatically to the parent shape.
+   */
+  readonly position = input<Coordinate | null | undefined>(undefined);
 
-  /** Projection of the `position` coordinate (default: `'EPSG:4326'`). */
-  readonly coordinateProjection = input<string>('EPSG:4326');
+  /**
+   * Projection of the `position` coordinate.
+   * Defaults to the parent feature anchor's projection when nested, or `'EPSG:4326'` otherwise.
+   */
+  readonly coordinateProjection = input<string | undefined>(undefined);
+
+  /**
+   * When nested inside a declarative shape with `[position]` omitted, toggles popup visibility
+   * when the parent shape is clicked (default: `true`).
+   */
+  readonly toggleOnClick = input<boolean>(true);
 
   /** Pixel offset relative to `position`. */
   readonly offset = input<[number, number]>([0, 0]);
@@ -116,6 +141,34 @@ export class OlPopupComponent {
   /** Emitted when the popup transitions from visible to hidden (close button, Escape key, or `position` set to null). */
   readonly closed = output<void>();
 
+  private readonly anchoredOpen = signal<boolean>(false);
+
+  private readonly isAnchoredMode = computed<boolean>(
+    () => this.featureAnchor !== null && this.position() === undefined,
+  );
+
+  private readonly resolvedPosition = computed<Coordinate | null>(() => {
+    const explicit = this.position();
+    if (explicit !== undefined) {
+      return explicit;
+    }
+    if (!this.featureAnchor || !this.anchoredOpen()) {
+      return null;
+    }
+    return this.featureAnchor.anchorCoordinate();
+  });
+
+  private readonly resolvedCoordinateProjection = computed<string>(() => {
+    const explicit = this.coordinateProjection();
+    if (explicit !== undefined) {
+      return explicit;
+    }
+    if (this.isAnchoredMode()) {
+      return this.featureAnchor?.coordinateProjection?.() ?? 'EPSG:4326';
+    }
+    return 'EPSG:4326';
+  });
+
   private overlay: Overlay | null = null;
   private currentMap: OLMap | null = null;
   private wasVisible = false;
@@ -124,12 +177,33 @@ export class OlPopupComponent {
   private readonly escapeHandler = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && this.wasVisible) {
       event.stopPropagation();
-      this.zoneHelper.runInsideAngular(() => this.closed.emit());
+      if (this.isAnchoredMode()) {
+        this.anchoredOpen.set(false);
+        this.applyState();
+      } else {
+        this.zoneHelper.runInsideAngular(() => this.closed.emit());
+      }
     }
   };
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.dispose());
+
+    // When nested inside a declarative shape with [position] omitted and toggleOnClick enabled,
+    // subscribe lazily to parent feature clicks so the vector layer activates click delegation.
+    effect((onCleanup) => {
+      if (!this.isAnchoredMode() || !this.toggleOnClick()) return;
+      const click$ = this.featureAnchor?.featureClick$;
+      if (!click$) return;
+
+      const subscription = click$.subscribe(() => {
+        this.toggle();
+      });
+
+      onCleanup(() => {
+        subscription.unsubscribe();
+      });
+    });
 
     // Create the overlay lazily when the map becomes ready, then keep it in sync
     // with the inputs. The overlay's element is THIS component's host element so
@@ -147,8 +221,8 @@ export class OlPopupComponent {
 
     effect(() => {
       // Read every signal so the effect re-runs on any change.
-      this.position();
-      this.coordinateProjection();
+      this.resolvedPosition();
+      this.resolvedCoordinateProjection();
       this.offset();
       this.positioning();
       this.autoPan();
@@ -156,9 +230,35 @@ export class OlPopupComponent {
     });
   }
 
+  /** Opens the popup when anchored to a parent declarative shape. */
+  open(): void {
+    if (!this.isAnchoredMode()) return;
+    this.anchoredOpen.set(true);
+    this.applyState();
+  }
+
+  /** Closes the popup when anchored to a parent declarative shape. */
+  close(): void {
+    if (!this.isAnchoredMode()) return;
+    this.anchoredOpen.set(false);
+    this.applyState();
+  }
+
+  /** Toggles the popup when anchored to a parent declarative shape. */
+  toggle(): void {
+    if (!this.isAnchoredMode()) return;
+    this.anchoredOpen.update((open) => !open);
+    this.applyState();
+  }
+
   /** @internal */
   onCloseClick(): void {
-    this.zoneHelper.runInsideAngular(() => this.closed.emit());
+    if (this.isAnchoredMode()) {
+      this.anchoredOpen.set(false);
+      this.applyState();
+    } else {
+      this.zoneHelper.runInsideAngular(() => this.closed.emit());
+    }
   }
 
   private applyState(): void {
@@ -166,7 +266,7 @@ export class OlPopupComponent {
     const map = this.currentMap;
     if (!overlay || !map) return;
 
-    const position = this.position();
+    const position = this.resolvedPosition();
     this.zoneHelper.runOutsideAngular(() => {
       overlay.setOffset(this.offset());
       overlay.setPositioning(this.positioning());
@@ -179,6 +279,7 @@ export class OlPopupComponent {
         this.previousActiveElement = active instanceof HTMLElement ? active : null;
         map.addOverlay(overlay);
         this.document.addEventListener('keydown', this.escapeHandler);
+        this.featureAnchor?.setAnchorActive?.(true);
       }
       overlay.setPosition(visible ? this.projectPosition(position, map) : undefined);
       if (visible && !this.wasVisible) {
@@ -187,6 +288,7 @@ export class OlPopupComponent {
       if (!visible && this.wasVisible) {
         this.document.removeEventListener('keydown', this.escapeHandler);
         map.removeOverlay(overlay);
+        this.featureAnchor?.setAnchorActive?.(false);
         this.restoreFocus();
         this.zoneHelper.runInsideAngular(() => this.closed.emit());
       }
@@ -195,7 +297,7 @@ export class OlPopupComponent {
   }
 
   private projectPosition(position: Coordinate, map: OLMap): OLCoordinate {
-    const sourceProj = this.coordinateProjection();
+    const sourceProj = this.resolvedCoordinateProjection();
     const targetProj =
       (typeof map.getView === 'function' ? map.getView()?.getProjection()?.getCode() : undefined) ??
       'EPSG:3857';
@@ -225,6 +327,9 @@ export class OlPopupComponent {
   private dispose(): void {
     this.document.removeEventListener('keydown', this.escapeHandler);
     this.previousActiveElement = null;
+    if (this.wasVisible) {
+      this.featureAnchor?.setAnchorActive?.(false);
+    }
     if (!this.overlay || !this.currentMap) return;
     const overlay = this.overlay;
     const map = this.currentMap;
@@ -232,6 +337,7 @@ export class OlPopupComponent {
       if (this.wasVisible) map.removeOverlay(overlay);
       overlay.dispose();
     });
+    this.wasVisible = false;
     this.overlay = null;
     this.currentMap = null;
   }

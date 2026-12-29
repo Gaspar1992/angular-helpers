@@ -30,6 +30,8 @@ export interface MapClickEvent {
   pixel: Pixel;
 }
 
+let nextMapHintId = 0;
+
 @Component({
   selector: 'ol-map',
   providers: [OlMapService],
@@ -40,6 +42,15 @@ export interface MapClickEvent {
       role="region"
       [attr.aria-label]="ariaLabelledBy() ? null : ariaLabel()"
       [attr.aria-labelledby]="ariaLabelledBy()"
+      [attr.aria-describedby]="hintId"
+    ></div>
+    <span class="ol-sr-only" [id]="hintId">{{ keyboardHint() }}</span>
+    <div
+      class="ol-sr-only ol-live-region"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-ol-live-region
     ></div>
     <ng-content />`,
   styles: [
@@ -59,6 +70,17 @@ export interface MapClickEvent {
         outline-offset: -2px;
         box-shadow: inset 0 0 0 4px #ffffff;
       }
+      .ol-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
     `,
   ],
 })
@@ -67,6 +89,8 @@ export class OlMapComponent {
   private readonly parentMapService = inject(OlMapService, { skipSelf: true, optional: true });
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly hintId = `ol-map-hint-${++nextMapHintId}`;
 
   center: InputSignal<Coordinate> = input<Coordinate>([0, 0]);
   zoom: InputSignal<number> = input<number>(0);
@@ -82,6 +106,9 @@ export class OlMapComponent {
   readonly ariaLabel: InputSignal<string> = input<string>('Interactive map');
   /** Optional element id that labels the map region. */
   readonly ariaLabelledBy: InputSignal<string | null> = input<string | null>(null);
+  keyboardHint: InputSignal<string> = input<string>(
+    'Use arrow or bracket keys to navigate active map interactions, Enter or Space to activate, and Escape to cancel.',
+  );
 
   private readonly mapReady$ = new Subject<OLMap>();
   readonly mapReady: OutputRef<OLMap> = outputFromObservable(this.mapReady$);

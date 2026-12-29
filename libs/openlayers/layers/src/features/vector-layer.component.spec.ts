@@ -341,4 +341,79 @@ describe('OlVectorLayerComponent', () => {
 
     componentRef.destroy();
   });
+
+  it('forwards [features] and [source] updates when getLayer returns undefined without calling reactive fitToLayer', async () => {
+    layerServiceMock.getLayer.mockReturnValue(undefined);
+    mapServiceMock.getMap.mockReturnValue(null);
+
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-pending-features',
+      features: [],
+      autoFit: true,
+    });
+
+    layerServiceMock.updateFeatures.mockClear();
+    layerServiceMock.fitToLayer.mockClear();
+
+    const asyncFeatures = [{ id: 'f1', geometry: { type: 'Point', coordinates: [10, 20] } }];
+    componentRef.setInput('features', asyncFeatures);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledWith(
+      'v-pending-features',
+      asyncFeatures,
+    );
+    expect(layerServiceMock.fitToLayer).not.toHaveBeenCalled();
+
+    layerServiceMock.updateFeatures.mockClear();
+    const sourceFeatures = [{ id: 'f2', geometry: { type: 'Point', coordinates: [30, 40] } }];
+    componentRef.setInput('source', sourceFeatures);
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateFeatures).toHaveBeenCalledWith(
+      'v-pending-features',
+      sourceFeatures,
+    );
+    expect(layerServiceMock.fitToLayer).not.toHaveBeenCalled();
+
+    componentRef.destroy();
+  });
+
+  it('forwards [url], [format], and [coordinateProjection] updates when getLayer returns undefined', async () => {
+    layerServiceMock.getLayer.mockReturnValue(undefined);
+    mapServiceMock.getMap.mockReturnValue(null);
+
+    const { componentRef, appRef } = await buildHarness({
+      id: 'v-pending-config',
+      url: 'https://example.com/v1.geojson',
+      format: 'geojson',
+      coordinateProjection: 'EPSG:4326',
+    });
+
+    layerServiceMock.updateVectorLayerConfig.mockClear();
+
+    componentRef.setInput('url', 'https://example.com/v2.geojson');
+    componentRef.setInput('format', 'topojson');
+    componentRef.setInput('coordinateProjection', 'EPSG:3857');
+    componentRef.changeDetectorRef.detectChanges();
+    appRef.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledTimes(1);
+    expect(layerServiceMock.updateVectorLayerConfig).toHaveBeenCalledWith('v-pending-config', {
+      url: 'https://example.com/v2.geojson',
+      format: 'topojson',
+      coordinateProjection: 'EPSG:3857',
+      features: undefined,
+    });
+    expect(layerServiceMock.updateFeatures).not.toHaveBeenCalled();
+
+    componentRef.destroy();
+  });
 });

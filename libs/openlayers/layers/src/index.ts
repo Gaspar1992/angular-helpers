@@ -40,6 +40,8 @@ export {
   syncVectorSourceFeatures,
   resolveVectorSourceConfig,
   type AutoFitOptions,
+  type OlFeatureDragEvent,
+  type OlFeatureEvent,
   type VectorSourceConfig,
 } from '@angular-helpers/openlayers/core';
 export type {
