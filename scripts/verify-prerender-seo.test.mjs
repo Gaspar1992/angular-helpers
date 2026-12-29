@@ -29,24 +29,24 @@ function writeHtml(rootDir, routePath) {
 }
 
 describe('published catalog & prerender SEO parity checks', () => {
-  it('discoverWorkspacePackages emits only the 9 published packages and excludes unpublished libs/ai', () => {
+  it('discoverWorkspacePackages emits all 10 published packages including libs/ai', () => {
     const packages = discoverWorkspacePackages();
     assert.deepEqual(
       packages.map((p) => p.id),
       [...PUBLISHED_PACKAGES],
     );
-    assert.equal(packages.length, 9);
+    assert.equal(packages.length, 10);
     assert.equal(
-      packages.some((p) => p.id === 'ai' || p.name === '@angular-helpers/ai'),
-      false,
+      packages.some((p) => p.id === 'ai' && p.name === '@angular-helpers/ai'),
+      true,
     );
 
     const llmsTxt = generateLlmsTxt();
     const llmsFullTxt = generateLlmsFullTxt();
-    assert.equal(llmsTxt.includes('/docs/ai'), false);
-    assert.equal(llmsTxt.includes('@angular-helpers/ai'), false);
-    assert.equal(llmsFullTxt.includes('/docs/ai'), false);
-    assert.equal(llmsFullTxt.includes('@angular-helpers/ai'), false);
+    assert.equal(llmsTxt.includes('/docs/ai'), true);
+    assert.equal(llmsTxt.includes('@angular-helpers/ai'), true);
+    assert.equal(llmsFullTxt.includes('/docs/ai'), true);
+    assert.equal(llmsFullTxt.includes('@angular-helpers/ai'), true);
   });
 
   it('verifySitemapParity passes when all expected prerendered routes match and fails on omitted or non-indexable routes', () => {
