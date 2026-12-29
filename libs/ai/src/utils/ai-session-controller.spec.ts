@@ -2,8 +2,14 @@ import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiAvailability, AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withFallbackProvider } from '../providers/ai.providers';
-import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
+import {
+  AI_BUILT_IN_PROVIDER,
+  AI_FALLBACK_PROVIDER,
+  provideAi,
+  withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
+} from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { createAiSessionController } from './ai-session-controller';
 
@@ -400,5 +406,324 @@ describe('createAiSessionController', () => {
     await expect(emptyController.ensureSession()).rejects.toThrow(/No AI provider/);
     expect(emptyController.availability()).toBe('unavailable');
     expect(emptyController.providerKind()).toBe('none');
+    expect(emptyController.activeProviderId()).toBeNull();
+  });
+
+  it('supports multi-provider registration with routing policies: built-in-first, ready-first, fallback-first, and explicit ID list', async () => {
+    const builtInSession = makeTrackedSession();
+    const fastCloudSession = makeTrackedSession();
+    const smartCloudSession = makeTrackedSession();
+
+    const makeProvider = (
+      kind: 'built-in' | 'fallback',
+      status: AiAvailability,
+      session: AiSession,
+    ): AiProvider => ({
+      kind,
+      availability: vi.fn().mockResolvedValue(status),
+      createSession: vi.fn().mockResolvedValue(session),
+    });
+
+    // 1. built-in-first (default): selects downloadable built-in over available cloud
+    const builtInDownloadable = makeProvider('built-in', 'downloadable', builtInSession);
+    const cloudAvailable = makeProvider('fallback', 'available', fastCloudSession);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInDownloadable },
+        provideAi(withProvider('cloud-fast', () => cloudAvailable)),
+      ],
+    });
+    const defaultCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('defaultPolicy', {}),
+    );
+    await defaultCtrl.ensureSession();
+    expect(defaultCtrl.providerKind()).toBe('built-in');
+    expect(defaultCtrl.activeProviderId()).toBe('built-in');
+    expect(cloudAvailable.availability).not.toHaveBeenCalled();
+
+    // 2. ready-first: skips downloadable built-in and selects available cloud
+    TestBed.resetTestingModule();
+    const builtInDownloadable2 = makeProvider('built-in', 'downloadable', builtInSession);
+    const cloudAvailable2 = makeProvider('fallback', 'available', fastCloudSession);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInDownloadable2 },
+        provideAi(
+          withProvider('cloud-fast', () => cloudAvailable2),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+    const readyCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('readyPolicy', {}),
+    );
+    const readySession = await readyCtrl.ensureSession();
+    expect(readySession).toBe(fastCloudSession);
+    expect(readyCtrl.providerKind()).toBe('fallback');
+    expect(readyCtrl.activeProviderId()).toBe('cloud-fast');
+
+    // 3. ready-first when none are 'available': prefers 'downloading' over 'downloadable'
+    TestBed.resetTestingModule();
+    const builtInDownloadable3 = makeProvider('built-in', 'downloadable', builtInSession);
+    const cloudDownloading = makeProvider('fallback', 'downloading', fastCloudSession);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInDownloadable3 },
+        provideAi(
+          withProvider('cloud-fast', () => cloudDownloading),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+    const downloadingCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('downloadingPolicy', {}),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(downloadingCtrl.availability()).toBe('downloading');
+    expect(downloadingCtrl.activeProviderId()).toBe('cloud-fast');
+
+    // 4. fallback-first: selects available fallback even when built-in is available
+    TestBed.resetTestingModule();
+    const builtInAvailable = makeProvider('built-in', 'available', builtInSession);
+    const cloudAvailable4 = makeProvider('fallback', 'available', fastCloudSession);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInAvailable },
+        provideAi(
+          withProvider('cloud-fast', () => cloudAvailable4),
+          withRoutingPolicy('fallback-first'),
+        ),
+      ],
+    });
+    const fallbackFirstCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('fallbackFirstPolicy', {}),
+    );
+    const ffSession = await fallbackFirstCtrl.ensureSession();
+    expect(ffSession).toBe(fastCloudSession);
+    expect(fallbackFirstCtrl.providerKind()).toBe('fallback');
+    expect(fallbackFirstCtrl.activeProviderId()).toBe('cloud-fast');
+    expect(builtInAvailable.availability).not.toHaveBeenCalled();
+
+    // 5. Explicit ordered list of provider IDs (skips unknown and duplicates)
+    TestBed.resetTestingModule();
+    const fastProvider = makeProvider('fallback', 'available', fastCloudSession);
+    const smartProvider = makeProvider('fallback', 'available', smartCloudSession);
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('cloud-fast', () => fastProvider),
+          withProvider('cloud-smart', () => smartProvider),
+          withRoutingPolicy(['missing-id', 'cloud-smart', 'cloud-smart', 'cloud-fast']),
+        ),
+      ],
+    });
+    const explicitCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('explicitList', {}),
+    );
+    const explicitSession = await explicitCtrl.ensureSession();
+    expect(explicitSession).toBe(smartCloudSession);
+    expect(explicitCtrl.activeProviderId()).toBe('cloud-smart');
+    expect(fastProvider.availability).not.toHaveBeenCalled();
+  });
+
+  it('forwards model to availability() and createSession() and honors per-handle provider pinning', async () => {
+    const cloudSession = makeTrackedSession();
+    const builtInProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(makeTrackedSession()),
+    };
+    const cloudProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(cloudSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInProvider },
+        provideAi(withProvider('cloud', () => cloudProvider)),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('pinnedCaller', {
+        provider: 'cloud',
+        model: 'gpt-4o-mini',
+      }),
+    );
+
+    const session = await controller.ensureSession();
+    expect(session).toBe(cloudSession);
+    expect(controller.activeProviderId()).toBe('cloud');
+    expect(builtInProvider.availability).not.toHaveBeenCalled();
+    expect(cloudProvider.availability).toHaveBeenCalledWith({ model: 'gpt-4o-mini' });
+    expect(cloudProvider.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'cloud',
+        model: 'gpt-4o-mini',
+      }),
+      expect.any(Function),
+    );
+
+    // Unknown pinned provider stays unavailable and does not fall back
+    const missingCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('missingPinned', { provider: 'nonexistent' }),
+    );
+    await expect(missingCtrl.ensureSession()).rejects.toThrow(/No AI provider/);
+    expect(missingCtrl.activeProviderId()).toBeNull();
+  });
+
+  it('automatically fails over to the next eligible provider on createSession() error and updates signals', async () => {
+    const backupSession = makeTrackedSession();
+    const builtInProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession: vi.fn().mockRejectedValue(new Error('GPU initialization failed')),
+    };
+    const unavailableCloud: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('unavailable'),
+      createSession: vi.fn(),
+    };
+    const backupCloud: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(backupSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInProvider },
+        provideAi(
+          withProvider('cloud-down', () => unavailableCloud),
+          withProvider('cloud-backup', () => backupCloud),
+        ),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('failoverCaller', {}),
+    );
+
+    const session = await controller.ensureSession();
+    expect(session).toBe(backupSession);
+    expect(builtInProvider.createSession).toHaveBeenCalledTimes(1);
+    expect(unavailableCloud.createSession).not.toHaveBeenCalled();
+    expect(backupCloud.createSession).toHaveBeenCalledTimes(1);
+    expect(controller.providerKind()).toBe('fallback');
+    expect(controller.activeProviderId()).toBe('cloud-backup');
+    expect(controller.availability()).toBe('available');
+  });
+
+  it('does not trigger failover on user-initiated abort or AbortError or after destroy()', async () => {
+    const abortError = new DOMException('User cancelled', 'AbortError');
+    const primaryProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(abortError),
+    };
+    const fallbackProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(makeTrackedSession()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: primaryProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: fallbackProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('abortNoFailover', {}),
+    );
+
+    await expect(controller.ensureSession()).rejects.toThrow(/User cancelled/);
+    expect(fallbackProvider.availability).not.toHaveBeenCalled();
+    expect(fallbackProvider.createSession).not.toHaveBeenCalled();
+
+    // Also verify no failover when destroyed while primary createSession is pending and then rejects
+    TestBed.resetTestingModule();
+    const createGate = createDeferred<AiSession>();
+    const pendingPrimary: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(() => createGate.promise),
+    };
+    const unusedFallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(makeTrackedSession()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: pendingPrimary },
+        { provide: AI_FALLBACK_PROVIDER, useValue: unusedFallback },
+      ],
+    });
+
+    const ctrl2 = TestBed.runInInjectionContext(() =>
+      createAiSessionController('destroyNoFailover', {}),
+    );
+    const pending = ctrl2.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    ctrl2.destroy();
+    createGate.reject(new Error('Primary failed after destroy'));
+
+    await expect(pending).rejects.toThrow(/destroyed/);
+    expect(unusedFallback.availability).not.toHaveBeenCalled();
+    expect(unusedFallback.createSession).not.toHaveBeenCalled();
+  });
+
+  it('clears activeProvider and re-probes availability on resetSession()', async () => {
+    let builtInStatus: AiAvailability = 'unavailable';
+    const builtInSession = makeTrackedSession();
+    const fallbackSession = makeTrackedSession();
+
+    const builtInProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn(async () => builtInStatus),
+      createSession: vi.fn().mockResolvedValue(builtInSession),
+    };
+    const fallbackProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(fallbackSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtInProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: fallbackProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('resetReprobeCaller', {}),
+    );
+
+    const firstSession = await controller.ensureSession();
+    expect(firstSession).toBe(fallbackSession);
+    expect(controller.providerKind()).toBe('fallback');
+    expect(controller.activeProviderId()).toBe('fallback');
+
+    // Local model finishes downloading and becomes available
+    builtInStatus = 'available';
+    controller.resetSession();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(controller.providerKind()).toBe('built-in');
+    expect(controller.activeProviderId()).toBe('built-in');
+    expect(controller.availability()).toBe('available');
+
+    const secondSession = await controller.ensureSession();
+    expect(secondSession).toBe(builtInSession);
   });
 });
