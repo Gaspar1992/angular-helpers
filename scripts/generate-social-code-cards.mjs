@@ -46,6 +46,26 @@ export const CARDS = [
     ].join('\n'),
   },
   {
+    slug: 'core-state',
+    filename: 'core-state.ts',
+    code: [
+      `import {`,
+      `  signalState,`,
+      `  patchState,`,
+      `  withStorageSync,`,
+      `  initialEntityState,`,
+      `  upsertEntity,`,
+      `} from '@angular-helpers/core/state';`,
+      ``,
+      `const store = signalState({`,
+      `  ...initialEntityState<{ id: string; title: string }>(),`,
+      `  filter: 'all' as 'all' | 'active',`,
+      `});`,
+      `const sync = withStorageSync(store, { key: 'tasks:v1' });`,
+      `patchState(store, upsertEntity({ id: '1', title: 'Ship core/state' }));`,
+    ].join('\n'),
+  },
+  {
     slug: 'browser-web-apis',
     filename: 'browser-apis.ts',
     code: [

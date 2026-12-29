@@ -29,10 +29,16 @@
         "{projectRoot}/src/app/blog/config/posts.data.ts",
         "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
         "{projectRoot}/src/app/demo/config/demo.config.ts",
+        "{projectRoot}/public/assets/social/spotlights/*.png",
+        "{projectRoot}/public/og-card.png",
         "{workspaceRoot}/package.json",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
-      "outputs": ["{projectRoot}/public/sitemap.xml", "{projectRoot}/public/rss.xml"],
+      "outputs": [
+        "{projectRoot}/public/sitemap.xml",
+        "{projectRoot}/public/rss.xml",
+        "{projectRoot}/public/feed.json"
+      ],
       "options": {
         "command": "node scripts/generate-feeds.mjs"
       }
@@ -96,6 +102,7 @@
         "!{projectRoot}/public/llms-full.txt",
         "!{projectRoot}/public/sitemap.xml",
         "!{projectRoot}/public/rss.xml",
+        "!{projectRoot}/public/feed.json",
         "!{projectRoot}/public/assets/workers/**/*",
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",

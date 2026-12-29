@@ -382,6 +382,7 @@ describe('getSpotlightImageBySlug', () => {
       'core-forms',
       'core-router',
       'core-rxjs-interop',
+      'core-state',
       'openlayers-webgl',
       'schematics-lts-migrations',
     ];

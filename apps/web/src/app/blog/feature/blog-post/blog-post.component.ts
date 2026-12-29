@@ -127,7 +127,8 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                   <app-share-actions
                     [title]="d.meta.title"
                     [url]="canonicalUrl()"
-                    subject="article"
+                    [subject]="d.meta.lang === 'es' ? 'artículo' : 'article'"
+                    [locale]="d.meta.lang === 'es' ? 'es' : 'en'"
                     utmCampaign="blog-share"
                   />
                 </div>
@@ -306,7 +307,8 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                   <app-share-actions
                     [title]="d.meta.title"
                     [url]="canonicalUrl()"
-                    subject="article"
+                    [subject]="d.meta.lang === 'es' ? 'artículo' : 'article'"
+                    [locale]="d.meta.lang === 'es' ? 'es' : 'en'"
                     linkedInVariant="primary"
                     utmCampaign="blog-share"
                   />

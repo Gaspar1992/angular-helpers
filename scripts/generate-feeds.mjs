@@ -12,6 +12,32 @@ const POSTS_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/blog/config/pos
 const DOCS_NAV_DATA_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/docs/config/docs-nav.data.ts');
 const DEMO_CONFIG_PATH = path.resolve(ROOT_DIR, 'apps/web/src/app/demo/config/demo.config.ts');
 
+const PACKAGE_SPOTLIGHT_SLUGS = new Set([
+  'core',
+  'browser-web-apis',
+  'security',
+  'worker-http',
+  'storage',
+  'openlayers',
+  'yjs',
+  'testing',
+  'schematics',
+]);
+
+const FEATURE_SPOTLIGHT_SLUGS = new Set([
+  'core-router',
+  'core-rxjs-interop',
+  'openlayers-webgl',
+  'schematics-lts-migrations',
+]);
+
+const ALL_SPOTLIGHT_SLUGS = new Set([...PACKAGE_SPOTLIGHT_SLUGS, ...FEATURE_SPOTLIGHT_SLUGS]);
+const SPOTLIGHT_DIMENSIONS = { width: 2400, height: 1350 };
+const DEFAULT_OG_IMAGE_PATH = '/og-card.png';
+const DEFAULT_OG_DIMENSIONS = { width: 1200, height: 627 };
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const imageMetaCache = new Map();
+
 /**
  * Escapes XML special characters so generated sitemap.xml and rss.xml remain well-formed.
  */
@@ -85,6 +111,10 @@ export function parseBlogPosts(sourceCode) {
     const title = getStringLiteral(getPropertyInitializer(element, 'title'));
     const publishedAt = getStringLiteral(getPropertyInitializer(element, 'publishedAt'));
     const excerpt = getStringLiteral(getPropertyInitializer(element, 'excerpt')) ?? '';
+    const spotlightImageRaw = getStringLiteral(getPropertyInitializer(element, 'spotlightImage'));
+    const spotlightImage = spotlightImageRaw?.trim() || undefined;
+    const rawLang = getStringLiteral(getPropertyInitializer(element, 'lang'));
+    const lang = rawLang === 'es' ? 'es' : 'en';
     const tagsNode = getPropertyInitializer(element, 'tags');
     const tags = [];
 
@@ -98,7 +128,15 @@ export function parseBlogPosts(sourceCode) {
     }
 
     if (slug && title && publishedAt) {
-      posts.push({ slug, title, publishedAt, tags, excerpt });
+      posts.push({
+        slug,
+        title,
+        publishedAt,
+        tags,
+        excerpt,
+        lang,
+        ...(spotlightImage ? { spotlightImage } : {}),
+      });
     }
   }
 
@@ -222,6 +260,97 @@ export function toRfc2822Date(isoDate) {
   return date.toUTCString();
 }
 
+/**
+ * Converts a YYYY-MM-DD date string to an RFC 3339 UTC timestamp for JSON Feed 1.1.
+ */
+export function toRfc3339Date(isoDate) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid publishedAt date: ${isoDate}`);
+  }
+  return `${isoDate}T00:00:00Z`;
+}
+
+function normalizeSpotlightSlug(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^\/?assets\/social\/spotlights\//, '')
+    .replace(/\.png$/, '');
+}
+
+function normalizePackageTag(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^@angular-helpers\//, '')
+    .split('/')[0];
+}
+
+function readPngMetadata(filePath, fallbackDimensions) {
+  const cached = imageMetaCache.get(filePath);
+  if (cached) {
+    return cached;
+  }
+
+  const stat = fs.statSync(filePath);
+  let width = fallbackDimensions.width;
+  let height = fallbackDimensions.height;
+
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const header = Buffer.alloc(24);
+    const bytesRead = fs.readSync(fd, header, 0, 24, 0);
+    if (bytesRead === 24 && header.subarray(0, 8).equals(PNG_SIGNATURE)) {
+      width = header.readUInt32BE(16);
+      height = header.readUInt32BE(20);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  const meta = { length: stat.size, width, height };
+  imageMetaCache.set(filePath, meta);
+  return meta;
+}
+
+/**
+ * Resolves a blog post's spotlight PNG or default /og-card.png fallback using the same
+ * precedence as blog-post.resolver.ts and spotlight-image.config.ts.
+ */
+export function resolvePostImage(post, publicDir = PUBLIC_DIR) {
+  let imagePath = DEFAULT_OG_IMAGE_PATH;
+  let fallbackDimensions = DEFAULT_OG_DIMENSIONS;
+
+  const explicitSlug = normalizeSpotlightSlug(post?.spotlightImage);
+  if (explicitSlug && ALL_SPOTLIGHT_SLUGS.has(explicitSlug)) {
+    imagePath = `/assets/social/spotlights/${explicitSlug}.png`;
+    fallbackDimensions = SPOTLIGHT_DIMENSIONS;
+  } else {
+    for (const tag of post?.tags ?? []) {
+      const packageSlug = normalizePackageTag(tag);
+      if (packageSlug && PACKAGE_SPOTLIGHT_SLUGS.has(packageSlug)) {
+        imagePath = `/assets/social/spotlights/${packageSlug}.png`;
+        fallbackDimensions = SPOTLIGHT_DIMENSIONS;
+        break;
+      }
+    }
+  }
+
+  const localPath = path.resolve(publicDir, imagePath.replace(/^\//, ''));
+  const { length, width, height } = readPngMetadata(localPath, fallbackDimensions);
+
+  return {
+    path: imagePath,
+    length,
+    width,
+    height,
+    type: 'image/png',
+  };
+}
+
 function buildUrlEntry({ loc, lastmod, changefreq, priority, alternates = [] }) {
   const lines = ['  <url>', `    <loc>${escapeXml(loc)}</loc>`];
   for (const alternate of alternates) {
@@ -324,17 +453,42 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
 }
 
 /**
- * Generates a valid RSS 2.0 feed ordered by publishedAt descending.
+ * Generates a valid RSS 2.0 feed with Media RSS tags ordered by publishedAt descending.
+ * Defaults to English posts (`lang !== 'es'`); pass `{ lang: 'es' }` for the Spanish feed.
  */
-export function generateRssXml(posts, baseUrl = SITE_BASE_URL) {
-  const sortedPosts = sortPostsDescending(posts);
+export function generateRssXml(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDir = {}) {
+  const options =
+    typeof optionsOrPublicDir === 'string' ? { publicDir: optionsOrPublicDir } : optionsOrPublicDir;
+  const publicDir = options.publicDir ?? PUBLIC_DIR;
+  const targetLang = options.lang === 'es' ? 'es' : 'en';
+  const filteredPosts = posts.filter((post) =>
+    targetLang === 'es' ? post.lang === 'es' : post.lang !== 'es',
+  );
+  const sortedPosts = sortPostsDescending(filteredPosts);
   const latestDate = sortedPosts[0]?.publishedAt;
   const lastBuildDate = latestDate ? toRfc2822Date(latestDate) : new Date(0).toUTCString();
+  const channelImageUrl = `${baseUrl}${DEFAULT_OG_IMAGE_PATH}`;
+
+  const channelTitle =
+    options.title ??
+    (targetLang === 'es' ? 'Angular Helpers Blog (Español)' : 'Angular Helpers Blog');
+  const channelLink =
+    options.link ?? (targetLang === 'es' ? `${baseUrl}/blog?lang=es` : `${baseUrl}/blog`);
+  const channelDescription =
+    options.description ??
+    (targetLang === 'es'
+      ? 'Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.'
+      : 'Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.');
+  const channelLanguage = options.language ?? (targetLang === 'es' ? 'es' : 'en-us');
+  const selfHref =
+    options.selfHref ?? (targetLang === 'es' ? `${baseUrl}/rss-es.xml` : `${baseUrl}/rss.xml`);
 
   const itemsXml = sortedPosts
     .map((post) => {
       const postUrl = `${baseUrl}/blog/${post.slug}`;
-      const categoriesXml = post.tags
+      const image = resolvePostImage(post, publicDir);
+      const imageUrl = `${baseUrl}${image.path}`;
+      const categoriesXml = (post.tags ?? [])
         .map((tag) => `      <category>${escapeXml(tag)}</category>`)
         .join('\n');
 
@@ -345,6 +499,9 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL) {
         `      <guid isPermaLink="true">${escapeXml(postUrl)}</guid>`,
         `      <pubDate>${escapeXml(toRfc2822Date(post.publishedAt))}</pubDate>`,
         `      <description>${escapeXml(post.excerpt)}</description>`,
+        `      <enclosure url="${escapeXml(imageUrl)}" length="${escapeXml(image.length)}" type="${escapeXml(image.type)}" />`,
+        `      <media:content url="${escapeXml(imageUrl)}" type="${escapeXml(image.type)}" medium="image" width="${escapeXml(image.width)}" height="${escapeXml(image.height)}" />`,
+        `      <media:thumbnail url="${escapeXml(imageUrl)}" width="${escapeXml(image.width)}" height="${escapeXml(image.height)}" />`,
       ];
       if (categoriesXml) {
         lines.push(categoriesXml);
@@ -354,19 +511,66 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL) {
     })
     .join('\n');
 
+  const itemsBlock = itemsXml ? `\n${itemsXml}` : '';
+
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
-    <title>Angular Helpers Blog</title>
-    <link>${escapeXml(`${baseUrl}/blog`)}</link>
-    <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
-    <language>en-us</language>
+    <title>${escapeXml(channelTitle)}</title>
+    <link>${escapeXml(channelLink)}</link>
+    <description>${escapeXml(channelDescription)}</description>
+    <language>${escapeXml(channelLanguage)}</language>
     <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
-    <atom:link href="${escapeXml(`${baseUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />
-${itemsXml}
+    <atom:link href="${escapeXml(selfHref)}" rel="self" type="application/rss+xml" />
+    <image>
+      <url>${escapeXml(channelImageUrl)}</url>
+      <title>${escapeXml(channelTitle)}</title>
+      <link>${escapeXml(channelLink)}</link>
+    </image>${itemsBlock}
   </channel>
 </rss>
 `;
+}
+
+/**
+ * Generates the Spanish RSS 2.0 feed (`rss-es.xml`) scoped to posts with `lang: 'es'`.
+ */
+export function generateSpanishRssXml(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
+  return generateRssXml(posts, baseUrl, { lang: 'es', publicDir });
+}
+
+/**
+ * Generates a valid JSON Feed 1.1 document ordered by publishedAt descending.
+ */
+export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
+  const sortedPosts = sortPostsDescending(posts);
+  const feed = {
+    version: 'https://jsonfeed.org/version/1.1',
+    title: 'Angular Helpers Blog',
+    home_page_url: `${baseUrl}/blog`,
+    feed_url: `${baseUrl}/feed.json`,
+    description:
+      'Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.',
+    icon: `${baseUrl}/icon.png`,
+    favicon: `${baseUrl}/icon.png`,
+    items: sortedPosts.map((post) => {
+      const postUrl = `${baseUrl}/blog/${post.slug}`;
+      const image = resolvePostImage(post, publicDir);
+      const imageUrl = `${baseUrl}${image.path}`;
+      return {
+        id: postUrl,
+        url: postUrl,
+        title: post.title,
+        summary: post.excerpt,
+        date_published: toRfc3339Date(post.publishedAt),
+        image: imageUrl,
+        banner_image: imageUrl,
+        tags: [...(post.tags ?? [])],
+      };
+    }),
+  };
+
+  return `${JSON.stringify(feed, null, 2)}\n`;
 }
 
 function writeFileIfChanged(filePath, content) {
@@ -388,16 +592,22 @@ export function generateFeeds() {
   const demoConfigSource = fs.readFileSync(DEMO_CONFIG_PATH, 'utf8');
 
   const posts = parseBlogPosts(postsSource);
+  const englishPosts = posts.filter((post) => post.lang !== 'es');
+  const spanishPosts = posts.filter((post) => post.lang === 'es');
   const docsRoutes = parseDocsRoutes(docsNavSource);
   const demoRoutes = parseDemoRoutes(demoConfigSource);
 
   const sitemapXml = generateSitemapXml(posts, docsRoutes, demoRoutes);
   const rssXml = generateRssXml(posts);
+  const rssEsXml = generateSpanishRssXml(posts);
+  const jsonFeed = generateJsonFeed(posts);
 
   const sitemapPath = path.resolve(PUBLIC_DIR, 'sitemap.xml');
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
+  const rssEsPath = path.resolve(PUBLIC_DIR, 'rss-es.xml');
+  const jsonFeedPath = path.resolve(PUBLIC_DIR, 'feed.json');
 
-  console.log('🗺️  Generating sitemap.xml and rss.xml...');
+  console.log('🗺️  Generating sitemap.xml, rss.xml, rss-es.xml, and feed.json...');
   if (writeFileIfChanged(sitemapPath, sitemapXml)) {
     console.log(
       `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
@@ -407,9 +617,21 @@ export function generateFeeds() {
   }
 
   if (writeFileIfChanged(rssPath, rssXml)) {
-    console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+    console.log(`✅ Generated ${rssPath} (${englishPosts.length} English RSS items)`);
   } else {
     console.log(`✅ ${rssPath} is already up to date`);
+  }
+
+  if (writeFileIfChanged(rssEsPath, rssEsXml)) {
+    console.log(`✅ Generated ${rssEsPath} (${spanishPosts.length} Spanish RSS items)`);
+  } else {
+    console.log(`✅ ${rssEsPath} is already up to date`);
+  }
+
+  if (writeFileIfChanged(jsonFeedPath, jsonFeed)) {
+    console.log(`✅ Generated ${jsonFeedPath} (${posts.length} JSON Feed items)`);
+  } else {
+    console.log(`✅ ${jsonFeedPath} is already up to date`);
   }
 }
 
