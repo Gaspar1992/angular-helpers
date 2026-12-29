@@ -1496,6 +1496,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai',
   },
   {
+    route: '/docs/ai/inject-ai-agent',
+    description:
+      'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via AiToolRegistry or explicit descriptors inside Angular DI.',
+    fnName: null,
+    apiName: 'LanguageModel / Agent Tool Loop',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai',
+  },
+  {
     route: '/docs/ai/ai-tool-registry',
     description:
       'DI-scoped registry of AI tools shared between inbound prompting (injectLanguageModel) and outbound exposure (@angular-helpers/ai/webmcp).',

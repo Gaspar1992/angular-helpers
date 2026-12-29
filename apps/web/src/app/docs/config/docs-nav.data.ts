@@ -770,6 +770,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/ai/ai-resource',
             hasFn: true,
           },
+          {
+            label: 'injectAiAgent',
+            route: '/docs/ai/inject-ai-agent',
+            hasFn: true,
+          },
           { label: 'AiToolRegistry', route: '/docs/ai/ai-tool-registry' },
           { label: 'defineAiTool', route: '/docs/ai/define-ai-tool', hasFn: true },
           {

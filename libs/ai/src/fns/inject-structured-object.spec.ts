@@ -549,12 +549,16 @@ describe('injectStructuredObject', () => {
   });
 
   it('rejects malformed payloads with AiSchemaValidationError in streaming and non-streaming modes', async () => {
-    const invalidStreamingSession = makeMockSession({
+    const invalidStreamingSession = createMockAiSession({
       promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
         yield { title: 'Pasta' }; // missing required servings
       }),
     });
-    const streamingProvider = makeMockProvider('fallback', 'available', invalidStreamingSession);
+    const streamingProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: invalidStreamingSession,
+    });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => streamingProvider))],
@@ -575,14 +579,14 @@ describe('injectStructuredObject', () => {
 
     TestBed.resetTestingModule();
 
-    const invalidNonStreamingSession = makeMockSession({
+    const invalidNonStreamingSession = createMockAiSession({
       promptStructured: vi.fn().mockResolvedValue({ title: 'Pasta', servings: 'four' }),
     });
-    const nonStreamingProvider = makeMockProvider(
-      'fallback',
-      'available',
-      invalidNonStreamingSession,
-    );
+    const nonStreamingProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: invalidNonStreamingSession,
+    });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => nonStreamingProvider))],
@@ -624,13 +628,17 @@ describe('injectStructuredObject', () => {
       },
     };
 
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStructured: vi
         .fn()
         .mockResolvedValueOnce({ title: 'Tacos', servings: 3 })
         .mockResolvedValueOnce({ title: 'Tacos', servings: 'bad' }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session,
+    });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],

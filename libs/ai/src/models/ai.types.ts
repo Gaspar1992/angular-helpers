@@ -259,6 +259,7 @@ export interface AiSession {
     responseConstraint: object,
     options?: AiPromptOptions,
   ): AsyncIterable<DeepPartial<T>>;
+  promptToolTurn?(input: AiToolTurnInput, options?: AiPromptOptions): Promise<AiAgentTurnResult>;
   destroy(): void;
 }
 
@@ -312,18 +313,36 @@ export interface LanguageModelHandle {
   destroy(): void;
 }
 
-/** Role of a message in an `injectChat()` conversation. */
-export type AiChatRole = 'user' | 'assistant' | 'system';
+/** Role of a message in an `injectChat()` or `injectAiAgent()` conversation. */
+export type AiChatRole = 'user' | 'assistant' | 'system' | 'tool';
 
 /** Lifecycle status of an `injectChat()` conversation. */
 export type AiChatStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 
-/** Single message entry tracked by `injectChat()`. */
+/** Tool invocation request emitted by an assistant turn. */
+export interface AiToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly args: Record<string, unknown>;
+}
+
+/** Result of executing a tool call, including captured errors when execution fails. */
+export interface AiToolResult {
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly output?: unknown;
+  readonly error?: string;
+  readonly isError?: boolean;
+}
+
+/** Single message entry tracked by `injectChat()` and `injectAiAgent()`. */
 export interface AiChatMessage {
   readonly id: string;
   readonly role: AiChatRole;
   readonly content: string;
   readonly parts?: readonly AiPromptContentPart[];
+  readonly toolCalls?: readonly AiToolCall[];
+  readonly toolResult?: AiToolResult;
   readonly createdAt: Date;
 }
 
@@ -432,6 +451,74 @@ export interface AiResourceHandle<T> {
   hasValue(): boolean;
   prepare(): Promise<void>;
   reload(): Promise<T | undefined>;
+  stop(): void;
+  clear(): void;
+  destroy(): void;
+}
+
+/** Input passed to `AiSession.promptToolTurn()` for native provider tool-calling turns. */
+export interface AiToolTurnInput {
+  readonly messages: readonly AiChatMessage[];
+  readonly tools: readonly AnyAiToolDescriptor[];
+}
+
+/** Result returned by a single model turn inside an `injectAiAgent()` tool loop. */
+export interface AiAgentTurnResult {
+  readonly text?: string;
+  readonly toolCalls?: readonly AiToolCall[];
+}
+
+/** Lifecycle status of an `injectAiAgent()` execution loop. */
+export type AiAgentStatus = 'ready' | 'submitted' | 'calling-tool' | 'streaming' | 'error';
+
+/** Status of a single step recorded by `injectAiAgent()`. */
+export type AiAgentStepStatus = 'running' | 'completed' | 'error' | 'aborted' | 'max-steps-reached';
+
+/** Single step trace entry recorded during an `injectAiAgent()` run. */
+export interface AiAgentStep {
+  readonly index: number;
+  readonly status: AiAgentStepStatus;
+  readonly assistantText?: string;
+  readonly toolCalls: readonly AiToolCall[];
+  readonly toolResults: readonly AiToolResult[];
+  readonly startedAt: Date;
+  readonly finishedAt?: Date;
+}
+
+/** Lifecycle event emitted by `AiAgentOptions.onToolCall` after each tool execution. */
+export interface AiAgentToolCallEvent {
+  readonly stepIndex: number;
+  readonly toolCall: AiToolCall;
+  readonly result: AiToolResult;
+}
+
+/** Options for `injectAiAgent()`. */
+export interface AiAgentOptions extends LanguageModelOptions {
+  /** Maximum number of model/tool loop iterations per `run()` call. Defaults to `5`. */
+  readonly maxSteps?: number;
+  /** Optional initial conversation history. */
+  readonly initialMessages?: readonly AiChatMessage[];
+  /** Custom ID generator for messages and tool calls. */
+  readonly generateId?: () => string;
+  /** Optional lifecycle hook invoked after each tool call completes. */
+  readonly onToolCall?: (event: AiAgentToolCallEvent) => void | Promise<void>;
+}
+
+/** Signal-first handle returned by `injectAiAgent()`. */
+export interface AiAgentHandle {
+  readonly messages: Signal<readonly AiChatMessage[]>;
+  readonly steps: Signal<readonly AiAgentStep[]>;
+  readonly status: Signal<AiAgentStatus>;
+  readonly activeToolCall: Signal<AiToolCall | null>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  readonly contextUsage: Signal<number | null>;
+  readonly contextWindow: Signal<number | null>;
+  readonly contextUtilization: Signal<number | null>;
+  prepare(): Promise<void>;
+  run(input: AiPromptInput): Promise<AiChatMessage | null>;
   stop(): void;
   clear(): void;
   destroy(): void;

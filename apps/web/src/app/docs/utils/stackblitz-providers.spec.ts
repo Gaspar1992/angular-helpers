@@ -14,6 +14,7 @@ describe('resolveDocStackBlitzProviders', () => {
       'inject-chat',
       'inject-structured-object',
       'ai-resource',
+      'inject-ai-agent',
       'ai-tool-registry',
       'register-ai-tool',
       'expose-signal-as-tool',
