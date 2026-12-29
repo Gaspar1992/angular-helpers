@@ -1,9 +1,9 @@
 /**
- * @typedef {{ hasFrontmatter: boolean; tags: string[]; package: string | undefined; spotlightImage: string | undefined }} BlogFrontmatter
+ * @typedef {{ hasFrontmatter: boolean; tags: string[]; package: string | undefined; spotlightImage: string | undefined; lang: 'en' | 'es' | undefined }} BlogFrontmatter
  */
 
 /**
- * Parses YAML frontmatter from a blog markdown document, extracting `tags`, `package`, and `spotlightImage`.
+ * Parses YAML frontmatter from a blog markdown document, extracting `tags`, `package`, `spotlightImage`, and `lang`.
  *
  * @param {string} raw
  * @returns {BlogFrontmatter}
@@ -11,13 +11,20 @@
 export function parseBlogFrontmatter(raw) {
   const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---(?:\r?\n|$)/);
   if (!match) {
-    return { hasFrontmatter: false, tags: [], package: undefined, spotlightImage: undefined };
+    return {
+      hasFrontmatter: false,
+      tags: [],
+      package: undefined,
+      spotlightImage: undefined,
+      lang: undefined,
+    };
   }
 
   const lines = match[1].split(/\r?\n/);
   let tags = [];
   let pkg;
   let spotlightImage;
+  let lang;
 
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];
@@ -77,8 +84,16 @@ export function parseBlogFrontmatter(raw) {
     } else if (key === 'spotlightImage') {
       const cleaned = value.replace(/^['"]|['"]$/g, '').trim();
       spotlightImage = cleaned || undefined;
+    } else if (key === 'lang') {
+      const cleaned = value
+        .replace(/^['"]|['"]$/g, '')
+        .trim()
+        .toLowerCase();
+      if (cleaned === 'es' || cleaned === 'en') {
+        lang = cleaned;
+      }
     }
   }
 
-  return { hasFrontmatter: true, tags, package: pkg, spotlightImage };
+  return { hasFrontmatter: true, tags, package: pkg, spotlightImage, lang };
 }

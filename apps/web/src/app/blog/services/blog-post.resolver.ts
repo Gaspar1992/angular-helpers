@@ -316,6 +316,7 @@ export function createBlogPostStateKey(slug: string) {
 function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void {
   const canonicalUrl = `https://gaspar1992.github.io/angular-helpers/blog/${encodeURIComponent(slug)}`;
   const authorName = 'Gaspar Rodriguez';
+  const isSpanish = meta.lang === 'es';
   const relatedPackage = resolveRelatedPackage(meta);
   const imageAlt = `${meta.title} — Angular Helpers`;
   const spotlight =
@@ -328,6 +329,7 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
     keywords: meta.tags.join(', '),
     url: `/blog/${slug}`,
     type: 'article',
+    locale: isSpanish ? 'es_ES' : 'en_US',
     ...spotlight,
     imageAlt: spotlight?.imageAlt ?? imageAlt,
     publishedTime: meta.publishedAt || undefined,
@@ -338,6 +340,7 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
       '@type': 'BlogPosting',
       headline: meta.title,
       description: meta.excerpt,
+      inLanguage: isSpanish ? 'es' : 'en',
       ...(meta.publishedAt ? { datePublished: meta.publishedAt } : {}),
       url: canonicalUrl,
       mainEntityOfPage: {
@@ -461,12 +464,16 @@ export function fetchBlogPost(
         const resolvedSpotlightImage = meta.spotlightImage?.trim()
           ? meta.spotlightImage.trim()
           : fallback?.spotlightImage;
+        const rawLang =
+          typeof meta.lang === 'string' ? meta.lang.trim().toLowerCase() : fallback?.lang;
+        const resolvedLang = rawLang === 'es' ? 'es' : rawLang === 'en' ? 'en' : undefined;
         const postMeta: BlogPost = {
           slug,
           title: resolvedTitle,
           publishedAt: resolvedPublishedAt,
           tags: resolvedTags,
           excerpt: resolvedExcerpt,
+          ...(resolvedLang ? { lang: resolvedLang } : {}),
           ...(resolvedPackage ? { package: resolvedPackage } : {}),
           ...(resolvedSpotlightImage ? { spotlightImage: resolvedSpotlightImage } : {}),
         };

@@ -1197,4 +1197,35 @@ describe('BlogPostComponent', () => {
     expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
     expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
   });
+
+  it('renders Spanish share controls when post meta.lang is es', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-forms-reactive-signal-bridges-es',
+        title: 'Reactive Forms con Angular Signals',
+        publishedAt: '2026-12-25',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const linkedInButtons = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="share-linkedin"]'),
+    );
+    const copyButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[data-testid="share-copy-link"]'),
+    );
+    expect(linkedInButtons.length).toBeGreaterThanOrEqual(2);
+    expect(copyButtons.length).toBeGreaterThanOrEqual(2);
+    for (const btn of linkedInButtons) {
+      expect(btn.textContent).toContain('Compartir en LinkedIn');
+    }
+    for (const btn of copyButtons) {
+      expect(btn.textContent?.trim()).toBe('Copiar enlace');
+    }
+  });
 });

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Angular Helpers Blog (Español)</title>
+    <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
+    <description>Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.</description>
+    <language>es</language>
+    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>forms</category>
+      <category>reactive-forms</category>
+      <category>signals</category>
+      <category>zoneless</category>
+    </item>
+    <item>
+      <title>Enrutamiento en Angular orientado a Signals con @angular-helpers/core/router</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Reemplaza las suscripciones a ActivatedRoute por primitivas reactivas, síncronas y seguras para SSR de @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment() e injectNavigationEnd().</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>router</category>
+      <category>signals</category>
+      <category>ssr</category>
+      <category>zoneless</category>
+    </item>
+    <item>
+      <title>APIs del navegador orientadas a Signals en Angular con @angular-helpers/browser-web-apis</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Usa primitivas inject* seguras para SSR y zoneless en @angular-helpers/browser-web-apis para portapapeles, geolocalización, batería y Wake Lock con limpieza automática vía DestroyRef.</description>
+      <category>browser-web-apis</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>clipboard</category>
+      <category>geolocation</category>
+    </item>
+    <item>
+      <title>Integrando Signals y RxJS con claridad usando @angular-helpers/core/rxjs-interop</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Usa rxMethod() y rxMutationSignal() de @angular-helpers/core/rxjs-interop para combinar Angular Signals con switchMap, debounceTime y cancelación automática de peticiones.</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>rxjs</category>
+      <category>signals</category>
+      <category>zoneless</category>
+    </item>
+  </channel>
+</rss>

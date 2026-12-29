@@ -455,6 +455,7 @@ function verifyBlogMarkdownFrontmatter() {
       resolvedPkg,
       spotlightImage: resolvedSpotlightImage,
       tags: fm.tags,
+      lang: fm.lang ?? 'en',
     });
   }
 
@@ -657,8 +658,12 @@ if (!fs.existsSync(browserDir)) {
     const expectedBlogImage = expectedSpotlightSlug
       ? getExpectedImageSpec(expectedSpotlightSlug)
       : DEFAULT_IMAGE_SPEC;
+    const expectedBlogLang = fmInfo?.lang === 'es' ? 'es' : 'en';
+    const expectedBlogLocale = expectedBlogLang === 'es' ? 'es_ES' : 'en_US';
     const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
       expectedImage: expectedBlogImage,
+      expectedLang: expectedBlogLang,
+      expectedLocale: expectedBlogLocale,
     });
     if (!html) continue;
 
@@ -739,6 +744,11 @@ if (!fs.existsSync(browserDir)) {
       if (jsonLd.image !== expectedBlogImage.url) {
         fail(
           `[${routePath}] BlogPosting JSON-LD image is "${jsonLd.image}", expected "${expectedBlogImage.url}"`,
+        );
+      }
+      if (jsonLd.inLanguage !== expectedBlogLang) {
+        fail(
+          `[${routePath}] BlogPosting JSON-LD inLanguage is "${jsonLd.inLanguage}", expected "${expectedBlogLang}"`,
         );
       }
     }
