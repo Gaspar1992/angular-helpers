@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "SchematicsAngularHelpersAiTool",
+  "title": "@angular-helpers/ai ai-tool generator options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the AI tool to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the AI tool?"
+    },
+    "description": {
+      "type": "string",
+      "description": "Human-readable description of what the AI tool does."
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The directory path where the AI tool should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

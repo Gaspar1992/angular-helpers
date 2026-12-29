@@ -45,12 +45,12 @@ if (!pkgName) {
 
 const cwd = process.cwd();
 const tsconfigPath = path.join(cwd, 'tsconfig.schematics.json');
-const entryPoint = path.join(cwd, 'schematics/ng-add/index.ts');
+const srcSchematicsDir = path.join(cwd, 'schematics');
+const collectionJsonPath = path.join(srcSchematicsDir, 'collection.json');
 const distSchematicsDir = path.resolve(cwd, `../../dist/${pkgName}/schematics`);
-const outFile = path.join(distSchematicsDir, 'ng-add/index.cjs');
 
-if (!existsSync(entryPoint)) {
-  console.error(`Schematic entry point not found: ${entryPoint}`);
+if (!existsSync(collectionJsonPath)) {
+  console.error(`Schematic collection not found: ${collectionJsonPath}`);
   process.exit(1);
 }
 
@@ -108,42 +108,66 @@ if (existsSync(tsconfigPath)) {
   }
 }
 
-// 2. Bundle self-contained CommonJS factory (.cjs) for ng-add with shared utilities inlined
-const ngAddBuild = await build({
-  entryPoints: [entryPoint],
-  outfile: outFile,
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  target: 'es2020',
-  external: EXTERNAL_DEPS,
-  define: buildDefine,
-  logLevel: 'info',
-  write: false,
-});
-await writeFileAtomic(outFile, ngAddBuild.outputFiles[0].contents);
+// 2. Bundle self-contained CommonJS factories (.cjs) for all schematics in collection.json
+const collectionSrc = await readFile(collectionJsonPath, 'utf8');
+const collectionJson = JSON.parse(collectionSrc);
+const collectionSchematics = collectionJson.schematics ?? {};
 
-// 3. Atomically copy and normalize collection.json, schema.json, and optional template files
-const collectionSrc = await readFile(path.join(cwd, 'schematics/collection.json'), 'utf8');
+for (const [schematicName, schematicDef] of Object.entries(collectionSchematics)) {
+  if (!schematicDef || typeof schematicDef.factory !== 'string') {
+    continue;
+  }
+
+  const factorySrcPath = resolveFactorySourcePath(srcSchematicsDir, schematicDef.factory);
+  if (!factorySrcPath) {
+    console.error(
+      `Schematic "${schematicName}" factory source not found for "${schematicDef.factory}" in ${srcSchematicsDir}`,
+    );
+    process.exit(1);
+  }
+
+  const relFromSchematics = path.relative(srcSchematicsDir, factorySrcPath);
+  const schematicOutFile = path.join(distSchematicsDir, relFromSchematics.replace(/\.ts$/, '.cjs'));
+
+  const schematicBuild = await build({
+    entryPoints: [factorySrcPath],
+    outfile: schematicOutFile,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'es2020',
+    external: EXTERNAL_DEPS,
+    define: buildDefine,
+    logLevel: 'info',
+    write: false,
+  });
+  await writeFileAtomic(schematicOutFile, schematicBuild.outputFiles[0].contents);
+
+  if (typeof schematicDef.schema === 'string') {
+    const schemaSrcPath = path.resolve(srcSchematicsDir, schematicDef.schema);
+    if (existsSync(schemaSrcPath)) {
+      const schemaOutPath = path.join(
+        distSchematicsDir,
+        path.relative(srcSchematicsDir, schemaSrcPath),
+      );
+      await copyFileAtomic(schemaSrcPath, schemaOutPath);
+    }
+  }
+
+  const filesSrcDir = path.join(path.dirname(factorySrcPath), 'files');
+  if (existsSync(filesSrcDir)) {
+    const filesOutDir = path.join(distSchematicsDir, path.relative(srcSchematicsDir, filesSrcDir));
+    await copyDirAtomic(filesSrcDir, filesOutDir);
+  }
+}
+
+// 3. Atomically copy and normalize collection.json
 await writeFileAtomic(
   path.join(distSchematicsDir, 'collection.json'),
   normalizeFactoryPaths(collectionSrc),
 );
-if (existsSync(path.join(cwd, 'schematics/ng-add/schema.json'))) {
-  await copyFileAtomic(
-    path.join(cwd, 'schematics/ng-add/schema.json'),
-    path.join(distSchematicsDir, 'ng-add/schema.json'),
-  );
-}
-if (existsSync(path.join(cwd, 'schematics/ng-add/files'))) {
-  await copyDirAtomic(
-    path.join(cwd, 'schematics/ng-add/files'),
-    path.join(distSchematicsDir, 'ng-add/files'),
-  );
-}
 
 // 4. Detect schematics/migrations.json, bundle migration factories to .cjs, and copy migrations.json
-const srcSchematicsDir = path.join(cwd, 'schematics');
 const srcMigrationsJsonPath = path.join(srcSchematicsDir, 'migrations.json');
 if (existsSync(srcMigrationsJsonPath)) {
   const migrationsRaw = await readFile(srcMigrationsJsonPath, 'utf8');

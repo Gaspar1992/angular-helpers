@@ -8,6 +8,7 @@ export default defineConfig({
       'libs/schematics/test/**/*.spec.ts',
       'libs/*/schematics/ng-add/ng-add.spec.ts',
       'libs/*/schematics/migrations/**/*.spec.ts',
+      'libs/ai/schematics/**/*.spec.ts',
     ],
     server: {
       deps: {

@@ -1,0 +1,31 @@
+import { defineAiTool } from '@angular-helpers/ai';
+
+export interface <%= classify(name) %>ToolResult {
+  readonly query: string;
+  readonly summary: string;
+}
+
+/**
+ * Typed AI tool descriptor usable with both `AiToolRegistry` (in-page prompting)
+ * and `@angular-helpers/ai/webmcp` (Angular 22+ outbound WebMCP exposure).
+ */
+export const <%= camelize(name) %>Tool = defineAiTool({
+  name: '<%= toolName %>',
+  description: '<%= description %>',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'Input query for the <%= dasherize(name) %> tool.',
+      },
+    },
+    required: ['query'],
+  } as const,
+  execute: async (args): Promise<<%= classify(name) %>ToolResult> => {
+    return {
+      query: args.query,
+      summary: `Handled ${args.query}`,
+    };
+  },
+});
