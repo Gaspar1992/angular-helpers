@@ -1,0 +1,27 @@
+{
+  "description": "Production-ready, zoneless-first Angular 20-22 utility suite — signal-driven Browser Web APIs, client security, tiered L1/L2 storage, Web Worker HTTP, OpenLayers, Yjs CRDTs, AI, schematics, and testing utilities.",
+  "homepage": "https://gaspar1992.github.io/angular-helpers/",
+  "has_discussions": true,
+  "topics": [
+    "angular",
+    "angular-20",
+    "angular-21",
+    "angular-22",
+    "angular-signals",
+    "zoneless",
+    "typescript",
+    "browser-apis",
+    "web-apis",
+    "web-workers",
+    "web-crypto",
+    "security",
+    "indexeddb",
+    "storage",
+    "openlayers",
+    "yjs",
+    "crdt",
+    "angular-schematics",
+    "angular-testing",
+    "web-ai"
+  ]
+}

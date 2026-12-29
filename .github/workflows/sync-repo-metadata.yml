@@ -1,0 +1,59 @@
+# Sync GitHub Repository Metadata
+# Applies declarative repository metadata (.github/repository-metadata.json)
+# to GitHub repository settings and topics on pushes to main or manual dispatch.
+
+name: Sync Repository Metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Check for metadata drift without applying changes'
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/repository-metadata.json'
+      - 'scripts/sync-github-metadata.mjs'
+
+concurrency:
+  group: sync-repo-metadata-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  sync-metadata:
+    name: Sync GitHub repository metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Run metadata sync unit tests
+        run: node --test scripts/sync-github-metadata.test.mjs
+
+      - name: Check repository metadata drift (dry run)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: node scripts/sync-github-metadata.mjs --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Apply repository metadata
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: node scripts/sync-github-metadata.mjs --apply
+        env:
+          REPO_ADMIN_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
