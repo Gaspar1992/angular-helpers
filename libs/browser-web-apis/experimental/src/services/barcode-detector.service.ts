@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 
@@ -34,10 +34,16 @@ interface BarcodeDetectorConstructor {
   getSupportedFormats(): Promise<BarcodeFormat[]>;
 }
 
+const DEFAULT_DETECTOR_CACHE_KEY = '__default__';
+
 @Injectable({
   providedIn: 'root',
 })
 export class BarcodeDetectorService extends BrowserApiBaseService {
+  private readonly ngZone = inject(NgZone, { optional: true });
+  private cachedDetectorClass: BarcodeDetectorConstructor | null = null;
+  private readonly detectorCache = new Map<string, BarcodeDetectorInstance>();
+
   protected override getApiName(): string {
     return 'barcode-detector';
   }
@@ -45,6 +51,40 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
   private getBarcodeDetectorClass(): BarcodeDetectorConstructor | undefined {
     return (this.window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor })
       ?.BarcodeDetector;
+  }
+
+  private runOutsideAngular<T>(fn: () => T): T {
+    return this.ngZone ? this.ngZone.runOutsideAngular(fn) : fn();
+  }
+
+  private runInAngular(fn: () => void): void {
+    if (this.ngZone) {
+      this.ngZone.run(fn);
+    } else {
+      fn();
+    }
+  }
+
+  private getOrCreateDetector(formats?: BarcodeFormat[]): BarcodeDetectorInstance {
+    const DetectorClass = this.getBarcodeDetectorClass()!;
+    if (this.cachedDetectorClass !== DetectorClass) {
+      this.detectorCache.clear();
+      this.cachedDetectorClass = DetectorClass;
+    }
+
+    const normalizedFormats = formats ? [...new Set(formats)].sort() : undefined;
+    const cacheKey = normalizedFormats ? normalizedFormats.join(',') : DEFAULT_DETECTOR_CACHE_KEY;
+
+    const cached = this.detectorCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const detector = new DetectorClass(
+      normalizedFormats ? { formats: normalizedFormats } : undefined,
+    );
+    this.detectorCache.set(cacheKey, detector);
+    return detector;
   }
 
   /** Returns true when the browser supports the Shape Detection BarcodeDetector API. */
@@ -66,7 +106,7 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
       throw this.createError('BarcodeDetector API not supported', undefined, 'NOT_SUPPORTED');
     }
 
-    const detector = new (this.getBarcodeDetectorClass()!)(formats ? { formats } : undefined);
+    const detector = this.getOrCreateDetector(formats);
     return detector.detect(source);
   }
 
@@ -81,34 +121,78 @@ export class BarcodeDetectorService extends BrowserApiBaseService {
         return () => {};
       }
 
-      const detector = new (this.getBarcodeDetectorClass()!)(
-        options.formats ? { formats: options.formats } : undefined,
-      );
+      const detector = this.getOrCreateDetector(options.formats);
+      const interval =
+        typeof options.interval === 'number' &&
+        Number.isFinite(options.interval) &&
+        options.interval > 0
+          ? options.interval
+          : null;
 
       let rafId: number | null = null;
+      let timerId: ReturnType<typeof setTimeout> | null = null;
       let isActive = true;
+
+      const scheduleNext = () => {
+        if (!isActive) return;
+
+        this.runOutsideAngular(() => {
+          if (!isActive) return;
+
+          if (interval !== null) {
+            timerId = setTimeout(() => {
+              timerId = null;
+              void detect();
+            }, interval);
+          } else {
+            rafId = requestAnimationFrame(() => {
+              rafId = null;
+              void detect();
+            });
+          }
+        });
+      };
 
       const detect = async () => {
         if (!isActive) return;
 
+        const hasLiveMediaSource = Boolean(video.srcObject || video.currentSrc);
+        if (hasLiveMediaSource && (video.readyState < 2 || video.ended)) {
+          scheduleNext();
+          return;
+        }
+
         try {
           const barcodes = await detector.detect(video);
+          if (!isActive) return;
+
           if (barcodes.length > 0) {
-            subscriber.next(barcodes);
+            this.runInAngular(() => subscriber.next(barcodes));
           }
-          rafId = requestAnimationFrame(detect);
+
+          if (isActive) {
+            scheduleNext();
+          }
         } catch (error) {
-          subscriber.error(error);
+          if (!isActive) return;
+          this.runInAngular(() => subscriber.error(error));
         }
       };
 
-      rafId = requestAnimationFrame(detect);
+      scheduleNext();
 
       return () => {
-        isActive = false;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-        }
+        this.runOutsideAngular(() => {
+          isActive = false;
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+          if (timerId !== null) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+        });
       };
     });
   }

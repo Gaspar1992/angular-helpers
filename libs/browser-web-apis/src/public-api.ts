@@ -56,4 +56,4 @@ export {
 export * from './features';
 
 // Version
-export const version = '22.12.0';
+export const version = '22.13.0-next.0';

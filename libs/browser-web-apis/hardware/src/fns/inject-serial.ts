@@ -1,7 +1,7 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { Observable, Subscription } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
   WebSerialService,
   type SerialPort,
@@ -10,6 +10,7 @@ import {
 } from '../services/web-serial.service';
 import {
   createHardwareActionRunner,
+  createHardwareLifecycle,
   normalizeHardwareError,
   tapHardwareStream,
 } from '../utils/hardware-primitive.util';
@@ -40,46 +41,36 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
     const latestData = signal<Uint8Array | null>(null);
     const errorSignal = signal<Error | null>(null);
 
-    let activeSubscription: Subscription | null = null;
+    const lifecycle = createHardwareLifecycle();
     let activePort: SerialPort | null = null;
-    let disposed = false;
 
-    if (isBrowser) {
-      destroyRef.onDestroy(() => {
-        disposed = true;
-        if (activeSubscription) {
-          activeSubscription.unsubscribe();
-          activeSubscription = null;
-        }
-        if (activePort && isPortOpen()) {
-          try {
-            void service.closePort(activePort);
-          } catch {
-            // Ignore close error on teardown
-          }
+    destroyRef.onDestroy(() => {
+      lifecycle.dispose(() => {
+        if (isBrowser && activePort && isPortOpen()) {
+          const portToClose = activePort;
           activePort = null;
+          return service.closePort(portToClose);
         }
+        activePort = null;
+        return undefined;
       });
-    } else {
-      destroyRef.onDestroy(() => {
-        disposed = true;
-      });
-    }
+    });
 
     const actionRunner = createHardwareActionRunner({
       isSupported: supported,
-      isDisposed: () => disposed,
+      isDisposed: lifecycle.isDisposed,
       errorSignal,
       unsupportedMessage: 'Web Serial API is not supported in this environment',
     });
 
     const requestPort = (options?: SerialPortRequestOptions): Promise<SerialPort | null> =>
-      actionRunner.run(async () => {
-        const selectedPort = await service.requestPort(options);
-        currentPort.set(selectedPort);
-        activePort = selectedPort;
-        return selectedPort;
-      }, null);
+      actionRunner.run(() => service.requestPort(options), null, {
+        onSuccess: (selectedPort) => {
+          currentPort.set(selectedPort);
+          activePort = selectedPort;
+        },
+        onDisposed: (selectedPort) => service.closePort(selectedPort),
+      });
 
     const open = (options: SerialOptions, targetPort?: SerialPort): Promise<boolean> =>
       actionRunner.runWithResource(
@@ -91,27 +82,33 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
             activePort = p;
           }
           await service.openPort(p, options);
-          isPortOpen.set(true);
           return true;
         },
         false,
+        {
+          onSuccess: () => {
+            isPortOpen.set(true);
+          },
+          onDisposed: (_result, p) => service.closePort(p),
+        },
       );
 
     const close = async (): Promise<void> => {
-      if (activeSubscription) {
-        activeSubscription.unsubscribe();
-        activeSubscription = null;
-      }
+      lifecycle.stopStreams();
 
       const p = currentPort();
       if (p) {
         try {
           await service.closePort(p);
         } catch (err) {
-          errorSignal.set(normalizeHardwareError(err));
+          if (!lifecycle.isDisposed()) {
+            errorSignal.set(normalizeHardwareError(err));
+          }
         }
       }
-      isPortOpen.set(false);
+      if (!lifecycle.isDisposed()) {
+        isPortOpen.set(false);
+      }
     };
 
     const write = (data: BufferSource | Uint8Array | string): Promise<boolean> =>
@@ -131,11 +128,13 @@ export function injectSerial(options?: InjectorOptions): SerialRef {
         return service.read({ readable: null } as unknown as SerialPort);
       }
 
-      return tapHardwareStream(service.read(p), {
-        isDisposed: () => disposed,
-        valueSignal: latestData,
-        errorSignal,
-      });
+      return lifecycle.scopeStream(
+        tapHardwareStream(service.read(p), {
+          isDisposed: lifecycle.isDisposed,
+          valueSignal: latestData,
+          errorSignal,
+        }),
+      );
     };
 
     return {

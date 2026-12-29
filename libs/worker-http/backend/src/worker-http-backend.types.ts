@@ -112,6 +112,24 @@ export interface SerializedUrlSearchParamsBody {
   readonly value: string;
 }
 
+/**
+ * Options for targeting cache invalidation to a specific configured worker
+ * (or broadcasting across all active workers and fallback chains when omitted).
+ */
+export interface CacheInvalidationOptions {
+  /**
+   * Target a specific configured worker ID (e.g. `'api'`), or `'*'` for the
+   * wildcard fallback chain. When omitted, invalidation broadcasts to all active
+   * workers and in-process fallback chains.
+   */
+  worker?: string;
+}
+
+export type {
+  CacheInvalidationFilter,
+  CacheInvalidationResult,
+} from '@angular-helpers/worker-http/transport';
+
 export type {
   SerializableSentEvent,
   SerializableHeaderEvent,

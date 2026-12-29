@@ -60,6 +60,7 @@ export interface AngularJsonProject {
   sourceRoot?: string;
   architect?: {
     build?: {
+      builder?: string;
       options?: {
         styles?: Array<string | { input?: string }>;
         plugins?: Array<{ path?: string; options?: Record<string, unknown> }>;

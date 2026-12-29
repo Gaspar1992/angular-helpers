@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
+import { DestroyRef, PLATFORM_ID } from '@angular/core';
 import { WebSocketService } from './web-socket.service';
 import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis/common';
 
@@ -85,6 +85,24 @@ describe('WebSocketService', () => {
     service.disposeAll();
     expect(closeSpy1).toHaveBeenCalled();
     expect(closeSpy2).toHaveBeenCalled();
+  });
+
+  it('should not register extra DestroyRef callbacks and should remove manually closed clients from tracking', () => {
+    const destroyRef = TestBed.inject(DestroyRef);
+    const onDestroySpy = vi.spyOn(destroyRef, 'onDestroy');
+
+    const client1 = service.createClient({ url: 'wss://echo.websocket.org/1' });
+    const client2 = service.createClient({ url: 'wss://echo.websocket.org/2' });
+    expect(onDestroySpy).not.toHaveBeenCalled();
+
+    client1.close();
+
+    const closeSpy1 = vi.spyOn(client1, 'close');
+    const closeSpy2 = vi.spyOn(client2, 'close');
+
+    service.disposeAll();
+    expect(closeSpy1).not.toHaveBeenCalled();
+    expect(closeSpy2).toHaveBeenCalledTimes(1);
   });
 
   it('should throw when on server platform', () => {

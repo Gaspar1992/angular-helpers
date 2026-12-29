@@ -45,8 +45,13 @@ export class WebSocketService extends BrowserApiBaseService {
    */
   createClient(config: WebSocketClientConfig): WebSocketClient {
     this.ensureSupported();
-    const client = new WebSocketClient(config, this.wsLogger, this.destroyRef);
+    const client = new WebSocketClient(config, this.wsLogger);
     this.clients.add(client);
+    client.messages$.subscribe({
+      complete: () => {
+        this.clients.delete(client);
+      },
+    });
     return client;
   }
 

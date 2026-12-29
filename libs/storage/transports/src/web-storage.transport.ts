@@ -1,6 +1,7 @@
 import { inject, type ProviderToken } from '@angular/core';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { cloneJsonValue } from './clone-storage-value';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -120,20 +121,12 @@ export class WebStorageTransport implements StorageTransport {
       };
 
       decode()
-        .then((val) => {
+        .then(async (val) => {
           const activeCallbacks = this.storageListeners.get(eventKey);
           if (!activeCallbacks) {
             return;
           }
-          for (const entry of group) {
-            if (activeCallbacks.has(entry)) {
-              try {
-                entry.callback(val);
-              } catch {
-                // Ignore listener errors so remaining subscribers still receive updates
-              }
-            }
-          }
+          await this.deliverGroupValue(activeCallbacks, group, val, rawValue, serializerName);
         })
         .catch(() => {
           // Ignore failed decryption or parsing
@@ -173,6 +166,178 @@ export class WebStorageTransport implements StorageTransport {
 
   private getStorage(storageType: string): Storage | null {
     return storageType === 'session' ? this.sessionStorageRef : this.localStorageRef;
+  }
+
+  private cloneListenerValue<T>(
+    value: T,
+    plainText: string | undefined,
+    serializerName: string | undefined,
+  ): Promise<T> | T {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+      return value;
+    }
+
+    if (!serializerName || serializerName === 'json') {
+      return cloneJsonValue(value);
+    }
+
+    try {
+      return structuredClone(value);
+    } catch {
+      if (plainText !== undefined) {
+        return deserializeWithStrategies<T>(
+          plainText,
+          serializerName,
+          this.serializers,
+          'WebStorageTransport',
+        );
+      }
+      return value;
+    }
+  }
+
+  private async deliverGroupValue(
+    activeCallbacks: Set<{
+      callback: (value: unknown) => void;
+      expectedStorage: Storage | null;
+      encryptData: boolean;
+      serializerName: string | undefined;
+      passphrase: string | undefined;
+    }>,
+    group: Array<{
+      callback: (value: unknown) => void;
+      expectedStorage: Storage | null;
+      encryptData: boolean;
+      serializerName: string | undefined;
+      passphrase: string | undefined;
+    }>,
+    value: unknown,
+    plainText: string | undefined,
+    serializerName: string | undefined,
+  ): Promise<void> {
+    const activeEntries = group.filter((entry) => activeCallbacks.has(entry));
+    if (activeEntries.length === 0) {
+      return;
+    }
+
+    const lastIndex = activeEntries.length - 1;
+    const listenerValues: unknown[] = [];
+    for (let i = 0; i < lastIndex; i++) {
+      const cloned = this.cloneListenerValue(value, plainText, serializerName);
+      listenerValues.push(cloned instanceof Promise ? await cloned : cloned);
+    }
+    listenerValues.push(value);
+
+    for (let i = 0; i < activeEntries.length; i++) {
+      const entry = activeEntries[i];
+      if (activeCallbacks.has(entry)) {
+        try {
+          entry.callback(listenerValues[i]);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
+  }
+
+  private async notifyLocalWrite(
+    key: string,
+    storage: Storage,
+    plainText: string | undefined,
+    storedPayload: string,
+    writerEncrypt: boolean,
+    writerSerializer: string | undefined,
+    writerPassphrase: string | undefined,
+  ): Promise<void> {
+    if (plainText === undefined) {
+      return;
+    }
+
+    const callbacks = this.storageListeners.get(key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    const matching = Array.from(callbacks).filter(
+      (entry) => entry.expectedStorage === null || entry.expectedStorage === storage,
+    );
+    if (matching.length === 0) {
+      return;
+    }
+
+    const groups = new Map<string, typeof matching>();
+    for (const entry of matching) {
+      const entryPassphrase = entry.passphrase ?? this.secretPassphrase;
+      const groupKey = `${entry.encryptData ? '1' : '0'}:${entry.serializerName ?? ''}:${entryPassphrase ?? ''}`;
+      let list = groups.get(groupKey);
+      if (!list) {
+        list = [];
+        groups.set(groupKey, list);
+      }
+      list.push(entry);
+    }
+
+    for (const group of groups.values()) {
+      const { encryptData, serializerName, passphrase } = group[0];
+      const entryPassphrase = passphrase ?? this.secretPassphrase;
+      try {
+        let groupPlainText: string;
+        if (
+          encryptData === writerEncrypt &&
+          serializerName === writerSerializer &&
+          (!encryptData || entryPassphrase === writerPassphrase)
+        ) {
+          groupPlainText = plainText;
+        } else if (encryptData) {
+          if (!this.crypto || !entryPassphrase) {
+            continue;
+          }
+          groupPlainText = await this.crypto.decrypt(storedPayload, entryPassphrase);
+        } else {
+          groupPlainText = storedPayload;
+        }
+
+        const decoded = await deserializeWithStrategies<unknown>(
+          groupPlainText,
+          serializerName,
+          this.serializers,
+          'WebStorageTransport',
+        );
+        const activeCallbacks = this.storageListeners.get(key);
+        if (!activeCallbacks) {
+          return;
+        }
+        await this.deliverGroupValue(
+          activeCallbacks,
+          group,
+          decoded,
+          groupPlainText,
+          serializerName,
+        );
+      } catch {
+        // Ignore failed decryption or parsing for mismatched listeners
+      }
+    }
+  }
+
+  private notifyLocalDelete(key: string, storage: Storage): void {
+    const callbacks = this.storageListeners.get(key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    for (const entry of Array.from(callbacks)) {
+      if (
+        callbacks.has(entry) &&
+        (entry.expectedStorage === null || entry.expectedStorage === storage)
+      ) {
+        try {
+          entry.callback(undefined);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
@@ -252,20 +417,31 @@ export class WebStorageTransport implements StorageTransport {
       return;
     }
 
-    let payload = await serializeWithStrategies(
+    const plainText = await serializeWithStrategies(
       data,
       serializerName,
       this.serializers,
       'WebStorageTransport',
     );
+    let payload = plainText;
+    let resolvedPassphrase: string | undefined;
 
     if (encryptData) {
-      const passphrase = options?.passphrase ?? this.secretPassphrase;
-      if (!passphrase) throw new Error('Encryption passphrase not provided');
-      payload = await this.crypto!.encrypt(payload, passphrase);
+      resolvedPassphrase = options?.passphrase ?? this.secretPassphrase;
+      if (!resolvedPassphrase) throw new Error('Encryption passphrase not provided');
+      payload = await this.crypto!.encrypt(plainText, resolvedPassphrase);
     }
 
     storage.setItem(key, payload);
+    await this.notifyLocalWrite(
+      key,
+      storage,
+      plainText,
+      payload,
+      encryptData,
+      serializerName,
+      resolvedPassphrase,
+    );
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
@@ -273,7 +449,11 @@ export class WebStorageTransport implements StorageTransport {
 
     const storageType = options?.storageType ?? 'local';
     const storage = this.getStorage(storageType);
-    storage?.removeItem(key);
+    if (!storage) return;
+
+    storage.removeItem(key);
+    await Promise.resolve();
+    this.notifyLocalDelete(key, storage);
   }
 
   onChange<T>(

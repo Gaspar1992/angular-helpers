@@ -1,7 +1,7 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { Observable, Subscription } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
   WebHidService,
   type HIDDevice,
@@ -10,6 +10,7 @@ import {
 } from '../services/web-hid.service';
 import {
   createHardwareActionRunner,
+  createHardwareLifecycle,
   normalizeHardwareError,
   tapHardwareStream,
 } from '../utils/hardware-primitive.util';
@@ -46,68 +47,58 @@ export function injectHid(options?: InjectorOptions): HidRef {
     const latestInputReport = signal<HIDInputReportEvent | null>(null);
     const errorSignal = signal<Error | null>(null);
 
-    let activeReportSubscription: Subscription | null = null;
+    const lifecycle = createHardwareLifecycle();
     let activeDevice: HIDDevice | null = null;
-    let disposed = false;
 
-    if (isBrowser) {
-      if (isApiSupported) {
-        service
-          .getDevices()
-          .then((devs) => {
-            if (!disposed && devs.length > 0) {
-              deviceList.set(devs);
-              if (!currentDevice()) {
-                currentDevice.set(devs[0]);
-                activeDevice = devs[0];
-                isDeviceOpen.set(devs[0].opened);
-              }
+    if (isBrowser && isApiSupported) {
+      service
+        .getDevices()
+        .then((devs) => {
+          if (!lifecycle.isDisposed() && devs.length > 0) {
+            deviceList.set(devs);
+            if (!currentDevice()) {
+              currentDevice.set(devs[0]);
+              activeDevice = devs[0];
+              isDeviceOpen.set(devs[0].opened);
             }
-          })
-          .catch(() => {
-            // Ignore error loading initial devices
-          });
-      }
-
-      destroyRef.onDestroy(() => {
-        disposed = true;
-        if (activeReportSubscription) {
-          activeReportSubscription.unsubscribe();
-          activeReportSubscription = null;
-        }
-        if (activeDevice && isDeviceOpen()) {
-          try {
-            void service.closeDevice(activeDevice);
-          } catch {
-            // Ignore close error on teardown
           }
-          activeDevice = null;
-        }
-      });
-    } else {
-      destroyRef.onDestroy(() => {
-        disposed = true;
-      });
+        })
+        .catch(() => {
+          // Ignore error loading initial devices
+        });
     }
+
+    destroyRef.onDestroy(() => {
+      lifecycle.dispose(() => {
+        if (isBrowser && activeDevice && isDeviceOpen()) {
+          const deviceToClose = activeDevice;
+          activeDevice = null;
+          return service.closeDevice(deviceToClose);
+        }
+        activeDevice = null;
+        return undefined;
+      });
+    });
 
     const actionRunner = createHardwareActionRunner({
       isSupported: supported,
-      isDisposed: () => disposed,
+      isDisposed: lifecycle.isDisposed,
       errorSignal,
       unsupportedMessage: 'WebHID API is not supported in this environment',
     });
 
     const requestDevice = (options: HIDDeviceRequestOptions): Promise<HIDDevice[] | null> =>
-      actionRunner.run(async () => {
-        const devs = await service.requestDevice(options);
-        deviceList.set(devs);
-        if (devs.length > 0) {
-          currentDevice.set(devs[0]);
-          activeDevice = devs[0];
-          isDeviceOpen.set(devs[0].opened);
-        }
-        return devs;
-      }, null);
+      actionRunner.run(() => service.requestDevice(options), null, {
+        onSuccess: (devs) => {
+          deviceList.set(devs);
+          if (devs.length > 0) {
+            currentDevice.set(devs[0]);
+            activeDevice = devs[0];
+            isDeviceOpen.set(devs[0].opened);
+          }
+        },
+        onDisposed: (devs) => Promise.allSettled(devs.map((dev) => service.closeDevice(dev))),
+      });
 
     const selectDevice = (device: HIDDevice | null): void => {
       currentDevice.set(device);
@@ -125,27 +116,33 @@ export function injectHid(options?: InjectorOptions): HidRef {
             activeDevice = dev;
           }
           await service.openDevice(dev);
-          isDeviceOpen.set(true);
           return true;
         },
         false,
+        {
+          onSuccess: () => {
+            isDeviceOpen.set(true);
+          },
+          onDisposed: (_result, dev) => service.closeDevice(dev),
+        },
       );
 
     const close = async (device?: HIDDevice): Promise<void> => {
-      if (activeReportSubscription) {
-        activeReportSubscription.unsubscribe();
-        activeReportSubscription = null;
-      }
+      lifecycle.stopStreams();
 
       const dev = device ?? currentDevice();
       if (dev) {
         try {
           await service.closeDevice(dev);
         } catch (err) {
-          errorSignal.set(normalizeHardwareError(err));
+          if (!lifecycle.isDisposed()) {
+            errorSignal.set(normalizeHardwareError(err));
+          }
         }
       }
-      isDeviceOpen.set(false);
+      if (!lifecycle.isDisposed()) {
+        isDeviceOpen.set(false);
+      }
     };
 
     const sendReport = (
@@ -192,11 +189,13 @@ export function injectHid(options?: InjectorOptions): HidRef {
         return service.watchInputReports(null as unknown as HIDDevice);
       }
 
-      return tapHardwareStream(service.watchInputReports(dev), {
-        isDisposed: () => disposed,
-        valueSignal: latestInputReport,
-        errorSignal,
-      });
+      return lifecycle.scopeStream(
+        tapHardwareStream(service.watchInputReports(dev), {
+          isDisposed: lifecycle.isDisposed,
+          valueSignal: latestInputReport,
+          errorSignal,
+        }),
+      );
     };
 
     return {

@@ -137,6 +137,31 @@ describe('injectBarcodeDetector', () => {
     });
   });
 
+  it('should forward options including interval to detectStream in startScan', async () => {
+    mockService.detectStream.mockReturnValue(of([]));
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: BarcodeDetectorService, useValue: mockService },
+      ],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const ref = injectBarcodeDetector();
+      await new Promise((resolve) => queueMicrotask(resolve));
+
+      const video = document.createElement('video');
+      const scanOptions = { formats: ['qr_code'] as const, interval: 250 };
+      ref.startScan(video, { formats: [...scanOptions.formats], interval: scanOptions.interval });
+
+      expect(mockService.detectStream).toHaveBeenCalledWith(video, {
+        formats: ['qr_code'],
+        interval: 250,
+      });
+    });
+  });
+
   it('should set error on stream scanning error', async () => {
     const scanError = new Error('Stream error');
     mockService.detectStream.mockReturnValue(throwError(() => scanError));

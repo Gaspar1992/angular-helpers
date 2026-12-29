@@ -7,8 +7,8 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
-import { injectSerial } from './inject-serial';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { injectSerial, type SerialRef } from './inject-serial';
 import { WebSerialService, type SerialPort } from '../services/web-serial.service';
 
 describe('injectSerial', () => {
@@ -165,6 +165,240 @@ describe('injectSerial', () => {
     await ref.open({ baudRate: 9600 });
 
     childInjector.destroy();
+    expect(mockService.closePort).toHaveBeenCalledWith(mockPort);
+  });
+
+  it('should cancel concurrent readStream subscribers on close and DestroyRef destroy', async () => {
+    const mockPort = {} as SerialPort;
+    const source$ = new Subject<Uint8Array>();
+    const teardownSpy = vi.fn();
+
+    mockService.requestPort.mockResolvedValue(mockPort);
+    mockService.openPort.mockResolvedValue(undefined);
+    mockService.closePort.mockResolvedValue(undefined);
+    mockService.read.mockImplementation(
+      () =>
+        new Observable<Uint8Array>((subscriber) => {
+          const sub = source$.subscribe(subscriber);
+          return () => {
+            teardownSpy();
+            sub.unsubscribe();
+          };
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebSerialService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let ref!: SerialRef;
+
+    runInInjectionContext(childInjector, () => {
+      ref = injectSerial();
+    });
+
+    await ref.requestPort();
+    await ref.open({ baudRate: 9600 });
+
+    let completedA = false;
+    let completedB = false;
+    ref.readStream().subscribe({
+      complete: () => {
+        completedA = true;
+      },
+    });
+    ref.readStream().subscribe({
+      complete: () => {
+        completedB = true;
+      },
+    });
+
+    await ref.close();
+    expect(completedA).toBe(true);
+    expect(completedB).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(2);
+
+    // Subscribe again and verify DestroyRef teardown cancels active streams too
+    let completedC = false;
+    ref.readStream().subscribe({
+      complete: () => {
+        completedC = true;
+      },
+    });
+
+    childInjector.destroy();
+    expect(completedC).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('should unlock port.readable before closing port when readStream is active with real WebSerialService', async () => {
+    const callOrder: string[] = [];
+    let locked = false;
+    let resolveRead!: (result: { value?: Uint8Array; done: boolean }) => void;
+
+    const mockReader = {
+      read: vi.fn(
+        () =>
+          new Promise<{ value?: Uint8Array; done: boolean }>((resolve) => {
+            resolveRead = resolve;
+          }),
+      ),
+      cancel: vi.fn().mockImplementation(async () => {
+        callOrder.push('cancel');
+        resolveRead({ value: undefined, done: true });
+      }),
+      releaseLock: vi.fn().mockImplementation(() => {
+        locked = false;
+        callOrder.push('releaseLock');
+      }),
+    };
+
+    const mockPort = {
+      readable: {
+        getReader: vi.fn().mockImplementation(() => {
+          locked = true;
+          return mockReader;
+        }),
+      },
+      open: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockImplementation(async () => {
+        if (locked) {
+          throw new TypeError('Cannot close a locked stream');
+        }
+        callOrder.push('close');
+      }),
+    } as unknown as SerialPort;
+
+    vi.stubGlobal('navigator', {
+      serial: {
+        requestPort: vi.fn().mockResolvedValue(mockPort),
+        getPorts: vi.fn().mockResolvedValue([]),
+      },
+    });
+    vi.stubGlobal('isSecureContext', true);
+
+    try {
+      TestBed.configureTestingModule({
+        providers: [WebSerialService, { provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const ref = injectSerial();
+        await ref.requestPort();
+        await ref.open({ baudRate: 115200 });
+
+        let completed = false;
+        ref.readStream().subscribe({
+          complete: () => {
+            completed = true;
+          },
+        });
+
+        await ref.close();
+        expect(completed).toBe(true);
+        expect(ref.error()).toBeNull();
+        expect(ref.isOpen()).toBe(false);
+        expect(callOrder).toEqual(['cancel', 'releaseLock', 'close']);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('should catch async closePort rejection on DestroyRef destroy without unhandled rejection', async () => {
+    const mockPort = {} as SerialPort;
+    mockService.requestPort.mockResolvedValue(mockPort);
+    mockService.openPort.mockResolvedValue(undefined);
+    mockService.closePort.mockRejectedValue(new Error('port already disconnected'));
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebSerialService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let ref!: SerialRef;
+
+    runInInjectionContext(childInjector, () => {
+      ref = injectSerial();
+    });
+
+    await ref.requestPort();
+    await ref.open({ baudRate: 9600 });
+
+    childInjector.destroy();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(mockService.closePort).toHaveBeenCalledWith(mockPort);
+  });
+
+  it('should rollback requestPort and open when disposed mid-flight without updating signals', async () => {
+    const mockPort = {} as SerialPort;
+    let resolveRequest!: (port: SerialPort) => void;
+    let resolveOpen!: () => void;
+
+    mockService.requestPort.mockImplementation(
+      () =>
+        new Promise<SerialPort>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+    mockService.openPort.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    mockService.closePort.mockResolvedValue(undefined);
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebSerialService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+
+    // 1. Mid-flight requestPort
+    const injectorA = createEnvironmentInjector([], parentInjector);
+    let refA!: SerialRef;
+    runInInjectionContext(injectorA, () => {
+      refA = injectSerial();
+    });
+
+    const pendingRequest = refA.requestPort();
+    injectorA.destroy();
+    resolveRequest(mockPort);
+
+    expect(await pendingRequest).toBeNull();
+    expect(refA.port()).toBeNull();
+    expect(refA.error()).toBeNull();
+    expect(mockService.closePort).toHaveBeenCalledWith(mockPort);
+
+    // 2. Mid-flight open
+    mockService.closePort.mockClear();
+    const injectorB = createEnvironmentInjector([], parentInjector);
+    let refB!: SerialRef;
+    runInInjectionContext(injectorB, () => {
+      refB = injectSerial();
+    });
+
+    const pendingOpen = refB.open({ baudRate: 9600 }, mockPort);
+    injectorB.destroy();
+    resolveOpen();
+
+    expect(await pendingOpen).toBe(false);
+    expect(refB.isOpen()).toBe(false);
+    expect(refB.error()).toBeNull();
     expect(mockService.closePort).toHaveBeenCalledWith(mockPort);
   });
 });

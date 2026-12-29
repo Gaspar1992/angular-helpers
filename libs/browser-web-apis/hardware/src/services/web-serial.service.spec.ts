@@ -163,6 +163,50 @@ describe('WebSerialService', () => {
       const mockPort = { writable: null } as unknown as SerialPort;
       await expect(service.write(mockPort, 'hello')).rejects.toThrow('writable');
     });
+
+    it('should wait for reader lock release before closing port and swallow reader.cancel rejections', async () => {
+      const callOrder: string[] = [];
+      let locked = true;
+      let resolveRead!: (result: { value?: Uint8Array; done: boolean }) => void;
+
+      const mockReader = {
+        read: vi.fn(
+          () =>
+            new Promise<{ value?: Uint8Array; done: boolean }>((resolve) => {
+              resolveRead = resolve;
+            }),
+        ),
+        cancel: vi.fn().mockImplementation(() => {
+          callOrder.push('cancel');
+          resolveRead({ value: undefined, done: true });
+          return Promise.reject(new Error('cancel rejected'));
+        }),
+        releaseLock: vi.fn().mockImplementation(() => {
+          locked = false;
+          callOrder.push('releaseLock');
+        }),
+      };
+
+      const mockPort = {
+        readable: {
+          getReader: vi.fn().mockReturnValue(mockReader),
+        },
+        close: vi.fn().mockImplementation(async () => {
+          if (locked) {
+            throw new TypeError('Cannot close a locked stream');
+          }
+          callOrder.push('close');
+        }),
+      } as unknown as SerialPort;
+
+      const sub = service.read(mockPort).subscribe();
+      sub.unsubscribe();
+
+      await service.closePort(mockPort);
+
+      expect(callOrder).toEqual(['cancel', 'releaseLock', 'close']);
+      expect(mockPort.close).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('watchPorts', () => {

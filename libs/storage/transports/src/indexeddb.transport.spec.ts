@@ -194,15 +194,15 @@ describe('IndexedDBTransport', () => {
 
   describe('Connection & Caching', () => {
     it('should open cold connections without an explicit version argument', async () => {
-      await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
 
       expect(openCalls).toEqual([{ name: 'test-db', version: undefined }]);
       expect(mockIndexedDB.open).toHaveBeenCalledWith('test-db');
     });
 
     it('should reject version downgrades with VersionError in the mock', async () => {
-      await (transport as any).openDB('versioned-db', 'store_a');
-      await (transport as any).openDB('versioned-db', 'store_b');
+      await transport.write('k1', 'v1', { dbName: 'versioned-db', storeName: 'store_a' });
+      await transport.write('k2', 'v2', { dbName: 'versioned-db', storeName: 'store_b' });
 
       await expect(
         new Promise((resolve, reject) => {
@@ -214,40 +214,39 @@ describe('IndexedDBTransport', () => {
     });
 
     it('should cache connection promise and not call indexedDB.open again', async () => {
-      const db1Promise = (transport as any).openDB('test-db', 'store-name');
-      const db2Promise = (transport as any).openDB('test-db', 'store-name');
+      await Promise.all([
+        transport.write('k1', 'v1', { dbName: 'test-db', storeName: 'store-name' }),
+        transport.write('k2', 'v2', { dbName: 'test-db', storeName: 'store-name' }),
+      ]);
 
-      const db1 = await db1Promise;
-      const db2 = await db2Promise;
-
-      expect(db1).toBe(lastOpenedDb);
-      expect(db2).toBe(lastOpenedDb);
       expect(openCount).toBe(1);
+      expect(lastOpenedDb.transaction).toHaveBeenCalledTimes(2);
     });
 
     it('should create object store on upgrade if it does not exist', async () => {
-      const db = await (transport as any).openDB('new-db', 'new-store');
+      await transport.write('k', 'v', { dbName: 'new-db', storeName: 'new-store' });
 
-      expect(db.createObjectStore).toHaveBeenCalledWith('new-store');
-      expect(db.objectStoreNames.contains('new-store')).toBe(true);
+      expect(lastOpenedDb.createObjectStore).toHaveBeenCalledWith('new-store');
+      expect(lastOpenedDb.objectStoreNames.contains('new-store')).toBe(true);
     });
 
     it('should evict from cache on connection error', async () => {
       nextOpenError = new Error('Connection failed');
 
-      await expect((transport as any).openDB('test-db', 'store-name')).rejects.toThrow(
-        'Connection failed',
-      );
+      await expect(
+        transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' }),
+      ).rejects.toThrow('Connection failed');
       expect(openCount).toBe(1);
 
       nextOpenError = null;
-      const db = await (transport as any).openDB('test-db', 'store-name');
-      expect(db).toBe(lastOpenedDb);
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBeNull();
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache and close db when onversionchange is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onversionchange) {
@@ -256,26 +255,28 @@ describe('IndexedDBTransport', () => {
 
       expect(db1.close).toHaveBeenCalled();
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache when onclose is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onclose) {
         db1.onclose();
       }
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache and close db when onerror is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onerror) {
@@ -284,8 +285,8 @@ describe('IndexedDBTransport', () => {
 
       expect(db1.close).toHaveBeenCalled();
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
   });
@@ -434,6 +435,297 @@ describe('IndexedDBTransport', () => {
       expect(await ssrTransport.read('key')).toBeUndefined();
       await expect(ssrTransport.write('key', 'val')).resolves.toBeUndefined();
       await expect(ssrTransport.delete('key')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('Reader-Writer Lock Concurrency & Upgrade Drain', () => {
+    it('should overlap parallel read() calls on the same store and avoid blocking kv reads behind a delayed blobs write', async () => {
+      const state: MockDatabaseState = {
+        version: 2,
+        stores: new Set(['kv', 'blobs']),
+        data: new Map([
+          ['kv', new Map<string, unknown>()],
+          ['blobs', new Map<string, unknown>()],
+        ]),
+      };
+      databases.set('ah_db', state);
+
+      // Seed keys using the default mock first
+      for (let i = 0; i < 10; i++) {
+        await transport.write(`k_${i}`, { idx: i }, { dbName: 'ah_db', storeName: 'kv' });
+      }
+
+      // Install a controllable-completion transaction mock on a fresh transport
+      const freshTransport = new IndexedDBTransport(passphrase);
+      let activeTransactions = 0;
+      let maxConcurrentTransactions = 0;
+      const pendingReads: Array<() => void> = [];
+      let releaseBlobWrite: (() => void) | null = null;
+      let blobWriteStarted = false;
+      let blobWriteFinished = false;
+
+      const controlledDb: any = {
+        name: 'ah_db',
+        get version() {
+          return state.version;
+        },
+        objectStoreNames: {
+          contains: vi.fn((storeName: string) => state.stores.has(storeName)),
+        },
+        createObjectStore: vi.fn(),
+        transaction: vi.fn((storeName: string) => {
+          const storeData = state.data.get(storeName)!;
+          return {
+            objectStore: vi.fn().mockReturnValue({
+              get: vi.fn((key: string) => {
+                activeTransactions++;
+                maxConcurrentTransactions = Math.max(maxConcurrentTransactions, activeTransactions);
+                const req: any = {
+                  result: storeData.get(key),
+                  error: null,
+                  onsuccess: null,
+                  onerror: null,
+                };
+                pendingReads.push(() => {
+                  activeTransactions--;
+                  req.onsuccess?.();
+                });
+                return req;
+              }),
+              put: vi.fn((val: unknown, key: string) => {
+                activeTransactions++;
+                maxConcurrentTransactions = Math.max(maxConcurrentTransactions, activeTransactions);
+                blobWriteStarted = true;
+                const req: any = {
+                  error: null,
+                  onsuccess: null,
+                  onerror: null,
+                };
+                releaseBlobWrite = () => {
+                  storeData.set(key, val);
+                  activeTransactions--;
+                  blobWriteFinished = true;
+                  req.onsuccess?.();
+                };
+                return req;
+              }),
+            }),
+          };
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+
+      mockIndexedDB.open.mockImplementationOnce(() => {
+        const req: any = { result: controlledDb, onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      });
+
+      // Warm cache
+      await (freshTransport as any).openDB('ah_db', 'kv');
+
+      // 1. Parallel reads on same store overlap
+      const readPromises = Array.from({ length: 10 }, (_, i) =>
+        freshTransport.read<{ idx: number }>(`k_${i}`, { dbName: 'ah_db', storeName: 'kv' }),
+      );
+      await vi.waitFor(() => {
+        expect(pendingReads.length).toBe(10);
+      });
+      expect(maxConcurrentTransactions).toBe(10);
+
+      for (const finish of pendingReads.splice(0)) {
+        finish();
+      }
+      const readValues = await Promise.all(readPromises);
+      expect(readValues.map((v) => v?.idx)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+      // 2. Delayed write on blobs does not block 10 parallel reads on kv
+      maxConcurrentTransactions = 0;
+      const writePromise = freshTransport.write('big_blob', 'payload', {
+        dbName: 'ah_db',
+        storeName: 'blobs',
+      });
+      await vi.waitFor(() => {
+        expect(blobWriteStarted).toBe(true);
+      });
+
+      const concurrentReads = Array.from({ length: 10 }, (_, i) =>
+        freshTransport.read<{ idx: number }>(`k_${i}`, { dbName: 'ah_db', storeName: 'kv' }),
+      );
+      await vi.waitFor(() => {
+        expect(pendingReads.length).toBe(10);
+      });
+      expect(maxConcurrentTransactions).toBe(11);
+
+      // Complete all kv reads while blobs write is still in-flight
+      for (const finish of pendingReads.splice(0)) {
+        finish();
+      }
+      const kvResults = await Promise.all(concurrentReads);
+      expect(kvResults).toHaveLength(10);
+      expect(blobWriteFinished).toBe(false);
+
+      // Now finish the delayed blobs write
+      releaseBlobWrite!();
+      await writePromise;
+      expect(blobWriteFinished).toBe(true);
+    });
+
+    it('should drain in-flight transactions before closing the handle for a new-store upgrade and avoid InvalidStateError', async () => {
+      // Create store_a first
+      await transport.write('k_a', 'initial', { dbName: 'drain_db', storeName: 'store_a' });
+
+      const state = databases.get('drain_db')!;
+      let inFlightReadDone = false;
+      let closeCalledBeforeDrain = false;
+      let releaseInFlightRead: (() => void) | null = null;
+
+      // Wrap the cached handle's transaction and close to observe drain ordering
+      const originalTransaction = lastOpenedDb.transaction;
+      const originalClose = lastOpenedDb.close;
+
+      lastOpenedDb.close = vi.fn(() => {
+        if (!inFlightReadDone) {
+          closeCalledBeforeDrain = true;
+        }
+        originalClose();
+      });
+
+      lastOpenedDb.transaction = vi.fn((storeName: string, mode?: IDBTransactionMode) => {
+        if (storeName === 'store_a' && mode === 'readonly' && !releaseInFlightRead) {
+          const storeData = state.data.get(storeName)!;
+          return {
+            objectStore: vi.fn().mockReturnValue({
+              get: vi.fn((key: string) => {
+                const req: any = {
+                  result: storeData.get(key),
+                  error: null,
+                  onsuccess: null,
+                  onerror: null,
+                };
+                releaseInFlightRead = () => {
+                  inFlightReadDone = true;
+                  req.onsuccess?.();
+                };
+                return req;
+              }),
+            }),
+          };
+        }
+        return originalTransaction(storeName, mode);
+      });
+
+      // Start an in-flight read on store_a
+      const inFlightRead = transport.read<string>('k_a', {
+        dbName: 'drain_db',
+        storeName: 'store_a',
+      });
+      await vi.waitFor(() => {
+        expect(releaseInFlightRead).not.toBeNull();
+      });
+
+      // Trigger a dynamic upgrade for store_b while store_a read is still in-flight
+      const upgradeWrite = transport.write('k_b', 'upgraded', {
+        dbName: 'drain_db',
+        storeName: 'store_b',
+      });
+
+      // Also enqueue a subsequent read on store_a while the upgrade is pending
+      const queuedRead = transport.read<string>('k_a', {
+        dbName: 'drain_db',
+        storeName: 'store_a',
+      });
+
+      // Give microtasks a chance to run; close() must NOT have been called yet
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(lastOpenedDb.close).not.toHaveBeenCalled();
+
+      // Finish the in-flight read so the upgrade can proceed
+      releaseInFlightRead!();
+
+      const [firstReadVal, , queuedReadVal] = await Promise.all([
+        inFlightRead,
+        upgradeWrite,
+        queuedRead,
+      ]);
+
+      expect(closeCalledBeforeDrain).toBe(false);
+      expect(firstReadVal).toBe('initial');
+      expect(queuedReadVal).toBe('initial');
+      expect(state.version).toBe(2);
+      expect(await transport.read('k_b', { dbName: 'drain_db', storeName: 'store_b' })).toBe(
+        'upgraded',
+      );
+    });
+
+    it('should not perform a redundant version bump when two callers concurrently request the same missing store', async () => {
+      await transport.write('k_a', 'v_a', { dbName: 'dedupe_db', storeName: 'store_a' });
+      expect(databases.get('dedupe_db')?.version).toBe(1);
+
+      await Promise.all([
+        transport.write('k_b1', 'v1', { dbName: 'dedupe_db', storeName: 'store_b' }),
+        transport.write('k_b2', 'v2', { dbName: 'dedupe_db', storeName: 'store_b' }),
+      ]);
+
+      expect(databases.get('dedupe_db')?.version).toBe(2);
+      expect(await transport.read('k_b1', { dbName: 'dedupe_db', storeName: 'store_b' })).toBe(
+        'v1',
+      );
+      expect(await transport.read('k_b2', { dbName: 'dedupe_db', storeName: 'store_b' })).toBe(
+        'v2',
+      );
+    });
+
+    it('should recover when external onversionchange fires during an active operation or before transaction creation', async () => {
+      await transport.write('k1', 'v1', { dbName: 'recover_db', storeName: 'kv' });
+      const firstHandle = lastOpenedDb;
+      const initialOpenCount = openCount;
+
+      // Case 1: External onversionchange closes handle right as transaction() is called
+      const origTx = firstHandle.transaction;
+      firstHandle.transaction = vi.fn((storeName: string, mode?: IDBTransactionMode) => {
+        firstHandle.onversionchange?.();
+        return origTx(storeName, mode);
+      });
+
+      // The write should catch InvalidStateError, evict, reopen, and succeed on retry
+      await expect(
+        transport.write('k2', 'v2', { dbName: 'recover_db', storeName: 'kv' }),
+      ).resolves.toBeUndefined();
+
+      expect(firstHandle.close).toHaveBeenCalled();
+      expect(openCount).toBe(initialOpenCount + 1);
+      expect(await transport.read('k2', { dbName: 'recover_db', storeName: 'kv' })).toBe('v2');
+
+      // Case 2: External onversionchange fires mid-operation; subsequent operations succeed
+      const secondHandle = lastOpenedDb;
+      secondHandle.onversionchange?.();
+      expect(secondHandle.close).toHaveBeenCalled();
+
+      await expect(
+        transport.write('k3', 'v3', { dbName: 'recover_db', storeName: 'kv' }),
+      ).resolves.toBeUndefined();
+      expect(await transport.read('k3', { dbName: 'recover_db', storeName: 'kv' })).toBe('v3');
+    });
+
+    it('should release exclusive lock and clean up lock state when open fails', async () => {
+      nextOpenError = new Error('Transient open failure');
+      await expect(
+        transport.write('k1', 'v1', { dbName: 'err_lock_db', storeName: 'kv' }),
+      ).rejects.toThrow('Transient open failure');
+
+      expect((transport as any).dbLocks.size).toBe(0);
+
+      nextOpenError = null;
+      await expect(
+        transport.write('k1', 'v1', { dbName: 'err_lock_db', storeName: 'kv' }),
+      ).resolves.toBeUndefined();
+      expect(await transport.read('k1', { dbName: 'err_lock_db', storeName: 'kv' })).toBe('v1');
+      expect((transport as any).dbLocks.size).toBe(0);
     });
   });
 });

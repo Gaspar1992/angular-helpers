@@ -76,7 +76,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## @angular-helpers/core (`core` · v22.11.0-next.0)
+## @angular-helpers/core (`core` · v22.11.0-next.1)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/core
 
@@ -145,7 +145,7 @@ export class SearchBoxComponent {
 
 ---
 
-## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.12.0)
+## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis
 
@@ -195,7 +195,7 @@ export class ResponsiveBoxComponent {
 
 ---
 
-## @angular-helpers/storage (`storage` · v22.9.0)
+## @angular-helpers/storage (`storage` · v22.10.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/storage
 
@@ -256,7 +256,7 @@ export class UserPreferencesComponent {
 
 ---
 
-## @angular-helpers/security (`security` · v22.13.0)
+## @angular-helpers/security (`security` · v22.14.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/security
 
@@ -303,7 +303,7 @@ export class SafeValidatorComponent {
 
 ---
 
-## @angular-helpers/worker-http (`worker-http` · v22.9.0)
+## @angular-helpers/worker-http (`worker-http` · v22.10.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/worker-http
 
@@ -421,7 +421,7 @@ describe('MyComponent', () => {
 
 ---
 
-## @angular-helpers/yjs (`yjs` · v22.5.0)
+## @angular-helpers/yjs (`yjs` · v22.6.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/yjs
 
@@ -457,7 +457,7 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/schematics (`schematics` · v1.0.3-next.0)
+## @angular-helpers/schematics (`schematics` · v1.0.3-next.1)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 

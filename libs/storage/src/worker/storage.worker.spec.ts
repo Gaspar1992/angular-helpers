@@ -121,6 +121,8 @@ describe('StorageWorker', () => {
     expect(broadcastMessages).toContainEqual({
       key: 'write-key',
       payload: { saved: true },
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
   });
 
@@ -143,6 +145,8 @@ describe('StorageWorker', () => {
     expect(broadcastMessages).toContainEqual({
       key: 'delete-key',
       payload: undefined,
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
   });
 
