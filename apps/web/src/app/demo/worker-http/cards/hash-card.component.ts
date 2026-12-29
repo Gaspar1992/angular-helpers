@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { createContentHasher } from '@angular-helpers/worker-http/crypto';
 import type { ContentHasher } from '@angular-helpers/worker-http/crypto';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
@@ -9,6 +9,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-hash-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">

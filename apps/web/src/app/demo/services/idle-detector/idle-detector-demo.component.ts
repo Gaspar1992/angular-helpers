@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { UpperCasePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
@@ -9,6 +9,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-idle-detector-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [IdleDetectorService],
   imports: [DemoCardComponent, UpperCasePipe, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

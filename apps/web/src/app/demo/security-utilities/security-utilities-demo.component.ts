@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SecurityDemoLogService } from '../security/shared/security-demo-log.service';
@@ -11,6 +11,7 @@ import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-car
 
 @Component({
   selector: 'app-security-utilities-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SecurityDemoLogService],
   imports: [
     DemoHeroComponent,

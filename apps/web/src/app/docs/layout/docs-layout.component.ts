@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -49,6 +50,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
 
 @Component({
   selector: 'app-docs-layout',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'onEscapeKey($event)',
   },

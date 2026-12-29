@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 export type PackageIconKey =
   | 'core'
@@ -60,6 +60,7 @@ function normalizePackageKey(raw: string): PackageIconKey {
 
 @Component({
   selector: 'app-package-icon',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <svg
       xmlns="http://www.w3.org/2000/svg"

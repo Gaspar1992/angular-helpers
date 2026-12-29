@@ -1,7 +1,8 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 @Component({
   selector: 'app-demo-field',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div [class]="layout() === 'inline' ? 'flex items-center gap-3' : 'flex flex-col gap-2'">
       @if (valueText()) {

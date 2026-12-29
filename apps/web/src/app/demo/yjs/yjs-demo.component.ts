@@ -1,5 +1,6 @@
 import { YjsDocService } from '@angular-helpers/yjs';
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   DestroyRef,
@@ -31,6 +32,7 @@ export { YJS_HYDRATION_TIMEOUT_MS };
 
 @Component({
   selector: 'app-yjs-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DemoHeroComponent,
     WidgetErrorFallbackComponent,

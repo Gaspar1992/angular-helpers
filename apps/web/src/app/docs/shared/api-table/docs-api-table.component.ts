@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   PLATFORM_ID,
@@ -15,6 +16,7 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
 
 @Component({
   selector: 'app-docs-api-table',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
   template: `
     <div class="api-table-wrapper">

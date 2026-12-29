@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 48 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 9 primary packages, all 47 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (48 Entry Points)
+## Complete Secondary Entry Point Index (47 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -73,11 +73,10 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
-- `@angular-helpers/ai/webmcp` (source: `libs/ai/webmcp/src/index.ts`)
 
 ---
 
-## @angular-helpers/core (`core` · v22.10.0)
+## @angular-helpers/core (`core` · v22.11.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/core
 
@@ -458,7 +457,7 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/schematics (`schematics` · v1.0.2)
+## @angular-helpers/schematics (`schematics` · v1.0.3-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 
@@ -472,18 +471,6 @@ export class CollaborativeEditorComponent {
 // ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
 // ng generate @angular-helpers/schematics:signal-store todos --entity=Todo
 ```
-
----
-
-## @angular-helpers/ai (`ai` · v0.1.0)
-
-**Documentation:** https://gaspar1992.github.io/angular-helpers/docs/ai
-
-**Summary:** Unified browser-native AI utilities for Angular 20–22: Chrome Prompt API (window.LanguageModel), pluggable fallback providers, shared DI tool registry (AiToolRegistry, defineAiTool), and Angular 22 WebMCP tool bridging (@angular-helpers/ai/webmcp).
-
-### Secondary Entry Points
-
-- `@angular-helpers/ai/webmcp` (`libs/ai/webmcp/src/index.ts`)
 
 ---
 

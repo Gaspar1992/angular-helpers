@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -56,6 +57,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
 
 @Component({
   selector: 'app-blog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, SiteFooterComponent, RovingFocusDirective],
   template: `
     <main

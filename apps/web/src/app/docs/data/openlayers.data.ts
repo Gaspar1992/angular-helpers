@@ -61,9 +61,11 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
       },
     ],
     methods: [],
-    example: `import { OlMapComponent } from '@angular-helpers/openlayers';
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent } from '@angular-helpers/openlayers';
 
 @Component({
+  selector: 'app-map-demo',
   imports: [OlMapComponent, OlTileLayerComponent, OlZoomControlComponent],
   template: \`
     <ol-map>
@@ -257,9 +259,11 @@ export class GisDashboardComponent {
     ],
     outputs: [],
     methods: [],
-    example: `import { OlTileLayerComponent } from '@angular-helpers/openlayers';
+    example: `import { Component } from '@angular/core';
+import { OlTileLayerComponent } from '@angular-helpers/openlayers';
 
 @Component({
+  selector: 'app-tile-layer-demo',
   template: \`
     <ol-map>
       <!-- OSM default -->
@@ -329,9 +333,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component, signal } from '@angular/core';
+import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-vector-layer-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -350,6 +356,328 @@ export class MapComponent {
       fill: new Fill({ color: 'red' })
     })
   });
+}`,
+  },
+  {
+    id: 'marker',
+    name: 'OlMarkerComponent',
+    apiName: '<ol-marker>',
+    description:
+      'Declarative Point feature component (`<ol-marker>`) projected inside `<ol-vector-layer>`. Supports reactive coordinates, icon shorthand or full `Style["icon"]`, text labels, custom styling, and arbitrary feature properties.',
+    scope: 'component',
+    importPath: '@angular-helpers/openlayers/layers',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers',
+    notes: [
+      'Place inside <ol-vector-layer> to register a reactive Point feature via OL_VECTOR_FEATURE.',
+      'Accepts string URLs or full Style["icon"] objects for icon, and string or Style["text"] objects for label.',
+      'Generates a unique feature id automatically when the id input is omitted.',
+    ],
+    category: 'ol-layers',
+    inputs: [
+      {
+        name: 'position',
+        type: 'Coordinate',
+        description: 'Point coordinate [lon, lat] or map projection coordinate (required).',
+      },
+      {
+        name: 'id',
+        type: 'string | undefined',
+        defaultValue: 'auto-generated',
+        description: 'Optional explicit feature identifier.',
+      },
+      {
+        name: 'icon',
+        type: "string | Style['icon'] | undefined",
+        defaultValue: 'undefined',
+        description: 'Icon image URL string or full OpenLayers icon style configuration.',
+      },
+      {
+        name: 'label',
+        type: "string | Style['text'] | undefined",
+        defaultValue: 'undefined',
+        description: 'Label text string or full OpenLayers text style configuration.',
+      },
+      {
+        name: 'style',
+        type: 'Style | undefined',
+        defaultValue: 'undefined',
+        description: 'Base OpenLayers feature style merged with icon and label overrides.',
+      },
+      {
+        name: 'properties',
+        type: 'Record<string, unknown> | undefined',
+        defaultValue: 'undefined',
+        description: 'Custom metadata properties attached to the underlying feature.',
+      },
+    ],
+    outputs: [],
+    methods: [],
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent } from '@angular-helpers/openlayers/core';
+import {
+  OlTileLayerComponent,
+  OlVectorLayerComponent,
+  OlMarkerComponent,
+} from '@angular-helpers/openlayers/layers';
+
+@Component({
+  selector: 'app-marker-map',
+  imports: [OlMapComponent, OlTileLayerComponent, OlVectorLayerComponent, OlMarkerComponent],
+  template: \`
+    <ol-map [center]="[-3.7038, 40.4168]" [zoom]="12">
+      <ol-tile-layer source="osm" />
+      <ol-vector-layer id="markers">
+        <ol-marker
+          id="madrid-hq"
+          [position]="[-3.7038, 40.4168]"
+          icon="/assets/pin.svg"
+          label="Madrid HQ"
+          [properties]="{ category: 'office' }"
+        />
+      </ol-vector-layer>
+    </ol-map>
+  \`,
+})
+export class MarkerMapComponent {}`,
+  },
+  {
+    id: 'polyline',
+    name: 'OlPolylineComponent',
+    apiName: '<ol-polyline>',
+    description:
+      'Declarative LineString feature component (`<ol-polyline>`) projected inside `<ol-vector-layer>` for rendering routes, paths, and tracks from reactive coordinate arrays.',
+    scope: 'component',
+    importPath: '@angular-helpers/openlayers/layers',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers',
+    notes: [
+      'Place inside <ol-vector-layer> to register a reactive LineString feature via OL_VECTOR_FEATURE.',
+      'Updates the vector source automatically whenever coordinates, style, or properties signals change.',
+    ],
+    category: 'ol-layers',
+    inputs: [
+      {
+        name: 'coordinates',
+        type: 'Coordinate[]',
+        description: 'Ordered list of coordinates defining the LineString vertices (required).',
+      },
+      {
+        name: 'id',
+        type: 'string | undefined',
+        defaultValue: 'auto-generated',
+        description: 'Optional explicit feature identifier.',
+      },
+      {
+        name: 'style',
+        type: 'Style | undefined',
+        defaultValue: 'undefined',
+        description: 'Stroke and label styling applied to the polyline feature.',
+      },
+      {
+        name: 'properties',
+        type: 'Record<string, unknown> | undefined',
+        defaultValue: 'undefined',
+        description: 'Custom metadata properties attached to the feature.',
+      },
+    ],
+    outputs: [],
+    methods: [],
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent, type Coordinate, type Style } from '@angular-helpers/openlayers/core';
+import {
+  OlTileLayerComponent,
+  OlVectorLayerComponent,
+  OlPolylineComponent,
+} from '@angular-helpers/openlayers/layers';
+
+@Component({
+  selector: 'app-route-map',
+  imports: [OlMapComponent, OlTileLayerComponent, OlVectorLayerComponent, OlPolylineComponent],
+  template: \`
+    <ol-map [center]="[-3.7038, 40.4168]" [zoom]="11">
+      <ol-tile-layer source="osm" />
+      <ol-vector-layer id="routes">
+        <ol-polyline
+          id="commute-route"
+          [coordinates]="routeCoords"
+          [style]="routeStyle"
+          [properties]="{ name: 'Main Route' }"
+        />
+      </ol-vector-layer>
+    </ol-map>
+  \`,
+})
+export class RouteMapComponent {
+  readonly routeCoords: Coordinate[] = [
+    [-3.72, 40.41],
+    [-3.7038, 40.4168],
+    [-3.68, 40.425],
+  ];
+  readonly routeStyle: Style = { stroke: { color: '#2563eb', width: 3 } };
+}`,
+  },
+  {
+    id: 'polygon',
+    name: 'OlPolygonComponent',
+    apiName: '<ol-polygon>',
+    description:
+      'Declarative Polygon feature component (`<ol-polygon>`) projected inside `<ol-vector-layer>` for rendering zones, boundaries, and multi-ring polygons with holes.',
+    scope: 'component',
+    importPath: '@angular-helpers/openlayers/layers',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers',
+    notes: [
+      'Place inside <ol-vector-layer> to register a reactive Polygon feature via OL_VECTOR_FEATURE.',
+      'Accepts either a single outer ring (Coordinate[]) or an array of linear rings (Coordinate[][]) for polygons with interior holes.',
+    ],
+    category: 'ol-layers',
+    inputs: [
+      {
+        name: 'coordinates',
+        type: 'Coordinate[][] | Coordinate[]',
+        description:
+          'Single outer ring (Coordinate[]) or array of linear rings (Coordinate[][]) defining the Polygon (required).',
+      },
+      {
+        name: 'id',
+        type: 'string | undefined',
+        defaultValue: 'auto-generated',
+        description: 'Optional explicit feature identifier.',
+      },
+      {
+        name: 'style',
+        type: 'Style | undefined',
+        defaultValue: 'undefined',
+        description: 'Fill and stroke styling applied to the polygon feature.',
+      },
+      {
+        name: 'properties',
+        type: 'Record<string, unknown> | undefined',
+        defaultValue: 'undefined',
+        description: 'Custom metadata properties attached to the feature.',
+      },
+    ],
+    outputs: [],
+    methods: [],
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent, type Coordinate, type Style } from '@angular-helpers/openlayers/core';
+import {
+  OlTileLayerComponent,
+  OlVectorLayerComponent,
+  OlPolygonComponent,
+} from '@angular-helpers/openlayers/layers';
+
+@Component({
+  selector: 'app-zone-map',
+  imports: [OlMapComponent, OlTileLayerComponent, OlVectorLayerComponent, OlPolygonComponent],
+  template: \`
+    <ol-map [center]="[-3.7038, 40.4168]" [zoom]="12">
+      <ol-tile-layer source="osm" />
+      <ol-vector-layer id="zones">
+        <ol-polygon
+          id="delivery-zone"
+          [coordinates]="zoneRing"
+          [style]="zoneStyle"
+          [properties]="{ zone: 'central' }"
+        />
+      </ol-vector-layer>
+    </ol-map>
+  \`,
+})
+export class ZoneMapComponent {
+  readonly zoneRing: Coordinate[] = [
+    [-3.72, 40.4],
+    [-3.68, 40.4],
+    [-3.68, 40.43],
+    [-3.72, 40.43],
+    [-3.72, 40.4],
+  ];
+  readonly zoneStyle: Style = {
+    fill: { color: 'rgba(16, 185, 129, 0.2)' },
+    stroke: { color: '#10b981', width: 2 },
+  };
+}`,
+  },
+  {
+    id: 'circle',
+    name: 'OlCircleComponent',
+    apiName: '<ol-circle>',
+    description:
+      'Declarative Circle feature component (`<ol-circle>`) projected inside `<ol-vector-layer>` for rendering circular geofences, coverage areas, and radius indicators.',
+    scope: 'component',
+    importPath: '@angular-helpers/openlayers/layers',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers',
+    notes: [
+      'Place inside <ol-vector-layer> to register a reactive Circle feature via OL_VECTOR_FEATURE.',
+      'Radius defaults to 1000 map units and updates reactively when bound to a signal.',
+    ],
+    category: 'ol-layers',
+    inputs: [
+      {
+        name: 'center',
+        type: 'Coordinate',
+        description: 'Center coordinate of the circle (required).',
+      },
+      {
+        name: 'radius',
+        type: 'number',
+        defaultValue: '1000',
+        description: 'Circle radius in map projection units.',
+      },
+      {
+        name: 'id',
+        type: 'string | undefined',
+        defaultValue: 'auto-generated',
+        description: 'Optional explicit feature identifier.',
+      },
+      {
+        name: 'style',
+        type: 'Style | undefined',
+        defaultValue: 'undefined',
+        description: 'Fill and stroke styling applied to the circle feature.',
+      },
+      {
+        name: 'properties',
+        type: 'Record<string, unknown> | undefined',
+        defaultValue: 'undefined',
+        description: 'Custom metadata properties attached to the feature.',
+      },
+    ],
+    outputs: [],
+    methods: [],
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent, type Style } from '@angular-helpers/openlayers/core';
+import {
+  OlTileLayerComponent,
+  OlVectorLayerComponent,
+  OlCircleComponent,
+} from '@angular-helpers/openlayers/layers';
+
+@Component({
+  selector: 'app-geofence-map',
+  imports: [OlMapComponent, OlTileLayerComponent, OlVectorLayerComponent, OlCircleComponent],
+  template: \`
+    <ol-map [center]="[-3.7038, 40.4168]" [zoom]="12">
+      <ol-tile-layer source="osm" />
+      <ol-vector-layer id="geofences">
+        <ol-circle
+          id="coverage-radius"
+          [center]="[-3.7038, 40.4168]"
+          [radius]="1500"
+          [style]="circleStyle"
+          [properties]="{ label: '1.5 km radius' }"
+        />
+      </ol-vector-layer>
+    </ol-map>
+  \`,
+})
+export class GeofenceMapComponent {
+  readonly circleStyle: Style = {
+    fill: { color: 'rgba(59, 130, 246, 0.15)' },
+    stroke: { color: '#3b82f6', width: 2 },
+  };
 }`,
   },
   {
@@ -379,9 +707,11 @@ export class MapComponent {
     ],
     outputs: [],
     methods: [],
-    example: `import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-zoom-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -419,9 +749,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlAttributionControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlAttributionControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-attribution-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -465,9 +797,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlScaleLineControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlScaleLineControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-scale-line-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -519,9 +853,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlFullscreenControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlFullscreenControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-fullscreen-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -603,9 +939,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlHeatmapLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlHeatmapLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-heatmap-layer-demo',
   template: \`
     <ol-map [center]="[2.17, 41.38]" [zoom]="12">
       <ol-heatmap-layer
@@ -675,9 +1013,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlVectorLayerComponent, OlClusterComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlVectorLayerComponent, OlClusterComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-cluster-demo',
   template: \`
     <ol-map>
       <ol-vector-layer id="locations" [features]="locations()">
@@ -754,9 +1094,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlLayerSwitcherComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlLayerSwitcherComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-layer-switcher-demo',
   template: \`
     <ol-map>
       <ol-layer-switcher
@@ -813,9 +1155,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlBasemapSwitcherComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlBasemapSwitcherComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-basemap-switcher-demo',
   template: \`
     <ol-map>
       <ol-basemap-switcher
@@ -911,9 +1255,11 @@ export class MapComponent {}`,
         returns: 'void',
       },
     ],
-    example: `import { OlWebGLTileLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlWebGLTileLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-webgl-tile-layer-demo',
   template: \`
     <ol-map>
       <ol-webgl-tile-layer
@@ -1075,9 +1421,11 @@ export class MapComponent {
       },
     ],
     methods: [],
-    example: `import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
+    example: `import { Component } from '@angular/core';
+import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-popup-demo',
   template: \`
     <ol-map>
       <ol-popup
@@ -1123,9 +1471,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlTooltipDirective } from '@angular-helpers/openlayers/overlays';
+    example: `import { Component } from '@angular/core';
+import { OlTooltipDirective } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-tooltip-demo',
   template: \`
     <ol-map>
       <ol-vector-layer
@@ -1184,9 +1534,11 @@ export class MapComponent {}`,
         returns: 'Coordinate',
       },
     ],
-    example: `import { OlGeometryService } from '@angular-helpers/openlayers/core';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { OlGeometryService } from '@angular-helpers/openlayers/core';
 
 @Component({
+  selector: 'app-geometry-demo',
   template: \`
     <ol-map>
       <ol-vector-layer [features]="shapes()" />
@@ -1259,9 +1611,11 @@ export class MapComponent {
         returns: 'void',
       },
     ],
-    example: `import { OlTimeService } from '@angular-helpers/openlayers/core';
+    example: `import { Component, inject } from '@angular/core';
+import { OlTimeService } from '@angular-helpers/openlayers/core';
 
 @Component({
+  selector: 'app-time-service-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -1343,9 +1697,11 @@ export class MapComponent {
       },
     ],
     methods: [],
-    example: `import { OlTimelineComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlTimelineComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-timeline-control-demo',
   imports: [OlMapComponent, OlTileLayerComponent, OlTimelineComponent],
   template: \`
     <ol-map [center]="[2.17, 41.38]" [zoom]="12">
@@ -1439,10 +1795,12 @@ export class MapComponent {
         returns: 'void',
       },
     ],
-    example: `import { OlSelectInteractionComponent } from '@angular-helpers/openlayers/interactions';
+    example: `import { Component, signal } from '@angular/core';
+import { OlSelectInteractionComponent } from '@angular-helpers/openlayers/interactions';
 import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-select-interaction-demo',
   imports: [
     OlMapComponent,
     OlTileLayerComponent,

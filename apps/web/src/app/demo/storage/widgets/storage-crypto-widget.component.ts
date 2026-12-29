@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -212,6 +213,7 @@ export class StorageCryptoState {
 
 @Component({
   selector: 'app-storage-crypto-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

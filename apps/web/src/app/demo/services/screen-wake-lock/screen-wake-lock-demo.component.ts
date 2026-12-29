@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
@@ -7,6 +7,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-screen-wake-lock-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ScreenWakeLockService],
   imports: [DemoCardComponent, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

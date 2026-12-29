@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
@@ -31,6 +39,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 
 @Component({
   selector: 'app-docs-landing',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PackageIconComponent,

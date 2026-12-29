@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -22,6 +23,7 @@ export const DEFAULT_YJS_DOC_CONTENT =
 
 @Component({
   selector: 'app-yjs-collaborative-doc-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [YjsTextDirective, DemoCardComponent, ScrollableRegionDirective],
   host: { class: 'block' },
   template: `

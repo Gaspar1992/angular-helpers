@@ -23,11 +23,50 @@ export const STORAGE_SERVICES: ServiceDoc[] = [
       'Returns a WritableSignal emitting the data directly (no more .data access needed).',
       'Exposes .loading() and .error() read-only sub-signals for state monitoring.',
       'Includes smart diffing to prevent unnecessary UI updates if data is deep-equal.',
+      'Supports TTL expiration (ttl in ms) and versioned schema migrations (version + migrate) via metadata StorageEnvelope wrapping, surfacing StorageMigrationError on version mismatch, missing/failed migration, validation, or decode failure.',
+      'Exports codec helpers encodeForTransport, decodeFromTransport, isStorageEnvelope, StorageEnvelope, and StorageMigrationError from @angular-helpers/storage for custom transport pipelines.',
       'Supports automatic off-main-thread serialization/encryption if a worker is provided.',
     ],
-    methods: [],
+    methods: [
+      {
+        name: 'encodeForTransport',
+        signature:
+          "encodeForTransport<T>(value: T, serializer: StorageSerializerOption<T> | undefined, envelopeOptions?: Pick<StorageSignalOptions<T>, 'ttl' | 'version'>): unknown",
+        description:
+          'Encodes a value on the main thread when an inline StorageSerializer<T> is configured and wraps it in a StorageEnvelope when ttl or version is set.',
+        returns: 'unknown',
+      },
+      {
+        name: 'decodeFromTransport',
+        signature:
+          'decodeFromTransport<T>(raw: unknown, serializer: StorageSerializerOption<T> | undefined): T',
+        description:
+          'Decodes a transport-returned payload on the main thread when an inline StorageSerializer<T> is configured.',
+        returns: 'T',
+      },
+      {
+        name: 'isStorageEnvelope',
+        signature: 'isStorageEnvelope(value: unknown): value is StorageEnvelope',
+        description:
+          'Type guard checking whether a raw transport payload is a versioned/TTL StorageEnvelope metadata wrapper.',
+        returns: 'value is StorageEnvelope',
+      },
+      {
+        name: 'StorageMigrationError',
+        signature:
+          'new StorageMigrationError(code: StorageMigrationErrorCode, message: string, details?: { key?: string; fromVersion?: number; toVersion?: number; cause?: unknown })',
+        description:
+          'Typed Error class thrown or surfaced via error() on MIGRATION_MISSING, MIGRATION_FAILED, VERSION_MISMATCH, VALIDATION_FAILED, or DECODE_FAILED.',
+        returns: 'StorageMigrationError',
+      },
+    ],
     example: `import { Component } from '@angular/core';
 import { injectStorageSignal } from '@angular-helpers/storage';
+
+interface UserPreferences {
+  theme: 'light' | 'dark';
+  zoom: number;
+}
 
 @Component({
   selector: 'app-user-preferences',
@@ -35,27 +74,41 @@ import { injectStorageSignal } from '@angular-helpers/storage';
     @if (prefs.loading()) {
       <div class="loading-spinner">Loading preferences...</div>
     } @else {
-      <div [class.dark-theme]="prefs()?.theme === 'dark'">
-        <p>Current Theme: {{ prefs()?.theme }}</p>
+      <div [class.dark-theme]="prefs().theme === 'dark'">
+        <p>Current Theme: {{ prefs().theme }}</p>
         <button (click)="toggleTheme()">Toggle Theme</button>
       </div>
     }
   \`
 })
 export class UserPreferencesComponent {
-  // Define reactive signal persisted in localStorage with cross-tab synchronization
-  // Direct access: prefs() returns the data object
-  protected prefs = injectStorageSignal('user_prefs', { theme: 'light', zoom: 1 }, {
-    storageType: 'local',
-    serializer: 'json',
-    crossTabSync: true
-  });
+  // Reactive signal persisted in localStorage with TTL expiration and schema migration
+  protected prefs = injectStorageSignal<UserPreferences>(
+    'user_prefs',
+    { theme: 'light', zoom: 1 },
+    {
+      storageType: 'local',
+      serializer: 'json',
+      crossTabSync: true,
+      ttl: 1000 * 60 * 60 * 24, // 24 hours
+      version: 2,
+      migrate: (persisted, fromVersion) => {
+        const legacy = persisted as Partial<UserPreferences> & { darkMode?: boolean };
+        if (fromVersion < 2) {
+          return {
+            theme: legacy.darkMode ? 'dark' : (legacy.theme ?? 'light'),
+            zoom: legacy.zoom ?? 1,
+          };
+        }
+        return persisted as UserPreferences;
+      },
+    },
+  );
 
   toggleTheme() {
-    // Easy functional update
-    this.prefs.update(state => ({
+    this.prefs.update((state) => ({
       ...state,
-      theme: state.theme === 'light' ? 'dark' : 'light'
+      theme: state.theme === 'light' ? 'dark' : 'light',
     }));
   }
 }`,
@@ -555,18 +608,24 @@ const transport = new WorkerStorageTransport(() => new Worker(new URL('./app.wor
         returns: 'Promise<void>',
       },
     ],
-    example: `import { StorageTransport, StorageSignalOptions } from '@angular-helpers/storage';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { InMemoryStorageTransport, STORAGE_TRANSPORT } from '@angular-helpers/storage';
 
-export class MyCustomTransport implements StorageTransport {
-  async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
-    // Custom read logic
-    return undefined;
-  }
-  async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
-    // Custom write logic
-  }
-  async delete(key: string, options?: StorageSignalOptions): Promise<void> {
-    // Custom delete logic
+@Component({
+  selector: 'app-storage-transport-demo',
+  providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new InMemoryStorageTransport() }],
+  template: \`
+    <button (click)="save()">Save Value</button>
+    <p>Stored: {{ value() ?? 'empty' }}</p>
+  \`,
+})
+export class StorageTransportDemoComponent {
+  private readonly transport = inject(STORAGE_TRANSPORT);
+  protected readonly value = signal<string | undefined>(undefined);
+
+  async save(): Promise<void> {
+    await this.transport.write('greeting', 'Hello from custom transport');
+    this.value.set(await this.transport.read<string>('greeting'));
   }
 }`,
   },
@@ -819,21 +878,128 @@ export const STORAGE_INTERFACES: Record<string, InterfaceDoc[]> = {
       description: 'Configuration options for injectStorageSignal.',
       properties: [
         {
-          name: 'storageType',
-          type: "'local' | 'session' | 'indexeddb' | 'cacheapi'",
+          name: 'storageType?',
+          type: "'local' | 'session' | 'indexeddb' | 'cacheapi' | 'memory'",
           description: 'Storage transport mechanism to use.',
         },
         {
-          name: 'serializer',
-          type: "'json' | 'toon'",
-          description: 'Data serialization format.',
+          name: 'serializer?',
+          type: 'StorageSerializerOption<T>',
+          description:
+            "Data serialization strategy ('json', 'toon', custom name, or inline { read, write }).",
+        },
+        {
+          name: 'prefix?',
+          type: 'string',
+          description: 'Optional namespace prefix applied to the storage key.',
+        },
+        {
+          name: 'mergeDefaults?',
+          type: 'boolean | ((storageValue: T, defaults: T) => T)',
+          description:
+            'Shallow-merges plain persisted objects with defaults or invokes a custom merger.',
+        },
+        {
+          name: 'removeOnNull?',
+          type: 'boolean',
+          description: 'Removes the key from storage when the signal is set to null or undefined.',
         },
         {
           name: 'encrypt?',
           type: 'boolean',
           description: 'Enable secure AES-GCM encryption.',
         },
-        { name: 'crossTabSync?', type: 'boolean', description: 'Synchronize across tabs.' },
+        {
+          name: 'passphrase?',
+          type: 'string',
+          description: 'Passphrase used to derive the encryption key when encrypt is enabled.',
+        },
+        {
+          name: 'crossTabSync?',
+          type: 'boolean',
+          description:
+            'Synchronize across tabs (enabled by default for local storage in browsers).',
+        },
+        {
+          name: 'validator?',
+          type: '(data: unknown) => data is T',
+          description:
+            'Runtime type guard validating decoded or migrated payloads against schema drift.',
+        },
+        {
+          name: 'ttl?',
+          type: 'number',
+          description:
+            'Time-to-live in milliseconds. Wraps persisted values in a StorageEnvelope with an expiresAt timestamp.',
+        },
+        {
+          name: 'version?',
+          type: 'number',
+          description:
+            'Schema version number persisted in the StorageEnvelope. Triggers migrate when stored version is older.',
+        },
+        {
+          name: 'migrate?',
+          type: 'StorageMigrateFn<T>',
+          description:
+            'Sync or async migration hook (persistedValue, persistedVersion) => T | Promise<T> invoked when stored version < version.',
+        },
+      ],
+    },
+    {
+      name: 'StorageEnvelope<T>',
+      description:
+        'Metadata envelope written by encodeForTransport() when ttl or version is configured.',
+      properties: [
+        {
+          name: '__ah_storage_envelope__',
+          type: '1',
+          description:
+            'Internal marker literal (STORAGE_ENVELOPE_MARKER) identifying a codec envelope.',
+        },
+        {
+          name: 'v',
+          type: 'number',
+          description: 'Persisted schema version number (defaults to 0).',
+        },
+        {
+          name: 'data',
+          type: 'T',
+          description: 'Wrapped payload value (or inline-serialized string).',
+        },
+        {
+          name: 'expiresAt?',
+          type: 'number',
+          description:
+            'Optional Unix epoch timestamp in milliseconds after which the entry is treated as expired.',
+        },
+      ],
+    },
+    {
+      name: 'StorageMigrationError',
+      description:
+        'Structured Error surfaced when envelope decoding, version checks, schema migrations, or validators fail.',
+      properties: [
+        {
+          name: 'code',
+          type: "'MIGRATION_MISSING' | 'MIGRATION_FAILED' | 'VERSION_MISMATCH' | 'VALIDATION_FAILED' | 'DECODE_FAILED'",
+          description: 'Machine-readable failure category (StorageMigrationErrorCode).',
+        },
+        {
+          name: 'key?',
+          type: 'string',
+          description: 'Storage key associated with the failed read or migration.',
+        },
+        {
+          name: 'fromVersion?',
+          type: 'number',
+          description: 'Persisted schema version found in storage.',
+        },
+        {
+          name: 'toVersion?',
+          type: 'number',
+          description: 'Configured target schema version.',
+        },
       ],
     },
   ],

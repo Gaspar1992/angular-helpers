@@ -1,17 +1,31 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   GlobalBannerCoordinatorService,
   RELEASE_BANNER_STORAGE_KEY,
 } from '../../../core/services/global-banner-coordinator.service';
 import { LocaleService } from '../../../core/services/locale.service';
+import { GENERATED_METADATA } from '../../../core/config/packages.generated';
 
 export { RELEASE_BANNER_STORAGE_KEY };
 export const RELEASE_MIGRATION_GUIDE_URL =
   '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup';
 
+function formatReleaseTag(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)(.*)$/.exec(version.trim());
+  if (!match) {
+    return version.startsWith('v') ? version : `v${version}`;
+  }
+  const [, major, minor, patch, suffix] = match;
+  if (patch === '0' && !suffix) {
+    return `v${major}.${minor}`;
+  }
+  return `v${major}.${minor}.${patch}${suffix}`;
+}
+
 @Component({
   selector: 'app-release-announcement-banner',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @if (visible()) {
@@ -27,12 +41,13 @@ export const RELEASE_MIGRATION_GUIDE_URL =
             <span
               class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-warning/20 text-base-content border border-warning/40 shrink-0"
             >
-              v22.4–22.12
+              Migration
             </span>
             <p class="m-0 sm:hidden text-base-content/90 leading-snug truncate min-w-0">
               {{ locale.messages().releaseBanner.leadText }} ·
             </p>
             <p class="m-0 hidden sm:block text-base-content/90 leading-snug">
+              <strong>{{ currentReleaseLabel }}</strong> ·
               {{ locale.messages().releaseBanner.leadText }} <strong>security</strong>,
               <strong>storage</strong>{{ locale.messages().releaseBanner.conjunction }}
               <strong>browser-web-apis</strong>.
@@ -73,6 +88,7 @@ export class ReleaseAnnouncementBannerComponent {
   private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
   protected readonly locale = inject(LocaleService);
 
+  protected readonly currentReleaseLabel = formatReleaseTag(GENERATED_METADATA.version);
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
   protected readonly visible = this.bannerCoordinator.releaseAnnouncementEligible;
 

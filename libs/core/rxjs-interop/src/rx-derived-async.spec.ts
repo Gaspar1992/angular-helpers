@@ -55,12 +55,12 @@ describe('rxDerivedAsync', () => {
       }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('loading');
     expect(state.isLoading()).toBe(true);
 
     id.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(unsubscribed).toEqual([1]);
 
     subjects.get(1)?.next('stale-1');
@@ -97,11 +97,11 @@ describe('rxDerivedAsync', () => {
       ),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(subscribed).toEqual([1]);
 
     id.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     // Second Observable is queued, not subscribed yet
     expect(subscribed).toEqual([1]);
 
@@ -145,9 +145,9 @@ describe('rxDerivedAsync', () => {
       ),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     id.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(subscribed).toEqual([1, 2]);
 
@@ -184,12 +184,12 @@ describe('rxDerivedAsync', () => {
       ),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(subscribed).toEqual([1]);
 
     // Ignored while 1 is still active
     id.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(subscribed).toEqual([1]);
 
     subjects.get(1)?.next('first');
@@ -199,7 +199,7 @@ describe('rxDerivedAsync', () => {
 
     // Now that 1 completed, 3 is accepted
     id.set(3);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(subscribed).toEqual([1, 3]);
     expect(state.value()).toBe('init');
     expect(state.isLoading()).toBe(true);
@@ -236,12 +236,12 @@ describe('rxDerivedAsync', () => {
       ),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.value()).toBe('sync-val');
     expect(state.status()).toBe('resolved');
 
     mode.set('promise');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.isLoading()).toBe(true);
     expect(state.value()).toBe('sync-val');
 
@@ -251,7 +251,7 @@ describe('rxDerivedAsync', () => {
     expect(state.status()).toBe('resolved');
 
     mode.set('empty');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('resolved');
     expect(state.value()).toBe('promise-val');
     expect(previousValues).toEqual(['init', 'sync-val', 'promise-val']);
@@ -280,23 +280,23 @@ describe('rxDerivedAsync', () => {
       }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('error');
     expect(state.error()?.message).toBe('obs-boom');
 
     mode.set('promise-err');
-    TestBed.flushEffects();
+    TestBed.tick();
     await flushMicrotasks();
     expect(state.status()).toBe('error');
     expect(state.error()?.message).toBe('promise-boom');
 
     mode.set('sync-err');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('error');
     expect(state.error()?.message).toBe('sync-boom');
 
     mode.set('ok');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('resolved');
     expect(state.error()).toBeUndefined();
     expect(state.value()).toBe('recovered');
@@ -324,12 +324,12 @@ describe('rxDerivedAsync', () => {
     expect(derivedId()).toBeUndefined();
     expect(evaluations).toBe(1);
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(derivedId()).toBe(1);
     expect(evaluations).toBe(2);
 
     label.set('b');
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(derivedId()).toBe(1);
     expect(evaluations).toBe(2);
   });
@@ -353,7 +353,7 @@ describe('rxDerivedAsync', () => {
       );
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.isLoading()).toBe(true);
     expect(unsubscribed).toBe(false);
 
@@ -372,7 +372,7 @@ describe('rxDerivedAsync', () => {
       rxDerivedAsync(computation, { initialValue: 'ssr-initial' }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(computation).not.toHaveBeenCalled();
     expect(state.value()).toBe('ssr-initial');
     expect(state.status()).toBe('idle');

@@ -1,8 +1,9 @@
-import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 
 @Component({
   selector: 'app-offline-badge',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:online)': 'online.set(true)',
     '(window:offline)': 'online.set(false)',

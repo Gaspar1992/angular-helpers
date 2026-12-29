@@ -1,4 +1,11 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
@@ -15,6 +22,7 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
 
 @Component({
   selector: 'app-demo-home',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, DemoHeroComponent, PackageIconComponent, RovingFocusDirective],
   template: `
     <div class="demo-page">

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PasswordStrengthService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -19,6 +19,7 @@ interface PasswordStatusBanner {
 
 @Component({
   selector: 'app-security-password-strength-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DecimalPipe,
     FormsModule,

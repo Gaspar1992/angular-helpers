@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 export type DemoBannerTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -25,6 +25,7 @@ const TONE_ICONS: Record<DemoBannerTone, string> = {
 
 @Component({
   selector: 'app-demo-status-banner',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="demo-status-banner rounded-xl border px-4 py-3 text-xs flex items-start justify-between gap-3"

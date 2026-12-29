@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { VibrationService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
@@ -9,6 +9,7 @@ type VibrationPattern = 'success' | 'error' | 'notification' | 'doubleTap';
 
 @Component({
   selector: 'app-vibration-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [VibrationService],
   imports: [DemoCardComponent, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

@@ -37,17 +37,19 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders compact mobile and full desktop announcement copy linking to the 22.4-22.12 migration guide', () => {
+  it('renders scoped migration announcement copy with current release version and links to the migration guide', () => {
     const fixture = TestBed.createComponent(ReleaseAnnouncementBannerComponent);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
     const aside = host.querySelector('aside[aria-label="Release announcement"]');
+    const badge = aside?.querySelector('span');
     const link = host.querySelector<HTMLAnchorElement>('a');
 
     expect(aside).not.toBeNull();
     expect(aside?.getAttribute('lang')).toBe('en');
-    expect(aside?.textContent).toContain('v22.4–22.12');
+    expect(badge?.textContent?.trim()).toBe('Migration');
+    expect(aside?.textContent).toContain('v22.13');
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(aside?.textContent).toContain('security');
     expect(aside?.textContent).toContain('storage');

@@ -1,10 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RateLimiterService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SECURITY_SNIPPETS } from '../../security/security.snippets';
 
 @Component({
   selector: 'app-security-rate-limiter-utilities-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

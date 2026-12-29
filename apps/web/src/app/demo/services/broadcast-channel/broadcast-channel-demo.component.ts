@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
@@ -8,6 +8,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-broadcast-channel-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [BroadcastChannelService],
   imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

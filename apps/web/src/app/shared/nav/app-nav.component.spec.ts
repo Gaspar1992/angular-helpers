@@ -272,16 +272,65 @@ describe('AppNavComponent', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
 
-      // 5. window resize to >= 640px closes drawer
+      // 5. When matchMedia is supported, raw window resize events do not trigger a host listener
       menuBtn.click();
       fixture.detectChanges();
+      Object.defineProperty(window, 'innerWidth', { value: 768, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeTruthy();
+
+      mediaChangeListener?.({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
+
+      fixture.destroy();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  it('uses a passive window resize fallback when matchMedia is unavailable and cleans it up on destroy', () => {
+    const originalMatchMedia = window.matchMedia;
+    const addListenerSpy = vi.spyOn(window, 'addEventListener');
+    const removeListenerSpy = vi.spyOn(window, 'removeEventListener');
+
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(AppNavComponent);
+      fixture.detectChanges();
+
+      const resizeRegistration = addListenerSpy.mock.calls.find(([event]) => event === 'resize');
+      expect(resizeRegistration).toBeTruthy();
+      expect(resizeRegistration?.[2]).toEqual({ passive: true });
+
+      const menuBtn = fixture.nativeElement.querySelector(
+        'header button[aria-label$="navigation menu"]',
+      ) as HTMLButtonElement;
+      menuBtn.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeTruthy();
+
       Object.defineProperty(window, 'innerWidth', { value: 768, configurable: true });
       window.dispatchEvent(new Event('resize'));
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('#mobile-nav-panel')).toBeNull();
 
       fixture.destroy();
+      const resizeRemoval = removeListenerSpy.mock.calls.find(([event]) => event === 'resize');
+      expect(resizeRemoval).toBeTruthy();
     } finally {
+      addListenerSpy.mockRestore();
+      removeListenerSpy.mockRestore();
       Object.defineProperty(window, 'matchMedia', {
         configurable: true,
         writable: true,

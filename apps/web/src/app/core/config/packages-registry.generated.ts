@@ -18,7 +18,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'core',
     npmPackage: '@angular-helpers/core',
-    version: '22.10.0',
+    version: '22.11.0-next.0',
     description:
       'Zoneless Angular core primitives — signal utilities, lightweight signalState, router and RxJS interop, worker pools, error boundaries, and SSR-safe platform helpers',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/core',
@@ -196,7 +196,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'schematics',
     npmPackage: '@angular-helpers/schematics',
-    version: '1.0.2',
+    version: '1.0.3-next.0',
     description:
       'Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/schematics',

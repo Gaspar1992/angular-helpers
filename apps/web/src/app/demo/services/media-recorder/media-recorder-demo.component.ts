@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, signal } from '@angular/core';
 import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
@@ -7,6 +7,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-media-recorder-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MediaRecorderService],
   imports: [DemoCardComponent, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

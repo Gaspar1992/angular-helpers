@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { InputSanitizerCardComponent } from './cards/input-sanitizer-card.component';
@@ -12,6 +12,7 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
 
 @Component({
   selector: 'app-security-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SecurityDemoLogService],
   imports: [
     DemoHeroComponent,

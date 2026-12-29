@@ -48,7 +48,7 @@ describe('derivedAsync', () => {
       ),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.value()).toBe(10);
     expect(state.status()).toBe('resolved');
     expect(state.isLoading()).toBe(false);
@@ -56,7 +56,7 @@ describe('derivedAsync', () => {
     expect(previousValues).toEqual([0]);
 
     count.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.value()).toBe(20);
     expect(state.status()).toBe('resolved');
     expect(previousValues).toEqual([0, 10]);
@@ -92,7 +92,7 @@ describe('derivedAsync', () => {
     expect(kept.value()).toBe('init');
     expect(kept.status()).toBe('idle');
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(kept.status()).toBe('loading');
     expect(kept.isLoading()).toBe(true);
     expect(kept.value()).toBe('init');
@@ -108,7 +108,7 @@ describe('derivedAsync', () => {
     expect(resetOnLoad.value()).toBe('result-1');
 
     query.set('second');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(kept.status()).toBe('loading');
     expect(kept.isLoading()).toBe(true);
@@ -142,13 +142,13 @@ describe('derivedAsync', () => {
       }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(abortSignals).toHaveLength(1);
     expect(abortSignals[0].aborted).toBe(false);
     expect(state.isLoading()).toBe(true);
 
     id.set(2);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(abortSignals).toHaveLength(2);
     expect(abortSignals[0].aborted).toBe(true);
     expect(abortSignals[1].aborted).toBe(false);
@@ -171,9 +171,9 @@ describe('derivedAsync', () => {
     const state2 = TestBed.runInInjectionContext(() =>
       derivedAsync(() => (mode() === 'third' ? third.promise : fourth.promise)),
     );
-    TestBed.flushEffects();
+    TestBed.tick();
     mode.set('fourth');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     third.reject(new Error('stale-reject'));
     await flushMicrotasks();
@@ -208,18 +208,18 @@ describe('derivedAsync', () => {
       }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(state.status()).toBe('error');
     expect(state.error()).toBe(syncFailure);
 
     mode.set('async-err');
-    TestBed.flushEffects();
+    TestBed.tick();
     await flushMicrotasks();
     expect(state.status()).toBe('error');
     expect(state.error()).toBe(asyncFailure);
 
     mode.set('ok');
-    TestBed.flushEffects();
+    TestBed.tick();
     await flushMicrotasks();
     expect(state.status()).toBe('resolved');
     expect(state.error()).toBeUndefined();
@@ -248,14 +248,14 @@ describe('derivedAsync', () => {
     expect(derivedId()).toBeUndefined();
     expect(evaluations).toBe(1);
 
-    TestBed.flushEffects();
+    TestBed.tick();
     await flushMicrotasks();
     expect(derivedId()).toBe(1);
     expect(evaluations).toBe(2);
 
     // Same id -> custom equal ignores redundant change
     label.set('b');
-    TestBed.flushEffects();
+    TestBed.tick();
     await flushMicrotasks();
     expect(derivedId()).toBe(1);
     expect(evaluations).toBe(2);
@@ -279,7 +279,7 @@ describe('derivedAsync', () => {
       });
     });
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(capturedSignal.aborted).toBe(false);
     expect(state.isLoading()).toBe(true);
 
@@ -302,7 +302,7 @@ describe('derivedAsync', () => {
       derivedAsync(computation, { initialValue: 'ssr-initial' }),
     );
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(computation).not.toHaveBeenCalled();
     expect(state.value()).toBe('ssr-initial');
     expect(state.status()).toBe('idle');

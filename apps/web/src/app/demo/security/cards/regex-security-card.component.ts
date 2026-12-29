@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RegexSecurityService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -34,6 +34,7 @@ const REGEX_PRESETS: readonly RegexPreset[] = [
 
 @Component({
   selector: 'app-security-regex-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

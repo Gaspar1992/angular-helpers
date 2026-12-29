@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   computed,
@@ -58,6 +59,7 @@ export interface OverviewConfig {
 
 @Component({
   selector: 'app-unified-overview',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     CodeBlockComponent,
