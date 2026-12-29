@@ -1,8 +1,14 @@
 import { buildCanonicalRequestUrl } from './canonical-request-url';
+import { cloneSerializableResponse } from './clone-serializable-response';
 import type { SerializableResponse, WorkerInterceptorFn } from './worker-interceptor.types';
 import { OFFLINE_CACHE_DEFAULTS } from './offline-cache.constants';
 import type { OfflineCacheConfig } from './offline-cache.types';
 import { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
+
+interface InFlightEntry {
+  promise: Promise<SerializableResponse>;
+  shared: boolean;
+}
 
 /**
  * Creates an offline cache interceptor that leverages native Cache API in the worker thread.
@@ -20,7 +26,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
 
   let cachePromise: Promise<Cache> | null = null;
   const pendingWrites = new Map<string, Promise<void>>();
-  const inFlight = new Map<string, Promise<SerializableResponse>>();
+  const inFlight = new Map<string, InFlightEntry>();
   const inFlightRevalidations = new Map<string, Promise<void>>();
 
   const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
@@ -100,6 +106,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
     const cacheResponse = (res: SerializableResponse): Promise<void> => {
       const storageDate = new Date().toISOString();
       const previousWrite = pendingWrites.get(cacheKey);
+      const snapshot = cloneSerializableResponse(res);
 
       const writePromise: Promise<void> = (async () => {
         try {
@@ -110,9 +117,9 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           // serialization and Cache API I/O run in the background.
           await Promise.resolve();
           const cache = await getCache(cacheContext);
-          const responseToCache = new Response(JSON.stringify(res.body), {
-            status: res.status,
-            statusText: res.statusText,
+          const responseToCache = new Response(JSON.stringify(snapshot.body), {
+            status: snapshot.status,
+            statusText: snapshot.statusText,
             headers: {
               [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]:
                 OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
@@ -186,16 +193,26 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
 
     const existingInFlight = inFlight.get(cacheKey);
     if (existingInFlight) {
-      return existingInFlight;
+      existingInFlight.shared = true;
+      return existingInFlight.promise.then(cloneSerializableResponse);
     }
 
-    const trackedPromise = executeNetworkRequest().finally(() => {
-      if (inFlight.get(cacheKey) === trackedPromise) {
+    const requestPromise = executeNetworkRequest();
+    const entry: InFlightEntry = {
+      promise: requestPromise,
+      shared: false,
+    };
+
+    const trackedPromise = requestPromise.finally(() => {
+      if (inFlight.get(cacheKey) === entry) {
         inFlight.delete(cacheKey);
       }
     });
 
-    inFlight.set(cacheKey, trackedPromise);
-    return trackedPromise;
+    entry.promise = trackedPromise;
+    inFlight.set(cacheKey, entry);
+    return trackedPromise.then((response) =>
+      entry.shared ? cloneSerializableResponse(response) : response,
+    );
   };
 }

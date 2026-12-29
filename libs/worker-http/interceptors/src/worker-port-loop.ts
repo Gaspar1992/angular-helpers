@@ -71,8 +71,11 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
             if (encoder) {
               const encoded = encoder.encode(body);
               if (encoded.byteLength > STRING_TRANSFER_THRESHOLD_BYTES) {
-                res.result.body = encoded.buffer;
-                res.result._bodyWasString = true;
+                res.result = {
+                  ...res.result,
+                  body: encoded.buffer,
+                  _bodyWasString: true,
+                };
                 addTransferable(encoded.buffer);
               }
             }
@@ -87,7 +90,10 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
           body instanceof ReadableStream
         ) {
           const streamPort = serializeStreamToPort(body);
-          res.result.body = { __isStreamPolyfillPort: true, port: streamPort };
+          res.result = {
+            ...res.result,
+            body: { __isStreamPolyfillPort: true, port: streamPort },
+          };
           addTransferable(streamPort);
           continue;
         }

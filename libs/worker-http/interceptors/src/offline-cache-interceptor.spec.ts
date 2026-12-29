@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { offlineCacheInterceptor } from './offline-cache-interceptor';
+import { buildChain } from './worker-fetch-executor';
+import { attachPortLoop } from './worker-port-loop';
 import type { SerializableRequest, SerializableResponse } from './worker-interceptor.types';
 
 const req: SerializableRequest = {
@@ -499,5 +501,147 @@ describe('offlineCacheInterceptor', () => {
     const hit3 = await interceptor(req, nextRevalidate2);
     expect(hit3.body).toEqual({ version: 2 });
     expect(nextRevalidate2).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers distinct non-detached ArrayBuffers to concurrent deduplicated requests through attachPortLoop', async () => {
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const received: Array<{ data: any; transfer: Transferable[] }> = [];
+    const port = {
+      addEventListener(type: string, listener: (event: MessageEvent) => void) {
+        if (type === 'message') listeners.add(listener);
+      },
+      removeEventListener(type: string, listener: (event: MessageEvent) => void) {
+        if (type === 'message') listeners.delete(listener);
+      },
+      postMessage(data: unknown, transfer: Transferable[] = []) {
+        const cloned = structuredClone(data, { transfer });
+        received.push({ data: cloned, transfer });
+      },
+    };
+
+    const expectedBytes = new Uint8Array([11, 22, 33, 44, 55, 66]);
+    let resolveFetch!: (res: SerializableResponse) => void;
+    const finalHandler = vi.fn(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const chain = buildChain(
+      [offlineCacheInterceptor({ strategy: 'network-first', deduplicate: true })],
+      finalHandler,
+    );
+    const cleanup = attachPortLoop(port, chain);
+
+    try {
+      const binaryReq: SerializableRequest = {
+        ...req,
+        url: 'https://api.example.com/offline-concurrent.bin',
+        responseType: 'arraybuffer',
+      };
+
+      for (const listener of listeners) {
+        listener({
+          data: { type: 'request', requestId: 'off-1', payload: binaryReq },
+        } as MessageEvent);
+        listener({
+          data: { type: 'request', requestId: 'off-2', payload: binaryReq },
+        } as MessageEvent);
+      }
+
+      expect(finalHandler).toHaveBeenCalledTimes(1);
+
+      resolveFetch({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: expectedBytes.slice().buffer,
+        url: binaryReq.url,
+        ok: true,
+      });
+
+      await flushMicrotasks(10);
+
+      const allResponses = received.flatMap((batch) => batch.data.responses);
+      expect(allResponses).toHaveLength(2);
+
+      const buf1 = allResponses[0].result.body as ArrayBuffer;
+      const buf2 = allResponses[1].result.body as ArrayBuffer;
+      expect(Object.prototype.toString.call(buf1)).toBe('[object ArrayBuffer]');
+      expect(Object.prototype.toString.call(buf2)).toBe('[object ArrayBuffer]');
+      expect(buf1).not.toBe(buf2);
+      expect(buf1.byteLength).toBe(6);
+      expect(buf2.byteLength).toBe(6);
+      expect(Array.from(new Uint8Array(buf1))).toEqual(Array.from(expectedBytes));
+      expect(Array.from(new Uint8Array(buf2))).toEqual(Array.from(expectedBytes));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('writes the full large string body to the Cache API when attachPortLoop flushes in the same microtask cycle', async () => {
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const received: Array<{ data: any; transfer: Transferable[] }> = [];
+    const port = {
+      addEventListener(type: string, listener: (event: MessageEvent) => void) {
+        if (type === 'message') listeners.add(listener);
+      },
+      removeEventListener(type: string, listener: (event: MessageEvent) => void) {
+        if (type === 'message') listeners.delete(listener);
+      },
+      postMessage(data: unknown, transfer: Transferable[] = []) {
+        const cloned = structuredClone(data, { transfer });
+        received.push({ data: cloned, transfer });
+      },
+    };
+
+    const largeString = 'offline-large-body-'.repeat(6000); // > 102,400 UTF-8 bytes
+    const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+    const finalHandler = vi.fn(async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['text/plain'] },
+      body: largeString,
+      url: 'https://api.example.com/large-offline.txt',
+      ok: true,
+    }));
+
+    const chain = buildChain([interceptor], finalHandler);
+    const cleanup = attachPortLoop(port, chain);
+
+    try {
+      const textReq: SerializableRequest = {
+        ...req,
+        url: 'https://api.example.com/large-offline.txt',
+        responseType: 'text',
+      };
+
+      for (const listener of listeners) {
+        listener({
+          data: { type: 'request', requestId: 'off-large-1', payload: textReq },
+        } as MessageEvent);
+      }
+
+      await flushMicrotasks(12);
+
+      // Port flush transferred the encoded ArrayBuffer zero-copy
+      expect(received).toHaveLength(1);
+      const sentResult = received[0].data.responses[0].result;
+      expect(sentResult._bodyWasString).toBe(true);
+      expect(Object.prototype.toString.call(sentResult.body)).toBe('[object ArrayBuffer]');
+      expect((received[0].transfer[0] as ArrayBuffer).byteLength).toBe(0);
+      expect(new TextDecoder().decode(sentResult.body as ArrayBuffer)).toBe(largeString);
+
+      // Background Cache API write persisted the full unmutated string
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+      const offlineFallback = await interceptor(
+        textReq,
+        vi.fn().mockRejectedValue(new Error('Offline')),
+      );
+      expect(offlineFallback.body).toBe(largeString);
+    } finally {
+      cleanup();
+    }
   });
 });
