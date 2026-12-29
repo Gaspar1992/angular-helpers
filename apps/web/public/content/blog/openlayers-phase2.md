@@ -128,6 +128,7 @@ Configure in your app:
 
 ```typescript
 // app.config.ts
+import type { ApplicationConfig } from '@angular/core';
 import { provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { withLayers } from '@angular-helpers/openlayers/layers';
 import { withControls } from '@angular-helpers/openlayers/controls';
@@ -172,7 +173,7 @@ cd angular-helpers
 npm install
 
 # Build the package
-cd packages/openlayers
+cd libs/openlayers
 npm run build
 
 # Or see the demo

@@ -121,6 +121,7 @@ describe('BlogPostComponent', () => {
 
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
 
     expect(writeTextMock).toHaveBeenCalledWith('const x = 42;');
     expect(copyBtn.textContent).toBe('Copied!');
@@ -141,12 +142,14 @@ describe('BlogPostComponent', () => {
     // First click
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     expect(writeTextMock).toHaveBeenCalledTimes(1);
 
     // Second click 500ms later (while label is already "Copied!")
     vi.advanceTimersByTime(500);
     copyBtn.click();
+    await Promise.resolve();
     await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     expect(writeTextMock).toHaveBeenCalledTimes(2);
@@ -163,10 +166,81 @@ describe('BlogPostComponent', () => {
     // Clicking again and destroying before timeout clears active timers cleanly
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     fixture.destroy();
     vi.advanceTimersByTime(2000);
     expect(copyBtn.textContent).toBe('Copied!');
+  });
+
+  it('shows Copy failed and announces failure when .copy-btn clipboard write rejects, then resets to Copy', async () => {
+    writeTextMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Clipboard denied'));
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', createPostData());
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+
+    // First click succeeds
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(copyBtn.textContent).toBe('Copied!');
+
+    // Second click fails while label is "Copied!"
+    vi.advanceTimersByTime(500);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(copyBtn.textContent).toBe('Copy failed');
+    expect(copyBtn.classList.contains('copy-failed')).toBe(true);
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy code to clipboard');
+
+    vi.advanceTimersByTime(2000);
+    expect(copyBtn.textContent).toBe('Copy');
+    expect(copyBtn.classList.contains('copy-failed')).toBe(false);
+  });
+
+  it('falls back to legacy execCommand on .copy-btn when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', createPostData());
+      fixture.detectChanges();
+
+      const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(copyBtn.textContent).toBe('Copied!');
+      expect(announceMock).toHaveBeenCalledWith('Code copied to clipboard');
+
+      vi.advanceTimersByTime(2000);
+      expect(copyBtn.textContent).toBe('Copy');
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 
   it('ignores clicks outside .copy-btn', async () => {
@@ -1129,5 +1203,72 @@ describe('BlogPostComponent', () => {
     } finally {
       globalThis.IntersectionObserver = originalIntersectionObserver;
     }
+  });
+
+  it('renders historical release banner on pre-December posts linking to related package docs or /docs fallback', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-05-17',
+        tags: ['storage', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('[data-testid="historical-post-banner"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('role')).toBe('note');
+    expect(banner?.textContent).toContain('2026-05-17');
+    expect(banner?.querySelector<HTMLAnchorElement>('a[href="/docs/storage"]')).not.toBeNull();
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(true);
+
+    // Falls back to /docs when no related package matches
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-06-05',
+        package: 'none',
+        tags: ['angular', 'roadmap'],
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackBanner = el.querySelector('[data-testid="historical-post-banner"]');
+    expect(fallbackBanner).not.toBeNull();
+    expect(fallbackBanner?.querySelector<HTMLAnchorElement>('a[href="/docs"]')).not.toBeNull();
+  });
+
+  it('hides historical release banner on December 2026 and newer posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-12-01',
+        tags: ['core', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
+    expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
+
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-12-25',
+        tags: ['core', 'forms'],
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
+    expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
   });
 });

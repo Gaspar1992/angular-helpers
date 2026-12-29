@@ -43,11 +43,11 @@ import { injectStorageSignal } from '@angular-helpers/storage';
 @Component({
   selector: 'app-user-preferences',
   template: `
-    @if (theme().loading) {
+    @if (theme.loading()) {
       <span class="spinner">Loading preferences...</span>
     } @else {
-      <div [class]="theme().data">
-        <p>Current Theme: {{ theme().data }}</p>
+      <div [class]="theme()">
+        <p>Current Theme: {{ theme() }}</p>
         <button (click)="toggleTheme()">Toggle Dark Mode</button>
       </div>
     }
@@ -61,8 +61,8 @@ export class UserPreferencesComponent {
   });
 
   toggleTheme() {
-    const nextTheme = this.theme().data === 'light' ? 'dark' : 'light';
-    this.theme.set({ data: nextTheme, loading: false, error: null });
+    const nextTheme = this.theme() === 'light' ? 'dark' : 'light';
+    this.theme.set(nextTheme);
   }
 }
 ```
@@ -76,7 +76,8 @@ When dealing with large sets of structured entities (e.g., product catalogs, mes
 `injectEntityStore` solves this by introducing **Surgical Granular Reactivity** and **Runtime Immutability**:
 
 ```typescript
-import { injectEntityStore } from '@angular-helpers/storage';
+import { computed } from '@angular/core';
+import { injectEntityStore } from '@angular-helpers/storage/entity-store';
 
 interface Product {
   id: string;

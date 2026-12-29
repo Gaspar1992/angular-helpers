@@ -558,4 +558,23 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(sharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
     }
   });
+
+  it('renders compact app-site-footer with all global navigation links on /demo and child demo routes', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    const host = fixture.nativeElement as HTMLElement;
+
+    for (const route of ['/demo', '/demo/browser-apis']) {
+      await router.navigateByUrl(route);
+      fixture.detectChanges();
+
+      const compactFooter = host.querySelector('app-site-footer footer[data-variant="compact"]');
+      expect(compactFooter).toBeTruthy();
+      const links = compactFooter?.querySelectorAll('nav[aria-label="Footer navigation"] a');
+      expect(links?.length).toBe(9);
+      expect(compactFooter?.textContent).toContain('GitHub');
+      expect(compactFooter?.textContent).toContain('Report Issue');
+      expect(compactFooter?.textContent).toContain('Blog');
+    }
+  });
 });

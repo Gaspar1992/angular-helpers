@@ -41,6 +41,11 @@ import {
   WorkerHttpTimeoutError,
 } from '@angular-helpers/worker-http/transport';
 
+interface Result {
+  id: string;
+  title: string;
+}
+
 class SearchService {
   private readonly http = inject(WorkerHttpClient);
 

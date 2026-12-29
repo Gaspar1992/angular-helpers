@@ -17,6 +17,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
@@ -33,6 +34,7 @@ import { resolveRelatedPackage } from '../../utils/resolve-related-package';
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 const AUTHOR_NAME = 'Gaspar Rodriguez';
 const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
+const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
 @Component({
   selector: 'app-blog-post',
@@ -130,6 +132,28 @@ const AUTHOR_LINKEDIN_URL = 'https://www.linkedin.com/in/grodriguez1992';
                   />
                 </div>
               </header>
+
+              @if (isHistoricalPost()) {
+                <div
+                  role="note"
+                  aria-label="Historical release notice"
+                  data-testid="historical-post-banner"
+                  class="mb-6 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3.5 text-sm text-base-content"
+                >
+                  <p class="m-0 leading-relaxed">
+                    <strong class="font-bold">Historical release article:</strong>
+                    This post was published on {{ d.meta.publishedAt }} and covers an earlier
+                    release of Angular Helpers. Some APIs or paths may have evolved — see the
+                    <a
+                      [routerLink]="relatedPackage()?.docsLink ?? '/docs'"
+                      class="font-semibold text-primary underline underline-offset-4 hover:text-primary/80"
+                    >
+                      current {{ relatedPackage()?.title ?? 'Angular Helpers' }} documentation
+                    </a>
+                    for the latest guidance.
+                  </p>
+                </div>
+              }
 
               @if (relatedPackage(); as pkg) {
                 <section
@@ -507,6 +531,7 @@ export class BlogPostComponent {
   private readonly location = inject(Location);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
+  private readonly clipboard = injectClipboard({ legacy: true });
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
@@ -561,6 +586,11 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly isHistoricalPost = computed(() => {
+    const publishedAt = this.data()?.meta.publishedAt;
+    return Boolean(publishedAt && publishedAt < HISTORICAL_POST_CUTOFF);
+  });
 
   readonly notFoundPath = computed(() => {
     const res = this.resolution();
@@ -640,27 +670,36 @@ export class BlogPostComponent {
     const target = event.target as HTMLElement | null;
     const copyBtn = target?.closest('.copy-btn') as HTMLElement | null;
     if (copyBtn) {
+      if (!this.clipboard.isSupported()) {
+        return;
+      }
       const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        void navigator.clipboard.writeText(codeText).then(() => {
-          if (this.isDestroyed) return;
-          const existing = this.codeCopyStates.get(copyBtn);
-          const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
-          if (existing) {
-            clearTimeout(existing.timer);
-            this.activeCodeCopyTimers.delete(existing.timer);
-          }
+      void this.clipboard.writeText(codeText).then((ok) => {
+        if (this.isDestroyed) return;
+        const existing = this.codeCopyStates.get(copyBtn);
+        const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
+        if (existing) {
+          clearTimeout(existing.timer);
+          this.activeCodeCopyTimers.delete(existing.timer);
+        }
+        if (ok) {
+          copyBtn.classList.remove('copy-failed');
           copyBtn.textContent = 'Copied!';
           this.liveAnnouncer.announce('Code copied to clipboard');
-          const timer = setTimeout(() => {
-            copyBtn.textContent = originalText;
-            this.codeCopyStates.delete(copyBtn);
-            this.activeCodeCopyTimers.delete(timer);
-          }, 2000);
-          this.activeCodeCopyTimers.add(timer);
-          this.codeCopyStates.set(copyBtn, { timer, originalText });
-        });
-      }
+        } else {
+          copyBtn.classList.add('copy-failed');
+          copyBtn.textContent = 'Copy failed';
+          this.liveAnnouncer.announce('Failed to copy code to clipboard');
+        }
+        const timer = setTimeout(() => {
+          copyBtn.textContent = originalText;
+          copyBtn.classList.remove('copy-failed');
+          this.codeCopyStates.delete(copyBtn);
+          this.activeCodeCopyTimers.delete(timer);
+        }, 2000);
+        this.activeCodeCopyTimers.add(timer);
+        this.codeCopyStates.set(copyBtn, { timer, originalText });
+      });
       return;
     }
 

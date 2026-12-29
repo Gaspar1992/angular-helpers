@@ -57,6 +57,7 @@ import {
   OUTPUTS_COLUMNS,
   type GuideDoc,
   type GuideFile,
+  type RelatedApiLink,
 } from '../../../docs/models/doc-meta.model';
 
 export interface InterfaceDoc {
@@ -80,6 +81,9 @@ export interface ServiceDetailConfig {
   backRoute: string;
   backLabel: string;
   interfaces?: InterfaceDoc[];
+  since?: AngularVersion;
+  experimental?: boolean;
+  relatedLinks?: readonly RelatedApiLink[];
 }
 
 const INTERFACE_COLUMNS = [
@@ -177,6 +181,11 @@ const INTERFACE_COLUMNS = [
                 [lead]="s.description"
                 [scope]="s.scope"
                 [requiresSecureContext]="s.requiresSecureContext ?? false"
+                [since]="resolvedConfig()?.since"
+                [experimental]="resolvedConfig()?.experimental ?? false"
+                [ssrSupport]="s.ssrSupport"
+                [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
+                [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [shareUrl]="shareUrl()"
               />
@@ -317,8 +326,8 @@ const INTERFACE_COLUMNS = [
                         id="inputs"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
-                        <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                         <span>Inputs</span>
+                        <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                       </h2>
                       <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
                     }
@@ -328,8 +337,8 @@ const INTERFACE_COLUMNS = [
                         id="outputs"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
-                        <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                         <span>Outputs</span>
+                        <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                       </h2>
                       <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
                     }
@@ -339,11 +348,11 @@ const INTERFACE_COLUMNS = [
                         [id]="methodsHeadingId()"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
+                        <span>{{ methodsHeadingLabel() }}</span>
                         <app-docs-heading-anchor
                           [fragment]="methodsHeadingId()"
                           [label]="methodsHeadingLabel()"
                         />
-                        <span>{{ methodsHeadingLabel() }}</span>
                       </h2>
                       <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
                     }
@@ -355,8 +364,8 @@ const INTERFACE_COLUMNS = [
                             [id]="iface.id"
                             class="scroll-mt-20 lg:scroll-mt-4 text-lg font-black text-base-content mb-3 tracking-tight flex items-center gap-2 group"
                           >
-                            <app-docs-heading-anchor [fragment]="iface.id" [label]="iface.name" />
                             <span>{{ iface.name }}</span>
+                            <app-docs-heading-anchor [fragment]="iface.id" [label]="iface.name" />
                           </h3>
                           <p
                             class="text-base text-base-content/70 mb-6 font-medium leading-relaxed"

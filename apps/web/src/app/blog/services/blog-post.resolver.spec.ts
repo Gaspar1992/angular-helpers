@@ -420,6 +420,72 @@ Body content.`),
       }),
     );
   });
+
+  it('resolves core-forms spotlight image for core-forms-reactive-signal-bridges while preserving core package CTA metadata', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms'
+publishedAt: '2026-12-25'
+package: 'core'
+spotlightImage: 'core-forms'
+tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless']
+excerpt: Bridge reactive forms to Angular Signals.
+---
+
+Body content.`;
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of(md))
+        .mockReturnValueOnce(of('# Article Body\n\nSome content.')),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.post.meta.package).toBe('core');
+      expect(result.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+
+    const fallbackResult = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(fallbackResult.status).toBe('found');
+    if (fallbackResult.status === 'found') {
+      expect(fallbackResult.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+  });
 });
 
 describe('parseFrontmatter', () => {
@@ -747,6 +813,83 @@ Hello world.
       expect(item.text).not.toMatch(/<\/?(?:a|span|script)\b/i);
       expect(item.id).not.toContain('<');
     }
+  });
+
+  it('deduplicates repeated heading IDs across rendered headings, anchor links, and TOC entries', async () => {
+    const { renderMarkedWithEnhancements } = await import('./blog-markdown-parser');
+    const { html, toc } = renderMarkedWithEnhancements(
+      [
+        '## Bug 1',
+        '### Symptom',
+        '### Root cause',
+        '### The fix',
+        '## Bug 2',
+        '### Symptom',
+        '### Root cause',
+        '### The fix',
+        '## Bug 3',
+        '### Symptom',
+        '### Root cause',
+        '### The fix',
+      ].join('\n\n'),
+      'worker-http-hardening',
+    );
+
+    expect(toc).toEqual([
+      { id: 'bug-1', text: 'Bug 1', level: 2 },
+      { id: 'symptom', text: 'Symptom', level: 3 },
+      { id: 'root-cause', text: 'Root cause', level: 3 },
+      { id: 'the-fix', text: 'The fix', level: 3 },
+      { id: 'bug-2', text: 'Bug 2', level: 2 },
+      { id: 'symptom-2', text: 'Symptom', level: 3 },
+      { id: 'root-cause-2', text: 'Root cause', level: 3 },
+      { id: 'the-fix-2', text: 'The fix', level: 3 },
+      { id: 'bug-3', text: 'Bug 3', level: 2 },
+      { id: 'symptom-3', text: 'Symptom', level: 3 },
+      { id: 'root-cause-3', text: 'Root cause', level: 3 },
+      { id: 'the-fix-3', text: 'The fix', level: 3 },
+    ]);
+
+    for (const item of toc) {
+      expect(html).toContain(`<h${item.level} id="${item.id}">`);
+      expect(html).toContain(`href="blog/worker-http-hardening#${item.id}"`);
+    }
+  });
+
+  it('avoids collisions with explicit numbered headings, deduplicates across heading depths, and falls back to section for empty slugs', async () => {
+    const { renderMarkedWithEnhancements } = await import('./blog-markdown-parser');
+    const { html, toc } = renderMarkedWithEnhancements(
+      [
+        '### Symptom',
+        '### Symptom 2',
+        '### Symptom',
+        '#### Overview',
+        '## Overview',
+        '## ???',
+        '### !!!',
+      ].join('\n\n'),
+    );
+
+    expect(toc).toEqual([
+      { id: 'symptom', text: 'Symptom', level: 3 },
+      { id: 'symptom-2', text: 'Symptom 2', level: 3 },
+      { id: 'symptom-3', text: 'Symptom', level: 3 },
+      { id: 'overview-2', text: 'Overview', level: 2 },
+      { id: 'section', text: '???', level: 2 },
+      { id: 'section-2', text: '!!!', level: 3 },
+    ]);
+
+    expect(html).toContain('<h4 id="overview">');
+    expect(html).toContain('href="#overview"');
+    expect(html).toContain('<h2 id="overview-2">');
+    expect(html).toContain('href="#overview-2"');
+    expect(html).toContain('<h2 id="section">');
+    expect(html).toContain('href="#section"');
+    expect(html).toContain('<h3 id="section-2">');
+    expect(html).toContain('href="#section-2"');
+
+    const ids = [...html.matchAll(/<h[1-6]\s+id="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('rewrites root-relative markdown links against APP_BASE_HREF while preserving external, protocol-relative, fragment, and already-prefixed links', async () => {

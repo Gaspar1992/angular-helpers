@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -18,6 +19,7 @@ import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-bound
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
+import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 import { DemoStylesComponent } from '../services/demo-styles.component';
 
@@ -92,6 +94,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 @Component({
   selector: 'app-demo-layout',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -102,6 +105,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RovingFocusDirective,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
+    SiteFooterComponent,
     DemoStylesComponent,
   ],
   host: {
@@ -284,46 +288,10 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             </button>
 
             @if (installPopoverSource() === 'desktop') {
-              <div
-                id="demo-install-popover"
-                role="dialog"
-                aria-modal="true"
-                [appDialogFocusTrap]="installPopoverSource() === 'desktop'"
-                [restoreFocus]="false"
-                [attr.aria-label]="'Install ' + activePackage().npmPackage"
-                class="demo-install-popover absolute top-full right-0 mt-2 z-120"
-                data-testid="demo-install-popover"
-              >
-                <div class="flex items-center justify-between gap-3 mb-2.5">
-                  <code class="text-xs font-mono font-semibold text-primary truncate">
-                    {{ activePackage().npmPackage }}
-                  </code>
-                  <button
-                    #desktopInstallClose
-                    type="button"
-                    class="demo-install-popover__close"
-                    aria-label="Close install popover"
-                    (click)="closeInstallPopover(true)"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </button>
-                </div>
-                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
-              </div>
+              <ng-container
+                [ngTemplateOutlet]="installPopover"
+                [ngTemplateOutletContext]="{ $implicit: 'desktop' }"
+              />
             }
           </div>
         </div>
@@ -439,44 +407,10 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             </div>
 
             @if (installPopoverSource() === 'mobile') {
-              <div
-                id="mobile-install-popover"
-                role="dialog"
-                aria-modal="true"
-                [appDialogFocusTrap]="installPopoverSource() === 'mobile'"
-                [restoreFocus]="false"
-                [attr.aria-label]="'Install ' + activePackage().npmPackage"
-                class="demo-install-popover mt-2"
-                data-testid="mobile-install-popover"
-              >
-                <div class="flex items-center justify-between gap-3 mb-2">
-                  <span class="text-xs font-bold text-base-content">Quick install</span>
-                  <button
-                    #mobileInstallClose
-                    type="button"
-                    class="demo-install-popover__close"
-                    aria-label="Close install popover"
-                    (click)="closeInstallPopover(true)"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg>
-                  </button>
-                </div>
-                <app-package-manager-switcher [pkg]="activePackage().npmPackage" />
-              </div>
+              <ng-container
+                [ngTemplateOutlet]="installPopover"
+                [ngTemplateOutletContext]="{ $implicit: 'mobile' }"
+              />
             }
           </div>
         }
@@ -495,6 +429,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           </div>
         }
       </main>
+
+      <app-site-footer variant="compact" />
 
       <!-- Mobile All Demos Slide-Up Sheet -->
       @if (mobileSheetOpen()) {
@@ -603,6 +539,70 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           </div>
         </div>
       }
+      <!-- Shared Install Popover Template -->
+      <ng-template #installPopover let-source>
+        <div
+          [id]="source === 'desktop' ? 'demo-install-popover' : 'mobile-install-popover'"
+          role="dialog"
+          aria-modal="true"
+          [appDialogFocusTrap]="installPopoverSource() === source"
+          [restoreFocus]="false"
+          [attr.aria-label]="'Install ' + activePackage().npmPackage"
+          [class]="
+            source === 'desktop'
+              ? 'demo-install-popover absolute top-full right-0 mt-2 z-120'
+              : 'demo-install-popover mt-2'
+          "
+          [attr.data-testid]="
+            source === 'desktop' ? 'demo-install-popover' : 'mobile-install-popover'
+          "
+        >
+          <div
+            [class]="
+              source === 'desktop'
+                ? 'flex items-center justify-between gap-3 mb-2.5'
+                : 'flex items-center justify-between gap-3 mb-2'
+            "
+          >
+            @if (source === 'desktop') {
+              <code class="text-xs font-mono font-semibold text-primary truncate">
+                {{ activePackage().npmPackage }}
+              </code>
+            } @else {
+              <span class="text-xs font-bold text-base-content">Quick install</span>
+            }
+            <button
+              #installPopoverClose
+              type="button"
+              class="demo-install-popover__close"
+              aria-label="Close install popover"
+              (click)="closeInstallPopover(true)"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+          <app-package-manager-switcher
+            [pkg]="activePackage().npmPackage"
+            [compact]="true"
+            [stacked]="true"
+            [embedded]="true"
+          />
+        </div>
+      </ng-template>
     </div>
   `,
   styles: [
@@ -981,12 +981,10 @@ export class DemoLayoutComponent {
   private readonly mobileSheetClose = viewChild<ElementRef<HTMLButtonElement>>('mobileSheetClose');
   private readonly desktopInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('desktopInstallTrigger');
-  private readonly desktopInstallClose =
-    viewChild<ElementRef<HTMLButtonElement>>('desktopInstallClose');
   private readonly mobileInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileInstallTrigger');
-  private readonly mobileInstallClose =
-    viewChild<ElementRef<HTMLButtonElement>>('mobileInstallClose');
+  private readonly installPopoverClose =
+    viewChild<ElementRef<HTMLButtonElement>>('installPopoverClose');
 
   protected readonly currentUrl = toSignal(
     this.router.events.pipe(
@@ -1132,9 +1130,7 @@ export class DemoLayoutComponent {
     if (opening) {
       afterNextRender(
         () => {
-          const closeBtn =
-            source === 'desktop' ? this.desktopInstallClose() : this.mobileInstallClose();
-          closeBtn?.nativeElement.focus();
+          this.installPopoverClose()?.nativeElement.focus();
         },
         { injector: this.injector },
       );

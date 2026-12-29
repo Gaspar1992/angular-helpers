@@ -1,10 +1,11 @@
-import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { filter } from 'rxjs';
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import {
+  GlobalBannerCoordinatorService,
+  SPANISH_BANNER_STORAGE_KEY,
+} from '../../../core/services/global-banner-coordinator.service';
 
-export const SPANISH_BANNER_STORAGE_KEY = 'ah-spanish-orientation-banner-dismissed';
+export { SPANISH_BANNER_STORAGE_KEY };
 const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md';
 
 @Component({
@@ -13,6 +14,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
   template: `
     @if (visible()) {
       <aside
+        lang="es"
         aria-label="Orientación en español"
         data-testid="spanish-orientation-banner"
         class="w-full bg-base-200 border-b border-primary/30 text-base-content"
@@ -75,66 +77,12 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
   `,
 })
 export class SpanishOrientationBannerComponent {
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  private readonly router = inject(Router);
+  private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
 
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
-  protected readonly dismissed = signal<boolean>(this.readDismissedState());
-  private readonly currentUrl = signal<string>(this.readInitialUrl());
-
-  protected readonly visible = computed<boolean>(() => {
-    if (!this.isBrowser || this.dismissed()) {
-      return false;
-    }
-
-    const urlTree = this.router.parseUrl(this.currentUrl());
-    const utmContent = urlTree.queryParams['utm_content'];
-    if (utmContent !== 'es') {
-      return false;
-    }
-
-    const segments = urlTree.root.children['primary']?.segments ?? [];
-    const firstSegment = segments[0]?.path;
-    return firstSegment !== 'es';
-  });
-
-  constructor() {
-    this.router.events
-      .pipe(
-        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-        takeUntilDestroyed(),
-      )
-      .subscribe((event) => {
-        this.currentUrl.set(event.urlAfterRedirects);
-      });
-  }
+  protected readonly visible = this.bannerCoordinator.spanishOrientationEligible;
 
   dismiss(): void {
-    this.dismissed.set(true);
-    if (!this.isBrowser) return;
-    try {
-      window.localStorage.setItem(SPANISH_BANNER_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage failures (e.g., private browsing or disabled storage)
-    }
-  }
-
-  private readInitialUrl(): string {
-    if (this.router.url && this.router.url !== '/') {
-      return this.router.url;
-    }
-    if (this.isBrowser && window.location.search) {
-      return `${window.location.pathname}${window.location.search}`;
-    }
-    return this.router.url || '/';
-  }
-
-  private readDismissedState(): boolean {
-    if (!this.isBrowser) return false;
-    try {
-      return window.localStorage.getItem(SPANISH_BANNER_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
+    this.bannerCoordinator.dismiss('spanish-orientation');
   }
 }

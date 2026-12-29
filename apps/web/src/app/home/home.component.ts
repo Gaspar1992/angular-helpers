@@ -1,7 +1,17 @@
-import { Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
+import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
+import { PackageManagerService } from '../core/services/package-manager.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
@@ -20,6 +30,7 @@ import {
   imports: [
     RouterLink,
     NgOptimizedImage,
+    NgTemplateOutlet,
     CodeWindowComponent,
     FeatureCardComponent,
     StatsBarComponent,
@@ -165,46 +176,10 @@ import {
                         <!-- Left column: Header, npm badge, tags, description, actions -->
                         <div class="flex flex-col justify-between min-w-0">
                           <div class="min-w-0">
-                            <div class="flex items-center gap-3 min-w-0">
-                              <div
-                                class="p-2 sm:p-2.5 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
-                              >
-                                <app-package-icon [pkg]="p.name" [size]="28" />
-                              </div>
-                              <h3
-                                class="text-xl sm:text-2xl font-black text-base-content m-0 flex flex-wrap items-center gap-2 tracking-tight min-w-0 break-words"
-                              >
-                                {{ p.name }}
-                                @if (p.badge) {
-                                  <span class="badge badge-primary font-black">{{ p.badge }}</span>
-                                }
-                              </h3>
-                            </div>
-
-                            <div class="mt-2.5 min-w-0">
-                              <code
-                                data-testid="package-npm-badge"
-                                class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
-                              >
-                                {{ p.npmPackage }}
-                              </code>
-                            </div>
-
-                            @if (p.tags?.length) {
-                              <div
-                                class="mt-2.5 flex flex-wrap items-center gap-1.5"
-                                data-testid="package-tags"
-                              >
-                                @for (tag of p.tags; track tag) {
-                                  <span
-                                    data-testid="package-tag"
-                                    class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
-                                  >
-                                    {{ tag }}
-                                  </span>
-                                }
-                              </div>
-                            }
+                            <ng-container
+                              [ngTemplateOutlet]="packageCardHeader"
+                              [ngTemplateOutletContext]="{ $implicit: p }"
+                            />
 
                             <p
                               class="mt-3 max-w-prose text-sm sm:text-[15px] text-base-content/75 leading-relaxed font-medium m-0"
@@ -215,28 +190,10 @@ import {
                           <div
                             class="mt-5 pt-4 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2"
                           >
-                            @if (p.docsLink) {
-                              <a
-                                [routerLink]="p.docsLink"
-                                class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                              >
-                                <span>Explore documentation</span>
-                                <span aria-hidden="true">→</span>
-                              </a>
-                            } @else {
-                              <span class="text-sm text-text-muted italic font-medium"
-                                >Documentation under construction</span
-                              >
-                            }
-                            @if (p.demoLink) {
-                              <a
-                                [routerLink]="p.demoLink"
-                                class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                              >
-                                <span aria-hidden="true">▶</span>
-                                <span>Live Demo</span>
-                              </a>
-                            }
+                            <ng-container
+                              [ngTemplateOutlet]="packageCardFooter"
+                              [ngTemplateOutletContext]="{ $implicit: p }"
+                            />
                           </div>
                         </div>
 
@@ -303,46 +260,10 @@ import {
                       }
 
                       <div class="relative z-10 min-w-0">
-                        <div class="flex items-center gap-3 min-w-0">
-                          <div
-                            class="p-2 sm:p-2.5 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
-                          >
-                            <app-package-icon [pkg]="p.name" [size]="28" />
-                          </div>
-                          <h3
-                            class="text-xl sm:text-2xl font-black text-base-content m-0 flex flex-wrap items-center gap-2 tracking-tight min-w-0 break-words"
-                          >
-                            {{ p.name }}
-                            @if (p.badge) {
-                              <span class="badge badge-primary font-black">{{ p.badge }}</span>
-                            }
-                          </h3>
-                        </div>
-
-                        <div class="mt-2.5 min-w-0">
-                          <code
-                            data-testid="package-npm-badge"
-                            class="inline-block max-w-full rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-[11px] sm:text-xs text-primary/90 break-words"
-                          >
-                            {{ p.npmPackage }}
-                          </code>
-                        </div>
-
-                        @if (p.tags?.length) {
-                          <div
-                            class="mt-2.5 flex flex-wrap items-center gap-1.5"
-                            data-testid="package-tags"
-                          >
-                            @for (tag of p.tags; track tag) {
-                              <span
-                                data-testid="package-tag"
-                                class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
-                              >
-                                {{ tag }}
-                              </span>
-                            }
-                          </div>
-                        }
+                        <ng-container
+                          [ngTemplateOutlet]="packageCardHeader"
+                          [ngTemplateOutletContext]="{ $implicit: p }"
+                        />
                       </div>
 
                       <p
@@ -388,28 +309,10 @@ import {
                       <div
                         class="mt-auto pt-3 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2 relative z-10"
                       >
-                        @if (p.docsLink) {
-                          <a
-                            [routerLink]="p.docsLink"
-                            class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                          >
-                            <span>Explore documentation</span>
-                            <span aria-hidden="true">→</span>
-                          </a>
-                        } @else {
-                          <span class="text-sm text-text-muted italic font-medium"
-                            >Documentation under construction</span
-                          >
-                        }
-                        @if (p.demoLink) {
-                          <a
-                            [routerLink]="p.demoLink"
-                            class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                          >
-                            <span aria-hidden="true">▶</span>
-                            <span>Live Demo</span>
-                          </a>
-                        }
+                        <ng-container
+                          [ngTemplateOutlet]="packageCardFooter"
+                          [ngTemplateOutletContext]="{ $implicit: p }"
+                        />
                       </div>
                     </article>
                   }
@@ -418,6 +321,109 @@ import {
             </div>
           </div>
         </section>
+
+        <ng-template #packageCardHeader let-p>
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="p-2 sm:p-2.5 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
+            >
+              <app-package-icon [pkg]="p.name" [size]="28" />
+            </div>
+            <h3
+              class="text-xl sm:text-2xl font-black text-base-content m-0 flex flex-wrap items-center gap-2 tracking-tight min-w-0 break-words"
+            >
+              {{ p.name }}
+              @if (p.badge) {
+                <span class="badge badge-primary font-black">{{ p.badge }}</span>
+              }
+            </h3>
+          </div>
+
+          <div class="mt-2.5 min-w-0">
+            <button
+              type="button"
+              data-testid="package-copy-install"
+              class="inline-flex items-center gap-2 min-h-11 sm:min-h-8 max-w-full rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.text-success]="copiedPkg() === p.npmPackage"
+              [class.border-success/40]="copiedPkg() === p.npmPackage"
+              [class.bg-success/10]="copiedPkg() === p.npmPackage"
+              (click)="copyPackageInstallCommand(p)"
+              [attr.title]="pmService.getInstallCommand(p.npmPackage)"
+            >
+              <code data-testid="package-npm-badge" class="truncate min-w-0">
+                {{ pmService.getInstallCommand(p.npmPackage) }}
+              </code>
+              <span
+                class="inline-flex items-center gap-1 shrink-0 text-[10px] font-sans font-bold uppercase tracking-wider"
+              >
+                @if (copiedPkg() === p.npmPackage) {
+                  <svg
+                    aria-hidden="true"
+                    class="w-3.5 h-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Copied!</span>
+                } @else {
+                  <svg
+                    aria-hidden="true"
+                    class="w-3.5 h-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    viewBox="0 0 24 24"
+                  >
+                    <rect height="13" rx="2" width="13" x="9" y="9" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>Copy</span>
+                }
+              </span>
+            </button>
+          </div>
+
+          @if (p.tags?.length) {
+            <div class="mt-2.5 flex flex-wrap items-center gap-1.5" data-testid="package-tags">
+              @for (tag of p.tags; track tag) {
+                <span
+                  data-testid="package-tag"
+                  class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                >
+                  {{ tag }}
+                </span>
+              }
+            </div>
+          }
+        </ng-template>
+
+        <ng-template #packageCardFooter let-p>
+          @if (p.docsLink) {
+            <a
+              [routerLink]="p.docsLink"
+              class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              <span>Explore documentation</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          } @else {
+            <span class="text-sm text-text-muted italic font-medium"
+              >Documentation under construction</span
+            >
+          }
+          @if (p.demoLink) {
+            <a
+              [routerLink]="p.demoLink"
+              class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              <span aria-hidden="true">▶</span>
+              <span>Live Demo</span>
+            </a>
+          }
+        </ng-template>
       }
 
       <!-- CTA SECTION -->
@@ -547,7 +553,14 @@ import {
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
+  private readonly clipboard = injectClipboard();
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly pmService = inject(PackageManagerService);
   private readonly installBar = viewChild(PackageManagerSwitcherComponent);
+
+  protected readonly copiedPkg = signal<string | null>(null);
+  private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     this.seo.updateMetadata({
@@ -563,6 +576,12 @@ export class HomeComponent {
         { hreflang: 'es', url: '/es' },
         { hreflang: 'x-default', url: '/' },
       ],
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
     });
   }
 
@@ -624,5 +643,22 @@ export class HomeComponent {
 
   async copyInstallCommand(): Promise<void> {
     await this.installBar()?.copy();
+  }
+
+  protected async copyPackageInstallCommand(pkg: PackageInfo): Promise<void> {
+    const command = this.pmService.getInstallCommand(pkg.npmPackage);
+    const success = await this.clipboard.writeText(command);
+    if (success) {
+      this.copiedPkg.set(pkg.npmPackage);
+      this.liveAnnouncer.announce(
+        `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
+      );
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => {
+        this.copiedPkg.set(null);
+      }, 2000);
+    }
   }
 }

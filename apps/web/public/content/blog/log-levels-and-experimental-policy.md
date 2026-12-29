@@ -12,6 +12,7 @@ Three quality-of-life changes land together in `v21.11`: log level gating, an op
 ## Log levels
 
 ```ts
+import { bootstrapApplication } from '@angular/platform-browser';
 import { provideBrowserApiLogLevel } from '@angular-helpers/browser-web-apis';
 
 bootstrapApplication(App, {
@@ -28,9 +29,11 @@ Under the hood, the default `BROWSER_API_LOGGER` is now level-gated: `debug`/`in
 Experimental services can now emit a one-time warning on first use:
 
 ```ts
+import { inject } from '@angular/core';
 import {
   warnExperimental,
   BROWSER_API_EXPERIMENTAL_SILENT,
+  BROWSER_API_LOGGER,
 } from '@angular-helpers/browser-web-apis';
 
 // In a service constructor:

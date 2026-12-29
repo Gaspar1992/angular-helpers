@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { BlogComponent } from './blog.component';
+import { BLOG_TOPICS, BlogComponent } from './blog.component';
 import { BLOG_POSTS } from './config/posts.data';
 
 describe('BlogComponent', () => {
@@ -170,5 +171,139 @@ describe('BlogComponent', () => {
 
     expect(chips[1].getAttribute('aria-pressed')).toBe('true');
     expect(chips[1].getAttribute('tabindex')).toBe('0');
+  });
+
+  it('renders a single-row mobile scroll strip with shrink-0 chips and desktop wrap fallback', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const strip = el.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Filter articles by topic"]',
+    );
+    expect(strip).not.toBeNull();
+    expect(strip?.className).toContain('flex-nowrap');
+    expect(strip?.className).toContain('overflow-x-auto');
+    expect(strip?.className).toContain('no-scrollbar');
+    expect(strip?.className).toContain('sm:flex-wrap');
+    expect(strip?.className).toContain('sm:overflow-visible');
+
+    const chips = Array.from(
+      strip?.querySelectorAll<HTMLButtonElement>('button[data-topic]') ?? [],
+    );
+    expect(chips.length).toBe(BLOG_TOPICS.length);
+    for (const chip of chips) {
+      expect(chip.className).toContain('shrink-0');
+    }
+  });
+
+  it('toggles mobile-only edge fade overlays based on horizontal scroll position', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const strip = el.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Filter articles by topic"]',
+    )!;
+
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
+    Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+
+    strip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-scroll-fade="left"]')).toBeNull();
+    const rightFade = el.querySelector<HTMLElement>('[data-scroll-fade="right"]');
+    expect(rightFade).not.toBeNull();
+    expect(rightFade?.className).toContain('pointer-events-none');
+    expect(rightFade?.className).toContain('sm:hidden');
+    expect(rightFade?.className).toContain('from-base-100');
+
+    // Mid-scroll shows both left and right edge fades
+    strip.scrollLeft = 240;
+    strip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const leftFade = el.querySelector<HTMLElement>('[data-scroll-fade="left"]');
+    expect(leftFade).not.toBeNull();
+    expect(leftFade?.className).toContain('pointer-events-none');
+    expect(leftFade?.className).toContain('sm:hidden');
+    expect(el.querySelector('[data-scroll-fade="right"]')).not.toBeNull();
+
+    // At the far right end, only the left edge fade remains
+    strip.scrollLeft = 842;
+    strip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-scroll-fade="left"]')).not.toBeNull();
+    expect(el.querySelector('[data-scroll-fade="right"]')).toBeNull();
+  });
+
+  it('scrolls the active chip into view on click and keyboard navigation', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const chips = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[role="group"] button[data-topic]'),
+    );
+    const scrollSpies = chips.map((chip) => {
+      const spy = vi.fn();
+      chip.scrollIntoView = spy;
+      return spy;
+    });
+
+    // Click a chip
+    const yjsIndex = chips.findIndex((c) => c.getAttribute('data-topic') === 'yjs');
+    expect(yjsIndex).toBeGreaterThan(0);
+    chips[yjsIndex].click();
+    fixture.detectChanges();
+
+    expect(scrollSpies[yjsIndex]).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest', inline: 'nearest' }),
+    );
+
+    // Press End key to jump to the last chip
+    const lastIndex = chips.length - 1;
+    chips[yjsIndex].focus();
+    chips[yjsIndex].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(chips[lastIndex].getAttribute('aria-pressed')).toBe('true');
+    expect(scrollSpies[lastIndex]).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest', inline: 'nearest' }),
+    );
+  });
+
+  it('highlights and scrolls the deep-linked ?topic=yjs chip into view on initial render', async () => {
+    const queryParamMap = convertToParamMap({ topic: 'yjs' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoViewSpy = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    try {
+      const fixture = TestBed.createComponent(BlogComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const yjsBtn = el.querySelector<HTMLButtonElement>('[role="group"] button[data-topic="yjs"]');
+      expect(yjsBtn).not.toBeNull();
+      expect(yjsBtn?.getAttribute('aria-pressed')).toBe('true');
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ block: 'nearest', inline: 'nearest' }),
+      );
+      expect(scrollIntoViewSpy.mock.instances).toContain(yjsBtn);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 });
