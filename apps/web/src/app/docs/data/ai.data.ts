@@ -314,6 +314,59 @@ export class AiStructuredComponent {
     ],
   },
   {
+    id: 'inject-ai-agent',
+    name: 'injectAiAgent',
+    apiName: 'LanguageModel / Agent Tool Loop',
+    description:
+      'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via `AiToolRegistry` or explicit descriptors inside Angular DI.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'injectAiAgent',
+        signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
+        description:
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+        returns: 'AiAgentHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectAiAgent } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-ai-agent',
+  template: \`
+    <p>Status: {{ agent.status() }}</p>
+    @if (agent.activeToolCall(); as tool) {
+      <p>Calling tool: {{ tool.name }}</p>
+    }
+    <button (click)="ask()" [disabled]="agent.status() !== 'ready'">Run agent</button>
+    @for (msg of agent.messages(); track msg.id) {
+      <p><strong>{{ msg.role }}:</strong> {{ msg.content }}</p>
+    }
+  \`,
+})
+export class AiAgentComponent {
+  readonly agent = injectAiAgent({
+    systemPrompt: 'Use registered tools to answer user requests accurately.',
+    tools: 'registered',
+    maxSteps: 5,
+  });
+
+  async ask(): Promise<void> {
+    await this.agent.run('Find the latest Angular signals documentation.');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
+    requiresSecureContext: true,
+    notes: [
+      'Must be called in an Angular injection context; automatically aborts active runs and destroys the session via `DestroyRef`.',
+      'Uses `session.promptToolTurn()` when implemented by the active provider and falls back automatically to a `session.promptStructured()` tool-loop adapter otherwise.',
+      'Captures per-tool execution errors as structured tool results so the model can recover on the next turn, and enforces `maxSteps` (default `5`) deterministically.',
+    ],
+  },
+  {
     id: 'ai-tool-registry',
     name: 'AiToolRegistry',
     apiName: 'AiToolRegistry',
