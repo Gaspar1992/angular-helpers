@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { GENERATED_METADATA } from '../../../core/config/packages.generated';
 import {
   RELEASE_BANNER_STORAGE_KEY,
   RELEASE_MIGRATION_GUIDE_URL,
@@ -46,10 +47,15 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     const badge = aside?.querySelector('span');
     const link = host.querySelector<HTMLAnchorElement>('a');
 
+    const versionMatch = /^(\d+)\.(\d+)\.0$/.exec(GENERATED_METADATA.version.trim());
+    const expectedReleaseTag = versionMatch
+      ? `v${versionMatch[1]}.${versionMatch[2]}`
+      : `v${GENERATED_METADATA.version.trim()}`;
+
     expect(aside).not.toBeNull();
     expect(aside?.getAttribute('lang')).toBe('en');
     expect(badge?.textContent?.trim()).toBe('Migration');
-    expect(aside?.textContent).toContain('v22.13');
+    expect(aside?.textContent).toContain(expectedReleaseTag);
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(aside?.textContent).toContain('security');
     expect(aside?.textContent).toContain('storage');
