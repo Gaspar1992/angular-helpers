@@ -19,14 +19,17 @@ export const AI_SERVICES: ServiceDoc[] = [
         returns: 'EnvironmentProviders',
       },
     ],
-    example: `import { ApplicationConfig } from '@angular/core';
+    example: `import type { ApplicationConfig } from '@angular/core';
 import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
   withToolRegistry,
+  type AiProvider,
 } from '@angular-helpers/ai';
 import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+declare const myCloudAiProvider: AiProvider;
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -177,7 +180,7 @@ export const appConfig = {
         name: 'injectLanguageModel',
         signature: 'injectLanguageModel(options?: LanguageModelOptions): LanguageModelHandle',
         description:
-          'Creates a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `prompt()`, `promptStreaming()`, `promptStructured()`, `abort()`, and `destroy()`.',
+          'Creates a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, `error`, `contextUsage`, `contextWindow`, and `contextOverflow` signals plus `prepare()`, `prompt()`, `promptStreaming()`, `promptStructured()`, `measureContextUsage()`, `append()`, `abort()`, `reset()`, `clone()`, and `destroy()`.',
         returns: 'LanguageModelHandle',
       },
     ],
@@ -226,7 +229,7 @@ export class AiSummarizerComponent {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
       },
     ],
@@ -446,17 +449,21 @@ export const filterProductsTool = defineAiTool({
     methods: [
       {
         name: 'createBuiltInPromptProvider',
-        signature: 'createBuiltInPromptProvider(platformId: object): AiProvider',
+        signature:
+          'createBuiltInPromptProvider(platformId: object, toolRegistry?: AiToolRegistry): AiProvider',
         description:
-          'Returns an SSR-safe `AiProvider` that probes native availability, streams model download progress, and supports `prompt()`, `promptStreaming()`, and `promptStructured()`.',
+          'Returns an SSR-safe `AiProvider` that probes native availability, streams model download progress, optionally resolves registered tools via `toolRegistry`, and supports `prompt()`, `promptStreaming()`, and `promptStructured()`.',
         returns: 'AiProvider',
       },
     ],
     example: `import { PLATFORM_ID, inject } from '@angular/core';
-import { createBuiltInPromptProvider } from '@angular-helpers/ai';
+import { AiToolRegistry, createBuiltInPromptProvider } from '@angular-helpers/ai';
 
-const provider = createBuiltInPromptProvider(inject(PLATFORM_ID));
-const status = await provider.availability();`,
+const provider = createBuiltInPromptProvider(
+  inject(PLATFORM_ID),
+  inject(AiToolRegistry, { optional: true }) ?? undefined,
+);
+export const status = await provider.availability();`,
     browserSupport: 'Chrome 138+ (built-in Prompt API); returns unavailable on SSR/other browsers',
     requiresSecureContext: true,
     notes: [
@@ -496,11 +503,22 @@ const status = await provider.availability();`,
         returns: 'string',
       },
     ],
-    example: `import { normalizeAiAvailability } from '@angular-helpers/ai';
+    example: `import {
+  normalizeAiAvailability,
+  normalizeAiSamplingMode,
+  promptInputToText,
+} from '@angular-helpers/ai';
 
 normalizeAiAvailability('readily'); // 'available'
 normalizeAiAvailability('after-download'); // 'downloadable'
-normalizeAiAvailability('unknown'); // 'unavailable'`,
+normalizeAiAvailability('unknown'); // 'unavailable'
+
+normalizeAiSamplingMode('greedy'); // 'most-predictable'
+normalizeAiSamplingMode({ temperature: 0.2 }); // 'predictable'
+
+promptInputToText([
+  { role: 'user', content: [{ type: 'text', value: 'Summarize Angular signals.' }] },
+]); // 'Summarize Angular signals.'`,
     browserSupport: 'All modern browsers & SSR',
     requiresSecureContext: false,
     notes: [
@@ -538,7 +556,7 @@ const parser = createPartialJsonStreamParser<{ title?: string; tags?: string[] }
 parser.push('{"title":"Ang'); // { title: 'Ang' }
 parser.push('ular","tags":["ai"]}'); // { title: 'Angular', tags: ['ai'] }
 
-const snapshot = parsePartialJson<{ ok: boolean }>('{"ok":true');`,
+export const snapshot = parsePartialJson<{ ok: boolean }>('{"ok":true');`,
     browserSupport: 'All modern browsers & SSR',
     requiresSecureContext: false,
     notes: [
@@ -665,7 +683,7 @@ export const appConfig: ApplicationConfig = {
     example: `import { createAiSessionHistory } from '@angular-helpers/ai/providers';
 
 const history = createAiSessionHistory({ systemPrompt: 'Be concise.' });
-const payloadMessages = history.buildRequestMessages('Hello!');
+export const payloadMessages = history.buildRequestMessages('Hello!');
 history.commitTurn('Hello!', 'Hi there!');`,
     browserSupport: 'All modern browsers & SSR (Angular 20–22)',
     requiresSecureContext: false,
@@ -691,15 +709,26 @@ history.commitTurn('Hello!', 'Hi there!');`,
         returns: 'EnvironmentProviders',
       },
     ],
-    example: `import { Routes } from '@angular/router';
+    example: `import type { Routes } from '@angular/router';
+import { defineAiTool } from '@angular-helpers/ai';
 import { provideAiTools } from '@angular-helpers/ai/webmcp';
-import { filterProductsTool } from './catalog.tools';
+
+const filterProductsTool = defineAiTool({
+  name: 'filter_products',
+  description: 'Filters catalog items by category',
+  inputSchema: {
+    type: 'object',
+    properties: { category: { type: 'string' } },
+    required: ['category'],
+  } as const,
+  execute: ({ category }) => ({ category, matches: [] }),
+});
 
 export const routes: Routes = [
   {
     path: 'catalog',
     providers: [provideAiTools([filterProductsTool])],
-    loadComponent: () => import('./catalog.component').then((m) => m.CatalogComponent),
+    children: [],
   },
 ];`,
     browserSupport:
