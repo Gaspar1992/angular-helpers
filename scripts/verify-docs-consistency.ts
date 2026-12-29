@@ -942,7 +942,8 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
         actual.description !== expected.description ||
         actual.fnName !== expected.fnName ||
         actual.apiName !== expected.apiName ||
-        actual.importPath !== expected.importPath
+        actual.importPath !== expected.importPath ||
+        actual.ssrSupport !== expected.ssrSupport
       ) {
         assert(
           false,

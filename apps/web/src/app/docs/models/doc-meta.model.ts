@@ -67,6 +67,13 @@ export interface FnDoc {
   example: string;
 }
 
+export type SsrSupport = 'ssr-safe' | 'ssr-noop' | 'browser-only';
+
+export interface RelatedApiLink {
+  readonly label: string;
+  readonly route: string;
+}
+
 export interface ServiceDoc {
   id: string;
   name: string;
@@ -88,6 +95,10 @@ export interface ServiceDoc {
   outputs?: OutputDoc[];
   /** Architectural implementation guides and patterns */
   guides?: GuideDoc[];
+  /** Structured SSR compatibility status */
+  ssrSupport?: SsrSupport;
+  /** Related API route slugs (same-section slug e.g. 'is-transferable' or cross-package e.g. 'browser-web-apis/web-worker') */
+  related?: string[];
 }
 
 export interface GuideFile {

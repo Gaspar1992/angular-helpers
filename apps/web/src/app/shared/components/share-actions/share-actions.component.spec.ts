@@ -1,3 +1,4 @@
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -76,6 +77,7 @@ describe('ShareActionsComponent', () => {
 
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
     expect(writeTextMock).toHaveBeenCalledWith(
@@ -92,20 +94,142 @@ describe('ShareActionsComponent', () => {
     expect(copyBtn.textContent?.trim()).toBe('Copy link');
   });
 
-  it('guards against missing navigator.clipboard in SSR or insecure contexts', () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: undefined,
-      configurable: true,
+  it('guards against SSR without touching clipboard or scheduling timers', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ShareActionsComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: Router, useValue: { url: '/demo/browser-apis' } },
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
     });
-
     const fixture = TestBed.createComponent(ShareActionsComponent);
     fixture.componentRef.setInput('title', 'Battery Demo');
     fixture.componentRef.setInput('url', '/demo/browser-apis');
     fixture.detectChanges();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
 
     expect(() => fixture.componentInstance.copyLink()).not.toThrow();
     expect(fixture.componentInstance.copied()).toBe(false);
+    expect(fixture.componentInstance.copyFailed()).toBe(false);
     expect(announceMock).not.toHaveBeenCalled();
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('falls back to legacy execCommand when navigator.clipboard is missing', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(ShareActionsComponent);
+      fixture.componentRef.setInput('title', 'Battery Demo');
+      fixture.componentRef.setInput('url', '/demo/browser-apis');
+      fixture.detectChanges();
+
+      fixture.componentInstance.copyLink();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(fixture.componentInstance.copied()).toBe(true);
+      expect(announceMock).toHaveBeenCalledWith('Page link copied to clipboard.');
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('shows Copy failed and announces failure in English when writeText rejects, clearing prior copied state', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'WorkerPool');
+    fixture.componentRef.setInput('url', '/docs/core/worker-pool');
+    fixture.componentRef.setInput('subject', 'documentation page');
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    // First click succeeds
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copied()).toBe(true);
+
+    // Second click rejects
+    writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
+    vi.advanceTimersByTime(500);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.copied()).toBe(false);
+    expect(fixture.componentInstance.copyFailed()).toBe(true);
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
+    expect(copyBtn.getAttribute('aria-label')).toBe(
+      'Copy failed. Could not copy link to this documentation page',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'Failed to copy documentation page link to clipboard.',
+    );
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copyFailed()).toBe(false);
+    expect(copyBtn.textContent?.trim()).toBe('Copy link');
+  });
+
+  it('shows Error al copiar and announces Spanish failure when locale="es" and cleans up timers on destroy', async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
+
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Angular Helpers en español');
+    fixture.componentRef.setInput('url', '/es');
+    fixture.componentRef.setInput('subject', 'página en español');
+    fixture.componentRef.setInput('locale', 'es');
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.copyFailed()).toBe(true);
+    expect(copyBtn.textContent?.trim()).toBe('Error al copiar');
+    expect(copyBtn.getAttribute('aria-label')).toBe(
+      'Error al copiar el enlace de esta página en español',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'Error al copiar el enlace de página en español al portapapeles.',
+    );
+
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
   });
 
   it('tracks share_linkedin on LinkedIn click and share_copy_link on link copy', async () => {
@@ -137,6 +261,7 @@ describe('ShareActionsComponent', () => {
       '[data-testid="share-copy-link"]',
     ) as HTMLButtonElement;
     copyBtn.click();
+    await Promise.resolve();
     await Promise.resolve();
 
     expect(trackEventSpy).toHaveBeenCalledWith('share_copy_link', {
@@ -171,6 +296,7 @@ describe('ShareActionsComponent', () => {
     expect(copyBtn.getAttribute('aria-label')).toBe('Copiar enlace de esta página en español');
 
     copyBtn.click();
+    await Promise.resolve();
     await Promise.resolve();
     fixture.detectChanges();
 

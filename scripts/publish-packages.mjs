@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
 
@@ -70,6 +71,44 @@ function runCommand(command, args, options = {}) {
   });
 }
 
+const KNOWN_PRERELEASE_CHANNELS = new Set(['next', 'alpha', 'beta', 'rc']);
+const PRERELEASE_VERSION_RE = /^\d+\.\d+\.\d+-[0-9A-Za-z.-]+$/;
+
+export function isPrereleaseVersion(version) {
+  return typeof version === 'string' && PRERELEASE_VERSION_RE.test(version.trim());
+}
+
+export function resolveNpmDistTag(version) {
+  if (!isPrereleaseVersion(version)) {
+    return 'latest';
+  }
+  const channel = version.trim().split('-')[1]?.split('.')[0]?.toLowerCase();
+  return KNOWN_PRERELEASE_CHANNELS.has(channel) ? channel : 'next';
+}
+
+export function buildNpmPublishArgs(version) {
+  const args = ['publish', '--provenance', '--access', 'public'];
+  if (isPrereleaseVersion(version)) {
+    args.push('--tag', resolveNpmDistTag(version));
+  }
+  return args;
+}
+
+export function buildGhReleaseArgs({ tag, releaseHeader, prevTag, isPrerelease }) {
+  return [
+    'release',
+    'create',
+    tag,
+    '--title',
+    tag,
+    '--notes',
+    releaseHeader,
+    '--generate-notes',
+    ...(prevTag ? ['--notes-start-tag', prevTag] : []),
+    ...(isPrerelease ? ['--prerelease'] : []),
+  ];
+}
+
 function writeGithubOutput(name, value) {
   const outputPath = process.env.GITHUB_OUTPUT;
   if (!outputPath) return;
@@ -101,6 +140,8 @@ async function main() {
     const name = pkgJson.name;
     const version = pkgJson.version;
     const tag = `${name}@${version}`;
+    const prerelease = isPrereleaseVersion(version);
+    const distTag = resolveNpmDistTag(version);
 
     let isPublished = false;
     const res = await runCommand('npm', ['view', tag, 'version']);
@@ -120,10 +161,12 @@ async function main() {
       }
 
       if (isDryRun) {
-        console.log(`🔍 [DRY-RUN] Would publish ${tag} from ${distPath}`);
+        console.log(
+          `🔍 [DRY-RUN] Would publish ${tag} from ${distPath} (npm dist-tag: ${distTag})`,
+        );
       } else {
-        console.log(`📤 Publishing ${tag} with Provenance...`);
-        const pubRes = await runCommand('npm', ['publish', '--provenance', '--access', 'public'], {
+        console.log(`📤 Publishing ${tag} with Provenance (dist-tag: ${distTag})...`);
+        const pubRes = await runCommand('npm', buildNpmPublishArgs(version), {
           cwd: distPath,
           echoStdout: true,
           echoStderr: true,
@@ -178,6 +221,9 @@ async function main() {
         const releaseHeader = [
           `## ${name} \`${version}\``,
           '',
+          ...(prerelease
+            ? [`> Prerelease published under the \`${distTag}\` npm dist-tag.`, '']
+            : []),
           '### Install',
           '',
           '```bash',
@@ -188,17 +234,12 @@ async function main() {
           `- **Package README**: https://github.com/Gaspar1992/angular-helpers/blob/main/libs/${pkg}/README.md`,
         ].join('\n');
 
-        const ghArgs = [
-          'release',
-          'create',
+        const ghArgs = buildGhReleaseArgs({
           tag,
-          '--title',
-          tag,
-          '--notes',
           releaseHeader,
-          '--generate-notes',
-          ...(prevTag ? ['--notes-start-tag', prevTag] : []),
-        ];
+          prevTag,
+          isPrerelease: prerelease,
+        });
 
         const ghRes = await runCommand('gh', ghArgs, {
           echoStdout: true,
@@ -213,14 +254,21 @@ async function main() {
         }
       }
     } else if (isDryRun) {
-      console.log(`🔍 [DRY-RUN] Would check/create GitHub Release ${tag}`);
+      console.log(
+        `🔍 [DRY-RUN] Would check/create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag}`,
+      );
     }
   }
 
   writeGithubOutput('published_packages', publishedPackages.join(','));
 }
 
-main().catch((err) => {
-  console.error('Fatal error during publish execution:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error('Fatal error during publish execution:', err);
+    process.exit(1);
+  });
+}

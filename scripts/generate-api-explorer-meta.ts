@@ -22,7 +22,7 @@ import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/storage.data';
 import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/testing.data';
 import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
-import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
+import type { ServiceDoc, SsrSupport } from '../apps/web/src/app/docs/models/doc-meta.model';
 
 export interface ApiExplorerDocMeta {
   readonly route: string;
@@ -30,6 +30,7 @@ export interface ApiExplorerDocMeta {
   readonly fnName: string | null;
   readonly apiName: string | null;
   readonly importPath: string;
+  readonly ssrSupport: SsrSupport | null;
 }
 
 export const API_EXPLORER_META_REL_PATH =
@@ -68,6 +69,7 @@ export function buildApiExplorerMeta(): ApiExplorerDocMeta[] {
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
         importPath: doc.importPath,
+        ssrSupport: doc.ssrSupport ?? null,
       });
     }
   }
@@ -86,6 +88,7 @@ function renderApiExplorerMetaModule(entries: readonly ApiExplorerDocMeta[]): st
     '  readonly fnName: string | null;',
     '  readonly apiName: string | null;',
     '  readonly importPath: string;',
+    "  readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;",
     '}',
     '',
     `export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = ${JSON.stringify(entries, null, 2)};`,

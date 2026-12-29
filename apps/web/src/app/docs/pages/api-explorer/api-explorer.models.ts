@@ -1,6 +1,7 @@
 import { PACKAGES } from '../../../core/config/packages.data';
 import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { AngularVersion } from '../../models/angular-version.model';
+import type { SsrSupport } from '../../models/doc-meta.model';
 import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
 
 export type ApiSortOption = 'package' | 'az' | 'section';
@@ -19,6 +20,7 @@ export interface ApiCatalogEntry {
   readonly fnName: string | null;
   readonly hasFn: boolean;
   readonly experimental: boolean;
+  readonly ssrSupport: SsrSupport | null;
   readonly since?: AngularVersion;
   readonly searchHaystack: string;
 }
@@ -52,6 +54,7 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
         const fnName = meta?.fnName ?? null;
         const apiName = meta?.apiName ?? null;
         const importPath = meta?.importPath ?? npmPackage;
+        const ssrSupport = meta?.ssrSupport ?? null;
 
         const searchParts = [
           item.label,
@@ -65,6 +68,13 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           apiName ?? '',
           item.hasFn ? 'fn function inject' : '',
           item.experimental ? 'exp experimental' : '',
+          ssrSupport === 'ssr-safe'
+            ? 'ssr ssr-safe server'
+            : ssrSupport === 'ssr-noop'
+              ? 'ssr-noop noop'
+              : ssrSupport === 'browser-only'
+                ? 'browser-only'
+                : '',
         ];
 
         entries.push({
@@ -81,6 +91,7 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           fnName,
           hasFn: Boolean(item.hasFn),
           experimental: Boolean(item.experimental),
+          ssrSupport,
           since: item.since,
           searchHaystack: searchParts.join(' ').toLowerCase(),
         });
