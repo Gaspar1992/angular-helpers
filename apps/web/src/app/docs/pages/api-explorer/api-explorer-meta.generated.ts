@@ -1528,7 +1528,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Opts all @angular-helpers/ai/tasks primitives into prompt-based fallback via the configured AiProvider whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
     fnName: null,
     apiName: 'AiTaskPromptFallback',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
@@ -1537,7 +1537,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first, SSR-safe handle for the W3C Summarizer API (window.Summarizer) with custom DI adapter (AI_SUMMARIZER_ADAPTER) and opt-in AiProvider prompt fallback.',
     fnName: null,
     apiName: 'window.Summarizer',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
@@ -1546,7 +1546,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first, SSR-safe handle for the W3C Translator API (window.Translator) with custom DI adapter (AI_TRANSLATOR_ADAPTER) and opt-in AiProvider prompt fallback.',
     fnName: null,
     apiName: 'window.Translator',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
@@ -1555,7 +1555,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first, SSR-safe handle for the W3C LanguageDetector API (window.LanguageDetector) with custom DI adapter (AI_LANGUAGE_DETECTOR_ADAPTER) and opt-in structured-prompt fallback.',
     fnName: null,
     apiName: 'window.LanguageDetector',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
@@ -1564,7 +1564,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first, SSR-safe handle for the W3C Writer API (window.Writer) with custom DI adapter (AI_WRITER_ADAPTER) and opt-in AiProvider prompt fallback.',
     fnName: null,
     apiName: 'window.Writer',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
@@ -1573,7 +1573,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first, SSR-safe handle for the W3C Rewriter API (window.Rewriter) with custom DI adapter (AI_REWRITER_ADAPTER) and opt-in AiProvider prompt fallback.',
     fnName: null,
     apiName: 'window.Rewriter',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
   },
   {
