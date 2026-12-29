@@ -53,7 +53,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs openlayers",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/openlayers",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "dependencies": {
     "tslib": "catalog:"

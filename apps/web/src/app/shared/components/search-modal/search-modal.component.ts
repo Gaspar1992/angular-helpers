@@ -1,15 +1,17 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  PLATFORM_ID,
   inject,
   ElementRef,
+  signal,
   viewChild,
   effect,
   linkedSignal,
   computed,
 } from '@angular/core';
 import { type NavigationExtras, Router, RouterLink } from '@angular/router';
-import { NgOptimizedImage } from '@angular/common';
+import { isPlatformBrowser, NgOptimizedImage } from '@angular/common';
 import {
   SearchService,
   type SearchFilterCategory,
@@ -47,6 +49,8 @@ interface PackageFilterChip {
   id: string;
   label: string;
 }
+
+type FilterStripKey = 'category' | 'package';
 
 const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
@@ -162,69 +166,199 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             <!-- Category & Package Filter Chips -->
             @if (hasQuery) {
               <div class="space-y-2 pl-1">
-                <div class="relative">
-                  <div
-                    class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar py-1 -my-1 pr-8"
-                    role="group"
-                    aria-label="Filter search results by category"
-                    data-testid="search-category-filters"
-                  >
-                    @for (chip of filterChips; track chip.id) {
-                      <button
-                        type="button"
-                        class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                        [class.bg-primary/20]="selectedCategory() === chip.id"
-                        [class.text-primary]="selectedCategory() === chip.id"
-                        [class.border-primary/50]="selectedCategory() === chip.id"
-                        [class.bg-base-200/80]="selectedCategory() !== chip.id"
-                        [class.text-base-content/75]="selectedCategory() !== chip.id"
-                        [class.border-base-content/15]="selectedCategory() !== chip.id"
-                        [class.hover:text-base-content]="selectedCategory() !== chip.id"
-                        [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
-                        [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
-                        (click)="selectCategory(chip.id)"
+                <div class="flex items-center gap-1.5">
+                  @if (categoryHasOverflow()) {
+                    <button
+                      type="button"
+                      data-testid="search-category-scroll-left"
+                      aria-label="Scroll category filters left"
+                      [disabled]="!categoryCanScrollLeft()"
+                      (click)="scrollFilterStrip('category', 'left')"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
                       >
-                        {{ chip.label }}
-                      </button>
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+                  }
+                  <div class="relative flex-1 min-w-0">
+                    <div
+                      #categoryFilters
+                      class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
+                      role="group"
+                      aria-label="Filter search results by category"
+                      data-testid="search-category-filters"
+                      (scroll)="onFilterStripScroll('category')"
+                    >
+                      @for (chip of filterChips; track chip.id) {
+                        <button
+                          type="button"
+                          class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border scroll-mx-2 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                          [class.bg-primary/20]="selectedCategory() === chip.id"
+                          [class.text-primary]="selectedCategory() === chip.id"
+                          [class.border-primary/50]="selectedCategory() === chip.id"
+                          [class.bg-base-200/80]="selectedCategory() !== chip.id"
+                          [class.text-base-content/75]="selectedCategory() !== chip.id"
+                          [class.border-base-content/15]="selectedCategory() !== chip.id"
+                          [class.hover:text-base-content]="selectedCategory() !== chip.id"
+                          [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
+                          [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
+                          (focus)="onFilterChipFocus($event, 'category')"
+                          (click)="onCategoryChipClick(chip.id, $event)"
+                        >
+                          {{ chip.label }}
+                        </button>
+                      }
+                    </div>
+                    @if (categoryCanScrollLeft()) {
+                      <div
+                        aria-hidden="true"
+                        data-testid="search-category-fade-left"
+                        class="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-base-100 via-base-100/80 to-transparent"
+                      ></div>
+                    }
+                    @if (categoryCanScrollRight()) {
+                      <div
+                        aria-hidden="true"
+                        data-testid="search-category-fade-right"
+                        class="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
+                      ></div>
                     }
                   </div>
-                  <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
-                  ></div>
+                  @if (categoryHasOverflow()) {
+                    <button
+                      type="button"
+                      data-testid="search-category-scroll-right"
+                      aria-label="Scroll category filters right"
+                      [disabled]="!categoryCanScrollRight()"
+                      (click)="scrollFilterStrip('category', 'right')"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                    </button>
+                  }
                 </div>
 
-                <div class="relative">
-                  <div
-                    class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar py-1 -my-1 pr-8"
-                    role="group"
-                    aria-label="Filter search results by package"
-                    data-testid="search-package-filters"
-                  >
-                    @for (pkgChip of packageFilterChips(); track pkgChip.id) {
-                      <button
-                        type="button"
-                        [attr.data-testid]="'search-pkg-' + pkgChip.id"
-                        class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                        [class.bg-info/15]="selectedPackage() === pkgChip.id"
-                        [class.text-info]="selectedPackage() === pkgChip.id"
-                        [class.border-info/50]="selectedPackage() === pkgChip.id"
-                        [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
-                        [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
-                        [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
-                        [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
-                        [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
-                        [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
-                        (click)="selectPackage(pkgChip.id)"
+                <div class="flex items-center gap-1.5">
+                  @if (packageHasOverflow()) {
+                    <button
+                      type="button"
+                      data-testid="search-package-scroll-left"
+                      aria-label="Scroll package filters left"
+                      [disabled]="!packageCanScrollLeft()"
+                      (click)="scrollFilterStrip('package', 'left')"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
                       >
-                        {{ pkgChip.label }}
-                      </button>
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+                  }
+                  <div class="relative flex-1 min-w-0">
+                    <div
+                      #packageFilters
+                      class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
+                      role="group"
+                      aria-label="Filter search results by package"
+                      data-testid="search-package-filters"
+                      (scroll)="onFilterStripScroll('package')"
+                    >
+                      @for (pkgChip of packageFilterChips(); track pkgChip.id) {
+                        <button
+                          type="button"
+                          [attr.data-testid]="'search-pkg-' + pkgChip.id"
+                          class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border scroll-mx-2 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                          [class.bg-info/15]="selectedPackage() === pkgChip.id"
+                          [class.text-info]="selectedPackage() === pkgChip.id"
+                          [class.border-info/50]="selectedPackage() === pkgChip.id"
+                          [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
+                          [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
+                          [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
+                          [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
+                          [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
+                          [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
+                          (focus)="onFilterChipFocus($event, 'package')"
+                          (click)="onPackageChipClick(pkgChip.id, $event)"
+                        >
+                          {{ pkgChip.label }}
+                        </button>
+                      }
+                    </div>
+                    @if (packageCanScrollLeft()) {
+                      <div
+                        aria-hidden="true"
+                        data-testid="search-package-fade-left"
+                        class="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-base-100 via-base-100/80 to-transparent"
+                      ></div>
+                    }
+                    @if (packageCanScrollRight()) {
+                      <div
+                        aria-hidden="true"
+                        data-testid="search-package-fade-right"
+                        class="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
+                      ></div>
                     }
                   </div>
-                  <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-base-100 via-base-100/80 to-transparent"
-                  ></div>
+                  @if (packageHasOverflow()) {
+                    <button
+                      type="button"
+                      data-testid="search-package-scroll-right"
+                      aria-label="Scroll package filters right"
+                      [disabled]="!packageCanScrollRight()"
+                      (click)="scrollFilterStrip('package', 'right')"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                    </button>
+                  }
                 </div>
               </div>
             }
@@ -604,6 +738,7 @@ export class SearchModalComponent {
   protected readonly filterChips = CATEGORY_FILTER_CHIPS;
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
 
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
@@ -623,6 +758,16 @@ export class SearchModalComponent {
   ]);
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly categoryFiltersRef = viewChild<ElementRef<HTMLDivElement>>('categoryFilters');
+  private readonly packageFiltersRef = viewChild<ElementRef<HTMLDivElement>>('packageFilters');
+
+  protected readonly categoryHasOverflow = signal(false);
+  protected readonly categoryCanScrollLeft = signal(false);
+  protected readonly categoryCanScrollRight = signal(false);
+
+  protected readonly packageHasOverflow = signal(false);
+  protected readonly packageCanScrollLeft = signal(false);
+  protected readonly packageCanScrollRight = signal(false);
 
   readonly selectedCategory = linkedSignal({
     source: () => this.search.isOpen(),
@@ -721,6 +866,53 @@ export class SearchModalComponent {
         this.liveAnnouncer.announce(`No results for "${query}"`);
       }
     });
+
+    // Track horizontal overflow on both filter strips via ResizeObserver
+    effect((onCleanup) => {
+      const isOpen = this.search.isOpen();
+      const hasQuery = this.search.query().trim().length > 0;
+      this.packageFilterChips();
+      const categoryContainer = this.categoryFiltersRef()?.nativeElement;
+      const packageContainer = this.packageFiltersRef()?.nativeElement;
+
+      if (!this.isBrowser || !isOpen || !hasQuery) {
+        this.resetFilterStripScrollState('category');
+        this.resetFilterStripScrollState('package');
+        return;
+      }
+
+      this.updateFilterStripScrollState('category');
+      this.updateFilterStripScrollState('package');
+
+      let frameId: number | null = null;
+      if (typeof requestAnimationFrame === 'function') {
+        frameId = requestAnimationFrame(() => {
+          this.updateFilterStripScrollState('category');
+          this.updateFilterStripScrollState('package');
+        });
+      }
+
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => {
+          this.updateFilterStripScrollState('category');
+          this.updateFilterStripScrollState('package');
+        });
+        if (categoryContainer) {
+          observer.observe(categoryContainer);
+        }
+        if (packageContainer) {
+          observer.observe(packageContainer);
+        }
+      }
+
+      onCleanup(() => {
+        if (frameId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(frameId);
+        }
+        observer?.disconnect();
+      });
+    });
   }
 
   protected onQueryInput(event: Event): void {
@@ -741,6 +933,101 @@ export class SearchModalComponent {
 
   selectPackage(packageId: string): void {
     this.selectedPackage.set(packageId);
+  }
+
+  protected onCategoryChipClick(category: SearchFilterCategory, event: Event): void {
+    this.selectCategory(category);
+    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, 'category');
+  }
+
+  protected onPackageChipClick(packageId: string, event: Event): void {
+    this.selectPackage(packageId);
+    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, 'package');
+  }
+
+  protected onFilterChipFocus(event: FocusEvent, strip: FilterStripKey): void {
+    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, strip);
+  }
+
+  protected onFilterStripScroll(strip: FilterStripKey): void {
+    this.updateFilterStripScrollState(strip);
+  }
+
+  protected scrollFilterStrip(strip: FilterStripKey, direction: 'left' | 'right'): void {
+    if (!this.isBrowser) return;
+    const container = this.getFilterStripElement(strip);
+    if (!container) return;
+
+    const step = Math.max(120, Math.round(container.clientWidth * 0.7));
+    const delta = direction === 'right' ? step : -step;
+
+    if (typeof container.scrollBy === 'function') {
+      container.scrollBy({ left: delta, behavior: 'smooth' });
+    } else {
+      const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+      container.scrollLeft = Math.max(0, Math.min(maxScrollLeft, container.scrollLeft + delta));
+    }
+
+    this.scheduleFilterStripScrollStateUpdate(strip);
+  }
+
+  protected updateFilterStripScrollState(strip: FilterStripKey): void {
+    if (!this.isBrowser) return;
+    const container = this.getFilterStripElement(strip);
+    if (!container) {
+      this.resetFilterStripScrollState(strip);
+      return;
+    }
+
+    const tolerance = 1;
+    const overflowing = container.scrollWidth > container.clientWidth + tolerance;
+    const canLeft = overflowing && container.scrollLeft > tolerance;
+    const canRight =
+      overflowing &&
+      container.scrollLeft + container.clientWidth < container.scrollWidth - tolerance;
+
+    if (strip === 'category') {
+      this.categoryHasOverflow.set(overflowing);
+      this.categoryCanScrollLeft.set(canLeft);
+      this.categoryCanScrollRight.set(canRight);
+    } else {
+      this.packageHasOverflow.set(overflowing);
+      this.packageCanScrollLeft.set(canLeft);
+      this.packageCanScrollRight.set(canRight);
+    }
+  }
+
+  private scrollChipIntoView(element: HTMLElement | null, strip: FilterStripKey): void {
+    if (!this.isBrowser || !element) return;
+    if (typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    this.scheduleFilterStripScrollStateUpdate(strip);
+  }
+
+  private scheduleFilterStripScrollStateUpdate(strip: FilterStripKey): void {
+    this.updateFilterStripScrollState(strip);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => this.updateFilterStripScrollState(strip));
+    }
+  }
+
+  private resetFilterStripScrollState(strip: FilterStripKey): void {
+    if (strip === 'category') {
+      this.categoryHasOverflow.set(false);
+      this.categoryCanScrollLeft.set(false);
+      this.categoryCanScrollRight.set(false);
+    } else {
+      this.packageHasOverflow.set(false);
+      this.packageCanScrollLeft.set(false);
+      this.packageCanScrollRight.set(false);
+    }
+  }
+
+  private getFilterStripElement(strip: FilterStripKey): HTMLDivElement | null {
+    return strip === 'category'
+      ? (this.categoryFiltersRef()?.nativeElement ?? null)
+      : (this.packageFiltersRef()?.nativeElement ?? null);
   }
 
   resetModalFilters(): void {

@@ -49,7 +49,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs storage",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/storage",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "peerDependencies": {
     "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",

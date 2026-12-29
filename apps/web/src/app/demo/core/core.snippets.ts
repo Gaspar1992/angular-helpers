@@ -121,4 +121,44 @@ export class AppComponent {
     htmlCode: `<button (click)="runBatch()">Run Concurrent Tasks</button>
 <p>{{ result() }}</p>`,
   },
+  componentResource: {
+    id: 'core-component-resource',
+    title: 'componentResource() Dynamic Widget Dashboard',
+    icon: '🧩',
+    description:
+      'Lazy-loads heterogeneous dashboard widgets with typed registry bindings, LRU Type<T> caching, AbortSignal cancellation, and errorComponent fallback via COMPONENT_RESOURCE_ERROR.',
+    packageName: PKG,
+    docsRoute: '/docs/core/component-resource',
+    sourcePath: 'libs/core/src/fns/component-resource.ts',
+    tsCode: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';
+import { componentResource } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-demo',
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  readonly slot = viewChild('slot', { read: ViewContainerRef });
+  readonly activeKey = signal<'metrics' | 'alerts' | null>('metrics');
+  readonly title = signal('Live Overview');
+
+  readonly widget = componentResource({
+    container: this.slot,
+    key: this.activeKey,
+    cacheSize: 2,
+    registry: {
+      metrics: () => import('./metrics.component').then((m) => m.MetricsComponent),
+      alerts: () => import('./alerts.component').then((m) => m.AlertsComponent),
+    },
+    bindings: {
+      metrics: { inputs: { title: () => this.title() } },
+      alerts: { inputs: { title: () => this.title() } },
+    },
+  });
+}`,
+    htmlCode: `<button (click)="activeKey.set('metrics')">Metrics</button>
+<button (click)="activeKey.set('alerts')">Alerts</button>
+<span>{{ widget.status() }}</span>
+<ng-container #slot></ng-container>`,
+  },
 } satisfies Record<string, DemoCardConfig>;

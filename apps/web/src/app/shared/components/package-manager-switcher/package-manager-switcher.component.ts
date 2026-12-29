@@ -55,7 +55,13 @@ export interface PackageInstallOption {
               [attr.aria-selected]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               [attr.aria-controls]="uid + '-panel'"
-              [class]="tabClass(pm)"
+              [class]="tabBaseClass()"
+              [class.font-bold]="pmService.current() === pm || !compact()"
+              [class.font-medium]="pmService.current() !== pm && compact()"
+              [class.bg-primary]="pmService.current() === pm"
+              [class.text-primary-content]="pmService.current() === pm"
+              [class.text-base-content/60]="pmService.current() !== pm"
+              [class.hover:text-base-content]="pmService.current() !== pm"
               (click)="selectManager(pm)"
             >
               {{ pm }}
@@ -164,6 +170,19 @@ export class PackageManagerSwitcherComponent {
     }
     return classes.join(' ');
   });
+  protected readonly tabBaseClass = computed(() => {
+    const classes = [
+      'inline-flex items-center justify-center min-h-6 min-w-6 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1',
+    ];
+    if (this.embedded()) {
+      classes.push('flex-1 font-mono text-[11px] @sm:text-xs px-1 @sm:px-1.5 py-1.5');
+    } else if (this.compact()) {
+      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2 py-1');
+    } else {
+      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2.5 py-1');
+    }
+    return classes.join(' ');
+  });
   protected readonly panelClass = computed(() => {
     const classes = [
       'flex items-center justify-between gap-2.5 bg-base-100 border border-base-300 font-mono text-xs min-w-0 max-w-full',
@@ -204,29 +223,6 @@ export class PackageManagerSwitcherComponent {
 
   protected tabId(pm: PackageManager): string {
     return `${this.uid}-tab-${pm.replace(/\s+/g, '-')}`;
-  }
-
-  protected tabClass(pm: PackageManager): string {
-    const active = this.pmService.current() === pm;
-    const classes = [
-      'inline-flex items-center justify-center min-h-6 min-w-6 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1',
-    ];
-    if (this.embedded()) {
-      classes.push('flex-1 font-mono text-[11px] @sm:text-xs px-1 @sm:px-1.5 py-1.5');
-    } else if (this.compact()) {
-      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2 py-1');
-    } else {
-      classes.push('text-[11px] @sm:text-xs px-1.5 @sm:px-2.5 py-1');
-    }
-    if (active) {
-      classes.push('font-bold bg-primary text-primary-content');
-    } else {
-      classes.push(
-        this.compact() ? 'font-medium' : 'font-bold',
-        'text-base-content/60 hover:text-base-content',
-      );
-    }
-    return classes.join(' ');
   }
 
   protected selectManager(pm: PackageManager): void {

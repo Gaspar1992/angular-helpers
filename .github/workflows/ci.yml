@@ -137,9 +137,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  lint-and-unit:
-    name: Lint, format and unit tests
-    needs: [static-and-packages, unit-tests]
+  unit-tests-merge:
+    name: Unit tests (merge and coverage)
+    needs: unit-tests
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -174,14 +174,33 @@ jobs:
           path: coverage/
           retention-days: 14
 
+      - name: Verify upstream unit test shards succeeded
+        if: always()
+        env:
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          if [ "$UNIT_RESULT" != "success" ]; then
+            echo "Upstream failure: unit-tests=$UNIT_RESULT"
+            exit 1
+          fi
+
+  lint-and-unit:
+    name: Lint, format and unit tests
+    needs: [static-and-packages, unit-tests-merge]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
       - name: Verify upstream static and unit jobs succeeded
         if: always()
         env:
           STATIC_RESULT: ${{ needs.static-and-packages.result }}
-          UNIT_RESULT: ${{ needs.unit-tests.result }}
+          UNIT_MERGE_RESULT: ${{ needs.unit-tests-merge.result }}
         run: |
-          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_RESULT" != "success" ]; then
-            echo "Upstream failure: static-and-packages=$STATIC_RESULT, unit-tests=$UNIT_RESULT"
+          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_MERGE_RESULT" != "success" ]; then
+            echo "Upstream failure: static-and-packages=$STATIC_RESULT, unit-tests-merge=$UNIT_MERGE_RESULT"
             exit 1
           fi
 
