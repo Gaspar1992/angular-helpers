@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import {
   buildStackBlitzPayload,
@@ -170,6 +171,7 @@ describe('Docs data integrity', () => {
     ]);
 
     const diProviderDatasets = [
+      { label: 'v22/ai', services: AI_SERVICES },
       { label: 'v22/browser-web-apis', services: BROWSER_WEB_APIS_SERVICES },
       { label: 'v22/openlayers', services: OPENLAYERS_SERVICES },
       { label: 'v22/security', services: SECURITY_SERVICES },
@@ -185,8 +187,14 @@ describe('Docs data integrity', () => {
     const missingProviders: string[] = [];
 
     for (const { label, services } of diProviderDatasets) {
+      const isAiDataset = label === 'v22/ai';
       for (const service of services) {
-        if (service.scope !== 'provided' || PURE_DOM_SIGNAL_IDS.has(service.id)) {
+        const requiresDi = isAiDataset
+          ? service.scope === 'provided' ||
+            service.scope === 'injection-context' ||
+            service.scope === 'root'
+          : service.scope === 'provided';
+        if (!requiresDi || PURE_DOM_SIGNAL_IDS.has(service.id)) {
           continue;
         }
         const variants = [
@@ -213,6 +221,27 @@ describe('Docs data integrity', () => {
           const hasBootstrap = payload.files['src/main.ts'].includes('providers: [');
           if (!hasLocal && !hasBootstrap) {
             missingProviders.push(`${label} :: ${service.id} (${variant})`);
+          }
+          if (isAiDataset) {
+            const hasProvideAi =
+              payload.files['src/main.ts'].includes('provideAi(') ||
+              payload.files['src/app/app.component.ts'].includes('provideAi(');
+            if (!hasProvideAi) {
+              missingProviders.push(`${label} :: ${service.id} (${variant}) [missing provideAi]`);
+            }
+            if (!payload.files['src/app/ai-demo-fallback.provider.ts']) {
+              missingProviders.push(
+                `${label} :: ${service.id} (${variant}) [missing ai-demo-fallback.provider.ts]`,
+              );
+            }
+            if (
+              service.importPath === '@angular-helpers/ai/webmcp' &&
+              !payload.files['src/main.ts'].includes('withWebMcpBridge()')
+            ) {
+              missingProviders.push(
+                `${label} :: ${service.id} (${variant}) [missing withWebMcpBridge]`,
+              );
+            }
           }
         }
       }
@@ -247,6 +276,118 @@ describe('Docs data integrity', () => {
     expect(v21GuideContents.some((content) => content.includes('@angular-helpers/ai/webmcp'))).toBe(
       false,
     );
+  });
+
+  describe('AI docs snippet TypeScript compilation', () => {
+    function typecheckSnippets(snippets: ReadonlyArray<{ id: string; code: string }>): string[] {
+      const repoRoot = getRepoRoot();
+      const tsconfigPath = path.join(repoRoot, 'tsconfig.json');
+      const configFile = ts.readConfigFile(tsconfigPath, (filePath) =>
+        fs.readFileSync(filePath, 'utf8'),
+      );
+      if (configFile.error) {
+        throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, '\n'));
+      }
+
+      const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, repoRoot);
+      const compilerOptions: ts.CompilerOptions = {
+        ...parsed.options,
+        strict: true,
+        noUnusedLocals: true,
+        noUnusedParameters: true,
+        noEmit: true,
+        skipLibCheck: true,
+      };
+
+      const virtualDir = path.join(repoRoot, 'apps/web/src/app/docs/data/__virtual_ai_snippets__');
+      const virtualFiles = new Map<string, { id: string; code: string }>();
+      for (const snippet of snippets) {
+        const fileName = path.join(virtualDir, `${snippet.id}.ts`);
+        virtualFiles.set(path.resolve(fileName), snippet);
+      }
+
+      const baseHost = ts.createCompilerHost(compilerOptions);
+      const host: ts.CompilerHost = {
+        ...baseHost,
+        fileExists: (fileName) =>
+          virtualFiles.has(path.resolve(fileName)) || baseHost.fileExists(fileName),
+        readFile: (fileName) =>
+          virtualFiles.get(path.resolve(fileName))?.code ?? baseHost.readFile(fileName),
+        getSourceFile: (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
+          const virtual = virtualFiles.get(path.resolve(fileName));
+          if (virtual) {
+            return ts.createSourceFile(fileName, virtual.code, languageVersion, true);
+          }
+          return baseHost.getSourceFile(
+            fileName,
+            languageVersion,
+            onError,
+            shouldCreateNewSourceFile,
+          );
+        },
+      };
+
+      const program = ts.createProgram([...virtualFiles.keys()], compilerOptions, host);
+      const diagnostics: string[] = [];
+
+      for (const [fileName, snippet] of virtualFiles) {
+        const sourceFile = program.getSourceFile(fileName);
+        if (!sourceFile) {
+          diagnostics.push(`${snippet.id}: failed to load virtual source file`);
+          continue;
+        }
+        for (const diag of ts.getPreEmitDiagnostics(program, sourceFile)) {
+          const message = ts.flattenDiagnosticMessageText(diag.messageText, '\n');
+          const location =
+            diag.file && diag.start !== undefined
+              ? (() => {
+                  const { line, character } = diag.file.getLineAndCharacterOfPosition(diag.start);
+                  return `:${line + 1}:${character + 1}`;
+                })()
+              : '';
+          diagnostics.push(`${snippet.id}${location} TS${diag.code}: ${message}`);
+        }
+      }
+
+      return diagnostics;
+    }
+
+    it('compiles every TypeScript snippet in AI_SERVICES under strict: true', () => {
+      const snippets = AI_SERVICES.map((service) => ({
+        id: service.id,
+        code: service.example,
+      }));
+      expect(typecheckSnippets(snippets)).toEqual([]);
+    });
+
+    it('catches injected strict TypeScript errors in AI snippets', () => {
+      const brokenSnippet = `import { inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { withFallbackProvider, type AiProvider } from '@angular-helpers/ai';
+
+function brokenProvider(): AiProvider {
+  const http = inject(HttpClient);
+  return {
+    kind: 'fallback',
+    availability: async () => 'available',
+    createSession: async () => ({
+      prompt: async (input) => (await fetch('/api/ai', { method: 'POST', body: input })).text(),
+      async *promptStreaming(input) {
+        yield await input.toString();
+      },
+      promptStructured: async <T>(input: string) => JSON.parse(input) as T,
+      destroy: () => undefined,
+    }),
+  };
+}
+
+export const feature = withFallbackProvider(brokenProvider);`;
+
+      const errors = typecheckSnippets([{ id: 'broken-fallback', code: brokenSnippet }]);
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.some((e) => e.includes('TS6133'))).toBe(true);
+      expect(errors.some((e) => e.includes('TS2322'))).toBe(true);
+    });
   });
 });
 

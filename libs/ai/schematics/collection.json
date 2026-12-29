@@ -5,6 +5,18 @@
       "description": "Add @angular-helpers/ai to an Angular project",
       "factory": "./ng-add/index.cjs#ngAdd",
       "schema": "./ng-add/schema.json"
+    },
+    "ai-tool": {
+      "description": "Generate a typed defineAiTool(...) module and unit test for @angular-helpers/ai",
+      "factory": "./ai-tool/index.cjs#aiTool",
+      "schema": "./ai-tool/schema.json",
+      "aliases": ["tool"]
+    },
+    "ai-provider": {
+      "description": "Generate a custom AiProvider fallback adapter and unit test for @angular-helpers/ai",
+      "factory": "./ai-provider/index.cjs#aiProvider",
+      "schema": "./ai-provider/schema.json",
+      "aliases": ["provider"]
     }
   }
 }
