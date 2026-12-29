@@ -1,9 +1,29 @@
-import { PLATFORM_ID } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
-import type { AiChatStatus, AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  AiChatStatus,
+  AiProvider,
+  AiSession,
+  AiSessionOptions,
+  AnyAiToolDescriptor,
+} from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectChat } from './inject-chat';
+
+@Injectable({ providedIn: 'root' })
+class ChatInventoryService {
+  getStock(sku: string): number {
+    return sku === 'CHAT-1' ? 17 : 0;
+  }
+}
 
 function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
   return {
@@ -38,6 +58,14 @@ function makeMockProvider(
 }
 
 describe('injectChat', () => {
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+  });
+
   it('stays unavailable during SSR without invoking providers', async () => {
     const session = makeMockSession();
     const fallback = makeMockProvider('fallback', 'available', session);
@@ -369,5 +397,276 @@ describe('injectChat', () => {
     await expect(pending).resolves.toBeNull();
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
+  });
+
+  it('executes registered tools calling inject() through AiToolRegistry.execute() without NG0203', async () => {
+    interface NativeTool {
+      name: string;
+      execute: (args: unknown) => Promise<unknown> | unknown;
+    }
+
+    let registeredNativeTools: NativeTool[] = [];
+
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockImplementation(async (opts: { tools?: NativeTool[] }) => {
+          registeredNativeTools = opts.tools ?? [];
+          return {
+            prompt: vi.fn().mockResolvedValue('unused'),
+            promptStreaming: vi.fn().mockImplementation(async function* () {
+              const stockTool = registeredNativeTools.find((t) => t.name === 'check_chat_stock');
+              const count = await stockTool?.execute({ sku: 'CHAT-1' });
+              yield `Chat stock: ${String(count)}`;
+            }),
+            destroy: vi.fn(),
+          };
+        }),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const checkStockTool = defineAiTool({
+      name: 'check_chat_stock',
+      description: 'Checks inventory stock from chat',
+      inputSchema: {
+        type: 'object',
+        properties: { sku: { type: 'string' } },
+        required: ['sku'],
+      } as const,
+      execute: ({ sku }) => inject(ChatInventoryService).getStock(sku),
+    }) as unknown as AnyAiToolDescriptor;
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withBuiltInPrompt(), withToolRegistry([checkStockTool]))],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const executeSpy = vi.spyOn(registry, 'execute');
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ tools: 'registered' }));
+    const reply = await chat.sendMessage('Check CHAT-1');
+
+    expect(reply?.content).toBe('Chat stock: 17');
+    expect(executeSpy).toHaveBeenCalledWith('check_chat_stock', { sku: 'CHAT-1' }, undefined);
+  });
+
+  it('forwards initialMessages as initialPrompts on first session and does not re-send them after clear()', async () => {
+    const initial = [
+      { id: 'm1', role: 'user' as const, content: 'My name is Ada', createdAt: new Date() },
+      {
+        id: 'm2',
+        role: 'assistant' as const,
+        content: 'Nice to meet you, Ada!',
+        createdAt: new Date(),
+      },
+    ];
+    const capturedOptions: AiSessionOptions[] = [];
+    const session1 = makeMockSession();
+    const session2 = makeMockSession();
+    const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+      capturedOptions.push(opts);
+      return capturedOptions.length === 1 ? session1 : session2;
+    });
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ initialMessages: initial }));
+    await chat.prepare();
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(capturedOptions[0]?.initialPrompts).toEqual([
+      { role: 'user', content: 'My name is Ada' },
+      { role: 'assistant', content: 'Nice to meet you, Ada!' },
+    ]);
+
+    chat.clear();
+    expect(session1.destroy).toHaveBeenCalledTimes(1);
+    expect(chat.messages()).toEqual([]);
+
+    await chat.sendMessage('Fresh start');
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(capturedOptions[1]?.initialPrompts).toBeUndefined();
+  });
+
+  it('does not include the newly sent user prompt inside initialPrompts on lazy session creation', async () => {
+    const initial = [
+      { id: 'm1', role: 'user' as const, content: 'Earlier question', createdAt: new Date() },
+      { id: 'm2', role: 'assistant' as const, content: 'Earlier answer', createdAt: new Date() },
+    ];
+    const capturedOptions: AiSessionOptions[] = [];
+    const session = makeMockSession();
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+        capturedOptions.push(opts);
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ initialMessages: initial }));
+    await chat.sendMessage('Brand new prompt');
+
+    expect(capturedOptions).toHaveLength(1);
+    expect(capturedOptions[0]?.initialPrompts).toEqual([
+      { role: 'user', content: 'Earlier question' },
+      { role: 'assistant', content: 'Earlier answer' },
+    ]);
+    expect(session.promptStreaming).toHaveBeenCalledWith('Brand new prompt', expect.any(Object));
+  });
+
+  it('does not duplicate a leading system prompt when combining systemPrompt with initialMessages in built-in provider', async () => {
+    const nativeCreate = vi.fn().mockResolvedValue({
+      prompt: vi.fn().mockResolvedValue('ok'),
+      promptStreaming: async function* () {
+        yield 'ok';
+      },
+      destroy: vi.fn(),
+    });
+
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: nativeCreate,
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withBuiltInPrompt())],
+    });
+
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({
+        systemPrompt: 'Default system prompt',
+        initialMessages: [
+          { id: 'sys', role: 'system', content: 'Saved system prompt', createdAt: new Date() },
+          { id: 'u1', role: 'user', content: 'Hello', createdAt: new Date() },
+        ],
+      }),
+    );
+
+    await chat.prepare();
+    expect(nativeCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialPrompts: [
+          { role: 'system', content: 'Saved system prompt' },
+          { role: 'user', content: 'Hello' },
+        ],
+      }),
+    );
+  });
+
+  it('destroys previous session and replays only prior history on regenerate()', async () => {
+    const capturedOptions: AiSessionOptions[] = [];
+    const session1PromptStreaming = vi
+      .fn()
+      .mockImplementationOnce(async function* () {
+        yield 'Answer 1';
+      })
+      .mockImplementationOnce(async function* () {
+        yield 'Bad answer 2';
+      });
+    const session1 = makeMockSession({ promptStreaming: session1PromptStreaming });
+
+    const session2PromptStreaming = vi.fn().mockImplementation(async function* () {
+      yield 'Better answer 2';
+    });
+    const session2 = makeMockSession({ promptStreaming: session2PromptStreaming });
+
+    const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+      capturedOptions.push(opts);
+      return capturedOptions.length === 1 ? session1 : session2;
+    });
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ systemPrompt: 'Be concise' }));
+    await chat.sendMessage('First question');
+    await chat.sendMessage('Second question');
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(capturedOptions[0]?.initialPrompts).toBeUndefined();
+
+    const regenerated = await chat.regenerate();
+
+    expect(session1.destroy).toHaveBeenCalledTimes(1);
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(capturedOptions[1]).toEqual(
+      expect.objectContaining({
+        systemPrompt: 'Be concise',
+        initialPrompts: [
+          { role: 'user', content: 'First question' },
+          { role: 'assistant', content: 'Answer 1' },
+        ],
+      }),
+    );
+    expect(session2PromptStreaming).toHaveBeenCalledWith('Second question', expect.any(Object));
+    expect(regenerated?.content).toBe('Better answer 2');
+    expect(chat.messages().map((m) => [m.role, m.content])).toEqual([
+      ['user', 'First question'],
+      ['assistant', 'Answer 1'],
+      ['user', 'Second question'],
+      ['assistant', 'Better answer 2'],
+    ]);
+  });
+
+  it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
+    const session = makeMockSession();
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const samplingMode = { mode: 'top-k' as const, topK: 40, temperature: 0.7 };
+    const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+    const initialPrompts = [{ role: 'user' as const, content: 'Seeded context' }];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({
+        samplingMode,
+        expectedInputs,
+        expectedOutputs,
+        initialPrompts,
+      }),
+    );
+    await chat.prepare();
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode,
+      expectedInputs,
+      expectedOutputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        samplingMode,
+        expectedInputs,
+        expectedOutputs,
+        initialPrompts,
+      }),
+      expect.any(Function),
+    );
   });
 });
