@@ -1,32 +1,36 @@
 import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
   AiPromptInput,
+  AiSchema,
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
   DeepPartial,
-  InferJsonSchema,
+  InferAiSchema,
 } from '../models/ai.types';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController } from '../utils/ai-session-controller';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
  * built-in Prompt API or a configured fallback provider.
  *
- * Accepts a `const` JSON Schema and infers the output type automatically via
- * `InferJsonSchema`. Streams progressive partial object updates when the active
- * session supports `promptStructuredStreaming`, and falls back seamlessly to
- * `promptStructured` otherwise.
+ * Accepts either a `const` JSON Schema or a Standard Schema v1 validator
+ * (Zod, Valibot, ArkType), infers the output type automatically via `InferAiSchema`,
+ * and validates the final payload at runtime before resolving.
+ *
+ * Streams progressive partial object updates when the active session supports
+ * `promptStructuredStreaming`, and falls back seamlessly to `promptStructured` otherwise.
  *
  * Sessions are never auto-created in the constructor or an `effect()` so Chrome's
  * user-gesture requirement for `'downloadable'` models is always respected.
  */
-export function injectStructuredObject<const Schema extends object>(
+export function injectStructuredObject<const Schema extends AiSchema>(
   options: AiStructuredObjectOptions<Schema>,
-): AiStructuredObjectHandle<InferJsonSchema<Schema>> {
+): AiStructuredObjectHandle<InferAiSchema<Schema>> {
   assertInInjectionContext(injectStructuredObject);
 
-  type Output = InferJsonSchema<Schema>;
+  type Output = InferAiSchema<Schema>;
 
   const object = signal<DeepPartial<Output> | undefined>(undefined);
   const status = signal<AiStructuredObjectStatus>('ready');
@@ -83,11 +87,13 @@ export function injectStructuredObject<const Schema extends object>(
         return undefined;
       }
 
+      const responseConstraint = resolveJsonSchemaConstraint(options.schema);
+
       if (typeof session.promptStructuredStreaming === 'function') {
         let lastValue: DeepPartial<Output> | undefined;
         for await (const partial of session.promptStructuredStreaming<Output>(
           input,
-          options.schema,
+          responseConstraint,
           { signal: abortController.signal },
         )) {
           if (abortController.signal.aborted) {
@@ -102,11 +108,17 @@ export function injectStructuredObject<const Schema extends object>(
           return undefined;
         }
 
+        const validated = await validateAiSchema<Output>(options.schema, lastValue);
+        if (abortController.signal.aborted) {
+          return undefined;
+        }
+
+        object.set(validated as DeepPartial<Output>);
         status.set('ready');
-        return lastValue as Output | undefined;
+        return validated;
       }
 
-      const result = await session.promptStructured<Output>(input, options.schema, {
+      const rawResult = await session.promptStructured<Output>(input, responseConstraint, {
         signal: abortController.signal,
       });
 
@@ -114,9 +126,14 @@ export function injectStructuredObject<const Schema extends object>(
         return undefined;
       }
 
-      object.set(result as DeepPartial<Output>);
+      const validated = await validateAiSchema<Output>(options.schema, rawResult);
+      if (abortController.signal.aborted) {
+        return undefined;
+      }
+
+      object.set(validated as DeepPartial<Output>);
       status.set('ready');
-      return result;
+      return validated;
     } catch (err) {
       if (abortController.signal.aborted) {
         if (activeAbortController === abortController) {

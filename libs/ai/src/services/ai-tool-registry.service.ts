@@ -1,5 +1,6 @@
 import { Injectable, Injector, computed, runInInjectionContext, signal } from '@angular/core';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
+import { validateAiSchema } from '../utils/ai-schema';
 
 interface RegisteredToolEntry {
   readonly descriptor: AnyAiToolDescriptor;
@@ -51,8 +52,9 @@ export class AiToolRegistry {
   }
 
   /**
-   * Executes a registered tool by name inside its captured DI injector when available.
-   * Throws if no tool is registered under `name`.
+   * Validates tool arguments (when `inputSchema` is declared) and executes a
+   * registered tool by name inside its captured DI injector when available.
+   * Throws if no tool is registered under `name` or if validation fails.
    */
   async execute(name: string, args: unknown, client?: unknown): Promise<unknown> {
     const entry = this.entries().get(name);
@@ -60,7 +62,11 @@ export class AiToolRegistry {
       throw new Error(`AiToolRegistry: unknown tool "${name}".`);
     }
 
-    const invoke = () => entry.descriptor.execute(args as never, client);
+    const validatedArgs = entry.descriptor.inputSchema
+      ? await validateAiSchema(entry.descriptor.inputSchema, args)
+      : args;
+
+    const invoke = () => entry.descriptor.execute(validatedArgs as never, client);
     return entry.injector ? await runInInjectionContext(entry.injector, invoke) : await invoke();
   }
 

@@ -448,6 +448,14 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ]),
   // Yjs internal snapshot helper
   yjs: new Set(['getSnapshot']),
+  // AI schema validation error class and low-level Standard Schema / JSON Schema helpers
+  ai: new Set([
+    'AiSchemaValidationError',
+    'isStandardSchema',
+    'resolveJsonSchemaConstraint',
+    'validateAiSchema',
+    'validateJsonSchema',
+  ]),
 };
 
 /**

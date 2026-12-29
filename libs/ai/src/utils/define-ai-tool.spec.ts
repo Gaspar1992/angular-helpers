@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { StandardSchemaV1 } from './ai-schema';
 import { defineAiTool } from './define-ai-tool';
 
 describe('defineAiTool', () => {
@@ -49,5 +50,30 @@ describe('defineAiTool', () => {
         execute: () => null,
       }),
     ).toThrow(/description/);
+  });
+
+  it('infers execute(args) types from a Standard Schema v1 validator', () => {
+    const standardSchema: StandardSchemaV1<
+      { query: string; limit?: number },
+      { query: string; limit: number }
+    > = {
+      '~standard': {
+        version: 1,
+        vendor: 'zod',
+        validate: (value) => ({ value: value as { query: string; limit: number } }),
+      },
+    };
+
+    const tool = defineAiTool({
+      name: 'search_standard',
+      description: 'Search using a Standard Schema validator',
+      inputSchema: standardSchema,
+      execute: (args) => {
+        expectTypeOf(args).toEqualTypeOf<{ query: string; limit: number }>();
+        return `${args.query}:${args.limit}`;
+      },
+    });
+
+    expect(tool.execute({ query: 'signals', limit: 5 })).toBe('signals:5');
   });
 });

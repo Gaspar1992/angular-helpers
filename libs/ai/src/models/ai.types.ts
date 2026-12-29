@@ -1,4 +1,5 @@
 import type { EnvironmentProviders, Provider, Signal } from '@angular/core';
+import type { StandardSchemaV1 } from '../utils/ai-schema';
 
 /**
  * Normalized availability state across Chrome Prompt API generations
@@ -52,26 +53,39 @@ export type InferJsonSchema<Schema> = Schema extends { readonly enum: readonly (
                 : Record<string, unknown>;
 
 /**
+ * Schema accepted by `@angular-helpers/ai` structured output and tool primitives:
+ * either a Standard Schema v1 validator (Zod, Valibot, ArkType, etc.) or a `const` JSON Schema object.
+ */
+export type AiSchema = StandardSchemaV1<unknown, unknown> | object;
+
+/**
+ * Infers the validated output TypeScript type from either a Standard Schema v1 validator
+ * (`~standard`) or a `const` JSON Schema object.
+ */
+export type InferAiSchema<Schema> =
+  Schema extends StandardSchemaV1<unknown, infer Output> ? Output : InferJsonSchema<Schema>;
+
+/**
  * Unified tool descriptor shared between in-page prompting (`AiToolRegistry`)
  * and outbound Angular 22 WebMCP exposure (`@angular-helpers/ai/webmcp`).
  */
 export interface AiToolDescriptor<
-  InputSchema extends object = object,
-  OutputSchema extends object = object,
+  InputSchema extends AiSchema = object,
+  OutputSchema extends AiSchema = object,
 > {
   readonly name: string;
   readonly description: string;
   readonly inputSchema?: InputSchema;
   readonly outputSchema?: OutputSchema;
-  readonly execute: (args: InferJsonSchema<InputSchema>, client?: unknown) => unknown;
+  readonly execute: (args: InferAiSchema<InputSchema>, client?: unknown) => unknown;
 }
 
 /** Type-erased tool descriptor stored inside `AiToolRegistry`. */
 export interface AnyAiToolDescriptor {
   readonly name: string;
   readonly description: string;
-  readonly inputSchema?: object;
-  readonly outputSchema?: object;
+  readonly inputSchema?: AiSchema;
+  readonly outputSchema?: AiSchema;
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
@@ -243,10 +257,10 @@ export interface LanguageModelHandle {
   prepare(): Promise<void>;
   prompt(input: AiPromptInput): Promise<string>;
   promptStreaming(input: AiPromptInput): Promise<string>;
-  promptStructured<T = never, const Schema extends object = object>(
+  promptStructured<T = never, const Schema extends AiSchema = object>(
     input: AiPromptInput,
     responseConstraint: Schema,
-  ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T>;
+  ): Promise<[T] extends [never] ? InferAiSchema<Schema> : T>;
   measureContextUsage(input: AiPromptInput): Promise<number | null>;
   append(input: AiPromptInput): Promise<void>;
   abort(): void;
@@ -299,7 +313,7 @@ export interface AiChatHandle {
 export type AiStructuredObjectStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 
 /** Options for `injectStructuredObject()`. */
-export interface AiStructuredObjectOptions<Schema extends object> extends LanguageModelOptions {
+export interface AiStructuredObjectOptions<Schema extends AiSchema> extends LanguageModelOptions {
   readonly schema: Schema;
 }
 
@@ -314,6 +328,65 @@ export interface AiStructuredObjectHandle<T> {
   readonly downloadProgress: Signal<number | null>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
+  stop(): void;
+  clear(): void;
+  destroy(): void;
+}
+
+/** Lifecycle status of an `aiResource()` handle. */
+export type AiResourceStatus = 'idle' | 'loading' | 'streaming' | 'resolved' | 'error';
+
+/** Shared base options for `aiResource()`. */
+export interface AiResourceBaseOptions extends LanguageModelOptions {
+  /**
+   * Reactive signal computation returning the prompt input to execute,
+   * or `undefined` to keep the resource idle without invoking the provider.
+   */
+  readonly request: () => AiPromptInput | undefined;
+  /**
+   * When `true` (default), automatically executes prompts when provider `availability()`
+   * is `'available'`. When `false`, waits for an explicit `prepare()` or `reload()` call.
+   *
+   * Chrome's user-gesture requirement is always preserved: when `availability()` is
+   * `'downloadable'`, `aiResource()` waits for an explicit `prepare()` or `reload()` call
+   * regardless of `autoPrepare`.
+   */
+  readonly autoPrepare?: boolean;
+  /**
+   * Whether to stream progressive updates when the active session supports streaming.
+   * Defaults to `true`.
+   */
+  readonly stream?: boolean;
+}
+
+/** Options for text-mode `aiResource()` (without a structured `schema`). */
+export interface AiResourceTextOptions extends AiResourceBaseOptions {
+  readonly schema?: undefined;
+}
+
+/** Options for schema-validated structured `aiResource()`. */
+export interface AiResourceSchemaOptions<Schema extends AiSchema> extends AiResourceBaseOptions {
+  readonly schema: Schema;
+}
+
+/** Options accepted by `aiResource()`. */
+export type AiResourceOptions<Schema extends AiSchema = AiSchema> =
+  | AiResourceTextOptions
+  | AiResourceSchemaOptions<Schema>;
+
+/** Signal-first reactive resource handle returned by `aiResource()`. */
+export interface AiResourceHandle<T> {
+  readonly value: Signal<T | undefined>;
+  readonly partialValue: Signal<DeepPartial<T> | undefined>;
+  readonly status: Signal<AiResourceStatus>;
+  readonly isLoading: Signal<boolean>;
+  readonly error: Signal<unknown>;
+  readonly availability: Signal<AiAvailability>;
+  readonly providerKind: Signal<AiProviderKind>;
+  readonly downloadProgress: Signal<number | null>;
+  hasValue(): boolean;
+  prepare(): Promise<void>;
+  reload(): Promise<T | undefined>;
   stop(): void;
   clear(): void;
   destroy(): void;

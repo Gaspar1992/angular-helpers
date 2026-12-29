@@ -16,7 +16,9 @@ import {
 } from '@angular/core';
 import {
   AiToolRegistry,
+  resolveJsonSchemaConstraint,
   type AiFeature,
+  type AiSchema,
   type AiToolDescriptor,
   type AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
@@ -40,8 +42,8 @@ function toWebMcpToolDescriptor(tool: AnyAiToolDescriptor): WebMcpToolDescriptor
   return {
     name: tool.name,
     description: tool.description,
-    ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
-    ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
+    ...(tool.inputSchema ? { inputSchema: resolveJsonSchemaConstraint(tool.inputSchema) } : {}),
+    ...(tool.outputSchema ? { outputSchema: resolveJsonSchemaConstraint(tool.outputSchema) } : {}),
     execute: tool.execute as WebMcpToolDescriptor['execute'],
   };
 }
@@ -103,7 +105,7 @@ export function provideAiTools(tools: readonly AnyAiToolDescriptor[]): Environme
  * Auto-unregisters from `AiToolRegistry` on `DestroyRef.onDestroy()` and registers
  * with Angular 22's `declareExperimentalWebMcpTool()` on WebMCP-capable browsers.
  */
-export function registerAiTool<const InputSchema extends object = object>(
+export function registerAiTool<const InputSchema extends AiSchema = object>(
   tool: AiToolDescriptor<InputSchema>,
 ): void {
   assertInInjectionContext(registerAiTool);

@@ -23,8 +23,15 @@ export type {
   AiPromptTextPart,
   AiProvider,
   AiProviderKind,
+  AiResourceBaseOptions,
+  AiResourceHandle,
+  AiResourceOptions,
+  AiResourceSchemaOptions,
+  AiResourceStatus,
+  AiResourceTextOptions,
   AiSamplingMode,
   AiSamplingPreset,
+  AiSchema,
   AiSession,
   AiSessionOptions,
   AiStructuredObjectHandle,
@@ -33,11 +40,31 @@ export type {
   AiToolDescriptor,
   AnyAiToolDescriptor,
   DeepPartial,
+  InferAiSchema,
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
 } from './models/ai.types';
 
+export type {
+  AiSchemaValidationIssue,
+  StandardSchemaV1,
+  StandardSchemaV1FailureResult,
+  StandardSchemaV1Issue,
+  StandardSchemaV1PathSegment,
+  StandardSchemaV1Props,
+  StandardSchemaV1Result,
+  StandardSchemaV1SuccessResult,
+  StandardSchemaV1Types,
+} from './utils/ai-schema';
+
+export {
+  AiSchemaValidationError,
+  isStandardSchema,
+  resolveJsonSchemaConstraint,
+  validateAiSchema,
+  validateJsonSchema,
+} from './utils/ai-schema';
 export { defineAiTool } from './utils/define-ai-tool';
 export { promptInputToText } from './utils/prompt-input';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
@@ -57,3 +84,4 @@ export {
 export { injectLanguageModel } from './fns/inject-language-model';
 export { injectChat } from './fns/inject-chat';
 export { injectStructuredObject } from './fns/inject-structured-object';
+export { aiResource } from './fns/ai-resource';

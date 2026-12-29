@@ -264,7 +264,7 @@ export class AiChatComponent {
     name: 'injectStructuredObject',
     apiName: 'LanguageModel / Structured JSON',
     description:
-      'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference from a `const` JSON Schema.',
+      'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference and runtime validation from a `const` JSON Schema or Standard Schema v1 validator.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
@@ -272,10 +272,10 @@ export class AiChatComponent {
       {
         name: 'injectStructuredObject',
         signature:
-          'injectStructuredObject<const Schema extends object>(options: AiStructuredObjectOptions<Schema>): AiStructuredObjectHandle<InferJsonSchema<Schema>>',
+          'injectStructuredObject<const Schema extends AiSchema>(options: AiStructuredObjectOptions<Schema>): AiStructuredObjectHandle<InferAiSchema<Schema>>',
         description:
           'Creates a reactive structured-output handle exposing `object`, `isLoading`, `status`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `prepare()`, `submit()`, `stop()`, `clear()`, and `destroy()`.',
-        returns: 'AiStructuredObjectHandle<InferJsonSchema<Schema>>',
+        returns: 'AiStructuredObjectHandle<InferAiSchema<Schema>>',
       },
     ],
     example: `import { Component } from '@angular/core';
@@ -310,7 +310,65 @@ export class AiStructuredComponent {
     requiresSecureContext: true,
     notes: [
       'Streams progressive `DeepPartial<Output>` updates when the active session supports `promptStructuredStreaming`, falling back seamlessly to `promptStructured` otherwise.',
+      'Validates final payloads at runtime against either a `const` JSON Schema or a Standard Schema v1 validator (Zod, Valibot, ArkType), throwing `AiSchemaValidationError` on mismatch.',
       'Must be called in an Angular injection context; automatically cleans up via `DestroyRef`.',
+    ],
+  },
+  {
+    id: 'ai-resource',
+    name: 'aiResource',
+    apiName: 'LanguageModel / Reactive Resource',
+    description:
+      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'aiResource',
+        signature:
+          'aiResource<const Schema extends AiSchema>(options: AiResourceSchemaOptions<Schema>): AiResourceHandle<InferAiSchema<Schema>>',
+        description:
+          'Creates a signal-driven AI resource exposing `value`, `partialValue`, `status`, `isLoading`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `hasValue()`, `prepare()`, `reload()`, `stop()`, `clear()`, and `destroy()`.',
+        returns: 'AiResourceHandle<InferAiSchema<Schema>>',
+      },
+    ],
+    example: `import { Component, input } from '@angular/core';
+import { aiResource } from '@angular-helpers/ai';
+
+const SUMMARY_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    bullets: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['title', 'bullets'],
+} as const;
+
+@Component({
+  selector: 'app-doc-summary',
+  template: \`
+    @if (summary.isLoading()) {
+      <p>Summarizing…</p>
+    } @else if (summary.value(); as data) {
+      <h3>{{ data.title }}</h3>
+    }
+  \`,
+})
+export class DocSummaryComponent {
+  readonly documentText = input<string | undefined>();
+
+  readonly summary = aiResource({
+    request: () => this.documentText(),
+    schema: SUMMARY_SCHEMA,
+  });
+}`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
+    requiresSecureContext: true,
+    notes: [
+      'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
+      'Preserves Chrome user-gesture rules: when `availability()` is `"downloadable"`, waits for an explicit `prepare()` or `reload()` call instead of auto-downloading inside a signal reaction.',
+      'Throws and stores `AiSchemaValidationError` when structured payloads fail JSON Schema or Standard Schema v1 validation.',
     ],
   },
   {

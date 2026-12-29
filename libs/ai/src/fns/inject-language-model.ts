@@ -5,13 +5,15 @@ import type {
   AiPromptInput,
   AiProvider,
   AiProviderKind,
+  AiSchema,
   AiSession,
-  InferJsonSchema,
+  InferAiSchema,
   LanguageModelHandle,
   LanguageModelOptions,
 } from '../models/ai.types';
 import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { buildAvailabilityOptions, buildSessionOptions } from '../utils/ai-session-options';
 
 interface HandleDependencies {
@@ -356,10 +358,10 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
   }
 
-  async function promptStructured<T = never, const Schema extends object = object>(
+  async function promptStructured<T = never, const Schema extends AiSchema = object>(
     input: AiPromptInput,
     responseConstraint: Schema,
-  ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T> {
+  ): Promise<[T] extends [never] ? InferAiSchema<Schema> : T> {
     if (destroyed) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
@@ -377,10 +379,18 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
         throw createAbortError(controller.signal);
       }
 
-      return await session.promptStructured<[T] extends [never] ? InferJsonSchema<Schema> : T>(
-        input,
+      const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
+      const rawResult = await session.promptStructured<
+        [T] extends [never] ? InferAiSchema<Schema> : T
+      >(input, jsonConstraint, { signal: controller.signal });
+
+      if (!isCurrentRequest(controller)) {
+        throw createAbortError(controller.signal);
+      }
+
+      return await validateAiSchema<[T] extends [never] ? InferAiSchema<Schema> : T>(
         responseConstraint,
-        { signal: controller.signal },
+        rawResult,
       );
     } catch (err) {
       if (isCurrentRequest(controller)) {
