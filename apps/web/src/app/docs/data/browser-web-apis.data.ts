@@ -5062,7 +5062,7 @@ export class PermissionBadgeComponent {
     apiName: 'injectKeyStroke',
     description:
       'Listens for matching keyboard events on `window` or a custom target with optional repeat deduplication (`dedupe`), editable-element filtering (`ignoreInputs`), and `Pausable` lifecycle controls.',
-    scope: 'provided',
+    scope: 'injection-context',
     importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
@@ -5129,7 +5129,7 @@ export class ShortcutDemoComponent {
     apiName: 'injectMagicKeys',
     description:
       'Tracks pressed keyboard keys and multi-key chords reactively via a Proxy-backed map of cached `Signal<boolean>` entries and a `current: Signal<ReadonlySet<string>>` with alias normalization and `Pausable` controls.',
-    scope: 'provided',
+    scope: 'injection-context',
     importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
@@ -5198,7 +5198,7 @@ export class CommandPaletteHintComponent {
     apiName: 'injectKeyModifier',
     description:
       'Tracks the active state of a standard DOM modifier key (`Shift`, `Control`, `Alt`, `Meta`, `CapsLock`, etc.) using `getModifierState()` across keyboard, pointer, and window `blur` events.',
-    scope: 'provided',
+    scope: 'injection-context',
     importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
