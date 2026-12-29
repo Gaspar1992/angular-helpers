@@ -2,11 +2,10 @@ import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
-  AiStructuredObjectStatus,
   DeepPartial,
   InferJsonSchema,
 } from '../models/ai.types';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiStreamController } from '../utils/ai-stream-controller';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
@@ -28,123 +27,69 @@ export function injectStructuredObject<const Schema extends object>(
   type Output = InferJsonSchema<Schema>;
 
   const object = signal<DeepPartial<Output> | undefined>(undefined);
-  const status = signal<AiStructuredObjectStatus>('ready');
-  const isLoading = computed(() => status() === 'submitted' || status() === 'streaming');
-  const error = signal<unknown>(null);
-
-  let activeAbortController: AbortController | null = null;
-
-  function stop(): void {
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-    const currentStatus = status();
-    if (currentStatus === 'submitted' || currentStatus === 'streaming') {
-      status.set('ready');
-    }
-  }
-
-  const controller = createAiSessionController('injectStructuredObject', options, stop);
-
-  function destroy(): void {
-    controller.destroy();
-  }
+  const stream = createAiStreamController('injectStructuredObject', options);
+  const isLoading = computed(() => {
+    const current = stream.status();
+    return current === 'submitted' || current === 'streaming';
+  });
 
   function clear(): void {
-    stop();
+    stream.reset();
     object.set(undefined);
-    error.set(null);
-    status.set('ready');
-  }
-
-  async function prepare(): Promise<void> {
-    error.set(null);
-    try {
-      await controller.ensureSession();
-    } catch (err) {
-      error.set(err);
-      status.set('error');
-      throw err;
-    }
   }
 
   async function submit(input: string): Promise<Output | undefined> {
-    error.set(null);
-    activeAbortController?.abort();
-    const abortController = new AbortController();
-    activeAbortController = abortController;
-    status.set('submitted');
+    return stream.run(
+      async (session, signal, markStreaming) => {
+        if (typeof session.promptStructuredStreaming === 'function') {
+          let lastValue: DeepPartial<Output> | undefined;
+          for await (const partial of session.promptStructuredStreaming<Output>(
+            input,
+            options.schema,
+            { signal },
+          )) {
+            if (signal.aborted) {
+              return undefined;
+            }
+            markStreaming();
+            lastValue = partial;
+            object.set(partial);
+          }
 
-    try {
-      const session = await controller.ensureSession();
-      if (abortController.signal.aborted) {
-        return undefined;
-      }
-
-      if (typeof session.promptStructuredStreaming === 'function') {
-        let lastValue: DeepPartial<Output> | undefined;
-        for await (const partial of session.promptStructuredStreaming<Output>(
-          input,
-          options.schema,
-          { signal: abortController.signal },
-        )) {
-          if (abortController.signal.aborted) {
+          if (signal.aborted) {
             return undefined;
           }
-          status.set('streaming');
-          lastValue = partial;
-          object.set(partial);
+
+          return lastValue as Output | undefined;
         }
 
-        if (abortController.signal.aborted) {
+        const result = await session.promptStructured<Output>(input, options.schema, {
+          signal,
+        });
+
+        if (signal.aborted) {
           return undefined;
         }
 
-        status.set('ready');
-        return lastValue as Output | undefined;
-      }
-
-      const result = await session.promptStructured<Output>(input, options.schema, {
-        signal: abortController.signal,
-      });
-
-      if (abortController.signal.aborted) {
-        return undefined;
-      }
-
-      object.set(result as DeepPartial<Output>);
-      status.set('ready');
-      return result;
-    } catch (err) {
-      if (abortController.signal.aborted) {
-        if (activeAbortController === abortController) {
-          status.set('ready');
-        }
-        return undefined;
-      }
-      error.set(err);
-      status.set('error');
-      throw err;
-    } finally {
-      if (activeAbortController === abortController) {
-        activeAbortController = null;
-      }
-    }
+        object.set(result as DeepPartial<Output>);
+        return result;
+      },
+      () => undefined,
+    );
   }
 
   return {
     object: object.asReadonly(),
     isLoading,
-    status: status.asReadonly(),
-    error: error.asReadonly(),
-    availability: controller.availability,
-    providerKind: controller.providerKind,
-    downloadProgress: controller.downloadProgress,
-    prepare,
+    status: stream.status,
+    error: stream.error,
+    availability: stream.availability,
+    providerKind: stream.providerKind,
+    downloadProgress: stream.downloadProgress,
+    prepare: stream.prepare,
     submit,
-    stop,
+    stop: stream.stop,
     clear,
-    destroy,
+    destroy: stream.destroy,
   };
 }

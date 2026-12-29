@@ -1,6 +1,6 @@
 import { assertInInjectionContext, signal } from '@angular/core';
-import type { AiChatHandle, AiChatMessage, AiChatOptions, AiChatStatus } from '../models/ai.types';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import type { AiChatHandle, AiChatMessage, AiChatOptions } from '../models/ai.types';
+import { createAiStreamController } from '../utils/ai-stream-controller';
 
 let fallbackIdCounter = 0;
 
@@ -28,132 +28,72 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   const messages = signal<readonly AiChatMessage[]>(
     options.initialMessages ? [...options.initialMessages] : [],
   );
-  const status = signal<AiChatStatus>('ready');
-  const error = signal<unknown>(null);
 
-  let activeAbortController: AbortController | null = null;
-
-  function stop(): void {
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-    const currentStatus = status();
-    if (currentStatus === 'submitted' || currentStatus === 'streaming') {
-      status.set('ready');
-    }
-  }
-
-  const controller = createAiSessionController('injectChat', options, stop);
-
-  function destroy(): void {
-    controller.destroy();
-  }
+  const stream = createAiStreamController('injectChat', options);
 
   function clear(): void {
-    stop();
+    stream.reset();
     messages.set([]);
-    error.set(null);
-    status.set('ready');
-    controller.resetSession();
-  }
-
-  async function prepare(): Promise<void> {
-    error.set(null);
-    try {
-      await controller.ensureSession();
-    } catch (err) {
-      error.set(err);
-      status.set('error');
-      throw err;
-    }
+    stream.resetSession();
   }
 
   async function streamAssistantTurn(promptInput: string): Promise<AiChatMessage | null> {
-    error.set(null);
-    activeAbortController?.abort();
-    const abortController = new AbortController();
-    activeAbortController = abortController;
-    status.set('submitted');
-
     let assistantMessage: AiChatMessage | null = null;
 
-    try {
-      const session = await controller.ensureSession();
-      if (abortController.signal.aborted) {
-        return null;
-      }
+    return stream.run(
+      async (session, signal, markStreaming) => {
+        const assistantId = generateId();
+        let accumulated = '';
 
-      const assistantId = generateId();
-      let accumulated = '';
+        for await (const chunk of session.promptStreaming(promptInput, { signal })) {
+          if (signal.aborted) {
+            return assistantMessage;
+          }
+          accumulated += chunk;
+          if (!assistantMessage) {
+            markStreaming();
+            assistantMessage = {
+              id: assistantId,
+              role: 'assistant',
+              content: accumulated,
+              createdAt: new Date(),
+            };
+            messages.update((current) => [...current, assistantMessage as AiChatMessage]);
+          } else {
+            const updated: AiChatMessage = {
+              ...assistantMessage,
+              content: accumulated,
+            };
+            assistantMessage = updated;
+            messages.update((current) =>
+              current.map((msg) => (msg.id === assistantId ? updated : msg)),
+            );
+          }
+        }
 
-      for await (const chunk of session.promptStreaming(promptInput, {
-        signal: abortController.signal,
-      })) {
-        if (abortController.signal.aborted) {
+        if (signal.aborted) {
           return assistantMessage;
         }
-        accumulated += chunk;
+
         if (!assistantMessage) {
-          status.set('streaming');
           assistantMessage = {
             id: assistantId,
             role: 'assistant',
-            content: accumulated,
+            content: '',
             createdAt: new Date(),
           };
           messages.update((current) => [...current, assistantMessage as AiChatMessage]);
-        } else {
-          const updated: AiChatMessage = {
-            ...assistantMessage,
-            content: accumulated,
-          };
-          assistantMessage = updated;
-          messages.update((current) =>
-            current.map((msg) => (msg.id === assistantId ? updated : msg)),
-          );
         }
-      }
 
-      if (abortController.signal.aborted) {
         return assistantMessage;
-      }
-
-      if (!assistantMessage) {
-        assistantMessage = {
-          id: assistantId,
-          role: 'assistant',
-          content: '',
-          createdAt: new Date(),
-        };
-        messages.update((current) => [...current, assistantMessage as AiChatMessage]);
-      }
-
-      status.set('ready');
-      return assistantMessage;
-    } catch (err) {
-      if (abortController.signal.aborted) {
-        if (activeAbortController === abortController) {
-          status.set('ready');
-        }
-        return assistantMessage;
-      }
-      error.set(err);
-      status.set('error');
-      throw err;
-    } finally {
-      if (activeAbortController === abortController) {
-        activeAbortController = null;
-      }
-    }
+      },
+      () => assistantMessage,
+    );
   }
 
   async function sendMessage(content: string): Promise<AiChatMessage | null> {
-    if (controller.isDestroyed()) {
-      const destroyedError = new Error('injectChat: handle has been destroyed.');
-      error.set(destroyedError);
-      status.set('error');
-      throw destroyedError;
+    if (stream.isDestroyed()) {
+      stream.fail(new Error('injectChat: handle has been destroyed.'));
     }
 
     const userMessage: AiChatMessage = {
@@ -168,11 +108,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   }
 
   async function regenerate(): Promise<AiChatMessage | null> {
-    if (controller.isDestroyed()) {
-      const destroyedError = new Error('injectChat: handle has been destroyed.');
-      error.set(destroyedError);
-      status.set('error');
-      throw destroyedError;
+    if (stream.isDestroyed()) {
+      stream.fail(new Error('injectChat: handle has been destroyed.'));
     }
 
     const current = messages();
@@ -203,16 +140,16 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   return {
     messages: messages.asReadonly(),
-    status: status.asReadonly(),
-    error: error.asReadonly(),
-    availability: controller.availability,
-    providerKind: controller.providerKind,
-    downloadProgress: controller.downloadProgress,
-    prepare,
+    status: stream.status,
+    error: stream.error,
+    availability: stream.availability,
+    providerKind: stream.providerKind,
+    downloadProgress: stream.downloadProgress,
+    prepare: stream.prepare,
     sendMessage,
     regenerate,
-    stop,
+    stop: stream.stop,
     clear,
-    destroy,
+    destroy: stream.destroy,
   };
 }

@@ -1,9 +1,38 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { AiProvider, AiSession, DeepPartial } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import type {
+  AiAvailability,
+  AiProvider,
+  AiSession,
+  AiSessionOptions,
+  DeepPartial,
+} from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectStructuredObject } from './inject-structured-object';
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 const RECIPE_SCHEMA = {
   type: 'object',
@@ -273,5 +302,176 @@ describe('injectStructuredObject', () => {
     structured.destroy();
     await expect(structured.prepare()).rejects.toThrow(/destroyed/);
     expect(structured.status()).toBe('error');
+  });
+
+  it('deduplicates concurrent prepare() and submit() calls into a single createSession() call', async () => {
+    const sessionDeferred = createDeferred<AiSession>();
+    const session = makeMockSession({
+      promptStructured: vi
+        .fn()
+        .mockImplementation(async (input: string) => ({ title: input, servings: 2 })),
+    });
+    const createSession = vi.fn().mockImplementation(() => sessionDeferred.promise);
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    const preparePromise = structured.prepare();
+    const firstSubmit = structured.submit('First');
+    const secondSubmit = structured.submit('Second');
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+
+    sessionDeferred.resolve(session);
+    const [, firstResult, secondResult] = await Promise.all([
+      preparePromise,
+      firstSubmit,
+      secondSubmit,
+    ]);
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(firstResult).toBeUndefined();
+    expect(secondResult).toEqual({ title: 'Second', servings: 2 });
+    expect(session.promptStructured).toHaveBeenCalledTimes(1);
+    expect(session.promptStructured).toHaveBeenCalledWith(
+      'Second',
+      RECIPE_SCHEMA,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(structured.object()).toEqual({ title: 'Second', servings: 2 });
+    expect(structured.status()).toBe('ready');
+    expect(structured.error()).toBeNull();
+  });
+
+  it('does not mutate signals when destroyed during passive availability probing or session creation', async () => {
+    const availDeferred = createDeferred<AiAvailability>();
+    const fallbackProbe: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockImplementation(() => availDeferred.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallbackProbe))],
+    });
+
+    const probingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    probingStructured.destroy();
+
+    availDeferred.resolve('available');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(probingStructured.availability()).toBe('unavailable');
+    expect(probingStructured.providerKind()).toBe('none');
+
+    TestBed.resetTestingModule();
+
+    const sessionDeferred = createDeferred<AiSession>();
+    const lateSession = makeMockSession();
+    let capturedSignal: AbortSignal | undefined;
+    let capturedOnProgress: ((percent: number) => void) | undefined;
+    const fallbackCreate: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession: vi
+        .fn()
+        .mockImplementation((opts: AiSessionOptions, onProgress?: (percent: number) => void) => {
+          capturedSignal = opts.signal;
+          capturedOnProgress = onProgress;
+          return sessionDeferred.promise;
+        }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallbackCreate))],
+    });
+
+    const creatingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const pending = creatingStructured.submit('Pasta');
+    await Promise.resolve();
+
+    creatingStructured.destroy();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    capturedOnProgress?.(60);
+    expect(creatingStructured.downloadProgress()).toBeNull();
+    expect(creatingStructured.availability()).toBe('downloadable');
+
+    sessionDeferred.resolve(lateSession);
+    await expect(pending).resolves.toBeUndefined();
+    expect(lateSession.destroy).toHaveBeenCalledTimes(1);
+    expect(creatingStructured.error()).toBeNull();
+  });
+
+  it('executes registered tools through AiToolRegistry.execute when tools is "registered"', async () => {
+    let capturedOptions: AiSessionOptions | undefined;
+    const session = makeMockSession();
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+        capturedOptions = opts;
+        return session;
+      }),
+    };
+
+    const lookupTool = defineAiTool({
+      name: 'lookup_recipe',
+      description: 'Look up a recipe',
+      inputSchema: {
+        type: 'object',
+        properties: { dish: { type: 'string' } },
+        required: ['dish'],
+      } as const,
+      execute: ({ dish }) => ({ dish }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => fallback),
+          withToolRegistry([lookupTool]),
+        ),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const executeSpy = vi.spyOn(registry, 'execute');
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA, tools: 'registered' }),
+    );
+    await structured.prepare();
+
+    expect(Array.isArray(capturedOptions?.tools)).toBe(true);
+    const tools = capturedOptions?.tools;
+    if (!Array.isArray(tools)) {
+      throw new Error('Expected resolved tools array');
+    }
+
+    const result = await tools[0].execute({ dish: 'ramen' } as never);
+    expect(result).toEqual({ dish: 'ramen' });
+    expect(executeSpy).toHaveBeenCalledWith('lookup_recipe', { dish: 'ramen' }, undefined);
   });
 });

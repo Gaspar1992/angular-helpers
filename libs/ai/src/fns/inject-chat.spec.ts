@@ -1,9 +1,38 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import type { AiChatStatus, AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import type {
+  AiAvailability,
+  AiChatStatus,
+  AiProvider,
+  AiSession,
+  AiSessionOptions,
+} from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectChat } from './inject-chat';
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
   return {
@@ -369,5 +398,162 @@ describe('injectChat', () => {
     await expect(pending).resolves.toBeNull();
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
+  });
+
+  it('deduplicates concurrent prepare() and sendMessage() calls into a single createSession() call', async () => {
+    const sessionDeferred = createDeferred<AiSession>();
+    const session = makeMockSession({
+      promptStreaming: vi.fn().mockImplementation(async function* (input: string) {
+        yield `Reply: ${input}`;
+      }),
+    });
+    const createSession = vi.fn().mockImplementation(() => sessionDeferred.promise);
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+
+    const preparePromise = chat.prepare();
+    const firstTurn = chat.sendMessage('first');
+    const secondTurn = chat.sendMessage('second');
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+
+    sessionDeferred.resolve(session);
+    const [, firstReply, secondReply] = await Promise.all([preparePromise, firstTurn, secondTurn]);
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(firstReply).toBeNull();
+    expect(secondReply?.content).toBe('Reply: second');
+    expect(session.promptStreaming).toHaveBeenCalledTimes(1);
+    expect(session.promptStreaming).toHaveBeenCalledWith(
+      'second',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(chat.status()).toBe('ready');
+    expect(chat.error()).toBeNull();
+  });
+
+  it('does not mutate signals when destroyed during passive availability probing or session creation', async () => {
+    const availDeferred = createDeferred<AiAvailability>();
+    const fallbackProbe: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockImplementation(() => availDeferred.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallbackProbe))],
+    });
+
+    const probingChat = TestBed.runInInjectionContext(() => injectChat());
+    probingChat.destroy();
+
+    availDeferred.resolve('available');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(probingChat.availability()).toBe('unavailable');
+    expect(probingChat.providerKind()).toBe('none');
+
+    TestBed.resetTestingModule();
+
+    const sessionDeferred = createDeferred<AiSession>();
+    const lateSession = makeMockSession();
+    let capturedSignal: AbortSignal | undefined;
+    let capturedOnProgress: ((percent: number) => void) | undefined;
+    const fallbackCreate: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession: vi
+        .fn()
+        .mockImplementation((opts: AiSessionOptions, onProgress?: (percent: number) => void) => {
+          capturedSignal = opts.signal;
+          capturedOnProgress = onProgress;
+          return sessionDeferred.promise;
+        }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallbackCreate))],
+    });
+
+    const creatingChat = TestBed.runInInjectionContext(() => injectChat());
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const pending = creatingChat.sendMessage('hello');
+    await Promise.resolve();
+
+    creatingChat.destroy();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    capturedOnProgress?.(60);
+    expect(creatingChat.downloadProgress()).toBeNull();
+    expect(creatingChat.availability()).toBe('downloadable');
+
+    sessionDeferred.resolve(lateSession);
+    await expect(pending).resolves.toBeNull();
+    expect(lateSession.destroy).toHaveBeenCalledTimes(1);
+    expect(creatingChat.error()).toBeNull();
+  });
+
+  it('executes registered tools through AiToolRegistry.execute when tools is "registered"', async () => {
+    let capturedOptions: AiSessionOptions | undefined;
+    const session = makeMockSession();
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+        capturedOptions = opts;
+        return session;
+      }),
+    };
+
+    const echoTool = defineAiTool({
+      name: 'echo',
+      description: 'Echo text',
+      inputSchema: {
+        type: 'object',
+        properties: { text: { type: 'string' } },
+        required: ['text'],
+      } as const,
+      execute: ({ text }) => `echo:${text}`,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => fallback),
+          withToolRegistry([echoTool]),
+        ),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const executeSpy = vi.spyOn(registry, 'execute');
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ tools: 'registered' }));
+    await chat.prepare();
+
+    expect(Array.isArray(capturedOptions?.tools)).toBe(true);
+    const tools = capturedOptions?.tools;
+    if (!Array.isArray(tools)) {
+      throw new Error('Expected resolved tools array');
+    }
+
+    const result = await tools[0].execute({ text: 'hi' } as never);
+    expect(result).toBe('echo:hi');
+    expect(executeSpy).toHaveBeenCalledWith('echo', { text: 'hi' }, undefined);
   });
 });
