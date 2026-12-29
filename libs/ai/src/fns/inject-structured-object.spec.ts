@@ -16,6 +16,7 @@ import {
   withToolRegistry,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { injectStructuredObject } from './inject-structured-object';
 
@@ -545,6 +546,119 @@ describe('injectStructuredObject', () => {
     await expect(preparePromise).rejects.toThrow(/injectStructuredObject/);
     expect(createdSessions).toHaveLength(1);
     expect(createdSessions[0].destroyCount).toBe(1);
+  });
+
+  it('rejects malformed payloads with AiSchemaValidationError in streaming and non-streaming modes', async () => {
+    const invalidStreamingSession = createMockAiSession({
+      promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
+        yield { title: 'Pasta' }; // missing required servings
+      }),
+    });
+    const streamingProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: invalidStreamingSession,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => streamingProvider))],
+    });
+
+    const streamingHandle = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    await expect(streamingHandle.submit('Stream invalid')).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(streamingHandle.status()).toBe('error');
+    expect(streamingHandle.error()).toBeInstanceOf(AiSchemaValidationError);
+    expect((streamingHandle.error() as AiSchemaValidationError).rawValue).toEqual({
+      title: 'Pasta',
+    });
+
+    TestBed.resetTestingModule();
+
+    const invalidNonStreamingSession = createMockAiSession({
+      promptStructured: vi.fn().mockResolvedValue({ title: 'Pasta', servings: 'four' }),
+    });
+    const nonStreamingProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: invalidNonStreamingSession,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => nonStreamingProvider))],
+    });
+
+    const nonStreamingHandle = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    await expect(nonStreamingHandle.submit('Non-streaming invalid')).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(nonStreamingHandle.status()).toBe('error');
+    expect(nonStreamingHandle.error()).toBeInstanceOf(AiSchemaValidationError);
+  });
+
+  it('accepts Standard Schema v1 validators with type inference and runtime validation', async () => {
+    const recipeStandardSchema: StandardSchemaV1<
+      { title: string; servings: number },
+      { title: string; servings: number; normalized: true }
+    > = {
+      '~standard': {
+        version: 1,
+        vendor: 'valibot',
+        validate(value) {
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            typeof (value as { title?: unknown }).title === 'string' &&
+            typeof (value as { servings?: unknown }).servings === 'number'
+          ) {
+            const v = value as { title: string; servings: number };
+            return { value: { ...v, normalized: true } };
+          }
+          return {
+            issues: [{ message: 'Invalid recipe payload', path: ['servings'] }],
+          };
+        },
+      },
+    };
+
+    const session = createMockAiSession({
+      promptStructured: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'Tacos', servings: 3 })
+        .mockResolvedValueOnce({ title: 'Tacos', servings: 'bad' }),
+    });
+    const fallback = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: recipeStandardSchema }),
+    );
+
+    const validResult = await structured.submit('Give me tacos');
+    expectTypeOf(validResult).toEqualTypeOf<
+      { title: string; servings: number; normalized: true } | undefined
+    >();
+    expect(validResult).toEqual({ title: 'Tacos', servings: 3, normalized: true });
+    expect(structured.object()).toEqual({ title: 'Tacos', servings: 3, normalized: true });
+
+    await expect(structured.submit('Give me invalid tacos')).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(structured.error()).toBeInstanceOf(AiSchemaValidationError);
   });
 
   it('targets a named provider and model, fails over on createSession() error, and re-probes on clear()', async () => {

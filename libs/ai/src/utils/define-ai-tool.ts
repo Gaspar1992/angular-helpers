@@ -1,15 +1,15 @@
-import type { AiToolDescriptor } from '../models/ai.types';
+import type { AiSchema, AiToolDescriptor } from '../models/ai.types';
 
 /**
  * Defines a strongly-typed AI tool descriptor once so it can be reused by
  * both `AiToolRegistry` (in-page prompting) and `@angular-helpers/ai/webmcp`.
  *
- * Preserves literal `const` JSON Schema types so `execute(args)` receives
- * inferred argument types matching Angular 22's `ToolDescriptor`.
+ * Accepts either `const` JSON Schema objects or Standard Schema v1 validators
+ * (Zod, Valibot, ArkType) and infers `execute(args)` types automatically.
  */
 export function defineAiTool<
-  const InputSchema extends object = object,
-  const OutputSchema extends object = object,
+  const InputSchema extends AiSchema = object,
+  const OutputSchema extends AiSchema = object,
 >(tool: AiToolDescriptor<InputSchema, OutputSchema>): AiToolDescriptor<InputSchema, OutputSchema> {
   if (!tool.name || !tool.name.trim()) {
     throw new Error('defineAiTool: tool "name" must be a non-empty string.');

@@ -4,7 +4,7 @@ import { isRunnableComponentSnippet } from '../../demo/shared/stackblitz-payload
 import { resolveDocStackBlitzProviders } from './stackblitz-providers';
 
 describe('resolveDocStackBlitzProviders', () => {
-  it('resolves provideAi with built-in prompt, tool registry, and fallback provider for all 13 runnable AI docs examples', () => {
+  it('resolves provideAi with built-in prompt, tool registry, and fallback provider for all 14 runnable AI docs examples', () => {
     const runnableAiServices = AI_SERVICES.filter((service) =>
       isRunnableComponentSnippet(service.example),
     );
@@ -13,6 +13,7 @@ describe('resolveDocStackBlitzProviders', () => {
       'inject-language-model',
       'inject-chat',
       'inject-structured-object',
+      'ai-resource',
       'inject-ai-agent',
       'ai-tool-registry',
       'inject-summarizer',

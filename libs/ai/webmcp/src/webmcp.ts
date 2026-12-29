@@ -20,7 +20,9 @@ import {
 } from '@angular/core';
 import {
   AiToolRegistry,
+  resolveJsonSchemaConstraint,
   type AiFeature,
+  type AiSchema,
   type AiToolDescriptor,
   type AnyAiToolDescriptor,
   type ExposeSignalAsToolOptions,
@@ -76,8 +78,8 @@ function toWebMcpToolDescriptor(tool: AnyAiToolDescriptor): WebMcpToolDescriptor
   return {
     name: tool.name,
     description: tool.description,
-    ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
-    ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
+    ...(tool.inputSchema ? { inputSchema: resolveJsonSchemaConstraint(tool.inputSchema) } : {}),
+    ...(tool.outputSchema ? { outputSchema: resolveJsonSchemaConstraint(tool.outputSchema) } : {}),
     execute: tool.execute as WebMcpToolDescriptor['execute'],
   };
 }
@@ -201,8 +203,8 @@ export function provideAiTools(tools: readonly AnyAiToolDescriptor[]): Environme
  * (preventing duplicate declarations when `withWebMcpBridge()` is active).
  */
 export function registerAiTool<
-  const InputSchema extends object = object,
-  const OutputSchema extends object = object,
+  const InputSchema extends AiSchema = object,
+  const OutputSchema extends AiSchema = object,
 >(tool: AiToolDescriptor<InputSchema, OutputSchema>): void {
   assertInInjectionContext(registerAiTool);
 

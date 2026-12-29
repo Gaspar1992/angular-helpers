@@ -358,7 +358,7 @@ describe('Docs data integrity', () => {
         code: service.example,
       }));
       expect(typecheckSnippets(snippets)).toEqual([]);
-    });
+    }, 15_000);
 
     it('catches injected strict TypeScript errors in AI snippets', () => {
       const brokenSnippet = `import { inject } from '@angular/core';

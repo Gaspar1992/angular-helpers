@@ -15,6 +15,7 @@ import type {
   DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createPartialJsonStreamParser } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
@@ -281,7 +282,9 @@ function mapToolToNative(
   return {
     name: tool.name,
     description: tool.description,
-    inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
+    inputSchema: tool.inputSchema
+      ? resolveJsonSchemaConstraint(tool.inputSchema)
+      : { type: 'object', properties: {} },
     execute: (args: unknown) => (executor ? executor(args) : tool.execute(args as never)),
   };
 }
@@ -367,11 +370,13 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       responseConstraint: object,
       promptOptions?: AiPromptOptions,
     ): Promise<T> {
+      const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
       const raw = await nativeSession.prompt(input, {
-        responseConstraint,
+        responseConstraint: jsonConstraint,
         ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
       });
-      return JSON.parse(raw) as T;
+      const parsed: unknown = JSON.parse(raw);
+      return await validateAiSchema<T>(responseConstraint, parsed);
     },
 
     promptStructuredStreaming<T>(
@@ -379,19 +384,22 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       responseConstraint: object,
       promptOptions?: AiPromptOptions,
     ): AsyncIterable<DeepPartial<T>> {
+      const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
       return {
         async *[Symbol.asyncIterator]() {
           if (typeof nativeSession.promptStreaming !== 'function') {
             const raw = await nativeSession.prompt(input, {
-              responseConstraint,
+              responseConstraint: jsonConstraint,
               ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
             });
-            yield JSON.parse(raw) as DeepPartial<T>;
+            const parsed: unknown = JSON.parse(raw);
+            const validated = await validateAiSchema<T>(responseConstraint, parsed);
+            yield validated as DeepPartial<T>;
             return;
           }
 
           const stream = nativeSession.promptStreaming(input, {
-            responseConstraint,
+            responseConstraint: jsonConstraint,
             ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
           });
 
@@ -419,10 +427,11 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
 
           const trimmed = chunks.join('').trim();
           if (trimmed) {
-            // Validate the final accumulated payload is strict, valid JSON.
-            const finalValue = JSON.parse(trimmed) as DeepPartial<T>;
-            if (!hasYielded) {
-              yield finalValue;
+            // Validate the final accumulated payload is strict JSON and matches the schema.
+            const finalValue: unknown = JSON.parse(trimmed);
+            const validated = await validateAiSchema<T>(responseConstraint, finalValue);
+            if (!hasYielded || !Object.is(validated, finalValue)) {
+              yield validated as DeepPartial<T>;
             }
           }
         },

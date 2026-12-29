@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiPromptInput, AiSamplingPreset, AnyAiToolDescriptor } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
 import { defineAiTool } from '../utils/define-ai-tool';
 import {
   createBuiltInPromptProvider,
@@ -753,5 +754,73 @@ describe('createBuiltInPromptProvider', () => {
       responseConstraint: schema,
     });
     expect(partials).toEqual([{ label: 'sq' }, { label: 'square' }]);
+  });
+
+  it('validates promptStructured and promptStructuredStreaming payloads against JSON Schema and Standard Schema', async () => {
+    const promptSpy = vi
+      .fn()
+      .mockResolvedValueOnce('{"title":"NoCount"}')
+      .mockResolvedValueOnce('{"name":"Ada"}');
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      yield '{"title":"Streamed",';
+      yield '"count":"wrong"}';
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: promptSpy,
+        promptStreaming: promptStreamingSpy,
+        destroy: vi.fn(),
+      }),
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+
+    const strictSchema = {
+      type: 'object',
+      properties: { title: { type: 'string' }, count: { type: 'number' } },
+      required: ['title', 'count'],
+    } as const;
+
+    await expect(session.promptStructured('Extract', strictSchema)).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+
+    await expect(async () => {
+      for await (const _item of session.promptStructuredStreaming!(
+        'Extract stream',
+        strictSchema,
+      )) {
+        // consume stream
+      }
+    }).rejects.toBeInstanceOf(AiSchemaValidationError);
+
+    const standardSchema: StandardSchemaV1<{ name: string }, { name: string; upper: string }> = {
+      '~standard': {
+        version: 1,
+        vendor: 'zod',
+        validate(value) {
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            typeof (value as { name?: unknown }).name === 'string'
+          ) {
+            const name = (value as { name: string }).name;
+            return { value: { name, upper: name.toUpperCase() } };
+          }
+          return { issues: [{ message: 'Expected name string', path: ['name'] }] };
+        },
+      },
+    };
+
+    await expect(session.promptStructured('Extract person', standardSchema)).resolves.toEqual({
+      name: 'Ada',
+      upper: 'ADA',
+    });
+    expect(promptSpy).toHaveBeenNthCalledWith(2, 'Extract person', {
+      responseConstraint: { type: 'object' },
+    });
   });
 });
