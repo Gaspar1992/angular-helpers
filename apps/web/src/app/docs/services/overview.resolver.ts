@@ -204,6 +204,7 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         ? await import('../data/v21/ai.data')
         : await import('../data/v22/ai.data');
       const promptItems = aiServices.filter((s) => s.category === 'prompt-api');
+      const taskItems = aiServices.filter((s) => s.category === 'ai-tasks');
       const webmcpItems = aiServices.filter((s) => s.category === 'webmcp');
       const groups = [
         {
@@ -211,6 +212,12 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
           icon: '✨',
           filterId: 'prompt-api',
           items: promptItems,
+        },
+        {
+          label: 'Built-in AI Tasks',
+          icon: '🧩',
+          filterId: 'ai-tasks',
+          items: taskItems,
         },
         {
           label: 'WebMCP Tool Bridging',
@@ -225,6 +232,9 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         ...(promptItems.length > 0
           ? [{ id: 'prompt-api', label: 'Prompt API', count: promptItems.length }]
           : []),
+        ...(taskItems.length > 0
+          ? [{ id: 'ai-tasks', label: 'Tasks', count: taskItems.length }]
+          : []),
         ...(webmcpItems.length > 0
           ? [{ id: 'webmcp', label: 'WebMCP (v22+)', count: webmcpItems.length }]
           : []),
@@ -232,10 +242,10 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
       return {
         packageName: 'ai',
         npmPackage: '@angular-helpers/ai',
-        lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting with pluggable fallbacks and outbound WebMCP tool bridging.',
+        lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting, Built-in AI task primitives with pluggable fallbacks, and outbound WebMCP tool bridging.',
         compatibilityChips: [
           'Angular v20–v22',
-          isV21 ? '1 Entry Point (v21)' : '2 Entry Points',
+          isV21 ? '2 Entry Points (v21)' : '3 Entry Points',
           'SSR & Zoneless Safe',
         ],
         entryPointFilters: entryPointFilters.length > 1 ? entryPointFilters : undefined,

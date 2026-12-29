@@ -5,6 +5,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 ## Compatibility
 
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
+- `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
 ## Installation

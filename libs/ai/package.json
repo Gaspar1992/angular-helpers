@@ -11,6 +11,12 @@
     "ai",
     "prompt-api",
     "language-model",
+    "tasks",
+    "summarizer",
+    "translator",
+    "language-detector",
+    "writer",
+    "rewriter",
     "webmcp",
     "mcp",
     "signals",
@@ -30,6 +36,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./tasks": "./tasks/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },
   "publishConfig": {

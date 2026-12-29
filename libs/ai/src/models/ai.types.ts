@@ -10,7 +10,12 @@ export type AiAvailability = 'unavailable' | 'downloadable' | 'downloading' | 'a
 export type AiProviderKind = 'built-in' | 'fallback' | 'none';
 
 /** Discriminator for `provideAi()` feature providers. */
-export type AiFeatureKind = 'built-in-prompt' | 'fallback-provider' | 'tool-registry' | 'webmcp';
+export type AiFeatureKind =
+  | 'built-in-prompt'
+  | 'fallback-provider'
+  | 'tool-registry'
+  | 'webmcp'
+  | 'task-prompt-fallback';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
