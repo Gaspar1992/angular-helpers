@@ -49,7 +49,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs core",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/core",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "dependencies": {
     "tslib": "catalog:"

@@ -40,7 +40,7 @@
     "build:prod": "nx run @angular-helpers/ai:build:prod",
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs ai",
     "clean": "node ../../scripts/clean.js",
-    "lint": "eslint .",
+    "lint": "eslint --max-warnings=0 .",
     "test": "vitest run --root ../.. libs/ai"
   },
   "peerDependencies": {

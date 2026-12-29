@@ -34,7 +34,8 @@
     "lint": {
       "executor": "@angular-eslint/builder:lint",
       "options": {
-        "lintFilePatterns": ["apps/web-e2e/src/**/*.ts"]
+        "lintFilePatterns": ["apps/web-e2e/src/**/*.ts"],
+        "maxWarnings": 0
       }
     }
   }
