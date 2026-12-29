@@ -1429,7 +1429,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withToolRegistry, withWebMcpBridge).',
     fnName: null,
     apiName: 'LanguageModel / Prompt API',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1438,7 +1438,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Enables the browser-native Prompt API adapter (window.LanguageModel, with legacy globalThis.ai.languageModel fallback) inside provideAi().',
     fnName: null,
     apiName: 'window.LanguageModel',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1447,7 +1447,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Registers a custom fallback AiProvider factory used automatically whenever the browser built-in Prompt API is unavailable or not configured.',
     fnName: null,
     apiName: 'AiProvider',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1456,7 +1456,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Initializes the DI-scoped AiToolRegistry inside provideAi() and optionally pre-registers a list of typed AI tools at environment startup.',
     fnName: null,
     apiName: 'AiToolRegistry',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1465,7 +1465,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first handle for inbound LLM inference backed by either the browser built-in Prompt API (window.LanguageModel) or a configured fallback provider.',
     fnName: null,
     apiName: 'LanguageModel',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1474,7 +1474,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first multi-turn streaming chat primitive backed by either the browser built-in Prompt API or a configured fallback provider.',
     fnName: null,
     apiName: 'LanguageModel / Chat',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1483,7 +1483,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference from a const JSON Schema.',
     fnName: null,
     apiName: 'LanguageModel / Structured JSON',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1501,7 +1501,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'DI-scoped registry of AI tools shared between inbound prompting (injectLanguageModel) and outbound exposure (@angular-helpers/ai/webmcp).',
     fnName: null,
     apiName: 'AiToolRegistry',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1510,7 +1510,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Defines a strongly-typed AI tool descriptor once so it can be reused by both AiToolRegistry (in-page prompting) and @angular-helpers/ai/webmcp.',
     fnName: null,
     apiName: 'AiToolDescriptor',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1519,7 +1519,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates an AiProvider adapter over the browser built-in Prompt API (window.LanguageModel, falling back to legacy globalThis.ai.languageModel).',
     fnName: null,
     apiName: 'window.LanguageModel',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1528,7 +1528,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Normalizes both modern Chrome Prompt API availability literals (unavailable | downloadable | downloading | available) and legacy literals (no | after-download | readily) to AiAvailability.',
     fnName: null,
     apiName: 'AiAvailability',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {
@@ -1537,7 +1537,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a list of AI tools tied to the lifecycle of the associated Injector, registering them in AiToolRegistry and exposing them via Angular 22 provideExperimentalWebMcpTools().',
     fnName: null,
     apiName: 'WebMCP / provideExperimentalWebMcpTools',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
@@ -1546,7 +1546,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Enables bridging registered AiToolRegistry tools to Angular 22 experimental WebMCP runtime (declareExperimentalWebMcpTool) on browser platforms.',
     fnName: null,
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
@@ -1555,7 +1555,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Registers an AI tool scoped to the current injection context, auto-unregistering on DestroyRef.onDestroy() and declaring it with Angular 22 WebMCP when available.',
     fnName: null,
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
@@ -1564,7 +1564,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Exposes a readonly Angular Signal<T> as a zero-input snapshot AI tool scoped to the current injection context for inbound prompts and external WebMCP agents.',
     fnName: null,
     apiName: 'WebMCP / Signal Snapshot Tool',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
@@ -1573,7 +1573,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'SSR-safe runtime capability probe for browser WebMCP support and a reactive signal listing all currently registered tool names.',
     fnName: null,
     apiName: 'WebMCP / navigator.modelContext',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
@@ -1582,7 +1582,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Abstract Factory that turns any AiWireDriver<TConfig> (built-in or custom via defineAiProviderDriver()) into a full @angular-helpers/ai AiProvider with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
     fnName: null,
     apiName: 'AI Providers / Abstract Factory',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/providers',
   },
   {
@@ -1591,7 +1591,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Ready-to-use provider factories built on createAiProvider(): createOpenAiCompatibleProvider, createGeminiProvider, createAnthropicProvider, createOllamaProvider, and createHttpProxyProvider (plus their exported *WireDriver objects, AiProviderHttpError, createAiSessionHistory, and parseWireStream).',
     fnName: null,
     apiName: 'AI Providers / Drivers',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/providers',
   },
   {
@@ -1600,7 +1600,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Linear-time incremental JSON parser utilities used by injectStructuredObject() and @angular-helpers/ai/providers to yield immutable partial snapshots during token streaming.',
     fnName: null,
     apiName: 'Streaming JSON Parser',
-    ssrSupport: null,
+    ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
   {

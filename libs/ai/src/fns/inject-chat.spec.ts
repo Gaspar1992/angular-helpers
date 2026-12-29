@@ -1,10 +1,14 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  createMockAiProvider,
+  createMockAiSession,
+  type MockAiSession,
+} from '@angular-helpers/ai/testing';
 import type {
   AiChatStatus,
   AiProvider,
-  AiSession,
   AiSessionOptions,
   AnyAiToolDescriptor,
 } from '../models/ai.types';
@@ -27,42 +31,10 @@ class ChatInventoryService {
   }
 }
 
-function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
-  return {
-    prompt: vi.fn().mockResolvedValue('Mock reply'),
-    promptStreaming: vi.fn().mockImplementation(async function* () {
-      yield 'Hello ';
-      yield 'world';
-    }),
-    promptStructured: vi.fn().mockResolvedValue({ ok: true }),
-    destroy: vi.fn(),
-    ...overrides,
-  };
-}
-
-function makeMockProvider(
-  kind: 'built-in' | 'fallback',
-  status: 'available' | 'downloadable' | 'unavailable',
-  session: AiSession,
-  emitProgress = false,
-): AiProvider {
-  return {
-    kind,
-    availability: vi.fn().mockResolvedValue(status),
-    createSession: vi.fn().mockImplementation(async (_opts, onProgress) => {
-      if (emitProgress && onProgress) {
-        onProgress(50);
-        onProgress(100);
-      }
-      return session;
-    }),
-  };
-}
-
 describe('injectChat', () => {
   it('stays unavailable during SSR without invoking providers', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [
@@ -79,7 +51,7 @@ describe('injectChat', () => {
     expect(chat.providerKind()).toBe('none');
     expect(chat.status()).toBe('ready');
     expect(chat.messages()).toEqual([]);
-    expect(fallback.availability).not.toHaveBeenCalled();
+    expect(fallback.availabilityCalls).toHaveLength(0);
 
     await expect(chat.sendMessage('hi')).rejects.toThrow(/No AI provider/);
     expect(chat.status()).toBe('error');
@@ -87,8 +59,12 @@ describe('injectChat', () => {
   });
 
   it('does not auto-create a session until prepare() or sendMessage() is called', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'downloadable', session, true);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({
+      availability: 'downloadable',
+      session,
+      downloadProgressSteps: [50, 100],
+    });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -100,12 +76,11 @@ describe('injectChat', () => {
 
     expect(chat.providerKind()).toBe('fallback');
     expect(chat.availability()).toBe('downloadable');
-    expect(fallback.createSession).not.toHaveBeenCalled();
+    expect(fallback.createSessionCalls).toHaveLength(0);
 
     await chat.prepare();
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({ systemPrompt: 'Helpful bot' }),
-      expect.any(Function),
     );
     expect(chat.downloadProgress()).toBe(100);
     expect(chat.availability()).toBe('available');
@@ -119,7 +94,7 @@ describe('injectChat', () => {
     });
 
     let turn = 0;
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStreaming: vi.fn().mockImplementation(async function* () {
         turn += 1;
         if (turn === 1) {
@@ -131,7 +106,7 @@ describe('injectChat', () => {
         }
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -173,14 +148,14 @@ describe('injectChat', () => {
       releaseSecondChunk = resolve;
     });
 
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStreaming: vi.fn().mockImplementation(async function* () {
         yield 'Part 1 ';
         await secondChunkGate;
         yield 'Part 2';
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -208,7 +183,7 @@ describe('injectChat', () => {
     });
 
     let capturedSignal: AbortSignal | undefined;
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStreaming: vi.fn().mockImplementation(async function* (_input, opts) {
         capturedSignal = opts?.signal;
         yield 'Partial ';
@@ -216,7 +191,7 @@ describe('injectChat', () => {
         yield 'Ignored';
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -248,8 +223,8 @@ describe('injectChat', () => {
       callCount += 1;
       yield callCount === 1 ? 'First attempt' : 'Second attempt';
     });
-    const session = makeMockSession({ promptStreaming: promptStreamingSpy });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession({ promptStreaming: promptStreamingSpy });
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -280,8 +255,8 @@ describe('injectChat', () => {
       }
       yield 'Recovered reply';
     });
-    const session = makeMockSession({ promptStreaming: promptStreamingSpy });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession({ promptStreaming: promptStreamingSpy });
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -304,8 +279,8 @@ describe('injectChat', () => {
   });
 
   it('returns null from regenerate() when there is no user message', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -317,8 +292,8 @@ describe('injectChat', () => {
   });
 
   it('clears messages, error, and session state on clear(), and cleans up on DestroyRef', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -332,16 +307,16 @@ describe('injectChat', () => {
     expect(chat.messages()).toEqual([]);
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
-    expect(session.destroy).toHaveBeenCalledTimes(1);
+    expect(session.destroyCount).toBe(1);
 
     await chat.sendMessage('Fresh start');
     TestBed.resetTestingModule();
-    expect(session.destroy).toHaveBeenCalledTimes(2);
+    expect(session.destroyCount).toBe(2);
   });
 
   it('rejects calls after explicit destroy()', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -360,7 +335,7 @@ describe('injectChat', () => {
       { id: 'sys-1', role: 'system' as const, content: 'Be helpful', createdAt: new Date() },
     ];
     let turn = 0;
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStreaming: vi.fn().mockImplementation(async function* (_input, opts) {
         turn += 1;
         if (turn === 1) {
@@ -373,7 +348,7 @@ describe('injectChat', () => {
         yield 'Never reached';
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -394,8 +369,8 @@ describe('injectChat', () => {
   });
 
   it('forwards expectedInputs, expectedOutputs, samplingMode, and initialPrompts to availability() and createSession()', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
     const initialPrompts = [{ role: 'user' as const, content: 'My name is Ada' }];
     const expectedInputs = [
       { type: 'image' as const },
@@ -419,12 +394,12 @@ describe('injectChat', () => {
 
     await chat.prepare();
 
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode: 'predictable',
       expectedInputs,
       expectedOutputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         systemPrompt: 'Vision assistant',
         initialPrompts,
@@ -432,7 +407,6 @@ describe('injectChat', () => {
         expectedInputs,
         expectedOutputs,
       }),
-      expect.any(Function),
     );
   });
 
@@ -442,8 +416,8 @@ describe('injectChat', () => {
       turn += 1;
       yield turn === 1 ? 'First caption' : 'Regenerated caption';
     });
-    const session = makeMockSession({ promptStreaming: promptStreamingSpy });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession({ promptStreaming: promptStreamingSpy });
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -547,8 +521,8 @@ describe('injectChat', () => {
       },
     ];
     const capturedOptions: AiSessionOptions[] = [];
-    const session1 = makeMockSession();
-    const session2 = makeMockSession();
+    const session1 = createMockAiSession();
+    const session2 = createMockAiSession();
     const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
       capturedOptions.push(opts);
       return capturedOptions.length === 1 ? session1 : session2;
@@ -573,7 +547,7 @@ describe('injectChat', () => {
     ]);
 
     chat.clear();
-    expect(session1.destroy).toHaveBeenCalledTimes(1);
+    expect(session1.destroyCount).toBe(1);
     expect(chat.messages()).toEqual([]);
 
     await chat.sendMessage('Fresh start');
@@ -587,7 +561,7 @@ describe('injectChat', () => {
       { id: 'm2', role: 'assistant' as const, content: 'Earlier answer', createdAt: new Date() },
     ];
     const capturedOptions: AiSessionOptions[] = [];
-    const session = makeMockSession();
+    const session = createMockAiSession();
     const fallback: AiProvider = {
       kind: 'fallback',
       availability: vi.fn().mockResolvedValue('available'),
@@ -609,7 +583,9 @@ describe('injectChat', () => {
       { role: 'user', content: 'Earlier question' },
       { role: 'assistant', content: 'Earlier answer' },
     ]);
-    expect(session.promptStreaming).toHaveBeenCalledWith('Brand new prompt', expect.any(Object));
+    expect(session.calls.find((c) => c.method === 'promptStreaming')?.input).toBe(
+      'Brand new prompt',
+    );
   });
 
   it('does not duplicate a leading system prompt when combining systemPrompt with initialMessages in built-in provider', async () => {
@@ -665,12 +641,12 @@ describe('injectChat', () => {
       .mockImplementationOnce(async function* () {
         yield 'Bad answer 2';
       });
-    const session1 = makeMockSession({ promptStreaming: session1PromptStreaming });
+    const session1 = createMockAiSession({ promptStreaming: session1PromptStreaming });
 
     const session2PromptStreaming = vi.fn().mockImplementation(async function* () {
       yield 'Better answer 2';
     });
-    const session2 = makeMockSession({ promptStreaming: session2PromptStreaming });
+    const session2 = createMockAiSession({ promptStreaming: session2PromptStreaming });
 
     const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
       capturedOptions.push(opts);
@@ -695,7 +671,7 @@ describe('injectChat', () => {
 
     const regenerated = await chat.regenerate();
 
-    expect(session1.destroy).toHaveBeenCalledTimes(1);
+    expect(session1.destroyCount).toBe(1);
     expect(createSession).toHaveBeenCalledTimes(2);
     expect(capturedOptions[1]).toEqual(
       expect.objectContaining({
@@ -717,8 +693,8 @@ describe('injectChat', () => {
   });
 
   it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
     const samplingMode = { mode: 'top-k' as const, topK: 40, temperature: 0.7 };
     const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
     const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
@@ -738,19 +714,18 @@ describe('injectChat', () => {
     );
     await chat.prepare();
 
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode,
       expectedInputs,
       expectedOutputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         samplingMode,
         expectedInputs,
         expectedOutputs,
         initialPrompts,
       }),
-      expect.any(Function),
     );
   });
 
@@ -764,12 +739,12 @@ describe('injectChat', () => {
       releaseSession = resolve;
     });
 
-    const createdSessions: AiSession[] = [];
+    const createdSessions: MockAiSession[] = [];
     const fallback: AiProvider = {
       kind: 'fallback',
       availability: vi.fn(() => availabilityGate),
       createSession: vi.fn(async () => {
-        const session = makeMockSession();
+        const session = createMockAiSession();
         createdSessions.push(session);
         await sessionGate;
         return session;
@@ -796,7 +771,7 @@ describe('injectChat', () => {
     expect(createdSessions).toHaveLength(1);
 
     chat.destroy();
-    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(createdSessions[0].destroyCount).toBe(1);
   });
 
   it('destroys late-resolving session when clear() is called during cold-start creation', async () => {
@@ -805,12 +780,12 @@ describe('injectChat', () => {
       releaseSession = resolve;
     });
 
-    const createdSessions: AiSession[] = [];
+    const createdSessions: MockAiSession[] = [];
     const fallback: AiProvider = {
       kind: 'fallback',
       availability: vi.fn().mockResolvedValue('available'),
       createSession: vi.fn(async () => {
-        const session = makeMockSession();
+        const session = createMockAiSession();
         createdSessions.push(session);
         await sessionGate;
         return session;
@@ -832,22 +807,22 @@ describe('injectChat', () => {
 
     await expect(sendPromise).resolves.toBeNull();
     expect(createdSessions).toHaveLength(1);
-    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(createdSessions[0].destroyCount).toBe(1);
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
   });
 
   it('tracks contextUsage, contextWindow, and contextUtilization across prepare(), sendMessage(), and clear()', async () => {
-    const session = makeMockSession({
+    const session = createMockAiSession({
       contextUsage: 100,
       contextWindow: 1000,
       promptStreaming: async function* () {
         yield 'Hello ';
-        (session as { contextUsage?: number }).contextUsage = 250;
+        session.contextUsage = 250;
         yield 'world';
       },
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -876,15 +851,11 @@ describe('injectChat', () => {
 
   it('supports named multi-provider routing, model forwarding, createSession failover, and clear() re-probing', async () => {
     let primaryStatus: 'available' | 'unavailable' = 'unavailable';
-    const primarySession = makeMockSession({
-      promptStreaming: vi.fn().mockImplementation(async function* () {
-        yield 'Primary chat reply';
-      }),
+    const primarySession = createMockAiSession({
+      streamChunks: ['Primary chat reply'],
     });
-    const backupSession = makeMockSession({
-      promptStreaming: vi.fn().mockImplementation(async function* () {
-        yield 'Backup chat reply';
-      }),
+    const backupSession = createMockAiSession({
+      streamChunks: ['Backup chat reply'],
     });
 
     const primaryProvider: AiProvider = {
