@@ -8,7 +8,13 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
-import type { AiFeature, AiProvider, AnyAiToolDescriptor } from '../models/ai.types';
+import type {
+  AiFeature,
+  AiProvider,
+  AiRegisteredProvider,
+  AiRoutingPolicy,
+  AnyAiToolDescriptor,
+} from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 
 /** DI token for the built-in browser Prompt API provider. */
@@ -16,6 +22,12 @@ export const AI_BUILT_IN_PROVIDER = new InjectionToken<AiProvider>('AI_BUILT_IN_
 
 /** DI token for a user-supplied fallback AI provider (Firefox, Safari, unsupported GPUs). */
 export const AI_FALLBACK_PROVIDER = new InjectionToken<AiProvider>('AI_FALLBACK_PROVIDER');
+
+/** Multi-provider DI token for named AI providers registered via `withProvider()`. */
+export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>('AI_PROVIDERS');
+
+/** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
+export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
 
 /**
  * Configures `@angular-helpers/ai` using functional `with*()` features.
@@ -55,6 +67,44 @@ export function withFallbackProvider(factory: () => AiProvider): AiFeature {
       {
         provide: AI_FALLBACK_PROVIDER,
         useFactory: factory,
+      },
+    ],
+  };
+}
+
+/**
+ * Registers a named `AiProvider` factory in the multi-provider `AI_PROVIDERS` registry.
+ * Multiple `withProvider()` calls can be combined in `provideAi()` and targeted via
+ * `withRoutingPolicy()` or per-handle `{ provider: id }`.
+ */
+export function withProvider(id: string, factory: () => AiProvider): AiFeature {
+  return {
+    kind: 'provider',
+    providers: [
+      {
+        provide: AI_PROVIDERS,
+        multi: true,
+        useFactory: (): AiRegisteredProvider => ({
+          id,
+          provider: factory(),
+        }),
+      },
+    ],
+  };
+}
+
+/**
+ * Configures the default provider routing policy used when resolving AI providers.
+ * Supports `'built-in-first'` (default), `'ready-first'`, `'fallback-first'`,
+ * or an explicit ordered list of provider IDs.
+ */
+export function withRoutingPolicy(policy: AiRoutingPolicy): AiFeature {
+  return {
+    kind: 'routing-policy',
+    providers: [
+      {
+        provide: AI_ROUTING_POLICY,
+        useValue: policy,
       },
     ],
   };
