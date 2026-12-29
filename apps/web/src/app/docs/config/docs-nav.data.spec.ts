@@ -57,23 +57,27 @@ describe('docs-nav.data versioning', () => {
     expect(allLabels).toContain('Realtime Clients');
   });
 
-  it('should return 7 libraries and 82 total items with zero yjs or testing routes for v21', () => {
+  it('should return 8 libraries and 93 total items with zero yjs, testing, or webmcp routes for v21', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
 
-    expect(libraries.length).toBe(7);
+    expect(libraries.length).toBe(8);
+    expect(ids).toContain('ai');
     expect(ids).not.toContain('yjs');
     expect(ids).not.toContain('testing');
-    expect(allItems.length).toBe(82);
+    expect(allItems.length).toBe(93);
     expect(
       allItems.some(
-        (item) => item.route.startsWith('/docs/yjs') || item.route.startsWith('/docs/testing'),
+        (item) =>
+          item.route.startsWith('/docs/yjs') ||
+          item.route.startsWith('/docs/testing') ||
+          item.route === '/docs/ai/expose-signal-as-tool',
       ),
     ).toBe(false);
   });
 
-  it('should preserve all 9 libraries and all nav items for v22', () => {
+  it('should preserve all 10 libraries and all nav items for v22', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v22);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
@@ -81,7 +85,8 @@ describe('docs-nav.data versioning', () => {
       lib.sections.flatMap((section) => section.items),
     ).length;
 
-    expect(libraries.length).toBe(9);
+    expect(libraries.length).toBe(10);
+    expect(ids).toContain('ai');
     expect(ids).toContain('yjs');
     expect(ids).toContain('testing');
     expect(allItems.length).toBe(expectedTotalItems);

@@ -9,6 +9,10 @@ import { AngularVersion, DocsVersionService } from '../../services/docs-version.
 import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PACKAGES } from '../../../core/config/packages.data';
 
+const DOCUMENTED_PACKAGES = PACKAGES.filter((pkg) =>
+  DOCS_NAV_LIBRARIES.some((lib) => lib.id === pkg.name),
+);
+
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
   return {
@@ -64,7 +68,7 @@ describe('DocsLandingComponent', () => {
   it('gives each package card a non-nested copy button backed by injectClipboard()', async () => {
     const el = fixture.nativeElement as HTMLElement;
     const cards = Array.from(el.querySelectorAll('article'));
-    expect(cards.length).toBe(PACKAGES.length);
+    expect(cards.length).toBe(DOCUMENTED_PACKAGES.length);
 
     // Ensure no button is nested inside an anchor tag (WCAG / Axe compliance)
     const nestedButtons = el.querySelectorAll('a button');
@@ -171,7 +175,7 @@ describe('DocsLandingComponent', () => {
     expect(bannerLink).toBeTruthy();
 
     const cards = Array.from(el.querySelectorAll('article'));
-    expect(cards.length).toBe(PACKAGES.length);
+    expect(cards.length).toBe(DOCUMENTED_PACKAGES.length);
     for (const card of cards) {
       const npmLink = card.querySelector<HTMLAnchorElement>(
         'a[href^="https://www.npmjs.com/package/@angular-helpers/"]',
@@ -200,7 +204,7 @@ describe('DocsLandingComponent', () => {
     );
   });
 
-  it('reactively filters to 7 packages and 82 APIs without Yjs CRDT or Testing under Angular v21', () => {
+  it('reactively filters to 8 packages and 93 APIs without Yjs CRDT or Testing under Angular v21', () => {
     const versionService = TestBed.inject(DocsVersionService);
     versionService.setVersion(AngularVersion.v21);
     fixture.detectChanges();
@@ -209,10 +213,10 @@ describe('DocsLandingComponent', () => {
     const explorerLink = el.querySelector(
       '[data-testid="docs-landing-api-explorer-link"]',
     ) as HTMLAnchorElement | null;
-    expect(explorerLink?.textContent).toContain('Explore API Catalog (82 APIs)');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (93 APIs)');
 
     const cards = Array.from(el.querySelectorAll('article'));
-    expect(cards.length).toBe(7);
+    expect(cards.length).toBe(8);
 
     const titles = cards.map((card) => card.querySelector('h3')?.textContent?.trim());
     expect(titles).not.toContain('Yjs CRDT');
@@ -258,7 +262,7 @@ describe('DocsLandingComponent', () => {
   it('renders Explore documentation and Live Demo links matching pkg.demoLink on all 9 package cards', () => {
     const el = fixture.nativeElement as HTMLElement;
     const cards = Array.from(el.querySelectorAll('article'));
-    expect(cards).toHaveLength(PACKAGES.length);
+    expect(cards).toHaveLength(DOCUMENTED_PACKAGES.length);
 
     const demoLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('[data-testid="docs-card-demo-link"]'),
@@ -267,8 +271,8 @@ describe('DocsLandingComponent', () => {
       el.querySelectorAll<HTMLAnchorElement>('[data-testid="docs-card-docs-link"]'),
     );
 
-    expect(demoLinks).toHaveLength(PACKAGES.length);
-    expect(docsLinks).toHaveLength(PACKAGES.length);
+    expect(demoLinks).toHaveLength(DOCUMENTED_PACKAGES.length);
+    expect(docsLinks).toHaveLength(DOCUMENTED_PACKAGES.length);
 
     const expectedByTitle = new Map(PACKAGES.map((pkg) => [pkg.title ?? pkg.name, pkg]));
 

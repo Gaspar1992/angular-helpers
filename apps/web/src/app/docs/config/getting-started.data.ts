@@ -78,27 +78,6 @@ const V22_NEW_API_COUNT = getV22NewApisByLibrary().reduce(
   0,
 );
 
-export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
-  {
-    angular: 'Angular v22',
-    status: 'Recommended',
-    packageSupport: 'All 9 packages (full API surface)',
-    notes: `Includes all ${V22_NEW_API_COUNT} signal, forms, platform, storage, security, and testing APIs added in v22.`,
-  },
-  {
-    angular: 'Angular v21',
-    status: 'Supported (LTS)',
-    packageSupport: 'All 9 packages (v21 API surface)',
-    notes: 'Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs.',
-  },
-  {
-    angular: 'Angular v20',
-    status: 'Peer Compatible',
-    packageSupport: 'Peer range ^20.0.0 || ^21.0.0 || ^22.0.0',
-    notes: 'Verified in CI against Angular 20 LTS; standalone providers and zoneless supported.',
-  },
-];
-
 export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] = [
   {
     id: 'core',
@@ -181,6 +160,16 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     zonelessSafe: true,
   },
   {
+    id: 'ai',
+    label: 'AI Utilities',
+    npmPackage: '@angular-helpers/ai',
+    docsLink: '/docs/ai',
+    angularRange: 'v20–v22',
+    externalPeers: [],
+    ssrSafe: true,
+    zonelessSafe: true,
+  },
+  {
     id: 'testing',
     label: 'Testing Utilities',
     npmPackage: '@angular-helpers/testing',
@@ -199,6 +188,29 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     externalPeers: [{ name: 'typescript', range: '^5.8.0 || ^6.0.0', optional: false }],
     ssrSafe: true,
     zonelessSafe: true,
+  },
+];
+
+const PACKAGE_COUNT = PACKAGE_COMPATIBILITY_MATRIX.length;
+
+export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
+  {
+    angular: 'Angular v22',
+    status: 'Recommended',
+    packageSupport: `All ${PACKAGE_COUNT} packages (full API surface)`,
+    notes: `Includes all ${V22_NEW_API_COUNT} signal, AI/WebMCP, forms, platform, storage, security, and testing APIs added in v22.`,
+  },
+  {
+    angular: 'Angular v21',
+    status: 'Supported (LTS)',
+    packageSupport: `All ${PACKAGE_COUNT} packages (v21 API surface)`,
+    notes: 'Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs.',
+  },
+  {
+    angular: 'Angular v20',
+    status: 'Peer Compatible',
+    packageSupport: 'Peer range ^20.0.0 || ^21.0.0 || ^22.0.0',
+    notes: 'Verified in CI against Angular 20 LTS; standalone providers and zoneless supported.',
   },
 ];
 

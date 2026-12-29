@@ -77,7 +77,7 @@ describe('ApiExplorerComponent', () => {
     vi.useRealTimers();
   });
 
-  it('lists all documented APIs for Angular v22 by default with 9 package filter chips', () => {
+  it('lists all documented APIs for Angular v22 by default with 10 package filter chips', () => {
     setup();
     const el = fixture.nativeElement as HTMLElement;
 
@@ -88,8 +88,44 @@ describe('ApiExplorerComponent', () => {
     );
 
     const pkgGroup = el.querySelector('[aria-label="Filter APIs by package"]');
-    // All Packages + 9 packages = 10 buttons
-    expect(pkgGroup?.querySelectorAll('button').length).toBe(10);
+    // All Packages + 10 packages = 11 buttons
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(11);
+  });
+
+  it('returns @angular-helpers/ai entries for LanguageModel and WebMCP queries and filters by ai chip', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector('[data-testid="api-explorer-search"]') as HTMLInputElement;
+
+    searchInput.value = 'LanguageModel';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const lmEntries = fixture.componentInstance.filteredEntries();
+    expect(
+      lmEntries.some((e) => e.packageId === 'ai' && e.route === '/docs/ai/inject-language-model'),
+    ).toBe(true);
+
+    searchInput.value = 'WebMCP';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const webMcpEntries = fixture.componentInstance.filteredEntries();
+    expect(
+      webMcpEntries.some(
+        (e) => e.packageId === 'ai' && e.route === '/docs/ai/expose-signal-as-tool',
+      ),
+    ).toBe(true);
+
+    const aiChip = el.querySelector('[data-testid="api-pkg-ai"]') as HTMLButtonElement;
+    expect(aiChip).not.toBeNull();
+    aiChip.click();
+    fixture.detectChanges();
+
+    expect(aiChip.getAttribute('aria-pressed')).toBe('true');
+    const filtered = fixture.componentInstance.filteredEntries();
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((e) => e.packageId === 'ai')).toBe(true);
   });
 
   it('hydrates filter state from URL query params (q, pkg, fn, exp, sort) and preserves v param on cards', () => {
@@ -365,7 +401,7 @@ describe('ApiExplorerComponent', () => {
     expect(pkgGroup.classList.contains('sm:flex-wrap')).toBe(true);
 
     const chipButtons = Array.from(pkgGroup.querySelectorAll('button'));
-    expect(chipButtons.length).toBe(10);
+    expect(chipButtons.length).toBe(11);
     expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
 
     const allBtn = el.querySelector('[data-testid="api-pkg-all"]') as HTMLButtonElement;

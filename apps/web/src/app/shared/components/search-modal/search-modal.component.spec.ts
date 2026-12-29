@@ -456,7 +456,7 @@ describe('SearchModalComponent', () => {
     const packageLinks = fixture.nativeElement.querySelectorAll(
       'a[href^="/docs/"]:not([href="/docs/api"])',
     );
-    expect(packageLinks.length).toBe(9);
+    expect(packageLinks.length).toBe(10);
   });
 
   it('filters results by package pills combined with category chips and links to /docs/api in footer', () => {
@@ -503,8 +503,8 @@ describe('SearchModalComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const pkgGroup = el.querySelector('[data-testid="search-package-filters"]');
-    // All Packages + 9 packages = 10 pills
-    expect(pkgGroup?.querySelectorAll('button').length).toBe(10);
+    // All Packages + 10 packages = 11 pills
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(11);
 
     // Filter by storage package
     const storagePill = el.querySelector('[data-testid="search-pkg-storage"]') as HTMLButtonElement;
@@ -593,8 +593,8 @@ describe('SearchModalComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const pkgGroup = el.querySelector('[data-testid="search-package-filters"]');
-    // All Packages + 7 v21 packages = 8 pills
-    expect(pkgGroup?.querySelectorAll('button').length).toBe(8);
+    // All Packages + 8 v21 packages = 9 pills
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(9);
     expect(el.querySelector('[data-testid="search-pkg-yjs"]')).toBeNull();
     expect(el.querySelector('[data-testid="search-pkg-testing"]')).toBeNull();
     expect(comp.selectedPackage()).toBe('all');
@@ -612,7 +612,7 @@ describe('SearchModalComponent', () => {
     const packageLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(packageLinks.length).toBe(7);
+    expect(packageLinks.length).toBe(8);
     expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/yjs'))).toBe(false);
     expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/testing'))).toBe(
       false,
@@ -667,7 +667,7 @@ describe('SearchModalComponent', () => {
     const quickJumpLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(quickJumpLinks.length).toBe(7);
+    expect(quickJumpLinks.length).toBe(8);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.includes('v=21'))).toBe(true);
   });
 
@@ -778,7 +778,7 @@ describe('SearchModalComponent', () => {
     const categoryButtons = Array.from(categoryGroup.querySelectorAll('button'));
     const packageButtons = Array.from(packageGroup.querySelectorAll('button'));
     expect(categoryButtons.length).toBe(6);
-    expect(packageButtons.length).toBe(10);
+    expect(packageButtons.length).toBe(11);
     expect(categoryButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
     expect(packageButtons.every((b) => b.className.includes('shrink-0'))).toBe(true);
   });
@@ -972,7 +972,7 @@ describe('SearchModalComponent', () => {
     const quickJumpLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(quickJumpLinks.length).toBe(7);
+    expect(quickJumpLinks.length).toBe(8);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 });

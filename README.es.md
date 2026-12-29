@@ -29,6 +29,7 @@
 | [`@angular-helpers/worker-http`](libs/worker-http/README.md)                                               | `HttpClient` y `httpResource` de Angular fuera del hilo principal sobre Web Workers                                                  | [Docs](https://gaspar1992.github.io/angular-helpers/docs/worker-http)               | [Demo](https://gaspar1992.github.io/angular-helpers/demo/worker-http)  |
 | [`@angular-helpers/openlayers`](libs/openlayers/README.md)                                                 | Componentes standalone modulares para OpenLayers (`core`, `layers`, `controls`, `interactions`, `overlays`)                          | [Docs](https://gaspar1992.github.io/angular-helpers/docs/openlayers)                | [Demo](https://gaspar1992.github.io/angular-helpers/demo/openlayers)   |
 | [`@angular-helpers/yjs`](libs/yjs/README.md)                                                               | Signals reactivos para CRDTs de Yjs, `YjsDocService` multi-documento, sincronización WebSocket e IndexedDB                           | [Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)                       | [Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)          |
+| [`@angular-helpers/ai`](libs/ai/README.md)                                                                 | Prompt API nativo (`injectLanguageModel`), fallbacks conectables, `AiToolRegistry` y puente `/webmcp` para Angular 22                | [Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)                        | —                                                                      |
 | [`@angular-helpers/testing`](libs/testing/README.md)                                                       | `render()` zoneless con `ComponentOutputs<T>` tipados, `getByRole`, `getByText`, `rerender()`                                        | [Docs](https://gaspar1992.github.io/angular-helpers/docs/testing)                   | [Demo](https://gaspar1992.github.io/angular-helpers/demo/testing)      |
 | [`@angular-helpers/schematics`](libs/schematics/README.md)                                                 | Schematics de Angular CLI (`ng-add`, `api-service`, `signal-store`)                                                                  | [Docs](https://gaspar1992.github.io/angular-helpers/docs/schematics)                | [Demo](https://gaspar1992.github.io/angular-helpers/demo/schematics)   |
 
@@ -57,7 +58,7 @@ Para un tree-shaking óptimo, `@angular-helpers/browser-web-apis` y `@angular-he
 
 ## Inicio rápido (Angular 20–22)
 
-Cada uno de los 9 paquetes publicados incluye su propio schematic `ng-add` para Angular CLI:
+Cada uno de los 10 paquetes publicados incluye su propio schematic `ng-add` para Angular CLI:
 
 ```bash
 ng add @angular-helpers/browser-web-apis
@@ -66,6 +67,7 @@ ng add @angular-helpers/storage
 ng add @angular-helpers/worker-http
 ng add @angular-helpers/openlayers
 ng add @angular-helpers/yjs
+ng add @angular-helpers/ai
 ng add @angular-helpers/core
 ng add @angular-helpers/testing
 ng add @angular-helpers/schematics
@@ -91,7 +93,7 @@ export const appConfig: ApplicationConfig = {
 
 ## Compatibilidad de versiones de Angular
 
-Los 9 paquetes publicables `@angular-helpers/*` declaran peer dependencies de `@angular/*` / `@angular-devkit/*` con rango `^20.0.0 || ^21.0.0 || ^22.0.0`, alineándose con la política activa y LTS de Angular (Angular 19 y anteriores están fuera de la ventana LTS y no tienen soporte).
+Los 10 paquetes publicables `@angular-helpers/*` declaran peer dependencies de `@angular/*` / `@angular-devkit/*` con rango `^20.0.0 || ^21.0.0 || ^22.0.0`, alineándose con la política activa y LTS de Angular (Angular 19 y anteriores están fuera de la ventana LTS y no tienen soporte).
 
 | Paquete / Punto de entrada               | Angular 20 (LTS) | Angular 21 (LTS) | Angular 22 (Activa) | Notas                                                                                        |
 | :--------------------------------------- | :--------------: | :--------------: | :-----------------: | :------------------------------------------------------------------------------------------- |
@@ -107,6 +109,8 @@ Los 9 paquetes publicables `@angular-helpers/*` declaran peer dependencies de `@
 | `@angular-helpers/worker-http`           |       ✅\*       |       ✅\*       |         ✅          | \*`WorkerHttpClient.query()` requiere Angular 22 (`HttpClient.query`); lanza error en 20/21  |
 | `@angular-helpers/openlayers`            |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
 | `@angular-helpers/yjs`                   |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
+| `@angular-helpers/ai`                    |        ✅        |        ✅        |         ✅          | Prompt API (`injectLanguageModel`), fallbacks conectables y `AiToolRegistry`                 |
+| `@angular-helpers/ai/webmcp`             |        ❌        |        ❌        |         ✅          | Punto de entrada secundario opcional; requiere el runtime experimental WebMCP de Angular 22  |
 | `@angular-helpers/testing`               |        ✅        |        ✅        |         ✅          | Soporte completo                                                                             |
 | `@angular-helpers/schematics`            |        ✅        |        ✅        |         ✅          | Angular CLI 20+ (`@angular-devkit/core` y `@angular-devkit/schematics` `20–22`)              |
 
@@ -121,7 +125,7 @@ angular-helpers/
 ├── apps/
 │   ├── web/            # Documentación, demos interactivas y blog técnico (Angular 22 SSR/SSG)
 │   └── web-e2e/        # Pruebas E2E smoke y visuales con Playwright
-├── libs/               # 9 librerías modulares de Angular
+├── libs/               # 10 librerías modulares de Angular
 ├── docs/               # Arquitectura interna, guías y banco de contenido bilingüe (docs/README.md)
 └── scripts/            # Scripts de build, validación de paquetes (publint + attw) y publicación
 ```

@@ -87,6 +87,7 @@ const DOC_PACKAGES = [
   'storage',
   'openlayers',
   'yjs',
+  'ai',
   'testing',
   'schematics',
 ];
@@ -180,6 +181,7 @@ const DEMO_ROUTE_PACKAGE_PREFIXES = [
   ['/demo/openlayers', 'openlayers'],
   ['/demo/storage', 'storage'],
   ['/demo/yjs', 'yjs'],
+  ['/demo/ai', 'ai'],
   ['/demo/core', 'core'],
   ['/demo/testing', 'testing'],
   ['/demo/schematics', 'schematics'],

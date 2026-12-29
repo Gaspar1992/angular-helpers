@@ -57,6 +57,7 @@ const WORKER_HTTP_PKG = requirePackage('worker-http');
 const OPENLAYERS_PKG = requirePackage('openlayers');
 const STORAGE_PKG = requirePackage('storage');
 const YJS_PKG = requirePackage('yjs');
+const AI_PKG = requirePackage('ai');
 const CORE_PKG = requirePackage('core');
 const TESTING_PKG = requirePackage('testing');
 const SCHEMATICS_PKG = requirePackage('schematics');
@@ -69,10 +70,10 @@ export const DEMO_HOME_METADATA: DemoRouteMetadata = {
   path: '/demo',
   title: 'Interactive Demos',
   description:
-    'Live interactive Angular demos for Browser Web APIs, Security, Worker HTTP, OpenLayers, Reactive Storage, Yjs CRDT, Core, Testing, and Schematics.',
+    'Live interactive Angular demos for Browser Web APIs, Security, Worker HTTP, OpenLayers, Reactive Storage, Yjs CRDT, On-Device AI, Core, Testing, and Schematics.',
   image: DEFAULT_DEMO_OG_IMAGE,
   keywords:
-    'Angular, demos, Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, Core, Testing, Schematics, Signals',
+    'Angular, demos, Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, AI, Prompt API, Core, Testing, Schematics, Signals',
 };
 
 export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
@@ -177,6 +178,16 @@ export const PUBLIC_DEMO_SECTIONS: readonly DemoSection[] = [
     packageName: YJS_PKG.npmPackage,
     npmPackage: YJS_PKG.npmPackage,
     docsLink: YJS_PKG.docsLink,
+  },
+  {
+    path: '/demo/ai',
+    title: 'On-Device AI & Streaming Signals',
+    description:
+      'Signal-first streaming chat, progressive structured JSON, and W3C Prompt API detection with graceful fallback.',
+    icon: '✦',
+    packageName: AI_PKG.npmPackage,
+    npmPackage: AI_PKG.npmPackage,
+    docsLink: AI_PKG.docsLink,
   },
   {
     path: '/demo/core',

@@ -52,6 +52,11 @@ const PACKAGE_METADATA = {
     summary:
       'Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with dedicated /awareness, /indexeddb, and /websocket entry points.',
   },
+  ai: {
+    title: 'AI',
+    summary:
+      'Unified browser-native AI utilities for Angular 20–22: Chrome Prompt API (window.LanguageModel), pluggable fallback providers, shared DI tool registry (AiToolRegistry, defineAiTool), and Angular 22 WebMCP tool bridging (@angular-helpers/ai/webmcp).',
+  },
   schematics: {
     title: 'Schematics',
     summary:

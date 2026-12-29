@@ -13,8 +13,10 @@ const PACKAGE_SPOTLIGHT_SLUGS = new Set([
   'storage',
   'openlayers',
   'yjs',
+  'ai',
   'testing',
   'schematics',
+  'ai',
 ]);
 
 const FEATURE_SPOTLIGHT_SLUGS = new Set([
@@ -67,7 +69,7 @@ export function getSpotlightImageBySlug(
 /**
  * Resolves a package slug or scoped npm name (`@angular-helpers/<pkg>`) to its
  * pre-generated spotlight Open Graph image metadata (`2400x1350`).
- * Returns `null` when the identifier does not map to one of the 9 packages so
+ * Returns `null` when the identifier does not map to one of the 10 packages so
  * callers fall back to the default `/og-card.png` (`1200x627`).
  */
 export function getPackageSpotlightImage(

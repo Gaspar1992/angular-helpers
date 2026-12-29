@@ -659,6 +659,51 @@ const SCHEMATICS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'signal-store': loadSchematicsRunnerWidget('signal-store'),
 };
 
+const loadAiStreamingChatWidget: DemoLoader = async () => {
+  const [{ AiStreamingChatWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-streaming-chat-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiStreamingChatWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiStructuredJsonWidget: DemoLoader = async () => {
+  const [{ AiStructuredJsonWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-structured-json-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiStructuredJsonWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiDiagnosticsWidget: DemoLoader = async () => {
+  const [{ AiDiagnosticsWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-diagnostics-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiDiagnosticsWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'inject-chat': loadAiStreamingChatWidget,
+  'inject-structured-object': loadAiStructuredJsonWidget,
+  'inject-language-model': loadAiDiagnosticsWidget,
+  'provide-ai': loadAiDiagnosticsWidget,
+  'with-built-in-prompt': loadAiDiagnosticsWidget,
+  'with-fallback-provider': loadAiDiagnosticsWidget,
+  'create-built-in-prompt-provider': loadAiDiagnosticsWidget,
+  'normalize-ai-availability': loadAiDiagnosticsWidget,
+  'inject-web-mcp-support': loadAiDiagnosticsWidget,
+};
+
 const SECTION_DEMO_LOADER_MAPS: Readonly<
   Record<DocsDemoSection, Partial<Readonly<Record<string, DemoLoader>>>>
 > = {
@@ -668,6 +713,7 @@ const SECTION_DEMO_LOADER_MAPS: Readonly<
   storage: STORAGE_DEMO_LOADERS,
   openlayers: OPENLAYERS_DEMO_LOADERS,
   yjs: YJS_DEMO_LOADERS,
+  ai: AI_DEMO_LOADERS,
   core: CORE_DEMO_LOADERS,
   testing: TESTING_DEMO_LOADERS,
   schematics: SCHEMATICS_DEMO_LOADERS,

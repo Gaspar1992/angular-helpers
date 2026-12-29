@@ -32,19 +32,19 @@ describe('DOCS_ROUTES and docsDetailTitleResolver', () => {
     });
   });
 
-  it('wires docsDetailTitleResolver on all 9 parameterized detail routes while keeping overview titles static', () => {
+  it('wires docsDetailTitleResolver on all 10 parameterized detail routes while keeping overview titles static', () => {
     const children = DOCS_ROUTES[0]?.children ?? [];
     const detailRoutes = children.filter((route) => route.path?.includes('/:'));
     const overviewRoutes = children.filter(
       (route) => route.path !== undefined && route.path !== '**' && !route.path.includes('/:'),
     );
 
-    expect(detailRoutes).toHaveLength(9);
+    expect(detailRoutes).toHaveLength(10);
     for (const route of detailRoutes) {
       expect(route.title).toBe(docsDetailTitleResolver);
     }
 
-    expect(overviewRoutes.length).toBe(12);
+    expect(overviewRoutes.length).toBe(13);
     expect(overviewRoutes.some((route) => route.path === 'getting-started')).toBe(true);
     expect(overviewRoutes.some((route) => route.path === 'api')).toBe(true);
     for (const route of overviewRoutes) {

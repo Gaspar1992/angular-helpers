@@ -7,7 +7,8 @@ export type DocsDemoSection =
   | 'storage'
   | 'yjs'
   | 'testing'
-  | 'schematics';
+  | 'schematics'
+  | 'ai';
 
 export interface DocsDemoRouteMeta {
   readonly demoRoute: string;
@@ -145,6 +146,18 @@ const TESTING_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
 
 const SCHEMATICS_DEMO_TABS = new Set(['ng-add', 'api-service', 'signal-store']);
 
+const AI_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
+  'inject-chat': 'ai-streaming-chat',
+  'inject-structured-object': 'ai-structured-object',
+  'inject-language-model': 'ai-language-model',
+  'provide-ai': 'ai-language-model',
+  'with-built-in-prompt': 'ai-language-model',
+  'with-fallback-provider': 'ai-language-model',
+  'create-built-in-prompt-provider': 'ai-language-model',
+  'normalize-ai-availability': 'ai-language-model',
+  'inject-web-mcp-support': 'ai-language-model',
+};
+
 export function resolveDemoRouteMeta(
   section: DocsDemoSection,
   serviceId: string,
@@ -186,5 +199,9 @@ export function resolveDemoRouteMeta(
           ? `schematics-${serviceId}`
           : 'schematics-ng-add',
       };
+    case 'ai': {
+      const anchorId = AI_DEMO_ANCHORS[serviceId];
+      return anchorId ? { demoRoute: '/demo/ai', anchorId } : null;
+    }
   }
 }

@@ -22,6 +22,7 @@ const TEST_ROUTES = [
       { path: 'openlayers', component: DummyDemoComponent },
       { path: 'storage', component: DummyDemoComponent },
       { path: 'yjs', component: DummyDemoComponent },
+      { path: 'ai', component: DummyDemoComponent },
       { path: 'core', component: DummyDemoComponent },
       { path: 'testing', component: DummyDemoComponent },
       { path: 'schematics', component: DummyDemoComponent },
@@ -206,7 +207,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const desktopItems = demoHeader.querySelectorAll(
       'nav[aria-label="Demo sections"] .demo-nav-item',
     );
-    expect(desktopItems.length).toBe(8);
+    expect(desktopItems.length).toBe(9);
 
     const docsLink = demoHeader.querySelector(
       '[data-testid="demo-contextual-docs"]',
@@ -407,6 +408,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       '/demo/openlayers',
       '/demo/storage',
       '/demo/yjs',
+      '/demo/ai',
       '/demo/core',
       '/demo/testing',
       '/demo/schematics',
