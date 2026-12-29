@@ -31,7 +31,7 @@ export const appConfig: ApplicationConfig = {
         anchorScrolling: 'enabled',
       }),
       withRouterResources(),
-      withViewTransitions(),
+      withViewTransitions({ skipInitialTransition: true }),
     ),
     provideHttpClient(),
     provideClientHydration(withEventReplay()),

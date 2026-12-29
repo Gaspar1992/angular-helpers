@@ -7,7 +7,7 @@
  * This script validates that documentation matches the actual library state:
  * - Service counts match exported services
  * - Inject function counts match exports
- * - Bi-directional nav-to-data parity across all 9 workspace libraries
+ * - Bi-directional nav-to-data parity across all workspace libraries
  * - Public runtime export coverage across all primary & secondary entry points
  * - Inject function consistency, experimental flags, and overview categories
  */
@@ -48,6 +48,10 @@ import {
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import {
+  checkLibraryExportCoverage,
+  type LibraryDocsRegistration,
+} from './lib/docs-consistency-coverage.ts';
 import {
   API_EXPLORER_META_OUTPUT_PATH,
   API_EXPLORER_META_REL_PATH,
@@ -117,6 +121,13 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
     docs: SCHEMATICS_SERVICES,
   },
 };
+
+/**
+ * Optional allowlist of private or intentionally undocumented workspace libraries under `libs/`.
+ * Defaults to empty so any new library discovered via `ng-package.json` fails CI unless
+ * registered in `DOCS_BY_LIBRARY` or explicitly opted out here.
+ */
+const UNDOCUMENTED_LIBRARIES: ReadonlySet<string> = new Set();
 
 /**
  * Explicit allowlist of internal tokens, low-level plumbing helpers, companion provider
@@ -691,48 +702,50 @@ const program = ts.createProgram(
 );
 const checker = program.getTypeChecker();
 
-const corpusByPkg = new Map<string, string>();
+const docsCoverageRegistry: Record<string, LibraryDocsRegistration> = {};
 for (const [pkg, dataset] of Object.entries(DOCS_BY_LIBRARY)) {
-  corpusByPkg.set(pkg, collectDocumentedCorpus(dataset.docs));
+  docsCoverageRegistry[pkg] = {
+    file: dataset.file,
+    corpus: collectDocumentedCorpus(dataset.docs),
+  };
 }
 
-let checkedRuntimeExports = 0;
-for (const ep of entryPoints) {
-  const dataset = DOCS_BY_LIBRARY[ep.pkg];
-  if (!dataset) continue;
-
-  const sf = program.getSourceFile(ep.file);
-  if (!sf) {
-    assert(false, `Could not load entry point source file: ${ep.file}`, ep.file);
-    continue;
-  }
-
-  const modSym = checker.getSymbolAtLocation(sf);
-  if (!modSym) continue;
-
-  const corpus = corpusByPkg.get(ep.pkg) ?? '';
-  for (const exp of checker.getExportsOfModule(modSym)) {
-    if (!isRuntimeSymbol(checker, exp)) continue;
-
-    const symbolName = exp.getName();
-    if (isExcludedInternalOrFixture(ep.entryPoint, symbolName)) {
-      continue;
+const exportCoverage = checkLibraryExportCoverage({
+  entryPoints,
+  docsByLibrary: docsCoverageRegistry,
+  undocumentedLibraries: UNDOCUMENTED_LIBRARIES,
+  getEntryPointExports: (ep) => {
+    const sf = program.getSourceFile(ep.file);
+    if (!sf) {
+      return null;
     }
 
-    checkedRuntimeExports++;
-    const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const symbolPattern = new RegExp(`\\b${escaped}\\b`);
-    assert(
-      symbolPattern.test(corpus),
-      `Public runtime export "${symbolName}" from "@angular-helpers/${ep.entryPoint}" is not documented in ${dataset.file}`,
-      dataset.file,
-    );
-  }
+    const modSym = checker.getSymbolAtLocation(sf);
+    if (!modSym) {
+      return [];
+    }
+
+    return checker
+      .getExportsOfModule(modSym)
+      .filter((exp) => isRuntimeSymbol(checker, exp))
+      .map((exp) => exp.getName());
+  },
+  isExcludedSymbol: isExcludedInternalOrFixture,
+});
+
+for (const issue of exportCoverage.issues) {
+  assert(false, issue.message, issue.file);
 }
 
 console.log(
-  `✅ Verified ${checkedRuntimeExports} public runtime exports across ${entryPoints.length} entry points\n`,
+  `✅ Verified ${exportCoverage.checkedRuntimeExports} public runtime exports across ${exportCoverage.verifiedEntryPoints} entry points`,
 );
+if (exportCoverage.skippedAllowlistedEntryPoints > 0) {
+  console.log(
+    `⏭️  Skipped ${exportCoverage.skippedAllowlistedEntryPoints} allowlisted entry points (${exportCoverage.skippedAllowlistedLibraries.join(', ')})`,
+  );
+}
+console.log();
 
 // 7. Check blog post frontmatter tags and package CTA resolution
 console.log('📝 Checking blog post frontmatter and package CTAs...');

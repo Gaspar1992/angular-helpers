@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, viewChild } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
+import { CoreComponentResourceWidgetComponent } from './widgets/core-component-resource-widget.component';
 import { CorePlatformWidgetComponent } from './widgets/core-platform-widget.component';
 import { CoreSignalsWidgetComponent } from './widgets/core-signals-widget.component';
 import { CoreWorkerPoolWidgetComponent } from './widgets/core-worker-pool-widget.component';
@@ -10,6 +11,7 @@ import { CoreWorkerPoolWidgetComponent } from './widgets/core-worker-pool-widget
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DemoHeroComponent,
+    CoreComponentResourceWidgetComponent,
     CoreSignalsWidgetComponent,
     CorePlatformWidgetComponent,
     CoreWorkerPoolWidgetComponent,
@@ -20,14 +22,16 @@ import { CoreWorkerPoolWidgetComponent } from './widgets/core-worker-pool-widget
         icon="⚡"
         eyebrow="@angular-helpers/core"
         title="Core Foundation Playground"
-        subtitle="Experiment with pure signal operators, SSR-safe platform detection tokens, and WorkerPool concurrency."
+        subtitle="Experiment with pure signal operators, dynamic componentResource loading, SSR-safe platform detection tokens, and WorkerPool concurrency."
         [tags]="[
-          { label: 'debouncedSignal()', tone: 'primary' },
-          { label: 'previousSignal()', tone: 'secondary' },
+          { label: 'componentResource()', tone: 'primary' },
+          { label: 'debouncedSignal()', tone: 'secondary' },
           { label: 'injectPlatform()', tone: 'accent' },
           { label: 'WorkerPool', tone: 'info' },
         ]"
       />
+
+      <app-core-component-resource-widget />
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <app-core-signals-widget />

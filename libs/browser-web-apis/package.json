@@ -61,7 +61,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs browser-web-apis",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/browser-web-apis",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "peerDependencies": {
     "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",

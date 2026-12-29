@@ -29,7 +29,7 @@
     "verify:workers": "node scripts/verify-workers.mjs",
     "verify:css": "node scripts/verify-css-bundle.mjs",
     "verify:snippets": "tsx scripts/verify-snippets.ts",
-    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/publish-packages.test.mjs",
+    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/publish-packages.test.mjs scripts/verify-docs-consistency.test.mjs",
     "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",

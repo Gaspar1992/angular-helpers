@@ -48,7 +48,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs testing",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/testing",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "dependencies": {
     "@angular-helpers/core": "workspace:*",

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import eslintConfig from '../eslint.config.js';
 import {
   assertWorkspacePackageParity,
   discoverWorkspacePackages,
@@ -55,6 +56,92 @@ function writeReleaseWorkflow(rootDir, options) {
     '',
   ].join('\n');
   fs.writeFileSync(workflowPath, content, 'utf8');
+}
+
+function writeProjectConfig(rootDir, slug, projectConfig) {
+  const projectPath = path.join(rootDir, 'libs', slug, 'project.json');
+  fs.mkdirSync(path.dirname(projectPath), { recursive: true });
+  fs.writeFileSync(projectPath, JSON.stringify(projectConfig, null, 2), 'utf8');
+}
+
+function getModuleBoundaryRuleOptions(config, filesMatcher) {
+  const block = config.find(
+    (entry) =>
+      Array.isArray(entry?.files) &&
+      filesMatcher(entry.files) &&
+      Array.isArray(entry?.rules?.['@nx/enforce-module-boundaries']),
+  );
+  assert.ok(block, 'Expected @nx/enforce-module-boundaries rule block in eslint.config.js');
+  const [, options] = block.rules['@nx/enforce-module-boundaries'];
+  return options;
+}
+
+function assertEslintScopeParity(rootDir, config) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  const baseOptions = getModuleBoundaryRuleOptions(config, (files) => files.includes('**/*.ts'));
+  const schematicsOptions = getModuleBoundaryRuleOptions(config, (files) =>
+    files.includes('libs/*/schematics/**/*.ts'),
+  );
+
+  assert.equal(
+    baseOptions?.enforceBuildableLibDependency,
+    true,
+    'Expected base @nx/enforce-module-boundaries rule to set enforceBuildableLibDependency: true',
+  );
+  assert.ok(
+    Array.isArray(baseOptions?.depConstraints),
+    'Expected base @nx/enforce-module-boundaries rule to define depConstraints',
+  );
+
+  const configuredSourceTags = new Set(
+    baseOptions.depConstraints
+      .map((constraint) => constraint?.sourceTag)
+      .filter((tag) => typeof tag === 'string'),
+  );
+
+  const missingScopes = [];
+  for (const pkg of discovered.all) {
+    const projectJsonPath = path.join(rootDir, 'libs', pkg.slug, 'project.json');
+    assert.ok(
+      fs.existsSync(projectJsonPath),
+      `Expected libs/${pkg.slug}/project.json to exist for ${pkg.name}`,
+    );
+    const projectJson = JSON.parse(fs.readFileSync(projectJsonPath, 'utf8'));
+    const scopeTags = Array.isArray(projectJson.tags)
+      ? projectJson.tags.filter((tag) => typeof tag === 'string' && tag.startsWith('scope:'))
+      : [];
+    assert.ok(
+      scopeTags.length > 0,
+      `Expected libs/${pkg.slug}/project.json to declare at least one scope:* tag`,
+    );
+
+    for (const scopeTag of scopeTags) {
+      if (!configuredSourceTags.has(scopeTag)) {
+        missingScopes.push(`${scopeTag} (from libs/${pkg.slug}/project.json)`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    missingScopes,
+    [],
+    `eslint.config.js @nx/enforce-module-boundaries depConstraints is missing library scope(s): ${missingScopes.join(', ')}. Add a depConstraints entry for each scope in eslint.config.js.`,
+  );
+
+  assert.equal(
+    schematicsOptions?.enforceBuildableLibDependency,
+    true,
+    'Expected libs/*/schematics/**/*.ts @nx/enforce-module-boundaries override to preserve enforceBuildableLibDependency: true',
+  );
+  assert.deepEqual(
+    schematicsOptions?.depConstraints,
+    baseOptions.depConstraints,
+    'Expected libs/*/schematics/**/*.ts @nx/enforce-module-boundaries override to preserve base depConstraints',
+  );
+  assert.ok(
+    Array.isArray(schematicsOptions?.allow) && schematicsOptions.allow.length > 0,
+    'Expected libs/*/schematics/**/*.ts @nx/enforce-module-boundaries override to preserve schematics allow list',
+  );
 }
 
 afterEach(() => {
@@ -125,6 +212,44 @@ describe('workspace package discovery and CI parity', () => {
         `Expected schematics-compat spec to include ${pkgName}`,
       );
     }
+  });
+
+  it('keeps eslint.config.js @nx/enforce-module-boundaries scopes and schematics override in parity with libs/*/project.json', () => {
+    assert.doesNotThrow(() => {
+      assertEslintScopeParity(REPO_ROOT, eslintConfig);
+    });
+
+    const baseOptions = getModuleBoundaryRuleOptions(eslintConfig, (files) =>
+      files.includes('**/*.ts'),
+    );
+    const aiConstraint = baseOptions.depConstraints.find(
+      (constraint) => constraint.sourceTag === 'scope:ai',
+    );
+    assert.deepEqual(aiConstraint, {
+      sourceTag: 'scope:ai',
+      onlyDependOnLibsWithTags: ['scope:ai'],
+    });
+  });
+
+  it('reports missing scope:<name> tags clearly when eslint.config.js omits a library scope', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'core', { name: '@angular-helpers/core' });
+    writeProjectConfig(workspaceDir, 'core', { tags: ['type:lib', 'scope:core'] });
+    writeManifest(workspaceDir, 'unconfigured-lib', {
+      name: '@angular-helpers/unconfigured-lib',
+    });
+    writeProjectConfig(workspaceDir, 'unconfigured-lib', {
+      tags: ['type:lib', 'scope:unconfigured-lib'],
+    });
+
+    assert.throws(
+      () => assertEslintScopeParity(workspaceDir, eslintConfig),
+      (error) => {
+        assert.match(error.message, /scope:unconfigured-lib/);
+        assert.match(error.message, /eslint\.config\.js/);
+        return true;
+      },
+    );
   });
 
   it('automatically discovers new non-private libs and ignores private or non-scoped libs', () => {
