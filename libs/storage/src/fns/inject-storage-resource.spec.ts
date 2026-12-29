@@ -479,5 +479,199 @@ describe('injectStorageResource', () => {
         warnSpy.mockRestore();
       }
     });
+
+    it('should clear stale writeError on valid reload, valid key switch, and empty key switch', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      let badPayload: unknown = { legacy: true };
+      mockTransport.read = vi.fn().mockImplementation(async (k: string) => {
+        if (k === 'bad-key') return badPayload;
+        if (k === 'good-key') {
+          return { __ah_storage_envelope__: 1, v: 2, data: { count: 9 } };
+        }
+        return undefined;
+      });
+
+      try {
+        const keySig = signal('bad-key');
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource(
+            keySig,
+            { count: 0 },
+            {
+              version: 2,
+              migrate: () => {
+                throw new Error('migration exploded');
+              },
+            },
+          );
+
+          await vi.waitFor(() => {
+            expect(res.writeError()?.name).toBe('StorageMigrationError');
+          });
+
+          // Switch to valid key -> clears writeError
+          keySig.set('good-key');
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toEqual({ count: 9 });
+          });
+          expect(res.writeError()).toBeNull();
+
+          // Switch back to failing key -> sets writeError again
+          keySig.set('bad-key');
+          await vi.waitFor(() => {
+            expect(res.writeError()?.name).toBe('StorageMigrationError');
+          });
+
+          // Switch to empty key -> clears writeError
+          keySig.set('empty-key');
+          await vi.waitFor(() => {
+            expect(res.writeError()).toBeNull();
+          });
+          expect(res.resource.value()).toEqual({ count: 0 });
+
+          // Switch back to failing key, then fix stored payload and reload -> clears writeError
+          keySig.set('bad-key');
+          await vi.waitFor(() => {
+            expect(res.writeError()?.name).toBe('StorageMigrationError');
+          });
+
+          badPayload = { __ah_storage_envelope__: 1, v: 2, data: { count: 12 } };
+          res.resource.reload();
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toEqual({ count: 12 });
+          });
+          expect(res.writeError()).toBeNull();
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should not let an aborted read from a previous key overwrite writeError for the active key', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      let resolveSlowRead!: (val: unknown) => void;
+      mockTransport.read = vi.fn().mockImplementation((k: string) => {
+        if (k === 'slow-bad') {
+          return new Promise((resolve) => {
+            resolveSlowRead = resolve;
+          });
+        }
+        return Promise.resolve({
+          __ah_storage_envelope__: 1,
+          v: 2,
+          data: { count: 5 },
+        });
+      });
+
+      try {
+        const keySig = signal('slow-bad');
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource(
+            keySig,
+            { count: 0 },
+            {
+              version: 2,
+              migrate: () => {
+                throw new Error('stale migration failure');
+              },
+            },
+          );
+
+          await new Promise((r) => setTimeout(r, 10));
+          keySig.set('fast-good');
+
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toEqual({ count: 5 });
+          });
+          expect(res.writeError()).toBeNull();
+
+          resolveSlowRead({ legacy: true });
+          await new Promise((r) => setTimeout(r, 15));
+
+          expect(res.resource.value()).toEqual({ count: 5 });
+          expect(res.writeError()).toBeNull();
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should catch and warn on expiry delete, drift repair, and migration writeback rejections without failing resource load', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(20_000);
+      const storageErr = new Error('Storage write/delete blocked');
+
+      try {
+        // 1. Expired key delete rejection
+        mockTransport.read = vi.fn().mockResolvedValue({
+          __ah_storage_envelope__: 1,
+          v: 0,
+          data: 'expired-val',
+          expiresAt: 10_000,
+        });
+        mockTransport.delete = vi.fn().mockRejectedValue(storageErr);
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource('expired-del-fail', 'default-val', { ttl: 5_000 });
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toBe('default-val');
+          });
+          expect(res.resource.error()).toBeUndefined();
+          expect(res.writeError()).toBeNull();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('expired-del-fail'),
+            storageErr,
+          );
+        });
+
+        // 2. Drift repair write rejection
+        warnSpy.mockClear();
+        mockTransport.read = vi.fn().mockResolvedValue('corrupted');
+        mockTransport.write = vi.fn().mockRejectedValue(storageErr);
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource('drift-write-fail', 'default-val', {
+            validator: (v): v is string => v === 'valid-only',
+          });
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toBe('default-val');
+          });
+          expect(res.resource.error()).toBeUndefined();
+          expect(res.writeError()).toBeNull();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('drift-write-fail'),
+            storageErr,
+          );
+        });
+
+        // 3. Migration writeback rejection
+        warnSpy.mockClear();
+        mockTransport.read = vi.fn().mockResolvedValue({ legacyName: 'Grace' });
+        mockTransport.write = vi.fn().mockRejectedValue(storageErr);
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = injectStorageResource(
+            'mig-write-fail',
+            { name: 'guest' },
+            {
+              version: 2,
+              migrate: (raw) => ({ name: (raw as { legacyName: string }).legacyName }),
+            },
+          );
+          await vi.waitFor(() => {
+            expect(res.resource.value()).toEqual({ name: 'Grace' });
+          });
+          expect(res.resource.error()).toBeUndefined();
+          expect(res.writeError()).toBeNull();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('mig-write-fail'),
+            storageErr,
+          );
+        });
+      } finally {
+        nowSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
   });
 });

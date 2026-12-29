@@ -1480,5 +1480,239 @@ describe('storageResource', () => {
         expect(mockTransport.write).not.toHaveBeenCalled();
       });
     });
+
+    it('should clear codecError when options.loader recovers after a migration error in cache-first and stale-while-revalidate', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      mockTransport.read = vi.fn().mockResolvedValue({ old: 1 });
+
+      try {
+        for (const strategy of ['cache-first', 'stale-while-revalidate'] as const) {
+          const loader = vi.fn().mockResolvedValue({ next: 42 });
+          await TestBed.runInInjectionContext(async () => {
+            const res = storageResource<{ next: number }>({
+              key: `sr-mig-recover-${strategy}`,
+              defaultValue: { next: 0 },
+              strategy,
+              loader,
+              storageOptions: {
+                version: 3,
+              },
+            });
+
+            await vi.waitFor(() => {
+              expect(res.value()).toEqual({ next: 42 });
+            });
+            expect(res.status()).toBe('resolved');
+            expect(res.error()).toBeNull();
+            expect(loader).toHaveBeenCalledTimes(1);
+          });
+        }
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should keep surfacing an error when options.loader fails after a migration error', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      mockTransport.read = vi.fn().mockResolvedValue({ old: 1 });
+
+      try {
+        for (const strategy of ['cache-first', 'stale-while-revalidate'] as const) {
+          await TestBed.runInInjectionContext(async () => {
+            const res = storageResource<{ next: number }>({
+              key: `sr-mig-loader-fail-${strategy}`,
+              defaultValue: { next: 0 },
+              strategy,
+              loader: vi.fn().mockRejectedValue(new Error('Remote failed')),
+              storageOptions: {
+                version: 3,
+              },
+            });
+
+            await vi.waitFor(() => {
+              expect(res.status()).toBe('error');
+            });
+            expect(res.error()).not.toBeNull();
+          });
+        }
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should clear stale codecError when switching params to a TransferState-hydrated or network-first key', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+
+      try {
+        // 1. Switch from migration-failed key to TransferState-hydrated key
+        const transferState = TestBed.inject(TransferState);
+        transferState.set(makeStateKey<{ next: number }>('storage-resource:ts-good'), { next: 99 });
+        mockTransport.read = vi.fn().mockImplementation(async (k: string) => {
+          if (k === 'ts-bad') return { old: 1 };
+          return undefined;
+        });
+
+        const tsKey = signal('ts-bad');
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<{ next: number }, string>({
+            params: () => tsKey(),
+            key: (k) => k,
+            defaultValue: { next: 0 },
+            transferState: true,
+            storageOptions: { version: 3 },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.error()?.name).toBe('StorageMigrationError');
+          });
+
+          tsKey.set('ts-good');
+          await vi.waitFor(() => {
+            expect(res.value()).toEqual({ next: 99 });
+          });
+          expect(res.error()).toBeNull();
+        });
+
+        // 2. Switch from network-first failure with migration error to successful network-first key
+        const nfKey = signal('nf-bad');
+        mockTransport.read = vi.fn().mockResolvedValue({ old: 1 });
+        const nfLoader = vi.fn().mockImplementation(async ({ request }: { request: string }) => {
+          if (request === 'nf-bad') {
+            throw new Error('Network down');
+          }
+          return { next: 7 };
+        });
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<{ next: number }, string>({
+            params: () => nfKey(),
+            key: (k) => k,
+            defaultValue: { next: 0 },
+            strategy: 'network-first',
+            loader: nfLoader,
+            storageOptions: { version: 3 },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.status()).toBe('error');
+          });
+          expect(res.error()).not.toBeNull();
+
+          nfKey.set('nf-good');
+          await vi.waitFor(() => {
+            expect(res.value()).toEqual({ next: 7 });
+          });
+          expect(res.status()).toBe('resolved');
+          expect(res.error()).toBeNull();
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should not let an aborted read from a previous key overwrite codecError for the active key', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      let resolveSlowRead!: (val: unknown) => void;
+      mockTransport.read = vi.fn().mockImplementation((k: string) => {
+        if (k === 'slow-bad') {
+          return new Promise((resolve) => {
+            resolveSlowRead = resolve;
+          });
+        }
+        return Promise.resolve({
+          __ah_storage_envelope__: 1,
+          v: 2,
+          data: { next: 5 },
+        });
+      });
+
+      try {
+        const activeKey = signal('slow-bad');
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<{ next: number }, string>({
+            params: () => activeKey(),
+            key: (k) => k,
+            defaultValue: { next: 0 },
+            storageOptions: { version: 2 },
+          });
+
+          await new Promise((r) => setTimeout(r, 10));
+          activeKey.set('fast-good');
+
+          await vi.waitFor(() => {
+            expect(res.value()).toEqual({ next: 5 });
+          });
+          expect(res.error()).toBeNull();
+
+          // Resolve the aborted read from 'slow-bad' with a payload that fails migration
+          resolveSlowRead({ legacy: true });
+          await new Promise((r) => setTimeout(r, 15));
+
+          expect(res.value()).toEqual({ next: 5 });
+          expect(res.error()).toBeNull();
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('should catch and warn on drift repair and migration writeback rejections without failing resource load', async () => {
+      const warnSpy = vi.spyOn(TestBed.inject(STORAGE_LOGGER), 'warn').mockImplementation(() => {});
+      const quotaErr = new Error('QuotaExceededError');
+
+      try {
+        // 1. Drift repair write rejection
+        mockTransport.read = vi.fn().mockResolvedValue('corrupted-value');
+        mockTransport.write = vi.fn().mockRejectedValue(quotaErr);
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<string>({
+            key: 'sr-drift-write-fail',
+            defaultValue: 'safe-default',
+            storageOptions: {
+              validator: (v): v is string => v === 'valid-only',
+            },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.status()).toBe('resolved');
+          });
+          expect(res.value()).toBe('safe-default');
+          expect(res.error()).toBeNull();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('sr-drift-write-fail'),
+            quotaErr,
+          );
+        });
+
+        // 2. Migration writeback rejection
+        warnSpy.mockClear();
+        mockTransport.read = vi.fn().mockResolvedValue({ oldName: 'Ada' });
+        mockTransport.write = vi.fn().mockRejectedValue(quotaErr);
+
+        await TestBed.runInInjectionContext(async () => {
+          const res = storageResource<{ name: string }>({
+            key: 'sr-mig-write-fail',
+            defaultValue: { name: 'guest' },
+            storageOptions: {
+              version: 2,
+              migrate: (raw) => ({ name: (raw as { oldName: string }).oldName }),
+            },
+          });
+
+          await vi.waitFor(() => {
+            expect(res.value()).toEqual({ name: 'Ada' });
+          });
+          expect(res.status()).toBe('resolved');
+          expect(res.error()).toBeNull();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('sr-mig-write-fail'),
+            quotaErr,
+          );
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
   });
 });
