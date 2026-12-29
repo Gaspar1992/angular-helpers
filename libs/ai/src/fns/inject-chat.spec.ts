@@ -731,4 +731,87 @@ describe('injectChat', () => {
       expect.any(Function),
     );
   });
+
+  it('deduplicates overlapping cold-start prepare() and sendMessage() calls without leaking sessions', async () => {
+    let releaseAvailability!: (status: 'available') => void;
+    const availabilityGate = new Promise<'available'>((resolve) => {
+      releaseAvailability = resolve;
+    });
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    const preparePromise = chat.prepare();
+    const sendPromise = chat.sendMessage('Hello');
+
+    releaseAvailability('available');
+    await Promise.resolve();
+    await Promise.resolve();
+    releaseSession();
+
+    const [, reply] = await Promise.all([preparePromise, sendPromise]);
+    expect(reply?.content).toBe('Hello world');
+    expect(fallback.availability).toHaveBeenCalledTimes(1);
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+    expect(createdSessions).toHaveLength(1);
+
+    chat.destroy();
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('destroys late-resolving session when clear() is called during cold-start creation', async () => {
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    const sendPromise = chat.sendMessage('Cold start');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+
+    chat.clear();
+    releaseSession();
+
+    await expect(sendPromise).resolves.toBeNull();
+    expect(createdSessions).toHaveLength(1);
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(chat.error()).toBeNull();
+    expect(chat.status()).toBe('ready');
+  });
 });
