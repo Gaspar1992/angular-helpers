@@ -204,7 +204,7 @@ describe('DocsLandingComponent', () => {
     );
   });
 
-  it('reactively filters to 8 packages and 97 APIs without Yjs CRDT or Testing under Angular v21', () => {
+  it('reactively filters to 8 packages and 103 APIs without Yjs CRDT or Testing under Angular v21', () => {
     const versionService = TestBed.inject(DocsVersionService);
     versionService.setVersion(AngularVersion.v21);
     fixture.detectChanges();
@@ -213,7 +213,7 @@ describe('DocsLandingComponent', () => {
     const explorerLink = el.querySelector(
       '[data-testid="docs-landing-api-explorer-link"]',
     ) as HTMLAnchorElement | null;
-    expect(explorerLink?.textContent).toContain('Explore API Catalog (97 APIs)');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (103 APIs)');
 
     const cards = Array.from(el.querySelectorAll('article'));
     expect(cards.length).toBe(8);

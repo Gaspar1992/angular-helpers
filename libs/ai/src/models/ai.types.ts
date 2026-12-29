@@ -35,7 +35,8 @@ export type AiFeatureKind =
   | 'provider'
   | 'routing-policy'
   | 'tool-registry'
-  | 'webmcp';
+  | 'webmcp'
+  | 'task-prompt-fallback';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {

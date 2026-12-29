@@ -785,6 +785,41 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         ],
       },
       {
+        title: 'Built-in AI Tasks',
+        items: [
+          {
+            label: 'withTaskPromptFallback',
+            route: '/docs/ai/with-task-prompt-fallback',
+            hasFn: true,
+          },
+          {
+            label: 'injectSummarizer',
+            route: '/docs/ai/inject-summarizer',
+            hasFn: true,
+          },
+          {
+            label: 'injectTranslator',
+            route: '/docs/ai/inject-translator',
+            hasFn: true,
+          },
+          {
+            label: 'injectLanguageDetector',
+            route: '/docs/ai/inject-language-detector',
+            hasFn: true,
+          },
+          {
+            label: 'injectWriter',
+            route: '/docs/ai/inject-writer',
+            hasFn: true,
+          },
+          {
+            label: 'injectRewriter',
+            route: '/docs/ai/inject-rewriter',
+            hasFn: true,
+          },
+        ],
+      },
+      {
         title: 'WebMCP (v22+)',
         items: [
           {
