@@ -20,8 +20,9 @@ describe('CoreDemoComponent', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
-    expect(host.querySelectorAll('app-demo-card').length).toBe(3);
+    expect(host.querySelectorAll('app-demo-card').length).toBe(4);
     expect(host.querySelectorAll('section.demo-card').length).toBe(0);
+    expect(host.querySelector('[data-testid="core-component-resource-card"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="core-signals-card"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="core-platform-card"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="core-worker-pool-card"]')).toBeTruthy();
@@ -170,5 +171,79 @@ describe('CoreDemoComponent', () => {
     expect(card.querySelector('[data-testid="core-raw-value"]')?.textContent?.trim()).toBe(
       'persisted-state',
     );
+  });
+
+  it('switches componentResource widgets, updates inputs without remounting, and recovers from errors via retry()', async () => {
+    const fixture = TestBed.createComponent(CoreDemoComponent);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(
+      host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
+    ).toBe('status: resolved');
+
+    const titleInput = host.querySelector(
+      '[data-testid="core-widget-title-input"]',
+    ) as HTMLInputElement;
+    titleInput.value = 'Updated Overview';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(host.textContent).toContain('Updated Overview');
+
+    const alertsBtn = host.querySelector(
+      '[data-testid="core-widget-btn-alerts"]',
+    ) as HTMLButtonElement;
+    alertsBtn.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(host.textContent).toContain('Monitoring severity level');
+
+    // Simulate failure on uncached widget after clearing cache.
+    const clearCacheBtn = Array.from(host.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Clear Cache',
+    ) as HTMLButtonElement;
+    clearCacheBtn.click();
+
+    const simCheckbox = host.querySelector(
+      '[data-testid="core-component-resource-card"] input[type="checkbox"]',
+    ) as HTMLInputElement;
+    simCheckbox.checked = true;
+    simCheckbox.dispatchEvent(new Event('change'));
+
+    const activityBtn = host.querySelector(
+      '[data-testid="core-widget-btn-activity"]',
+    ) as HTMLButtonElement;
+    activityBtn.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(
+      host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
+    ).toBe('status: error');
+    expect(host.querySelector('[data-testid="core-component-resource-retry"]')).toBeTruthy();
+
+    // Disable failure and click Retry to recover.
+    simCheckbox.checked = false;
+    simCheckbox.dispatchEvent(new Event('change'));
+    (
+      host.querySelector('[data-testid="core-component-resource-retry"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(
+      host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
+    ).toBe('status: resolved');
   });
 });
