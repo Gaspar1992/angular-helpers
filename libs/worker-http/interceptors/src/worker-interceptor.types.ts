@@ -137,8 +137,10 @@ export interface HmacInterceptorConfig {
   algorithm?: 'SHA-256' | 'SHA-384' | 'SHA-512';
   /** Header name for the signature (default: 'X-HMAC-Signature') */
   headerName?: string;
-  /** Function to build the signing payload from the request (default: `${method}:${url}:${body}`) */
-  payloadBuilder?: (req: SerializableRequest) => string;
+  /** Function to build the signing payload from the request (default: canonical `${method}:${canonicalUrl}:${body}`) */
+  payloadBuilder?: (
+    req: SerializableRequest,
+  ) => string | Uint8Array | ArrayBuffer | Promise<string | Uint8Array | ArrayBuffer>;
 }
 
 /**
