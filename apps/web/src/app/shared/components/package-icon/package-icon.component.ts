@@ -8,6 +8,7 @@ export type PackageIconKey =
   | 'storage'
   | 'openlayers'
   | 'yjs'
+  | 'ai'
   | 'testing'
   | 'schematics'
   | 'api-explorer'
@@ -39,6 +40,8 @@ function normalizePackageKey(raw: string): PackageIconKey {
       return 'openlayers';
     case 'yjs':
       return 'yjs';
+    case 'ai':
+      return 'ai';
     case 'testing':
       return 'testing';
     case 'schematics':
@@ -191,6 +194,16 @@ function normalizePackageKey(raw: string): PackageIconKey {
             stroke-width="2.4"
           />
           <circle cx="16" cy="16" r="2.3" fill="#22d3ee" />
+        }
+
+        @case ('ai') {
+          <!-- Faceted 4-point neural sparkle prism -->
+          <path
+            d="M16 3L19.4 12.6L29 16L19.4 19.4L16 29L12.6 19.4L3 16L12.6 12.6L16 3Z"
+            [attr.fill]="'url(#' + gradA + ')'"
+          />
+          <path d="M16 3L19.4 12.6L16 16L12.6 12.6L16 3Z" fill="#a5f3fc" opacity="0.55" />
+          <circle cx="24.5" cy="7.5" r="2" [attr.fill]="'url(#' + gradB + ')'" />
         }
 
         @case ('testing') {

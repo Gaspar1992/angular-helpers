@@ -85,6 +85,17 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
     ],
     tags: ['CRDT', 'Colaboración'],
   },
+  ai: {
+    title: 'Utilidades de IA',
+    description:
+      'Primitivas reactivas con Signals para la W3C Prompt API en el navegador (window.LanguageModel), proveedores fallback componibles y puente WebMCP para Angular 22.',
+    highlights: [
+      'injectChat e injectStructuredObject: streaming de tokens y JSON parcial tipado',
+      'injectLanguageModel: detección de disponibilidad y ventana de contexto',
+      'provideAi(withBuiltInPrompt(), withFallbackProvider(), withToolRegistry())',
+    ],
+    tags: ['Prompt API', 'WebMCP', 'Signals'],
+  },
   core: {
     title: 'Núcleo y primitivas',
     description:

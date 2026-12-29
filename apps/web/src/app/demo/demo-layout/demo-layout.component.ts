@@ -64,6 +64,7 @@ const DEMO_GROUPS: DemoGroup[] = [
   { path: '/demo/openlayers', label: 'OpenLayers', icon: '🗺️' },
   { path: '/demo/storage', label: 'Storage', icon: '💾' },
   { path: '/demo/yjs', label: 'Yjs', icon: '🔄' },
+  { path: '/demo/ai', label: 'AI', icon: '✦' },
   {
     label: 'Tooling',
     icon: '🛠️',
@@ -121,8 +122,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         aria-label="Demo controls"
         class="demo-header hidden lg:block sticky top-[56px] z-[90] h-[44px]"
       >
-        <div class="max-width-container h-full flex items-center justify-between gap-2 xl:gap-4">
-          <nav class="flex items-center gap-0.5 xl:gap-1.5 min-w-0" aria-label="Demo sections">
+        <div class="max-width-container h-full flex items-center justify-between gap-2 xl:gap-3">
+          <nav class="flex items-center gap-0.5 min-w-0" aria-label="Demo sections">
             @for (group of groups; track group.label) {
               @if (group.items) {
                 <!-- Dropdown Group -->
@@ -650,9 +651,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       @media (min-width: 1280px) {
         .demo-nav-item {
-          gap: 0.4rem;
-          padding: 0.32rem 0.65rem;
-          font-size: 0.8125rem;
+          gap: 0.3rem;
+          padding: 0.3rem 0.5rem;
+          font-size: 0.75rem;
         }
       }
 

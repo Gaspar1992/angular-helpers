@@ -12,11 +12,11 @@ import {
 } from './demo.config';
 
 describe('demo.config metadata catalog', () => {
-  it('covers /demo with /og-card.png and maps all 9 package sections plus 3 sub-demo routes to spotlight cards', () => {
+  it('covers /demo with /og-card.png and maps all 10 package sections plus 3 sub-demo routes to spotlight cards', () => {
     expect(DEFAULT_DEMO_OG_IMAGE).toBe('/og-card.png');
     expect(PUBLIC_DEMO_SECTIONS).toHaveLength(PACKAGES.length);
-    expect(PUBLIC_DEMO_METADATA).toHaveLength(13);
-    expect(Object.keys(DEMO_ROUTE_METADATA)).toHaveLength(13);
+    expect(PUBLIC_DEMO_METADATA).toHaveLength(14);
+    expect(Object.keys(DEMO_ROUTE_METADATA)).toHaveLength(14);
 
     const sectionPackages = new Set(PUBLIC_DEMO_SECTIONS.map((section) => section.npmPackage));
     const expectedPackages = new Set(PACKAGES.map((pkg) => pkg.npmPackage));
@@ -138,6 +138,13 @@ describe('demo.config metadata catalog', () => {
     expect(getDemoPackageContext('/demo/yjs')).toMatchObject({
       docsLink: '/docs/yjs',
       npmPackage: '@angular-helpers/yjs',
+      isPackageDemo: true,
+    });
+
+    expect(getDemoPackageContext('/demo/ai')).toMatchObject({
+      docsLink: '/docs/ai',
+      npmPackage: '@angular-helpers/ai',
+      packageTitle: 'On-Device AI & Streaming Signals',
       isPackageDemo: true,
     });
 

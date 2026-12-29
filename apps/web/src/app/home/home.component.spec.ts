@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { HomeComponent } from './home.component';
+import { PACKAGES } from '../core/config/packages.data';
 import { PackageManagerService } from '../core/services/package-manager.service';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -369,7 +370,7 @@ describe('HomeComponent', () => {
     expect(ctaSection).toBeTruthy();
 
     const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
-    expect(text).toContain('9 MIT-licensed libraries');
+    expect(text).toContain(`${PACKAGES.length} MIT-licensed libraries`);
     expect(text).toContain('47 Browser API services');
     expect(text).toContain('38 signal primitives');
     expect(text).toContain('Angular 20-22');
@@ -406,12 +407,12 @@ describe('HomeComponent', () => {
     expect(featuredCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
 
     const npmBadges = fixture.nativeElement.querySelectorAll('[data-testid="package-npm-badge"]');
-    expect(npmBadges).toHaveLength(9);
+    expect(npmBadges).toHaveLength(PACKAGES.length);
 
     const highlightLists = fixture.nativeElement.querySelectorAll(
       'ul[data-testid="package-highlights"]',
     );
-    expect(highlightLists).toHaveLength(9);
+    expect(highlightLists).toHaveLength(PACKAGES.length);
   });
 
   it('shows 3 highlights by default on standard cards and expands/collapses via accessible toggle', async () => {
@@ -427,7 +428,7 @@ describe('HomeComponent', () => {
     const standardCards = Array.from(
       fixture.nativeElement.querySelectorAll('[data-testid="package-card"]'),
     ) as HTMLElement[];
-    expect(standardCards).toHaveLength(8);
+    expect(standardCards).toHaveLength(PACKAGES.length - 1);
 
     // security card has 6 highlights -> shows 3 initially and a "+3 more highlights" toggle
     const securityCard = standardCards.find((card) =>
@@ -532,7 +533,7 @@ describe('HomeComponent', () => {
     const copyPills = Array.from(
       fixture.nativeElement.querySelectorAll('[data-testid="package-copy-install"]'),
     ) as HTMLButtonElement[];
-    expect(copyPills).toHaveLength(9);
+    expect(copyPills).toHaveLength(PACKAGES.length);
 
     const featuredCard = fixture.nativeElement.querySelector(
       '[data-testid="featured-package-card"]',

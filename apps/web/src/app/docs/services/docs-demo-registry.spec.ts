@@ -107,6 +107,18 @@ const ALL_YJS_IDS = [
   'yjs-provider',
 ] as const;
 
+const ALL_AI_IDS = [
+  'inject-chat',
+  'inject-structured-object',
+  'inject-language-model',
+  'provide-ai',
+  'with-built-in-prompt',
+  'with-fallback-provider',
+  'create-built-in-prompt-provider',
+  'normalize-ai-availability',
+  'inject-web-mcp-support',
+] as const;
+
 const ALL_CORE_DEMO_IDS = [
   'debounced-signal',
   'previous-signal',
@@ -126,6 +138,7 @@ const FULL_PAGE_DEMO_NAMES = new Set([
   'StorageDemoComponent',
   'OpenLayersDemoComponent',
   'YjsDemoComponent',
+  'AiDemoComponent',
   'CoreDemoComponent',
   'TestingDemoComponent',
   'SchematicsDemoComponent',
@@ -150,6 +163,7 @@ describe('docs-demo-registry', () => {
       { section: 'storage', ids: ALL_STORAGE_IDS },
       { section: 'openlayers', ids: ALL_OPENLAYERS_IDS },
       { section: 'yjs', ids: ALL_YJS_IDS },
+      { section: 'ai', ids: ALL_AI_IDS },
       { section: 'core', ids: ALL_CORE_DEMO_IDS },
       { section: 'testing', ids: ALL_TESTING_DEMO_IDS },
       { section: 'schematics', ids: ALL_SCHEMATICS_DEMO_IDS },
@@ -279,6 +293,33 @@ describe('docs-demo-registry', () => {
           '[data-testid="schematics-tab-ng-add"]',
           '[data-testid="schematics-tab-api-service"]',
           '[data-testid="schematics-tab-signal-store"]',
+        ],
+      },
+      {
+        section: 'ai',
+        id: 'inject-chat',
+        expectedSelector: '[data-testid="ai-streaming-chat-widget"]',
+        forbiddenSelectors: [
+          '[data-testid="ai-structured-json-widget"]',
+          '[data-testid="ai-diagnostics-widget"]',
+        ],
+      },
+      {
+        section: 'ai',
+        id: 'inject-structured-object',
+        expectedSelector: '[data-testid="ai-structured-json-widget"]',
+        forbiddenSelectors: [
+          '[data-testid="ai-streaming-chat-widget"]',
+          '[data-testid="ai-diagnostics-widget"]',
+        ],
+      },
+      {
+        section: 'ai',
+        id: 'inject-language-model',
+        expectedSelector: '[data-testid="ai-diagnostics-widget"]',
+        forbiddenSelectors: [
+          '[data-testid="ai-streaming-chat-widget"]',
+          '[data-testid="ai-structured-json-widget"]',
         ],
       },
     ];

@@ -181,6 +181,16 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     zonelessSafe: true,
   },
   {
+    id: 'ai',
+    label: 'AI Utilities',
+    npmPackage: '@angular-helpers/ai',
+    docsLink: '/docs/ai',
+    angularRange: 'v20–v22',
+    externalPeers: [],
+    ssrSafe: true,
+    zonelessSafe: true,
+  },
+  {
     id: 'testing',
     label: 'Testing Utilities',
     npmPackage: '@angular-helpers/testing',

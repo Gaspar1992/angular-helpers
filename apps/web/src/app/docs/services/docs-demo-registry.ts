@@ -665,6 +665,51 @@ const SCHEMATICS_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'signal-store': loadSchematicsRunnerWidget('signal-store'),
 };
 
+const loadAiStreamingChatWidget: DemoLoader = async () => {
+  const [{ AiStreamingChatWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-streaming-chat-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiStreamingChatWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiStructuredJsonWidget: DemoLoader = async () => {
+  const [{ AiStructuredJsonWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-structured-json-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiStructuredJsonWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiDiagnosticsWidget: DemoLoader = async () => {
+  const [{ AiDiagnosticsWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-diagnostics-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiDiagnosticsWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
+  'inject-chat': loadAiStreamingChatWidget,
+  'inject-structured-object': loadAiStructuredJsonWidget,
+  'inject-language-model': loadAiDiagnosticsWidget,
+  'provide-ai': loadAiDiagnosticsWidget,
+  'with-built-in-prompt': loadAiDiagnosticsWidget,
+  'with-fallback-provider': loadAiDiagnosticsWidget,
+  'create-built-in-prompt-provider': loadAiDiagnosticsWidget,
+  'normalize-ai-availability': loadAiDiagnosticsWidget,
+  'inject-web-mcp-support': loadAiDiagnosticsWidget,
+};
+
 const SECTION_DEMO_LOADER_MAPS: Readonly<
   Record<DocsDemoSection, Partial<Readonly<Record<string, DemoLoader>>>>
 > = {
@@ -674,6 +719,7 @@ const SECTION_DEMO_LOADER_MAPS: Readonly<
   storage: STORAGE_DEMO_LOADERS,
   openlayers: OPENLAYERS_DEMO_LOADERS,
   yjs: YJS_DEMO_LOADERS,
+  ai: AI_DEMO_LOADERS,
   core: CORE_DEMO_LOADERS,
   testing: TESTING_DEMO_LOADERS,
   schematics: SCHEMATICS_DEMO_LOADERS,
@@ -811,6 +857,18 @@ const TESTING_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
 
 const SCHEMATICS_DEMO_TABS = new Set(['ng-add', 'api-service', 'signal-store']);
 
+const AI_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
+  'inject-chat': 'ai-streaming-chat',
+  'inject-structured-object': 'ai-structured-object',
+  'inject-language-model': 'ai-language-model',
+  'provide-ai': 'ai-language-model',
+  'with-built-in-prompt': 'ai-language-model',
+  'with-fallback-provider': 'ai-language-model',
+  'create-built-in-prompt-provider': 'ai-language-model',
+  'normalize-ai-availability': 'ai-language-model',
+  'inject-web-mcp-support': 'ai-language-model',
+};
+
 function resolveDemoRouteMeta(
   section: DocsDemoSection,
   serviceId: string,
@@ -833,6 +891,10 @@ function resolveDemoRouteMeta(
     case 'yjs': {
       const anchorId = YJS_DEMO_ANCHORS[serviceId];
       return anchorId ? { demoRoute: '/demo/yjs', anchorId } : null;
+    }
+    case 'ai': {
+      const anchorId = AI_DEMO_ANCHORS[serviceId];
+      return anchorId ? { demoRoute: '/demo/ai', anchorId } : null;
     }
     case 'core':
       return {
