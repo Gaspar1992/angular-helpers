@@ -957,8 +957,134 @@ describe('injectYjsAwareness', () => {
       expect(setLocalStateSpy).toHaveBeenCalledTimes(2);
       expect(pres.remoteUsers()).toHaveLength(0);
 
+      // Post-destroy mutations and flush must be no-ops
+      pres.setLocalState({ name: 'After Destroy', x: 9 });
+      pres.patchLocalState({ x: 10 });
+      pres.flush();
+      expect(setLocalStateSpy).toHaveBeenCalledTimes(2);
+
       remoteAwareness.destroy();
       remoteDoc.destroy();
+    });
+
+    it('should debounce inbound updates with numeric batching, cancel pending debounce on flush, and handle batching: 0 synchronously', () => {
+      vi.useFakeTimers();
+
+      const remoteDoc = new Y.Doc();
+      const remoteAwareness = new Awareness(remoteDoc);
+
+      runInInjectionContext(injector, () => {
+        const pres = injectYjsAwareness<{ name: string; step?: number }>(
+          awareness,
+          { name: 'Local' },
+          { throttleMs: 0, batching: 50 },
+        );
+
+        // First remote update schedules a 50 ms debounce timer
+        remoteAwareness.setLocalState({ name: 'Peer', step: 1 });
+        applyAwarenessUpdate(
+          awareness,
+          encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]),
+          'remote',
+        );
+        vi.advanceTimersByTime(30);
+        expect(pres.remoteUsers()).toHaveLength(0);
+
+        // Second remote update resets the 50 ms debounce timer
+        remoteAwareness.setLocalState({ name: 'Peer', step: 2 });
+        applyAwarenessUpdate(
+          awareness,
+          encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]),
+          'remote',
+        );
+        vi.advanceTimersByTime(49);
+        expect(pres.remoteUsers()).toHaveLength(0);
+
+        vi.advanceTimersByTime(1);
+        expect(pres.remoteUsers()).toHaveLength(1);
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer', step: 2 });
+
+        // Queue another debounced update and flush immediately (canceling inboundTimeoutId)
+        remoteAwareness.setLocalState({ name: 'Peer', step: 3 });
+        applyAwarenessUpdate(
+          awareness,
+          encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]),
+          'remote',
+        );
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer', step: 2 });
+
+        pres.flush();
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer', step: 3 });
+
+        // Calling flush when nothing is pending is a safe no-op
+        pres.flush();
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer', step: 3 });
+
+        // Patching after setLocalState(null) initializes from an empty object
+        pres.setLocalState(null);
+        pres.patchLocalState({ name: 'Rejoined', step: 4 });
+        expect(pres.localState()).toEqual({ name: 'Rejoined', step: 4 });
+      });
+
+      // batching: 0 should flush synchronously
+      const docSync = new Y.Doc();
+      const awarenessSync = new Awareness(docSync);
+      const syncInjector = createEnvironmentInjector([]);
+      runInInjectionContext(syncInjector, () => {
+        const syncPres = injectYjsAwareness<{ name: string; step?: number }>(
+          awarenessSync,
+          { name: 'Local' },
+          { throttleMs: 0, batching: 0 },
+        );
+        remoteAwareness.setLocalState({ name: 'Sync Peer', step: 10 });
+        applyAwarenessUpdate(
+          awarenessSync,
+          encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]),
+          'remote',
+        );
+        expect(syncPres.remoteUsers()).toHaveLength(1);
+        expect(syncPres.remoteUsers()[0].state).toEqual({ name: 'Sync Peer', step: 10 });
+      });
+
+      syncInjector.destroy();
+      awarenessSync.destroy();
+      docSync.destroy();
+      remoteAwareness.destroy();
+      remoteDoc.destroy();
+    });
+
+    it('should ignore stale queued microtask after flush()', async () => {
+      const remoteDoc = new Y.Doc();
+      const remoteAwareness = new Awareness(remoteDoc);
+
+      try {
+        await runInInjectionContext(injector, async () => {
+          const pres = injectYjsAwareness<{ name: string; step?: number }>(
+            awareness,
+            { name: 'Local' },
+            { throttleMs: 0, batching: 'microtask' },
+          );
+
+          remoteAwareness.setLocalState({ name: 'Peer', step: 1 });
+          applyAwarenessUpdate(
+            awareness,
+            encodeAwarenessUpdate(remoteAwareness, [remoteAwareness.clientID]),
+            'remote',
+          );
+
+          // Flush synchronously before the microtask executes
+          pres.flush();
+          expect(pres.remoteUsers()).toHaveLength(1);
+          expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer', step: 1 });
+
+          // Let the previously scheduled (now stale) microtask drain
+          await Promise.resolve();
+          expect(pres.remoteUsers()).toHaveLength(1);
+        });
+      } finally {
+        remoteAwareness.destroy();
+        remoteDoc.destroy();
+      }
     });
   });
 });
