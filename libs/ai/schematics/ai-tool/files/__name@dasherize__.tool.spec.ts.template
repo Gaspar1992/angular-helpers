@@ -1,0 +1,17 @@
+import { <%= camelize(name) %>Tool } from './<%= dasherize(name) %>.tool';
+
+describe('<%= camelize(name) %>Tool', () => {
+  it('defines tool metadata and input schema', () => {
+    expect(<%= camelize(name) %>Tool.name).toBe('<%= toolName %>');
+    expect(<%= camelize(name) %>Tool.description).toBeTruthy();
+    expect(<%= camelize(name) %>Tool.inputSchema?.required).toEqual(['query']);
+  });
+
+  it('executes with typed input arguments', async () => {
+    const result = await <%= camelize(name) %>Tool.execute({ query: 'angular' });
+    expect(result).toEqual({
+      query: 'angular',
+      summary: 'Handled angular',
+    });
+  });
+});

@@ -26,6 +26,12 @@ function setModelContext(value: unknown): void {
   });
 }
 
+function getAbortSignal(registerTool: ReturnType<typeof vi.fn>, callIndex: number): AbortSignal {
+  const options = registerTool.mock.calls[callIndex]?.[1] as { signal?: AbortSignal } | undefined;
+  expect(options?.signal).toBeInstanceOf(AbortSignal);
+  return options!.signal!;
+}
+
 describe('@angular-helpers/ai/webmcp', () => {
   afterEach(() => {
     setModelContext(undefined);
@@ -162,7 +168,7 @@ describe('@angular-helpers/ai/webmcp', () => {
 
   it('automatically bridges tools registered via core @angular-helpers/ai helpers when withWebMcpBridge() is enabled', async () => {
     const registerTool = vi.fn().mockResolvedValue(undefined);
-    setModelContext({ registerTool });
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withToolRegistry(), withWebMcpBridge())],
@@ -198,6 +204,8 @@ describe('@angular-helpers/ai/webmcp', () => {
       });
     });
 
+    TestBed.tick();
+
     expect(registry.has('route_search')).toBe(true);
     expect(registry.has('core_action')).toBe(true);
     expect(registry.has('get_active_tab')).toBe(true);
@@ -207,48 +215,138 @@ describe('@angular-helpers/ai/webmcp', () => {
     );
     expect(registeredNames).toEqual(['route_search', 'core_action', 'get_active_tab']);
 
+    const routeSignal = getAbortSignal(registerTool, 0);
+    expect(routeSignal.aborted).toBe(false);
+
     routeInjector.destroy();
+    TestBed.tick();
     expect(registry.has('route_search')).toBe(false);
+    expect(routeSignal.aborted).toBe(true);
     await expect(registry.execute('get_active_tab', {})).resolves.toBe('overview');
   });
 
-  it('does not duplicate native WebMCP declarations when webmcp helpers are used alongside withWebMcpBridge()', () => {
+  it('bridges initial tools even when withWebMcpBridge() is listed before withToolRegistry()', () => {
     const registerTool = vi.fn().mockResolvedValue(undefined);
-    setModelContext({ registerTool });
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    const initialTool = defineAiTool({
+      name: 'initial_tool',
+      description: 'Registered via withToolRegistry after withWebMcpBridge',
+      execute: () => 'ok',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withWebMcpBridge(), withToolRegistry([initialTool]))],
+    });
+
+    TestBed.inject(AiToolRegistry);
+    TestBed.tick();
+
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    expect(registerTool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'initial_tool',
+        description: 'Registered via withToolRegistry after withWebMcpBridge',
+      }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it('reactively bridges post-bootstrap register, replacement, and unregister updates without duplicates', () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withWebMcpBridge(), withToolRegistry())],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    TestBed.tick();
+    expect(registerTool).not.toHaveBeenCalled();
+
+    const searchV1 = defineAiTool({
+      name: 'search_catalog',
+      description: 'Search v1',
+      execute: () => ['a'],
+    });
+
+    // Dynamic post-bootstrap registration
+    registry.register(searchV1);
+    TestBed.tick();
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const v1Signal = getAbortSignal(registerTool, 0);
+    expect(v1Signal.aborted).toBe(false);
+
+    // Re-registering the exact same descriptor reference should not re-declare
+    registry.register(searchV1);
+    TestBed.tick();
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    expect(v1Signal.aborted).toBe(false);
+
+    // Replacing with a new descriptor aborts the previous tool and declares the replacement
+    const searchV2 = defineAiTool({
+      name: 'search_catalog',
+      description: 'Search v2',
+      execute: () => ['a', 'b'],
+    });
+    registry.register(searchV2);
+    TestBed.tick();
+    expect(v1Signal.aborted).toBe(true);
+    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registerTool.mock.calls[1]?.[0]).toMatchObject({
+      name: 'search_catalog',
+      description: 'Search v2',
+    });
+    const v2Signal = getAbortSignal(registerTool, 1);
+    expect(v2Signal.aborted).toBe(false);
+
+    // Unregistering aborts the active tool signal
+    registry.unregister('search_catalog');
+    TestBed.tick();
+    expect(v2Signal.aborted).toBe(true);
+    expect(registerTool).toHaveBeenCalledTimes(2);
+  });
+
+  it('avoids duplicate native declarations when registerAiTool() and provideAiTools() run with withWebMcpBridge()', () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
 
     const providedTool = defineAiTool({
-      name: 'provided_once',
-      description: 'Provided via webmcp provideAiTools',
-      execute: () => true,
+      name: 'provided_tool',
+      description: 'Provided via provideAiTools',
+      execute: () => 'provided',
     });
 
     TestBed.configureTestingModule({
       providers: [
-        provideAi(withToolRegistry(), withWebMcpBridge()),
+        provideAi(withWebMcpBridge(), withToolRegistry()),
         provideAiTools([providedTool]),
       ],
     });
 
+    TestBed.inject(AiToolRegistry);
     const count = signal(3);
     TestBed.runInInjectionContext(() => {
       registerAiTool(
         defineAiTool({
-          name: 'registered_once',
-          description: 'Registered via webmcp registerAiTool',
-          execute: () => true,
+          name: 'registered_tool',
+          description: 'Registered via registerAiTool',
+          execute: () => 'registered',
         }),
       );
       exposeSignalAsTool({
-        name: 'signal_once',
-        description: 'Exposed via webmcp exposeSignalAsTool',
+        name: 'count_snapshot',
+        description: 'Reads count signal',
         source: count,
       });
     });
 
+    TestBed.tick();
+
     const registeredNames = registerTool.mock.calls.map(
-      ([tool]) => (tool as { name: string }).name,
+      (call) => (call[0] as { name: string }).name,
     );
-    expect(registeredNames).toEqual(['provided_once', 'registered_once', 'signal_once']);
+    expect(registeredNames).toEqual(['provided_tool', 'registered_tool', 'count_snapshot']);
   });
 
   it('registers with native WebMCP directly when webmcp helpers are used without withWebMcpBridge()', () => {
@@ -289,5 +387,69 @@ describe('@angular-helpers/ai/webmcp', () => {
       'standalone_registered',
       'standalone_signal',
     ]);
+  });
+
+  it('is a no-op on SSR for both initial and post-bootstrap tool registrations', () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    const initialTool = defineAiTool({
+      name: 'ssr_initial',
+      description: 'Initial SSR tool',
+      execute: () => 'noop',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideAi(withWebMcpBridge(), withToolRegistry([initialTool])),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    registry.register(
+      defineAiTool({
+        name: 'ssr_dynamic',
+        description: 'Dynamic SSR tool',
+        execute: () => 'noop',
+      }),
+    );
+    TestBed.tick();
+
+    expect(registerTool).not.toHaveBeenCalled();
+  });
+
+  it('cleans up bridged tools and stops reacting after TestBed.resetTestingModule()', () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    const initialTool = defineAiTool({
+      name: 'teardown_tool',
+      description: 'Should abort on injector destroy',
+      execute: () => 'bye',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withWebMcpBridge(), withToolRegistry([initialTool]))],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    TestBed.tick();
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const signalHandle = getAbortSignal(registerTool, 0);
+    expect(signalHandle.aborted).toBe(false);
+
+    TestBed.resetTestingModule();
+    expect(signalHandle.aborted).toBe(true);
+
+    // Mutating the old registry after teardown should not trigger any new declarations
+    registry.register(
+      defineAiTool({
+        name: 'after_teardown',
+        description: 'Should never bridge',
+        execute: () => 'ignored',
+      }),
+    );
+    expect(registerTool).toHaveBeenCalledTimes(1);
   });
 });

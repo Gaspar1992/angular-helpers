@@ -13,9 +13,6 @@ interface RegisteredToolEntry {
 @Injectable({ providedIn: 'root' })
 export class AiToolRegistry {
   private readonly entries = signal<ReadonlyMap<string, RegisteredToolEntry>>(new Map());
-  private readonly registerListeners = new Set<
-    (tool: AnyAiToolDescriptor, injector?: Injector) => void
-  >();
 
   /** Readonly snapshot of all currently registered tool descriptors. */
   readonly tools = computed<readonly AnyAiToolDescriptor[]>(() =>
@@ -29,25 +26,6 @@ export class AiToolRegistry {
       next.set(tool.name, { descriptor: tool, injector });
       return next;
     });
-
-    for (const listener of this.registerListeners) {
-      listener(tool, injector);
-    }
-  }
-
-  /**
-   * Subscribes to tool registrations, immediately replaying any already-registered
-   * tools along with their captured DI injectors. Returns an unsubscribe callback.
-   */
-  onRegister(listener: (tool: AnyAiToolDescriptor, injector?: Injector) => void): () => void {
-    this.registerListeners.add(listener);
-    for (const entry of this.entries().values()) {
-      listener(entry.descriptor, entry.injector);
-    }
-
-    return () => {
-      this.registerListeners.delete(listener);
-    };
   }
 
   /** Unregisters a tool by name if present. */
