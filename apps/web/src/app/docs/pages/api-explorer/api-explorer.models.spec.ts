@@ -38,6 +38,7 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
         description: doc.description.replace(/`/g, '').trim(),
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
+        ssrSupport: doc.ssrSupport ?? null,
       });
     }
   }
@@ -71,5 +72,13 @@ describe('api-explorer.models metadata index', () => {
     expect(resizeObserver?.fnName).toBe('injectResizeObserver');
     expect(resizeObserver?.description).not.toContain('`');
     expect(resizeObserver?.searchHaystack).toContain('injectresizeobserver');
+    expect(resizeObserver?.ssrSupport).toBe('browser-only');
+
+    const injectPlatform = catalog.find((entry) => entry.route === '/docs/core/inject-platform');
+    expect(injectPlatform?.ssrSupport).toBe('ssr-safe');
+    expect(injectPlatform?.searchHaystack).toContain('ssr-safe');
+
+    const workerPool = catalog.find((entry) => entry.route === '/docs/core/worker-pool');
+    expect(workerPool?.ssrSupport).toBe('ssr-noop');
   });
 });

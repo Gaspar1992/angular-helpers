@@ -81,16 +81,14 @@ describe('WidgetErrorFallbackComponent', () => {
     expect(code.textContent?.trim()).toBe('TypeError: raw internal failure');
   });
 
-  it('supports explicit title, fallbackTitle for unknown errors, and hiding technical details', () => {
+  it('supports explicit title and fallbackTitle for unknown errors', () => {
     const fixture = TestBed.createComponent(WidgetErrorFallbackComponent);
     fixture.componentRef.setInput('error', new Error('obscure crash'));
     fixture.componentRef.setInput('fallbackTitle', 'Unable to load demo');
-    fixture.componentRef.setInput('showTechnicalDetails', false);
     fixture.detectChanges();
 
     const heading = fixture.nativeElement.querySelector('h3') as HTMLElement;
     expect(heading.textContent?.trim()).toBe('Unable to load demo');
-    expect(fixture.nativeElement.querySelector('details')).toBeNull();
 
     fixture.componentRef.setInput('title', 'Explicit Title Override');
     fixture.detectChanges();

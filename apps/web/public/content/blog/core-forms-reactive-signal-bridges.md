@@ -99,4 +99,4 @@ export class AccountSettingsComponent {
 
 Because `@angular-helpers/core/forms` lives in its own secondary entry point with `@angular/forms` declared as an optional peer dependency (`^20.0.0 || ^21.0.0 || ^22.0.0`), apps that only use `@angular-helpers/core` signal utilities never bundle forms code, while Reactive Forms teams get strict TypeScript support across Angular 20, 21, and 22 LTS.
 
-Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core/control-value-signal).
+Explore the full API reference in the [Core documentation](https://gaspar1992.github.io/angular-helpers/docs/core/control-value-signal) or try the [interactive Core demo](https://gaspar1992.github.io/angular-helpers/demo/core).

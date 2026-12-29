@@ -146,4 +146,46 @@ describe('ShareActionsComponent', () => {
       url: 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool',
     });
   });
+
+  it('renders localized Spanish labels, ARIA text, and live announcements when locale="es"', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Angular Helpers en español');
+    fixture.componentRef.setInput('url', '/es');
+    fixture.componentRef.setInput('subject', 'página en español');
+    fixture.componentRef.setInput('locale', 'es');
+    fixture.componentRef.setInput('utmCampaign', 'es-hub-share');
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    expect(link.textContent).toContain('Compartir en LinkedIn');
+    expect(link.getAttribute('aria-label')).toBe(
+      'Compartir en LinkedIn: Angular Helpers en español',
+    );
+    expect(copyBtn.textContent?.trim()).toBe('Copiar enlace');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copiar enlace de esta página en español');
+
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('https://gaspar1992.github.io/angular-helpers/es');
+    expect(copyBtn.textContent?.trim()).toBe('¡Enlace copiado!');
+    expect(copyBtn.getAttribute('aria-label')).toBe(
+      '¡Enlace copiado! URL de página en español copiada al portapapeles',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'Enlace de página en español copiado al portapapeles.',
+    );
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+
+    expect(copyBtn.textContent?.trim()).toBe('Copiar enlace');
+  });
 });

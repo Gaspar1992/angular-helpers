@@ -99,8 +99,9 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   core: {
     title: 'Núcleo y primitivas',
     description:
-      'Primitivas puras de Signals (debouncedSignal, previousSignal, mutationSignal, historySignal), pool de workers tipado, detección de plataforma SSR y puntos de entrada /state, /router y /rxjs-interop.',
+      'Primitivas puras de Signals (debouncedSignal, previousSignal, mutationSignal, historySignal), pool de workers tipado, detección de plataforma SSR y puntos de entrada /forms, /state, /router y /rxjs-interop.',
     highlights: [
+      '@angular-helpers/core/forms: puentes de Signals para Reactive Forms (controlValueSignal, controlStateSignal)',
       '@angular-helpers/core/state: estado reactivo ligero con signalState y patchState',
       '@angular-helpers/core/router: injectParams, injectQueryParams e injectRouteData',
       '@angular-helpers/core/rxjs-interop: rxMethod y rxMutationSignal opcionales',

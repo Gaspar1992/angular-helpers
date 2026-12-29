@@ -109,6 +109,7 @@ export class PackageSwitcherComponent {
 
   readonly libraries = input.required<readonly LibraryNav[]>();
   readonly activeLibrary = input<LibraryNav | null>(null);
+  readonly isGettingStarted = input<boolean>(false);
   readonly isApiExplorer = input<boolean>(false);
   readonly navigate = output<void>();
 
@@ -126,6 +127,12 @@ export class PackageSwitcherComponent {
       iconPkg: 'home',
     },
     {
+      id: 'getting-started',
+      label: 'Getting Started',
+      route: '/docs/getting-started',
+      iconPkg: 'getting-started',
+    },
+    {
       id: 'api-explorer',
       label: 'API Explorer',
       route: '/docs/api',
@@ -141,6 +148,9 @@ export class PackageSwitcherComponent {
 
   protected readonly activeOption = computed<SwitcherOption>(() => {
     const opts = this.options();
+    if (this.isGettingStarted()) {
+      return opts.find((o) => o.id === 'getting-started') ?? opts[0];
+    }
     if (this.isApiExplorer()) {
       return opts.find((o) => o.id === 'api-explorer') ?? opts[0];
     }

@@ -1,7 +1,7 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { Router, ActivatedRoute } from '@angular/router';
 import { of, Subject } from 'rxjs';
-import { signal } from '@angular/core';
+import { PLATFORM_ID, signal } from '@angular/core';
 import { DocsLayoutComponent } from './docs-layout.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsVersionService } from '../services/docs-version.service';
@@ -165,6 +165,22 @@ describe('DocsLayoutComponent', () => {
     const updatedGuideLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
     expect(updatedGuideLinks[0].getAttribute('aria-current')).toBeNull();
     expect(updatedGuideLinks[1].getAttribute('aria-current')).toBe('page');
+
+    // Package switcher displays Getting Started on /docs/getting-started
+    const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
+    expect(switcherTrigger.textContent).toContain('Getting Started');
+
+    // Syncs sidebar Guide dot when GettingStartedSectionService updates on scroll
+    const { GettingStartedSectionService } =
+      await import('../services/getting-started-section.service');
+    const sectionService = TestBed.inject(GettingStartedSectionService);
+    sectionService.setActiveSection('ssr-zoneless');
+    fixture.detectChanges();
+
+    const scrollSyncedLinks = Array.from(el.querySelectorAll('aside nav[aria-label="Guide"] a'));
+    expect(scrollSyncedLinks[1].getAttribute('aria-current')).toBeNull();
+    expect(scrollSyncedLinks[2].getAttribute('aria-current')).toBe('page');
+    sectionService.clear();
   });
 
   it('should render Copy MD button without responsive hiding and copy registered structured Markdown', async () => {
@@ -841,24 +857,30 @@ describe('DocsLayoutComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
 
-    // On /docs/core (package route), API Explorer link is visible directly below switcher header with no duplicates
+    // On /docs/core (package route), Getting Started and API Explorer links are visible directly below switcher header
+    const gsLinks = el.querySelectorAll('[data-testid="sidebar-getting-started-link"]');
+    expect(gsLinks.length).toBe(1);
+    const gsLink = gsLinks[0] as HTMLAnchorElement;
+    expect(gsLink.textContent).toContain('Getting Started');
+
     const coreLinks = el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]');
     expect(coreLinks.length).toBe(1);
     const explorerLink = coreLinks[0] as HTMLAnchorElement;
     expect(explorerLink.textContent).toContain('API Explorer');
 
     const explorerWrapper = explorerLink.parentElement as HTMLElement;
+    expect(explorerWrapper).toBe(gsLink.parentElement);
     expect(explorerWrapper.className).toContain('sticky');
     expect(explorerWrapper.className).toContain('top-[57px]');
-    expect(explorerWrapper.className).toContain('h-[52px]');
+    expect(explorerWrapper.className).toContain('h-[84px]');
 
-    // Package quick-filter container is offset below switcher header (57px) + API Explorer row (52px) = 109px
+    // Package quick-filter container is offset below switcher header (57px) + persistent links (84px) = 141px
     const quickFilterInput = el.querySelector(
       '[data-testid="sidebar-quick-filter"]',
     ) as HTMLInputElement;
     const quickFilterStickyContainer = quickFilterInput.closest('.sticky') as HTMLElement;
     expect(quickFilterStickyContainer).toBeTruthy();
-    expect(quickFilterStickyContainer.className).toContain('top-[109px]');
+    expect(quickFilterStickyContainer.className).toContain('top-[141px]');
 
     // Clicking the persistent link closes the mobile sidebar drawer
     fixture.componentInstance.toggleSidebar();
@@ -935,12 +957,27 @@ describe('DocsLayoutComponent', () => {
     await router.navigateByUrl('/docs/core?v=21');
     hostFixture.detectChanges();
 
+    const gsLink = hostFixture.nativeElement.querySelector(
+      '[data-testid="sidebar-getting-started-link"]',
+    ) as HTMLAnchorElement;
+    expect(gsLink).toBeTruthy();
+    expect(gsLink.getAttribute('href')).toBe('/docs/getting-started?v=21');
+    expect(gsLink.getAttribute('aria-current')).toBeNull();
+
     const explorerLink = hostFixture.nativeElement.querySelector(
       '[data-testid="sidebar-api-explorer-link"]',
     ) as HTMLAnchorElement;
     expect(explorerLink).toBeTruthy();
     expect(explorerLink.getAttribute('href')).toBe('/docs/api?v=21');
     expect(explorerLink.getAttribute('aria-current')).toBeNull();
+
+    await router.navigateByUrl('/docs/getting-started?v=21#compatibility');
+    hostFixture.detectChanges();
+    expect(gsLink.getAttribute('aria-current')).toBe('page');
+    const gsSwitcherTrigger = hostFixture.nativeElement.querySelector(
+      '#package-switcher-trigger',
+    ) as HTMLButtonElement;
+    expect(gsSwitcherTrigger.textContent).toContain('Getting Started');
 
     await router.navigateByUrl('/docs/api?v=21');
     hostFixture.detectChanges();
@@ -1456,5 +1493,169 @@ describe('DocsLayoutComponent', () => {
 
     historyEffectRef.destroy();
     apiFixture.destroy();
+  });
+
+  it('binds --ah-docs-sidebar-sticky-height with fallback values and scroll-padding classes on aside', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    const aside = fixture.nativeElement.querySelector('aside') as HTMLElement;
+    expect(aside).toBeTruthy();
+    expect(aside.className).toContain(
+      'scroll-pt-[calc(var(--ah-docs-sidebar-sticky-height,109px)+0.75rem)]',
+    );
+    expect(aside.className).toContain('scroll-pb-4');
+    expect(fixture.componentInstance.sidebarStickyHeight()).toBe(195);
+    expect(aside.style.getPropertyValue('--ah-docs-sidebar-sticky-height')).toBe('195px');
+
+    routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.sidebarStickyHeight()).toBe(109);
+    expect(aside.style.getPropertyValue('--ah-docs-sidebar-sticky-height')).toBe('109px');
+  });
+
+  it('measures stacked sticky headers with ResizeObserver, reacts to resize and route changes, and disconnects on destroy', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    interface MockObserverRecord {
+      callback: ResizeObserverCallback;
+      observed: Element[];
+      disconnect: ReturnType<typeof vi.fn>;
+    }
+    const observers: MockObserverRecord[] = [];
+
+    class MockResizeObserver {
+      private readonly record: MockObserverRecord;
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { callback: cb, observed: [], disconnect: vi.fn() };
+        observers.push(this.record);
+      }
+      observe = (el: Element) => {
+        this.record.observed.push(el);
+      };
+      unobserve = vi.fn();
+      disconnect = () => {
+        this.record.disconnect();
+      };
+    }
+
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    try {
+      const localFixture = TestBed.createComponent(DocsLayoutComponent);
+      localFixture.detectChanges();
+
+      const aside = localFixture.nativeElement.querySelector('aside') as HTMLElement;
+      const stickyHeaders = Array.from(aside.children).filter(
+        (el): el is HTMLElement => el.tagName === 'DIV' && el.className.includes('sticky'),
+      );
+      expect(stickyHeaders.length).toBe(3);
+
+      const initialObserver = observers
+        .filter((obs) => obs.observed.includes(stickyHeaders[0]))
+        .at(-1);
+      expect(initialObserver).toBeTruthy();
+      expect(initialObserver!.disconnect).not.toHaveBeenCalled();
+      expect(initialObserver!.observed).toEqual(stickyHeaders);
+
+      let filterHeight = 86.4;
+      vi.spyOn(stickyHeaders[0], 'getBoundingClientRect').mockImplementation(
+        () => ({ height: 57 }) as DOMRect,
+      );
+      vi.spyOn(stickyHeaders[1], 'getBoundingClientRect').mockImplementation(
+        () => ({ height: 52 }) as DOMRect,
+      );
+      vi.spyOn(stickyHeaders[2], 'getBoundingClientRect').mockImplementation(
+        () => ({ height: filterHeight }) as DOMRect,
+      );
+
+      initialObserver!.callback([], {} as ResizeObserver);
+      localFixture.detectChanges();
+
+      // Math.ceil(57 + 52 + 86.4) = 196
+      expect(localFixture.componentInstance.sidebarStickyHeight()).toBe(196);
+      expect(aside.style.getPropertyValue('--ah-docs-sidebar-sticky-height')).toBe('196px');
+
+      // Simulate text zoom increasing the quick-filter bar height
+      filterHeight = 114;
+      initialObserver!.callback([], {} as ResizeObserver);
+      localFixture.detectChanges();
+
+      expect(localFixture.componentInstance.sidebarStickyHeight()).toBe(223);
+      expect(aside.style.getPropertyValue('--ah-docs-sidebar-sticky-height')).toBe('223px');
+
+      // Navigating to /docs unmounts the quick-filter header and re-observes only the 2 remaining headers
+      routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
+      localFixture.detectChanges();
+
+      expect(initialObserver!.disconnect).toHaveBeenCalledTimes(1);
+      const updatedObserver = observers
+        .filter((obs) => obs !== initialObserver)
+        .find((obs) => obs.observed.includes(stickyHeaders[0]));
+      expect(updatedObserver).toBeTruthy();
+      expect(updatedObserver!.observed).toEqual(stickyHeaders.slice(0, 2));
+      expect(localFixture.componentInstance.sidebarStickyHeight()).toBe(109);
+      expect(aside.style.getPropertyValue('--ah-docs-sidebar-sticky-height')).toBe('109px');
+
+      localFixture.destroy();
+      expect(updatedObserver!.disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('skips ResizeObserver setup on server platforms and uses fallback sticky height', () => {
+    const observerCtor = vi.fn();
+    vi.stubGlobal('ResizeObserver', observerCtor);
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [DocsLayoutComponent],
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: Router, useValue: mockRouter },
+          { provide: ActivatedRoute, useValue: mockActivatedRoute },
+          { provide: DocsHistoryService, useValue: mockHistoryService },
+          { provide: DocsVersionService, useValue: mockVersionService },
+          { provide: LiveAnnouncerService, useValue: { announce: announceMock } },
+          {
+            provide: WINDOW,
+            useValue: { document: { querySelectorAll: vi.fn().mockReturnValue([]) } },
+          },
+        ],
+      });
+
+      const serverFixture = TestBed.createComponent(DocsLayoutComponent);
+      serverFixture.detectChanges();
+
+      expect(observerCtor).not.toHaveBeenCalled();
+      expect(serverFixture.componentInstance.sidebarStickyHeight()).toBe(195);
+      serverFixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('scrolls sidebar when active item is clipped behind sticky headers', () => {
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance as any;
+    const scrollBySpy = vi.fn();
+
+    // Item top (120) is below sidebarRect.top (0) but behind the 195px sticky headers
+    const mockActiveItemBehindSticky = {
+      getBoundingClientRect: () => ({ top: 120, bottom: 156, height: 36 }),
+    };
+    const mockSidebar = {
+      querySelector: vi.fn().mockReturnValue(mockActiveItemBehindSticky),
+      getBoundingClientRect: () => ({ top: 0, bottom: 600, height: 600 }),
+      scrollBy: scrollBySpy,
+    };
+
+    cmp.window.document.querySelectorAll = vi.fn().mockReturnValue([mockSidebar]);
+    cmp.scrollToActiveItem();
+
+    expect(scrollBySpy).toHaveBeenCalledWith({
+      top: -162,
+      behavior: 'smooth',
+    });
   });
 });

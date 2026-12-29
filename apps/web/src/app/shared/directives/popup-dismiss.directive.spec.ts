@@ -9,7 +9,6 @@ import { PopupDismissDirective, type PopupDismissEvent } from './popup-dismiss.d
     <div
       class="popup-host"
       [appPopupDismiss]="open()"
-      [restoreFocusOnEscape]="restoreOnEscape()"
       [restoreFocusTarget]="trigger"
       (popupDismiss)="onDismiss($event)"
     >
@@ -26,7 +25,6 @@ import { PopupDismissDirective, type PopupDismissEvent } from './popup-dismiss.d
 })
 class PopupHostComponent {
   readonly open = signal(false);
-  readonly restoreOnEscape = signal(true);
   readonly events: PopupDismissEvent[] = [];
 
   onDismiss(event: PopupDismissEvent): void {
@@ -67,7 +65,7 @@ describe('PopupDismissDirective', () => {
     ]);
   });
 
-  it('dismisses on Escape with optional focus restoration', () => {
+  it('dismisses on Escape and restores focus for host and document events', () => {
     const fixture = TestBed.createComponent(PopupHostComponent);
     fixture.detectChanges();
 
@@ -92,24 +90,27 @@ describe('PopupDismissDirective', () => {
     expect(fixture.componentInstance.events).toEqual([{ reason: 'escape', restoreFocus: true }]);
     expect(document.activeElement).toBe(trigger);
 
-    // When restoreFocusOnEscape is false, Escape closes without restoring focus
-    fixture.componentInstance.restoreOnEscape.set(false);
+    // Document-level Escape when focus is outside the host also closes and restores focus
     fixture.componentInstance.open.set(true);
     fixture.detectChanges();
 
     const outsideBtn = fixture.nativeElement.querySelector('.outside-btn') as HTMLButtonElement;
     outsideBtn.focus();
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    );
+    const docEscEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(docEscEvent);
     fixture.detectChanges();
 
+    expect(docEscEvent.defaultPrevented).toBe(true);
     expect(fixture.componentInstance.open()).toBe(false);
     expect(fixture.componentInstance.events.at(-1)).toEqual({
       reason: 'escape',
-      restoreFocus: false,
+      restoreFocus: true,
     });
-    expect(document.activeElement).toBe(outsideBtn);
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('dismisses on Tab without preventing default navigation', () => {

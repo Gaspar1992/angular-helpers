@@ -34,7 +34,7 @@ import { mapFriendlyError } from '../../utils/friendly-error';
         </div>
       </div>
 
-      @if (showTechnicalDetails() && friendly().technicalDetails; as details) {
+      @if (friendly().technicalDetails; as details) {
         <details
           class="rounded-xl bg-base-300/60 border border-base-content/10 px-3.5 py-2 text-xs text-base-content/80"
         >
@@ -79,7 +79,6 @@ export class WidgetErrorFallbackComponent {
   readonly homeLink = input<string | null>(null);
   readonly homeLabel = input<string>('Back to Home');
   readonly retryLabel = input<string>('Retry');
-  readonly showTechnicalDetails = input<boolean>(true);
   readonly compact = input<boolean>(false);
 
   readonly retry = output<void>();

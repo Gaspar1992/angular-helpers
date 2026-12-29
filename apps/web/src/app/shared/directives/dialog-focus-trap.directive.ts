@@ -33,7 +33,6 @@ export class DialogFocusTrapDirective {
     transform: (value) => value !== false,
   });
 
-  readonly inertSelector = input<string>('[data-app-shell]');
   readonly restoreFocus = input<boolean>(true);
 
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -48,8 +47,7 @@ export class DialogFocusTrapDirective {
 
       const previousFocus = this.document.activeElement as HTMLElement | null;
       const container = this.elementRef.nativeElement;
-      const selector = this.inertSelector();
-      const target = selector ? this.document.querySelector<HTMLElement>(selector) : null;
+      const target = this.document.querySelector<HTMLElement>('[data-app-shell]');
       const inertTargets = this.resolveInertTargets(container, target);
 
       for (const el of inertTargets) {

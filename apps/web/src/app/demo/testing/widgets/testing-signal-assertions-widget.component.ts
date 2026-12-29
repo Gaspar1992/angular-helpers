@@ -9,6 +9,25 @@ interface SignalAssertionResult {
   readonly detail: string;
 }
 
+export function buildSignalAssertionsSnippetBody(recorded: readonly number[]): string {
+  const normalized = recorded.length > 0 ? recorded : [0];
+  const initialValue = normalized[0];
+  const transitions = normalized.slice(1);
+  const emissionsJson = JSON.stringify(normalized);
+  const stepLines = transitions
+    .map((val) => `withFlushedEffects(() => count.set(${val}));`)
+    .join('\n');
+  const flushSection = stepLines ? `\n${stepLines}` : '';
+
+  return `const count = createMockSignal(${initialValue});
+const emissions: number[] = [];
+TestBed.runInInjectionContext(() => {
+  effect(() => emissions.push(count()));
+});
+TestBed.tick();${flushSection}
+expect(emissions).toEqual(${emissionsJson});`;
+}
+
 @Component({
   selector: 'app-testing-signal-assertions-widget',
   imports: [DemoCardComponent, CodeBlockComponent],
@@ -138,25 +157,12 @@ export class TestingSignalAssertionsWidgetComponent {
   });
 
   protected readonly scopedSnippet = computed(() => {
-    const recorded = this.emissions();
-    const initialValue = recorded[0] ?? 0;
-    const transitions = recorded.slice(1);
-    const emissionsJson = JSON.stringify(recorded);
-    const stepLines = transitions
-      .map((val) => `withFlushedEffects(() => count.set(${val}));`)
-      .join('\n');
-    const flushSection = stepLines ? `\n${stepLines}` : '';
+    const assertionBlock = buildSignalAssertionsSnippetBody(this.emissions());
     return `import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { createMockSignal, withFlushedEffects } from '@angular-helpers/testing';
 
-const count = createMockSignal(${initialValue});
-const emissions: number[] = [];
-TestBed.runInInjectionContext(() => {
-  effect(() => emissions.push(count()));
-});
-TestBed.flushEffects();${flushSection}
-expect(emissions).toEqual(${emissionsJson});`;
+${assertionBlock}`;
   });
 
   protected emitDelta(delta: number): void {

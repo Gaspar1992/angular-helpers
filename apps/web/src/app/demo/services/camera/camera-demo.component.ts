@@ -113,7 +113,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               <button
                 type="button"
                 class="absolute top-4 right-4 w-10 h-10 rounded-full bg-error text-base-content flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xl font-black z-10"
-                (click)="photoUrl.set('')"
+                (click)="clearPhoto()"
                 aria-label="Dismiss photo"
               >
                 ✕
@@ -141,6 +141,7 @@ export class CameraDemoComponent implements OnDestroy {
   readonly photoUrl = signal('');
   readonly error = signal<NormalizedApiError | null>(null);
   private lastAction: (() => void | Promise<void>) | null = null;
+  private destroyed = false;
 
   constructor() {
     void this.loadDevices();
@@ -185,7 +186,11 @@ export class CameraDemoComponent implements OnDestroy {
       ?.getTracks()
       .forEach((t) => t.stop());
     this.videoStream.set(null);
-    this.photoUrl.set('');
+    this.setPhotoUrl('');
+  }
+
+  clearPhoto(): void {
+    this.setPhotoUrl('');
   }
 
   async takePhoto(): Promise<void> {
@@ -193,20 +198,38 @@ export class CameraDemoComponent implements OnDestroy {
     if (!stream) return;
     this.lastAction = () => this.takePhoto();
     this.error.set(null);
+    const video = document.createElement('video');
     try {
-      const video = document.createElement('video');
       video.srcObject = stream;
       await video.play();
+      if (this.destroyed || this.videoStream() !== stream) return;
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
       canvas.getContext('2d')?.drawImage(video, 0, 0);
       canvas.toBlob((b) => {
-        if (b) this.photoUrl.set(URL.createObjectURL(b));
+        if (!b) return;
+        const nextUrl = URL.createObjectURL(b);
+        if (this.destroyed || this.videoStream() !== stream) {
+          URL.revokeObjectURL(nextUrl);
+          return;
+        }
+        this.setPhotoUrl(nextUrl);
       });
     } catch (err) {
       this.error.set(normalizeApiError(err, 'Camera'));
+    } finally {
+      video.pause();
+      video.srcObject = null;
     }
+  }
+
+  private setPhotoUrl(nextUrl: string): void {
+    const prev = this.photoUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+    }
+    this.photoUrl.set(nextUrl);
   }
 
   retry(): void {
@@ -222,6 +245,7 @@ export class CameraDemoComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stop();
   }
 }

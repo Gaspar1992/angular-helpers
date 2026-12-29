@@ -1,14 +1,20 @@
 <div data-app-shell class="min-h-dvh flex flex-col">
   <a
     href="#main-content"
+    lang="en"
     (click)="skipToMain($event)"
     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-primary-content focus:font-bold focus:shadow-lg"
   >
     Skip to main content
   </a>
   <app-nav #appNav class="sticky top-0 z-[100] shrink-0" />
-  <app-release-announcement-banner #releaseBanner class="shrink-0" />
-  <app-spanish-orientation-banner #spanishBanner class="shrink-0" />
+  <div #bannerSlot data-testid="global-banner-slot" class="shrink-0">
+    @switch (bannerCoordinator.activeBanner()) { @case ('spanish-orientation') {
+    <app-spanish-orientation-banner />
+    } @case ('release-announcement') {
+    <app-release-announcement-banner />
+    } }
+  </div>
   <router-outlet />
 </div>
 @defer (when search.isOpen()) {

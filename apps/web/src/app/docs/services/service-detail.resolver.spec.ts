@@ -264,4 +264,59 @@ describe('serviceDetailResolver', () => {
       expect(webMcpV21.backRoute).toBe('/docs/ai');
     }
   });
+
+  it('attaches nav metadata (since, experimental) and resolved relatedLinks on found resolutions', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    // v22 core entry with since: v22 and related links
+    const debouncedRes = await resolveServiceDetailData('core', 'debounced-signal', 'v22', seoSpy);
+    expect(debouncedRes.status).toBe('found');
+    if (debouncedRes.status === 'found') {
+      expect(debouncedRes.config.since).toBe('v22');
+      expect(debouncedRes.config.experimental).toBeUndefined();
+      expect(debouncedRes.config.relatedLinks?.map((l) => l.route)).toEqual([
+        '/docs/core/throttled-signal',
+        '/docs/core/previous-signal',
+        '/docs/core/derived-async',
+      ]);
+    }
+
+    // Experimental browser-web-apis entry on v22
+    const eyeDropperRes = await resolveServiceDetailData(
+      'browser-web-apis',
+      'eye-dropper',
+      'v22',
+      seoSpy,
+    );
+    expect(eyeDropperRes.status).toBe('found');
+    if (eyeDropperRes.status === 'found') {
+      expect(eyeDropperRes.config.experimental).toBe(true);
+    }
+
+    // Cross-package related links on worker-pool
+    const workerPoolRes = await resolveServiceDetailData('core', 'worker-pool', 'v22', seoSpy);
+    expect(workerPoolRes.status).toBe('found');
+    if (workerPoolRes.status === 'found') {
+      expect(workerPoolRes.config.relatedLinks).toEqual([
+        { label: 'isTransferable', route: '/docs/core/is-transferable' },
+        { label: 'injectPlatform', route: '/docs/core/inject-platform' },
+        { label: 'Web Worker', route: '/docs/browser-web-apis/web-worker' },
+        { label: 'RegexSecurityService', route: '/docs/security/regex-security' },
+      ]);
+    }
+  });
+
+  it('filters out v22-only related routes when resolving Angular v21 service details', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    // v21 inject-platform lists assert-injector (v22-only), is-transferable, and worker-pool
+    const v21Res = await resolveServiceDetailData('core', 'inject-platform', 'v21', seoSpy);
+    expect(v21Res.status).toBe('found');
+    if (v21Res.status === 'found') {
+      const routes = v21Res.config.relatedLinks?.map((l) => l.route) ?? [];
+      expect(routes).not.toContain('/docs/core/assert-injector');
+      expect(routes).toContain('/docs/core/is-transferable');
+      expect(routes).toContain('/docs/core/worker-pool');
+    }
+  });
 });

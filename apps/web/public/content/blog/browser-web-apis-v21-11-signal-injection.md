@@ -172,14 +172,15 @@ Problems:
 
 ```ts
 import {
-  CameraService,
-  GeolocationService,
-  WebStorageService,
+  provideBrowserWebApis,
+  provideCamera,
+  provideGeolocation,
+  provideWebStorage,
 } from '@angular-helpers/browser-web-apis';
 
 // New: Explicit, type-safe, tree-shakable
 provideBrowserWebApis({
-  services: [CameraService, GeolocationService, WebStorageService],
+  services: [provideCamera(), provideGeolocation(), provideWebStorage()],
 });
 ```
 
@@ -207,10 +208,14 @@ provideBrowserWebApis({
 **After:**
 
 ```ts
-import { CameraService, NotificationService } from '@angular-helpers/browser-web-apis';
+import {
+  provideBrowserWebApis,
+  provideCamera,
+  provideNotifications,
+} from '@angular-helpers/browser-web-apis';
 
 provideBrowserWebApis({
-  services: [CameraService, NotificationService],
+  services: [provideCamera(), provideNotifications()],
 });
 ```
 

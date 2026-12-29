@@ -221,6 +221,7 @@ ng add @angular-helpers/worker-http
 
 ```typescript
 // app.config.ts
+import type { ApplicationConfig } from '@angular/core';
 import { provideWorkerHttpClient, withWorkerConfigs } from '@angular-helpers/worker-http/backend';
 
 export const appConfig: ApplicationConfig = {
@@ -254,10 +255,19 @@ export class DataService {
 **Optional Safari polyfill:**
 
 ```typescript
-import { withWorkerStreamsPolyfill } from '@angular-helpers/worker-http/backend';
+import {
+  provideWorkerHttpClient,
+  withWorkerConfigs,
+  withWorkerStreamsPolyfill,
+} from '@angular-helpers/worker-http/backend';
 
 provideWorkerHttpClient(
-  withWorkerConfigs([...]),
+  withWorkerConfigs([
+    {
+      id: 'api',
+      workerUrl: new URL('./workers/api.worker', import.meta.url),
+    },
+  ]),
   withWorkerStreamsPolyfill(),
 );
 ```

@@ -1130,4 +1130,71 @@ describe('BlogPostComponent', () => {
       globalThis.IntersectionObserver = originalIntersectionObserver;
     }
   });
+
+  it('renders historical release banner on pre-December posts linking to related package docs or /docs fallback', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-05-17',
+        tags: ['storage', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('[data-testid="historical-post-banner"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('role')).toBe('note');
+    expect(banner?.textContent).toContain('2026-05-17');
+    expect(banner?.querySelector<HTMLAnchorElement>('a[href="/docs/storage"]')).not.toBeNull();
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(true);
+
+    // Falls back to /docs when no related package matches
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-06-05',
+        package: 'none',
+        tags: ['angular', 'roadmap'],
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackBanner = el.querySelector('[data-testid="historical-post-banner"]');
+    expect(fallbackBanner).not.toBeNull();
+    expect(fallbackBanner?.querySelector<HTMLAnchorElement>('a[href="/docs"]')).not.toBeNull();
+  });
+
+  it('hides historical release banner on December 2026 and newer posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-12-01',
+        tags: ['core', 'signals'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
+    expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
+
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        publishedAt: '2026-12-25',
+        tags: ['core', 'forms'],
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
+    expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
+  });
 });

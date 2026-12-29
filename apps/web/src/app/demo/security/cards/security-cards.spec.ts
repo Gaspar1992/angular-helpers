@@ -159,6 +159,175 @@ describe('Extracted demo cards & shared log service', () => {
     fixture.destroy();
   });
 
+  it('catches WebCryptoService rejections, renders DemoStatusBannerComponent with retry/dismiss, and logs errors', async () => {
+    const mockHmacKey = { type: 'secret' } as CryptoKey;
+    const mockAesKey = { type: 'secret' } as CryptoKey;
+    const mockCrypto = {
+      hash: vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new Error('Web Crypto API requires a secure context (HTTPS)'))
+        .mockResolvedValue('deadbeef'),
+      generateHmacKey: vi
+        .fn<() => Promise<CryptoKey>>()
+        .mockRejectedValueOnce(new Error('HMAC key generation failed'))
+        .mockResolvedValue(mockHmacKey),
+      sign: vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new Error('HMAC signing rejected'))
+        .mockResolvedValue('sig-retried'),
+      generateAesKey: vi
+        .fn<() => Promise<CryptoKey>>()
+        .mockRejectedValueOnce(new Error('AES key generation failed'))
+        .mockResolvedValue(mockAesKey),
+      encryptAes: vi
+        .fn<() => Promise<{ ciphertext: ArrayBuffer; iv: Uint8Array }>>()
+        .mockRejectedValueOnce(new Error('AES-GCM encryption rejected'))
+        .mockResolvedValue({
+          ciphertext: new Uint8Array([0xbe, 0xef]).buffer,
+          iv: new Uint8Array(12),
+        }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: WebCryptoService, useValue: mockCrypto },
+        SecurityDemoLogService,
+      ],
+    });
+    const fixture = TestBed.createComponent(WebCryptoCardComponent);
+    const component = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const logService = TestBed.inject(SecurityDemoLogService);
+    fixture.detectChanges();
+
+    // 1. Rejected hash() renders alert banner, logs error, and retries cleanly
+    await component.hashData();
+    fixture.detectChanges();
+    const hashBanner = el.querySelector('[data-testid="web-crypto-status-banner"]');
+    expect(hashBanner).toBeTruthy();
+    expect(hashBanner?.getAttribute('role')).toBe('alert');
+    expect(hashBanner?.getAttribute('aria-live')).toBe('assertive');
+    expect(hashBanner?.textContent).toContain('Web Crypto API requires a secure context (HTTPS)');
+    expect(component.lastFailedOperation()).toBe('hash');
+    expect(component.hashResult()).toBeNull();
+    expect(logService.logs()[0]).toMatchObject({ section: 'WebCrypto', type: 'error' });
+
+    // Retry disabled when input is empty/whitespace
+    component.cryptoInput.set('   ');
+    fixture.detectChanges();
+    const disabledRetryBtn = hashBanner?.querySelector('button') as HTMLButtonElement;
+    expect(disabledRetryBtn.disabled).toBe(true);
+    component.retryLastOperation();
+    expect(mockCrypto.hash).toHaveBeenCalledTimes(1);
+
+    // Restore input and retry via button click
+    component.cryptoInput.set('Sensitive project data');
+    fixture.detectChanges();
+    expect(disabledRetryBtn.disabled).toBe(false);
+    disabledRetryBtn.click();
+    await vi.waitFor(() => {
+      expect(component.hashResult()).toBe('deadbeef');
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')).toBeNull();
+    expect(component.lastFailedOperation()).toBeNull();
+
+    // 2. Rejected generateHmacKey() does not cache a failed key, then sign() rejection retries cleanly
+    await component.generateHmac();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')?.textContent).toContain(
+      'HMAC key generation failed',
+    );
+    expect(mockCrypto.sign).not.toHaveBeenCalled();
+
+    // Calling generateHmac() again re-invokes generateHmacKey() and hits rejected sign()
+    await component.generateHmac();
+    fixture.detectChanges();
+    expect(mockCrypto.generateHmacKey).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')?.textContent).toContain(
+      'HMAC signing rejected',
+    );
+    expect(component.lastFailedOperation()).toBe('hmac');
+
+    // Retry re-runs HMAC signing with the cached key and succeeds
+    component.retryLastOperation();
+    await vi.waitFor(() => {
+      expect(component.hmacSignature()).toBe('sig-retried');
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')).toBeNull();
+
+    // 3. Rejected generateAesKey() does not cache a failed key, then encryptAes() rejection retries cleanly
+    await component.encryptAes();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')?.textContent).toContain(
+      'AES key generation failed',
+    );
+    expect(mockCrypto.encryptAes).not.toHaveBeenCalled();
+
+    await component.encryptAes();
+    fixture.detectChanges();
+    expect(mockCrypto.generateAesKey).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')?.textContent).toContain(
+      'AES-GCM encryption rejected',
+    );
+    expect(component.lastFailedOperation()).toBe('aes');
+
+    // Dismiss clears the banner and lastFailedOperation
+    const dismissBtn = el.querySelector(
+      '[data-testid="web-crypto-status-banner"] button[aria-label="Dismiss message"]',
+    ) as HTMLButtonElement;
+    dismissBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')).toBeNull();
+    expect(component.lastFailedOperation()).toBeNull();
+
+    // Re-trigger encryptAes() to verify retryLastOperation() works for AES as well
+    mockCrypto.encryptAes.mockRejectedValueOnce(new Error('Transient AES error'));
+    await component.encryptAes();
+    fixture.detectChanges();
+    expect(component.lastFailedOperation()).toBe('aes');
+    component.retryLastOperation();
+    await vi.waitFor(() => {
+      expect(component.encryptedData()).toBe('beef');
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="web-crypto-status-banner"]')).toBeNull();
+
+    const errorLogs = logService.logs().filter((entry) => entry.type === 'error');
+    expect(errorLogs.length).toBeGreaterThanOrEqual(5);
+    fixture.destroy();
+  });
+
+  it('handles WebCryptoCardComponent errors cleanly when SecurityDemoLogService is not provided', async () => {
+    const mockCrypto = {
+      hash: vi.fn(async () => {
+        throw new Error('Web Crypto API not supported in this environment');
+      }),
+      generateHmacKey: vi.fn(),
+      sign: vi.fn(),
+      generateAesKey: vi.fn(),
+      encryptAes: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: WebCryptoService, useValue: mockCrypto }],
+    });
+    const fixture = TestBed.createComponent(WebCryptoCardComponent);
+    const component = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    await component.hashData();
+    fixture.detectChanges();
+
+    const banner = el.querySelector('[data-testid="web-crypto-status-banner"]');
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(banner?.textContent).toContain('Web Crypto API not supported in this environment');
+    fixture.destroy();
+  });
+
   it('renders WebAuthn errors in DemoStatusBannerComponent without text-success and supports retry/dismiss', async () => {
     const mockWebAuthn = {
       isSupported: vi.fn(() => true),
