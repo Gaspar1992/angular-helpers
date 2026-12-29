@@ -14,7 +14,7 @@ import type {
   DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { parsePartialJson } from '../utils/parse-partial-json';
+import { hasValidJsonPrefix, parsePartialJson } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
   readonly loaded?: number;
@@ -295,15 +295,27 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
 
           let buffer = '';
           let lastYieldedRaw: string | null = null;
+          let hasInvalidPrefix = false;
 
           for await (const chunk of stream) {
             if (promptOptions?.signal?.aborted) {
               return;
             }
             buffer += chunk;
-            const partial = parsePartialJson<DeepPartial<T>>(buffer);
+            if (hasInvalidPrefix) {
+              continue;
+            }
+            const trimmed = buffer.trim();
+            if (!trimmed) {
+              continue;
+            }
+            if (!hasValidJsonPrefix(trimmed)) {
+              hasInvalidPrefix = true;
+              continue;
+            }
+            const partial = parsePartialJson<DeepPartial<T>>(trimmed);
             if (partial !== undefined) {
-              lastYieldedRaw = buffer.trim();
+              lastYieldedRaw = trimmed;
               yield partial;
             }
           }

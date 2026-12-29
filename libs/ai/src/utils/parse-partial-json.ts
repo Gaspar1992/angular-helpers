@@ -1,3 +1,28 @@
+const MAX_REPAIR_STEPS = 8;
+
+/**
+ * Checks in O(1) time whether a trimmed string begins with a valid JSON value prefix
+ * (`{`, `[`, `"`, `-`, a digit, or a prefix of `true`, `false`, or `null`).
+ */
+export function hasValidJsonPrefix(trimmed: string): boolean {
+  if (!trimmed) {
+    return false;
+  }
+
+  const first = trimmed[0];
+  if (
+    first === '{' ||
+    first === '[' ||
+    first === '"' ||
+    first === '-' ||
+    (first >= '0' && first <= '9')
+  ) {
+    return true;
+  }
+
+  return 'true'.startsWith(trimmed) || 'false'.startsWith(trimmed) || 'null'.startsWith(trimmed);
+}
+
 /**
  * Lightweight, zero-dependency partial JSON parser for streaming structured outputs.
  * Attempts to parse complete JSON first, and otherwise repairs truncated strings,
@@ -7,7 +32,7 @@
  */
 export function parsePartialJson<T>(raw: string): T | undefined {
   const trimmed = raw.trim();
-  if (!trimmed) {
+  if (!trimmed || !hasValidJsonPrefix(trimmed)) {
     return undefined;
   }
 
@@ -30,6 +55,10 @@ export function parsePartialJson<T>(raw: string): T | undefined {
 }
 
 function repairPartialJson(input: string): string | null {
+  if (!hasValidJsonPrefix(input)) {
+    return null;
+  }
+
   const stack: ('{' | '[')[] = [];
   let inString = false;
   let escaped = false;
@@ -78,18 +107,22 @@ function repairPartialJson(input: string): string | null {
   }
 
   // Strip trailing incomplete tokens (dangling commas, colons, keys, or partial primitives)
-  // and retry closing containers.
+  // and retry closing containers with bounded structural backtracking.
   let stripped = stripIncompleteTail(candidate, stack);
-  while (stripped.length > 0) {
+  for (let step = 0; step < MAX_REPAIR_STEPS && stripped.length > 0; step++) {
     const closed = closeContainers(stripped, computeOpenStack(stripped));
     if (tryParse(closed)) {
       return closed;
     }
-    const next = stripIncompleteTail(
-      stripped.slice(0, -1),
-      computeOpenStack(stripped.slice(0, -1)),
-    );
-    if (next === stripped) {
+
+    const cutIndex = findPreviousStructuralCut(stripped);
+    if (cutIndex <= 0) {
+      break;
+    }
+
+    const nextSlice = stripped.slice(0, cutIndex);
+    const next = stripIncompleteTail(nextSlice, computeOpenStack(nextSlice));
+    if (next.length >= stripped.length) {
       break;
     }
     stripped = next;
@@ -104,6 +137,36 @@ function repairPartialJson(input: string): string | null {
   }
 
   return null;
+}
+
+function findPreviousStructuralCut(input: string): number {
+  let inString = false;
+  let escaped = false;
+  let lastCut = -1;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === ',') {
+      lastCut = i;
+    } else if ((ch === '{' || ch === '[') && i + 1 < input.length) {
+      lastCut = i + 1;
+    }
+  }
+
+  return lastCut;
 }
 
 function trimTrailingIncompleteEscape(str: string): string {

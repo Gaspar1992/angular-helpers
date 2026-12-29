@@ -545,4 +545,43 @@ describe('createBuiltInPromptProvider', () => {
     });
     expect(results).toEqual([{ title: 'Fallback', count: 1 }]);
   });
+
+  it('handles large multi-chunk markdown-fenced streams in linear time and rejects with SyntaxError', async () => {
+    const prefix = '```json\n{"text":"';
+    const payload = prefix + 'hello world '.repeat(250).slice(0, 2980) + '"}';
+    const chunkSize = 100;
+
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      for (let i = 0; i < payload.length; i += chunkSize) {
+        yield payload.slice(i, i + chunkSize);
+      }
+    });
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: vi.fn(),
+      promptStreaming: promptStreamingSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createSpy,
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+    const yielded: unknown[] = [];
+
+    const start = performance.now();
+    await expect(async () => {
+      if (session.promptStructuredStreaming) {
+        for await (const item of session.promptStructuredStreaming('test', { type: 'object' })) {
+          yielded.push(item);
+        }
+      }
+    }).rejects.toThrow(SyntaxError);
+    const elapsedMs = performance.now() - start;
+
+    expect(yielded).toEqual([]);
+    expect(elapsedMs).toBeLessThan(100);
+  });
 });
