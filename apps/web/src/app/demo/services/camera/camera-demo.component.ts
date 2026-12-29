@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
@@ -7,6 +7,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-camera-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },
   template: `
@@ -35,8 +36,8 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             <label for="camera-device-select">Select Device</label>
             <select
               id="camera-device-select"
-              [ngModel]="selectedCamera"
-              (ngModelChange)="selectedCamera = $event"
+              [ngModel]="selectedCamera()"
+              (ngModelChange)="selectedCamera.set($event)"
               class="demo-select w-full"
               [disabled]="!supported || loading() || !!videoStream()"
               aria-label="Select camera"
@@ -134,7 +135,7 @@ export class CameraDemoComponent implements OnDestroy {
   protected readonly demo = BROWSER_API_SNIPPETS['camera'];
   readonly supported = typeof navigator !== 'undefined' && 'mediaDevices' in navigator;
 
-  selectedCamera = '';
+  readonly selectedCamera = signal('');
   readonly loading = signal(false);
   readonly videoStream = signal<MediaStream | null>(null);
   readonly availableCameras = signal<MediaDeviceInfo[]>([]);
@@ -153,8 +154,8 @@ export class CameraDemoComponent implements OnDestroy {
       const devices = await navigator.mediaDevices.enumerateDevices();
       const cameras = devices.filter((d) => d.kind === 'videoinput');
       this.availableCameras.set(cameras);
-      if (cameras.length > 0 && !this.selectedCamera) {
-        this.selectedCamera = cameras[0].deviceId;
+      if (cameras.length > 0 && !this.selectedCamera()) {
+        this.selectedCamera.set(cameras[0].deviceId);
       }
     } catch (err) {
       if (reportError) {
@@ -169,8 +170,9 @@ export class CameraDemoComponent implements OnDestroy {
     this.error.set(null);
     this.loading.set(true);
     try {
-      const constraints = this.selectedCamera
-        ? { video: { deviceId: { exact: this.selectedCamera } } }
+      const selectedId = this.selectedCamera();
+      const constraints = selectedId
+        ? { video: { deviceId: { exact: selectedId } } }
         : { video: true };
       this.videoStream.set(await navigator.mediaDevices.getUserMedia(constraints));
       void this.loadDevices();

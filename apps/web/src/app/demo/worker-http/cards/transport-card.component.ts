@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import type { Subscription } from 'rxjs';
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
@@ -11,6 +11,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-transport-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card h-full">

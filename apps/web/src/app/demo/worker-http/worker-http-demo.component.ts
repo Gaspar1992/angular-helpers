@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TransportCardComponent } from './cards/transport-card.component';
 import { HmacCardComponent } from './cards/hmac-card.component';
 import { HashCardComponent } from './cards/hash-card.component';
@@ -15,6 +15,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 
 @Component({
   selector: 'app-worker-http-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [WorkerHttpDemoLogService],
   imports: [
     TransportCardComponent,

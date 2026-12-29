@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, viewChild } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { CorePlatformWidgetComponent } from './widgets/core-platform-widget.component';
@@ -7,6 +7,7 @@ import { CoreWorkerPoolWidgetComponent } from './widgets/core-worker-pool-widget
 
 @Component({
   selector: 'app-core-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DemoHeroComponent,
     CoreSignalsWidgetComponent,

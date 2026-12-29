@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   computed,
@@ -22,6 +23,7 @@ interface ThemeOption {
 
 @Component({
   selector: 'app-theme-switcher',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet, PopupDismissDirective, RovingFocusDirective],
   template: `
     @if (variant() === 'segmented') {

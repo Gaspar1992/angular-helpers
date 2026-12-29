@@ -1,4 +1,11 @@
-import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  afterNextRender,
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
 import * as Y from 'yjs';
@@ -28,6 +35,7 @@ const AVATAR_COLOR_HEXES = [
 
 @Component({
   selector: 'app-yjs-awareness-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'block' },
   template: `

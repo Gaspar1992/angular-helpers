@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { type HibpResult, HibpService } from '@angular-helpers/security';
 import { createAsyncAction } from '../../shared/demo-async-action';
@@ -10,6 +10,7 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
 
 @Component({
   selector: 'app-security-hibp-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, FormsModule, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

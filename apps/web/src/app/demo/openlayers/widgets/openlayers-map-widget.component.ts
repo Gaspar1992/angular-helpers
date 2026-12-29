@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -534,6 +535,7 @@ export class OpenLayersMapController {
 @Component({
   encapsulation: ViewEncapsulation.None,
   selector: 'app-openlayers-map-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     OlMapComponent,
     OlVectorLayerComponent,

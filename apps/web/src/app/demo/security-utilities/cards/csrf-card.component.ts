@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CsrfService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SECURITY_SNIPPETS } from '../../security/security.snippets';
@@ -6,6 +6,7 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
 
 @Component({
   selector: 'app-security-csrf-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

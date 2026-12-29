@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   GlobalBannerCoordinatorService,
@@ -25,6 +25,7 @@ function formatReleaseTag(version: string): string {
 
 @Component({
   selector: 'app-release-announcement-banner',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @if (visible()) {

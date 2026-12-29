@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
@@ -8,6 +16,7 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 
 @Component({
   selector: 'app-share-actions',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="inline-flex flex-wrap items-center"

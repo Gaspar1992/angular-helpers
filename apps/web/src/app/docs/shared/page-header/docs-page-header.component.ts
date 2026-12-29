@@ -1,4 +1,4 @@
-import { Component, input, inject, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, inject, computed } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
@@ -7,6 +7,7 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
 
 @Component({
   selector: 'app-docs-page-header',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ShareActionsComponent],
   template: `
     <header class="docs-page-header">

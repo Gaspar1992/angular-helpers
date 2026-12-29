@@ -1,4 +1,11 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { type CopyStatus, SensitiveClipboardService } from '@angular-helpers/security';
@@ -21,6 +28,7 @@ const CLIPBOARD_STATUS_CLASSES: Record<ClipboardDemoStatus, string> = {
 
 @Component({
   selector: 'app-security-sensitive-clipboard-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

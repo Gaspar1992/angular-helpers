@@ -163,6 +163,19 @@ export default [
     },
   },
   {
+    files: ['apps/web/src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts'],
+    languageOptions: {
+      parser: tsparser,
+    },
+    plugins: {
+      '@angular-eslint': angularEslint,
+    },
+    rules: {
+      '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+    },
+  },
+  {
     files: [
       'libs/*/src/worker/**/*.ts',
       'libs/*/src/workers/**/*.ts',

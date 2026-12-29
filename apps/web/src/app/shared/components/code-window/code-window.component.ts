@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   PLATFORM_ID,
   computed,
@@ -30,6 +31,7 @@ export interface CodeTab {
 
 @Component({
   selector: 'app-code-window',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, PopupDismissDirective, RovingFocusDirective],
   template: `
     <div class="code-window-container group">

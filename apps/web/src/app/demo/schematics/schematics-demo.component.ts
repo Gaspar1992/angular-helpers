@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
@@ -9,6 +9,7 @@ import {
 
 @Component({
   selector: 'app-schematics-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoHeroComponent, RovingFocusDirective, SchematicsRunnerWidgetComponent],
   template: `
     <div class="demo-page flex flex-col gap-6">

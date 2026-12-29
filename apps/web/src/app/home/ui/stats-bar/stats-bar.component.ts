@@ -1,8 +1,9 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { Stat } from '../../models/stat.model';
 
 @Component({
   selector: 'app-stats-bar',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="border-b border-base-content/10 bg-base-200/35 backdrop-blur-md">
       <div role="list" class="max-width-container grid grid-cols-2 sm:grid-cols-4">
