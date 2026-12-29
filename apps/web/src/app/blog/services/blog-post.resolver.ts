@@ -11,6 +11,7 @@ import {
 } from '../../core/services/seo.service';
 import { BLOG_POSTS } from '../config/posts.data';
 import type { BlogPost } from '../models/blog-post.model';
+import { parseYamlFrontmatter } from '../utils/parse-frontmatter';
 import { resolveRelatedPackage } from '../utils/resolve-related-package';
 import { BlogPostCacheService } from './blog-post-cache.service';
 
@@ -216,79 +217,22 @@ export interface BlogPostData {
 }
 
 export function parseFrontmatter(raw: string): { meta: Partial<BlogPost>; body: string } {
-  const match = raw.match(/^---\r?\n([\s\S]+?)\r?\n---\r?\n([\s\S]*)$/);
-  if (!match) return { meta: {}, body: raw };
+  const { hasFrontmatter, fields, tags, body } = parseYamlFrontmatter(raw);
+  if (!hasFrontmatter) return { meta: {}, body };
 
-  const yamlBlock = match[1];
-  const body = match[2];
   const meta: Partial<BlogPost> = {};
-  const lines = yamlBlock.split(/\r?\n/);
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-
-    const rawKey = line.slice(0, colonIdx).trim();
-    const rawValue = line.slice(colonIdx + 1).trim();
-
-    if (rawKey === 'tags') {
-      if (rawValue === '') {
-        const listTags: string[] = [];
-        if (idx + 1 < lines.length && /^\s*\[/.test(lines[idx + 1])) {
-          const bracketLines: string[] = [];
-          while (idx + 1 < lines.length) {
-            idx++;
-            bracketLines.push(lines[idx].trim());
-            if (lines[idx].includes(']')) break;
-          }
-          const inner = bracketLines.join(' ').replace(/^\[|\]$/g, '');
-          meta.tags = inner
-            .split(',')
-            .map((t) =>
-              t
-                .trim()
-                .replace(/^['"]|['"]$/g, '')
-                .trim(),
-            )
-            .filter(Boolean);
-        } else {
-          while (idx + 1 < lines.length && /^\s*-\s+/.test(lines[idx + 1])) {
-            idx++;
-            const tag = lines[idx]
-              .replace(/^\s*-\s+/, '')
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim();
-            if (tag) {
-              listTags.push(tag);
-            }
-          }
-          meta.tags = listTags;
-        }
-      } else {
-        const inner = rawValue.replace(/^\[|\]$/g, '');
-        meta.tags = inner
-          .split(',')
-          .map((t) =>
-            t
-              .trim()
-              .replace(/^['"]|['"]$/g, '')
-              .trim(),
-          )
-          .filter(Boolean);
-      }
-      continue;
-    }
-
-    const cleanVal = rawValue.replace(/^['"]|['"]$/g, '');
-    if (rawKey === 'date' && !meta.publishedAt) {
-      meta.publishedAt = cleanVal;
-    } else if (rawKey === 'description' && !meta.excerpt) {
-      meta.excerpt = cleanVal;
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'date' && !meta.publishedAt) {
+      meta.publishedAt = value;
+    } else if (key === 'description' && !meta.excerpt) {
+      meta.excerpt = value;
     } else {
-      (meta as Record<string, unknown>)[rawKey] = cleanVal;
+      (meta as Record<string, unknown>)[key] = value;
     }
+  }
+
+  if (tags !== undefined) {
+    meta.tags = tags;
   }
 
   return { meta, body };
