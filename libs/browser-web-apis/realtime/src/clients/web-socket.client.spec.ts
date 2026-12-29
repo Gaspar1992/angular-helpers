@@ -1,3 +1,4 @@
+import type { DestroyRef } from '@angular/core';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { WebSocketClient, type WebSocketRawPayload } from './web-socket.client';
 import type { BrowserApiLogger } from '@angular-helpers/browser-web-apis/common';
@@ -80,6 +81,21 @@ describe('WebSocketClient', () => {
       client.close();
       client.close();
       expect(client.status().state).toBe('closed');
+    });
+
+    it('unregisters DestroyRef callback on manual close()', () => {
+      const unregister = vi.fn();
+      const destroyRef: DestroyRef = {
+        destroyed: false,
+        onDestroy: vi.fn(() => unregister),
+      };
+
+      const client = new WebSocketClient({ url: 'ws://test' }, noopLogger, destroyRef);
+      expect(destroyRef.onDestroy).toHaveBeenCalledTimes(1);
+
+      client.close();
+      client.close();
+      expect(unregister).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -368,6 +384,108 @@ describe('WebSocketClient', () => {
       FakeWebSocket.instances[0].triggerClose({ wasClean: false });
       vi.advanceTimersByTime(300);
       expect(client.bufferedCount()).toBe(0);
+
+      client.close();
+    });
+
+    it('retains failing and remaining payloads on mid-flush socket drop, skips heartbeat, and retries on reconnect', () => {
+      const logger: BrowserApiLogger = {
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      };
+      const client = new WebSocketClient(
+        {
+          url: 'ws://test',
+          heartbeatInterval: 100,
+          heartbeatMessage: 'ping',
+          reconnectInterval: 100,
+          maxReconnectAttempts: 2,
+          maxReconnectDelay: 100,
+        },
+        logger,
+      );
+
+      client.sendRaw('a');
+      client.sendRaw('b');
+      client.sendRaw('c');
+      expect(client.bufferedCount()).toBe(3);
+
+      const firstSocket = FakeWebSocket.instances[0];
+      const originalSend = firstSocket.send.bind(firstSocket);
+      firstSocket.send = (data: WebSocketRawPayload) => {
+        if (data === 'b') {
+          firstSocket.readyState = FakeWebSocket.CLOSED;
+          throw new Error('socket dropped mid-flush');
+        }
+        originalSend(data);
+      };
+
+      expect(() => firstSocket.open()).not.toThrow();
+      expect(firstSocket.sentMessages).toEqual(['a']);
+      expect(client.bufferedCount()).toBe(2);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+
+      // Heartbeat must not have started because socket left OPEN during flush
+      vi.advanceTimersByTime(300);
+      expect(firstSocket.sentMessages).toEqual(['a']);
+
+      // Unclean close triggers reconnect and retries 'b' and 'c' on the new socket
+      firstSocket.triggerClose({ wasClean: false });
+      vi.advanceTimersByTime(200);
+      expect(FakeWebSocket.instances).toHaveLength(2);
+
+      const secondSocket = FakeWebSocket.instances[1];
+      secondSocket.open();
+      expect(client.bufferedCount()).toBe(0);
+      expect(secondSocket.sentMessages).toEqual(['b', 'c']);
+
+      // Heartbeat now starts on the open reconnected socket
+      vi.advanceTimersByTime(100);
+      expect(secondSocket.sentMessages).toHaveLength(3);
+      expect(JSON.parse(secondSocket.sentMessages[2] as string).type).toBe('heartbeat');
+
+      client.close();
+    });
+
+    it('catches flush errors and still starts heartbeat when socket stays open', () => {
+      const logger: BrowserApiLogger = {
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      };
+      const client = new WebSocketClient(
+        {
+          url: 'ws://test',
+          heartbeatInterval: 100,
+          heartbeatMessage: 'ping',
+        },
+        logger,
+      );
+
+      client.sendRaw('a');
+      client.sendRaw('bad');
+
+      const socket = FakeWebSocket.instances[0];
+      const originalSend = socket.send.bind(socket);
+      socket.send = (data: WebSocketRawPayload) => {
+        if (data === 'bad') {
+          throw new Error('transient send failure');
+        }
+        originalSend(data);
+      };
+
+      expect(() => socket.open()).not.toThrow();
+      expect(socket.sentMessages).toEqual(['a']);
+      expect(client.bufferedCount()).toBe(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+
+      // Heartbeat still started because socket remained OPEN
+      vi.advanceTimersByTime(100);
+      expect(socket.sentMessages).toHaveLength(2);
+      expect(JSON.parse(socket.sentMessages[1] as string).type).toBe('heartbeat');
 
       client.close();
     });

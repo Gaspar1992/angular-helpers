@@ -144,7 +144,7 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
         previous.close();
       }
 
-      const client = new WebSocketClient(clientConfig, logger, destroyRef);
+      const client = new WebSocketClient(clientConfig, logger);
       activeClient.set(client);
 
       if (!preConnectBuffer.isEmpty) {
