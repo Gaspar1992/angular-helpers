@@ -342,4 +342,369 @@ describe('createUserEvent and RenderResult.user', () => {
       container.remove();
     }
   });
+
+  it('supports press-and-hold keyboard modifier chords without inserting command characters', async () => {
+    const { component, user, getByLabelText } = await render(UserEventFormComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    const nameInput = getByLabelText('Name') as HTMLInputElement;
+    const bio = getByLabelText('Bio') as HTMLTextAreaElement;
+    await user.type(nameInput, 'Hello');
+
+    const events: Array<{
+      type: string;
+      key: string;
+      code: string;
+      ctrlKey: boolean;
+      metaKey: boolean;
+      shiftKey: boolean;
+      altKey: boolean;
+    }> = [];
+    const record = (event: KeyboardEvent): void => {
+      events.push({
+        type: event.type,
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+      });
+    };
+    nameInput.addEventListener('keydown', record);
+    nameInput.addEventListener('keyup', record);
+
+    await user.keyboard('{Control>}k{/Control}');
+    expect(component.name()).toBe('Hello');
+    expect(events).toEqual([
+      {
+        type: 'keydown',
+        key: 'Control',
+        code: 'ControlLeft',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+      },
+      {
+        type: 'keydown',
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+      },
+      {
+        type: 'keyup',
+        key: 'k',
+        code: 'KeyK',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+      },
+      {
+        type: 'keyup',
+        key: 'Control',
+        code: 'ControlLeft',
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+      },
+    ]);
+
+    events.length = 0;
+    await user.keyboard(
+      '{Meta>}a{/Meta}{Alt>}x{/Alt}{Ctrl>}s{/Ctrl}{ControlRight>}p{/ControlRight}',
+    );
+    expect(component.name()).toBe('Hello');
+    expect(events.find((e) => e.type === 'keydown' && e.key === 'a')?.metaKey).toBe(true);
+    expect(events.find((e) => e.type === 'keydown' && e.key === 'x')?.altKey).toBe(true);
+    expect(events.find((e) => e.type === 'keydown' && e.key === 's')?.ctrlKey).toBe(true);
+    expect(events.find((e) => e.type === 'keydown' && e.code === 'ControlRight')?.ctrlKey).toBe(
+      true,
+    );
+
+    // Shift still allows character typing
+    events.length = 0;
+    await user.keyboard('{ShiftRight>}!{/ShiftRight}');
+    expect(component.name()).toBe('Hello!');
+    expect(events.find((e) => e.type === 'keydown' && e.key === '!')?.shiftKey).toBe(true);
+
+    // Reverse tab navigation via {Shift>}{Tab}{/Shift}
+    bio.focus();
+    expect(document.activeElement).toBe(bio);
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(document.activeElement).toBe(nameInput);
+  });
+
+  it('persists held modifier state across calls and ignores unheld/duplicate releases', async () => {
+    const { component, user, getByLabelText } = await render(UserEventFormComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    const nameInput = getByLabelText('Name') as HTMLInputElement;
+    const bio = getByLabelText('Bio') as HTMLTextAreaElement;
+    nameInput.focus();
+
+    const observed: Array<{ type: string; key: string; ctrlKey: boolean; shiftKey: boolean }> = [];
+    nameInput.addEventListener('keydown', (e) => {
+      observed.push({ type: e.type, key: e.key, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
+    });
+    nameInput.addEventListener('keyup', (e) => {
+      observed.push({ type: e.type, key: e.key, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
+    });
+
+    // Unheld release is ignored
+    await user.keyboard('{/Control}{/Alt}');
+    expect(observed).toEqual([]);
+
+    // Hold Control across separate keyboard() calls
+    await user.keyboard('{Control>}');
+    await user.keyboard('z');
+    expect(component.name()).toBe('');
+    expect(observed.find((e) => e.type === 'keydown' && e.key === 'z')?.ctrlKey).toBe(true);
+
+    // Release once; duplicate release does not emit a second keyup
+    await user.keyboard('{/Control}{/Control}');
+    expect(observed.filter((e) => e.type === 'keyup' && e.key === 'Control')).toHaveLength(1);
+
+    // Hold Shift across calls and verify user.tab() moves focus backwards
+    bio.focus();
+    await user.keyboard('{Shift>}');
+    await user.tab();
+    expect(document.activeElement).toBe(nameInput);
+    await user.keyboard('{/Shift}');
+  });
+
+  it('supports copy(), cut(), and paste() with internal clipboard, string, and DataTransfer payloads', async () => {
+    const { component, user, getByLabelText } = await render(UserEventFormComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    const nameInput = getByLabelText('Name') as HTMLInputElement;
+    const bio = getByLabelText('Bio') as HTMLTextAreaElement;
+
+    await user.type(nameInput, 'Angular Helpers');
+    nameInput.setSelectionRange(0, 7);
+
+    const copied = await user.copy();
+    expect(copied?.getData('text/plain')).toBe('Angular');
+    expect(copied?.types).toContain('text/plain');
+    expect(component.name()).toBe('Angular Helpers');
+
+    // Paste copied buffer into bio
+    bio.focus();
+    await user.paste();
+    expect(component.bio()).toBe('Angular');
+
+    // Replace partial selection with string payload
+    bio.setSelectionRange(0, 7);
+    await user.paste('Signals');
+    expect(component.bio()).toBe('Signals');
+
+    // Cut selected range from nameInput and paste into bio
+    nameInput.focus();
+    nameInput.setSelectionRange(8, 15);
+    const cutData = await user.cut();
+    expect(cutData?.getData('text/plain')).toBe('Helpers');
+    expect(component.name()).toBe('Angular ');
+
+    bio.focus();
+    bio.setSelectionRange(bio.value.length, bio.value.length);
+    await user.paste();
+    expect(component.bio()).toBe('SignalsHelpers');
+
+    // Paste using explicit DataTransfer object (reusing copied DataTransfer and testing setData/clearData)
+    if (copied) {
+      copied.setData('text/plain', 'Custom');
+      expect(copied.getData('text')).toBe('Custom');
+      bio.setSelectionRange(0, bio.value.length);
+      await user.paste(copied);
+      expect(component.bio()).toBe('Custom');
+
+      copied.clearData('text/plain');
+      expect(copied.getData('text/plain')).toBe('');
+      copied.setData('text/plain', 'Temp');
+      copied.clearData();
+      expect(copied.getData('text/plain')).toBe('');
+    }
+  });
+
+  it('respects defaultPrevented cancellation and disabled/readonly controls for clipboard actions', async () => {
+    const container = document.createElement('div');
+    container.innerHTML = `
+      <input id="editable" type="text" value="alpha beta" />
+      <input id="readonly" type="text" value="read only" readonly />
+      <input id="disabled" type="text" value="locked" disabled />
+      <p id="selectable">paragraph text</p>
+    `;
+    document.body.appendChild(container);
+    try {
+      const user = createUserEvent();
+      const editable = container.querySelector<HTMLInputElement>('#editable')!;
+      const readonlyInput = container.querySelector<HTMLInputElement>('#readonly')!;
+      const disabledInput = container.querySelector<HTMLInputElement>('#disabled')!;
+      const paragraph = container.querySelector<HTMLParagraphElement>('#selectable')!;
+
+      // Seed clipboard with known value from non-editable selection
+      paragraph.tabIndex = 0;
+      paragraph.focus();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      const selection = document.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const paraCopy = await user.copy();
+      expect(paraCopy?.getData('text/plain')).toBe('paragraph text');
+      selection?.removeAllRanges();
+
+      // Prevent copy, cut, and paste
+      const prevent = (e: Event): void => e.preventDefault();
+      editable.addEventListener('copy', prevent);
+      editable.addEventListener('cut', prevent);
+      editable.addEventListener('paste', prevent);
+
+      editable.focus();
+      editable.setSelectionRange(0, 5);
+      expect(await user.copy()).toBeUndefined();
+      expect(await user.cut()).toBeUndefined();
+      expect(editable.value).toBe('alpha beta');
+
+      await user.paste('blocked');
+      expect(editable.value).toBe('alpha beta');
+
+      // Remove preventDefault listeners and verify clipboard still has 'paragraph text'
+      editable.removeEventListener('copy', prevent);
+      editable.removeEventListener('cut', prevent);
+      editable.removeEventListener('paste', prevent);
+
+      editable.setSelectionRange(0, 5);
+      await user.paste();
+      expect(editable.value).toBe('paragraph text beta');
+
+      // Readonly input allows copy, but ignores cut and paste mutations
+      let readonlyInputEvents = 0;
+      readonlyInput.addEventListener('input', () => {
+        readonlyInputEvents += 1;
+      });
+      readonlyInput.focus();
+      readonlyInput.setSelectionRange(0, 4);
+      const roCopy = await user.copy();
+      expect(roCopy?.getData('text/plain')).toBe('read');
+
+      await user.cut();
+      await user.paste('changed');
+      expect(readonlyInput.value).toBe('read only');
+      expect(readonlyInputEvents).toBe(0);
+
+      // Disabled control skips copy, cut, and paste completely
+      let disabledEvents = 0;
+      disabledInput.addEventListener('copy', () => {
+        disabledEvents += 1;
+      });
+      disabledInput.addEventListener('cut', () => {
+        disabledEvents += 1;
+      });
+      disabledInput.addEventListener('paste', () => {
+        disabledEvents += 1;
+      });
+      Object.defineProperty(document, 'activeElement', {
+        value: disabledInput,
+        configurable: true,
+      });
+      try {
+        expect(await user.copy()).toBeUndefined();
+        expect(await user.cut()).toBeUndefined();
+        await user.paste('nope');
+        expect(disabledInput.value).toBe('locked');
+        expect(disabledEvents).toBe(0);
+      } finally {
+        Reflect.deleteProperty(document, 'activeElement');
+      }
+    } finally {
+      container.remove();
+    }
+  });
+
+  it('uses native DataTransfer and ClipboardEvent constructors when available and handles empty selections', async () => {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = 'abc';
+    document.body.appendChild(input);
+
+    const originalDataTransfer = globalThis.DataTransfer;
+    const originalClipboardEvent = globalThis.ClipboardEvent;
+
+    class FakeDataTransfer {
+      private readonly data = new Map<string, string>();
+      setData(format: string, value: string): void {
+        this.data.set(format, value);
+      }
+      getData(format: string): string {
+        return this.data.get(format) ?? '';
+      }
+    }
+
+    class FakeClipboardEvent extends Event {
+      readonly clipboardData: DataTransfer | null;
+      constructor(type: string, init?: ClipboardEventInit) {
+        super(type, init);
+        this.clipboardData = init?.clipboardData ?? null;
+      }
+    }
+
+    try {
+      Object.defineProperty(globalThis, 'DataTransfer', {
+        value: FakeDataTransfer,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'ClipboardEvent', {
+        value: FakeClipboardEvent,
+        configurable: true,
+        writable: true,
+      });
+
+      const user = createUserEvent();
+      input.focus();
+      input.setSelectionRange(1, 1);
+
+      // Collapsed selection copies/cuts empty text without mutating value
+      const emptyCopy = await user.copy();
+      expect(emptyCopy?.getData('text/plain')).toBe('');
+      await user.cut();
+      expect(input.value).toBe('abc');
+
+      // Non-empty selection uses native constructors
+      input.setSelectionRange(0, 2);
+      const copied = await user.copy();
+      expect(copied).toBeInstanceOf(FakeDataTransfer);
+      expect(copied?.getData('text/plain')).toBe('ab');
+
+      let receivedEvent: Event | null = null;
+      input.addEventListener('paste', (e) => {
+        receivedEvent = e;
+      });
+      input.setSelectionRange(3, 3);
+      await user.paste();
+      expect(receivedEvent).toBeInstanceOf(FakeClipboardEvent);
+      expect(input.value).toBe('abcab');
+    } finally {
+      Object.defineProperty(globalThis, 'DataTransfer', {
+        value: originalDataTransfer,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'ClipboardEvent', {
+        value: originalClipboardEvent,
+        configurable: true,
+        writable: true,
+      });
+      input.remove();
+    }
+  });
 });
