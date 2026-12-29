@@ -1541,6 +1541,60 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai',
   },
   {
+    route: '/docs/ai/with-task-prompt-fallback',
+    description:
+      'Opts all @angular-helpers/ai/tasks primitives into prompt-based fallback via the configured AiProvider whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
+    fnName: null,
+    apiName: 'AiTaskPromptFallback',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
+    route: '/docs/ai/inject-summarizer',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Summarizer API (window.Summarizer) with custom DI adapter (AI_SUMMARIZER_ADAPTER) and opt-in AiProvider prompt fallback.',
+    fnName: null,
+    apiName: 'window.Summarizer',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
+    route: '/docs/ai/inject-translator',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Translator API (window.Translator) with custom DI adapter (AI_TRANSLATOR_ADAPTER) and opt-in AiProvider prompt fallback.',
+    fnName: null,
+    apiName: 'window.Translator',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
+    route: '/docs/ai/inject-language-detector',
+    description:
+      'Signal-first, SSR-safe handle for the W3C LanguageDetector API (window.LanguageDetector) with custom DI adapter (AI_LANGUAGE_DETECTOR_ADAPTER) and opt-in structured-prompt fallback.',
+    fnName: null,
+    apiName: 'window.LanguageDetector',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
+    route: '/docs/ai/inject-writer',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Writer API (window.Writer) with custom DI adapter (AI_WRITER_ADAPTER) and opt-in AiProvider prompt fallback.',
+    fnName: null,
+    apiName: 'window.Writer',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
+    route: '/docs/ai/inject-rewriter',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Rewriter API (window.Rewriter) with custom DI adapter (AI_REWRITER_ADAPTER) and opt-in AiProvider prompt fallback.',
+    fnName: null,
+    apiName: 'window.Rewriter',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/tasks',
+  },
+  {
     route: '/docs/ai/provide-ai-tools',
     description:
       'Provides a list of AI tools tied to the lifecycle of the associated Injector, registering them in AiToolRegistry and exposing them via Angular 22 provideExperimentalWebMcpTools().',

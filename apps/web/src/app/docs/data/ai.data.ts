@@ -1164,6 +1164,305 @@ promptInputToText([
     ],
   },
   {
+    id: 'with-task-prompt-fallback',
+    name: 'withTaskPromptFallback',
+    apiName: 'AiTaskPromptFallback',
+    description:
+      'Opts all `@angular-helpers/ai/tasks` primitives into prompt-based fallback via the configured `AiProvider` whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-safe',
+    related: ['provide-ai', 'inject-summarizer', 'inject-translator', 'inject-writer'],
+    methods: [
+      {
+        name: 'withTaskPromptFallback',
+        signature: 'withTaskPromptFallback(): AiFeature',
+        description:
+          'Provides `AI_TASK_PROMPT_FALLBACK` set to `true` for `provideAi()`. Individual task handles can still opt out via `{ fallback: "none" }` or supply custom adapters via `AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, or `AI_REWRITER_ADAPTER`.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  type AiProvider,
+} from '@angular-helpers/ai';
+import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
+
+declare const myCloudAiProvider: AiProvider;
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() => myCloudAiProvider),
+      withTaskPromptFallback(),
+    ),
+  ],
+};`,
+    browserSupport: 'All modern browsers & SSR (Angular 20–22)',
+    requiresSecureContext: false,
+    notes: [
+      'Prompt fallback is opt-in by default so applications never incur silent cloud token costs.',
+      'Custom per-task DI tokens (`AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, `AI_REWRITER_ADAPTER`) take precedence over prompt fallback.',
+    ],
+  },
+  {
+    id: 'inject-summarizer',
+    name: 'injectSummarizer',
+    apiName: 'window.Summarizer',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Summarizer API (`window.Summarizer`) with custom DI adapter (`AI_SUMMARIZER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-rewriter'],
+    methods: [
+      {
+        name: 'injectSummarizer',
+        signature: 'injectSummarizer(options?: AiSummarizerOptions): AiSummarizerHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `summarize()`, `summarizeStreaming()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiSummarizerHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectSummarizer } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-article-summary',
+  template: \`
+    <button (click)="run()" [disabled]="summarizer.isGenerating()">Summarize</button>
+    @if (summarizer.text()) {
+      <p>{{ summarizer.text() }}</p>
+    }
+  \`,
+})
+export class ArticleSummaryComponent {
+  readonly summarizer = injectSummarizer({
+    type: 'key-points',
+    length: 'short',
+    fallback: 'prompt',
+  });
+
+  async run(): Promise<void> {
+    await this.summarizer.summarizeStreaming('Long knowledge base article content...');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (window.Summarizer) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'Sessions are never auto-created in the constructor or an `effect()` so Chrome user-gesture gates are respected.',
+      'Automatically aborts in-flight work and destroys the native session on `DestroyRef.onDestroy()`.',
+    ],
+  },
+  {
+    id: 'inject-translator',
+    name: 'injectTranslator',
+    apiName: 'window.Translator',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Translator API (`window.Translator`) with custom DI adapter (`AI_TRANSLATOR_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'with-task-prompt-fallback',
+      'provide-ai',
+      'inject-language-detector',
+      'inject-summarizer',
+    ],
+    methods: [
+      {
+        name: 'injectTranslator',
+        signature: 'injectTranslator(options: AiTranslatorOptions): AiTranslatorHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `translate()`, `translateStreaming()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiTranslatorHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectTranslator } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-message-translator',
+  template: \`
+    <button (click)="translate()" [disabled]="translator.isGenerating()">Translate</button>
+    @if (translator.text()) {
+      <p>{{ translator.text() }}</p>
+    }
+  \`,
+})
+export class MessageTranslatorComponent {
+  readonly translator = injectTranslator({
+    sourceLanguage: 'en',
+    targetLanguage: 'es',
+    fallback: 'prompt',
+  });
+
+  async translate(): Promise<void> {
+    await this.translator.translate('Hello, how can we help you today?');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (window.Translator) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'Supports both `translate()` and `translateStreaming()` with automatic single-chunk fallback when streaming is unavailable.',
+      'Returns `"unavailable"` on SSR without touching `window`.',
+    ],
+  },
+  {
+    id: 'inject-language-detector',
+    name: 'injectLanguageDetector',
+    apiName: 'window.LanguageDetector',
+    description:
+      'Signal-first, SSR-safe handle for the W3C LanguageDetector API (`window.LanguageDetector`) with custom DI adapter (`AI_LANGUAGE_DETECTOR_ADAPTER`) and opt-in structured-prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: ['with-task-prompt-fallback', 'provide-ai', 'inject-translator', 'inject-summarizer'],
+    methods: [
+      {
+        name: 'injectLanguageDetector',
+        signature:
+          'injectLanguageDetector(options?: AiLanguageDetectorOptions): AiLanguageDetectorHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `results`, `topLanguage`, and `error` signals plus `prepare()`, `detect()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiLanguageDetectorHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectLanguageDetector } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-language-detector',
+  template: \`
+    <button (click)="check()" [disabled]="detector.isGenerating()">Detect</button>
+    @if (detector.topLanguage(); as top) {
+      <p>{{ top.detectedLanguage }} ({{ top.confidence }})</p>
+    }
+  \`,
+})
+export class LanguageDetectorComponent {
+  readonly detector = injectLanguageDetector({ fallback: 'prompt' });
+
+  async check(): Promise<void> {
+    await this.detector.detect('Bonjour tout le monde');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (window.LanguageDetector) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'When prompt fallback is enabled, uses `promptStructured()` to return BCP-47 language candidates sorted descending by confidence.',
+      'Automatically cleans up on `DestroyRef.onDestroy()`.',
+    ],
+  },
+  {
+    id: 'inject-writer',
+    name: 'injectWriter',
+    apiName: 'window.Writer',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Writer API (`window.Writer`) with custom DI adapter (`AI_WRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: ['with-task-prompt-fallback', 'provide-ai', 'inject-rewriter', 'inject-summarizer'],
+    methods: [
+      {
+        name: 'injectWriter',
+        signature: 'injectWriter(options?: AiWriterOptions): AiWriterHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `write()`, `writeStreaming()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiWriterHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectWriter } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-draft-writer',
+  template: \`
+    <button (click)="draft()" [disabled]="writer.isGenerating()">Draft</button>
+    @if (writer.text()) {
+      <pre>{{ writer.text() }}</pre>
+    }
+  \`,
+})
+export class DraftWriterComponent {
+  readonly writer = injectWriter({
+    tone: 'formal',
+    length: 'short',
+    fallback: 'prompt',
+  });
+
+  async draft(): Promise<void> {
+    await this.writer.writeStreaming('Write a brief release announcement for Angular 22 support.');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (window.Writer) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'Supports optional `sharedContext` at creation time and per-call `{ context }` overrides.',
+      'SSR-safe and respects Chrome user-gesture activation.',
+    ],
+  },
+  {
+    id: 'inject-rewriter',
+    name: 'injectRewriter',
+    apiName: 'window.Rewriter',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Rewriter API (`window.Rewriter`) with custom DI adapter (`AI_REWRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-summarizer'],
+    methods: [
+      {
+        name: 'injectRewriter',
+        signature: 'injectRewriter(options?: AiRewriterOptions): AiRewriterHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `rewrite()`, `rewriteStreaming()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiRewriterHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectRewriter } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-tone-rewriter',
+  template: \`
+    <button (click)="polish()" [disabled]="rewriter.isGenerating()">Rewrite</button>
+    @if (rewriter.text()) {
+      <p>{{ rewriter.text() }}</p>
+    }
+  \`,
+})
+export class ToneRewriterComponent {
+  readonly rewriter = injectRewriter({
+    tone: 'more-formal',
+    length: 'shorter',
+    fallback: 'prompt',
+  });
+
+  async polish(): Promise<void> {
+    await this.rewriter.rewriteStreaming('hey can u check this pr real quick?');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (window.Rewriter) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'Supports `tone`, `format`, `length`, and `sharedContext` options plus per-call `{ context }`.',
+      'SSR-safe and cleans up sessions automatically via `DestroyRef`.',
+    ],
+  },
+  {
     id: 'provide-ai-tools',
     name: 'provideAiTools',
     apiName: 'WebMCP / provideExperimentalWebMcpTools',
