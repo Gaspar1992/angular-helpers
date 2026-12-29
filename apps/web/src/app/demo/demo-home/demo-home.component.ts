@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { PUBLIC_DEMO_SECTIONS, type DemoSection } from '../config/demo.config';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
@@ -121,15 +122,27 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
                 class="shrink-0 px-2.5 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-base-content/15 text-[11px] font-bold transition-colors cursor-pointer"
                 [class.text-success]="copiedPath() === section.path"
                 [class.border-success/40]="copiedPath() === section.path"
-                [class.text-base-content]="copiedPath() !== section.path"
+                [class.text-error]="copyFailedPath() === section.path"
+                [class.border-error/40]="copyFailedPath() === section.path"
+                [class.text-base-content]="
+                  copiedPath() !== section.path && copyFailedPath() !== section.path
+                "
                 [attr.aria-label]="
                   copiedPath() === section.path
                     ? 'Copied install command for ' + section.title
-                    : 'Copy install command for ' + section.title
+                    : copyFailedPath() === section.path
+                      ? 'Copy failed for ' + section.title + ' install command'
+                      : 'Copy install command for ' + section.title
                 "
                 (click)="copyInstallCommand(section)"
               >
-                {{ copiedPath() === section.path ? 'Copied' : 'Copy' }}
+                {{
+                  copiedPath() === section.path
+                    ? 'Copied'
+                    : copyFailedPath() === section.path
+                      ? 'Copy failed'
+                      : 'Copy'
+                }}
               </button>
             </div>
 
@@ -161,37 +174,74 @@ export class DemoHomeComponent {
   protected readonly sections = PUBLIC_DEMO_SECTIONS;
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
   protected readonly pmService = inject(PackageManagerService);
+  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 1800 });
+  private readonly destroyRef = inject(DestroyRef);
   private readonly analytics = inject(AnalyticsService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  protected readonly copiedPath = signal<string | null>(null);
-  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly lastCopiedPath = signal<string | null>(null);
+  protected readonly copyFailedPath = signal<string | null>(null);
+  protected readonly copiedPath = computed(() =>
+    this.clipboard.copied() && this.copyFailedPath() === null ? this.lastCopiedPath() : null,
+  );
+  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private isDestroyed = false;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.isDestroyed = true;
+      this.clearFailureResetTimer();
+    });
+  }
 
   protected selectManager(pm: PackageManager): void {
     this.pmService.setPackageManager(pm);
   }
 
   protected copyInstallCommand(section: DemoSection): void {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+    if (!this.clipboard.isSupported()) {
       return;
     }
     const command = this.pmService.getInstallCommand(section.npmPackage);
-    void navigator.clipboard.writeText(command).then(() => {
-      if (this.copiedTimer) {
-        clearTimeout(this.copiedTimer);
+    void this.clipboard.writeText(command).then((ok) => {
+      if (this.isDestroyed) {
+        return;
       }
-      this.copiedPath.set(section.path);
-      this.analytics.trackEvent('copy_install_command', {
-        package: section.npmPackage,
-        package_manager: this.pmService.current(),
-        source: 'demo-home',
-      });
+      if (ok) {
+        this.clearFailureResetTimer();
+        this.copyFailedPath.set(null);
+        this.lastCopiedPath.set(section.path);
+        this.analytics.trackEvent('copy_install_command', {
+          package: section.npmPackage,
+          package_manager: this.pmService.current(),
+          source: 'demo-home',
+        });
+        this.liveAnnouncer.announce(
+          `${this.pmService.current()} install command for ${section.title} copied to clipboard`,
+        );
+        return;
+      }
+
+      this.lastCopiedPath.set(null);
+      this.showCopyFailure(section.path);
       this.liveAnnouncer.announce(
-        `${this.pmService.current()} install command for ${section.title} copied to clipboard`,
+        `Failed to copy ${this.pmService.current()} install command for ${section.title} to clipboard`,
       );
-      this.copiedTimer = setTimeout(() => {
-        this.copiedPath.set(null);
-        this.copiedTimer = null;
-      }, 1800);
     });
+  }
+
+  private showCopyFailure(path: string): void {
+    this.clearFailureResetTimer();
+    this.copyFailedPath.set(path);
+    this.failureResetTimer = setTimeout(() => {
+      this.copyFailedPath.set(null);
+      this.failureResetTimer = null;
+    }, 1800);
+  }
+
+  private clearFailureResetTimer(): void {
+    if (this.failureResetTimer !== null) {
+      clearTimeout(this.failureResetTimer);
+      this.failureResetTimer = null;
+    }
   }
 }

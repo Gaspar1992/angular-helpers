@@ -112,6 +112,7 @@ describe('DemoHomeComponent', () => {
 
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
     expect(writeText).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
@@ -126,16 +127,112 @@ describe('DemoHomeComponent', () => {
     });
 
     // Clicking again before timeout clears previous timer cleanly
+    vi.advanceTimersByTime(1000);
     copyBtn.click();
+    await Promise.resolve();
     await Promise.resolve();
     fixture.detectChanges();
 
-    vi.advanceTimersByTime(1900);
+    vi.advanceTimersByTime(1000);
+    fixture.detectChanges();
+    expect(copyBtn.textContent?.trim()).toBe('Copied');
+
+    vi.advanceTimersByTime(800);
     fixture.detectChanges();
     expect(copyBtn.textContent?.trim()).toBe('Copy');
   });
 
-  it('handles missing clipboard API gracefully', () => {
+  it('shows per-card failure feedback, clears prior copied card, announces failure, and cleans up timers on destroy', async () => {
+    vi.useFakeTimers();
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Clipboard denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fixture = TestBed.createComponent(DemoHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const firstCopyBtn = host.querySelector(
+      'button[aria-label="Copy install command for Browser Web APIs"]',
+    ) as HTMLButtonElement;
+    const secondCopyBtn = host.querySelector(
+      'button[aria-label="Copy install command for Core Foundation"]',
+    ) as HTMLButtonElement;
+
+    firstCopyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(firstCopyBtn.textContent?.trim()).toBe('Copied');
+
+    secondCopyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(firstCopyBtn.textContent?.trim()).toBe('Copy');
+    expect(secondCopyBtn.textContent?.trim()).toBe('Copy failed');
+    expect(secondCopyBtn.getAttribute('aria-label')).toBe(
+      'Copy failed for Core Foundation install command',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'Failed to copy pnpm install command for Core Foundation to clipboard',
+    );
+
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+  });
+
+  it('falls back to document.execCommand("copy") when navigator.clipboard is missing', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(DemoHomeComponent);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      const copyBtn = host.querySelector(
+        'button[aria-label="Copy install command for Browser Web APIs"]',
+      ) as HTMLButtonElement;
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(copyBtn.textContent?.trim()).toBe('Copied');
+      expect(announceMock).toHaveBeenCalledWith(
+        'pnpm install command for Browser Web APIs copied to clipboard',
+      );
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('handles missing clipboard API and unavailable legacy fallback with failure feedback', async () => {
+    vi.useFakeTimers();
     Object.defineProperty(navigator, 'clipboard', {
       value: undefined,
       configurable: true,
@@ -149,10 +246,18 @@ describe('DemoHomeComponent', () => {
       'button[aria-label="Copy install command for Browser Web APIs"]',
     ) as HTMLButtonElement;
     copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
+    expect(announceMock).toHaveBeenCalledWith(
+      'Failed to copy pnpm install command for Browser Web APIs to clipboard',
+    );
+
+    vi.advanceTimersByTime(1800);
+    fixture.detectChanges();
     expect(copyBtn.textContent?.trim()).toBe('Copy');
-    expect(announceMock).not.toHaveBeenCalled();
   });
 
   it('switches package manager across all 9 demo cards and wraps install commands without truncate', () => {

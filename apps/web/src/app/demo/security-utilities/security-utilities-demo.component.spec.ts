@@ -23,6 +23,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
     hibpResult?: ReturnType<typeof vi.fn>;
     copy$?: ReturnType<typeof vi.fn>;
     jwtDecode?: ReturnType<typeof vi.fn>;
+    useRealJwt?: boolean;
   }) {
     const isPasswordLeaked =
       options?.hibpResult ??
@@ -54,7 +55,7 @@ describe('SecurityUtilitiesDemoComponent', () => {
       providers: [
         provideRouter([]),
         RateLimiterService,
-        { provide: JwtService, useValue: jwtMock },
+        options?.useRealJwt ? JwtService : { provide: JwtService, useValue: jwtMock },
         { provide: HibpService, useValue: { isPasswordLeaked, isSupported: () => true } },
         { provide: CsrfService, useValue: csrfMock },
         {
@@ -89,34 +90,62 @@ describe('SecurityUtilitiesDemoComponent', () => {
     };
   }
 
-  it('explains the required password rule on initial load and updates Reactive Forms errors via DemoFieldComponent', () => {
-    const { fixture, el, validatorsCard } = setup();
+  it('gates pristine errors on initial load, shows live password checklist, and reveals errors on blur and input', () => {
+    const { fixture, el } = setup();
 
+    const validatorsCardEl = el.querySelector('[data-testid="validators-card"]') as HTMLElement;
     const statusBadge = el.querySelector('[data-testid="validators-status"]') as HTMLElement;
-    expect(statusBadge.textContent).toContain('INVALID');
-
     const passwordInput = el.querySelector(
       '[data-testid="validators-password"]',
     ) as HTMLInputElement;
+    const bioInput = el.querySelector('[data-testid="validators-bio"]') as HTMLInputElement;
+    const homepageInput = el.querySelector(
+      '[data-testid="validators-homepage"]',
+    ) as HTMLInputElement;
+    const ruleRequired = el.querySelector(
+      '[data-testid="validators-rule-required"]',
+    ) as HTMLElement;
+    const ruleScore = el.querySelector('[data-testid="validators-rule-score"]') as HTMLElement;
+
+    // Initial pristine load: calm state with no alerts or aria-invalid
+    expect(statusBadge.textContent).toContain('NOT CHECKED');
+    expect(validatorsCardEl.querySelectorAll('[role="alert"]')).toHaveLength(0);
+    expect(validatorsCardEl.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+    expect(passwordInput.getAttribute('aria-invalid')).toBeNull();
+    expect(passwordInput.getAttribute('aria-describedby')).toBeNull();
+    expect(ruleRequired.getAttribute('data-satisfied')).toBe('false');
+    expect(ruleScore.getAttribute('data-satisfied')).toBe('false');
+
+    // Focus and blur empty password reveals required error immediately
+    passwordInput.dispatchEvent(new FocusEvent('focus'));
+    passwordInput.dispatchEvent(new FocusEvent('blur'));
+    fixture.detectChanges();
+
+    expect(statusBadge.textContent).toContain('INVALID');
     expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
     expect(passwordInput.getAttribute('aria-describedby')).toBe('validators-password-error');
-
     const passwordError = el.querySelector(
       '[data-testid="validators-password-weak"]',
     ) as HTMLElement;
     expect(passwordError.textContent).toContain('Password is required');
     expect(passwordError.closest('[role="alert"]')).toBeTruthy();
 
-    // Weak password
-    validatorsCard.form.controls.password.setValue('12345');
+    // Weak password updates checklist and shows score error
+    passwordInput.value = '12345';
+    passwordInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+
+    expect(ruleRequired.getAttribute('data-satisfied')).toBe('true');
+    expect(ruleScore.getAttribute('data-satisfied')).toBe('false');
     expect(el.querySelector('[data-testid="validators-password-weak"]')?.textContent).toContain(
       'Score',
     );
 
-    // Unsafe HTML & unsafe URL
-    validatorsCard.form.controls.bio.setValue('<p>Hello <script>alert(1)</script></p>');
-    validatorsCard.form.controls.homepage.setValue('javascript:alert(1)');
+    // Unsafe HTML & unsafe URL show errors once user edits them
+    bioInput.value = '<p>Hello <script>alert(1)</script></p>';
+    bioInput.dispatchEvent(new Event('input'));
+    homepageInput.value = 'javascript:alert(1)';
+    homepageInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="validators-bio-unsafe"]')?.textContent).toContain(
@@ -126,16 +155,107 @@ describe('SecurityUtilitiesDemoComponent', () => {
       'Scheme not allowed',
     );
 
-    // Valid values clear all errors and flip badge to VALID
-    validatorsCard.form.controls.password.setValue('Tr0ub4dor&3!Maple#92');
-    validatorsCard.form.controls.bio.setValue('Safe plain bio');
-    validatorsCard.form.controls.homepage.setValue('https://angular-helpers.dev');
+    // Valid values satisfy checklist, clear all errors, and flip badge to VALID
+    passwordInput.value = 'Tr0ub4dor&3!Maple#92';
+    passwordInput.dispatchEvent(new Event('input'));
+    bioInput.value = 'Safe plain bio';
+    bioInput.dispatchEvent(new Event('input'));
+    homepageInput.value = 'https://angular-helpers.dev';
+    homepageInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
+    expect(ruleRequired.getAttribute('data-satisfied')).toBe('true');
+    expect(ruleScore.getAttribute('data-satisfied')).toBe('true');
     expect(statusBadge.textContent).toContain('VALID');
+    expect(validatorsCardEl.querySelectorAll('[role="alert"]')).toHaveLength(0);
+    expect(validatorsCardEl.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
     expect(el.querySelector('[data-testid="validators-password-weak"]')).toBeNull();
     expect(el.querySelector('[data-testid="validators-bio-unsafe"]')).toBeNull();
     expect(el.querySelector('[data-testid="validators-homepage-unsafe"]')).toBeNull();
+  });
+
+  it('reveals pristine validation errors when clicking Validate Form', () => {
+    const { fixture, el } = setup();
+
+    const validatorsCardEl = el.querySelector('[data-testid="validators-card"]') as HTMLElement;
+    const statusBadge = el.querySelector('[data-testid="validators-status"]') as HTMLElement;
+    const submitBtn = el.querySelector('[data-testid="validators-submit"]') as HTMLButtonElement;
+    const passwordInput = el.querySelector(
+      '[data-testid="validators-password"]',
+    ) as HTMLInputElement;
+
+    expect(statusBadge.textContent).toContain('NOT CHECKED');
+    expect(validatorsCardEl.querySelectorAll('[role="alert"]')).toHaveLength(0);
+
+    submitBtn.click();
+    fixture.detectChanges();
+
+    expect(statusBadge.textContent).toContain('INVALID');
+    expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
+    const passwordError = el.querySelector(
+      '[data-testid="validators-password-weak"]',
+    ) as HTMLElement;
+    expect(passwordError.textContent).toContain('Password is required');
+    expect(passwordError.closest('[role="alert"]')).toBeTruthy();
+  });
+
+  it('populates and inspects Active, Expired, and Malformed JWT presets and logs to System Event Audit', () => {
+    const { fixture, el, jwtCard } = setup({ useRealJwt: true });
+
+    const jwtTextarea = el.querySelector('[data-testid="jwt-input"]') as HTMLTextAreaElement;
+    const inspectBtn = el.querySelector('[data-testid="jwt-inspect"]') as HTMLButtonElement;
+    const activeBtn = el.querySelector('[data-testid="jwt-preset-active"]') as HTMLButtonElement;
+    const expiredBtn = el.querySelector('[data-testid="jwt-preset-expired"]') as HTMLButtonElement;
+    const malformedBtn = el.querySelector(
+      '[data-testid="jwt-preset-malformed"]',
+    ) as HTMLButtonElement;
+
+    expect(jwtTextarea.value).toBe('');
+    expect(inspectBtn.disabled).toBe(true);
+
+    // Active Token preset
+    activeBtn.click();
+    fixture.detectChanges();
+
+    expect(jwtCard.jwtInput()).not.toBe('');
+    expect(inspectBtn.disabled).toBe(false);
+    expect(el.querySelector('[data-testid="jwt-error"]')).toBeNull();
+    const activeResult = el.querySelector('[data-testid="jwt-result"]') as HTMLElement;
+    expect(activeResult.textContent).toContain('false');
+    expect(activeResult.textContent).toContain('demo-user-01');
+    expect(jwtCard.jwtResult()?.expired).toBe(false);
+    expect(jwtCard.jwtResult()?.expiresIn).toBeGreaterThan(0);
+    expect(jwtCard.jwtResult()?.sub).toBe('demo-user-01');
+    expect(el.querySelector('[data-testid="log-card"]')?.textContent).toContain('decoded token');
+
+    // Expired Token preset
+    expiredBtn.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="jwt-error"]')).toBeNull();
+    const expiredResult = el.querySelector('[data-testid="jwt-result"]') as HTMLElement;
+    expect(expiredResult.textContent).toContain('true');
+    expect(expiredResult.textContent).toContain('demo-user-01');
+    expect(jwtCard.jwtResult()?.expired).toBe(true);
+    expect(jwtCard.jwtResult()?.expiresIn).toBeLessThan(0);
+
+    // Malformed Token preset
+    malformedBtn.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="jwt-result"]')).toBeNull();
+    const errorBanner = el.querySelector('[data-testid="jwt-error"]') as HTMLElement;
+    expect(errorBanner).toBeTruthy();
+    expect(errorBanner.textContent).toContain('3 segments');
+    expect(el.querySelector('[data-testid="log-card"]')?.textContent).toContain('decode error');
+
+    // Clearing the textarea disables Inspect Token again and guards direct calls
+    jwtCard.onJwtInputChange('   ');
+    fixture.detectChanges();
+    expect(inspectBtn.disabled).toBe(true);
+    const prevError = jwtCard.jwtError();
+    jwtCard.inspectJwt();
+    expect(jwtCard.jwtError()).toBe(prevError);
   });
 
   it('disables JWT, HIBP, and Sensitive Clipboard submit buttons on empty input and guards handlers', async () => {

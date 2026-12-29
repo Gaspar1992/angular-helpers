@@ -379,6 +379,7 @@ describe('getPackageSpotlightImage', () => {
 describe('getSpotlightImageBySlug', () => {
   it('resolves feature spotlight slugs without stripping explicit feature identifiers', () => {
     const featureSlugs = [
+      'core-forms',
       'core-router',
       'core-rxjs-interop',
       'openlayers-webgl',

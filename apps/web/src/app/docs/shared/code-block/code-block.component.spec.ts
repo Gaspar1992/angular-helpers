@@ -93,30 +93,104 @@ describe('CodeBlockComponent', () => {
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy TypeScript code');
   });
 
-  it('should not set copied to true when clipboard write fails', async () => {
-    writeTextMock.mockRejectedValue(new Error('Permission denied'));
+  it('should show Copy failed, clear prior copied state, announce failure, and reset after 2000ms when clipboard write rejects', async () => {
     const fixture = createFixture('browser');
+    fixture.componentRef.setInput('language', 'ts');
     fixture.detectChanges();
 
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
     const cmp = fixture.componentInstance as any;
+
+    // First copy succeeds
     await cmp.copy();
+    fixture.detectChanges();
+    expect(cmp.copied()).toBe(true);
+    expect(copyBtn.textContent?.trim()).toBe('Copied!');
+
+    // Second copy rejects while copied timer is still active
+    vi.advanceTimersByTime(500);
+    writeTextMock.mockRejectedValueOnce(new Error('Permission denied'));
+    await cmp.copy();
+    fixture.detectChanges();
+
     expect(cmp.copied()).toBe(false);
+    expect(cmp.copyFailed()).toBe(true);
+    expect(copyBtn.classList.contains('copy-failed')).toBe(true);
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy failed for TypeScript code');
+
+    vi.advanceTimersByTime(60);
+    const liveEl = document.querySelector('[data-live-announcer]');
+    expect(liveEl?.textContent).toBe('Failed to copy TypeScript code to clipboard');
+
+    // Original copied timer expires at 1500ms without hiding failure early
+    vi.advanceTimersByTime(1500);
+    fixture.detectChanges();
+    expect(cmp.copyFailed()).toBe(true);
+
+    // Failure resets after full 2000ms from failed copy
+    vi.advanceTimersByTime(500);
+    fixture.detectChanges();
+    expect(cmp.copyFailed()).toBe(false);
+    expect(copyBtn.classList.contains('copy-failed')).toBe(false);
+    expect(copyBtn.textContent?.trim()).toBe('Copy');
   });
 
-  it('should not write to clipboard on server platform', async () => {
+  it('should not write to clipboard or schedule timers on server platform', async () => {
     const fixture = createFixture('server');
     fixture.detectChanges();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
 
     const cmp = fixture.componentInstance as any;
     await cmp.copy();
     expect(writeTextMock).not.toHaveBeenCalled();
     expect(cmp.copied()).toBe(false);
+    expect(cmp.copyFailed()).toBe(false);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
 
     const codeEl: HTMLElement = fixture.nativeElement.querySelector('code');
     expect(codeEl.textContent).toBe('const x: number = 42;');
   });
 
-  it('should return cleanly without copying when navigator.clipboard is unavailable', async () => {
+  it('should fall back to document.execCommand("copy") when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = createFixture('browser');
+      fixture.componentRef.setInput('language', 'ts');
+      fixture.detectChanges();
+
+      const cmp = fixture.componentInstance as any;
+      await cmp.copy();
+      fixture.detectChanges();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(cmp.copied()).toBe(true);
+      expect(cmp.copyFailed()).toBe(false);
+
+      vi.advanceTimersByTime(2000);
+      fixture.detectChanges();
+      expect(cmp.copied()).toBe(false);
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('should show failure feedback when navigator.clipboard and execCommand are unavailable', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       value: undefined,
       configurable: true,
@@ -126,28 +200,47 @@ describe('CodeBlockComponent', () => {
 
     const cmp = fixture.componentInstance as any;
     await cmp.copy();
+    fixture.detectChanges();
     expect(cmp.copied()).toBe(false);
+    expect(cmp.copyFailed()).toBe(true);
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(cmp.copyFailed()).toBe(false);
   });
 
-  it('should return cleanly when navigator is undefined', async () => {
-    const originalNav = globalThis.navigator;
-    Object.defineProperty(globalThis, 'navigator', {
-      value: undefined,
-      configurable: true,
-    });
-    try {
-      const fixture = createFixture('browser');
-      fixture.detectChanges();
+  it('should cancel pending timers on rapid clicks and destroy', async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const fixture = createFixture('browser');
+    fixture.detectChanges();
 
-      const cmp = fixture.componentInstance as any;
-      await cmp.copy();
-      expect(cmp.copied()).toBe(false);
-    } finally {
-      Object.defineProperty(globalThis, 'navigator', {
-        value: originalNav,
-        configurable: true,
-      });
-    }
+    const cmp = fixture.componentInstance as any;
+
+    await cmp.copy();
+    expect(cmp.copied()).toBe(true);
+
+    // Rapid second click extends copied duration
+    vi.advanceTimersByTime(1500);
+    await cmp.copy();
+    vi.advanceTimersByTime(1000);
+    expect(cmp.copied()).toBe(true);
+
+    // Destroy clears pending copied timer cleanly
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // Failure timer also cleans up on destroy
+    TestBed.resetTestingModule();
+    writeTextMock.mockRejectedValueOnce(new Error('Denied'));
+    const fixture2 = createFixture('browser');
+    fixture2.detectChanges();
+    const cmp2 = fixture2.componentInstance as any;
+    await cmp2.copy();
+    expect(cmp2.copyFailed()).toBe(true);
+    clearTimeoutSpy.mockClear();
+    fixture2.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
   });
 
   it('should hide Open in StackBlitz button by default and show it when showStackBlitz is true', () => {

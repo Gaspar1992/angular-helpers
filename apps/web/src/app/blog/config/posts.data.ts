@@ -7,6 +7,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     publishedAt: '2026-12-25',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
+    spotlightImage: 'core-forms',
     excerpt:
       'Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.',
   },
