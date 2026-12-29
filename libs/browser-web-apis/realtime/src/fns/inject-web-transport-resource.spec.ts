@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { EnvironmentInjector, PLATFORM_ID } from '@angular/core';
+import { EnvironmentInjector, PLATFORM_ID, runInInjectionContext } from '@angular/core';
 import { vi, describe, it, expect, afterEach } from 'vitest';
 import { injectWebTransportResource, injectWebTransport } from './inject-web-transport-resource';
 
@@ -20,7 +20,7 @@ describe('injectWebTransportResource', () => {
     });
     const injector = TestBed.inject(EnvironmentInjector);
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       const wt = injectWebTransportResource('https://example.com/wt');
       expect(wt.isSupported()).toBe(false);
       expect(wt.status()).toBe('error');
@@ -34,7 +34,7 @@ describe('injectWebTransportResource', () => {
     delete (globalThis as any).WebTransport;
     const injector = TestBed.inject(EnvironmentInjector);
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       const wt = injectWebTransportResource('https://example.com/wt');
       expect(wt.isSupported()).toBe(false);
       expect(wt.status()).toBe('error');
@@ -76,7 +76,7 @@ describe('injectWebTransportResource', () => {
 
     let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       wtRef = injectWebTransportResource('https://example.com/wt');
     });
 
@@ -115,7 +115,7 @@ describe('injectWebTransportResource', () => {
 
     let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       wtRef = injectWebTransportResource('https://example.com/wt');
     });
 
@@ -175,7 +175,7 @@ describe('injectWebTransportResource', () => {
 
     let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       wtRef = injectWebTransportResource('https://example.com/wt');
     });
 
@@ -221,7 +221,7 @@ describe('injectWebTransportResource', () => {
 
     let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       wtRef = injectWebTransportResource('https://example.com/wt');
     });
 
@@ -260,7 +260,7 @@ describe('injectWebTransportResource', () => {
 
     let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       wtRef = injectWebTransportResource('https://example.com/wt');
     });
 
@@ -279,7 +279,7 @@ describe('injectWebTransportResource', () => {
     });
     const injector = TestBed.inject(EnvironmentInjector);
 
-    injector.runInContext(() => {
+    runInInjectionContext(injector, () => {
       const wt = injectWebTransport('https://example.com/wt');
       expect(wt.isSupported()).toBe(false);
     });
