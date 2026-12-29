@@ -25,8 +25,11 @@ import {
   type AiSchema,
   type AiToolDescriptor,
   type AnyAiToolDescriptor,
+  type ExposeSignalAsToolOptions,
+  provideAiTools as coreProvideAiTools,
+  registerAiTool as coreRegisterAiTool,
 } from '@angular-helpers/ai';
-import type { ExposeSignalAsToolOptions, WebMcpSupportHandle } from './webmcp.types';
+import type { WebMcpSupportHandle } from './webmcp.types';
 
 interface BridgedToolEntry {
   readonly descriptor: AnyAiToolDescriptor;
@@ -85,7 +88,9 @@ function toWebMcpToolDescriptor(tool: AnyAiToolDescriptor): WebMcpToolDescriptor
  * Enables bridging registered `AiToolRegistry` tools to Angular 22's experimental
  * WebMCP runtime (`declareExperimentalWebMcpTool`) on browser platforms.
  * Reactively syncs additions, replacements, and removals regardless of feature order
- * or registration timing. Safe no-op during SSR or in browsers without WebMCP support.
+ * or registration timing, including tools registered via core `@angular-helpers/ai`
+ * (`provideAiTools`, `registerAiTool`, `exposeSignalAsTool`).
+ * Safe no-op during SSR or in browsers without WebMCP support.
  */
 export function withWebMcpBridge(): AiFeature {
   return {
@@ -154,71 +159,76 @@ export function withWebMcpBridge(): AiFeature {
 
 /**
  * Provides a list of AI tools tied to the lifecycle of the associated `Injector`.
- * Registers tools in `AiToolRegistry` on all platforms and exposes them via Angular 22's
- * `provideExperimentalWebMcpTools()` when WebMCP is available in the browser.
+ * Delegates `AiToolRegistry` registration and cleanup to `@angular-helpers/ai` and
+ * exposes them via Angular 22's `provideExperimentalWebMcpTools()` when WebMCP is
+ * available in the browser (preventing duplicate declarations when `withWebMcpBridge()` is active).
  */
 export function provideAiTools(tools: readonly AnyAiToolDescriptor[]): EnvironmentProviders {
+  if (tools.length === 0) {
+    return makeEnvironmentProviders([]);
+  }
+
   const webMcpDescriptors = tools.map(toWebMcpToolDescriptor);
 
   return makeEnvironmentProviders([
     provideEnvironmentInitializer(() => {
       const platformId = inject(PLATFORM_ID);
+      if (!hasNativeWebMcp(platformId)) {
+        return;
+      }
+
       const registry = inject(AiToolRegistry);
-      const injector = inject(Injector);
       const destroyRef = inject(DestroyRef);
-      const nativelyDeclared = hasNativeWebMcp(platformId)
-        ? getNativelyDeclaredSet(registry)
-        : undefined;
+      const nativelyDeclared = getNativelyDeclaredSet(registry);
 
       for (const tool of tools) {
-        nativelyDeclared?.add(tool);
-        registry.register(tool, injector);
+        nativelyDeclared.add(tool);
       }
 
       destroyRef.onDestroy(() => {
         for (const tool of tools) {
-          nativelyDeclared?.delete(tool);
-          registry.unregister(tool.name);
+          nativelyDeclared.delete(tool);
         }
       });
     }),
-    ...(webMcpDescriptors.length > 0 ? [provideExperimentalWebMcpTools(webMcpDescriptors)] : []),
+    coreProvideAiTools(tools),
+    provideExperimentalWebMcpTools(webMcpDescriptors),
   ]);
 }
 
 /**
  * Registers an AI tool scoped to the current injection context.
- * Auto-unregisters from `AiToolRegistry` on `DestroyRef.onDestroy()` and registers
- * with Angular 22's `declareExperimentalWebMcpTool()` on WebMCP-capable browsers.
+ * Delegates `AiToolRegistry` registration and `DestroyRef` cleanup to `@angular-helpers/ai`
+ * and registers with Angular 22's `declareExperimentalWebMcpTool()` on WebMCP-capable browsers
+ * (preventing duplicate declarations when `withWebMcpBridge()` is active).
  */
-export function registerAiTool<const InputSchema extends AiSchema = object>(
-  tool: AiToolDescriptor<InputSchema>,
-): void {
+export function registerAiTool<
+  const InputSchema extends AiSchema = object,
+  const OutputSchema extends AiSchema = object,
+>(tool: AiToolDescriptor<InputSchema, OutputSchema>): void {
   assertInInjectionContext(registerAiTool);
 
   const platformId = inject(PLATFORM_ID);
-  const registry = inject(AiToolRegistry);
-  const injector = inject(Injector);
-  const destroyRef = inject(DestroyRef);
-
-  const erased = tool as unknown as AnyAiToolDescriptor;
   const native = hasNativeWebMcp(platformId);
-  if (native) {
-    getNativelyDeclaredSet(registry).add(erased);
-  }
-
-  registry.register(erased, injector);
 
   if (native) {
+    const registry = inject(AiToolRegistry);
+    const injector = inject(Injector);
+    const destroyRef = inject(DestroyRef);
+    const erased = tool as unknown as AnyAiToolDescriptor;
+    const nativelyDeclared = getNativelyDeclaredSet(registry);
+
+    nativelyDeclared.add(erased);
+    coreRegisterAiTool(tool);
     void declareExperimentalWebMcpTool(toWebMcpToolDescriptor(erased), injector);
+
+    destroyRef.onDestroy(() => {
+      nativelyDeclared.delete(erased);
+    });
+    return;
   }
 
-  destroyRef.onDestroy(() => {
-    if (native) {
-      getNativelyDeclaredSet(registry).delete(erased);
-    }
-    registry.unregister(tool.name);
-  });
+  coreRegisterAiTool(tool);
 }
 
 /**

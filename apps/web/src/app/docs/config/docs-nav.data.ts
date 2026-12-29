@@ -819,6 +819,25 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           },
         ],
       },
+      {
+        title: 'Providers & Streaming',
+        items: [
+          {
+            label: 'createAiProvider',
+            route: '/docs/ai/create-ai-provider',
+            hasFn: true,
+          },
+          {
+            label: 'Built-in Providers',
+            route: '/docs/ai/builtin-ai-providers',
+          },
+          {
+            label: 'parsePartialJson',
+            route: '/docs/ai/parse-partial-json',
+            hasFn: true,
+          },
+        ],
+      },
     ],
   },
   {
