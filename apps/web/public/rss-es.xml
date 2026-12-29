@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>Angular Helpers Blog (Español)</title>
     <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
@@ -7,12 +7,20 @@
     <language>es</language>
     <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />
+    <image>
+      <url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>
+      <title>Angular Helpers Blog (Español)</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
+    </image>
     <item>
       <title>Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</link>
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
       <description>Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" length="158221" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>forms</category>
@@ -26,6 +34,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
       <description>Reemplaza las suscripciones a ActivatedRoute por primitivas reactivas, síncronas y seguras para SSR de @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment() e injectNavigationEnd().</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" length="169276" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>router</category>
@@ -39,6 +50,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es</guid>
       <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
       <description>Usa primitivas inject* seguras para SSR y zoneless en @angular-helpers/browser-web-apis para portapapeles, geolocalización, batería y Wake Lock con limpieza automática vía DestroyRef.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/browser-web-apis.png" length="156928" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/browser-web-apis.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/browser-web-apis.png" width="2400" height="1350" />
       <category>browser-web-apis</category>
       <category>angular</category>
       <category>signals</category>
@@ -51,6 +65,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es</guid>
       <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
       <description>Usa rxMethod() y rxMutationSignal() de @angular-helpers/core/rxjs-interop para combinar Angular Signals con switchMap, debounceTime y cancelación automática de peticiones.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-rxjs-interop.png" length="228839" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-rxjs-interop.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-rxjs-interop.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>rxjs</category>

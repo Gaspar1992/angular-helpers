@@ -8,6 +8,23 @@
   "favicon": "https://gaspar1992.github.io/angular-helpers/icon.png",
   "items": [
     {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync",
+      "title": "Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state",
+      "summary": "Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.",
+      "date_published": "2026-12-29T00:00:00Z",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png",
+      "tags": [
+        "core",
+        "angular",
+        "state",
+        "signals",
+        "zoneless",
+        "ssr"
+      ]
+    },
+    {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges",
       "title": "Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms",
@@ -20,6 +37,72 @@
         "angular",
         "forms",
         "reactive-forms",
+        "signals",
+        "zoneless"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
+      "title": "Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms",
+      "summary": "Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.",
+      "date_published": "2026-12-25T00:00:00Z",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png",
+      "tags": [
+        "core",
+        "angular",
+        "forms",
+        "reactive-forms",
+        "signals",
+        "zoneless"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es",
+      "title": "Enrutamiento en Angular orientado a Signals con @angular-helpers/core/router",
+      "summary": "Reemplaza las suscripciones a ActivatedRoute por primitivas reactivas, síncronas y seguras para SSR de @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment() e injectNavigationEnd().",
+      "date_published": "2026-12-25T00:00:00Z",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png",
+      "tags": [
+        "core",
+        "angular",
+        "router",
+        "signals",
+        "ssr",
+        "zoneless"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es",
+      "title": "APIs del navegador orientadas a Signals en Angular con @angular-helpers/browser-web-apis",
+      "summary": "Usa primitivas inject* seguras para SSR y zoneless en @angular-helpers/browser-web-apis para portapapeles, geolocalización, batería y Wake Lock con limpieza automática vía DestroyRef.",
+      "date_published": "2026-12-24T00:00:00Z",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/browser-web-apis.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/browser-web-apis.png",
+      "tags": [
+        "browser-web-apis",
+        "angular",
+        "signals",
+        "clipboard",
+        "geolocation"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es",
+      "title": "Integrando Signals y RxJS con claridad usando @angular-helpers/core/rxjs-interop",
+      "summary": "Usa rxMethod() y rxMutationSignal() de @angular-helpers/core/rxjs-interop para combinar Angular Signals con switchMap, debounceTime y cancelación automática de peticiones.",
+      "date_published": "2026-12-24T00:00:00Z",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-rxjs-interop.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-rxjs-interop.png",
+      "tags": [
+        "core",
+        "angular",
+        "rxjs",
         "signals",
         "zoneless"
       ]
