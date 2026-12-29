@@ -250,6 +250,7 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
 })
 export class DocsPageHeaderComponent {
   readonly title = input.required<string>();
+  readonly titleMono = input(false);
   readonly badge = input<string>();
   readonly badgeVariant = input<'npm' | 'import'>('npm');
   readonly badgeHref = input<string>();

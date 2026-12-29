@@ -285,7 +285,6 @@ describe('SearchModalComponent', () => {
     fixture.componentInstance.selectActiveResult();
     expect(navigateSpy).toHaveBeenCalledWith(['/docs/getting-started'], {
       fragment: 'compatibility',
-      queryParamsHandling: 'merge',
     });
   });
 
