@@ -10,6 +10,15 @@ import {
 import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
 import { cloneStorageValue } from './clone-storage-value';
 
+const DEFAULT_DB_NAME = 'ah_db';
+const DEFAULT_STORE_NAME = 'kv';
+const DEFAULT_CACHE_NAME = 'ah_cache';
+
+interface WorkerChangeSubscription {
+  readonly callback: (value: any) => void;
+  readonly options?: StorageSignalOptions;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -26,7 +35,7 @@ export class WorkerStorageTransport implements StorageTransport {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  private readonly changeCallbacks = new Map<string, Set<(value: any) => void>>();
+  private readonly changeCallbacks = new Map<string, Set<WorkerChangeSubscription>>();
 
   constructor() {
     try {
@@ -105,7 +114,7 @@ export class WorkerStorageTransport implements StorageTransport {
           }
         }
       } else if (type === 'change' && key) {
-        this.notifyChangeListeners(key, payload);
+        this.notifyChangeListeners(key, payload, event.data);
       } else if (type === 'error' && requestId) {
         const pending = this.pendingRequests.get(requestId);
         if (pending) {
@@ -178,7 +187,12 @@ export class WorkerStorageTransport implements StorageTransport {
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
     }).then(() => {
-      this.notifyChangeListeners(key, data);
+      this.notifyChangeListeners(key, data, {
+        storageType: options?.storageType ?? 'indexeddb',
+        dbName: options?.dbName ?? DEFAULT_DB_NAME,
+        storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+      });
     });
   }
 
@@ -190,20 +204,32 @@ export class WorkerStorageTransport implements StorageTransport {
       undefined,
       options ? this.sanitizeWorkerOptions(options) : undefined,
     ).then(() => {
-      this.notifyChangeListeners(key, undefined);
+      this.notifyChangeListeners(key, undefined, {
+        storageType: options?.storageType ?? 'indexeddb',
+        dbName: options?.dbName ?? DEFAULT_DB_NAME,
+        storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+      });
     });
   }
 
-  private notifyChangeListeners(key: string, payload: unknown): void {
+  private notifyChangeListeners(
+    key: string,
+    payload: unknown,
+    event: Partial<WorkerStorageResponse>,
+  ): void {
     const callbacks = this.changeCallbacks.get(key);
     if (!callbacks || callbacks.size === 0) {
       return;
     }
 
-    for (const cb of Array.from(callbacks)) {
-      if (callbacks.has(cb)) {
+    for (const entry of Array.from(callbacks)) {
+      if (
+        callbacks.has(entry) &&
+        this.matchesChangeEvent(entry.options, event as WorkerStorageResponse)
+      ) {
         try {
-          cb(cloneStorageValue(payload));
+          entry.callback(cloneStorageValue(payload));
         } catch {
           // Ignore listener errors so remaining subscribers still receive updates
         }
@@ -211,19 +237,61 @@ export class WorkerStorageTransport implements StorageTransport {
     }
   }
 
+  private matchesChangeEvent(
+    options: StorageSignalOptions | undefined,
+    event: WorkerStorageResponse,
+  ): boolean {
+    if (event.storageType !== undefined) {
+      const entryStorageType = options?.storageType ?? 'indexeddb';
+      if (entryStorageType !== event.storageType) {
+        return false;
+      }
+    } else {
+      if (
+        (event.dbName !== undefined || event.storeName !== undefined) &&
+        options?.storageType === 'cacheapi'
+      ) {
+        return false;
+      }
+      if (event.cacheName !== undefined && options?.storageType === 'indexeddb') {
+        return false;
+      }
+    }
+    if (event.dbName !== undefined && (options?.dbName ?? DEFAULT_DB_NAME) !== event.dbName) {
+      return false;
+    }
+    if (
+      event.storeName !== undefined &&
+      (options?.storeName ?? DEFAULT_STORE_NAME) !== event.storeName
+    ) {
+      return false;
+    }
+    if (
+      event.cacheName !== undefined &&
+      (options?.cacheName ?? DEFAULT_CACHE_NAME) !== event.cacheName
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   onChange<T>(
     key: string,
     callback: (value: T | undefined) => void,
-    _options?: StorageSignalOptions,
+    options?: StorageSignalOptions,
   ): () => void {
+    const entry: WorkerChangeSubscription = {
+      callback,
+      options,
+    };
     if (!this.changeCallbacks.has(key)) {
       this.changeCallbacks.set(key, new Set());
     }
-    this.changeCallbacks.get(key)!.add(callback);
+    this.changeCallbacks.get(key)!.add(entry);
     return () => {
       const set = this.changeCallbacks.get(key);
       if (set) {
-        set.delete(callback);
+        set.delete(entry);
         if (set.size === 0) {
           this.changeCallbacks.delete(key);
         }
