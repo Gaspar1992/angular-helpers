@@ -777,6 +777,26 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/ai/normalize-ai-availability',
             hasFn: true,
           },
+          {
+            label: 'createPartialJsonStreamParser',
+            route: '/docs/ai/create-partial-json-stream-parser',
+            hasFn: true,
+          },
+          {
+            label: 'createHttpProxyProvider',
+            route: '/docs/ai/create-http-proxy-provider',
+            hasFn: true,
+          },
+          {
+            label: 'createOpenAiCompatibleProvider',
+            route: '/docs/ai/create-open-ai-compatible-provider',
+            hasFn: true,
+          },
+          {
+            label: 'createAiSessionHistory',
+            route: '/docs/ai/create-ai-session-history',
+            hasFn: true,
+          },
         ],
       },
       {

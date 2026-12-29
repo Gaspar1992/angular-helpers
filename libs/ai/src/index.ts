@@ -37,9 +37,11 @@ export type {
   LanguageModelHandle,
   LanguageModelOptions,
 } from './models/ai.types';
+export type { PartialJsonStreamParser } from './utils/parse-partial-json';
 
 export { defineAiTool } from './utils/define-ai-tool';
 export { promptInputToText } from './utils/prompt-input';
+export { createPartialJsonStreamParser, parsePartialJson } from './utils/parse-partial-json';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
   createBuiltInPromptProvider,

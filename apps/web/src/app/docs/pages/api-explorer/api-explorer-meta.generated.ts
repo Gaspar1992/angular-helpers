@@ -1523,6 +1523,42 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai',
   },
   {
+    route: '/docs/ai/create-partial-json-stream-parser',
+    description:
+      'Zero-dependency incremental JSON parser exported from @angular-helpers/ai so custom and built-in providers can implement progressive promptStructuredStreaming() updates in linear time.',
+    fnName: null,
+    apiName: 'PartialJsonStreamParser',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai',
+  },
+  {
+    route: '/docs/ai/create-http-proxy-provider',
+    description:
+      'Zero-dependency AiProvider adapter for calling your own backend AI proxy endpoint with custom headers, async auth header resolvers, request mappers, per-session multi-turn history, and SSE, NDJSON, or plain-text streaming.',
+    fnName: null,
+    apiName: 'HttpProxyProvider',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai/providers',
+  },
+  {
+    route: '/docs/ai/create-open-ai-compatible-provider',
+    description:
+      'Zero-dependency AiProvider adapter for OpenAI-compatible /v1/chat/completions endpoints (Ollama, LM Studio, OpenAI, OpenRouter, vLLM) using standard Web fetch and ReadableStream SSE parsing.',
+    fnName: null,
+    apiName: 'OpenAiCompatibleProvider',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai/providers',
+  },
+  {
+    route: '/docs/ai/create-ai-session-history',
+    description:
+      'Reusable per-session conversation history helper exported from @angular-helpers/ai/providers for custom stateless HTTP AiProvider implementations.',
+    fnName: null,
+    apiName: 'AiSessionHistory',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai/providers',
+  },
+  {
     route: '/docs/ai/provide-ai-tools',
     description:
       'Provides a list of AI tools tied to the lifecycle of the associated Injector, registering them in AiToolRegistry and exposing them via Angular 22 provideExperimentalWebMcpTools().',

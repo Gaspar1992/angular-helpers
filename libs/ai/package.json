@@ -11,6 +11,11 @@
     "ai",
     "prompt-api",
     "language-model",
+    "providers",
+    "openai",
+    "http",
+    "streaming",
+    "sse",
     "webmcp",
     "mcp",
     "signals",
@@ -30,6 +35,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./providers": "./providers/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },
   "publishConfig": {

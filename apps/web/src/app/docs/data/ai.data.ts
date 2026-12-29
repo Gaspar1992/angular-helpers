@@ -94,34 +94,33 @@ export const appConfig = {
         returns: 'AiFeature',
       },
     ],
-    example: `import { inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { provideAi, withBuiltInPrompt, withFallbackProvider, type AiProvider } from '@angular-helpers/ai';
+    example: `import { PLATFORM_ID, inject, type ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
 
-function createCloudProvider(): AiProvider {
-  const http = inject(HttpClient);
-  return {
-    kind: 'fallback',
-    availability: async () => 'available',
-    createSession: async () => ({
-      prompt: async (input) => (await fetch('/api/ai', { method: 'POST', body: input })).text(),
-      async *promptStreaming(input) {
-        yield await this.prompt(input);
-      },
-      promptStructured: async <T>(input: string) => JSON.parse(await this.prompt(input)) as T,
-      destroy: () => undefined,
-    }),
-  };
-}
-
-export const appConfig = {
-  providers: [provideAi(withBuiltInPrompt(), withFallbackProvider(createCloudProvider))],
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() =>
+        createHttpProxyProvider({
+          endpoint: '/api/ai/chat',
+          platformId: inject(PLATFORM_ID),
+          credentials: 'same-origin',
+          getAuthHeaders: async () => ({
+            'X-Requested-With': 'angular-helpers',
+          }),
+        }),
+      ),
+    ),
+  ],
 };`,
     browserSupport: 'All modern browsers & SSR',
     requiresSecureContext: false,
     notes: [
-      'The factory runs inside Angular DI, enabling `inject()` for `HttpClient`, configuration tokens, or auth services.',
-      'When `withBuiltInPrompt()` is also configured, `injectLanguageModel()` prefers the built-in provider and falls back seamlessly when unavailable.',
+      'The factory runs inside Angular DI, enabling `inject(PLATFORM_ID)`, auth services, or configuration tokens.',
+      '`createHttpProxyProvider()` streams SSE, NDJSON, or plain-text chunks while preserving `systemPrompt`, multi-turn history, `AbortSignal`, and `responseConstraint` schemas.',
+      'Security: Never embed secret cloud LLM API keys in client-side Angular bundles. Always route production browser traffic through a backend proxy endpoint that keeps API keys on the server.',
     ],
   },
   {
@@ -506,6 +505,172 @@ normalizeAiAvailability('unknown'); // 'unavailable'`,
     requiresSecureContext: false,
     notes: [
       'Pure, framework-agnostic helper useful when building custom `AiProvider` adapters or normalizing browser capability telemetry.',
+    ],
+  },
+  {
+    id: 'create-partial-json-stream-parser',
+    name: 'createPartialJsonStreamParser',
+    apiName: 'PartialJsonStreamParser',
+    description:
+      'Zero-dependency incremental JSON parser exported from `@angular-helpers/ai` so custom and built-in providers can implement progressive `promptStructuredStreaming()` updates in linear time.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createPartialJsonStreamParser',
+        signature: 'createPartialJsonStreamParser<T>(): PartialJsonStreamParser<T>',
+        description:
+          'Creates a stateful streaming JSON parser whose `push(chunk)` method repairs incomplete strings, numbers, arrays, and objects without reparsing prior chunks.',
+        returns: 'PartialJsonStreamParser<T>',
+      },
+      {
+        name: 'parsePartialJson',
+        signature: 'parsePartialJson<T>(raw: string): T | undefined',
+        description:
+          'One-shot helper that parses a complete or truncated JSON string and returns `undefined` if the prefix is not valid JSON.',
+        returns: 'T | undefined',
+      },
+    ],
+    example: `import { createPartialJsonStreamParser, parsePartialJson } from '@angular-helpers/ai';
+
+const parser = createPartialJsonStreamParser<{ title?: string; tags?: string[] }>();
+parser.push('{"title":"Ang'); // { title: 'Ang' }
+parser.push('ular","tags":["ai"]}'); // { title: 'Angular', tags: ['ai'] }
+
+const snapshot = parsePartialJson<{ ok: boolean }>('{"ok":true');`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Uses structural sharing along unchanged subtrees so Angular signals only re-emit when parsed content changes.',
+      'Useful when authoring custom `AiProvider` adapters that stream JSON deltas from internal gateways.',
+    ],
+  },
+  {
+    id: 'create-http-proxy-provider',
+    name: 'createHttpProxyProvider',
+    apiName: 'HttpProxyProvider',
+    description:
+      'Zero-dependency `AiProvider` adapter for calling your own backend AI proxy endpoint with custom headers, async auth header resolvers, request mappers, per-session multi-turn history, and SSE, NDJSON, or plain-text streaming.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/providers',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createHttpProxyProvider',
+        signature: 'createHttpProxyProvider(options: HttpProxyProviderOptions): AiProvider',
+        description:
+          'Creates an SSR-safe fallback `AiProvider` that forwards `systemPrompt`, `initialPrompts`, multi-turn history, `samplingMode`, `AbortSignal`, and `responseConstraint` schemas to your backend proxy.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'AiProviderHttpError',
+        signature:
+          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string)',
+        description:
+          'Typed error thrown on non-2xx HTTP responses, exposing `status`, `statusText`, and response `body`.',
+        returns: 'AiProviderHttpError',
+      },
+    ],
+    example: `import { PLATFORM_ID, inject, type ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() =>
+        createHttpProxyProvider({
+          endpoint: '/api/ai/chat',
+          platformId: inject(PLATFORM_ID),
+          streamFormat: 'auto',
+          getAuthHeaders: async () => ({ Authorization: 'Bearer <short-lived-session-token>' }),
+        }),
+      ),
+    ),
+  ],
+};`,
+    browserSupport: 'All modern browsers & SSR (Angular 20–22)',
+    requiresSecureContext: false,
+    notes: [
+      'Recommended for production browser applications so secret cloud LLM API keys stay safely on your backend server.',
+      'Automatically detects `text/event-stream` (SSE), `application/x-ndjson` (NDJSON), `application/json`, and plain-text streams.',
+      'Maintains per-session conversation history so `injectChat()` replays prior turns across requests.',
+    ],
+  },
+  {
+    id: 'create-open-ai-compatible-provider',
+    name: 'createOpenAiCompatibleProvider',
+    apiName: 'OpenAiCompatibleProvider',
+    description:
+      'Zero-dependency `AiProvider` adapter for OpenAI-compatible `/v1/chat/completions` endpoints (Ollama, LM Studio, OpenAI, OpenRouter, vLLM) using standard Web `fetch` and `ReadableStream` SSE parsing.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/providers',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createOpenAiCompatibleProvider',
+        signature:
+          'createOpenAiCompatibleProvider(options: OpenAiCompatibleProviderOptions): AiProvider',
+        description:
+          'Creates an SSR-safe `AiProvider` supporting streaming SSE chat, `AbortSignal` cancellation, per-session multi-turn history, sampling mode mapping, and structured JSON Schema streaming.',
+        returns: 'AiProvider',
+      },
+    ],
+    example: `import { PLATFORM_ID, inject, type ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() =>
+        createOpenAiCompatibleProvider({
+          baseUrl: 'http://localhost:11434/v1',
+          model: 'llama3.2',
+          platformId: inject(PLATFORM_ID),
+        }),
+      ),
+    ),
+  ],
+};`,
+    browserSupport: 'All modern browsers & SSR (Angular 20–22)',
+    requiresSecureContext: false,
+    notes: [
+      'Security warning: Never embed secret cloud API keys (such as OpenAI `sk-...` keys) in client-side Angular bundles. Use `createOpenAiCompatibleProvider()` directly in the browser only for local development (Ollama / LM Studio) or short-lived, user-scoped tokens; use `createHttpProxyProvider()` with a backend proxy for production apps.',
+      'Tree-shakable secondary entry point (`@angular-helpers/ai/providers`) with zero third-party SDK dependencies.',
+    ],
+  },
+  {
+    id: 'create-ai-session-history',
+    name: 'createAiSessionHistory',
+    apiName: 'AiSessionHistory',
+    description:
+      'Reusable per-session conversation history helper exported from `@angular-helpers/ai/providers` for custom stateless HTTP `AiProvider` implementations.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/providers',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createAiSessionHistory',
+        signature:
+          "createAiSessionHistory(options?: Pick<AiSessionOptions, 'systemPrompt' | 'initialPrompts'>): AiSessionHistory",
+        description:
+          'Creates a turn store with `buildRequestMessages()`, `commitTurn()`, `append()`, `clone()`, `clear()`, and `getMessages()` so multi-turn chat replays prior turns cleanly.',
+        returns: 'AiSessionHistory',
+      },
+    ],
+    example: `import { createAiSessionHistory } from '@angular-helpers/ai/providers';
+
+const history = createAiSessionHistory({ systemPrompt: 'Be concise.' });
+const payloadMessages = history.buildRequestMessages('Hello!');
+history.commitTurn('Hello!', 'Hi there!');`,
+    browserSupport: 'All modern browsers & SSR (Angular 20–22)',
+    requiresSecureContext: false,
+    notes: [
+      'Prevents partial or aborted turns from polluting session history by keeping `buildRequestMessages()` pure until `commitTurn()` succeeds.',
     ],
   },
   {
