@@ -42,6 +42,11 @@ export type {
 
 export { defineAiTool } from './utils/define-ai-tool';
 export { promptInputToText } from './utils/prompt-input';
+export {
+  createPartialJsonStreamParser,
+  parsePartialJson,
+  type PartialJsonStreamParser,
+} from './utils/parse-partial-json';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
   createBuiltInPromptProvider,

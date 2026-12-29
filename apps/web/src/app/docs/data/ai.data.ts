@@ -762,4 +762,224 @@ export class WebMcpStatusComponent {
       'Detects `document.modelContext`, `window.toolManager`, or `navigator.modelContext` safely on browser platforms only.',
     ],
   },
+  {
+    id: 'create-ai-provider',
+    name: 'createAiProvider',
+    apiName: 'AI Providers / Abstract Factory',
+    description:
+      'Abstract Factory that turns any `AiWireDriver<TConfig>` (built-in or custom via `defineAiProviderDriver()`) into a full `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/providers',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createAiProvider',
+        signature:
+          'createAiProvider<TConfig extends AiBaseHttpProviderConfig>(driver: AiWireDriver<TConfig>, config: TConfig): AiProvider',
+        description:
+          'Instantiates an `AiProvider` backed by the given `AiWireDriver` protocol adapter and typed configuration.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'defineAiProviderDriver',
+        signature:
+          'defineAiProviderDriver<TConfig>(driver: AiWireDriver<TConfig>): AiWireDriver<TConfig>',
+        description:
+          'Identity helper providing strict generic inference when authoring custom wire protocol drivers.',
+        returns: 'AiWireDriver<TConfig>',
+      },
+      {
+        name: 'AiProviderHttpError',
+        signature:
+          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string)',
+        description: 'Typed HTTP error thrown when a provider endpoint returns a non-2xx response.',
+        returns: 'AiProviderHttpError',
+      },
+      {
+        name: 'createAiSessionHistory',
+        signature:
+          'createAiSessionHistory(systemPrompt?: string, initialPrompts?: readonly AiPromptMessage[]): AiSessionHistory',
+        description: 'Creates a per-session multi-turn conversation history helper.',
+        returns: 'AiSessionHistory',
+      },
+      {
+        name: 'parseWireStream',
+        signature:
+          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal): AsyncIterable<string | Record<string, unknown>>',
+        description: 'Parses SSE, NDJSON, JSON, or text response streams into normalized frames.',
+        returns: 'AsyncIterable<string | Record<string, unknown>>',
+      },
+    ],
+    example: `import { createAiProvider, defineAiProviderDriver } from '@angular-helpers/ai/providers';
+
+const myDriver = defineAiProviderDriver<{ baseUrl: string; model: string }>({
+  id: 'my-llm',
+  streamFormat: 'ndjson',
+  buildRequest: ({ config, messages, stream }) => ({
+    url: \`\${config.baseUrl}/chat\`,
+    body: { model: config.model, messages, stream },
+  }),
+  parseFrame: (frame) =>
+    typeof frame === 'object' && typeof frame['text'] === 'string'
+      ? { text: frame['text'] }
+      : null,
+});
+
+export const myProvider = createAiProvider(myDriver, {
+  baseUrl: 'https://api.example.com',
+  model: 'default',
+});`,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    requiresSecureContext: false,
+    notes: [
+      'Zero third-party SDK dependencies; tree-shakable secondary entry point (`@angular-helpers/ai/providers`).',
+      'For production browser apps, avoid embedding cloud API keys in client bundles — route requests through a BFF using `baseUrl` + `getAuthHeaders` or `createHttpProxyProvider()`.',
+    ],
+  },
+  {
+    id: 'builtin-ai-providers',
+    name: 'Built-in HTTP & Local Providers',
+    apiName: 'AI Providers / Drivers',
+    description:
+      'Ready-to-use provider factories built on `createAiProvider()`: `createOpenAiCompatibleProvider`, `createGeminiProvider`, `createAnthropicProvider`, `createOllamaProvider`, and `createHttpProxyProvider` (plus their exported `*WireDriver` objects, `AiProviderHttpError`, `createAiSessionHistory`, and `parseWireStream`).',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/providers',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createOpenAiCompatibleProvider',
+        signature:
+          'createOpenAiCompatibleProvider(config: OpenAiCompatibleProviderConfig): AiProvider',
+        description:
+          'SSE `/v1/chat/completions` adapter for OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, and Ollama `/v1`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createGeminiProvider',
+        signature: 'createGeminiProvider(config: GeminiProviderConfig): AiProvider',
+        description:
+          'Google Gemini native REST adapter (`:streamGenerateContent?alt=sse`) with `systemInstruction`, `responseSchema`, and `usageMetadata.totalTokenCount`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createAnthropicProvider',
+        signature: 'createAnthropicProvider(config: AnthropicProviderConfig): AiProvider',
+        description:
+          'Anthropic Messages native SSE adapter (`/v1/messages`) with `anthropic-version`, top-level `system`, and token usage.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createOllamaProvider',
+        signature: 'createOllamaProvider(config: OllamaProviderConfig): AiProvider',
+        description:
+          'Local Ollama native NDJSON adapter (`/api/chat`) with `numCtx`, token metrics, and optional `/api/tags` availability probing.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createHttpProxyProvider',
+        signature: 'createHttpProxyProvider(config: HttpProxyProviderConfig): AiProvider',
+        description:
+          'Generic backend-for-frontend (BFF) proxy adapter supporting `sse`, `ndjson`, `json`, and `text` streams plus custom `mapRequest` / `extractText`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'openAiWireDriver',
+        signature: 'openAiWireDriver: AiWireDriver<OpenAiCompatibleProviderConfig>',
+        description: 'OpenAI-compatible `/v1/chat/completions` SSE wire driver.',
+        returns: 'AiWireDriver<OpenAiCompatibleProviderConfig>',
+      },
+      {
+        name: 'geminiWireDriver',
+        signature: 'geminiWireDriver: AiWireDriver<GeminiProviderConfig>',
+        description: 'Google Gemini native `:streamGenerateContent?alt=sse` wire driver.',
+        returns: 'AiWireDriver<GeminiProviderConfig>',
+      },
+      {
+        name: 'anthropicWireDriver',
+        signature: 'anthropicWireDriver: AiWireDriver<AnthropicProviderConfig>',
+        description: 'Anthropic Messages `/v1/messages` SSE wire driver.',
+        returns: 'AiWireDriver<AnthropicProviderConfig>',
+      },
+      {
+        name: 'ollamaWireDriver',
+        signature: 'ollamaWireDriver: AiWireDriver<OllamaProviderConfig>',
+        description: 'Ollama native `/api/chat` NDJSON wire driver with `/api/tags` probing.',
+        returns: 'AiWireDriver<OllamaProviderConfig>',
+      },
+      {
+        name: 'httpProxyWireDriver',
+        signature: 'httpProxyWireDriver: AiWireDriver<HttpProxyProviderConfig>',
+        description: 'Generic HTTP proxy wire driver supporting custom request/response mapping.',
+        returns: 'AiWireDriver<HttpProxyProviderConfig>',
+      },
+    ],
+    example: `import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
+import {
+  createGeminiProvider,
+  createHttpProxyProvider,
+  createOllamaProvider,
+  createOpenAiCompatibleProvider,
+  createAnthropicProvider,
+} from '@angular-helpers/ai/providers';
+
+export const aiProviders = provideAi(
+  withBuiltInPrompt(),
+  withProvider('ollama', () =>
+    createOllamaProvider({ model: 'llama3.2', numCtx: 8192, probeAvailability: true }),
+  ),
+  withProvider('openai', () =>
+    createOpenAiCompatibleProvider({ baseUrl: '/api/openai/v1', model: 'gpt-4.1-mini' }),
+  ),
+  withProvider('gemini', () =>
+    createGeminiProvider({ baseUrl: '/api/gemini/v1beta', model: 'gemini-2.5-flash' }),
+  ),
+  withProvider('anthropic', () =>
+    createAnthropicProvider({ baseUrl: '/api/anthropic/v1', model: 'claude-sonnet-4-20250514' }),
+  ),
+  withProvider('proxy', () => createHttpProxyProvider({ url: '/api/ai/chat' })),
+);`,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    requiresSecureContext: false,
+    notes: [
+      'Local endpoints like Ollama (`http://localhost:11434`) require no API key (configure CORS on the local server).',
+      'Never embed secret cloud API keys in public Angular client bundles; proxy cloud providers through your backend.',
+    ],
+  },
+  {
+    id: 'parse-partial-json',
+    name: 'parsePartialJson & createPartialJsonStreamParser',
+    apiName: 'Streaming JSON Parser',
+    description:
+      'Linear-time incremental JSON parser utilities used by `injectStructuredObject()` and `@angular-helpers/ai/providers` to yield immutable partial snapshots during token streaming.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'parsePartialJson',
+        signature: 'parsePartialJson<T = Record<string, unknown>>(raw: string): T | undefined',
+        description: 'Parses a potentially incomplete JSON string into a best-effort value.',
+        returns: 'T | undefined',
+      },
+      {
+        name: 'createPartialJsonStreamParser',
+        signature:
+          'createPartialJsonStreamParser<T = Record<string, unknown>>(): PartialJsonStreamParser<T>',
+        description: 'Creates a stateful streaming JSON parser yielding immutable snapshots.',
+        returns: 'PartialJsonStreamParser<T>',
+      },
+    ],
+    example: `import { createPartialJsonStreamParser, parsePartialJson } from '@angular-helpers/ai';
+
+export function readPartialSummary(raw: string): { title?: string } | undefined {
+  return parsePartialJson<{ title?: string }>(raw);
+}
+
+export function createSummaryParser() {
+  return createPartialJsonStreamParser<{ title?: string }>();
+}`,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    requiresSecureContext: false,
+    notes: ['Exported from `@angular-helpers/ai` with zero runtime dependencies.'],
+  },
 ];
