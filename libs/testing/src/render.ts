@@ -13,7 +13,7 @@ import {
   type Type,
   type WritableSignal,
 } from '@angular/core';
-import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { TestBed, type ComponentFixture, type MetadataOverride } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { prettyDOM } from './pretty-dom';
 import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
@@ -46,14 +46,105 @@ export type ComponentOutputs<T> = {
   [K in keyof T]?: (event: UnwrapOutput<T[K]>) => void;
 };
 
+export interface ComponentOverride<T = unknown> {
+  /** The child component class whose metadata should be overridden. */
+  component: Type<T>;
+  /** Angular TestBed metadata override (`add`, `remove`, or `set`) applied to the component. */
+  override: MetadataOverride<Component>;
+}
+
+export interface ImportOverride {
+  /** Standalone components, directives, pipes, or modules to remove from the component's `imports`. */
+  remove?: (Type<unknown> | readonly unknown[])[];
+  /** Standalone components, directives, pipes, or modules (including `MockComponent` stubs) to add to the component's `imports`. */
+  add?: (Type<unknown> | readonly unknown[])[];
+  /** Replaces the component's entire `imports` array. Cannot be combined with `add` or `remove`. */
+  set?: (Type<unknown> | readonly unknown[])[];
+}
+
 export interface RenderOptions<T> {
   imports?: (Type<unknown> | readonly unknown[])[];
   providers?: (Provider | EnvironmentProviders)[];
+  /** Overrides component-level providers before compilation (supports `useValue`, `useFactory`, `useClass`, `useExisting`, and class providers). */
+  componentProviders?: Provider[];
+  /** Applies `TestBed.overrideComponent()` metadata overrides to nested child components. */
+  childComponentOverrides?: ComponentOverride[];
+  /** Overrides the standalone `imports` of the rendered component (e.g. swapping heavy children with `MockComponent`). */
+  importOverrides?: ImportOverride | ImportOverride[];
   inputs?: ComponentInputs<T>;
   outputs?: ComponentOutputs<T>;
   hostProperties?: Record<string, unknown>;
   detectInitialChanges?: boolean;
   template?: string;
+}
+
+function flattenProviders(providers: readonly Provider[]): Provider[] {
+  const flattened: Provider[] = [];
+  for (const provider of providers) {
+    if (Array.isArray(provider)) {
+      flattened.push(...flattenProviders(provider));
+    } else {
+      flattened.push(provider);
+    }
+  }
+  return flattened;
+}
+
+function applyComponentOverrides<T>(componentType: Type<T>, options: RenderOptions<T>): void {
+  if (options.componentProviders && options.componentProviders.length > 0) {
+    for (const provider of flattenProviders(options.componentProviders)) {
+      if (typeof provider === 'object' && provider !== null && 'provide' in provider) {
+        if ('useFactory' in provider) {
+          TestBed.overrideProvider(provider.provide, {
+            useFactory: provider.useFactory,
+            deps: provider.deps ?? [],
+            ...(provider.multi !== undefined ? { multi: provider.multi } : {}),
+          });
+        } else if ('useValue' in provider) {
+          TestBed.overrideProvider(provider.provide, {
+            useValue: provider.useValue,
+            ...(provider.multi !== undefined ? { multi: provider.multi } : {}),
+          });
+        } else {
+          TestBed.overrideComponent(componentType, {
+            add: { providers: [provider] },
+          });
+        }
+      } else {
+        TestBed.overrideComponent(componentType, {
+          add: { providers: [provider] },
+        });
+      }
+    }
+  }
+
+  if (options.importOverrides) {
+    const importOverrides = Array.isArray(options.importOverrides)
+      ? options.importOverrides
+      : [options.importOverrides];
+
+    for (const importOverride of importOverrides) {
+      const metadataOverride: MetadataOverride<Component> = {};
+      if (importOverride.set !== undefined) {
+        metadataOverride.set = { imports: importOverride.set };
+      }
+      if (importOverride.remove !== undefined) {
+        metadataOverride.remove = { imports: importOverride.remove };
+      }
+      if (importOverride.add !== undefined) {
+        metadataOverride.add = { imports: importOverride.add };
+      }
+      if (Object.keys(metadataOverride).length > 0) {
+        TestBed.overrideComponent(componentType, metadataOverride);
+      }
+    }
+  }
+
+  if (options.childComponentOverrides && options.childComponentOverrides.length > 0) {
+    for (const { component, override } of options.childComponentOverrides) {
+      TestBed.overrideComponent(component, override);
+    }
+  }
 }
 
 const HOST_INPUTS_SIGNAL = '__ahRenderInputs__';
@@ -499,10 +590,14 @@ export async function render<T>(
     });
     const HostType = decorator(DynamicHostComponent) as Type<unknown>;
 
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports: [HostType, ...(options.imports || [])],
       providers: options.providers || [],
-    }).compileComponents();
+    });
+
+    applyComponentOverrides(componentType, options);
+
+    await TestBed.compileComponents();
 
     fixture = TestBed.createComponent(HostType);
 
@@ -532,10 +627,14 @@ export async function render<T>(
       });
     };
   } else {
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports: [componentType, ...(options.imports || [])],
       providers: options.providers || [],
-    }).compileComponents();
+    });
+
+    applyComponentOverrides(componentType, options);
+
+    await TestBed.compileComponents();
 
     fixture = TestBed.createComponent(componentType);
     componentInstance = fixture.componentInstance as T;

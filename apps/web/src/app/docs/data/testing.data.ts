@@ -14,6 +14,7 @@ export const TESTING_SERVICES: ServiceDoc[] = [
     notes: [
       'Automatically mounts standalone components into a managed test host.',
       'Supports setting input signals directly and intercepting output events.',
+      'Supports componentProviders, importOverrides (for swapping standalone child imports with MockComponent), and childComponentOverrides across both direct and dynamic host template rendering paths.',
       'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText, plus within(container) for scoped queries.',
       'Exposes debug(element?, maxLength?) and prettyDOM() for formatted DOM inspection, and appends container snapshots to failing getBy*/getAllBy* errors.',
       'Includes a pre-bound user helper (and standalone createUserEvent()) for realistic click, dblClick, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
@@ -145,6 +146,40 @@ import { TranslatePipe } from './translate.pipe';
 
 TestBed.configureTestingModule({
   imports: [MockPipe(TranslatePipe, (val) => val)],
+});`,
+  },
+  {
+    id: 'render-with-router',
+    name: 'renderWithRouter',
+    description:
+      'Renders a standalone Angular component with real routing configured via provideRouter() and provideLocationMocks(), initial route navigation, and a change-detecting navigate() helper.',
+    scope: 'provided',
+    importPath: '@angular-helpers/testing/router',
+    requiresSecureContext: false,
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
+    category: 'testing',
+    notes: [
+      'Isolated in @angular-helpers/testing/router so @angular/router remains an optional peer dependency of @angular-helpers/testing.',
+      'Wires modern standalone provideRouter() and provideLocationMocks() instead of deprecated RouterTestingModule.',
+      'Supports navigating by URL string, Router command array, or anchor element with href, automatically running detectChanges() and whenStable().',
+      'Works in both zoneless and Zone.js test environments across Angular 20–22.',
+    ],
+    methods: [],
+    example: `import { renderWithRouter } from '@angular-helpers/testing/router';
+import { AppShellComponent } from './app-shell.component';
+import { routes } from './app.routes';
+
+it('renders initial route and transitions via navigate()', async () => {
+  const { getByText, navigate, router, location } = await renderWithRouter(AppShellComponent, {
+    routes,
+    initialRoute: '/home',
+  });
+
+  expect(getByText('Home')).toBeTruthy();
+
+  await navigate(['/users', 42]);
+  expect(router.url).toBe('/users/42');
+  expect(location.path()).toBe('/users/42');
 });`,
   },
   {

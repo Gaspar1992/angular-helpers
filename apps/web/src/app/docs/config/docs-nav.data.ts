@@ -776,6 +776,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         title: 'Harnesses & Signals',
         items: [
           {
+            label: 'renderWithRouter',
+            route: '/docs/testing/render-with-router',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'provideMockRouter',
             route: '/docs/testing/mock-router',
             hasFn: true,

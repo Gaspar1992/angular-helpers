@@ -1451,6 +1451,13 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/testing',
   },
   {
+    route: '/docs/testing/render-with-router',
+    description:
+      'Renders a standalone Angular component with real routing configured via provideRouter() and provideLocationMocks(), initial route navigation, and a change-detecting navigate() helper.',
+    fnName: null,
+    apiName: null,
+  },
+  {
     route: '/docs/testing/mock-router',
     description:
       'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
