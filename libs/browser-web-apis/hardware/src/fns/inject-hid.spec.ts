@@ -7,8 +7,8 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
-import { injectHid } from './inject-hid';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { injectHid, type HidRef } from './inject-hid';
 import {
   WebHidService,
   type HIDDevice,
@@ -222,6 +222,167 @@ describe('injectHid', () => {
     await ref.open();
 
     childInjector.destroy();
+    expect(mockService.closeDevice).toHaveBeenCalledWith(mockDevice);
+  });
+
+  it('should cancel concurrent watchInputReports subscribers on close and DestroyRef destroy', async () => {
+    const mockDevice = { productName: 'Sensor', opened: true } as HIDDevice;
+    const source$ = new Subject<HIDInputReportEvent>();
+    const teardownSpy = vi.fn();
+
+    mockService.requestDevice.mockResolvedValue([mockDevice]);
+    mockService.openDevice.mockResolvedValue(undefined);
+    mockService.closeDevice.mockResolvedValue(undefined);
+    mockService.watchInputReports.mockImplementation(
+      () =>
+        new Observable<HIDInputReportEvent>((subscriber) => {
+          const sub = source$.subscribe(subscriber);
+          return () => {
+            teardownSpy();
+            sub.unsubscribe();
+          };
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebHidService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let ref!: HidRef;
+
+    runInInjectionContext(childInjector, () => {
+      ref = injectHid();
+    });
+
+    await ref.requestDevice({ filters: [] });
+    await ref.open();
+
+    let completedA = false;
+    let completedB = false;
+    ref.watchInputReports().subscribe({
+      complete: () => {
+        completedA = true;
+      },
+    });
+    ref.watchInputReports().subscribe({
+      complete: () => {
+        completedB = true;
+      },
+    });
+
+    await ref.close();
+    expect(completedA).toBe(true);
+    expect(completedB).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(2);
+
+    let completedC = false;
+    ref.watchInputReports().subscribe({
+      complete: () => {
+        completedC = true;
+      },
+    });
+
+    childInjector.destroy();
+    expect(completedC).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('should catch async closeDevice rejection on DestroyRef destroy without unhandled rejection', async () => {
+    const mockDevice = { productName: 'Sensor', opened: true } as HIDDevice;
+    mockService.requestDevice.mockResolvedValue([mockDevice]);
+    mockService.openDevice.mockResolvedValue(undefined);
+    mockService.closeDevice.mockRejectedValue(new Error('device already detached'));
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebHidService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let ref!: HidRef;
+
+    runInInjectionContext(childInjector, () => {
+      ref = injectHid();
+    });
+
+    await ref.requestDevice({ filters: [] });
+    await ref.open();
+
+    childInjector.destroy();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(mockService.closeDevice).toHaveBeenCalledWith(mockDevice);
+  });
+
+  it('should rollback requestDevice and open when disposed mid-flight without updating signals', async () => {
+    const mockDevice = { productName: 'Sensor', opened: true } as HIDDevice;
+    let resolveRequest!: (devices: HIDDevice[]) => void;
+    let resolveOpen!: () => void;
+
+    mockService.requestDevice.mockImplementation(
+      () =>
+        new Promise<HIDDevice[]>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+    mockService.openDevice.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    mockService.closeDevice.mockResolvedValue(undefined);
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebHidService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+
+    // 1. Mid-flight requestDevice
+    const injectorA = createEnvironmentInjector([], parentInjector);
+    let refA!: HidRef;
+    runInInjectionContext(injectorA, () => {
+      refA = injectHid();
+    });
+
+    const pendingRequest = refA.requestDevice({ filters: [] });
+    injectorA.destroy();
+    resolveRequest([mockDevice]);
+
+    expect(await pendingRequest).toBeNull();
+    expect(refA.devices()).toEqual([]);
+    expect(refA.selectedDevice()).toBeNull();
+    expect(refA.isOpen()).toBe(false);
+    expect(refA.error()).toBeNull();
+    expect(mockService.closeDevice).toHaveBeenCalledWith(mockDevice);
+
+    // 2. Mid-flight open
+    mockService.closeDevice.mockClear();
+    const injectorB = createEnvironmentInjector([], parentInjector);
+    let refB!: HidRef;
+    runInInjectionContext(injectorB, () => {
+      refB = injectHid();
+    });
+
+    const pendingOpen = refB.open(mockDevice);
+    injectorB.destroy();
+    resolveOpen();
+
+    expect(await pendingOpen).toBe(false);
+    expect(refB.isOpen()).toBe(false);
+    expect(refB.error()).toBeNull();
     expect(mockService.closeDevice).toHaveBeenCalledWith(mockDevice);
   });
 });

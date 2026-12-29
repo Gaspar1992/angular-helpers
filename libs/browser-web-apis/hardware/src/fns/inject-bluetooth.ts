@@ -1,7 +1,7 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { Observable, Subscription } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
   WebBluetoothService,
   type BluetoothDevice,
@@ -11,6 +11,7 @@ import {
 } from '../services/web-bluetooth.service';
 import {
   createHardwareActionRunner,
+  createHardwareLifecycle,
   normalizeHardwareError,
 } from '../utils/hardware-primitive.util';
 
@@ -43,10 +44,9 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
     const isConnected = signal<boolean>(false);
     const errorSignal = signal<Error | null>(null);
 
+    const lifecycle = createHardwareLifecycle();
     let disconnectListener: ((event: Event) => void) | null = null;
     let activeDevice: BluetoothDevice | null = null;
-    const activeSubscriptions: Subscription[] = [];
-    let disposed = false;
 
     const removeDeviceListeners = () => {
       if (activeDevice && disconnectListener) {
@@ -59,38 +59,30 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
       removeDeviceListeners();
       activeDevice = dev;
       disconnectListener = () => {
-        if (!disposed) {
+        if (!lifecycle.isDisposed()) {
+          lifecycle.stopStreams();
           isConnected.set(false);
         }
       };
       dev.addEventListener('gattserverdisconnected', disconnectListener);
     };
 
-    if (isBrowser) {
-      destroyRef.onDestroy(() => {
-        disposed = true;
-        activeSubscriptions.forEach((sub) => sub.unsubscribe());
-        activeSubscriptions.length = 0;
-
-        if (activeDevice) {
+    destroyRef.onDestroy(() => {
+      lifecycle.dispose(() => {
+        if (isBrowser && activeDevice) {
+          const deviceToDisconnect = activeDevice;
           removeDeviceListeners();
-          try {
-            service.disconnectGatt(activeDevice);
-          } catch {
-            // Ignore error during destroy
-          }
+          activeDevice = null;
+          service.disconnectGatt(deviceToDisconnect);
+        } else {
           activeDevice = null;
         }
       });
-    } else {
-      destroyRef.onDestroy(() => {
-        disposed = true;
-      });
-    }
+    });
 
     const actionRunner = createHardwareActionRunner({
       isSupported: supported,
-      isDisposed: () => disposed,
+      isDisposed: lifecycle.isDisposed,
       errorSignal,
       unsupportedMessage: 'Web Bluetooth API is not supported in this environment',
     });
@@ -98,40 +90,53 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
     const requestDevice = (
       options?: BluetoothRequestDeviceOptions,
     ): Promise<BluetoothDevice | null> =>
-      actionRunner.run(async () => {
-        const dev = await service.requestDevice(options);
-        currentDevice.set(dev);
-        attachDeviceListeners(dev);
-        isConnected.set(dev.gatt?.connected ?? false);
-        return dev;
-      }, null);
+      actionRunner.run(() => service.requestDevice(options), null, {
+        onSuccess: (dev) => {
+          currentDevice.set(dev);
+          attachDeviceListeners(dev);
+          isConnected.set(dev.gatt?.connected ?? false);
+        },
+        onDisposed: (dev) => {
+          service.disconnectGatt(dev);
+        },
+      });
 
     const connect = (targetDevice?: BluetoothDevice): Promise<BluetoothRemoteGATTServer | null> =>
       actionRunner.runWithResource(
         targetDevice ?? currentDevice(),
         'No Bluetooth device available to connect',
-        async (dev) => {
-          if (dev !== activeDevice) {
-            currentDevice.set(dev);
-            attachDeviceListeners(dev);
-          }
-          const server = await service.connectGatt(dev);
-          isConnected.set(true);
-          return server;
-        },
+        (dev) => service.connectGatt(dev),
         null,
+        {
+          onSuccess: (_server, dev) => {
+            if (dev !== activeDevice) {
+              currentDevice.set(dev);
+              attachDeviceListeners(dev);
+            }
+            isConnected.set(true);
+          },
+          onDisposed: (_server, dev) => {
+            service.disconnectGatt(dev);
+          },
+        },
       );
 
     const disconnect = (): void => {
+      lifecycle.stopStreams();
+
       const dev = currentDevice();
       if (dev) {
         try {
           service.disconnectGatt(dev);
         } catch (err) {
-          errorSignal.set(normalizeHardwareError(err));
+          if (!lifecycle.isDisposed()) {
+            errorSignal.set(normalizeHardwareError(err));
+          }
         }
       }
-      isConnected.set(false);
+      if (!lifecycle.isDisposed()) {
+        isConnected.set(false);
+      }
     };
 
     const readCharacteristic = (
@@ -152,7 +157,7 @@ export function injectBluetooth(options?: InjectorOptions): BluetoothRef {
     const watchNotifications = (
       characteristic: BluetoothRemoteGATTCharacteristic,
     ): Observable<DataView> => {
-      return service.watchCharacteristicNotifications(characteristic);
+      return lifecycle.scopeStream(service.watchCharacteristicNotifications(characteristic));
     };
 
     return {

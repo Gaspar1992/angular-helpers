@@ -7,7 +7,8 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { injectBluetooth } from './inject-bluetooth';
+import { Observable, Subject } from 'rxjs';
+import { injectBluetooth, type BluetoothRef } from './inject-bluetooth';
 import {
   WebBluetoothService,
   type BluetoothDevice,
@@ -234,5 +235,166 @@ describe('injectBluetooth', () => {
     childInjector.destroy();
     expect(mockService.disconnectGatt).toHaveBeenCalledWith(mockDev);
     expect(mockDev.removeEventListener).toHaveBeenCalled();
+  });
+
+  it('should cancel concurrent watchNotifications subscribers on disconnect, gattserverdisconnected, and DestroyRef destroy', async () => {
+    let disconnectHandler: ((event: Event) => void) | undefined;
+    const mockDev = {
+      id: 'dev-1',
+      gatt: { connected: true },
+      addEventListener: vi.fn().mockImplementation((type, handler) => {
+        if (type === 'gattserverdisconnected') {
+          disconnectHandler = handler;
+        }
+      }),
+      removeEventListener: vi.fn(),
+    } as unknown as BluetoothDevice;
+    const mockChar = {} as BluetoothRemoteGATTCharacteristic;
+    const source$ = new Subject<DataView>();
+    const teardownSpy = vi.fn();
+
+    mockService.requestDevice.mockResolvedValue(mockDev);
+    mockService.watchCharacteristicNotifications.mockImplementation(
+      () =>
+        new Observable<DataView>((subscriber) => {
+          const sub = source$.subscribe(subscriber);
+          return () => {
+            teardownSpy();
+            sub.unsubscribe();
+          };
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebBluetoothService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    let ref!: BluetoothRef;
+
+    runInInjectionContext(childInjector, () => {
+      ref = injectBluetooth();
+    });
+
+    await ref.requestDevice();
+
+    // 1. Explicit disconnect() cancels concurrent subscribers
+    let completedA = false;
+    let completedB = false;
+    ref.watchNotifications(mockChar).subscribe({
+      complete: () => {
+        completedA = true;
+      },
+    });
+    ref.watchNotifications(mockChar).subscribe({
+      complete: () => {
+        completedB = true;
+      },
+    });
+
+    ref.disconnect();
+    expect(completedA).toBe(true);
+    expect(completedB).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(2);
+
+    // 2. Remote gattserverdisconnected cancels active subscribers
+    let completedC = false;
+    ref.watchNotifications(mockChar).subscribe({
+      complete: () => {
+        completedC = true;
+      },
+    });
+
+    disconnectHandler?.(new Event('gattserverdisconnected'));
+    expect(completedC).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(3);
+
+    // 3. DestroyRef teardown cancels active subscribers
+    let completedD = false;
+    ref.watchNotifications(mockChar).subscribe({
+      complete: () => {
+        completedD = true;
+      },
+    });
+
+    childInjector.destroy();
+    expect(completedD).toBe(true);
+    expect(teardownSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('should rollback requestDevice and connect when disposed mid-flight without attaching listeners or updating signals', async () => {
+    const mockDev = {
+      id: 'dev-1',
+      gatt: { connected: true },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as BluetoothDevice;
+    const mockServer = { connected: true } as BluetoothRemoteGATTServer;
+
+    let resolveRequest!: (dev: BluetoothDevice) => void;
+    let resolveConnect!: (server: BluetoothRemoteGATTServer) => void;
+
+    mockService.requestDevice.mockImplementation(
+      () =>
+        new Promise<BluetoothDevice>((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+    mockService.connectGatt.mockImplementation(
+      () =>
+        new Promise<BluetoothRemoteGATTServer>((resolve) => {
+          resolveConnect = resolve;
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: WebBluetoothService, useValue: mockService },
+      ],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+
+    // 1. Mid-flight requestDevice
+    const injectorA = createEnvironmentInjector([], parentInjector);
+    let refA!: BluetoothRef;
+    runInInjectionContext(injectorA, () => {
+      refA = injectBluetooth();
+    });
+
+    const pendingRequest = refA.requestDevice();
+    injectorA.destroy();
+    resolveRequest(mockDev);
+
+    expect(await pendingRequest).toBeNull();
+    expect(refA.device()).toBeNull();
+    expect(refA.connected()).toBe(false);
+    expect(refA.error()).toBeNull();
+    expect(mockDev.addEventListener).not.toHaveBeenCalled();
+    expect(mockService.disconnectGatt).toHaveBeenCalledWith(mockDev);
+
+    // 2. Mid-flight connect
+    mockService.disconnectGatt.mockClear();
+    const injectorB = createEnvironmentInjector([], parentInjector);
+    let refB!: BluetoothRef;
+    runInInjectionContext(injectorB, () => {
+      refB = injectBluetooth();
+    });
+
+    const pendingConnect = refB.connect(mockDev);
+    injectorB.destroy();
+    resolveConnect(mockServer);
+
+    expect(await pendingConnect).toBeNull();
+    expect(refB.device()).toBeNull();
+    expect(refB.connected()).toBe(false);
+    expect(refB.error()).toBeNull();
+    expect(mockDev.addEventListener).not.toHaveBeenCalled();
+    expect(mockService.disconnectGatt).toHaveBeenCalledWith(mockDev);
   });
 });
