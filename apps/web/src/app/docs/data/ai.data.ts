@@ -10,6 +10,14 @@ export const AI_SERVICES: ServiceDoc[] = [
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'with-built-in-prompt',
+      'with-fallback-provider',
+      'with-tool-registry',
+      'inject-language-model',
+      'with-web-mcp-bridge',
+    ],
     methods: [
       {
         name: 'provideAi',
@@ -54,6 +62,13 @@ export const appConfig: ApplicationConfig = {
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'provide-ai',
+      'with-fallback-provider',
+      'create-built-in-prompt-provider',
+      'inject-language-model',
+    ],
     methods: [
       {
         name: 'withBuiltInPrompt',
@@ -85,6 +100,14 @@ export const appConfig = {
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai',
+      'with-built-in-prompt',
+      'inject-language-model',
+      'inject-chat',
+      'inject-structured-object',
+    ],
     methods: [
       {
         name: 'withFallbackProvider',
@@ -123,6 +146,147 @@ export const appConfig = {
       'The factory runs inside Angular DI, enabling `inject()` for `HttpClient`, configuration tokens, or auth services.',
       'When `withBuiltInPrompt()` is also configured, `injectLanguageModel()` prefers the built-in provider and falls back seamlessly when unavailable.',
     ],
+    guides: [
+      {
+        title: 'Hybrid Built-In & Cloud HttpClient Fallback Provider',
+        description:
+          'Configure `provideAi()` to prefer Chrome on-device inference via `withBuiltInPrompt()` and fall back seamlessly to an Angular `HttpClient` endpoint on Firefox, Safari, or unsupported hardware—while remaining SSR-safe and zoneless.',
+        files: [
+          {
+            name: 'cloud-ai.provider.ts',
+            language: 'ts',
+            content: `import { HttpClient } from '@angular/common/http';
+import { inject } from '@angular/core';
+import {
+  type AiPromptInput,
+  type AiProvider,
+  promptInputToText,
+} from '@angular-helpers/ai';
+import { firstValueFrom } from 'rxjs';
+
+interface CloudPromptResponse {
+  readonly text: string;
+}
+
+export function createCloudAiProvider(): AiProvider {
+  const http = inject(HttpClient);
+
+  return {
+    kind: 'fallback',
+    availability: async () => 'available',
+    createSession: async (sessionOptions) => ({
+      prompt: async (input: AiPromptInput) => {
+        const res = await firstValueFrom(
+          http.post<CloudPromptResponse>('/api/ai/prompt', {
+            systemPrompt: sessionOptions.systemPrompt,
+            prompt: promptInputToText(input),
+          }),
+        );
+        return res.text;
+      },
+      async *promptStreaming(input: AiPromptInput) {
+        const res = await firstValueFrom(
+          http.post<CloudPromptResponse>('/api/ai/prompt', {
+            systemPrompt: sessionOptions.systemPrompt,
+            prompt: promptInputToText(input),
+          }),
+        );
+        yield res.text;
+      },
+      promptStructured: async <T>(input: AiPromptInput, schema: object) =>
+        firstValueFrom(
+          http.post<T>('/api/ai/structured', {
+            systemPrompt: sessionOptions.systemPrompt,
+            prompt: promptInputToText(input),
+            schema,
+          }),
+        ),
+      destroy: () => undefined,
+    }),
+  };
+}`,
+          },
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import { provideHttpClient, withFetch } from '@angular/common/http';
+import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '@angular-helpers/ai';
+import { createCloudAiProvider } from './cloud-ai.provider';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideHttpClient(withFetch()),
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(createCloudAiProvider),
+      withToolRegistry(),
+    ),
+  ],
+};`,
+          },
+          {
+            name: 'hybrid-assistant.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-hybrid-assistant',
+  templateUrl: './hybrid-assistant.component.html',
+})
+export class HybridAssistantComponent {
+  readonly promptText = signal('Explain Angular zoneless change detection in two bullets.');
+  readonly model = injectLanguageModel({
+    systemPrompt: 'Provide concise, accurate Angular engineering answers.',
+  });
+
+  async run(): Promise<void> {
+    const input = this.promptText().trim();
+    if (!input) return;
+    await this.model.promptStreaming(input);
+  }
+}`,
+          },
+          {
+            name: 'hybrid-assistant.component.html',
+            language: 'html',
+            content: `<section aria-label="Hybrid AI Assistant">
+  <p>
+    Provider: <strong>{{ model.providerKind() }}</strong> ·
+    Availability: <strong>{{ model.availability() }}</strong>
+  </p>
+
+  <label for="hybrid-prompt">Prompt</label>
+  <textarea
+    id="hybrid-prompt"
+    rows="3"
+    [value]="promptText()"
+    (input)="promptText.set($any($event.target).value)"
+  ></textarea>
+
+  <div>
+    <button type="button" (click)="run()" [disabled]="model.isGenerating()">
+      {{ model.isGenerating() ? 'Generating…' : 'Run prompt' }}
+    </button>
+    @if (model.isGenerating()) {
+      <button type="button" (click)="model.abort()">Abort</button>
+    }
+  </div>
+
+  @if (model.text()) {
+    <pre aria-live="polite">{{ model.text() }}</pre>
+  }
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'with-tool-registry',
@@ -133,6 +297,14 @@ export const appConfig = {
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai',
+      'ai-tool-registry',
+      'define-ai-tool',
+      'inject-language-model',
+      'with-web-mcp-bridge',
+    ],
     methods: [
       {
         name: 'withToolRegistry',
@@ -173,6 +345,14 @@ export const appConfig = {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'provide-ai',
+      'with-fallback-provider',
+      'inject-chat',
+      'inject-structured-object',
+      'ai-tool-registry',
+    ],
     methods: [
       {
         name: 'injectLanguageModel',
@@ -212,6 +392,97 @@ export class AiSummarizerComponent {
       'Sessions are never auto-created in the constructor or an `effect()` so Chrome user-gesture requirements for `"downloadable"` models are always respected.',
       'Pass `tools: "registered"` to bind all tools currently registered in `AiToolRegistry`.',
     ],
+    guides: [
+      {
+        title: 'Deterministic Unit Testing with a Mock AiProvider',
+        description:
+          'Test zoneless Angular components that call `injectLanguageModel()`, `injectChat()`, or `injectStructuredObject()` without downloading browser models or making network requests by registering a deterministic mock `AiProvider` via `withFallbackProvider()`.',
+        files: [
+          {
+            name: 'mock-ai.provider.ts',
+            language: 'ts',
+            content: `import type { AiProvider, AiSession } from '@angular-helpers/ai';
+
+export interface MockAiOptions {
+  readonly chunks?: readonly string[];
+  readonly structuredResult?: unknown;
+}
+
+export function createMockAiProvider(options: MockAiOptions = {}): AiProvider {
+  const chunks = options.chunks ?? ['Signals ', 'enable ', 'zoneless Angular.'];
+
+  return {
+    kind: 'fallback',
+    availability: async () => 'available',
+    createSession: async (): Promise<AiSession> => ({
+      contextUsage: 120,
+      contextWindow: 4096,
+      prompt: async () => chunks.join(''),
+      async *promptStreaming(_input, promptOptions) {
+        for (const chunk of chunks) {
+          if (promptOptions?.signal?.aborted) {
+            return;
+          }
+          yield chunk;
+        }
+      },
+      promptStructured: async <T>() => (options.structuredResult ?? {}) as T,
+      destroy: () => undefined,
+    }),
+  };
+}`,
+          },
+          {
+            name: 'summarizer.component.spec.ts',
+            language: 'ts',
+            content: `import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import {
+  injectLanguageModel,
+  provideAi,
+  withFallbackProvider,
+} from '@angular-helpers/ai';
+import { describe, expect, it } from 'vitest';
+import { createMockAiProvider } from './mock-ai.provider';
+
+@Component({
+  selector: 'app-test-summarizer',
+  template: '<p data-testid="output">{{ model.text() }}</p>',
+})
+class TestSummarizerComponent {
+  readonly model = injectLanguageModel({
+    systemPrompt: 'Summarize in one sentence.',
+  });
+}
+
+describe('TestSummarizerComponent', () => {
+  it('streams deterministic output from a mock AiProvider', async () => {
+    TestBed.configureTestingModule({
+      imports: [TestSummarizerComponent],
+      providers: [
+        provideAi(
+          withFallbackProvider(() =>
+            createMockAiProvider({ chunks: ['Angular ', 'signals ', 'rock.'] }),
+          ),
+        ),
+      ],
+    });
+
+    const fixture = TestBed.createComponent(TestSummarizerComponent);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.model.promptStreaming('Explain signals');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.model.providerKind()).toBe('fallback');
+    expect(fixture.componentInstance.model.text()).toBe('Angular signals rock.');
+    expect(fixture.nativeElement.textContent).toContain('Angular signals rock.');
+  });
+});`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'inject-chat',
@@ -222,6 +493,13 @@ export class AiSummarizerComponent {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'provide-ai',
+      'with-fallback-provider',
+      'inject-language-model',
+      'inject-structured-object',
+    ],
     methods: [
       {
         name: 'injectChat',
@@ -258,6 +536,101 @@ export class AiChatComponent {
       'Must be called in an Angular injection context; automatically aborts active streams and destroys the session via `DestroyRef`.',
       'Sessions are never auto-created in the constructor or an `effect()` — call `prepare()` or `sendMessage()` from a user interaction.',
     ],
+    guides: [
+      {
+        title: 'Streaming Chat with Abort & Context Budget Tracking',
+        description:
+          'Build a zoneless, SSR-safe multi-turn chat interface using `injectChat()` with live token streaming, mid-flight cancellation via `stop()`, message regeneration, and a reactive context budget indicator driven by `contextUtilization()`.',
+        files: [
+          {
+            name: 'streaming-chat.component.ts',
+            language: 'ts',
+            content: `import { Component, computed, signal } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-streaming-chat',
+  templateUrl: './streaming-chat.component.html',
+})
+export class StreamingChatComponent {
+  readonly draft = signal('');
+
+  readonly chat = injectChat({
+    systemPrompt: 'You are a concise Angular 20-22 engineering assistant.',
+  });
+
+  readonly isBusy = computed(
+    () => this.chat.status() === 'submitted' || this.chat.status() === 'streaming',
+  );
+
+  readonly contextPercent = computed(() => {
+    const ratio = this.chat.contextUtilization();
+    return ratio === null ? null : Math.round(ratio * 100);
+  });
+
+  async send(): Promise<void> {
+    const message = this.draft().trim();
+    if (!message || this.isBusy()) return;
+    this.draft.set('');
+    await this.chat.sendMessage(message);
+  }
+}`,
+          },
+          {
+            name: 'streaming-chat.component.html',
+            language: 'html',
+            content: `<section aria-label="AI Streaming Chat">
+  <header>
+    <span>Provider: {{ chat.providerKind() }} · Status: {{ chat.status() }}</span>
+    @if (contextPercent(); as pct) {
+      <label for="context-budget">Context budget: {{ pct }}%</label>
+      <progress id="context-budget" [value]="pct" max="100"></progress>
+    }
+  </header>
+
+  <div role="log" aria-live="polite">
+    @for (msg of chat.messages(); track msg.id) {
+      <article>
+        <strong>{{ msg.role }}:</strong>
+        <p>{{ msg.content }}</p>
+      </article>
+    } @empty {
+      <p>Ask a question to start a session.</p>
+    }
+  </div>
+
+  <div>
+    <label for="chat-draft">Message</label>
+    <input
+      id="chat-draft"
+      type="text"
+      [value]="draft()"
+      (input)="draft.set($any($event.target).value)"
+      (keydown.enter)="send()"
+    />
+
+    @if (isBusy()) {
+      <button type="button" (click)="chat.stop()">Stop</button>
+    } @else {
+      <button type="button" (click)="send()" [disabled]="!draft().trim()">Send</button>
+    }
+
+    <button
+      type="button"
+      (click)="chat.regenerate()"
+      [disabled]="isBusy() || chat.messages().length === 0"
+    >
+      Regenerate
+    </button>
+    <button type="button" (click)="chat.clear()" [disabled]="chat.messages().length === 0">
+      Clear
+    </button>
+  </div>
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'inject-structured-object',
@@ -268,6 +641,8 @@ export class AiChatComponent {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-noop',
+    related: ['provide-ai', 'with-fallback-provider', 'inject-language-model', 'inject-chat'],
     methods: [
       {
         name: 'injectStructuredObject',
@@ -312,6 +687,107 @@ export class AiStructuredComponent {
       'Streams progressive `DeepPartial<Output>` updates when the active session supports `promptStructuredStreaming`, falling back seamlessly to `promptStructured` otherwise.',
       'Must be called in an Angular injection context; automatically cleans up via `DestroyRef`.',
     ],
+    guides: [
+      {
+        title: 'Structured JSON Extraction into Angular Reactive Forms',
+        description:
+          'Extract strongly typed fields from unstructured user notes using a `const` JSON Schema with `injectStructuredObject()` and patch them directly into an Angular `FormGroup` with zero external schema dependencies.',
+        files: [
+          {
+            name: 'invoice-extractor.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { injectStructuredObject } from '@angular-helpers/ai';
+
+const INVOICE_SCHEMA = {
+  type: 'object',
+  properties: {
+    vendor: { type: 'string' },
+    total: { type: 'number' },
+    currency: { type: 'string' },
+    dueDate: { type: 'string' },
+  },
+  required: ['vendor', 'total', 'currency'],
+} as const;
+
+@Component({
+  selector: 'app-invoice-extractor',
+  imports: [ReactiveFormsModule],
+  templateUrl: './invoice-extractor.component.html',
+})
+export class InvoiceExtractorComponent {
+  readonly rawNotes = signal(
+    'Invoice from Acme Cloud Services for 249.50 USD due on 2026-01-31.',
+  );
+
+  readonly extractor = injectStructuredObject({
+    schema: INVOICE_SCHEMA,
+    systemPrompt: 'Extract invoice fields accurately as JSON.',
+  });
+
+  readonly form = new FormGroup({
+    vendor: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    total: new FormControl(0, { nonNullable: true, validators: [Validators.min(0)] }),
+    currency: new FormControl('USD', { nonNullable: true, validators: [Validators.required] }),
+    dueDate: new FormControl('', { nonNullable: true }),
+  });
+
+  async extractIntoForm(): Promise<void> {
+    const notes = this.rawNotes().trim();
+    if (!notes) return;
+
+    const result = await this.extractor.submit(notes);
+    if (result) {
+      this.form.patchValue({
+        vendor: result.vendor,
+        total: result.total,
+        currency: result.currency,
+        dueDate: result.dueDate ?? '',
+      });
+    }
+  }
+}`,
+          },
+          {
+            name: 'invoice-extractor.component.html',
+            language: 'html',
+            content: `<section aria-label="Invoice Extraction Form">
+  <label for="invoice-notes">Paste unstructured invoice text</label>
+  <textarea
+    id="invoice-notes"
+    rows="3"
+    [value]="rawNotes()"
+    (input)="rawNotes.set($any($event.target).value)"
+  ></textarea>
+
+  <div>
+    <button type="button" (click)="extractIntoForm()" [disabled]="extractor.isLoading()">
+      {{ extractor.isLoading() ? 'Extracting…' : 'Extract into form' }}
+    </button>
+    @if (extractor.isLoading()) {
+      <button type="button" (click)="extractor.stop()">Cancel</button>
+    }
+  </div>
+
+  <form [formGroup]="form">
+    <label for="vendor-input">Vendor</label>
+    <input id="vendor-input" type="text" formControlName="vendor" />
+
+    <label for="total-input">Total</label>
+    <input id="total-input" type="number" formControlName="total" />
+
+    <label for="currency-input">Currency</label>
+    <input id="currency-input" type="text" formControlName="currency" />
+
+    <label for="due-date-input">Due Date</label>
+    <input id="due-date-input" type="text" formControlName="dueDate" />
+  </form>
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'ai-tool-registry',
@@ -322,6 +798,14 @@ export class AiStructuredComponent {
     scope: 'root',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'with-tool-registry',
+      'define-ai-tool',
+      'inject-language-model',
+      'provide-ai-tools',
+      'register-ai-tool',
+    ],
     methods: [
       {
         name: 'register',
@@ -400,6 +884,8 @@ export class ToolInspectorComponent {
     scope: 'helper',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: ['with-tool-registry', 'ai-tool-registry', 'provide-ai-tools', 'register-ai-tool'],
     methods: [
       {
         name: 'defineAiTool',
@@ -444,6 +930,13 @@ export const filterProductsTool = defineAiTool({
     scope: 'helper',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'with-built-in-prompt',
+      'normalize-ai-availability',
+      'with-fallback-provider',
+      'inject-language-model',
+    ],
     methods: [
       {
         name: 'createBuiltInPromptProvider',
@@ -474,6 +967,8 @@ const status = await provider.availability();`,
     scope: 'helper',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: ['create-built-in-prompt-provider', 'with-built-in-prompt', 'inject-language-model'],
     methods: [
       {
         name: 'normalizeAiAvailability',
@@ -517,6 +1012,14 @@ normalizeAiAvailability('unknown'); // 'unavailable'`,
     scope: 'provided',
     importPath: '@angular-helpers/ai/webmcp',
     category: 'webmcp',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'define-ai-tool',
+      'ai-tool-registry',
+      'with-web-mcp-bridge',
+      'register-ai-tool',
+      'inject-web-mcp-support',
+    ],
     methods: [
       {
         name: 'provideAiTools',
@@ -554,6 +1057,14 @@ export const routes: Routes = [
     scope: 'provided',
     importPath: '@angular-helpers/ai/webmcp',
     category: 'webmcp',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'provide-ai',
+      'with-tool-registry',
+      'provide-ai-tools',
+      'register-ai-tool',
+      'inject-web-mcp-support',
+    ],
     methods: [
       {
         name: 'withWebMcpBridge',
@@ -577,6 +1088,94 @@ export const appConfig = {
       'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
       'Checks for native WebMCP (`document.modelContext`, `window.toolManager`, or `navigator.modelContext`) before bridging.',
     ],
+    guides: [
+      {
+        title: 'Angular 22 WebMCP Tool & Signal Exposure',
+        description:
+          'Bridge `AiToolRegistry` to Angular 22 WebMCP in `app.config.ts` with `withWebMcpBridge()`, then register component-scoped actions and readonly signal snapshots that automatically clean up on `DestroyRef` and degrade safely during SSR.',
+        files: [
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(withBuiltInPrompt(), withToolRegistry(), withWebMcpBridge()),
+  ],
+};`,
+          },
+          {
+            name: 'catalog-agent.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import {
+  exposeSignalAsTool,
+  injectWebMcpSupport,
+  registerAiTool,
+} from '@angular-helpers/ai/webmcp';
+
+@Component({
+  selector: 'app-catalog-agent',
+  templateUrl: './catalog-agent.component.html',
+})
+export class CatalogAgentComponent {
+  readonly category = signal('all');
+  readonly maxPrice = signal(250);
+  readonly webmcp = injectWebMcpSupport();
+
+  constructor() {
+    exposeSignalAsTool({
+      name: 'get_catalog_filters',
+      description: 'Returns the currently active catalog category filter',
+      source: this.category,
+    });
+
+    registerAiTool({
+      name: 'set_catalog_filters',
+      description: 'Updates the active catalog category and optional maximum price',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          category: { type: 'string' },
+          maxPrice: { type: 'number' },
+        },
+        required: ['category'],
+      } as const,
+      execute: ({ category, maxPrice }) => {
+        this.category.set(category);
+        if (typeof maxPrice === 'number') {
+          this.maxPrice.set(maxPrice);
+        }
+        return { category: this.category(), maxPrice: this.maxPrice() };
+      },
+    });
+  }
+}`,
+          },
+          {
+            name: 'catalog-agent.component.html',
+            language: 'html',
+            content: `<section aria-label="WebMCP Catalog Agent">
+  <p>
+    WebMCP runtime:
+    <strong>{{ webmcp.isSupported() ? 'Supported' : 'Unavailable (SSR / fallback)' }}</strong>
+  </p>
+  <p>Active category: <strong>{{ category() }}</strong> · Max price: {{ maxPrice() }}</p>
+
+  <h3>Registered tools</h3>
+  <ul>
+    @for (toolName of webmcp.registeredTools(); track toolName) {
+      <li><code>{{ toolName }}</code></li>
+    }
+  </ul>
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'register-ai-tool',
@@ -587,6 +1186,14 @@ export const appConfig = {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/webmcp',
     category: 'webmcp',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'define-ai-tool',
+      'ai-tool-registry',
+      'provide-ai-tools',
+      'expose-signal-as-tool',
+      'inject-web-mcp-support',
+    ],
     methods: [
       {
         name: 'registerAiTool',
@@ -639,6 +1246,8 @@ export class CartComponent {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/webmcp',
     category: 'webmcp',
+    ssrSupport: 'ssr-noop',
+    related: ['register-ai-tool', 'provide-ai-tools', 'ai-tool-registry', 'inject-web-mcp-support'],
     methods: [
       {
         name: 'exposeSignalAsTool',
@@ -682,6 +1291,13 @@ export class DashboardFiltersComponent {
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/webmcp',
     category: 'webmcp',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'with-web-mcp-bridge',
+      'provide-ai-tools',
+      'register-ai-tool',
+      'expose-signal-as-tool',
+    ],
     methods: [
       {
         name: 'injectWebMcpSupport',
