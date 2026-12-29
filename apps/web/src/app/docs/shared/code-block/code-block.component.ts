@@ -1,16 +1,16 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  PLATFORM_ID,
+  DestroyRef,
   input,
   output,
   inject,
   computed,
   signal,
 } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -77,14 +77,17 @@ const LANGUAGE_ALIASES: Record<string, string> = {
             type="button"
             class="copy-btn"
             [class.copied]="copied()"
+            [class.copy-failed]="copyFailed()"
             (click)="copy()"
             [attr.aria-label]="
               copied()
                 ? 'Copied! ' + displayLanguage() + ' code'
-                : 'Copy ' + displayLanguage() + ' code'
+                : copyFailed()
+                  ? 'Copy failed for ' + displayLanguage() + ' code'
+                  : 'Copy ' + displayLanguage() + ' code'
             "
           >
-            {{ copied() ? 'Copied!' : 'Copy' }}
+            {{ copied() ? 'Copied!' : copyFailed() ? 'Copy failed' : 'Copy' }}
           </button>
         </div>
       </header>
@@ -140,6 +143,10 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
             &.copied {
               @apply bg-success/15 text-success border-success/35;
+            }
+
+            &.copy-failed {
+              @apply bg-error/15 text-error border-error/35;
             }
 
             &:focus-visible {
@@ -207,10 +214,21 @@ export class CodeBlockComponent {
     return lang.charAt(0).toUpperCase() + lang.slice(1);
   });
 
-  protected copied = signal(false);
-  private readonly platformId = inject(PLATFORM_ID);
+  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 2000 });
+  private readonly destroyRef = inject(DestroyRef);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  protected readonly copyFailed = signal(false);
+  protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
+  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private isDestroyed = false;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.isDestroyed = true;
+      this.clearFailureResetTimer();
+    });
+  }
 
   protected readonly highlightedCode = computed(() => {
     const raw = this.code();
@@ -222,27 +240,36 @@ export class CodeBlockComponent {
   });
 
   protected async copy(): Promise<void> {
-    const success = await this.writeToClipboard(this.code());
-    if (success) {
-      this.copied.set(true);
-      this.liveAnnouncer.announce(`${this.displayLanguage()} code copied to clipboard`);
-      setTimeout(() => this.copied.set(false), 2000);
+    if (!this.clipboard.isSupported()) {
+      return;
     }
+    const success = await this.clipboard.writeText(this.code());
+    if (this.isDestroyed) {
+      return;
+    }
+    if (success) {
+      this.clearFailureResetTimer();
+      this.copyFailed.set(false);
+      this.liveAnnouncer.announce(`${this.displayLanguage()} code copied to clipboard`);
+      return;
+    }
+    this.showCopyFailure();
+    this.liveAnnouncer.announce(`Failed to copy ${this.displayLanguage()} code to clipboard`);
   }
 
-  private async writeToClipboard(text: string): Promise<boolean> {
-    if (
-      !isPlatformBrowser(this.platformId) ||
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard?.writeText
-    ) {
-      return false;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
+  private showCopyFailure(): void {
+    this.clearFailureResetTimer();
+    this.copyFailed.set(true);
+    this.failureResetTimer = setTimeout(() => {
+      this.copyFailed.set(false);
+      this.failureResetTimer = null;
+    }, 2000);
+  }
+
+  private clearFailureResetTimer(): void {
+    if (this.failureResetTimer !== null) {
+      clearTimeout(this.failureResetTimer);
+      this.failureResetTimer = null;
     }
   }
 }

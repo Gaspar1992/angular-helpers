@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { type AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { map, merge } from 'rxjs';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -20,7 +20,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
         >
       </ng-container>
 
-      <form [formGroup]="form" class="space-y-6">
+      <form [formGroup]="form" (ngSubmit)="validateForm()" class="space-y-6" novalidate>
         <app-demo-field
           #passwordField
           fieldId="validators-password"
@@ -37,6 +37,53 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
             class="demo-input w-full font-mono"
             data-testid="validators-password"
           />
+          <div
+            class="flex flex-wrap items-center gap-4 text-xs"
+            data-testid="validators-password-checklist"
+          >
+            <span
+              class="inline-flex items-center gap-1.5 transition-colors"
+              [class.text-success]="passwordHasValue()"
+              [class.font-semibold]="passwordHasValue()"
+              [class.text-text-muted]="!passwordHasValue()"
+              [attr.data-satisfied]="passwordHasValue() ? 'true' : 'false'"
+              data-testid="validators-rule-required"
+            >
+              <svg
+                class="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>Required</span>
+            </span>
+            <span
+              class="inline-flex items-center gap-1.5 transition-colors"
+              [class.text-success]="passwordMeetsScore()"
+              [class.font-semibold]="passwordMeetsScore()"
+              [class.text-text-muted]="!passwordMeetsScore()"
+              [attr.data-satisfied]="passwordMeetsScore() ? 'true' : 'false'"
+              data-testid="validators-rule-score"
+            >
+              <svg
+                class="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>Strength score 3+</span>
+            </span>
+          </div>
         </app-demo-field>
 
         <app-demo-field
@@ -75,20 +122,23 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
           />
         </app-demo-field>
 
-        <div
-          class="mt-10 p-5 bg-base-content/5 rounded-[2rem] border border-base-content/5 shadow-inner flex items-center justify-between"
-          data-testid="validators-status"
-        >
-          <span class="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]"
-            >Form Status</span
-          >
-          <span
-            class="badge font-black px-4"
-            [class.badge-success]="form.valid"
-            [class.badge-error]="!form.valid"
-          >
-            {{ form.valid ? 'VALID' : 'INVALID' }}
-          </span>
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-4">
+          <button type="submit" class="btn btn-primary font-black" data-testid="validators-submit">
+            Validate Form
+          </button>
+          <div class="flex items-center gap-2" data-testid="validators-status">
+            <span class="sr-only">Form Status</span>
+            <span
+              class="badge font-black px-4"
+              [class.bg-base-content/5]="formStatus() === 'NOT CHECKED'"
+              [class.border-base-content/15]="formStatus() === 'NOT CHECKED'"
+              [class.text-text-muted]="formStatus() === 'NOT CHECKED'"
+              [class.badge-success]="formStatus() === 'VALID'"
+              [class.badge-error]="formStatus() === 'INVALID'"
+            >
+              {{ formStatus() }}
+            </span>
+          </div>
         </div>
       </form>
     </app-demo-card>
@@ -104,20 +154,46 @@ export class SecurityValidatorsCardComponent {
     homepage: ['', [SecurityValidators.safeUrl({ schemes: ['https:'] })]],
   });
 
+  readonly submitted = signal(false);
+
   private readonly formRevision = toSignal(
-    merge(this.form.valueChanges, this.form.statusChanges).pipe(map((_, index) => index + 1)),
+    merge(
+      this.form.events,
+      this.form.controls.password.events,
+      this.form.controls.bio.events,
+      this.form.controls.homepage.events,
+    ).pipe(map((_, index) => index + 1)),
     { initialValue: 0 },
   );
 
+  readonly passwordHasValue = computed(() => {
+    this.formRevision();
+    return !this.form.controls.password.hasError('required');
+  });
+
+  readonly passwordMeetsScore = computed(() => {
+    this.formRevision();
+    const control = this.form.controls.password;
+    return !control.hasError('required') && !control.hasError('weakPassword');
+  });
+
+  readonly formStatus = computed<'NOT CHECKED' | 'VALID' | 'INVALID'>(() => {
+    this.formRevision();
+    if (!this.submitted() && this.form.pristine && this.form.untouched) {
+      return 'NOT CHECKED';
+    }
+    return this.form.valid ? 'VALID' : 'INVALID';
+  });
+
   readonly passwordErrors = computed(() => {
     this.formRevision();
-    const errors = this.form.controls.password.errors;
-    if (!errors) return [];
+    const control = this.form.controls.password;
+    if (!this.shouldShowErrors(control) || !control.errors) return [];
     const messages: string[] = [];
-    if (errors['required']) {
+    if (control.errors['required']) {
       messages.push('Password is required');
     }
-    const weak = errors['weakPassword'] as { score: number; required: number } | undefined;
+    const weak = control.errors['weakPassword'] as { score: number; required: number } | undefined;
     if (weak) {
       messages.push(`Score ${weak.score} / required ${weak.required}`);
     }
@@ -126,11 +202,24 @@ export class SecurityValidatorsCardComponent {
 
   readonly bioErrors = computed(() => {
     this.formRevision();
-    return this.form.controls.bio.errors?.['unsafeHtml'] ? ['Unsafe HTML detected'] : [];
+    const control = this.form.controls.bio;
+    if (!this.shouldShowErrors(control)) return [];
+    return control.errors?.['unsafeHtml'] ? ['Unsafe HTML detected'] : [];
   });
 
   readonly homepageErrors = computed(() => {
     this.formRevision();
-    return this.form.controls.homepage.errors?.['unsafeUrl'] ? ['Scheme not allowed'] : [];
+    const control = this.form.controls.homepage;
+    if (!this.shouldShowErrors(control)) return [];
+    return control.errors?.['unsafeUrl'] ? ['Scheme not allowed'] : [];
   });
+
+  validateForm(): void {
+    this.submitted.set(true);
+    this.form.markAllAsTouched();
+  }
+
+  private shouldShowErrors(control: AbstractControl): boolean {
+    return control.touched || control.dirty || this.submitted();
+  }
 }
