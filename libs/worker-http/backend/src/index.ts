@@ -14,6 +14,9 @@ export type {
   SerializedFormDataBody,
   SerializedFormDataEntry,
   SerializedUrlSearchParamsBody,
+  CacheInvalidationFilter,
+  CacheInvalidationOptions,
+  CacheInvalidationResult,
 } from './worker-http-backend.types';
 
 export {

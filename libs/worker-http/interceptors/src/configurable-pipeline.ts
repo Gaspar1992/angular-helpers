@@ -8,6 +8,11 @@ import { buildChain, executeFetch } from './worker-fetch-executor';
 import type { RequestHandler } from './worker-fetch-executor';
 import { attachRequestLoop } from './worker-message-loop';
 import { attachPortLoop } from './worker-port-loop';
+import {
+  createWorkerCacheRegistry,
+  runWithCacheRegistry,
+  type WorkerCacheRegistry,
+} from './worker-cache-registry';
 import type { WorkerInterceptorInitMessage, WorkerInterceptorSpec } from './interceptor-spec.types';
 import type { WorkerInterceptorFn } from './worker-interceptor.types';
 
@@ -82,7 +87,13 @@ export function resolveSpec(spec: WorkerInterceptorSpec): WorkerInterceptorFn {
   }
 }
 
-const BUFFERABLE_MESSAGE_TYPES = new Set(['batch', 'request', 'cancel', 'ping']);
+const BUFFERABLE_MESSAGE_TYPES = new Set([
+  'batch',
+  'request',
+  'cancel',
+  'ping',
+  'cache-invalidate',
+]);
 
 interface PendingSharedPort {
   port: MessagePort;
@@ -94,6 +105,7 @@ function createSharedWorkerConfigurablePipeline(): void {
   const pendingPorts: PendingSharedPort[] = [];
   let initialized = false;
   let sharedChain: RequestHandler | null = null;
+  let sharedCacheRegistry: WorkerCacheRegistry | null = null;
   let fallbackScheduled = false;
 
   const finalize = (specs: readonly WorkerInterceptorSpec[]) => {
@@ -106,11 +118,15 @@ function createSharedWorkerConfigurablePipeline(): void {
     }
 
     // Resolve specs before attaching loops so unregistered custom factories fail loudly.
-    const fns = specs.map((spec) => resolveSpec(spec));
+    const pipelineCacheRegistry = createWorkerCacheRegistry();
+    const fns = runWithCacheRegistry(pipelineCacheRegistry, () =>
+      specs.map((spec) => resolveSpec(spec)),
+    );
+    sharedCacheRegistry = pipelineCacheRegistry;
     sharedChain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
 
     for (const entry of connectedPorts) {
-      attachPortLoop(entry.port, sharedChain);
+      attachPortLoop(entry.port, sharedChain, sharedCacheRegistry);
       for (const buffered of entry.pending) {
         entry.port.dispatchEvent(buffered);
       }
@@ -121,8 +137,8 @@ function createSharedWorkerConfigurablePipeline(): void {
     const port = event.ports?.[0];
     if (!port) return;
 
-    if (sharedChain) {
-      attachPortLoop(port, sharedChain);
+    if (sharedChain && sharedCacheRegistry) {
+      attachPortLoop(port, sharedChain, sharedCacheRegistry);
       port.start();
       return;
     }
@@ -202,11 +218,14 @@ export function createConfigurableWorkerPipeline(): void {
     self.onmessage = null;
 
     // Resolve specs before attaching the loop so unregistered custom factories fail loudly.
-    const fns = specs.map((spec) => resolveSpec(spec));
+    const pipelineCacheRegistry = createWorkerCacheRegistry();
+    const fns = runWithCacheRegistry(pipelineCacheRegistry, () =>
+      specs.map((spec) => resolveSpec(spec)),
+    );
     const chain = buildChain(fns, (req, signal, onEvent) => executeFetch(req, signal, onEvent));
 
     // Swap to the regular request loop and replay any buffered messages.
-    attachRequestLoop(chain);
+    attachRequestLoop(chain, pipelineCacheRegistry);
 
     const bufferedMessages = pending.splice(0, pending.length);
     for (const buffered of bufferedMessages) {

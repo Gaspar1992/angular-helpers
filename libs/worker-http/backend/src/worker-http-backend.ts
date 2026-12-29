@@ -12,7 +12,11 @@ import {
 import { catchError, map, Observable, type Subscription, tap, throwError } from 'rxjs';
 
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
-import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
+import type {
+  CacheInvalidationFilter,
+  CacheInvalidationResult,
+  WorkerTransport,
+} from '@angular-helpers/worker-http/transport';
 
 import {
   WORKER_HTTP_CONFIGS_TOKEN,
@@ -30,13 +34,18 @@ import {
   WORKER_HTTP_REPORT_TO_BOUNDARY,
 } from './worker-http-tokens';
 import {
+  compileCacheInvalidationFilter,
   composeInterceptors,
+  createWorkerCacheRegistry,
   resolveSpec,
+  runWithCacheRegistry,
+  type WorkerCacheRegistry,
   type WorkerInterceptorFn,
   type WorkerInterceptorSpec,
 } from '@angular-helpers/worker-http/interceptors';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
 import type {
+  CacheInvalidationOptions,
   SerializableProgressEvent,
   SerializableRequest,
   SerializableResponse,
@@ -198,6 +207,49 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
   return 0;
 }
 
+interface FallbackChainEntry {
+  readonly chain: WorkerInterceptorFn;
+  readonly registry: WorkerCacheRegistry;
+}
+
+function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): CacheInvalidationFilter {
+  if (!filter || typeof filter !== 'object') {
+    throw new TypeError('[WorkerHttpBackend] Cache invalidation filter must be a plain object.');
+  }
+
+  for (const [key, value] of Object.entries(filter)) {
+    if (typeof value === 'function' || typeof value === 'symbol') {
+      throw new TypeError(
+        `[WorkerHttpBackend] Cache invalidation filter field "${key}" must be structured-clone safe (received "${typeof value}").`,
+      );
+    }
+    if (value instanceof RegExp) {
+      throw new TypeError(
+        `[WorkerHttpBackend] Cache invalidation filter field "${key}" cannot be a RegExp instance; pass a structured-clone-safe regex source string via "urlPattern" (and optional "urlPatternFlags").`,
+      );
+    }
+  }
+
+  if (filter.tags !== undefined && !Array.isArray(filter.tags)) {
+    throw new TypeError(
+      '[WorkerHttpBackend] Cache invalidation filter field "tags" must be an array of strings.',
+    );
+  }
+
+  const sanitized: CacheInvalidationFilter = {
+    ...(filter.url !== undefined ? { url: filter.url } : {}),
+    ...(filter.urlPrefix !== undefined ? { urlPrefix: filter.urlPrefix } : {}),
+    ...(filter.urlPattern !== undefined ? { urlPattern: filter.urlPattern } : {}),
+    ...(filter.urlPatternFlags !== undefined ? { urlPatternFlags: filter.urlPatternFlags } : {}),
+    ...(filter.tags !== undefined ? { tags: [...filter.tags] } : {}),
+    ...(filter.all !== undefined ? { all: filter.all } : {}),
+  };
+
+  // Validate regex syntax upfront before broadcasting across workers.
+  compileCacheInvalidationFilter(sanitized);
+  return sanitized;
+}
+
 /**
  * Angular `HttpBackend` replacement that routes HTTP requests to web workers.
  *
@@ -230,7 +282,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     string,
     WorkerTransport<SerializableRequest, SerializableResponse | SerializableProgressEvent>
   >();
-  private readonly fallbackChains = new Map<string, WorkerInterceptorFn>();
+  private readonly fallbackChains = new Map<string, FallbackChainEntry>();
 
   constructor() {
     super();
@@ -362,11 +414,69 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     );
   }
 
+  /**
+   * Invalidates cached responses matching `filter` across active worker instances
+   * (including worker pools and shared workers) and in-process main-thread fallback
+   * chains.
+   *
+   * Resolves once all targeted workers and Cache API deletions acknowledge completion.
+   * Resolves with `{ evicted: 0 }` as a safe no-op if no matching worker or fallback
+   * chain has been initialized yet.
+   */
+  async invalidateCache(
+    filter: CacheInvalidationFilter,
+    options?: CacheInvalidationOptions,
+  ): Promise<CacheInvalidationResult> {
+    const sanitized = sanitizeCacheInvalidationFilter(filter);
+    const tasks: Array<Promise<number>> = [];
+    const targetWorker = options?.worker;
+
+    if (targetWorker !== undefined) {
+      const transport = this.transports.get(targetWorker);
+      if (transport?.invalidateCache) {
+        tasks.push(transport.invalidateCache(sanitized).then((res) => res.evicted));
+      }
+      const fallbackEntry = this.fallbackChains.get(targetWorker);
+      if (fallbackEntry) {
+        tasks.push(fallbackEntry.registry.invalidate(sanitized));
+      }
+    } else {
+      for (const transport of this.transports.values()) {
+        if (transport.invalidateCache) {
+          tasks.push(transport.invalidateCache(sanitized).then((res) => res.evicted));
+        }
+      }
+      for (const fallbackEntry of this.fallbackChains.values()) {
+        tasks.push(fallbackEntry.registry.invalidate(sanitized));
+      }
+    }
+
+    if (tasks.length === 0) {
+      return { evicted: 0 };
+    }
+
+    const counts = await Promise.all(tasks);
+    return {
+      evicted: counts.reduce((sum, count) => sum + count, 0),
+    };
+  }
+
+  /**
+   * Evicts all cached responses across targeted (or all) active workers and
+   * in-process fallback chains.
+   */
+  clearCache(options?: CacheInvalidationOptions): Promise<CacheInvalidationResult> {
+    return this.invalidateCache({ all: true }, options);
+  }
+
   private cleanup(): void {
     for (const transport of this.transports.values()) {
       transport.terminate();
     }
     this.transports.clear();
+    for (const fallbackEntry of this.fallbackChains.values()) {
+      fallbackEntry.registry.clear();
+    }
     this.fallbackChains.clear();
   }
 
@@ -423,25 +533,28 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     specs: readonly WorkerInterceptorSpec[],
   ): WorkerInterceptorFn {
     const existing = this.fallbackChains.get(specKey);
-    if (existing) return existing;
+    if (existing) return existing.chain;
 
-    const fns = specs.map((spec) => {
-      try {
-        return resolveSpec(spec);
-      } catch (err) {
-        if (spec.kind === 'custom') {
-          throw new Error(
-            `[WorkerHttpBackend] Cannot execute custom worker interceptor "${spec.name}" during main-thread/SSR fallback because it is not registered on the main thread. ` +
-              `Call registerInterceptor("${spec.name}", factory) on the main thread or remove workerCustom("${spec.name}") from fallback-eligible routes.`,
-            { cause: err },
-          );
+    const registry = createWorkerCacheRegistry();
+    const fns = runWithCacheRegistry(registry, () =>
+      specs.map((spec) => {
+        try {
+          return resolveSpec(spec);
+        } catch (err) {
+          if (spec.kind === 'custom') {
+            throw new Error(
+              `[WorkerHttpBackend] Cannot execute custom worker interceptor "${spec.name}" during main-thread/SSR fallback because it is not registered on the main thread. ` +
+                `Call registerInterceptor("${spec.name}", factory) on the main thread or remove workerCustom("${spec.name}") from fallback-eligible routes.`,
+              { cause: err },
+            );
+          }
+          throw err;
         }
-        throw err;
-      }
-    });
+      }),
+    );
 
     const chain = composeInterceptors(...fns);
-    this.fallbackChains.set(specKey, chain);
+    this.fallbackChains.set(specKey, { chain, registry });
     return chain;
   }
 

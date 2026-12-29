@@ -4,6 +4,62 @@ import type { SerializableResponse, WorkerInterceptorFn } from './worker-interce
 import { OFFLINE_CACHE_DEFAULTS } from './offline-cache.constants';
 import type { OfflineCacheConfig } from './offline-cache.types';
 import { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
+import {
+  compileCacheInvalidationFilter,
+  extractCacheTags,
+  getWorkerCacheRegistry,
+} from './worker-cache-registry';
+
+interface OfflineEntryMeta {
+  url: string;
+  rawUrl: string;
+  tags: readonly string[];
+}
+
+interface OfflineFlightRecord {
+  cacheKey: string;
+  url: string;
+  rawUrl: string;
+  tags: readonly string[];
+  invalidated: boolean;
+  promise?: Promise<SerializableResponse>;
+  revalidationPromise?: Promise<void>;
+}
+
+interface PendingWriteRecord {
+  cacheKey: string;
+  url: string;
+  rawUrl: string;
+  tags: readonly string[];
+  cancelled: boolean;
+  promise: Promise<void>;
+}
+
+function decodeCanonicalUrlFromCacheKey(keyUrl: string): string {
+  const prefix = OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL;
+  if (!keyUrl.startsWith(prefix)) {
+    return keyUrl;
+  }
+  const encoded = keyUrl.slice(prefix.length);
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
+}
+
+function parseTagsHeader(raw: string | null | undefined): readonly string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    }
+  } catch {
+    // Ignore malformed header values
+  }
+  return [];
+}
 
 interface InFlightEntry {
   promise: Promise<SerializableResponse>;
@@ -13,6 +69,8 @@ interface InFlightEntry {
 /**
  * Creates an offline cache interceptor that leverages native Cache API in the worker thread.
  * Only caches GET requests.
+ * Automatically registers with the active `WorkerCacheRegistry` so
+ * `WorkerHttpClient.invalidateCache()` and `clearCache()` can evict Cache API entries.
  *
  * @param config Optional configuration for the offline cache.
  */
@@ -26,8 +84,11 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
 
   let cachePromise: Promise<Cache> | null = null;
   const pendingWrites = new Map<string, Promise<void>>();
+  const pendingWriteRecords = new Set<PendingWriteRecord>();
   const inFlight = new Map<string, InFlightEntry>();
   const inFlightRevalidations = new Map<string, Promise<void>>();
+  const activeFlights = new Set<OfflineFlightRecord>();
+  const entryMeta = new Map<string, OfflineEntryMeta>();
 
   const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
     if (!cachePromise) {
@@ -41,6 +102,96 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
     }
     return cachePromise;
   };
+
+  getWorkerCacheRegistry().register(async (filter) => {
+    const compiled = compileCacheInvalidationFilter(filter);
+
+    for (const flight of activeFlights) {
+      if (compiled.matches(flight)) {
+        flight.invalidated = true;
+        if (flight.promise && inFlight.get(flight.cacheKey)?.promise === flight.promise) {
+          inFlight.delete(flight.cacheKey);
+        }
+        if (
+          flight.revalidationPromise &&
+          inFlightRevalidations.get(flight.cacheKey) === flight.revalidationPromise
+        ) {
+          inFlightRevalidations.delete(flight.cacheKey);
+        }
+      }
+    }
+
+    const writesToAwait: Promise<void>[] = [];
+    for (const record of pendingWriteRecords) {
+      if (compiled.matches(record)) {
+        record.cancelled = true;
+        writesToAwait.push(record.promise);
+      }
+    }
+    if (writesToAwait.length > 0) {
+      await Promise.allSettled(writesToAwait);
+    }
+
+    const cacheContext = typeof caches !== 'undefined' ? caches : null;
+    if (!cacheContext) {
+      for (const [key, meta] of Array.from(entryMeta.entries())) {
+        if (compiled.matches(meta)) {
+          entryMeta.delete(key);
+        }
+      }
+      return 0;
+    }
+
+    const cache = await getCache(cacheContext);
+    let evicted = 0;
+
+    if (typeof cache.keys === 'function') {
+      const keys = await cache.keys();
+      const needsTagInspection = !filter.all && Array.isArray(filter.tags);
+
+      for (const request of keys) {
+        const keyUrl = typeof request === 'string' ? request : request.url;
+        const meta = entryMeta.get(keyUrl);
+        let shouldDelete = false;
+
+        if (filter.all === true) {
+          shouldDelete = true;
+        } else {
+          const canonicalUrl = meta?.url ?? decodeCanonicalUrlFromCacheKey(keyUrl);
+          let tags = meta?.tags;
+          if (needsTagInspection && tags === undefined) {
+            const matched = await cache.match(request);
+            tags = parseTagsHeader(matched?.headers.get(OFFLINE_CACHE_DEFAULTS.HEADER_CACHE_TAGS));
+          }
+          shouldDelete = compiled.matches({
+            url: canonicalUrl,
+            rawUrl: meta?.rawUrl,
+            tags,
+          });
+        }
+
+        if (shouldDelete) {
+          const deleted = await cache.delete(request);
+          entryMeta.delete(keyUrl);
+          if (deleted) {
+            evicted++;
+          }
+        }
+      }
+    } else {
+      for (const [keyUrl, meta] of Array.from(entryMeta.entries())) {
+        if (compiled.matches(meta)) {
+          const deleted = await cache.delete(keyUrl);
+          entryMeta.delete(keyUrl);
+          if (deleted) {
+            evicted++;
+          }
+        }
+      }
+    }
+
+    return evicted;
+  });
 
   return async (req, next) => {
     // Only cache GET requests and only if bypass header is not present
@@ -58,6 +209,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
     }
 
     const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
+    const tags = extractCacheTags(req.context);
     const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(canonicalUrl)}`;
 
     const getCachedResponse = async (): Promise<SerializableResponse | null> => {
@@ -74,6 +226,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
         const dateHeader = matched.headers.get(OFFLINE_CACHE_DEFAULTS.HEADER_STORAGE_DATE);
         if (dateHeader && Date.now() - new Date(dateHeader).getTime() > ttl) {
           await cache.delete(cacheKey);
+          entryMeta.delete(cacheKey);
           return null;
         }
 
@@ -103,10 +256,25 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       }
     };
 
-    const cacheResponse = (res: SerializableResponse): Promise<void> => {
+    const cacheResponse = (
+      res: SerializableResponse,
+      flight?: OfflineFlightRecord,
+    ): Promise<void> => {
+      if (flight?.invalidated) {
+        return Promise.resolve();
+      }
+
       const storageDate = new Date().toISOString();
       const previousWrite = pendingWrites.get(cacheKey);
       const snapshot = cloneSerializableResponse(res);
+      const record: PendingWriteRecord = {
+        cacheKey,
+        url: canonicalUrl,
+        rawUrl: req.url,
+        tags,
+        cancelled: false,
+        promise: Promise.resolve(),
+      };
 
       const writePromise: Promise<void> = (async () => {
         try {
@@ -116,63 +284,117 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           // Yield a microtask so callers awaiting the interceptor response resume before
           // serialization and Cache API I/O run in the background.
           await Promise.resolve();
+          if (record.cancelled || flight?.invalidated) {
+            return;
+          }
           const cache = await getCache(cacheContext);
+          if (record.cancelled || flight?.invalidated) {
+            return;
+          }
+          const headers: Record<string, string> = {
+            [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]: OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
+            [OFFLINE_CACHE_DEFAULTS.HEADER_STORAGE_DATE]: storageDate,
+          };
+          if (tags.length > 0) {
+            headers[OFFLINE_CACHE_DEFAULTS.HEADER_CACHE_TAGS] = JSON.stringify(tags);
+          }
           const responseToCache = new Response(JSON.stringify(snapshot.body), {
             status: snapshot.status,
             statusText: snapshot.statusText,
-            headers: {
-              [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]:
-                OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
-              [OFFLINE_CACHE_DEFAULTS.HEADER_STORAGE_DATE]: storageDate,
-            },
+            headers,
           });
           await cache.put(cacheKey, responseToCache);
+          if (!record.cancelled && !flight?.invalidated) {
+            entryMeta.set(cacheKey, {
+              url: canonicalUrl,
+              rawUrl: req.url,
+              tags,
+            });
+          }
         } catch (err: unknown) {
           logger.error?.('[offlineCacheInterceptor] Error writing response to cache:', err);
         }
       })().finally(() => {
+        pendingWriteRecords.delete(record);
         if (pendingWrites.get(cacheKey) === writePromise) {
           pendingWrites.delete(cacheKey);
         }
       });
 
+      record.promise = writePromise;
+      pendingWriteRecords.add(record);
       pendingWrites.set(cacheKey, writePromise);
       return writePromise;
     };
 
+    const flight: OfflineFlightRecord = {
+      cacheKey,
+      url: canonicalUrl,
+      rawUrl: req.url,
+      tags,
+      invalidated: false,
+    };
+    activeFlights.add(flight);
+
     if (strategy === OFFLINE_CACHE_DEFAULTS.STRATEGY_CACHE_FIRST) {
       const cached = await getCachedResponse();
       if (cached) {
+        activeFlights.delete(flight);
         // Asynchronously update cache in the background (stale-while-revalidate)
         if (!deduplicate || !inFlightRevalidations.has(cacheKey)) {
+          const revalFlight: OfflineFlightRecord = {
+            cacheKey,
+            url: canonicalUrl,
+            rawUrl: req.url,
+            tags,
+            invalidated: false,
+          };
+          activeFlights.add(revalFlight);
           const promise = next(req);
           if (promise && typeof promise.then === 'function') {
             const revalidation = promise
               .then((fresh) => {
-                if (fresh && fresh.ok !== false && fresh.status >= 200 && fresh.status < 300) {
-                  void cacheResponse(fresh);
+                if (
+                  !revalFlight.invalidated &&
+                  fresh &&
+                  fresh.ok !== false &&
+                  fresh.status >= 200 &&
+                  fresh.status < 300
+                ) {
+                  void cacheResponse(fresh, revalFlight);
                 }
               })
               .catch(() => {})
               .finally(() => {
+                activeFlights.delete(revalFlight);
                 if (inFlightRevalidations.get(cacheKey) === revalidation) {
                   inFlightRevalidations.delete(cacheKey);
                 }
               });
+            revalFlight.revalidationPromise = revalidation;
             if (deduplicate) {
               inFlightRevalidations.set(cacheKey, revalidation);
             }
+          } else {
+            activeFlights.delete(revalFlight);
           }
         }
         return cached;
       }
     }
 
-    const executeNetworkRequest = async (): Promise<SerializableResponse> => {
+    const executeNetworkRequest = async (
+      activeFlight: OfflineFlightRecord,
+    ): Promise<SerializableResponse> => {
       try {
         const response = await next(req);
-        if (response.ok !== false && response.status >= 200 && response.status < 300) {
-          void cacheResponse(response);
+        if (
+          !activeFlight.invalidated &&
+          response.ok !== false &&
+          response.status >= 200 &&
+          response.status < 300
+        ) {
+          void cacheResponse(response, activeFlight);
         }
         return response;
       } catch (networkError) {
@@ -188,27 +410,34 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
 
     const shouldDeduplicate = deduplicate && !req.reportProgress;
     if (!shouldDeduplicate) {
-      return executeNetworkRequest();
+      try {
+        return await executeNetworkRequest(flight);
+      } finally {
+        activeFlights.delete(flight);
+      }
     }
 
     const existingInFlight = inFlight.get(cacheKey);
     if (existingInFlight) {
+      activeFlights.delete(flight);
       existingInFlight.shared = true;
       return existingInFlight.promise.then(cloneSerializableResponse);
     }
 
-    const requestPromise = executeNetworkRequest();
+    const requestPromise = executeNetworkRequest(flight);
     const entry: InFlightEntry = {
       promise: requestPromise,
       shared: false,
     };
 
     const trackedPromise = requestPromise.finally(() => {
+      activeFlights.delete(flight);
       if (inFlight.get(cacheKey) === entry) {
         inFlight.delete(cacheKey);
       }
     });
 
+    flight.promise = trackedPromise;
     entry.promise = trackedPromise;
     inFlight.set(cacheKey, entry);
     return trackedPromise.then((response) =>
